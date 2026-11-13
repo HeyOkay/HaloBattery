@@ -66,7 +66,7 @@ changes or replace the remaining device-specific tests below.
 | [#351](https://github.com/HeyOkay/HaloBattery/issues/351), [fork #41](https://github.com/ahmedkhursheed23/HaloBattery/issues/41) | X11 and G800 Bluetooth success is reported. G800's 2.4 GHz side still needs a receiver diagnostic/capture. Keep the combined request partially open. |
 | [#82](https://github.com/HeyOkay/HaloBattery/issues/82), [#297](https://github.com/HeyOkay/HaloBattery/issues/297) | Old WARG follow-up was never confirmed; the later Compx path is integrated. Request a current pre-release result in #297 instead of treating the closed multi-device thread as proof of success. |
 | [#347](https://github.com/HeyOkay/HaloBattery/pull/347) | VXE R1 S owner reports the same NK NANO receiver and offers testing. Do not infer a model-specific confirmation until they run the pre-release. |
-| [#199](https://github.com/HeyOkay/HaloBattery/issues/199) | OMNI is integrated; ROG Pelta remains separate and unsupported. |
+| [#199](https://github.com/HeyOkay/HaloBattery/issues/199) | OMNI is integrated; ROG Pelta has a reader in testing (#678). |
 | [#360](https://github.com/HeyOkay/HaloBattery/issues/360) | F87 Pro report uses 3554:fa09, already in the Compx keyboard table. Retest this exact keyboard on pre-release before adding a duplicate reader or closing the request. |
 | [#362](https://github.com/HeyOkay/HaloBattery/issues/362) | G98 V3 uses 3837:1015 and does not answer the existing MCHOSE query. Reporter offers a HUB capture; obtain that known exchange before implementing support. |
 | [#358](https://github.com/HeyOkay/HaloBattery/issues/358) | Rapoo/MosArt report provides new IDs, not a verified battery exchange. Needs vendor evidence. |
