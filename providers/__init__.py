@@ -1,6 +1,14 @@
 from .base import DeviceStatus, Provider  # noqa: F401
 from .aula import AulaProvider  # noqa: F401
 from .aula_f108 import AulaF108Provider  # noqa: F401
+from .crociris import CrocirisProvider  # noqa: F401
+from .scyrox import ScyroxProvider  # noqa: F401
+from .semico import SemicoProvider  # noqa: F401
+from .zebronics import ZebronicsProvider  # noqa: F401
+from .evga import EvgaProvider  # noqa: F401
+from .niceboy import NiceboyProvider  # noqa: F401
+from .piao import PiaoProvider  # noqa: F401
+from .pressplay import PressPlayProvider  # noqa: F401
 from .ninjutso_sprime import NinjutsoSprimeProvider  # noqa: F401
 from .moondrop import MoondropProvider  # noqa: F401
 from .msi import MsiProvider  # noqa: F401
@@ -72,6 +80,7 @@ from .attackshark_r5 import AttackSharkR5Provider  # noqa: F401
 from .irocks import IRocksProvider  # noqa: F401
 from .turtlebeach import TurtleBeachProvider  # noqa: F401
 from .urx import UrxProvider  # noqa: F401
+from .waizowl import WaizowlProvider  # noqa: F401
 from .skullcandy import SkullcandyProvider  # noqa: F401
 from .rapoo import RapooProvider  # noqa: F401
 from .ajazz import AjazzProvider  # noqa: F401

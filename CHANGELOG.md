@@ -12,6 +12,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   and USB cable (`3554:FB2D`), with one icon across both connections and a
   charging indicator driven by the mouse's power report. The percentage uses the
   model's voltage calibration, so it can update between the firmware's coarse readings.
+- Waizowl OGM Pro V2 on the OGM 8K receiver (`1915:0728`), read with the requests of
+  Waizowl's own web driver (Waizowl Hub). On its USB cable (`1915:07A2`) the mouse is
+  shown as charging on the same icon, with the last level read before it was plugged
+  in: the cable reply always says 100 %.
 - React to a receiver or cable arriving or leaving, and to a resume from sleep, as
   soon as Windows reports it instead of at the next poll: a hidden window receives
   the same device and power broadcasts the vendor tools use and coalesces a dock's
@@ -35,12 +39,19 @@ and the project follows [Semantic Versioning](https://semver.org/).
   battery level are opened, only feature and input reports are read, and a vendor
   driver's reading always wins over the fallback. Windows' own HID parser supplies
   the report layout, so nothing is guessed.
+- Show Razer Hammerhead V3 X HyperSpeed earbud battery through its 2.4 GHz
+  charging-case receiver (`1532:0A64`). When both earbuds are connected, show
+  the lower of their reported levels. Use Synapse's on-battery status for
+  connected earbuds so low-battery alerts apply. Battery and link queries are
+  resent a limited number of times when the receiver returns replies to other
+  requests.
 
 ### Fixed
 
 - Retry post-publication release and asset attestation verification when GitHub
   has not yet made the proofs available. Persistent verification errors still
   fail the workflow; publication and uploads are never repeated by these retries.
+- Show the charging indicator when Windows supplies a charging state for a connected Bluetooth device.
 
 ## [1.18.0] - 2026-11-27
 
@@ -196,6 +207,21 @@ and the project follows [Semantic Versioning](https://semver.org/).
   These are protocol ports with offline fixtures only: none of the new models
   has been tested on hardware in Halo, so their charging transitions are not
   yet confirmed.
+- Port four more BatteryHub device families: Zebronics `3554:fc0a`, Semico
+  keyboards (`1a2c:8fff/a034/a036`), CROCIRIS X7 (`36f9:aa20`) and Scyrox
+  V12M (`395a:0006`). CROCIRIS reports charging; Semico shows charging while
+  its USB cable is in this PC; Zebronics and Scyrox have no confirmed charging
+  field and are marked unknown. Semico and Scyrox keep a sleeping device's
+  last reading greyed. None has been
+  hardware-tested in Halo yet. See `docs/protocols.md`, "Ported BatteryHub
+  families (second batch)".
+- Port four more BatteryHub device families: Niceboy MW400 (`248a:fa02`),
+  Press Play ICARUS V2 (`7768:6434`), EVGA X20 (`3842:2402` receiver /
+  `3842:2420` cable) and IPI PIAO mice (`372e:1014/1015/1028/1056`). Niceboy,
+  EVGA and PIAO report charging; Press Play has no charging field and is marked
+  unknown. A sleeping Niceboy, EVGA or PIAO mouse keeps its last reading
+  greyed. None has been hardware-tested in Halo yet. See `docs/protocols.md`,
+  "Ported BatteryHub families (third batch)".
 - Read the Attack Shark R11 Ultra on its 2.4 GHz CompX 8K receiver
   (`3554:FB44`) with the shared 17-byte power query, so the tray shows its
   level and charging state (#525).
