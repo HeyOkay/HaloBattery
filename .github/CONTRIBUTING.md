@@ -7,6 +7,7 @@ Thank you for helping. This page tells you how to:
 3. [Open a pull request](#3-pull-requests)
 4. [Understand the branches and releases](#4-branches-and-releases)
 5. [See who the maintainers are](#5-maintainers)
+6. [Support development with a donation](#6-donations)
 
 ## 1. Report a device
 
@@ -14,11 +15,11 @@ Before you report, do these steps:
 
 1. Close the maker's software (Synapse, G HUB, the web driver and similar). It can hold the receiver.
 2. Wake the device: move the mouse, press a key, or turn the headset on.
-3. Right-click a Halo Battery icon and select **Diagnostics…**. The "No devices found" icon has this item too. If you run the app from source, `scripts\probe.bat` shows the same information in a console window; copy all of it into the issue.
+3. Right-click a Halo Battery icon and select **Diagnostics**. The "No devices found" icon has this item too. If you run the app from source, `scripts\probe.bat` shows the same information in a console window; copy all of it into the issue.
 
    <picture>
      <source media="(prefers-color-scheme: dark)" srcset="../docs/contributing/diagnostics-menu-dark.png">
-     <img src="../docs/contributing/diagnostics-menu-light.png" alt="The tray menu of a device, with the Diagnostics item marked" width="381">
+     <img src="../docs/contributing/diagnostics-menu-light.png" alt="The tray menu of a device, with the Diagnostics item marked" width="216">
    </picture>
 
 4. The report opens in your text editor (usually Notepad). It is a text file, `diagnostics.txt`, in `%APPDATA%\HaloBattery`. It starts like this:
@@ -85,15 +86,15 @@ AI coding agents: read [AGENTS.md](../AGENTS.md) first.
 - CI packages with Python 3.12.10 and also runs the full unit suite on Python
   3.13.17 and 3.14.10. Ruff checks correctness errors without a formatting rewrite.
   Both compatibility and lint must pass before the required `tests` check can
-  succeed. To run lint locally, install `requirements-lint.txt` with
-  `python -m pip install --require-hashes -r requirements-lint.txt`, then run
-  `python -m ruff check halo_battery.pyw halo providers tools tests`.
-- CI installs from `requirements-build.txt` (exact versions and hashes, Windows,
-  with PyInstaller). `requirements.txt` stays the loose source-run list. After
-  you change `requirements.txt` or `requirements-build.in`, regenerate the lock with:
+  succeed. To run lint locally, install `requirements/requirements-lint.txt` with
+  `python -m pip install --require-hashes -r requirements/requirements-lint.txt`, then run
+  `python -m ruff check --config .github/ruff.toml halo_battery.pyw halo providers tools tests`.
+- CI installs from `requirements/requirements-build.txt` (exact versions and hashes, Windows,
+  with PyInstaller). `requirements/requirements.txt` stays the loose source-run list. After
+  you change `requirements/requirements.txt` or `requirements/requirements-build.in`, regenerate the lock with:
 
   ```
-  uv pip compile requirements-build.in --generate-hashes --python-version 3.12 --python-platform windows -o requirements-build.txt
+  uv pip compile requirements/requirements-build.in --generate-hashes --python-version 3.12 --python-platform windows -o requirements/requirements-build.txt
   ```
 - Native dependency locks, compiler pins and verified local packaging are
   described in [Building](../docs/building.md). Do not silently regenerate locks
@@ -185,3 +186,7 @@ before promoting a candidate.
 - Even leads use pull requests: no direct pushes to `main` or `pre-release`. Only the owner may bypass this in an emergency.
 
 Lead reviewers listed in CODEOWNERS: `HeyOkay`, `ahmedkhursheed23` and `casparas123`. Collaborators must accept their invitations and have write access for their code-owner approvals to count. A lead's pull request into `main` needs approval from another lead.
+
+## 6. Donations
+
+You can support Halo Battery development through [Ko-fi](https://ko-fi.com/halobattery) or [PayPal](https://paypal.me/hellobattery).
