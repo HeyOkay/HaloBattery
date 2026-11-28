@@ -93,6 +93,7 @@ class AlienwareAw920hProvider(Provider):
             return None
         try:
             deadline = time.monotonic() + TOTAL_TIMEOUT_S
+            logged = None
             for _ in range(ATTEMPTS):
                 if time.monotonic() >= deadline:
                     break
@@ -107,7 +108,9 @@ class AlienwareAw920hProvider(Provider):
                     for report in self._replies(dev):
                         if not report:
                             continue
-                        self._diag.append(f"  report: {hexdump(report, 16)}")
+                        if bytes(report) != logged:  # "not ready" replies repeat
+                            logged = bytes(report)
+                            self._diag.append(f"  report: {hexdump(report, 16)}")
                         parsed = parse_reply(report)
                         if parsed is not None:
                             return parsed

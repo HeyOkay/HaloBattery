@@ -8,8 +8,8 @@ The adapter's vendor collection is usage `ff01:0020` on interface 3, with
     B0  device status; byte 55 holds the two levels as nibbles:
         low nibble = left, high nibble = right, each on a 0-15 scale
 
-The reader publishes the lower earbud as the device level and shows both in the
-text when they differ. Charging and the case level are not decoded. Other
+The reader publishes the lower earbud as the device level; both earbud levels
+are in the diagnostics. Charging and the case level are not decoded. Other
 PlayStation Link devices use unverified status layouts and are ignored.
 
 Protocol source: BatteryHub 1.1.1 src/drivers/playstation_link.cpp
@@ -50,8 +50,14 @@ def _feature(report, report_id: int) -> bytes:
 
 
 def ascii_name(report) -> str:
+    """The ASCII name from byte 1 up to the first non-printable byte."""
     b = _feature(report, NAME_ID)
-    return "".join(chr(value) for value in b[1:] if 0x20 <= value < 0x7F)
+    name = []
+    for value in b[1:]:
+        if not 0x20 <= value < 0x7F:
+            break
+        name.append(chr(value))
+    return "".join(name)
 
 
 def parse_levels(report) -> Optional[Tuple[int, int]]:

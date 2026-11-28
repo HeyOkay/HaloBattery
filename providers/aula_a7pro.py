@@ -7,7 +7,7 @@ The AULA Audio Center sends the read-only query `55 65 01` and receives
 
 Power is `00` with the cable connected and `02` on battery. At 100 % on the
 cable the charge light is off, so `00` means external power rather than active
-charging; the reader reports charging only below 100 %. The same VID:PID is
+charging; the reader reports charging only below 100 % and fully charged at 100 %. The same VID:PID is
 used by the A700, so the product string must be `AULA-A7Pro`.
 
 Protocol source: BatteryHub 1.1.1 src/drivers/aula_headset.cpp
@@ -128,7 +128,8 @@ class AulaA7ProProvider(Provider):
         # battery on external power is reported as 100 %, not as charging.
         charging = external_power and level < 100
         self._diag.append(f"  -> {level}%, {'external power' if external_power else 'battery'}")
-        return [DeviceStatus(KEY, NAME, level, charging, True, "aula", kind="headset")]
+        return [DeviceStatus(KEY, NAME, level, charging, True, "aula", kind="headset",
+                             full=external_power and level == 100)]
 
     def diagnostics(self) -> List[str]:
         return list(self._diag)

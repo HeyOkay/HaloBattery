@@ -77,6 +77,17 @@ class AkgTest(unittest.TestCase):
         found = run(A, A.AkgProvider, infos, fake)
         self.assertEqual(found[0].level, 42)
 
+    def test_repeated_reports_are_logged_once(self):
+        infos = [{"path": b"a", "product_id": A.PID, "interface_number": 3,
+                  "usage_page": 0xFF13, "usage": 1,
+                  "input_report_byte_length": 62, "output_report_byte_length": 62}]
+        idle = bytes([0x07, 0, 0x80]) + bytes(59)
+        provider = A.AkgProvider()
+        with mock.patch.object(A.hid, "device", return_value=FakeHid(inputs=[idle] * 5)), \
+                mock.patch.object(A.hidlist, "enumerate", return_value=infos):
+            self.assertEqual(provider.poll(), [])
+        self.assertEqual(sum(line.startswith("  report:") for line in provider.diagnostics()), 1)
+
 
 def alienware_reply(level=95, charging=False):
     b = bytearray(62)
@@ -146,6 +157,7 @@ class AulaTest(unittest.TestCase):
         found = run(U, U.AulaA7ProProvider, infos,
                     FakeHid(replies=[[], bytes([0x55, 0x65, 100, 0]) + bytes(60)]))
         self.assertEqual((found[0].level, found[0].charging), (100, False))
+        self.assertTrue(found[0].full)
         self.assertEqual(found[0].approx, "")
 
     def test_cable_below_full_is_charging(self):
@@ -158,6 +170,10 @@ class AulaTest(unittest.TestCase):
                       FakeHid(replies=[[], bytes([0x55, 0x65, 80, 2]) + bytes(60)]))
         self.assertTrue(cable[0].charging)
         self.assertFalse(battery[0].charging)
+        self.assertFalse(cable[0].full or battery[0].full)
+        full_on_battery = run(U, U.AulaA7ProProvider, infos,
+                              FakeHid(replies=[[], bytes([0x55, 0x65, 100, 2]) + bytes(60)]))
+        self.assertFalse(full_on_battery[0].full)
 
     def test_a700_is_not_claimed(self):
         infos = [{"path": b"u", "product_id": U.PID, "product_string": "AULA-A700",
@@ -179,6 +195,9 @@ class PsLinkTest(unittest.TestCase):
         self.assertEqual(P.parse_levels(bytes(status)), (93, 67))
         self.assertEqual(P.nibble_to_percent(15), 100)
         self.assertEqual(P.ascii_name(self.reply(P.NAME_ID, b"PULSE Explore")), "PULSE Explore")
+        # bytes after the terminator are leftovers, not part of the name
+        self.assertEqual(P.ascii_name(self.reply(P.NAME_ID, b"PULSE Explore\x00xyz")),
+                         "PULSE Explore")
 
     def test_poll(self):
         infos = [{"path": b"p", "product_id": P.PID, "interface_number": 3,
@@ -191,6 +210,24 @@ class PsLinkTest(unittest.TestCase):
         found = run(P, P.PsLinkProvider, infos, fake)
         self.assertEqual((found[0].level, found[0].charging_known), (67, False))
         self.assertEqual(found[0].approx, "")
+
+    def test_poll_name_with_trailing_bytes(self):
+        infos = [{"path": b"p", "product_id": P.PID, "interface_number": 3,
+                  "usage_page": 0xFF01, "usage": 0x20, "feature_report_byte_length": 64}]
+        status = bytearray(self.reply(P.STATUS_ID, b""))
+        status[P.LEVELS_AT] = 0xFF
+        fake = FakeHid(features=[self.reply(P.LINK_ID, b"\x01"),
+                                 self.reply(P.NAME_ID, b"PULSE Explore\x00\x01Q7"),
+                                 bytes(status)])
+        found = run(P, P.PsLinkProvider, infos, fake)
+        self.assertEqual(found[0].level, 100)
+
+    def test_earbuds_off_is_offline(self):
+        infos = [{"path": b"p", "product_id": P.PID, "interface_number": 3,
+                  "usage_page": 0xFF01, "usage": 0x20, "feature_report_byte_length": 64}]
+        found = run(P, P.PsLinkProvider, infos,
+                    FakeHid(features=[self.reply(P.LINK_ID, b"\x00")]))
+        self.assertEqual((found[0].level, found[0].online), (None, False))
 
 
 if __name__ == "__main__":

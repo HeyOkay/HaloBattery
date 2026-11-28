@@ -1936,8 +1936,8 @@ The receiver (`38a6:0001`) exposes interface 0, usage `ff90:0001`, 64-byte
 input/output reports. Send `55 65 01`; the reply is `55 65 <percent> <power>`.
 Power `00` is external power (cable), `02` is battery. Below 100 % on the
 cable it is shown as charging; at 100 % the charge light is off, so a full
-battery on the cable is shown as 100 % and not as charging. The same id is used by the A700, so the product string must be
-`AULA-A7Pro`. Source: BatteryHub `src/drivers/aula_headset.cpp`.
+battery on the cable is shown as fully charged, not as charging. The same id
+is used by the A700, so the product string must be `AULA-A7Pro`. Source: BatteryHub `src/drivers/aula_headset.cpp`.
 
 ### PULSE Explore
 

@@ -87,6 +87,7 @@ class AkgProvider(Provider):
                 return None
             deadline = time.monotonic() + TIMEOUT_S
             read_error = False
+            logged = None
             while time.monotonic() < deadline:
                 time.sleep(0.015)
                 try:
@@ -99,7 +100,9 @@ class AkgProvider(Provider):
                     continue
                 if not report:
                     continue
-                self._diag.append(f"  report: {hexdump(report, 12)}")
+                if bytes(report) != logged:  # one line per distinct report, not per read
+                    logged = bytes(report)
+                    self._diag.append(f"  report: {hexdump(report, 12)}")
                 level = find_level(report)
                 if level is not None:
                     return level
