@@ -25,6 +25,7 @@ import hid
 
 from . import hidlist
 from .base import DeviceStatus, Provider, hexdump, log
+from .mchose import audio_checksum_ok
 
 VID = 0x3837
 PID = 0x6011
@@ -58,15 +59,9 @@ def parse_reply(report) -> Optional[Tuple[str, int, bool]]:
     notify = f[5] == 0x04 and f[6] == SUB_NOTIFY
     if not reply and not notify:
         return None
-    length = f[3]
-    if length < 3 or 6 + length >= len(f):
-        return None
-    checksum = 0
-    if f[2] == 0x01:
-        checksum = f[2] ^ f[3] ^ f[4] ^ f[5]
-        for i in range(length):
-            checksum ^= f[6 + i]
-    if f[6 + length] != checksum:
+    # length counts the sub-command and body; the checksum byte follows them
+    # (the same AA frame check providers/mchose.py uses for M HUB's audio path)
+    if f[3] < 3 or not audio_checksum_ok(f):
         return None
     body = f[7:]
     if body[0] == 0:
@@ -107,9 +102,12 @@ class MchoseV9Pro2Provider(Provider):
             except (OSError, ValueError):
                 pass
             try:
-                dev.write(make_request())
+                written = dev.write(make_request())
             except (OSError, ValueError) as e:
                 self._diag.append(f"  write: {e}")
+                return None
+            if written is not None and written < 0:
+                self._diag.append(f"  write refused ({written})")
                 return None
             remaining = TIMEOUT_MS
             while remaining > 0:

@@ -31,6 +31,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   battery level are opened, only feature and input reports are read, and a vendor
   driver's reading always wins over the fallback. Windows' own HID parser supplies
   the report layout, so nothing is guessed.
+- Add two more BatteryHub headset readers: MCHOSE V9 Pro 2 (`3837:6011`,
+  charging bit and percent in the MC battery body) and VGN OMNISOUND
+  (`372e:10bb`, level only, charging unknown). Both are unverified in Halo;
+  see `docs/protocols.md`, "Ported BatteryHub headset readers".
 
 ### Fixed
 
@@ -170,10 +174,6 @@ and the project follows [Semantic Versioning](https://semver.org/).
   battery/history mutations without changing device requests or controller identities.
 
 ### Added
-- Add two more BatteryHub headset readers: MCHOSE V9 Pro 2 (`3837:6011`,
-  charging bit and percent in the MC battery body) and VGN OMNISOUND
-  (`372e:10bb`, level only, charging unknown). Both are unverified in Halo;
-  see `docs/protocols.md`, "Ported BatteryHub headset readers".
 - ROYUAN 2.4 GHz keyboards (`3151:4011` receiver, reported on an Epomaker TH80 ISO):
   read the receiver's `0xF7` status feature report - keyboard level, link byte and
   device type - from the exchange documented and hardware-measured in
