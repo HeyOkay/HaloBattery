@@ -1382,7 +1382,9 @@ The level Windows itself knows (`DEVPKEY_Bluetooth_Battery`). Only devices conne
 
 For connected devices with a fresh battery reading, Halo Battery can also use the
 charging state published by Windows. The value 1 means charging and 0 means
-not charging. The battery percentage alone cannot establish whether a charger
+not charging; 2 (unknown), any other value, or conflicting values on the device's
+nodes are treated as an unknown charging state. No device has yet been seen
+publishing this property on hardware. The battery percentage alone cannot establish whether a charger
 is attached. [Microsoft property reference](https://learn.microsoft.com/en-us/windows/win32/properties/props-system-devices-chargingstate)
 
 An IO Graphite 2 Pro Wireless owner reported a battery level over Bluetooth.
