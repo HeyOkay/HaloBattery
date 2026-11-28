@@ -1,6 +1,14 @@
 from .base import DeviceStatus, Provider  # noqa: F401
 from .aula import AulaProvider  # noqa: F401
 from .aula_f108 import AulaF108Provider  # noqa: F401
+from .crociris import CrocirisProvider  # noqa: F401
+from .scyrox import ScyroxProvider  # noqa: F401
+from .semico import SemicoProvider  # noqa: F401
+from .zebronics import ZebronicsProvider  # noqa: F401
+from .evga import EvgaProvider  # noqa: F401
+from .niceboy import NiceboyProvider  # noqa: F401
+from .piao import PiaoProvider  # noqa: F401
+from .pressplay import PressPlayProvider  # noqa: F401
 from .ninjutso_sprime import NinjutsoSprimeProvider  # noqa: F401
 from .moondrop import MoondropProvider  # noqa: F401
 from .msi import MsiProvider  # noqa: F401
@@ -28,7 +36,11 @@ from .steelseries_elite import SteelSeriesEliteProvider  # noqa: F401
 from .jbl import JblProvider  # noqa: F401
 from .jbl_hidv3 import JblHidV3Provider  # noqa: F401
 from .jbl_quantum350 import JblQuantum350Provider  # noqa: F401
+from .hid_battery import HidBatteryProvider  # noqa: F401
 from .keychron import KeychronProvider  # noqa: F401
+from .nuphy import NuphyProvider  # noqa: F401
+from .darkrim import DarkrimProvider  # noqa: F401
+from .atk_extra import AtkExtraProvider  # noqa: F401
 from .pulsar import PulsarProvider  # noqa: F401
 from .dareu import DareuProvider  # noqa: F401
 from .hyperx import HyperXProvider  # noqa: F401
