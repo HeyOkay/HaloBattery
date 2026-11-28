@@ -57,6 +57,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
   charging bit and percent in the MC battery body) and VGN OMNISOUND
   (`372e:10bb`, level only, charging unknown). Both are unverified in Halo;
   see `docs/protocols.md`, "Ported BatteryHub headset readers".
+- Add two more BatteryHub readers: ROCCAT Syn Max Air (`1e7d:3a3f`, voltage
+  curve while discharging; charging message without a percent, fully charged
+  at 4180 mV on the charger) and MAONO PD200W (`352f:040e`, register `0x0042`;
+  charging unknown). The standard-HID fallback no longer reads the MAONO
+  receiver, whose battery field shows 0 % while the microphone is off. Both are
+  unverified in Halo; see `docs/protocols.md`, "Ported BatteryHub batch 6".
 
 ### Fixed
 
