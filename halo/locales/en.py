@@ -180,6 +180,8 @@ MESSAGES = {
     "provider.mchose_v9": "MCHOSE V9 Pro",
     "provider.mchose_v9pro2": "MCHOSE V9 Pro 2",
     "provider.vgn": "VGN OMNISOUND",
+    "provider.maono": "MAONO PD200W",
+    "provider.roccat": "ROCCAT Syn Max Air",
     "provider.monsgeek": "MonsGeek keyboards",
     "provider.royuan": "ROYUAN keyboards",
     "provider.redsquare": 'Red Square Alumix TKL keyboard',

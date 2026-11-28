@@ -168,6 +168,8 @@ MESSAGES = {
     "provider.mchose_v9": "MCHOSE V9 Pro",
     "provider.mchose_v9pro2": "MCHOSE V9 Pro 2",
     "provider.vgn": "VGN OMNISOUND",
+    "provider.maono": "MAONO PD200W",
+    "provider.roccat": "ROCCAT Syn Max Air",
     "provider.monsgeek": "Клавіатури MonsGeek",
     "provider.royuan": "Клавіатури ROYUAN",
     "provider.rapoo": "Миші та клавіатури Rapoo",

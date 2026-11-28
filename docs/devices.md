@@ -174,6 +174,11 @@ captures. Check charging transitions before calling either confirmed.
 
 | [MCHOSE V9 Pro 2](protocols.md#mchose-v9-pro-2) | 2.4 GHz dongle (3837:6011) | no |
 | [VGN OMNISOUND](protocols.md#vgn-omnisound) | 2.4 GHz dongle (372e:10bb) | no |
+## Ported BatteryHub batch 6
+
+
+| [ROCCAT Syn Max Air](protocols.md#roccat-syn-max-air) | 2.4 GHz receiver (1e7d:3a3f) | no |
+| [MAONO PD200W](protocols.md#maono-pd200w) | 2.4 GHz receiver (352f:040e) | no |
 ## Ported from BatteryHub 1.1.1
 
 Every row is unverified in Halo: the reader comes from BatteryHub's documented

@@ -179,7 +179,8 @@ from providers import (AmInfinityProvider, AstroProvider, AsusProvider,  # noqa:
                        CherryProvider, CoolerMasterProvider, JblHidV3Provider, RoyalKludgeProvider, ZowieProvider, FractalProvider,
                        AresonProvider, FantechProvider, MsiProvider, WraithProvider, ArbiterProvider, MachenikeProvider, MoondropProvider, NinjutsoSprimeProvider,
                        AttackSharkR5Provider, SonyH9IIProvider, HidBatteryProvider,
-                       MchoseV9Pro2Provider, VgnProvider)
+                       MchoseV9Pro2Provider, VgnProvider,
+                       RoccatProvider, MaonoProvider)
 from providers.bluetooth import BluetoothWatcher  # noqa: E402
 from providers.jbl import PROBE_LISTEN_S as JBL_PROBE_LISTEN_S  # noqa: E402
 from providers.bluetooth import NativeBluetoothWatcher  # noqa: E402
@@ -283,6 +284,7 @@ PROVIDER_LABELS = {
     "akg": "AKG N9 Hybrid",
     "alienware_aw920h": "Alienware AW920H",
     "aula_a7pro": "AULA A7Pro",
+    "maono": "MAONO PD200W",
     "pslink": "PULSE Explore",
     "evga": "EVGA X20",
     "niceboy": "Niceboy MW400",
@@ -324,6 +326,7 @@ PROVIDER_LABELS = {
     "mchose_k99": "MCHOSE K99 V3",
     "moondrop": "MOONDROP GM01 Pro",
     "ninjutso_sprime": "Ninjutso / Sprime mice",
+    "roccat": "ROCCAT Syn Max Air",
     "scyrox": "Scyrox V12M",
     "semico": "Semico keyboards",
     "zebronics": "Zebronics wireless mouse",
@@ -376,7 +379,7 @@ def make_providers(jbl_listen_first: float = 0.0) -> list:
     # jbl_listen_first: only --probe passes it, so its single poll waits for a JBL level
     return [RazerProvider(), BlackSharkV3XProvider(), AudezeProvider(), WLmouseProvider(), MchoseProvider(),
             HyperXAlpha2Provider(), HyperXCloud3Provider(), HyperXCloudCoreProvider(), HyperXProvider(),
-            KeychronProvider(), MchoseV9Pro2Provider(), VgnProvider(), AkgProvider(), AlienwareAw920hProvider(), AulaA7ProProvider(), PsLinkProvider(), NuphyProvider(), DarkrimProvider(), AtkExtraProvider(), CrocirisProvider(), ScyroxProvider(), SemicoProvider(), ZebronicsProvider(), EvgaProvider(), NiceboyProvider(), PiaoProvider(), PressPlayProvider(), PulsarProvider(), AresonProvider(), ArbiterProvider(), FantechProvider(), MsiProvider(), WraithProvider(), MachenikeProvider(), MoondropProvider(), NinjutsoSprimeProvider(),
+            KeychronProvider(), RoccatProvider(), MaonoProvider(), MchoseV9Pro2Provider(), VgnProvider(), AkgProvider(), AlienwareAw920hProvider(), AulaA7ProProvider(), PsLinkProvider(), NuphyProvider(), DarkrimProvider(), AtkExtraProvider(), CrocirisProvider(), ScyroxProvider(), SemicoProvider(), ZebronicsProvider(), EvgaProvider(), NiceboyProvider(), PiaoProvider(), PressPlayProvider(), PulsarProvider(), AresonProvider(), ArbiterProvider(), FantechProvider(), MsiProvider(), WraithProvider(), MachenikeProvider(), MoondropProvider(), NinjutsoSprimeProvider(),
             JblProvider(listen_first=jbl_listen_first), JblHidV3Provider(), CherryProvider(), CoolerMasterProvider(), RoyalKludgeProvider(), ZowieProvider(), FractalProvider(), LogitechProvider(), SteelSeriesProvider(), XInputProvider(),
             PlayStationProvider(), EightBitDoProvider(), BarracudaProvider(), BarracudaXProvider(), NintendoProvider(),
             AsusProvider(), GWolvesProvider(), AulaProvider(), AulaF108Provider(), LofreeProvider(), AstroProvider(), CorsairProvider(),
