@@ -269,9 +269,14 @@ class PulsarTest(unittest.TestCase):
         for raw, charging, mv, expected in (
             (10, False, None, 10), (45, False, 0, 45), (70, True, 65535, 70),
             (40, False, 2499, 40), (40, False, 4501, 40),
-            (5, False, 3000, 1), (5, False, 3420, 5), (15, False, 3540, 16),
+            # on battery the firmware percentage is shown as it is
+            (5, False, 3000, 5), (30, False, 3720, 30), (94, False, 4020, 94),
+            (95, False, 4110, 95), (100, False, 4200, 100),
+            # charging below 95: the voltage rises with the charger, so it is not used
+            (40, True, 4000, 40), (94, True, 4110, 94),
+            # charging at the firmware's 95 ceiling: the voltage refines it
+            (95, True, 3900, 95), (95, True, 4088, 96), (95, True, 4201, 99),
             (100, True, 0, 99), (100, True, 4109, 99), (100, True, 4110, 100),
-            (95, False, 4110, 100),
         ):
             with self.subTest(raw=raw, charging=charging, mv=mv):
                 self.assertEqual(expected, P.me5_display_level(raw, charging, mv))
@@ -491,8 +496,8 @@ class PulsarTest(unittest.TestCase):
         self.assertEqual((key, "Dark Project ME5 Pro (8K receiver)", 96, False, False),
                          (d.key, d.name, d.level, d.charging, d.online))
         buses[:] = [FakeBus(0x3554, 0xF5BC, [reply(94, 0, 4020)])]
-        [d] = provider.poll()
-        self.assertEqual((key, 80, False, True), (d.key, d.level, d.charging, d.online))
+        [d] = provider.poll()   # on battery the firmware percentage is shown as it is
+        self.assertEqual((key, 94, False, True), (d.key, d.level, d.charging, d.online))
         buses.clear()
         self.assertEqual([], provider.poll())
 

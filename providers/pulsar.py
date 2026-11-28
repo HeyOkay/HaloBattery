@@ -274,26 +274,33 @@ KINDS: Dict[Tuple[int, int], str] = {(0x3554, 0xFA09): "keyboard",
 
 
 # Default 5%-step table and interpolation from the installed Dark Project ME5 Pro
-# HIDUsb.dll 1.0.0.32, RVAs 0x5e78 and 0x61c0. The vendor UI also smooths its
-# display over time. Here each valid sample supplies a fresh voltage estimate.
+# HIDUsb.dll 1.0.0.32, RVAs 0x5e78 and 0x61c0. Used only at the top of a charge,
+# where the firmware percentage stops at 95 (see me5_display_level).
 ME5_VOLTAGES = (3050, 3420, 3480, 3540, 3600, 3660, 3720, 3760, 3800, 3840, 3880,
                 3920, 3940, 3960, 3980, 4000, 4020, 4040, 4060, 4080, 4110)
 
 
 def me5_display_level(raw: int, charging: bool, mv: Optional[int]) -> int:
-    if raw == 0:
-        return 0
-    if mv is None or not 2500 <= mv <= 4500:   # missing or implausible single-cell voltage
-        return min(raw, 99) if charging else raw
-    band = bisect_right(ME5_VOLTAGES, mv) - 1
-    if band < 0:
-        return 1
-    if band == len(ME5_VOLTAGES) - 1:
-        return 99 if charging and raw < 100 else 100
+    """The firmware percentage, refined by voltage only at the top of a charge.
 
+    While charging, the firmware percentage stops at 95 although the cell keeps
+    filling; the manufacturer's software then follows the voltage, and so does this.
+    Everywhere else the firmware percentage is shown as it is: the voltage curve
+    moves a few percent between polls on noise alone, rises as soon as the charger
+    is connected, and has been checked against the firmware at only one point.
+    """
+    if not charging:
+        return raw
+    if raw < 95 or mv is None or not 2500 <= mv <= 4500:
+        return min(raw, 99)
+    band = bisect_right(ME5_VOLTAGES, mv) - 1
+    if band == len(ME5_VOLTAGES) - 1:
+        return 100 if raw >= 100 else 99
+    if band < 0:
+        return min(raw, 99)
     lower, upper = ME5_VOLTAGES[band:band + 2]
     level = band * 5 + (mv - lower) // ((upper - lower) // 5)
-    return level + 1 if level in (0, 15) else level
+    return min(99, max(raw, level))
 
 
 def parse_me5_power(r) -> Optional[Tuple[int, bool]]:

@@ -691,14 +691,17 @@ The owner's wired mouse returned `08 04 00 00 00 02 5f 01 0f f8 00 00 00 00 00 0
 cable reading takes precedence when both answer. After unplugging the cable, a
 silent receiver retains the last level in grey until the mouse reports again.
 
-The firmware percentage can stay at 95 while voltage rises. A later wired report
-from the same mouse was `08 04 00 00 00 02 5f 01 10 69 00 00 00 00 00 00 6e`.
-At 4201 mV the owner's Dark Project software displayed 99%. Halo Battery uses the
-voltage curve from the Windows driver's `HIDUsb.dll` 1.0.0.32 to calculate the
-percentage on each fresh sample. The two wired reports above yield 96% and 99%.
-The manufacturer also smooths its display over time, so intermediate readings
-can differ. Diagnostics include the original percentage, voltage and displayed
-estimate. [Manufacturer's ME5 Pro software download](https://darkproject.ru/products/DP-ME5-2001)
+While charging, the firmware percentage can stay at 95 while voltage rises. A
+later wired report from the same mouse was
+`08 04 00 00 00 02 5f 01 10 69 00 00 00 00 00 00 6e`. At 4201 mV the owner's
+Dark Project software displayed 99%. Only in that case (charging, firmware at 95
+or above) Halo Battery refines the percentage with the voltage curve from the
+Windows driver's `HIDUsb.dll` 1.0.0.32, never below the firmware value and at most
+99% until the curve's top (4110 mV) is reached. The two wired reports above yield
+96% and 99%. Otherwise the firmware percentage is shown unchanged: the curve
+moves a few percent between polls on voltage noise, rises as soon as a charger is
+connected, and has been checked against the firmware at one point only (3720 mV =
+30%). Diagnostics include the original percentage, voltage and displayed value. [Manufacturer's ME5 Pro software download](https://darkproject.ru/products/DP-ME5-2001)
 
 ### Pulsar X2 V2 Mini, Pulsar X2 CrazyLight Mini, ATK VXE R1 SE+, VXE R1 Pro Max
 
