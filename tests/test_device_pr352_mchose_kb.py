@@ -135,10 +135,11 @@ class ParseTest(unittest.TestCase):
 
 class PollTest(unittest.TestCase):
     def setUp(self):
-        self._saved = (K.hid, K.hidlist)
+        self._saved = (K.hid, K.hidlist, K.output_length)
+        K.output_length = lambda path: K.REPORT_SIZE   # the G75 Pro's 20-byte collection
 
     def tearDown(self):
-        K.hid, K.hidlist = self._saved
+        K.hid, K.hidlist, K.output_length = self._saved
 
     def poll(self, fake, ents):
         K.hid = types.SimpleNamespace(device=lambda: fake)
@@ -215,6 +216,24 @@ class PollTest(unittest.TestCase):
         out = p.poll()
         self.assertEqual([(s.key, s.level, s.online) for s in out],
                          [("mchose_kb:3554fa09", 47, False)])
+
+    def test_an_aula_fa09_collection_is_never_written_to(self):
+        # AULA F75 / LEOBOG Hi75C Pro: the same id and collection, but its output report
+        # takes the 17-byte Compx frame read by providers/pulsar.py; unknown is not written
+        for length in (17, None, 0, 64):
+            with self.subTest(length=length):
+                K.output_length = lambda path, n=length: n
+                fake = FakeKeyboard([reply()])
+                out, diag = self.poll(fake, entries(vid=0x3554, pid=0xFA09))
+                self.assertEqual(out, [])
+                self.assertEqual(fake.sent, [])
+                self.assertTrue(any("nothing sent" in line for line in diag))
+
+    def test_the_length_gate_does_not_apply_to_mchose_receivers(self):
+        K.output_length = lambda path: None
+        fake = FakeKeyboard([reply(0x2A, 0x00)])
+        out, _ = self.poll(fake, entries())
+        self.assertEqual([(s.key, s.level) for s in out], [("mchose_kb:2001", 42)])
 
     def test_other_compx_receivers_are_left_alone(self):
         for vid, pid in ((0x3554, 0xFA0A), (0x3554, 0xF508), (0x41E4, 0xFA09)):

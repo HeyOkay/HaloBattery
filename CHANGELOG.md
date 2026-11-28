@@ -11,10 +11,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - MCHOSE G75 Pro on its Compx receiver (`3554:FA09`): read with the MCHOSE M HUB
   getBattery frame already used for the K87 and G98 Pro, on the same `ff02:0002`
   collection. A silent receiver gets no placeholder icon, because AULA and LEOBOG
-  keyboards share its id.
-
-### Added
-
+  keyboards share its id. Only a receiver whose command collection takes the 20-byte
+  frame is written to, so the AULA / LEOBOG receivers read by the Compx reader are
+  never sent it.
 - React to a receiver or cable arriving or leaving, and to a resume from sleep, as
   soon as Windows reports it instead of at the next poll: a hidden window receives
   the same device and power broadcasts the vendor tools use and coalesces a dock's

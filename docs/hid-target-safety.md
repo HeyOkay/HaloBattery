@@ -86,5 +86,7 @@ are inferred from a product name.
 
 The G75 Pro's Compx receiver `3554:FA09` receives the same frame on the same
 interface-1 `FF02:0002` collection only. It answered on the owner's G75 Pro
-(47 %, valid checksum). Other Compx receivers (`FA0A`, mouse dongles) are not
-targets of this provider.
+(47 %, valid checksum). It is only written to when Windows reports a 20-byte
+output report on that collection; the AULA F75 / LEOBOG Hi75C Pro receivers share
+the id but take the 17-byte Compx frame there, so they are never sent this command.
+Other Compx receivers (`FA0A`, mouse dongles) are not targets of this provider.

@@ -607,8 +607,11 @@ G98 Pro meaning; a G75 on its cable was not observed.
 
 `3554:FA09` is also the receiver of the AULA F75 and LEOBOG Hi75C Pro, which the
 Compx report-8 reader in `providers/pulsar.py` claims. On the G75 Pro that reader
-skips the collection (its 17-byte frame does not fit the 20-byte output report),
-so one keyboard does not get two icons. A silent `FA09` receiver gets no
+gets no valid reply (its 17-byte frame does not fit the 20-byte output report),
+so one keyboard does not get two icons. This provider in turn only writes to an
+`FA09` collection whose output report Windows reports as 20 bytes; the AULA /
+LEOBOG collection takes the 17-byte frame (and an unknown length is not written
+to), so those keyboards are never sent the MCHOSE command. A silent `FA09` receiver gets no
 placeholder icon from this provider, so an AULA owner never sees a ghost
 "MCHOSE G75 Pro"; a G75 that was read before keeps its greyed level while it
 sleeps.

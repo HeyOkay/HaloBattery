@@ -43,6 +43,9 @@ baigegege/halobattery-mchose-zh (``providers/compx.py``, measured on a G75 3.0).
 The receiver id is shared with AULA / LEOBOG keyboards that providers/pulsar.py reads with the
 Compx report-8 frame, so a silent FA09 receiver gets no placeholder icon here: an AULA owner
 never sees a ghost "MCHOSE G75 Pro". A G75 that was read before keeps its greyed level.
+The frame is only sent when Windows reports a 20-byte output report on that collection (the
+G75 Pro's); the AULA / LEOBOG collection takes the 17-byte Compx frame, and an unknown length
+is not written to, so those keyboards are never sent this MCHOSE command.
 """
 from __future__ import annotations
 
@@ -53,6 +56,7 @@ import hid
 
 from . import hidlist
 from .base import DeviceStatus, Provider, hexdump, log
+from .compx import output_length
 
 VENDOR = 0x41E4
 # (vendor id, product id) -> tray name
@@ -62,6 +66,9 @@ PRODUCTS = {(VENDOR, 0x2001): "MCHOSE K87",
 # receivers that get a "no reading yet" icon while the keyboard is silent; the shared Compx
 # receiver does not (see the module docstring)
 PLACEHOLDER = {(VENDOR, 0x2001), (VENDOR, 0x2004)}
+# shared receivers written to only when Windows reports the 20-byte output report: the
+# AULA / LEOBOG FA09 collection takes the 17-byte Compx frame (providers/pulsar.py)
+SHARED = {(0x3554, 0xFA09)}
 VENDORS = sorted({vid for vid, _ in PRODUCTS})
 USAGE_PAGE = 0xFF02
 USAGE = 0x0002
@@ -187,6 +194,11 @@ class MchoseKbProvider(Provider):
             pid = ident[1]
             key = self._key(*ident)
             if key in seen:
+                continue
+            if ident in SHARED and output_length(d["path"]) != REPORT_SIZE:
+                self._diag.append(f"[MCHOSE-KB] {ident[0]:04x}:{pid:04x} output="
+                                  f"{output_length(d['path'])} is not the {REPORT_SIZE}-byte "
+                                  "report; not an MCHOSE receiver, nothing sent")
                 continue
             product = (d.get("product_string") or "").strip()
             name = PRODUCTS[ident] if PRODUCTS[ident] else product
