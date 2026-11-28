@@ -16,6 +16,10 @@ from .machenike import MachenikeProvider  # noqa: F401
 from .arbiter import ArbiterProvider  # noqa: F401
 from .areson import AresonProvider  # noqa: F401
 from .alienware import AlienwareProvider  # noqa: F401
+from .alienware_aw920h import AlienwareAw920hProvider  # noqa: F401
+from .akg import AkgProvider  # noqa: F401
+from .aula_a7pro import AulaA7ProProvider  # noqa: F401
+from .pslink import PsLinkProvider  # noqa: F401
 from .barracuda import BarracudaProvider  # noqa: F401
 from .barracuda_x import BarracudaXProvider  # noqa: F401
 from .audeze import AudezeProvider  # noqa: F401
@@ -25,6 +29,10 @@ from .wraith import WraithProvider  # noqa: F401
 from .mchose import MchoseProvider  # noqa: F401
 from .mchose_k99 import MchoseK99Provider  # noqa: F401
 from .mchose_v9 import MchoseV9Provider  # noqa: F401
+from .mchose_v9pro2 import MchoseV9Pro2Provider  # noqa: F401
+from .vgn import VgnProvider  # noqa: F401
+from .maono import MaonoProvider  # noqa: F401
+from .roccat import RoccatProvider  # noqa: F401
 from .bluetooth import BluetoothProvider  # noqa: F401
 from .xinput import XInputProvider  # noqa: F401
 from .logitech import LogitechProvider  # noqa: F401
@@ -80,6 +88,7 @@ from .attackshark_r5 import AttackSharkR5Provider  # noqa: F401
 from .irocks import IRocksProvider  # noqa: F401
 from .turtlebeach import TurtleBeachProvider  # noqa: F401
 from .urx import UrxProvider  # noqa: F401
+from .waizowl import WaizowlProvider  # noqa: F401
 from .skullcandy import SkullcandyProvider  # noqa: F401
 from .rapoo import RapooProvider  # noqa: F401
 from .ajazz import AjazzProvider  # noqa: F401
