@@ -2,9 +2,10 @@ name: Build and release
 
 # Ordinary manual builds are unsigned artifact-only previews. Stable tags can
 # publish only outputs from the complete production signing/verification chain.
+# The owner-authorized v1.18.0 exception is isolated in unsigned-release-1.18.0.yml.
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "!v1.18.0"]
   workflow_dispatch:
     inputs:
       signpath_test:
@@ -71,7 +72,7 @@ jobs:
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 
       - name: Install dependencies
-        run: python -m pip install --require-hashes -r requirements-build.txt
+        run: python -m pip install --require-hashes -r requirements/requirements-build.txt
 
       - name: Unit tests
         run: python -m unittest discover -s tests
@@ -273,9 +274,25 @@ jobs:
             -F draft=false --jq '.draft')" == false ]]
           # These commands prove that the external immutable-release policy
           # actually protected this publication and its three release assets.
-          gh release verify "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"
+          # GitHub release attestations may appear after publication. Retry
+          # read-only verification only; never repeat publication or uploads.
+          verify_with_retry() {
+            local attempt
+            for attempt in {1..12}; do
+              if "$@"; then
+                return 0
+              fi
+              if [[ "$attempt" -lt 12 ]]; then
+                echo "Waiting for GitHub verification (attempt $attempt/12)."
+                sleep 5
+              fi
+            done
+            echo "GitHub verification failed after 12 attempts." >&2
+            return 1
+          }
+          verify_with_retry gh release verify "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"
           for asset in "$ZIP" "$SETUP" release-assets/SHA256SUMS.txt; do
-            gh release verify-asset "$RELEASE_TAG" "$asset" --repo "$GITHUB_REPOSITORY"
+            verify_with_retry gh release verify-asset "$RELEASE_TAG" "$asset" --repo "$GITHUB_REPOSITORY"
           done
   signing_build:
     if: (github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && (inputs.signpath_test || inputs.signpath_release))
@@ -317,7 +334,7 @@ jobs:
         with:
           dotnet-version: '10.0.404'
       - name: Install locked dependencies
-        run: python -m pip install --require-hashes -r requirements-build.txt
+        run: python -m pip install --require-hashes -r requirements/requirements-build.txt
       - name: Unit tests
         run: python -m unittest discover -s tests
       - name: Build unsigned application

@@ -1,13 +1,13 @@
 # Building HaloBattery
 
 Run `scripts/build_exe.bat` from the repository root on Windows. Install .NET SDK
-10.0.404 first; `global.json` disables SDK roll-forward. Local packaging uses the
+10.0.404 first; `ui/global.json` disables SDK roll-forward. Local packaging uses the
 Python interpreter you invoke and records its version. CI packages with exactly
 Python 3.12.10, the available Windows binary release for the existing 3.12 build
 line; this is a toolchain pin, not a claim that it contains every later source-only
 Python security fix. A Python runtime upgrade needs its own package validation.
 
-The local builder installs `requirements-build.txt` into a fresh build-only
+The local builder installs `requirements/requirements-build.txt` into a fresh build-only
 environment with mandatory hashes and binary wheels. Existing global packages
 are not accepted as already-verified build dependencies. The environment is not
 included in the application. The optional `--wheelhouse` argument to
@@ -61,7 +61,7 @@ the custom frame rather than silently skipping it. JIT QA retains reflection.
 The default native-tool cache is `.build/settings-aot-toolchain`.
 `-ToolchainCache` selects a dedicated local build directory, and
 `-OfflineToolchain` refuses a missing archive. CI uses a cache under RUNNER_TEMP.
-The default NuGet feed is repository `NuGet.Config`; an explicit `-NuGetConfig`
+The default NuGet feed is `ui/NuGet.Config`; an explicit `-NuGetConfig`
 and `-PackagesDirectory` can select an offline feed/cache. For example:
 
 ```powershell
@@ -119,7 +119,11 @@ workflow. Publication follows verification of those attestations; afterward,
 `gh release verify <tag>` and `gh release verify-asset <tag> <file>` check the
 immutable release and its assets. These attestations do not code-sign the EXE
 or replace Authenticode signatures. Stable publication additionally requires the
-complete production SignPath chain described in [Signing](signing.md).
+complete production signing chain described in [Signing](signing.md).
+The single owner-authorized exception is `v1.18.0`, published unsigned by
+`unsigned-release-1.18.0.yml` while the production certificate is pending. Its
+checksums, provenance, main ancestry, reviewed source and immutable publication
+still apply.
 
 Only the publisher receives `contents: write`, `id-token: write` and
 `attestations: write`. Build/test jobs keep read-only repository permissions,
@@ -130,6 +134,11 @@ not a substitute for the actual GitHub repository setting.
 A failed upload or attestation can leave an unpublished draft. A rerun stops
 rather than modifying it. Inspect the failed run and draft, retain evidence,
 and recover deliberately; there is no automated asset deletion or overwrite.
+
+After publication, release and asset verification each retry up to 12 times,
+with 5-second pauses, while GitHub makes the attestations available. A persistent
+verification error still fails the workflow. These retries never repeat uploads
+or publication.
 
 ## Pre-release publication
 
@@ -170,5 +179,5 @@ to use only the latest stable release.
 
 ## Test code signing
 
-See [Test signing with SignPath](signing.md) for the explicit manual TEST mode,
+See [Test code signing](signing.md) for the explicit manual TEST mode,
 protected environment setup and remaining production-signing requirements.
