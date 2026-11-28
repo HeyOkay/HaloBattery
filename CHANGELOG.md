@@ -18,6 +18,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
   keyboards share its id. Only a receiver whose command collection takes the 20-byte
   frame is written to, so the AULA / LEOBOG receivers read by the Compx reader are
   never sent it.
+- Add four single-model readers from BatteryHub: AKG N9 Hybrid (`0ecb:20d9`,
+  charging unknown), Alienware AW920H (`413c:a515`, charging byte), AULA A7Pro
+  (`38a6:0001`; a full battery on the cable is shown as fully charged, not
+  charging) and PULSE Explore on the PlayStation Link adapter (`054c:0ecc`, the
+  lower earbud, charging unknown). None has been hardware-tested in Halo yet. See
+  `docs/protocols.md`, "Ported BatteryHub single-model readers".
 - React to a receiver or cable arriving or leaving, and to a resume from sleep, as
   soon as Windows reports it instead of at the next poll: a hidden window receives
   the same device and power broadcasts the vendor tools use and coalesces a dock's
