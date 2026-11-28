@@ -98,6 +98,7 @@ MESSAGES = {
     "provider.piao": "Myszy IPI PIAO",
     "provider.pressplay": "Press Play ICARUS V2",
     "provider.urx": "URX Core75",
+    "provider.waizowl": "Myszy Waizowl",
     "provider.lamzu": "Myszy LAMZU",
     "provider.lamzu_sw": "Lamzu Tachi (odbiornik 8K)",
     "provider.lofree": "Klawiatury Lofree, myszy AULA V9",

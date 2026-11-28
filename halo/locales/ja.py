@@ -119,6 +119,7 @@ MESSAGES = {
     "provider.piao": "IPI PIAO マウス",
     "provider.pressplay": "Press Play ICARUS V2",
     "provider.urx": "URX Core75",
+    "provider.waizowl": "Waizowl マウス",
     "provider.lamzu": "LAMZU マウス",
     "provider.lamzu_sw": "Lamzu Tachi (8K receiver)",
     "provider.lofree": "Lofree キーボード、AULA V9 マウス",

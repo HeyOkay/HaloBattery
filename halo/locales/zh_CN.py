@@ -119,6 +119,7 @@ MESSAGES = {
     "provider.piao": "IPI PIAO 鼠标",
     "provider.pressplay": "Press Play ICARUS V2",
     "provider.urx": "URX Core75",
+    "provider.waizowl": "Waizowl 鼠标",
     "provider.lamzu": "LAMZU 鼠标",
     "provider.lamzu_sw": "Lamzu Tachi (8K receiver)",
     "provider.lofree": "Lofree 键盘、AULA V9 鼠标",

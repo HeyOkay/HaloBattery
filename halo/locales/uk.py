@@ -115,6 +115,7 @@ MESSAGES = {
     "provider.piao": "Миші IPI PIAO",
     "provider.pressplay": "Press Play ICARUS V2",
     "provider.urx": "URX Core75",
+    "provider.waizowl": "Миші Waizowl",
     "provider.lamzu": "Миші LAMZU",
     "provider.lamzu_sw": "Lamzu Tachi (приймач 8K)",
     "provider.lofree": "Клавіатури Lofree, миші AULA V9",

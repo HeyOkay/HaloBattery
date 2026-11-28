@@ -8,6 +8,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Waizowl OGM Pro V2 on the OGM 8K receiver (`1915:0728`), read with the requests of
+  Waizowl's own web driver (Waizowl Hub). On its USB cable (`1915:07A2`) the mouse is
+  shown as charging on the same icon, with the last level read before it was plugged
+  in: the cable reply always says 100 %.
 - React to a receiver or cable arriving or leaving, and to a resume from sleep, as
   soon as Windows reports it instead of at the next poll: a hidden window receives
   the same device and power broadcasts the vendor tools use and coalesces a dock's

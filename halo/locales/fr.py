@@ -118,6 +118,7 @@ MESSAGES = {
     "provider.piao": "Souris IPI PIAO",
     "provider.pressplay": "Press Play ICARUS V2",
     "provider.urx": "URX Core75",
+    "provider.waizowl": "Souris Waizowl",
     "provider.lamzu": "Souris LAMZU",
     "provider.lamzu_sw": "Lamzu Tachi (8K receiver)",
     "provider.lofree": "Claviers Lofree, souris AULA V9",
