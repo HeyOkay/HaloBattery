@@ -11,8 +11,9 @@ skipped. No reply within 1.5 s means the headset is off or asleep.
 
 Discharging percentage comes from the measured voltage curve in BatteryHub;
 charging voltage is not a reliable state of charge, so while charging the
-reader shows a charging message instead of a percentage. `4/5` and `Full`
-states are derived from the same reply.
+reader shows a charging message instead of a percentage; at 4180 mV or more on
+the charger it shows the headset as fully charged (100 %), BatteryHub's `Full`.
+A tagged reply below 3000 mV is not a measurement and is never shown as 0 %.
 
 Protocol source: BatteryHub 1.1.1 src/drivers/roccat.cpp (GPL-3.0-or-later;
 protocol reference only), from Swarm captures and ferloom's Rust port.
@@ -34,6 +35,8 @@ REPORT_LEN = 64
 TAG = 0x8A
 TIMEOUT_S = 1.5
 KEY = "roccat:3a3f"
+FULL_MV = 4180   # on the charger at or above this: BatteryHub's "Full"
+MIN_MV = 3000    # below the cell's cut-off: not a reading (a 0 % would fire the critical alert)
 NAME = "ROCCAT Syn Max Air"
 
 # Discharging under load: (millivolts, percent), measured on one unit.
@@ -75,6 +78,8 @@ def parse_reply(report) -> Optional[dict]:
         return None
     level = b[4]
     mv = b[6] | (b[7] << 8)
+    if mv < MIN_MV:
+        return None
     charging = len(b) > 10 and b[10] == 0x01
     return {"level": level, "mv": mv, "charging": charging}
 
@@ -110,9 +115,12 @@ class RoccatProvider(Provider):
             except (OSError, ValueError):
                 pass
             try:
-                dev.write(make_request())
+                written = dev.write(make_request())
             except (OSError, ValueError) as e:
                 self._diag.append(f"  write: {e}")
+                return None
+            if written is not None and written < 0:
+                self._diag.append("  write: refused")
                 return None
             deadline = time.monotonic() + TIMEOUT_S
             while time.monotonic() < deadline:
@@ -155,9 +163,12 @@ class RoccatProvider(Provider):
                                  kind="headset", charging_known=True)]
         mv = got["mv"]
         if got["charging"]:
-            approx = "on cable, full" if mv >= 4180 else "charging (level unavailable)"
+            if mv >= FULL_MV:
+                return [DeviceStatus(KEY, NAME, 100, True, True, "roccat",
+                                     kind="headset", full=True)]
             return [DeviceStatus(KEY, NAME, None, True, True, "roccat",
-                                 approx=approx, kind="headset")]
+                                 approx="charging (level not reported while charging)",
+                                 kind="headset", ui_message="state.charging_level_unknown")]
         return [DeviceStatus(KEY, NAME, percent_from_mv(mv), False, True, "roccat",
                              kind="headset")]
 

@@ -31,6 +31,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
   battery level are opened, only feature and input reports are read, and a vendor
   driver's reading always wins over the fallback. Windows' own HID parser supplies
   the report layout, so nothing is guessed.
+- Add two more BatteryHub readers: ROCCAT Syn Max Air (`1e7d:3a3f`, voltage
+  curve while discharging; charging message without a percent, fully charged
+  at 4180 mV on the charger) and MAONO PD200W (`352f:040e`, register `0x0042`;
+  charging unknown). The standard-HID fallback no longer reads the MAONO
+  receiver, whose battery field shows 0 % while the microphone is off. Both are
+  unverified in Halo; see `docs/protocols.md`, "Ported BatteryHub batch 6".
 
 ### Fixed
 
@@ -170,10 +176,6 @@ and the project follows [Semantic Versioning](https://semver.org/).
   battery/history mutations without changing device requests or controller identities.
 
 ### Added
-- Add two more BatteryHub readers: ROCCAT Syn Max Air (`1e7d:3a3f`, voltage
-  curve while discharging; charging message without a percent) and MAONO
-  PD200W (`352f:040e`, register `0x0042`; charging unknown). Both are
-  unverified in Halo; see `docs/protocols.md`, "Ported BatteryHub batch 6".
 - ROYUAN 2.4 GHz keyboards (`3151:4011` receiver, reported on an Epomaker TH80 ISO):
   read the receiver's `0xF7` status feature report - keyboard level, link byte and
   device type - from the exchange documented and hardware-measured in

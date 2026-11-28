@@ -1910,9 +1910,12 @@ unnumbered reports. The read-only request is `8A 07 06 01`; the reply is
 `8A` is the reply tag; `E0..E6` event reports are skipped. Discharging percent
 comes from the measured voltage curve (4080 mV = 100 %, 3500 mV = 0 %, with
 interpolation). While charging, terminal voltage says little about state of
-charge, so the reader shows `Charging` or `on cable, full` at 4180 mV instead of
-a percentage. No reply within 1.5 s means the headset is off or asleep.
-Source: BatteryHub `src/drivers/roccat.cpp`.
+charge, so the reader shows "charging (level not reported while charging)"
+instead of a percentage; at 4180 mV or more on the charger it shows the headset
+as fully charged (100 %). A tagged reply below 3000 mV is dropped rather than
+shown as 0 %. No reply within 1.5 s means the headset is off or asleep.
+Source: BatteryHub `src/drivers/roccat.cpp` (Swarm USB captures, first
+implemented in ferloom/Wireless-Device-Battery-Monitor `src/drivers/roccat.rs`).
 
 ### MAONO PD200W
 
@@ -1925,7 +1928,11 @@ input/output reports and no feature reports. The battery is a register read:
 The request checksum is the two's complement of bytes 0..6; the reply checksum
 sits at `len - 2` and covers bytes 0..`len - 3`. Register `0x0042` carries the
 percentage. Only GET is sent; charging is not established and is marked
-unknown. Source: BatteryHub `src/drivers/maono.cpp`.
+unknown. The receiver stays enumerated while the microphone is off and its
+standard battery field then reads 0 %, so the standard-HID fallback skips
+`352f:040e` (`VENDOR_OWNED` in `providers/hid_battery.py`). Source: BatteryHub
+`src/drivers/maono.cpp`, which builds on iamsh4/maomao `protocol-pd200w.md`
+(transport) and shahriyardx/maono `src/mic.rs` (PD100W battery register).
 
 ## Ported BatteryHub device families
 

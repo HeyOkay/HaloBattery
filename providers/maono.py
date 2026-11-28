@@ -115,9 +115,12 @@ class MaonoProvider(Provider):
             except (OSError, ValueError):
                 pass
             try:
-                dev.write(make_request())
+                written = dev.write(make_request())
             except (OSError, ValueError) as e:
                 self._diag.append(f"  write: {e}")
+                return None
+            if written is not None and written < 0:
+                self._diag.append("  write: refused")
                 return None
             deadline = time.monotonic() + TIMEOUT_S
             while time.monotonic() < deadline:
