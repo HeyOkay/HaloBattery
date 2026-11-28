@@ -178,6 +178,8 @@ MESSAGES = {
     "provider.kraken_v4": "Razer Kraken V4",
     "provider.mchose_kb": "Claviers MCHOSE",
     "provider.mchose_v9": "MCHOSE V9 Pro",
+    "provider.mchose_v9pro2": "MCHOSE V9 Pro 2",
+    "provider.vgn": "VGN OMNISOUND",
     "provider.monsgeek": "Claviers MonsGeek",
     "provider.royuan": "Claviers ROYUAN",
     "provider.redsquare": 'Clavier Red Square Alumix TKL',

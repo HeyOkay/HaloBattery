@@ -168,6 +168,12 @@ captures. Check charging transitions before calling any of them confirmed.
 | [AULA A7Pro](protocols.md#aula-a7pro) | 2.4 GHz receiver (38a6:0001) | no |
 | [PULSE Explore](protocols.md#pulse-explore) | PlayStation Link adapter (054c:0ecc) | no |
 
+## Ported BatteryHub headset readers
+
+captures. Check charging transitions before calling either confirmed.
+
+| [MCHOSE V9 Pro 2](protocols.md#mchose-v9-pro-2) | 2.4 GHz dongle (3837:6011) | no |
+| [VGN OMNISOUND](protocols.md#vgn-omnisound) | 2.4 GHz dongle (372e:10bb) | no |
 ## Ported from BatteryHub 1.1.1
 
 Every row is unverified in Halo: the reader comes from BatteryHub's documented

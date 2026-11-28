@@ -53,6 +53,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   connected earbuds so low-battery alerts apply. Battery and link queries are
   resent a limited number of times when the receiver returns replies to other
   requests.
+- Add two more BatteryHub headset readers: MCHOSE V9 Pro 2 (`3837:6011`,
+  charging bit and percent in the MC battery body) and VGN OMNISOUND
+  (`372e:10bb`, level only, charging unknown). Both are unverified in Halo;
+  see `docs/protocols.md`, "Ported BatteryHub headset readers".
 
 ### Fixed
 
