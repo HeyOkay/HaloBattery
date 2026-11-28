@@ -305,6 +305,31 @@ class UserReturnTests(HideRenameTestCase):
             app.wait_next(sig=None)
         self.assertGreater(len(waits), 25, "quiet mode must not start polling on input")
 
+    def refresh_wait(self, refresh_interval):
+        app = make_app({"interval": 600})
+        app.providers = [types.SimpleNamespace(name="atk_n9", refresh_interval=refresh_interval)]
+        calls = []
+        app._polling_runtime = types.SimpleNamespace(
+            pending=lambda: False, pump=lambda: None,
+            configure=lambda disabled, fullmode=False, **kw: calls.append(kw))
+        states = iter([False])                      # not full screen when the wait starts
+        p = mock.patch.object(hb, "fullscreen_app_running", lambda: next(states, True))
+        p.start()
+        self.addCleanup(p.stop)
+        clock = iter(range(0, 100000, 3))
+        self.loop(app, iter([1000] * 1000), stop_after=20)
+        with mock.patch.object(hb.time, "time", lambda: next(clock)):
+            app.wait_next(sig=None)
+        return calls
+
+    def test_a_game_starting_mid_wait_stops_receiver_refresh(self):
+        # #604: the five-second receiver refresh must not run through a game
+        # until the next scheduled poll, which can be up to an hour away.
+        self.assertEqual([{"refresh": False}], self.refresh_wait(5.0))
+
+    def test_no_refresh_provider_means_no_extra_configure(self):
+        self.assertEqual([], self.refresh_wait(None))
+
     def test_touchpad_activity_re_reads_a_greyed_device_too(self):
         # the mouse can fall asleep while the hand is on the touchpad, so when the
         # hand comes back the input never paused for the gate above to see (#87)

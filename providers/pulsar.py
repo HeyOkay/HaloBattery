@@ -146,6 +146,13 @@ from .compx import (CHECKSUM_BASE, CMD_POWER, CONTROL_USAGE, PAYLOAD_HEADER, PAY
                     checksum, make_request, output_length, parse_power, set_output_query,
                     voltage_mv)
 
+# dongkid/g49-web-control at da76cef7822741421a7612f1db4bbdb18d199dfd:
+# js/protocol.js lines 48-79, 581-603 and js/mouse-api.js lines 164-185.
+# Same report-8 command 04 and checksum. WebHID filters FF04, but on Windows
+# only FF02:0002 carries report 8 (17-byte input/output); FF04 is feature-only.
+REDRAGON_4K_PIDS = frozenset((0xF54C, 0xF54F, 0xF55F, 0xF54E))
+REDRAGON_REFRESH = 15.0   # seconds; see docs/protocols.md, receiver power-cycle refresh
+
 CONTROL_INTERFACE = 1           # the tool reads its 17-byte replies on interface 1
 FLUSH_TIMEOUT_MS = 30
 
@@ -211,6 +218,10 @@ PIDS: Dict[int, Dict[int, str]] = {
         0xF506: "VGN Dragonfly 4K (wired)",
         0xF5D5: "Redragon M991 / K1NG Max (2.4 GHz)",
         0xF55D: "Redragon M916 Pro / M913 (2.4 GHz)",
+        0xF54C: "Redragon M916 Pro 4K (1K receiver)",
+        0xF54F: "Redragon M916 Pro 4K (4K receiver)",
+        0xF55F: "Redragon M916 Pro 4K (alternate 4K receiver)",
+        0xF54E: "Redragon M916 Pro 4K (wired)",
         0xF55E: "Redragon M991 (wired)",
         0xFA09: "Compx 2.4 GHz keyboard",
         0xF520: "Teevolution Terra Pro (1K receiver)",
@@ -384,6 +395,7 @@ class PulsarProvider(Provider):
 
     def __init__(self):
         self._diag: List[str] = []
+        self.refresh_interval = None
         # key -> (name, level, charging, when it was last read, pictogram)
         self._last: Dict[str, Tuple[str, int, bool, float, str]] = {}
         # key -> the name the mouse reported ("" when it did not give a known one)
@@ -650,6 +662,7 @@ class PulsarProvider(Provider):
 
     def poll(self) -> List[DeviceStatus]:
         self._diag = []
+        self.refresh_interval = None
         out = self._poll_sonix()
         out += self._poll_b4()
         now = time.time()
@@ -670,6 +683,10 @@ class PulsarProvider(Provider):
                 mine = [d for d in infos if d["product_id"] == pid]
                 if not mine:
                     continue
+                if vid == 0x3554 and pid in REDRAGON_4K_PIDS:
+                    # The refresh re-reads every receiver this provider covers,
+                    # so it is slower than the ATK N9 Pro's single serial port.
+                    self.refresh_interval = REDRAGON_REFRESH
                 key = f"pulsar:{vid:04x}{pid:04x}"
                 zero = (vid, pid) == (0x373B, 0x1154) or pid in atk_bitmouse.ZERO_PIDS
                 if zero and pid != atk_bitmouse.ZERO_CABLE and zero_cable:
@@ -679,7 +696,14 @@ class PulsarProvider(Provider):
                 present.add(key)
                 bitmouse = (vid, pid) in atk_bitmouse.PIDS
                 me5 = vid == 0x3554 and pid in (0xF5BC, 0xFB2D)
-                d = atk_bitmouse.pick(mine) if bitmouse else self._pick(mine, strict_control=me5)
+                if vid == 0x3554 and pid in REDRAGON_4K_PIDS:
+                    # Use only the CompX report-8 collection, never feature-only FF04.
+                    d = next((x for x in mine if (x.get("usage_page"), x.get("usage"))
+                              == CONTROL_USAGE and
+                              (output_length(x["path"]) is None or
+                               output_length(x["path"]) >= PAYLOAD_LEN)), None)
+                else:
+                    d = atk_bitmouse.pick(mine) if bitmouse else self._pick(mine, strict_control=me5)
                 if d is None:
                     self._diag.append(f"[Pulsar] pid={vid:04x}:{pid:04x}: no collection "
                                       f"to read among {len(mine)}")
@@ -713,6 +737,11 @@ class PulsarProvider(Provider):
                 else:
                     reply = self._query(d["path"], accept=parse_me5_power if me5 else parse_power)
                     parsed = parse_power(reply)
+                    if vid == 0x3554 and pid in REDRAGON_4K_PIDS and parsed is not None:
+                        # Same-target source accepts only a boolean charging flag and
+                        # refuses level 0 (mouse-api.js readBattery: level < 1).
+                        if reply[POWER_INDEX] not in (0, 1) or parsed[0] < 1:
+                            parsed = None
                 if parsed is None:
                     if not reply:
                         self._diag.append("    no reply (asleep, or the mouse is idle)")
