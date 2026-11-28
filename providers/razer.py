@@ -22,7 +22,8 @@ from typing import Dict, List, Optional, Tuple
 
 import hid
 
-from . import blackshark, blackshark2020, blackshark_mtk, blackshark_v3, hidlist
+# The Hammerhead receiver is read with its own verified HID format.
+from . import blackshark, blackshark2020, blackshark_mtk, blackshark_v3, hammerhead_v3x, hidlist
 from .base import DeviceStatus, Provider, hexdump, log
 
 RAZER_VID = 0x1532
@@ -412,6 +413,13 @@ class RazerProvider(Provider):
             kind = "keyboard" if pid in KEYBOARD_INTERFACE else ""
             diag_from = len(self._diag)
             self._diag.append(f"[Razer] {name} pid={pid:04x}, interfaces: {len(ifaces)}")
+            if pid == hammerhead_v3x.PID:
+                # Like Synapse's formatEarbudsBatteryData, connected earbuds count as on battery.
+                level = hammerhead_v3x.poll_level(ifaces, self._diag)
+                if level is not None:
+                    out.append(DeviceStatus(key, hammerhead_v3x.NAME, level, source=self.name,
+                                            kind="headset"))
+                continue
             if pid == blackshark2020.CABLE_PID:
                 self._diag.append("  skipped: 2020 charging cable; battery is read from receiver 0528")
                 continue

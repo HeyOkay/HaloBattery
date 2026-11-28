@@ -31,6 +31,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
   battery level are opened, only feature and input reports are read, and a vendor
   driver's reading always wins over the fallback. Windows' own HID parser supplies
   the report layout, so nothing is guessed.
+- Show Razer Hammerhead V3 X HyperSpeed earbud battery through its 2.4 GHz
+  charging-case receiver (`1532:0A64`). When both earbuds are connected, show
+  the lower of their reported levels. Use Synapse's on-battery status for
+  connected earbuds so low-battery alerts apply. Battery and link queries are
+  resent a limited number of times when the receiver returns replies to other
+  requests.
 
 ### Fixed
 
