@@ -14,7 +14,10 @@ This provider is the last resort, and deliberately narrow:
 * only feature and input reports are read, never written;
 * a reading that does not parse, or a level outside 0-100, is dropped rather than
   guessed;
-* one icon per (vendor, product), even if the device exposes several collections.
+* one icon per (vendor, product), even if the device exposes several collections;
+* a receiver in VENDOR_OWNED is skipped: its vendor reader owns it, and its standard
+  battery field is not the device's level (BatteryHub saw a switched-off MAONO PD200W's
+  receiver report 0 %, which would fire the critical alert under another name).
 
 A vendor driver always wins: `drop_hid_battery_duplicates` in the app removes this
 provider's reading when another provider already reports the same device.
@@ -26,6 +29,10 @@ from typing import Dict, List
 from halo import hidp
 from providers.base import DeviceStatus, Provider
 from providers import hidlist
+
+VENDOR_OWNED = {
+    (0x352F, 0x040E),   # MAONO PD200W receiver (providers/maono.py)
+}
 
 
 class HidBatteryProvider(Provider):
@@ -51,7 +58,7 @@ class HidBatteryProvider(Provider):
             vid = int(device.get("vendor_id") or 0)
             pid = int(device.get("product_id") or 0)
             path = device.get("path")
-            if not vid or not path:
+            if not vid or not path or (vid, pid) in VENDOR_OWNED:
                 continue
             key = f"hid:{vid:04x}:{pid:04x}"
             if key in found:

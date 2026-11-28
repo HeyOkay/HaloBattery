@@ -8,10 +8,34 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+<<<<<<< HEAD
 - Redragon M916 Pro 4K receivers (`3554:F54C/F54F/F55F`) and USB cable
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging
   queries, with bounded reads and no configuration writes.
+=======
+- Dark Project ME5 Pro battery level on its 2.4 GHz 8K receiver (`3554:F5BC`)
+  and USB cable (`3554:FB2D`), with one icon across both connections and a
+  charging indicator driven by the mouse's power report. Near the end of a charge,
+  where the firmware percentage stops at 95, the model's voltage calibration takes
+  the level the rest of the way to 100.
+- Waizowl OGM Pro V2 on the OGM 8K receiver (`1915:0728`), read with the requests of
+  Waizowl's own web driver (Waizowl Hub). On its USB cable (`1915:07A2`) the mouse is
+  shown as charging on the same icon, with the last level read before it was plugged
+  in: the cable reply always says 100 %.
+- MCHOSE G75 Pro on its Compx receiver (`3554:FA09`): read with the MCHOSE M HUB
+  getBattery frame already used for the K87 and G98 Pro, on the same `ff02:0002`
+  collection. A silent receiver gets no placeholder icon, because AULA and LEOBOG
+  keyboards share its id. Only a receiver whose command collection takes the 20-byte
+  frame is written to, so the AULA / LEOBOG receivers read by the Compx reader are
+  never sent it.
+- Add four single-model readers from BatteryHub: AKG N9 Hybrid (`0ecb:20d9`,
+  charging unknown), Alienware AW920H (`413c:a515`, charging byte), AULA A7Pro
+  (`38a6:0001`; a full battery on the cable is shown as fully charged, not
+  charging) and PULSE Explore on the PlayStation Link adapter (`054c:0ecc`, the
+  lower earbud, charging unknown). None has been hardware-tested in Halo yet. See
+  `docs/protocols.md`, "Ported BatteryHub single-model readers".
+>>>>>>> a80fcc7c8c75c3be5ec78c69524fb3304c55812e
 - React to a receiver or cable arriving or leaving, and to a resume from sleep, as
   soon as Windows reports it instead of at the next poll: a hidden window receives
   the same device and power broadcasts the vendor tools use and coalesces a dock's
@@ -35,6 +59,22 @@ and the project follows [Semantic Versioning](https://semver.org/).
   battery level are opened, only feature and input reports are read, and a vendor
   driver's reading always wins over the fallback. Windows' own HID parser supplies
   the report layout, so nothing is guessed.
+- Show Razer Hammerhead V3 X HyperSpeed earbud battery through its 2.4 GHz
+  charging-case receiver (`1532:0A64`). When both earbuds are connected, show
+  the lower of their reported levels. Use Synapse's on-battery status for
+  connected earbuds so low-battery alerts apply. Battery and link queries are
+  resent a limited number of times when the receiver returns replies to other
+  requests.
+- Add two more BatteryHub headset readers: MCHOSE V9 Pro 2 (`3837:6011`,
+  charging bit and percent in the MC battery body) and VGN OMNISOUND
+  (`372e:10bb`, level only, charging unknown). Both are unverified in Halo;
+  see `docs/protocols.md`, "Ported BatteryHub headset readers".
+- Add two more BatteryHub readers: ROCCAT Syn Max Air (`1e7d:3a3f`, voltage
+  curve while discharging; charging message without a percent, fully charged
+  at 4180 mV on the charger) and MAONO PD200W (`352f:040e`, register `0x0042`;
+  charging unknown). The standard-HID fallback no longer reads the MAONO
+  receiver, whose battery field shows 0 % while the microphone is off. Both are
+  unverified in Halo; see `docs/protocols.md`, "Ported BatteryHub batch 6".
 
 ### Fixed
 
@@ -46,6 +86,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Retry post-publication release and asset attestation verification when GitHub
   has not yet made the proofs available. Persistent verification errors still
   fail the workflow; publication and uploads are never repeated by these retries.
+- Show the charging indicator when Windows supplies a charging state for a connected Bluetooth device.
 
 ## [1.18.0] - 2026-11-27
 
