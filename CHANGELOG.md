@@ -31,6 +31,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
   battery level are opened, only feature and input reports are read, and a vendor
   driver's reading always wins over the fallback. Windows' own HID parser supplies
   the report layout, so nothing is guessed.
+- Show Razer Hammerhead V3 X HyperSpeed earbud battery through its 2.4 GHz
+  charging-case receiver (`1532:0A64`). When both earbuds are connected, show
+  the lower of their reported levels. Use Synapse's on-battery status for
+  connected earbuds so low-battery alerts apply. Battery and link queries are
+  resent a limited number of times when the receiver returns replies to other
+  requests.
 
 ### Fixed
 
@@ -168,8 +174,6 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 - Use independent protocol fixtures and cover the six originally surviving
   battery/history mutations without changing device requests or controller identities.
-- Retry Razer Hammerhead V3 X HyperSpeed battery and link queries a limited
-  number of times when the receiver returns replies to other requests.
 
 ### Added
 - ROYUAN 2.4 GHz keyboards (`3151:4011` receiver, reported on an Epomaker TH80 ISO):
@@ -181,10 +185,6 @@ and the project follows [Semantic Versioning](https://semver.org/).
   unknown. Test build 2 confirmed wired charging on hardware; the wireless replies with
   and without a wall charger differ only in the level byte
   ([#560](https://github.com/HeyOkay/HaloBattery/issues/560)).
-- Show Razer Hammerhead V3 X HyperSpeed earbud battery through its 2.4 GHz
-  charging-case receiver (`1532:0A64`). When both earbuds are connected, show
-  the lower of their reported levels. Use Synapse's on-battery status for
-  connected earbuds so low-battery alerts apply.
 - Read the ATK F1 V3 Ultimate+ on its 2.4 GHz CompX 8K receiver (`373B:1278`)
   with the shared 17-byte power query, so the tray shows its level (#571). This
   dongle refuses the interrupt-OUT write, so the query goes out as HID

@@ -22,7 +22,7 @@ from typing import Dict, List, Optional, Tuple
 
 import hid
 
-# Hammerhead 수신기는 검증된 전용 HID 형식으로 배터리를 읽는다.
+# The Hammerhead receiver is read with its own verified HID format.
 from . import blackshark, blackshark2020, blackshark_mtk, blackshark_v3, hammerhead_v3x, hidlist
 from .base import DeviceStatus, Provider, hexdump, log
 
@@ -414,7 +414,7 @@ class RazerProvider(Provider):
             diag_from = len(self._diag)
             self._diag.append(f"[Razer] {name} pid={pid:04x}, interfaces: {len(ifaces)}")
             if pid == hammerhead_v3x.PID:
-                # Synapse의 formatEarbudsBatteryData처럼 연결된 이어폰을 배터리 사용 중으로 처리한다.
+                # Like Synapse's formatEarbudsBatteryData, connected earbuds count as on battery.
                 level = hammerhead_v3x.poll_level(ifaces, self._diag)
                 if level is not None:
                     out.append(DeviceStatus(key, hammerhead_v3x.NAME, level, source=self.name,
