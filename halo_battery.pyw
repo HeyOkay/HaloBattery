@@ -3259,6 +3259,13 @@ class App:
                 if tick < maintenance_at:
                     continue
                 maintenance_at = tick + 2.5
+                if (not quiet and any(getattr(p, "refresh_interval", None) for p in self.providers)
+                        and self.quiet()):
+                    # A game went full screen mid-wait: stop receiver refresh polls now,
+                    # not at the next scheduled poll (up to the whole interval away).
+                    quiet = True
+                    runtime.configure(self.disabled_providers(), bool(self.cfg.get("playstation_full_mode")),
+                                      refresh=False)
             now = self.change_signature()
             if now != sig:
                 time.sleep(1.0)          # give Windows time to finish setting up the device

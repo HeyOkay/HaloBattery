@@ -12,9 +12,6 @@ and the project follows [Semantic Versioning](https://semver.org/).
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging
   queries, with bounded reads and no configuration writes.
-
-### Added
-
 - React to a receiver or cable arriving or leaving, and to a resume from sleep, as
   soon as Windows reports it instead of at the next poll: a hidden window receives
   the same device and power broadcasts the vendor tools use and coalesces a dock's
@@ -41,8 +38,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- Refresh connected Redragon M916 Pro 4K and ATK N9 Pro receivers every five
-  seconds on their existing provider workers, so power cycles update the icons
+- Refresh connected ATK N9 Pro receivers every 5 seconds and Redragon M916 Pro 4K
+  receivers every 15 seconds on their existing provider workers, so power cycles update the icons
   without waiting for the general battery interval. Quiet mode still suppresses
   these extra polls, and unplugged/disabled receivers stop refreshing.
 

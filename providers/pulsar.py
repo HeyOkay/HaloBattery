@@ -145,6 +145,7 @@ from .compx import (CHECKSUM_BASE, CMD_POWER, CONTROL_USAGE, PAYLOAD_HEADER, PAY
 # Same report-8 command 04 and checksum. WebHID filters FF04, but on Windows
 # only FF02:0002 carries report 8 (17-byte input/output); FF04 is feature-only.
 REDRAGON_4K_PIDS = frozenset((0xF54C, 0xF54F, 0xF55F, 0xF54E))
+REDRAGON_REFRESH = 15.0   # seconds; see docs/protocols.md, receiver power-cycle refresh
 
 CONTROL_INTERFACE = 1           # the tool reads its 17-byte replies on interface 1
 FLUSH_TIMEOUT_MS = 30
@@ -634,7 +635,9 @@ class PulsarProvider(Provider):
                 if not mine:
                     continue
                 if vid == 0x3554 and pid in REDRAGON_4K_PIDS:
-                    self.refresh_interval = 5.0
+                    # The refresh re-reads every receiver this provider covers,
+                    # so it is slower than the ATK N9 Pro's single serial port.
+                    self.refresh_interval = REDRAGON_REFRESH
                 key = f"pulsar:{vid:04x}{pid:04x}"
                 zero = (vid, pid) == (0x373B, 0x1154) or pid in atk_bitmouse.ZERO_PIDS
                 if zero and pid != atk_bitmouse.ZERO_CABLE and zero_cable:
@@ -685,8 +688,9 @@ class PulsarProvider(Provider):
                     reply = self._query(d["path"])
                     parsed = parse_power(reply)
                     if vid == 0x3554 and pid in REDRAGON_4K_PIDS and parsed is not None:
-                        # Same-target source accepts only a boolean charging flag.
-                        if reply[POWER_INDEX] not in (0, 1):
+                        # Same-target source accepts only a boolean charging flag and
+                        # refuses level 0 (mouse-api.js readBattery: level < 1).
+                        if reply[POWER_INDEX] not in (0, 1) or parsed[0] < 1:
                             parsed = None
                 if parsed is None:
                     if not reply:

@@ -134,15 +134,15 @@ class RedragonTests(unittest.TestCase):
         self.assertEqual([55, 55, 55], [s.level for s in readings])
         self.assertTrue(readings[1].wake_on_input)
         self.assertEqual(1, len({s.key for s in readings}))
-        self.assertEqual(5, provider.refresh_interval)
+        self.assertEqual(15, provider.refresh_interval)
         with mock.patch.object(P.hidlist, "enumerate", return_value=[]):
             self.assertEqual([], provider.poll())
         self.assertIsNone(provider.refresh_interval)
 
     def test_boundaries_and_unknown_charge_are_not_invented(self):
         info = dict(product_id=0xF54F, path=b"report8", usage_page=0xFF02, usage=2)
-        for level, flag, valid in ((0, 0, True), (100, 1, True), (101, 0, False),
-                                   (50, 2, False)):
+        for level, flag, valid in ((0, 0, False), (1, 0, True), (100, 1, True),
+                                   (101, 0, False), (50, 2, False)):
             frame = [8, 4, 0, 0, 0, 2, level, flag] + [0] * 8
             frame.append((0x55 - sum(frame)) & 255)
             with self.subTest(level=level, flag=flag), \
