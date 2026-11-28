@@ -2008,3 +2008,118 @@ parser does not round. Source: BatteryHub `docs/darkrim.md`.
   retried once.
 - **Link-KM mouse, `3434:d029`**, uses the existing `b3 06` Ultra-Link path.
   Source: BatteryHub `src/drivers/keychron.cpp`.
+
+## Ported BatteryHub families (second batch)
+
+These readers are clean-room ports of BatteryHub 1.1.1 (GPL-3.0-or-later), using
+its driver notes as protocol references only. Halo has not seen any of these
+models on hardware, so charging transitions remain unconfirmed.
+
+### Zebronics
+
+The CompX receiver exposes `ff02:0002`. Read-only GET_FEATURE for report id
+`06` returns an 8-byte report whose level is byte 5:
+
+    06 00 02 00 <rolling> <percent> <constant> <constant>
+
+Bytes 1..3 and 6..7 stayed constant in the BatteryHub capture, including with
+the battery removed; the receiver answers from cached state. The mouse is
+battery-only, so `charging_known` is false.
+
+### Semico
+
+Attack Shark X98 and AJAZZ AK820 Max Plus use interface 0, usage `ff02:0002`,
+65-byte reports, and the `AA 55 CC 33` status command `0x0e`:
+
+    request  00 AA 55 CC 33 0E 00 ...
+    reply    AA 55 CC 33 0E <percent> <state>
+
+State 0 is offline; 1..3 is online. The state is 1 both on battery and while
+charging on the X98, so charging is not inferred from it. The dongle is
+`8fff`; the X98 cable is `a034` and the AK820 Max Plus cable is `a036`.
+
+Charging comes from the cable instead: the cable ids only enumerate while the
+keyboard is cabled to this PC, which powers it, so Halo shows it charging then
+(also when it answers over the receiver in 2.4 GHz mode). Without the cable the
+charger state is unknown and alerts stay suppressed. An offline or silent
+keyboard keeps its last reading greyed for up to 30 minutes.
+
+### CROCIRIS
+
+The receiver's `ff0a:0001` collection takes one read-only status request:
+
+    request  00 AA 12 00 00 ...
+    reply    55 12 02 00 <charging> <percent> <full> ...
+
+Only `charging` (0/1) and the 1..100 level are used. A zero level while the
+mouse sleeps is skipped, and the previous reading is kept dimmed for up to
+300 seconds. The `full` byte is not published because Halo's `DeviceStatus`
+has no separate full flag.
+
+### Scyrox
+
+The `ff00:0002` collection on interface 2 has 64-byte reports. The read-only
+profile request is `[08][01][00...][09]`. The receiver streams one `08 01`
+frame per profile, plus axis frames `23`/`25`; the active profile frame has
+`[3] != 0`, `[4] == [5]`, a DPI-stage count of 1..5 at `[7]`, no error at
+`[62]`, and the battery level at `[20]`. A frame with `[3] == 0` ends the
+stream. No charging field is confirmed, so it is marked unknown.
+
+## Ported BatteryHub families (third batch)
+
+These are clean-room ports of BatteryHub 1.1.1 (GPL-3.0-or-later), using its
+driver notes as protocol references only. Halo has not seen these models on
+hardware, so charging transitions remain unconfirmed.
+
+### Niceboy
+
+The MW400 receiver (`248a:fa02`) exposes interface 0, usage `0001:0000`, with
+33-byte input/output reports. Send `05 24 fa 48` and accept a report whose
+`[0] = 05`, `[2] = fa`, `[3] = 48`:
+
+    05 .. FA 48 <lo> <hi> <charging> ...
+
+`raw = lo | hi << 8`, `millivolts = raw * 990 / 240`. The vendor app maps that
+voltage to 10 % steps: 4200 mV = 100 %, 4100 = 90 %, 4000 = 80 %, 3900 = 70 %,
+3800 = 60 %, 3700 = 50 %, 3500 = 40 %, 3400 = 30 %, 3200 = 20 %, otherwise 10 %.
+If `lo`, `hi` and `charging` are all zero the receiver answered but the mouse is
+asleep or off; the last reading then stays greyed for up to 30 minutes.
+Source: BatteryHub `src/drivers/niceboy.cpp`.
+
+### Press Play
+
+The ICARUS V2 (`7768:6434`) uses usage `ffb2:0001` with 64-byte reports. Send a
+64-byte output report beginning `06 05`; a valid reply begins `06 05 26` and
+carries the level at byte 13. This protocol has no charging field, so
+`charging_known` is false. Only `6434` is claimed; the AJAZZ AJ159NL P on
+`7768:6425` uses a different exchange. Source: BatteryHub
+`src/drivers/pressplay_icarus.cpp`.
+
+### EVGA
+
+The X20 receiver `3842:2402` and cable `3842:2420` expose interface 2,
+`ffff:0000`, as a feature-report-only collection. The request is a 65-byte
+feature report 0: `00 00 00 <link> 02 00 83 ...`, with link `00` on the cable
+and `02` on the receiver. The reply is `00 <status> 00 <link> 02 00 83
+<charging> <percent> ...`. Status `A0` means not ready: repeat SET_FEATURE and
+GET_FEATURE until the 2 s deadline. `A1` is a valid reading; `A3` is rejected;
+`A4` means no mouse on the wireless link. The cable is queried first, because
+the receiver answers `A4` while the mouse is on its cable. With no reading on
+either link the last one stays greyed for up to 30 minutes. Source: BatteryHub
+`src/drivers/evga.cpp` and `evga_protocol.h`, from EVGA Unleash captures and
+OpenRGB.
+
+### Piao
+
+The PIAO receiver (`372e:1014`) and wired ids (`1015`, `1028`, `1056`) use
+usage `ff00:0001` with 64-byte feature reports. The frame is:
+
+    request  03 <sum> 50 00 00 <cmd> <sub> ...
+    reply    03 50 00 <len> 00 <echo> <data...>
+
+`sum` is the low byte of the sum of bytes 1..63. For the receiver, a read-only
+online check `47 00` must return a nonzero first data byte; then `4f 81` returns
+a battery byte where bit 7 is charging and bits 0..6 are the level. A sleeping
+mouse may need the link poke and up to six 120 ms retries; while it sleeps the
+last reading stays greyed for up to 10 minutes. Only the four listed PIDs are
+claimed. Source: BatteryHub `src/drivers/piao.cpp`.
