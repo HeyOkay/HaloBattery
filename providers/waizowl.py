@@ -33,7 +33,8 @@ made all 64 bytes sum to 0xA1 at 46 %, but at 29 % the mouse answered
     <- 41 00 8C 01 00 00 1D 00 01 03 06 00 .. 00 2C
 
 where that rule would give 0xAC. Refusing such frames hid the mouse while its battery ran low.
-The hub does not read a charging flag for this receiver, so none is claimed.
+The hub does not read a charging flag for this receiver, so none is claimed: the receiver
+reading has charging_known=False (no charging state, and no low-battery alert, as for Darmoshark).
 
 On a USB cable the OGM Pro V2 enumerates as 1915:07A2 ("OGM V2 GV") and the receiver path is not
 used. The hub's module for productId 1954 (0x07A2, wirelessOrUsb: "usb", Name: "OGM PRO V2", same
@@ -152,7 +153,8 @@ class WaizowlProvider(Provider):
             except (OSError, ValueError) as e:
                 self._diag.append(f"    write: {e}")
                 return None
-            if type(sent) is not int or sent != FRAME_LEN + 1:
+            # the backends report the padded length of the collection's output report
+            if type(sent) is not int or sent < FRAME_LEN + 1:
                 # a refused write must not pick up an unrelated reply still queued
                 self._diag.append(f"    write refused/short ({sent})")
                 return None
@@ -256,19 +258,23 @@ class WaizowlProvider(Provider):
             self._diag.append("    no answer on the cable")
 
         d = paths.get(RECEIVER)
+        asleep = False
         if d is not None:
             name = PRODUCTS[RECEIVER]
             self._diag.append(f"[Waizowl] pid={RECEIVER:04x} iface={d.get('interface_number')}")
             awake, level = self._read(d["path"])
+            asleep = awake is False
             if level is not None:
                 self._last[KEY] = level
                 self._diag.append(f"  -> {KEY}: {level}%")
+                # the receiver exchange has no charging flag: unknown, not "not charging"
                 return [DeviceStatus(KEY, name, level, False, True, "waizowl",
-                                     kind="mouse", wake_on_input=True)]
+                                     kind="mouse", wake_on_input=True, charging_known=False)]
             self._diag.append("    no level (mouse asleep or off)"
                               if awake is not True else "    awake but no level answer")
         else:
             name = PRODUCTS[WIRED]
         # greyed last level (or an empty icon) until the mouse answers again
         return [DeviceStatus(KEY, name, self._last.get(KEY), False, False, "waizowl",
-                             kind="mouse", wake_on_input=True)]
+                             kind="mouse", wake_on_input=True, charging_known=False,
+                             asleep=asleep)]

@@ -163,6 +163,8 @@ class PollTest(unittest.TestCase):
         self.assertEqual([(s.key, s.name, s.level, s.charging, s.online, s.source, s.kind)
                           for s in out],
                          [("waizowl:0728", "Waizowl OGM 8K", 46, False, True, "waizowl", "mouse")])
+        # the receiver has no charging flag: unknown, never "not charging"
+        self.assertFalse(out[0].charging_known)
         self.assertEqual({p for p, _ in fake.sent}, {CMD_PATH})
         self.assertTrue(all(d[0] == 0x00 and len(d) == 65 for _, d in fake.sent))
 
@@ -171,7 +173,8 @@ class PollTest(unittest.TestCase):
         p = self.provider(fake, entries())
         self.assertEqual(p.poll()[0].level, 80)
         out = p.poll()
-        self.assertEqual((out[0].level, out[0].online), (80, False))
+        self.assertEqual((out[0].level, out[0].online, out[0].asleep, out[0].charging_known),
+                         (80, False, True, False))
         # asleep: the notify request is not sent
         self.assertEqual([d[1] for _, d in fake.sent], [0x01, 0x41, 0x01])
 
@@ -180,6 +183,7 @@ class PollTest(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertIsNone(out[0].level)
         self.assertFalse(out[0].online)
+        self.assertFalse(out[0].asleep)   # no dongle answer: not known to be asleep
 
     def test_device_disappears_mid_poll(self):
         out = self.provider(FakeReceiver(fail_read=True), entries()).poll()
@@ -261,6 +265,15 @@ class PollTest(unittest.TestCase):
                 out = self.provider(fake, entries()).poll()
                 self.assertEqual([(s.level, s.online) for s in out], [(None, False)])
                 self.assertEqual(fake.reads, 0)
+
+    def test_a_write_padded_to_a_longer_output_report_is_accepted(self):
+        class Padded(FakeReceiver):
+            def write(self, data):
+                super().write(data)
+                return 66
+
+        fake = Padded({0x01: [DONGLE_AWAKE], 0x41: [NOTIFY_46]})
+        self.assertEqual([s.level for s in self.provider(fake, entries()).poll()], [46])
 
     def test_other_ids_are_left_alone(self):
         fake = FakeReceiver({0x01: [DONGLE_AWAKE], 0x41: [NOTIFY_46]})
