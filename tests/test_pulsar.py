@@ -108,6 +108,9 @@ HITSCAN_SHAPE = [
 # (#164, both checksums valid): 3710:5406 the dongle, 3710:3414 the cable
 CRAZYLIGHT_DONGLE = bytes.fromhex("08 04 00 00 00 02 14 00 0d ea 00 00 00 00 00 00 3c")
 CRAZYLIGHT_CABLE = bytes.fromhex("08 04 00 00 00 02 19 01 0e 52 00 00 00 00 00 00 cd")
+# the frame a VXE R1 Pro Max answered on its 373b:1273 cable (valid checksum):
+# 40 %, on the cable, 3783 mV
+R1_PRO_MAX_ATK_CABLE = bytes.fromhex("08 04 00 00 00 02 28 01 0e c7 00 00 00 00 00 00 49")
 
 
 def reply(level, power=0, mv=0, command=0x04, header=0x08,
@@ -249,6 +252,45 @@ class PulsarTest(unittest.TestCase):
         self.assertEqual("mouse", d.kind)
         self.assertEqual([(0xFF02, 0x0002)], bus.written())
 
+    def test_the_atk_f1_v3_8k_receiver_is_read_with_set_report(self):
+        # #571: 373b:1278 'Compx Wireless mouse 8k dongle-L'. The firmware refuses
+        # WriteFile on the vendor collection, so the query goes out with HID
+        # SET_REPORT and the reply is read from the same handle.
+        bus = self.one_receiver(vid=0x373B, pid=0x1278)
+        sent = []
+
+        def fake_set_output(path):
+            sent.append(path)
+            return reply(73, 1, 4120)
+
+        with mock.patch.object(P, "set_output_query", fake_set_output):
+            provider = P.PulsarProvider()
+            found = provider.poll()
+        self.assertEqual(1, len(found))
+        d = found[0]
+        self.assertEqual("pulsar:373b1278", d.key)
+        self.assertEqual("ATK F1 V3 Ultimate+ (2.4 GHz)", d.name)
+        self.assertEqual(73, d.level)
+        self.assertTrue(d.charging)
+        self.assertEqual("mouse", d.kind)
+        self.assertEqual([], bus.written())          # no interrupt-OUT write
+        self.assertEqual(1, len(sent))
+        self.assertIn("HID SET_REPORT", "\n".join(provider.diagnostics()))
+
+    def test_the_atk_f1_v3_on_its_cable_falls_back_to_set_report(self):
+        # #571 second report: 373b:12a7 is the same mouse on its USB cable.
+        # Nothing answers the interrupt-OUT write here, so SET_REPORT is tried.
+        bus = self.one_receiver(vid=0x373B, pid=0x12A7)
+        with mock.patch.object(P, "set_output_query", lambda path: reply(77, 1, 4050)):
+            provider = P.PulsarProvider()
+            found = provider.poll()
+        self.assertEqual(1, len(found))
+        d = found[0]
+        self.assertEqual("pulsar:373b12a7", d.key)
+        self.assertEqual("ATK F1 V3 Ultimate+ (wired)", d.name)
+        self.assertEqual((77, True), (d.level, d.charging))
+        self.assertIn("trying HID SET_REPORT", "\n".join(provider.diagnostics()))
+
     def test_the_teevolution_terra_pro_is_read_as_a_keyboard(self):
         # #300: 3554:f523 'Compx' 'RapidSync' - the dongle's product string does not
         # name the model, but it publishes the family's ff02:0002 collection
@@ -327,14 +369,88 @@ class PulsarTest(unittest.TestCase):
         # the reporter's second report: the wired mouse is 3554:f58c, product string
         # 'VXE R1 PRO MAX', with the same eight collections as the receiver
         bus = self.one_receiver(vid=0x3554, pid=0xF58C, replies=[reply(54, 1, 4020)])
-        found = P.PulsarProvider().poll()
+        provider = P.PulsarProvider()
+        found = provider.poll()
         self.assertEqual(1, len(found))
         d = found[0]
-        self.assertEqual("pulsar:3554f58c", d.key)
+        self.assertEqual("pulsar:3554f58a", d.key)   # its receiver's key: one icon
+        self.assertEqual({"pulsar:3554f58c": "pulsar:3554f58a"},
+                         provider.legacy_key_aliases())
         self.assertEqual("VXE R1 Pro Max (wired)", d.name)
         self.assertEqual(54, d.level)
         self.assertTrue(d.charging)
         self.assertEqual([(0xFF02, 0x0002)], bus.written())
+
+    def test_the_r1_pro_max_on_its_atk_cable_id_is_read(self):
+        # some units enumerate on the cable as 373b:1273 with the same collections
+        bus = self.one_receiver(vid=0x373B, pid=0x1273, replies=[R1_PRO_MAX_ATK_CABLE])
+        provider = P.PulsarProvider()
+        [d] = provider.poll()
+        self.assertEqual(("pulsar:3554f58a", "VXE R1 Pro Max (wired)", 40, True, "mouse"),
+                         (d.key, d.name, d.level, d.charging, d.kind))
+        self.assertEqual({"pulsar:373b1273": "pulsar:3554f58a"},
+                         provider.legacy_key_aliases())
+        self.assertEqual([(0xFF02, 0x0002)], bus.written())
+
+    def test_the_cable_and_the_receiver_are_one_icon(self):
+        # one R1 Pro Max: read on its receiver, then put on its cable (the receiver
+        # goes quiet but stays plugged in), then unplugged from the cable again
+        dongle = FakeBus(0x3554, 0xF58A, [reply(25, 0, 3658)])
+        buses = [dongle]
+
+        class Both:
+            def enumerate(self, vid):
+                return [d for b in buses for d in b.enumerate(vid)]
+
+        def device():
+            class Device:
+                def open_path(self, path):
+                    bus = next(b for b in buses if any(c.info["path"] == path for c in b.cols))
+                    self.d = bus.device_class()()
+                    self.d.open_path(path)
+
+                def write(self, frame):
+                    self.d.write(frame)
+
+                def read(self, length, timeout_ms=0):
+                    return self.d.read(length, timeout_ms)
+
+                def close(self):
+                    pass
+            return Device()
+
+        P.output_length = lambda path: None
+        P.hidlist = Both()
+        P.hid = types.SimpleNamespace(device=device)
+        provider = P.PulsarProvider()
+        [d] = provider.poll()
+        self.assertEqual(("pulsar:3554f58a", 25, True), (d.key, d.level, d.online))
+
+        for cable in ((0x373B, 0x1273), (0x3554, 0xF58C)):
+            with self.subTest(cable=cable):
+                buses[:] = [dongle, FakeBus(*cable, [R1_PRO_MAX_ATK_CABLE])]
+                [d] = provider.poll()          # the same icon, now charging
+                self.assertEqual(("pulsar:3554f58a", 40, True, True),
+                                 (d.key, d.level, d.charging, d.online))
+                buses[:] = [dongle]            # cable out, receiver not answering yet:
+                [d] = provider.poll()          # the cable's level, greyed, not charging
+                self.assertEqual(("pulsar:3554f58a", 40, False, False),
+                                 (d.key, d.level, d.charging, d.online))
+                self.assertEqual(P.PIDS[0x3554][0xF58A], d.name)   # not "(wired)"
+
+                self.assertEqual({}, provider.legacy_key_aliases())
+
+        # back on the receiver: its live reading
+        buses[:] = [FakeBus(0x3554, 0xF58A, [reply(39, 0, 3770)])]
+        [d] = provider.poll()
+        self.assertEqual(("pulsar:3554f58a", 39, False, True),
+                         (d.key, d.level, d.charging, d.online))
+
+        # the receiver answering in the same poll as the cable: one icon, the cable's
+        buses[:] = [FakeBus(0x3554, 0xF58A, [reply(25, 0, 3658)]),
+                    FakeBus(0x373B, 0x1273, [R1_PRO_MAX_ATK_CABLE])]
+        [d] = provider.poll()
+        self.assertEqual(("pulsar:3554f58a", 40, True), (d.key, d.level, d.charging))
 
     def test_zaopin_z2_4k_is_read_over_both_transports(self):
         cases = (
@@ -440,6 +556,14 @@ class PulsarTest(unittest.TestCase):
                     P.output_length = lambda path: None
                     P.hidlist = types.SimpleNamespace(enumerate=bus.enumerate)
                     P.hid = types.SimpleNamespace(device=bus.device_class())
+                    if (vid, pid) in P.SET_REPORT_PIDS:
+                        # This dongle refuses WriteFile; the separate test above
+                        # checks the SET_REPORT path, here only the level matters.
+                        with mock.patch.object(P, "set_output_query", lambda path: reply(33)):
+                            found = P.PulsarProvider().poll()
+                        self.assertEqual(1, len(found), "no reading for %04x:%04x" % (vid, pid))
+                        self.assertEqual(33, found[0].level)
+                        continue
                     found = P.PulsarProvider().poll()
                     self.assertEqual(1, len(found), "no reading for %04x:%04x" % (vid, pid))
                     self.assertEqual(33, found[0].level)
@@ -558,7 +682,10 @@ class PulsarTest(unittest.TestCase):
             kept = provider.poll()          # idle now: the receiver goes quiet
         self.assertEqual(1, len(kept), "the reading stays while the mouse is enumerated")
         self.assertFalse(kept[0].online, "a held reading is greyed out")
-        self.assertEqual((64, True), (kept[0].level, kept[0].charging))
+        # the last reading came from the cable (charging); a mouse the receiver can
+        # no longer hear is asleep, so the flag must not stay on (#109 lesson)
+        self.assertEqual((64, False), (kept[0].level, kept[0].charging))
+        self.assertTrue(kept[0].asleep, "a held reading is a sleeping device, not a charger")
         self.assertEqual("pulsar:3554f58a", kept[0].key)
         self.assertTrue(kept[0].wake_on_input, "the kept reading can be woken by input")
 
@@ -594,6 +721,76 @@ class PulsarTest(unittest.TestCase):
         diag = "\n".join(provider.diagnostics())
         self.assertIn("did not answer", diag)
         self.assertIn("greyed", diag)
+
+
+class SetOutputQueryCancelTests(unittest.TestCase):
+    """compx.set_output_query against a fake kernel32/hid.dll (#571)."""
+
+    def run_query(self, answers):
+        from providers import compx
+        calls = []
+
+        class Fn:
+            def __init__(self, name, result):
+                self.name, self.result = name, result
+
+            def __call__(self, *args):
+                calls.append((self.name, args))
+                return self.result(*args) if callable(self.result) else self.result
+
+        reads = iter(answers)
+        last = {"error": 0}
+
+        def read_file(handle, out, size, read, ov):
+            answer = next(reads, None)
+            if answer is None:
+                last["error"] = compx._ERROR_IO_PENDING
+                return False
+            for i, b in enumerate(answer):
+                out[i] = b
+            read._obj.value = len(answer)
+            return True
+
+        k32 = types.SimpleNamespace(
+            CreateFileW=Fn("CreateFileW", 0x100), ReadFile=Fn("ReadFile", read_file),
+            CreateEventW=Fn("CreateEventW", 0x200),
+            WaitForSingleObject=Fn("WaitForSingleObject", 0x102),   # WAIT_TIMEOUT
+            GetOverlappedResult=Fn("GetOverlappedResult", False),
+            CancelIoEx=Fn("CancelIoEx", True), CloseHandle=Fn("CloseHandle", True))
+        hidd = types.SimpleNamespace(HidD_SetOutputReport=Fn("HidD_SetOutputReport", True))
+
+        def win_dll(name, **kw):
+            return k32 if "kernel32" in name else hidd
+
+        with mock.patch.object(compx.sys, "platform", "win32"), \
+                mock.patch.object(compx.ctypes, "WinDLL", win_dll), \
+                mock.patch.object(compx.ctypes, "get_last_error", lambda: last["error"]):
+            got = compx.set_output_query(b"\\\\?\\hid#fake", timeout_ms=1)
+        return got, [(name, args) for name, args in calls]
+
+    def test_a_timed_out_read_is_waited_for_before_its_buffers_are_released(self):
+        got, calls = self.run_query([])
+        self.assertIsNone(got)
+        names = [n for n, _ in calls]
+        self.assertEqual(12, names.count("CancelIoEx"))
+        for i, name in enumerate(names):
+            if name != "CancelIoEx":
+                continue
+            nxt = calls[i + 1]
+            self.assertEqual("GetOverlappedResult", nxt[0],
+                             "the cancelled read must be completed before CloseHandle(event)")
+            self.assertIs(True, nxt[1][3], "and waited for (bWait=True)")
+
+    def test_the_power_reply_is_returned_after_other_reports(self):
+        from providers import compx
+        mouse = bytes([0x01, 0x00, 0x05, 0x00]) + bytes(13)
+        power = compx.make_request()
+        power[6], power[7] = 64, 1
+        power[16] = compx.checksum(power[:16])
+        got, calls = self.run_query([mouse, bytes(power)])
+        self.assertEqual(bytes(power), got)
+        self.assertEqual((64, True), compx.parse_power(got))
+        self.assertEqual(1, sum(1 for n, _ in calls if n == "HidD_SetOutputReport"))
 
 
 if __name__ == "__main__":

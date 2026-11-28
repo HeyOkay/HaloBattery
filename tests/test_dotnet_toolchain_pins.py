@@ -23,7 +23,7 @@ RUNTIME_ARCHIVES = {
 
 class DotnetToolchainPinTests(unittest.TestCase):
     def test_local_sdk_and_publisher_require_reviewed_patch_without_roll_forward(self):
-        pin = json.loads((ROOT / "global.json").read_text(encoding="utf-8"))["sdk"]
+        pin = json.loads((ROOT / "ui" / "global.json").read_text(encoding="utf-8"))["sdk"]
         self.assertEqual(pin, {"version": SDK, "rollForward": "disable", "allowPrerelease": False})
         publisher = (ROOT / "scripts/build_settings.ps1").read_text(encoding="utf-8")
         self.assertRegex(publisher, r"\$sdkVersion\.Trim\(\) -ne '" + re.escape(SDK) + "'")
@@ -37,11 +37,11 @@ class DotnetToolchainPinTests(unittest.TestCase):
                 expected_jobs = {
                     "tests.yml": {"tests", "compatibility"},
                     "prerelease.yml": {"build"},
-                    "release.yml": {"build", "test_build"},
+                    "release.yml": {"build", "signing_build"},
                 }[name]
                 self.assertEqual(versions, [SDK] * len(expected_jobs))
                 # Pin every actual SDK-consuming job, including the isolated
-                # manual TEST build; another SDK in a different job must fail.
+                # shared token-free signing build; another SDK in a different job must fail.
                 body = workflow.split("\njobs:\n", 1)[1]
                 sections = re.split(r"(?m)^  ([A-Za-z_][A-Za-z0-9_-]*):\n", body)
                 sdk_jobs = {sections[index]: sections[index + 1]
