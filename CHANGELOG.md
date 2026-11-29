@@ -75,11 +75,15 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Read a third-party Xbox-protocol controller's real Windows.Gaming.Input
+  percentage when XInput reports no battery type (or only the coarse "medium"
+  fallback) and it is the only XInput controller and report. The reporter's
+  "Xbox One Game Controller" (`2c16:a2b3`) reported 70 % while Halo showed
+  "not reported yet"; confirmed on that controller in the test build (#596).
 - Refresh connected ATK N9 Pro receivers every 5 seconds and Redragon M916 Pro 4K
   receivers every 15 seconds on their existing provider workers, so power cycles update the icons
   without waiting for the general battery interval. Quiet mode still suppresses
   these extra polls, and unplugged/disabled receivers stop refreshing.
-
 - Retry post-publication release and asset attestation verification when GitHub
   has not yet made the proofs available. Persistent verification errors still
   fail the workflow; publication and uploads are never repeated by these retries.
