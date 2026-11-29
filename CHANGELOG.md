@@ -16,6 +16,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   Failed downloads stay in-app and retry after three hours; an incomplete installation
   requires a manual retry for that version. Settings and portable data are preserved.
 
+- JBL Quantum 360 / 610 / 810 Wireless receivers (`0ECB:2115` / `205C` / `2069`):
+  the same read-only GET 68 / GET 49 exchange as the Quantum 350, with each
+  model's own interface-5 collection. Untried on hardware.
 - Redragon M916 Pro 4K receivers (`3554:F54C/F54F/F55F`) and USB cable
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging

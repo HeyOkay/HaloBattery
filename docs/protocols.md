@@ -148,6 +148,12 @@ The receiver has no vendor collection. It answers two numbered one-byte feature 
 
 Only read-only feature reads are sent. There is no charging byte in this protocol and no wired device is documented for the 350, so the app shows the level with the charging state unknown rather than guessing. **Test build pending** on the reporter's receiver.
 
+The same exchange reads the Quantum 360 (`0ecb:2115`), 610 (`205c`) and 810
+(`2069`) on interface 5: the 360 exposes `0x0001:0x0001`, while the 610 and 810
+are matched on whichever interface-5 collection Windows lists (the 810's is
+`ff13:0001`). Ids and collections are BatteryHub's `kHidv1Models` table; none of
+the three is verified here.
+
 The `03F0:0FCC` receiver is matched separately, using the same `FF13:0001`
 collection and existing requests. Source:
 [HyperBatteryMonitor Cloud3WirelessAlternateReceiverDevice.cs](https://github.com/davidsantanaalves/HyperBatteryMonitor/blob/main/Devices/Cloud3WirelessAlternateReceiverDevice.cs),
