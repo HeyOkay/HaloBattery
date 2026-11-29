@@ -280,6 +280,30 @@ class PhoneLinkTests(unittest.TestCase):
         del value["body"][5]["columns"][6]["items"][0]["items"]
         self.assertIsNone(self.poll(snapshot(value))[0][0].level)
 
+    def test_any_language_negative_percentages_are_refused(self):
+        # Review of #622: the digit scanner used to drop the minus sign, so "-5 %" read as 5.
+        negatives = ("Akku -5 % verbleibend", "Akku \u22125 % verbleibend",
+                     "Akku \uff0d5 % verbleibend", "Pil -%5 kald\u0131", "Pil -% 5 kald\u0131",
+                     "Akku -\u200e5 % verbleibend", "\u0627\u0644\u0628\u0637\u0627\u0631\u064a\u0629 \u061c-\u0665\u066a")
+        for label in negatives:
+            with self.subTest(label=label):
+                self.assertIsNone(P._level_any_language(label))
+        for label, text in (("Akku -5 % verbleibend", "-5 %"), ("Akku \u22125 % verbleibend", "\u22125 %"),
+                            ("Pil -%5 kald\u0131", "-%5")):
+            with self.subTest(provider=label):
+                values, _ = self.poll(snapshot(localized(label, text)))
+                self.assertIsNone(values[0].level)
+                self.assertEqual(values[0].ui_message, "state.phone_link_unavailable")
+        # A hyphen elsewhere in the label is not a sign.
+        self.assertEqual(P._level_any_language("Akku-Ladestand: 52 % verbleibend"), 52)
+        self.assertEqual(P._level_any_language("Pil %52 - kald\u0131"), 52)
+
+    def test_english_negative_percentage_is_refused(self):
+        value = card()
+        for index in (4, 6):
+            value["body"][5]["columns"][index]["items"][0]["tooltip"] = "Battery -5% remaining"
+        self.assertIsNone(self.poll(snapshot(value))[0][0].level)
+
     def test_only_one_regional_space_is_accepted(self):
         for label in ("Battery 52  % remaining", "Battery 52\t% remaining",
                       "Battery 52 %remaining", "Battery 52 % remaining , charging",

@@ -57,6 +57,9 @@ _BATTERY = re.compile(
 # number, next to a percent sign (optionally after one regional space).
 _SPACES = " \u00a0\u202f"
 _PERCENT_SIGNS = "%\u066a\uff05"
+# Hyphen-minus, hyphen, non-breaking hyphen, figure dash, en dash, minus sign,
+# small and fullwidth hyphen-minus: any of them right before the number is a sign.
+_MINUS_SIGNS = "-\u2010\u2011\u2012\u2013\u2212\ufe63\uff0d"
 _DIGITS = re.compile(r"\d+")
 ICON_MAX_BYTES = 64 * 1024
 ICON_MAX_SIDE = 128
@@ -289,6 +292,20 @@ def _level_any_language(text):
         return side[:1] != "" and side[0] in _PERCENT_SIGNS
     if not (sign(after) or sign(before)):
         return None
+
+    def negative(index):
+        # The character before index, skipping invisible direction marks (LRM, ALM).
+        index -= 1
+        while index >= 0 and unicodedata.category(text[index]) == "Cf":
+            index -= 1
+        return index >= 0 and text[index] in _MINUS_SIGNS
+    start = runs[0].start()
+    if negative(start):
+        return None
+    if not sign(after):                     # "%52" / "% 52": the sign comes first
+        start -= 2 if before[:1] in tuple(_SPACES) else 1
+        if negative(start):
+            return None
     level = int(digits)
     return level if level <= 100 else None
 

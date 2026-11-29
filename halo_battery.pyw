@@ -1296,9 +1296,10 @@ def drop_phone_link_fallbacks(results: List[DeviceStatus],
     often far older still (it is only updated when the phone sends one).
 
     So while the same phone is live on Bluetooth:
-      * Phone Link has a level (only its age is unconfirmed): that level is shown as
-        current - the Bluetooth connection says the phone is still there - and the
-        Bluetooth copy is hidden. Charging stays unknown.
+      * Phone Link has a level (only its age is unconfirmed): that level stays on the
+        one phone icon, still marked "last reported by Phone Link", and the Bluetooth
+        copy is hidden. A Bluetooth connection only shows the phone is there, not that
+        Phone Link's cached percentage is current, so the marker is kept.
       * Phone Link has no level at all (closed, signed out, a card it cannot read):
         the Bluetooth level is shown and the grey Phone Link entry is hidden. It is
         shown as "about NN%": a phone reports its battery over Bluetooth hands-free
@@ -1331,9 +1332,8 @@ def drop_phone_link_fallbacks(results: List[DeviceStatus],
             if st.key not in logged:
                 logged.add(st.key)
                 log.info("[Phone Link] %s is still connected over Bluetooth, Phone Link's "
-                         "last level is shown and the Bluetooth copy is not", st.name)
-            out.append(replace(st, online=True, charging=False, charging_known=False,
-                               ui_message="", ui_params={}))
+                         "last reported level is shown and the Bluetooth copy is not", st.name)
+            out.append(st)
         else:
             fallback_bt.update(b.key for b in twins)
             if st.key not in logged:

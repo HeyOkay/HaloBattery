@@ -99,18 +99,44 @@ class PhoneFallbackTests(unittest.TestCase):
         out = hb.drop_phone_link_fallbacks([bt_phone(60)], set())
         self.assertEqual((out[0].level, out[0].approx), (60, ""))
 
-    def test_last_reported_phone_link_level_wins_while_bluetooth_is_connected(self):
-        # Not charging: Phone Link's card is older than five minutes (grey, 42%),
-        # Bluetooth still reports an old 60%. One icon, Phone Link's 42%, shown current.
+    def test_last_reported_phone_link_keeps_its_marker_while_bluetooth_is_connected(self):
+        # Not charging: Phone Link's card is older than five minutes (grey, 42%), and
+        # Bluetooth still reports an old 60%. One icon: Phone Link's 42%, still marked
+        # as last reported, because a Bluetooth connection says nothing about its age.
         last = phone_link(42, False)
+        last.charging_known = False                 # as the provider emits it
         last.ui_message = "state.phone_link_last_reported"
         last.ui_params = {"level": 42}
         out = hb.drop_phone_link_fallbacks(
             hb.drop_bluetooth_duplicates([last, bt_phone(60)], set()), set())
         self.assertEqual(keys(out), [self.PL])
-        self.assertEqual((out[0].level, out[0].online, out[0].charging_known, out[0].ui_message),
-                         (42, True, False, ""))
-        self.assertEqual(last.online, False)        # the provider's object is not changed
+        self.assertEqual((out[0].level, out[0].online, out[0].charging_known,
+                          out[0].ui_message, out[0].ui_params),
+                         (42, False, False, "state.phone_link_last_reported", {"level": 42}))
+
+    def test_frozen_phone_link_card_past_freshness_limit_stays_last_reported(self):
+        # Review of #622: a card admitted at 12% and then left unchanged for 24 hours,
+        # beside a connected Bluetooth reading of 80%, must not turn into a current 12%.
+        from providers import phone_link as P
+        from test_phone_link import NOW, card, snapshot
+        now = [NOW]
+        identities = {"DeviceMetadatas": {"account": [{"IsLinked": True, "Metadata": {
+            "Id": "11111111-1111-4111-8111-111111111111", "Metadata": {
+                "DisplayName": "Kasparas's S26 Ultra", "OsName": "Android",
+                "ModelName": "test-model"}}}]}}
+        frozen = snapshot(card(12, name="Kasparas's S26 Ultra"), identities, modified=NOW)
+        provider = P.PhoneLinkProvider(snapshot_reader=lambda: frozen, clock=lambda: now[0])
+        first = provider.poll()
+        self.assertEqual((first[0].level, first[0].online), (12, True))   # admitted fresh
+        now[0] += P.FRESH_CACHE_AGE + 24 * 3600
+        polled = provider.poll() + [bt_phone(80)]
+        self.assertEqual((polled[0].level, polled[0].online, polled[0].ui_message),
+                         (12, False, "state.phone_link_last_reported"))
+        out = hb.drop_phone_link_fallbacks(hb.drop_bluetooth_duplicates(polled, set()), set())
+        self.assertEqual(keys(out), [self.PL])                  # one icon, not two
+        self.assertEqual((out[0].level, out[0].online, out[0].charging_known),
+                         (12, False, False))
+        self.assertEqual(hb.device_state(out[0]), "12% (last reported by Phone Link)")
 
     def test_phone_link_stays_when_bluetooth_has_nothing_live(self):
         for copy in (bt_phone(None), bt_phone(60, False), bt_phone(60, polling_stale=True)):
