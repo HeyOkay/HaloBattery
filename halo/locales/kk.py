@@ -1,6 +1,7 @@
 """Kazakh Cyrillic translations for the complete application and settings UI."""
 
 MESSAGES = {
+    "provider.flydigi": "FlyDigi Vader 5 Pro (HID)",
     'provider.phone_link': 'Phone Link',
     'icon.phone': 'Телефон',
     'state.phone_link_stale': 'Phone Link деректері ескірген; жаңарту үшін Phone Link қолданбасын ашыңыз',

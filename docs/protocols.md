@@ -1361,6 +1361,33 @@ Report `0x4B`, read `0x80`: command `0x27` returns link in byte 8 and percentage
 
 Collection `FFA0:0001`, feature report `0x05`, command `0x15`, 32-byte request. Reply byte 9 is the level (0 means 100), byte 10 charging, byte 11 full (Sprime), byte 12 online. Only this read is sent. **Unverified in this app.**
 
+### FlyDigi Vader 5 Pro without XInput
+
+**Connection:** vendor HID collection on `37D7:2401`, usage page `0xFFA0`.
+
+The standalone `flydigi` provider reuses `providers/flydigi.py`'s existing SDL
+protocol: the check-architecture request `00 5A A5 07 00 00`, then the device-info
+request `00 5A A5 01 02 00` (with the existing report-shape fallbacks). Source:
+[SDL's Flydigi HIDAPI driver](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_flydigi.c),
+`FLYDIGI_V2_CHECK_ARCHITECTURE_COMMAND`, `FLYDIGI_V2_GET_INFO_COMMAND` and its
+info-response handler. No acquisition, mapping or mode-change command is sent.
+
+This covers #614: the user enabled third-party control and **manually disabled**
+the XInput interface in Device Manager to avoid duplicate Steam entries. The
+vendor HID interface still enumerates, but XInputProvider returns before the
+existing Flydigi query. The fallback does not need an XInput slot or a WGI report;
+it publishes only a valid device-info battery reply, keyed by the HID endpoint.
+Silent or disconnected devices produce no new reading or invented percentage.
+
+If **any** XInput slot is connected, the standalone reader defers to the existing
+XInput provider, preserving its controller-identity checks and avoiding duplicate
+queries and icons. This intentionally also defers when the slot belongs to an
+unrelated controller; mixed XInput/HID setups are outside this fallback's scope.
+An unavailable XInput DLL does not prevent direct HID polling; an unexpected
+slot-check error defers polling rather than guessing ownership. Switching between
+the HID-only and XInput paths changes the device key, so per-device preferences
+and history are separate. **Not yet confirmed on hardware with XInput disabled.**
+
 ### GameSir G7 Pro; FlyDigi Vader Pro
 
 **Connection:** 2.4 GHz receiver (shows up as an Xbox controller)

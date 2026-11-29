@@ -32,12 +32,14 @@ skipped the read and reported "no info reply" while the pad was answering (#191)
 """
 from __future__ import annotations
 
+import ctypes
+import hashlib
 from typing import List, NamedTuple, Optional, Tuple
 
 import hid
 
 from . import hidlist
-from .base import hexdump
+from .base import DeviceStatus, Provider, hexdump
 
 VENDOR_VID = 0x37D7
 
@@ -209,3 +211,71 @@ def read_connected(diag: List[str]) -> Optional[Reading]:
         if reading is not None:
             return reading
     return None
+
+
+class FlydigiProvider(Provider):
+    """Direct HID fallback when no controller occupies an XInput slot (#614).
+
+    Reuses the SDL-sourced info requests above; never acquires control, changes
+    mappings or enables an interface. Any connected XInput slot leaves ownership
+    with XInputProvider, including its conservative vendor-to-slot pairing.
+    """
+    name = "flydigi"
+
+    def __init__(self):
+        self._diag: List[str] = []
+        self._dll = None
+        self._loaded = False
+
+    def _xinput_absent(self) -> bool:
+        # Import lazily: xinput imports this module for its existing vendor reader.
+        from .xinput import ERROR_SUCCESS, XINPUT_STATE, load_xinput
+
+        if not self._loaded:
+            self._dll, self._loaded = load_xinput(), True
+        if self._dll is None:
+            return True  # HID battery queries do not require the XInput DLL.
+        try:
+            for slot in range(4):
+                rc = self._dll.XInputGetState(slot, ctypes.byref(XINPUT_STATE()))
+                if rc == ERROR_SUCCESS:
+                    self._diag.append("[Flydigi] XInput slot connected; using the XInput provider")
+                    return False
+                if rc != 1167:  # ERROR_DEVICE_NOT_CONNECTED; other errors prove nothing.
+                    self._diag.append(f"[Flydigi] XInput slot check failed ({rc}); HID fallback deferred")
+                    return False
+        except (OSError, ValueError) as e:
+            self._diag.append(f"[Flydigi] XInput slot check failed: {e}")
+            return False
+        return True
+
+    def poll(self) -> List[DeviceStatus]:
+        self._diag = []
+        cols = collections()
+        if not cols or not self._xinput_absent():
+            return []
+        self._diag.append("[Flydigi] no XInput slots; querying the vendor HID interface directly")
+        out = []
+        seen = set()
+        for d in cols:
+            path = d.get("path")
+            if not isinstance(path, (str, bytes)) or not path:
+                continue
+            # Keep the HID endpoint's identity, never borrow xinput:0 or a shared
+            # product name. Two receivers must not overwrite one another's level.
+            raw = path.encode("utf-8", "surrogatepass") if isinstance(path, str) else path
+            endpoint = hashlib.sha256(raw.lower()).hexdigest()
+            if endpoint in seen:
+                continue
+            seen.add(endpoint)
+            name = KNOWN[d["product_id"]]
+            reading = read_battery(path, self._diag, name)
+            if reading is not None:
+                out.append(DeviceStatus(f"flydigi:{endpoint}", reading.name,
+                                        reading.level, reading.charging,
+                                        source=self.name, approx=reading.approx,
+                                        kind="gamepad"))
+        return out
+
+    def diagnostics(self) -> List[str]:
+        return list(self._diag)

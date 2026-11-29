@@ -1,6 +1,7 @@
 """English is the reference catalog and fallback for every language."""
 
 MESSAGES = {
+    "provider.flydigi": "FlyDigi Vader 5 Pro (HID)",
     "provider.phone_link": "Phone Link",
     "icon.phone": "Phone",
     "state.phone_link_stale": "Phone Link status is out of date; open Phone Link to refresh",

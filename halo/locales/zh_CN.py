@@ -1,6 +1,7 @@
 """Simplified Chinese UI messages; keys and parameters follow locales/en.py."""
 
 MESSAGES = {
+    "provider.flydigi": "FlyDigi Vader 5 Pro (HID)",
     "provider.phone_link": "手机连接",
     "icon.phone": "手机",
     "state.phone_link_stale": "手机连接的状态已过期；请打开手机连接刷新",

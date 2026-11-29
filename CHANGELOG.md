@@ -8,6 +8,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- FlyDigi Vader 5 Pro: standalone HID battery polling when no XInput slot is
+  connected, including when the XInput interface is disabled for Steam Input
+  (#614). Reuses the existing SDL info query; hardware confirmation pending.
+
 - Redragon M916 Pro 4K receivers (`3554:F54C/F54F/F55F`) and USB cable
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging

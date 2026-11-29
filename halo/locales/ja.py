@@ -1,6 +1,7 @@
 """Japanese UI messages; keys and parameters follow locales/en.py."""
 
 MESSAGES = {
+    "provider.flydigi": "FlyDigi Vader 5 Pro (HID)",
     "provider.phone_link": "スマートフォン連携",
     "icon.phone": "スマートフォン",
     "state.phone_link_stale": "スマートフォン連携の状態が古くなっています。アプリを開いて更新してください",
