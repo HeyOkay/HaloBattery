@@ -1377,9 +1377,15 @@ use 16 hex characters from a hash of the HID path; moving the receiver to anothe
 USB port can change the key, separating its history and saved name. Keys from the
 initial 64-character test build are migrated when the same endpoint answers.
 
-**Confirmed on Windows (#614):** a 100% reading with the XInput interface disabled,
-and charging indication through both a USB cable and the charging dock.
-Changes in battery percentage during discharge have not yet been verified.
+**Confirmed on Windows (#614):** 100% battery reading and recovery after power
+cycling with XInput disabled; charging indication over USB cable and while docked.
+
+The dock test used a separate receiver plugged into the dock. Removing it left
+only `37D7:6001`; `37D7:2401` and the battery reading disappeared. This provider
+queries `37D7:2401` only. The tester reports that both manual power-off and sleep
+also removed the interface and tray icon. Battery percentage changes during
+discharge and retry behaviour with a present but unresponsive interface remain
+unverified on hardware.
 
 ### GameSir G7 Pro; FlyDigi Vader Pro
 
