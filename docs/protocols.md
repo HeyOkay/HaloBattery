@@ -932,6 +932,19 @@ The cable is not a receiver: its charging reading wins without querying the
 silent receiver, and unplugging it restores the receiver with the same icon
 and device key. Silent-device backoff is unchanged.
 
+### WLmouse Sword X 8K
+
+**Connection:** 8K receiver (`36A7:A878`).
+
+The same report-0 feature query as the Beast X Max on `ffff:0000`. The 1.17.0
+diagnostics in [#603](https://github.com/HeyOkay/HaloBattery/issues/603) show
+interface 2 answering `00 a1 00 02 02 00 83 00 2b 00 00 00` = 43 %, on battery.
+Active requests stay limited to the explicit PIDs; this identity was added to
+that list after 1.18.0 stopped querying it. The receiver is passive - it sends
+no heartbeat of its own - so an unlisted identity showed nothing at all rather
+than a stale level. Charging has not been observed on this model, and its cable
+identity is unknown.
+
 ### Akko Verge S9 Ultra
 
 **Connection:** 2.4 GHz dongle (`36EB:1087`, product `Akko S9 Ultra_Dongle`); Bluetooth carries a level through Windows and needs no reader here.

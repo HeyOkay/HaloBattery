@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from providers import wlmouse as W  # noqa: E402
 
 RECEIVER_PID = 0xA880                    # Beast X Max, the confirmed one
+SWORD_X_PID = 0xA878                     # Sword X 8K receiver, #603's 1.17 diagnostic
 CABLE_PID = 0xA881                       # Beast X Max cable, owner's diagnostic
 UNKNOWN_PID = 0xA882                     # must never receive the feature query
 
@@ -129,6 +130,12 @@ class ParseTest(unittest.TestCase):
         reply = bytes.fromhex("00 a1 00 02 02 00 83 01 60 00 00 00")
         self.assertEqual(W.parse_feature(reply), (96, True))
 
+    def test_captured_sword_x_receiver_reply(self):
+        # Literal diagnostic bytes from #603 (1.17.0, a878 iface=2 ffff:0000),
+        # independent of feature_reply() and W.QUERY.
+        reply = bytes.fromhex("00 a1 00 02 02 00 83 00 2b 00 00 00")
+        self.assertEqual(W.parse_feature(reply), (43, False))
+
     def test_feature_reply(self):
         self.assertEqual(W.parse_feature(feature_reply(90, 1)), (90, True))
         self.assertEqual(W.parse_feature(feature_reply(0, 0)), (0, False))
@@ -155,6 +162,16 @@ class PollTest(ProviderTest):
                 self.assertEqual([(r.level, r.online) for r in res], [(85, True)])
                 self.assertEqual(puck.sent_frames,
                                  [[0x00, 0x00, 0x00, 0x02, 0x02, 0x00, 0x83] + [0] * 58])
+
+    def test_the_sword_x_receiver_is_a_sourced_target(self):
+        # 1.18.0 restricted the feature query to the Beast X allowlist, so a
+        # Sword X 8K receiver was never asked and never heartbeats (#603).
+        puck = FakePuck(feature=bytes.fromhex("00 a1 00 02 02 00 83 00 2b 00 00 00"))
+        [res] = self.poll([entry(SWORD_X_PID, 2, product="WLMOUSE SWORD X 8K RECEIVER")],
+                          {path_for(SWORD_X_PID, 2): puck})
+        self.assertEqual((res.key, res.name, res.level, res.charging, res.online),
+                         ("wlmouse", "WLmouse Sword X 8K", 43, False, True))
+        self.assertEqual(puck.sends, 1)
 
     def test_an_unknown_pid_with_a_convincing_name_receives_no_feature_request(self):
         puck = FakePuck(feature=feature_reply(85, 0))

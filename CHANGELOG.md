@@ -83,6 +83,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- WLmouse Sword X 8K receiver (`36A7:A878`): ask it for the battery again.
+  1.18.0 limited the feature query to the Beast X identities, and this
+  receiver sends no heartbeat of its own, so the mouse disappeared from the
+  tray (#603).
+
 - Refresh connected ATK N9 Pro receivers every 5 seconds and Redragon M916 Pro 4K
   receivers every 15 seconds on their existing provider workers, so power cycles update the icons
   without waiting for the general battery interval. Quiet mode still suppresses

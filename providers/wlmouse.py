@@ -38,10 +38,11 @@ KNOWN = {
     0xA868: "WLmouse Beast X Mini Pro",
     0xA880: "WLmouse Beast X Max",          # 8K receiver, confirmed on hardware
     0xA881: "WLmouse Beast X Max",          # USB cable, owner capture above
+    0xA878: "WLmouse Sword X 8K",           # 8K receiver, 1.17 diagnostics in #603
 }
 
 # receiver PIDs (a mouse on the cable shows up in Windows with its own PID)
-RECEIVERS = {0xA887, 0xA868, 0xA880}
+RECEIVERS = {0xA887, 0xA868, 0xA880, 0xA878}
 
 QUERY = [0x00, 0x00, 0x02, 0x02, 0x00, 0x83]
 
