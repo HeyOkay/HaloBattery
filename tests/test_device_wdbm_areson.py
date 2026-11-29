@@ -9,6 +9,17 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from providers import areson as A  # noqa: E402
 
 
+def flex_reply(level=57, charging=0, layout=(0, 5, 6)):
+    """The Xtrfy M4's Fantech-style frame: 0x04 command and a plain percentage."""
+    r = [0x00] * 17
+    cmd_at, level_at, charge_at = layout
+    r[cmd_at] = 0x04
+    r[level_at] = level
+    r[charge_at] = charging
+    r[16] = (0x55 - sum(r[:16])) & 0xFF
+    return r
+
+
 def reply(level=8, charging=0):
     r = [0x09, 0x04, 0x00] + [0] * 14
     r[6] = level
@@ -65,6 +76,17 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(A.parse_reply(reply()), (80, False))
         self.assertEqual(A.parse_reply(reply(10, 1)), (100, True))
 
+    def test_xtrfy_flexible_layouts(self):
+        # battery in bytes 5/6 with the command leading, or 4/5, or 6/7 behind it
+        for layout in ((0, 5, 6), (1, 6, 7)):
+            with self.subTest(layout=layout):
+                self.assertEqual(A.parse_reply(flex_reply(57, 1, layout), flexible=True),
+                                 (57, True))
+
+    def test_the_flexible_layout_is_refused_for_the_other_ids(self):
+        self.assertIsNone(A.parse_reply(flex_reply(), flexible=False))
+        self.assertIsNone(A.parse_reply(flex_reply()))
+
     def test_bad_checksum_or_level(self):
         bad = reply(); bad[6] = 11
         self.assertIsNone(A.parse_reply(bad))
@@ -92,6 +114,13 @@ class PollTest(unittest.TestCase):
                          [("areson:fa07", 80, False)])
         self.assertEqual(len(cmd.sent[0]), 17)
         self.assertEqual(sum(cmd.sent[0]) & 0xFF, 0x55)
+
+    def test_xtrfy_mouse_is_named(self):
+        cmd, rep = FakeDevice([]), FakeDevice([flex_reply(64, 0)])
+        res = self.poll(entries(0xFA99), [cmd, rep])
+        self.assertEqual([(r.key, r.name, r.level, r.charging) for r in res],
+                         [("areson:fa99", "Xtrfy M4 RGB Wireless", 64, False)])
+        self.assertEqual(len(cmd.sent[0]), 17)
 
     def test_wrong_collections_not_opened(self):
         cmd, rep = FakeDevice([]), FakeDevice([])
