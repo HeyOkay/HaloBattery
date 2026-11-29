@@ -527,8 +527,12 @@ The same request is also sent to the `3151:5038` receiver, which has the same co
 v4 3.2.22 lists `3151:5038` as a `dongle` on that collection, and its
 `___dongleCheck24GStatusByF7` sends `F7` and reads the keyboard level at byte 1, the device
 type at byte 6 and online at byte 3 - the layout below. Read on one unit: level 80%.
-Each receiver id is a separate keyboard with its own key and cached level; the `3151:4015`
-cable id is tied to the `4011` receiver only, so `5038` never reports a wired charge.
+Each receiver id is a separate keyboard with its own key and cached level, and its own
+cable id: `3151:4015` for the `4011` receiver and `3151:5030` for `5038`. With an Epomaker
+G84 HE switched to wired mode, `3151:5030` ("G84 HE") appeared next to the `5038` receiver;
+EPOMAKER Driver v4 lists `3151:5030` as "G84 HE" (company EPOMAKER). As for the TH80, the
+cable id is the only charging signal: the `F7` status carries no charging field, and
+neither does that driver's 2.4 GHz status.
 
 The receiver answers a status request itself, so a keyboard's level is read without
 relaying anything to the keyboard. [`dniminenn/sharkfin`](https://github.com/dniminenn/sharkfin)

@@ -150,6 +150,16 @@ class PollTests(unittest.TestCase):
                                               by_key["royuan:5038"].charging_known))
         self.assertTrue(by_key["royuan:4011"].charging)       # the TH80 on its cable
 
+    def test_the_5030_cable_marks_the_5038_keyboard_as_charging_not_the_4011(self):
+        dev = FakeDevice([status(80), status(60)])
+        out = self.poll([entry(pid=0x5030, path=b"cable"),
+                         entry(pid=0x5038, path=b"a"), entry(path=b"b")], dev)
+        by_key = {s.key: s for s in out}
+        self.assertEqual((True, True), (by_key["royuan:5038"].charging,
+                                        by_key["royuan:5038"].charging_known))
+        self.assertEqual((False, False), (by_key["royuan:4011"].charging,
+                                          by_key["royuan:4011"].charging_known))
+
     def test_a_silent_5038_does_not_show_the_4011_keyboards_level(self):
         self.poll([entry()], FakeDevice([status(96)]))
         out = self.poll([entry(pid=0x5038, path=b"a")], FakeDevice([]))

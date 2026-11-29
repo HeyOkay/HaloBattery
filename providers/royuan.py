@@ -39,6 +39,10 @@ PID = 0x4011
 # the keyboard level at byte 1 (device type at byte 6, online at byte 3).
 PIDS = (PID, 0x5038)
 CABLE_PID = 0x4015                      # the keyboard itself, seen only on a USB cable
+# The keyboard's own id in wired mode, per receiver. 3151:5030 appeared next to the 5038
+# receiver when an Epomaker G84 HE was switched to wired mode; EPOMAKER Driver v4 3.2.22
+# lists 3151:5030 as "G84 HE" (company EPOMAKER).
+CABLE_PIDS = {PID: CABLE_PID, 0x5038: 0x5030}
 NAME = "ROYUAN 2.4G keyboard"
 NAMES = {PID: NAME, 0x5038: "Epomaker 2.4G keyboard"}
 KEY = f"royuan:{PID:04x}"
@@ -145,15 +149,15 @@ class RoyuanProvider(Provider):
         # 3151:4015 while the receiver stays plugged in. That is the only
         # charging signal this receiver exposes: its F7 status has no usable
         # charging byte, and a board on a wall charger cannot be seen here.
-        # 4015 belongs to the 4011 receiver only; no cable id is known for 5038.
-        cable_present = any(d.get("product_id") == CABLE_PID for d in infos)
-        if cable_present:
-            self._diag.append(f"[ROYUAN] cable keyboard {CABLE_PID:04x} is present")
+        # Each receiver has its own cable id (CABLE_PIDS): 4015 for 4011, 5030 for 5038.
+        present = {d.get("product_id") for d in infos}
         out = []
         for pid in PIDS:
             mine = [d for d in infos if d.get("product_id") == pid
                     and (d.get("usage_page"), d.get("usage")) == USAGE]
-            on_cable = cable_present and pid == PID
+            on_cable = CABLE_PIDS[pid] in present
+            if on_cable:
+                self._diag.append(f"[ROYUAN] cable keyboard {CABLE_PIDS[pid]:04x} is present")
             if mine:
                 out.append(self._poll_receiver(pid, mine, on_cable))
             elif on_cable:
