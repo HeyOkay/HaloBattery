@@ -1386,7 +1386,14 @@ unrelated controller; mixed XInput/HID setups are outside this fallback's scope.
 An unavailable XInput DLL does not prevent direct HID polling; an unexpected
 slot-check error defers polling rather than guessing ownership. Switching between
 the HID-only and XInput paths changes the device key, so per-device preferences
-and history are separate. **Not yet confirmed on hardware with XInput disabled.**
+and history are separate.
+
+**Confirmed on Windows by the reporter in #614** with third-party control enabled
+and the XInput interface manually disabled. The packaged test build read the
+controller's own info response (`device=130`, battery byte `0x05`, 100%) while
+XInput reported no connected controllers. Charging indication was confirmed over
+both a USB cable and the charging dock. Changes in battery percentage during
+discharge have not yet been verified.
 
 ### GameSir G7 Pro; FlyDigi Vader Pro
 

@@ -237,6 +237,7 @@ DEFAULTS = {
     # "windows" / "topbar" force one automatic source (config file only)
     "icon_theme": "auto",
     "update_check": True,   # once a day: is there a newer release on GitHub?
+    "update_auto": False,   # explicit opt-in to download, install and restart
     # the Windows 11 style menu (flyout.py); false = the classic Windows menu (config file only)
     "fluent_menu": True,
     # PlayStation controllers over Bluetooth: switch them to the full report to read the
@@ -579,7 +580,9 @@ def update_text(latest: str, install: bool = True, *, language: str = "en") -> s
 
 
 def update_item_text(latest: str, install: bool, progress: Optional[int] = None,
-                     *, language: str = "en") -> str:
+                     *, language: str = "en", status: str = "") -> str:
+    if status in ("waiting", "installing"):
+        return i18n.translate("settings.update_" + status, language=language)
     if progress is not None:
         return i18n.translate("menu.downloading", language=language, version=latest, progress=progress)
     key = "menu.install_update" if install else "menu.download"
@@ -1744,6 +1747,8 @@ class App:
         self.update_wake = threading.Event()  # "check for updates now"
         self.update_manual = False            # the check was asked for from the menu
         self.update_progress: Optional[int] = None   # percent while the update downloads
+        self.update_status = ""
+        self.update_error = ""
         self.update_lock = threading.Lock()   # one check or install at a time
         self.install_ok, self.install_why = updates.can_install(
             bool(getattr(sys, "frozen", False)), BASE_DIR)
@@ -1854,14 +1859,15 @@ class App:
     def open_settings(self, device_key: Optional[str] = None, *, page: Optional[str] = None) -> None:
         from halo.settings_host import SettingsHost
         with self.lock:
-            if self.stopping():
+            if self.stopping() or getattr(self, "_update_handoff", False):
                 return
             if getattr(self, "_settings_host", None) is None:
                 self._settings_host = SettingsHost(
                     self.settings, on_failure=self._settings_unavailable,
                     on_ready=self._settings_available)
-            settings_host = self._settings_host
-        settings_host.open(device_key, page=page)
+            # Host.open only admits/queues asynchronous work. Serialize that
+            # admission with automatic-update handoff, including a new host.
+            self._settings_host.open(device_key, page=page)
 
     def _settings_unavailable(self, reason: str) -> None:
         """Offer basic tray preferences without blocking the transport workers."""
@@ -1996,7 +2002,8 @@ class App:
             Item(label("settings.open_app"), lambda i, it: self.open_settings(page="general"), default=True),
             Item(label("menu.refresh"), lambda i, it: self.request_refresh()),
             Item(lambda it: clean(update_item_text(self.update.version, getattr(self, "install_ok", False),
-                                            getattr(self, "update_progress", None), language=self.cfg["language"]))
+                                            getattr(self, "update_progress", None), language=self.cfg["language"],
+                                            status=getattr(self, "update_status", "")))
                  if self.update else label("menu.download_update"),
                  lambda i, it: self.start_update(), visible=lambda it: self.update is not None),
             Item(label("menu.preferences"),
@@ -2071,6 +2078,8 @@ class App:
                     else:
                         self.update = None
                         self.refresh_menus()
+                if key == "update_auto":
+                    self.update_wake.set()
                 if key == "status_file" and not self.cfg[key]:
                     remove_status_file()        # no stale levels left behind for other apps
                 self.wake.set()
@@ -2109,7 +2118,8 @@ class App:
                 return tr("menu.download_update")
             return update_item_text(self.update.version, getattr(self, "install_ok", False),
                                     getattr(self, "update_progress", None),
-                                    language=self.cfg.get("language", "en"))
+                                    language=self.cfg.get("language", "en"),
+                                    status=getattr(self, "update_status", ""))
 
         def renamed(_item):
             return bool(owner and owner.status and owner.status.key in self._settings_map("names"))
@@ -2233,6 +2243,8 @@ class App:
                  checked=lambda it: autostart_enabled()),
             Item(tr("preferences.updates"), toggle("update_check"),
                  checked=lambda it: self.cfg.get("update_check", True)),
+            Item(tr("preferences.auto_updates"), toggle("update_auto"),
+                 checked=lambda it: self.cfg.get("update_auto", False)),
             Item(tr("preferences.check_now"), lambda i, it: self.check_update_now()),
         )
 
@@ -3475,7 +3487,8 @@ class App:
             if manual or (self.cfg.get("update_check", True)
                           and time.time() - last >= updates.CHECK_EVERY):
                 self.check_update(manual)
-            self.update_wake.wait(3600)
+            self.maybe_auto_update()
+            self.update_wake.wait(30 if self.cfg.get("update_auto") is True and self.update else 3600)
 
     def check_update_now(self) -> None:
         """Menu: "Check for updates now", whether or not the daily check is on."""
@@ -3516,56 +3529,147 @@ class App:
         save_config(self.cfg)
 
     # ---------------- installing an update
-    def start_update(self) -> None:
-        """Menu: "Update to vX.Y.Z". The built app downloads and installs it; from
-        source, or in a folder it cannot write to, the release page opens instead."""
-        if not self.install_ok:
-            log.info("update: opening the release page (%s)", self.install_why)
-            self.open_update()
-            return
-        if self.update_progress is not None:
-            return                                   # already downloading
-        self.update_progress = 0
-        threading.Thread(target=self.install_update, daemon=True).start()
+    def update_message_text(self) -> str:
+        status = getattr(self, "update_status", "")
+        if status == "waiting":
+            return self.tr("settings.update_waiting_hint")
+        if status == "installing":
+            return self.tr("settings.update_installing")
+        if status in ("failed", "unavailable"):
+            return self.tr("notification.update_failed", error=getattr(self, "update_error", ""))
+        return ""
 
-    def install_update(self) -> None:
+    def _automatic_update_ready(self) -> bool:
+        if self.stopping() or fullscreen_app_running():
+            return False
+        host = getattr(self, "_settings_host", None)
+        return host is None or not host.busy_for_update()
+
+    def maybe_auto_update(self) -> bool:
         rel = self.update
+        if rel is None or not updates.auto_update_due(self.cfg, rel.version, time.time()):
+            return False
+        return self.start_update(automatic=True)
+
+    def start_update(self, *, automatic: bool = False) -> bool:
+        """Menu: "Update to vX.Y.Z". The built app downloads and installs it; from
+        source the release page opens. Compiled copies report failures in-app."""
+        with self.lock:
+            if self.stopping() or getattr(self, "update_progress", None) is not None:
+                return False
+        if automatic and (not getattr(sys, "frozen", False) or self.update is None or
+                not updates.auto_update_due(self.cfg, self.update.version, time.time()) or
+                not self._automatic_update_ready()):
+            return False
+        if getattr(sys, "frozen", False):
+            self.install_ok, self.install_why = updates.can_install(True, BASE_DIR)
+        if not self.install_ok:
+            if automatic:
+                return False
+            if not getattr(sys, "frozen", False):
+                self.open_update()
+            else:
+                self.update_status, self.update_error = "unavailable", self.install_why
+                self.notify_update("notification.update_failed", error=self.install_why)
+                self.refresh_menus()
+            return False
+        with self.lock:
+            if self.stopping() or getattr(self, "update_progress", None) is not None:
+                return False
+            if not automatic:
+                self.cfg.pop("update_auto_failure", None)
+            self.update_status, self.update_error, self.update_progress = "downloading", "", 0
+        threading.Thread(target=lambda: self.install_update(automatic=automatic), daemon=True).start()
+        return True
+
+    def _wait_automatic_update(self, version: str) -> bool:
+        while not self.stopping() and updates.auto_update_due(self.cfg, version, time.time()):
+            if self._automatic_update_ready():
+                return True
+            self.update_status = "waiting"
+            event = getattr(self, "stop_evt", None)
+            if event is None or event.wait(30):
+                return False
+        return False
+
+    def install_update(self, *, automatic: bool = False) -> None:
+        rel = self.update
+        handed_off = False
         try:
             with self.update_lock:
+                if self.stopping():
+                    return
                 if rel is None or not rel.zip_url:   # only the version is known (the last check)
                     rel = updates.fetch_latest(VERSION)
                     if not updates.is_update_available(
                             rel.version, VERSION, current_prerelease=BUILD_CHANNEL == build_info.PRE_RELEASE):
                         raise ValueError(f"v{VERSION} is already the latest version")
                     self.update = rel
+                if automatic and not self._wait_automatic_update(rel.version):
+                    return
+                if getattr(sys, "frozen", False):
+                    self.install_ok, self.install_why = updates.can_install(True, BASE_DIR)
+                    if not self.install_ok:
+                        raise OSError(self.install_why)
+                self.update_status = "downloading"
                 self.notify_update("notification.update_downloading", version=rel.version)
                 staging = updates.staging_dir()
                 new_app = updates.download(rel, staging, VERSION, progress=self._update_progress)
-                with self.lock:
-                    self.cfg.update(update_from=VERSION, update_target=rel.version, update_staging=staging,
-                                    whats_new_notes={"version": rel.version, "notes": rel.notes,
-                                                     "url": rel.url, "date": rel.published})
-                    save_config(self.cfg)
-                log.info("update: v%s downloaded, restarting to install it", rel.version)
+                self.update_progress = 100
+                if self.stopping() or (automatic and not self._wait_automatic_update(rel.version)):
+                    return
                 runner = updates.prepare_runner(BASE_DIR, staging)
                 creation_time = updates.current_process_creation_time()
-                updates.start_detached(
-                    updates.finish_command(runner, new_app, BASE_DIR, os.getpid(),
-                                           expected_creation_time=creation_time), cwd=runner)
+                while True:
+                    if automatic and not self._wait_automatic_update(rel.version):
+                        return
+                    with self.lock:
+                        if self.stopping():
+                            return
+                        # Settings edits/opening share this admission lock: an
+                        # earlier readiness observation cannot authorize restart.
+                        if automatic:
+                            if not updates.auto_update_due(self.cfg, rel.version, time.time()):
+                                return
+                            if not self._automatic_update_ready():
+                                continue
+                        if getattr(sys, "frozen", False):
+                            self.install_ok, self.install_why = updates.can_install(True, BASE_DIR)
+                            if not self.install_ok:
+                                raise OSError(self.install_why)
+                        self.cfg.update(update_from=VERSION, update_target=rel.version, update_staging=staging,
+                                        whats_new_notes={"version": rel.version, "notes": rel.notes,
+                                                         "url": rel.url, "date": rel.published})
+                        if save_config(self.cfg) is not True:
+                            raise OSError("could not save the update state")
+                        self.update_status = "installing"
+                        self._update_handoff = True
+                        updates.start_detached(
+                            updates.finish_command(runner, new_app, BASE_DIR, os.getpid(),
+                                                   expected_creation_time=creation_time), cwd=runner)
+                        handed_off = True
+                        break
+                log.info("update: v%s downloaded, restarting to install it", rel.version)
         except Exception as e:
             log.warning("update failed: %s", e)
             # The runner did not start, so this is already reported here. Do not
             # report a second failed attempt at the next application startup.
             with self.lock:
+                self._update_handoff = False
                 if self.cfg.pop("update_target", None) is not None:
                     self.cfg.pop("update_from", None)
                     self.cfg.pop("whats_new_notes", None)
-                    save_config(self.cfg)
+                if rel is not None and updates.parse_version(rel.version) is not None:
+                    updates.defer_auto_update(self.cfg, rel.version, time.time())
+                save_config(self.cfg)
+            self.update_status, self.update_error = "failed", str(e)
             self.update_progress = None
             self.refresh_menus()
             self.notify_update("notification.update_failed", error=str(e))
-            self.open_update()
             return
+        finally:
+            if not handed_off and getattr(self, "update_status", "") != "failed":
+                self.update_progress, self.update_status = None, ""
         self.quit()                                  # the runner waits for this exit
 
     def _update_progress(self, pct: int) -> None:
@@ -3593,9 +3697,12 @@ class App:
                 target, VERSION, current_prerelease=BUILD_CHANNEL == build_info.PRE_RELEASE)
             if failed:
                 self.cfg.pop("whats_new_notes", None)
+                updates.defer_auto_update(self.cfg, target, time.time(), permanent=True)
                 self._pending_update_failure = dict(target=target, version=VERSION)
                 log.warning("update: v%s was requested, but v%s is still running", target, VERSION)
             if prev != VERSION or prev_channel != BUILD_CHANNEL or had_attempt:
+                if had_attempt and not failed:
+                    self.cfg.pop("update_auto_failure", None)
                 self.cfg["last_version"] = VERSION
                 self.cfg["last_channel"] = BUILD_CHANNEL
                 save_config(self.cfg)

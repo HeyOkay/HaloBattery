@@ -275,11 +275,19 @@ class CommandLineTests(TempDirTestCase):
 
     def test_runner_is_a_copy_of_the_program_files_only(self):
         for name in ("app/HaloBattery.exe", "app/_internal/a.dll", "app/config.json",
-                     "app/portable.txt", "app/_internal.old/b.dll"):
+                     "app/portable.txt", "app/_internal.old/b.dll",
+                     "app/Character/user.png", "app/source/custom.py", "app/personal.txt"):
             self.write(name, b"x")
         runner = updates.prepare_runner(os.path.join(self.tmp, "app"), os.path.join(self.tmp, "stage"))
         self.assertEqual(sorted(os.listdir(runner)), ["HaloBattery.exe", "_internal"])
         self.assertEqual(os.listdir(os.path.join(runner, "_internal")), ["a.dll"])
+        self.assertEqual(self.read("stage/runner/_internal/a.dll"), b"x")
+        self.assertEqual(self.read("app/Character/user.png"), b"x")
+
+    def test_runner_requires_the_existing_runtime(self):
+        self.write("app/HaloBattery.exe", b"x")
+        with self.assertRaises(FileNotFoundError):
+            updates.prepare_runner(os.path.join(self.tmp, "app"), os.path.join(self.tmp, "stage"))
 
     def test_who_can_install(self):
         self.assertEqual(updates.can_install(False, self.tmp), (False, "running from source"))
@@ -759,7 +767,7 @@ class AppUpdateTests(unittest.TestCase):
         app.update = rel
         started, quit_ = [], []
         app.quit = lambda: quit_.append(True)
-        with mock.patch.object(hb, "save_config", lambda cfg: None), \
+        with mock.patch.object(hb, "save_config", return_value=True), \
                 mock.patch.object(hb.updates, "download",
                                   lambda r, d, cur, progress: (progress(50), "C:/t/new")[1]), \
                 mock.patch.object(hb.updates, "prepare_runner", lambda app_dir, st: "C:/t/runner"), \
@@ -775,9 +783,9 @@ class AppUpdateTests(unittest.TestCase):
         self.assertEqual(app.cfg["update_from"], hb.VERSION)
         self.assertEqual(app.cfg["whats_new_notes"]["version"], "99.0.0")
         self.assertEqual(quit_, [True])
-        self.assertEqual(app.update_progress, 50)
+        self.assertEqual(app.update_progress, 100)
 
-    def test_failed_install_opens_the_page_and_keeps_running(self):
+    def test_failed_install_reports_in_app_and_keeps_running(self):
         app = self.app()
         app.update = updates.Release("99.0.0", "u", zip_url="z")
         app.quit = lambda: self.fail("must not exit")
@@ -789,7 +797,9 @@ class AppUpdateTests(unittest.TestCase):
                 mock.patch.object(hb.updates, "download", broken):
             app.install_update()
         self.assertIn("download damaged", app.notes[-1])
-        self.assertEqual(app.opened, [True])
+        self.assertEqual(app.opened, [])
+        self.assertEqual(app.update_status, "failed")
+        self.assertEqual(app.update_error, "download damaged")
         self.assertIsNone(app.update_progress)
 
     def run_after_update(self, cfg, existed=True):

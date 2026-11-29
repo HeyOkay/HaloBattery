@@ -328,6 +328,7 @@ public sealed partial class MainWindow
     {
         Section(p, T("settings.updates"));
         GlobalToggle(p, "update_check", "preferences.updates", icon: "refresh-cw");
+        GlobalToggle(p, "update_auto", "preferences.auto_updates", "preferences.auto_updates_hint", "download");
         ActionCard(p, "preferences.check_now", "settings.check", "checkUpdate", icon: "download");
         var install = Button("", true);
         install.Click += (_, _) => Bridge.SendCommand("startUpdate", SettingsJson.Object());
@@ -341,10 +342,16 @@ public sealed partial class MainWindow
         {
             var u = State.Update;
             update.Visibility = string.IsNullOrEmpty(u.Version) ? Visibility.Collapsed : Visibility.Visible;
-            var label = F(u.Progress is not null ? "menu.downloading" : u.InstallOk ? "menu.install_update" : "menu.download", ("version", u.Version), ("progress", u.Progress));
+            var downloading = u.Status == "downloading" || (string.IsNullOrEmpty(u.Status) && u.Progress is not null);
+            var label = u.Status switch
+            {
+                "waiting" => T("settings.update_waiting"),
+                "installing" => T("settings.update_installing"),
+                _ => F(downloading ? "menu.downloading" : u.InstallOk ? "menu.install_update" : "menu.download", ("version", u.Version), ("progress", u.Progress)),
+            };
             update.SetTitle(Text(label));
             install.Content = label; install.IsEnabled = u.Progress is null;
-            progress.Visibility = u.Progress is null ? Visibility.Collapsed : Visibility.Visible;
+            progress.Visibility = downloading ? Visibility.Visible : Visibility.Collapsed;
             progress.Value = Math.Clamp(u.Progress ?? 0, 0, 100);
             updateStatus.Text = u.Message;
             updateStatus.Visibility = string.IsNullOrEmpty(u.Message) ? Visibility.Collapsed : Visibility.Visible;
