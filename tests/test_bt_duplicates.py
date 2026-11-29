@@ -76,11 +76,24 @@ class PhoneFallbackTests(unittest.TestCase):
     def test_live_phone_link_wins_over_bluetooth(self):
         self.assertEqual(merged([phone_link(), bt_phone()]), [self.PL])
 
-    def test_unreadable_or_old_phone_link_falls_back_to_live_bluetooth(self):
-        for entry in (phone_link(None, False), phone_link(43, False), phone_link(None, True),
+    def test_unreadable_phone_link_falls_back_to_live_bluetooth(self):
+        for entry in (phone_link(None, False), phone_link(None, True),
                       phone_link(43, True, polling_stale=True)):
             with self.subTest(level=entry.level, online=entry.online, stale=entry.polling_stale):
                 self.assertEqual(merged([entry, bt_phone()]), [self.BT])
+
+    def test_last_reported_phone_link_level_wins_while_bluetooth_is_connected(self):
+        # Not charging: Phone Link's card is older than five minutes (grey, 42%),
+        # Bluetooth still reports an old 60%. One icon, Phone Link's 42%, shown current.
+        last = phone_link(42, False)
+        last.ui_message = "state.phone_link_last_reported"
+        last.ui_params = {"level": 42}
+        out = hb.drop_phone_link_fallbacks(
+            hb.drop_bluetooth_duplicates([last, bt_phone(60)], set()), set())
+        self.assertEqual(keys(out), [self.PL])
+        self.assertEqual((out[0].level, out[0].online, out[0].charging_known, out[0].ui_message),
+                         (42, True, False, ""))
+        self.assertEqual(last.online, False)        # the provider's object is not changed
 
     def test_phone_link_stays_when_bluetooth_has_nothing_live(self):
         for copy in (bt_phone(None), bt_phone(60, False), bt_phone(60, polling_stale=True)):

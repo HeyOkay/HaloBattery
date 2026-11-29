@@ -1286,35 +1286,56 @@ def _live(st: DeviceStatus) -> bool:
 
 def drop_phone_link_fallbacks(results: List[DeviceStatus],
                               logged: Set[str]) -> List[DeviceStatus]:
-    """One phone icon: Phone Link first, the phone's Bluetooth reading as fallback.
+    """One phone icon when the phone is linked in Phone Link and paired over Bluetooth.
 
-    A phone linked in Phone Link is usually paired over Bluetooth too. While Phone
-    Link has a live reading, drop_bluetooth_duplicates() already hides the Bluetooth
-    copy. When Phone Link cannot be read (closed, signed out, a card it cannot
-    parse, an old reading), the Bluetooth copy is the phone's only live level, and
-    the grey Phone Link icon next to it was a second phone. That grey entry is
-    dropped while a live Bluetooth phone of the same name exists, and comes back as
-    soon as the Bluetooth one goes away.
+    While Phone Link has a current reading, drop_bluetooth_duplicates() already hides
+    the Bluetooth copy. Phone Link only rewrites its card when something changes, so
+    a phone that is not charging and holds its level can go minutes without a new
+    card; its reading then turns into "last reported" and the Bluetooth copy came
+    back beside it as a second phone. Windows' Bluetooth battery level of a phone is
+    often far older still (it is only updated when the phone sends one).
+
+    So while the same phone is live on Bluetooth:
+      * Phone Link has a level (only its age is unconfirmed): that level is shown as
+        current - the Bluetooth connection says the phone is still there - and the
+        Bluetooth copy is hidden. Charging stays unknown.
+      * Phone Link has no level at all (closed, signed out, a card it cannot read):
+        the Bluetooth level is shown and the grey Phone Link entry is hidden.
+    Without a live Bluetooth phone of the same name nothing changes.
     """
-    bt_phones = [device_family(st.name) for st in results
+    def same(a: str, b: str) -> bool:
+        return bool(a) and bool(b) and (
+            a == b or (min(len(a), len(b)) >= 6 and (a in b or b in a)))
+
+    bt_phones = [st for st in results
                  if (st.key.startswith("bt:") or st.source == "bluetooth")
                  and st.kind == "phone" and _live(st)]
-    kept: List[DeviceStatus] = []
+    hidden_bt: Set[str] = set()
+    out: List[DeviceStatus] = []
     for st in results:
-        if st.source == "phone_link" and not _live(st):
-            fam = device_family(st.name)
-            fallback = bool(fam) and any(
-                fam == b or (min(len(fam), len(b)) >= 6 and (fam in b or b in fam))
-                for b in bt_phones)
-            if fallback:
-                if st.key not in logged:
-                    logged.add(st.key)
-                    log.info("[Phone Link] %s cannot be read, its Bluetooth reading is "
-                             "shown instead", st.name)
-                continue
+        if st.source != "phone_link" or _live(st):
+            out.append(st)
+            continue
+        fam = device_family(st.name)
+        twins = [b for b in bt_phones if same(fam, device_family(b.name))]
+        if not twins:
             logged.discard(st.key)
-        kept.append(st)
-    return kept
+            out.append(st)
+            continue
+        if st.level is not None and not st.polling_stale:
+            hidden_bt.update(b.key for b in twins)
+            if st.key not in logged:
+                logged.add(st.key)
+                log.info("[Phone Link] %s is still connected over Bluetooth, Phone Link's "
+                         "last level is shown and the Bluetooth copy is not", st.name)
+            out.append(replace(st, online=True, charging=False, charging_known=False,
+                               ui_message="", ui_params={}))
+        else:
+            if st.key not in logged:
+                logged.add(st.key)
+                log.info("[Phone Link] %s cannot be read, its Bluetooth reading is "
+                         "shown instead", st.name)
+    return [st for st in out if st.key not in hidden_bt]
 
 
 def drop_hid_battery_duplicates(results: List[DeviceStatus],
