@@ -173,12 +173,22 @@ class PollTest(unittest.TestCase):
         self.assertNotIn(FFA0, {p for p, _ in fake.sent})
 
     def test_another_2023_pid_is_left_alone(self):
-        ents = entries(pid=0xF017)       # an A5 Pro receiver, not a Pro Max identity
+        ents = entries(pid=0xF014)       # not in the A5 Pro / Pro Max identity table
         fake = FakeMchose(level=58, charging=False, answer_path=FF_F1)
         out, diag = self.poll(fake, ents)
         self.assertEqual(out, [])
         self.assertEqual(fake.sent, [])
         self.assertTrue(any("leaving it alone" in line for line in diag))
+
+    def test_the_a5_pro_identities_are_read(self):
+        # 2023:F017 (A5 Pro on its cable) and F018 (A5 Pro Max 1K receiver) use the
+        # same exchange as the Pro Max ids already here.
+        for pid in (0xF017, 0xF018):
+            with self.subTest(pid=pid):
+                ents = entries(pid=pid)
+                fake = FakeMchose(level=64, charging=True, answer_path=FF_F1)
+                out, _ = self.poll(fake, ents)
+                self.assertEqual([(s.level, s.charging) for s in out], [(64, True)])
 
     def test_silence_gives_nothing_and_says_so(self):
         ents = entries()

@@ -160,6 +160,8 @@ A5_VID = 0x2023
 A5_PIDS = {
     0xF013: "MCHOSE A5 Pro Max (1K receiver)",
     0xF015: "MCHOSE A5 Pro Max (4K receiver)",
+    0xF017: "MCHOSE A5 Pro (wired)",
+    0xF018: "MCHOSE A5 Pro Max (1K receiver)",
     0xF019: "MCHOSE A5 Pro Max (wired)",
 }
 A5_USAGE_PAGE = 0xFFFF        # the page the reference prefers
@@ -797,10 +799,10 @@ class MchoseProvider(Provider):
                                   f"not the G7 ({G7_PID:04x}), leaving it alone")
                 continue
             if vid == A5_VID and pid not in A5_PIDS:
-                # only the three A5 Pro Max identities are claimed; another 0x2023 model
-                # does not get this request written to it
+                # only the sourced A5 Pro / Pro Max identities are claimed; another
+                # 0x2023 model does not get this request written to it
                 self._diag.append(f"[MCHOSE] vid={vid:04x} pid={pid:04x} product='{product}': "
-                                  f"not an A5 Pro Max identity, leaving it alone")
+                                  f"not an A5 Pro / Pro Max identity, leaving it alone")
                 continue
             cols = [d for d in ifaces if (d.get("usage_page") or 0) >= 0xFF00]
             if vid == G7_VID:
