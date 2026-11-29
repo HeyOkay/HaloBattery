@@ -8,12 +8,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-<<<<<<< HEAD
 - Redragon M916 Pro 4K receivers (`3554:F54C/F54F/F55F`) and USB cable
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging
   queries, with bounded reads and no configuration writes.
-=======
 - Dark Project ME5 Pro battery level on its 2.4 GHz 8K receiver (`3554:F5BC`)
   and USB cable (`3554:FB2D`), with one icon across both connections and a
   charging indicator driven by the mouse's power report. Near the end of a charge,
@@ -35,7 +33,6 @@ and the project follows [Semantic Versioning](https://semver.org/).
   charging) and PULSE Explore on the PlayStation Link adapter (`054c:0ecc`, the
   lower earbud, charging unknown). None has been hardware-tested in Halo yet. See
   `docs/protocols.md`, "Ported BatteryHub single-model readers".
->>>>>>> a80fcc7c8c75c3be5ec78c69524fb3304c55812e
 - React to a receiver or cable arriving or leaving, and to a resume from sleep, as
   soon as Windows reports it instead of at the next poll: a hidden window receives
   the same device and power broadcasts the vendor tools use and coalesces a dock's
