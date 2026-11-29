@@ -32,6 +32,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import ntpath
 import os
 from pathlib import Path
@@ -55,6 +56,7 @@ API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 TAG_URL = f"https://api.github.com/repos/{REPO}/releases/tags/v{{version}}"
 RELEASES_URL = f"https://github.com/{REPO}/releases/latest"
 CHECK_EVERY = 24 * 3600          # seconds between checks
+AUTO_RETRY_EVERY = 3 * 3600      # back off a failed background download
 # settings that remember what the last check found; they belong to one repository
 CACHE_KEYS = ("update_latest", "update_url", "update_notified", "update_last")
 
@@ -125,6 +127,51 @@ def is_newer(latest: str, current: str) -> bool:
         return False
     n = max(len(a), len(b))
     return a + (0,) * (n - len(a)) > b + (0,) * (n - len(b))
+
+
+def _valid_update_time(value) -> bool:
+    try:
+        return type(value) in (int, float) and value >= 0 and math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def _valid_auto_version(value) -> bool:
+    return isinstance(value, str) and len(value) <= 64 and parse_version(value) is not None
+
+
+def auto_update_due(cfg: dict, version: str, now: float) -> bool:
+    """Pure opt-in/retry policy; malformed persisted state never admits a retry."""
+    if (not isinstance(cfg, dict) or cfg.get("update_check") is not True
+            or cfg.get("update_auto") is not True or not _valid_auto_version(version)
+            or not _valid_update_time(now)):
+        return False
+    if "update_auto_failure" not in cfg:
+        return True
+    failure = cfg["update_auto_failure"]
+    if not isinstance(failure, dict) or not _valid_auto_version(failure.get("version")):
+        return False
+    # A newer target may replace even a blocked or malformed older attempt.
+    if is_newer(version, failure["version"]):
+        return True
+    if is_newer(failure["version"], version):
+        return False
+    return (type(failure.get("blocked")) is bool and not failure["blocked"]
+            and _valid_update_time(failure.get("retry_at")) and now >= failure["retry_at"])
+
+
+def defer_auto_update(cfg: dict, version: str, now: float, *, permanent: bool = False) -> None:
+    """Record a transient backoff or block this target after a failed installation.
+
+    The caller owns persistence and removes the record for manual retry/success.
+    """
+    if (not isinstance(cfg, dict) or not _valid_auto_version(version)
+            or not _valid_update_time(now) or type(permanent) is not bool):
+        raise ValueError("invalid automatic update failure")
+    retry_at = now if permanent else now + AUTO_RETRY_EVERY
+    if not _valid_update_time(retry_at):
+        raise ValueError("invalid automatic update retry time")
+    cfg["update_auto_failure"] = dict(version=version, retry_at=retry_at, blocked=permanent)
 
 
 def is_update_available(latest: str, current: str, *, current_prerelease: bool = False) -> bool:
@@ -390,18 +437,14 @@ def unpack(zip_path: str, dest: str) -> str:
 
 
 def prepare_runner(app_dir: str, staging: str) -> str:
-    """Copy the running app's program files into staging/runner -> that folder."""
+    """Copy only the running executable and its runtime into staging/runner."""
     runner = os.path.join(staging, "runner")
     _remove(runner)
     os.makedirs(runner)
-    for e in os.listdir(app_dir):
-        if e.lower() in KEEP or e.endswith(OLD_SUFFIX):
-            continue
-        src = os.path.join(app_dir, e)
-        if os.path.isdir(src):
-            shutil.copytree(src, os.path.join(runner, e))
-        else:
-            shutil.copy2(src, os.path.join(runner, e))
+    # The installation folder may also contain the user's projects or assets.
+    # The helper requires exactly these two PyInstaller program components.
+    shutil.copy2(os.path.join(app_dir, EXE_NAME), os.path.join(runner, EXE_NAME))
+    shutil.copytree(os.path.join(app_dir, INTERNAL), os.path.join(runner, INTERNAL))
     return runner
 
 
