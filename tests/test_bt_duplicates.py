@@ -53,5 +53,55 @@ class BluetoothDuplicateTests(unittest.TestCase):
         self.assertIn("bt:Razer Barracuda Pro", keys(out))
 
 
+
+def phone_link(level=43, online=True, polling_stale=False, name="Kasparas's S26 Ultra"):
+    return DeviceStatus("phone_link:11111111-1111-4111-8111-111111111111", name, level, False,
+                        online, "phone_link", kind="phone", polling_stale=polling_stale)
+
+
+def bt_phone(level=60, online=True, polling_stale=False, name="Kasparas's S26 Ultra"):
+    return DeviceStatus("bt:A8D162906B27", name, level, False, online, "bluetooth", kind="phone",
+                        polling_stale=polling_stale)
+
+
+def merged(results):
+    out = hb.drop_bluetooth_duplicates(results, set())
+    return keys(hb.drop_phone_link_fallbacks(out, set()))
+
+
+class PhoneFallbackTests(unittest.TestCase):
+    PL = "phone_link:11111111-1111-4111-8111-111111111111"
+    BT = "bt:A8D162906B27"
+
+    def test_live_phone_link_wins_over_bluetooth(self):
+        self.assertEqual(merged([phone_link(), bt_phone()]), [self.PL])
+
+    def test_unreadable_or_old_phone_link_falls_back_to_live_bluetooth(self):
+        for entry in (phone_link(None, False), phone_link(43, False), phone_link(None, True),
+                      phone_link(43, True, polling_stale=True)):
+            with self.subTest(level=entry.level, online=entry.online, stale=entry.polling_stale):
+                self.assertEqual(merged([entry, bt_phone()]), [self.BT])
+
+    def test_phone_link_stays_when_bluetooth_has_nothing_live(self):
+        for copy in (bt_phone(None), bt_phone(60, False), bt_phone(60, polling_stale=True)):
+            with self.subTest(level=copy.level, online=copy.online, stale=copy.polling_stale):
+                self.assertIn(self.PL, merged([phone_link(None, False), copy]))
+
+    def test_only_the_same_phone_is_replaced(self):
+        out = merged([phone_link(None, False), bt_phone(name="Galaxy Tab S9")])
+        self.assertEqual(sorted(out), sorted([self.PL, self.BT]))
+        # A Bluetooth headset with a matching name is not a phone copy.
+        headset = DeviceStatus("bt:headset", "Kasparas's S26 Ultra", 70, False, True,
+                               "bluetooth", kind="headset")
+        self.assertIn(self.PL, merged([phone_link(None, False), headset]))
+
+    def test_dropping_is_logged_once(self):
+        logged = set()
+        with self.assertLogs(hb.log, "INFO") as seen:
+            for _ in range(3):
+                hb.drop_phone_link_fallbacks([phone_link(None, False), bt_phone()], logged)
+        self.assertEqual(len([m for m in seen.output if "Phone Link" in m]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

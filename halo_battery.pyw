@@ -1280,6 +1280,43 @@ def drop_bluetooth_duplicates(results: List[DeviceStatus],
     return kept
 
 
+def _live(st: DeviceStatus) -> bool:
+    return st.online and not st.polling_stale and st.level is not None
+
+
+def drop_phone_link_fallbacks(results: List[DeviceStatus],
+                              logged: Set[str]) -> List[DeviceStatus]:
+    """One phone icon: Phone Link first, the phone's Bluetooth reading as fallback.
+
+    A phone linked in Phone Link is usually paired over Bluetooth too. While Phone
+    Link has a live reading, drop_bluetooth_duplicates() already hides the Bluetooth
+    copy. When Phone Link cannot be read (closed, signed out, a card it cannot
+    parse, an old reading), the Bluetooth copy is the phone's only live level, and
+    the grey Phone Link icon next to it was a second phone. That grey entry is
+    dropped while a live Bluetooth phone of the same name exists, and comes back as
+    soon as the Bluetooth one goes away.
+    """
+    bt_phones = [device_family(st.name) for st in results
+                 if (st.key.startswith("bt:") or st.source == "bluetooth")
+                 and st.kind == "phone" and _live(st)]
+    kept: List[DeviceStatus] = []
+    for st in results:
+        if st.source == "phone_link" and not _live(st):
+            fam = device_family(st.name)
+            fallback = bool(fam) and any(
+                fam == b or (min(len(fam), len(b)) >= 6 and (fam in b or b in fam))
+                for b in bt_phones)
+            if fallback:
+                if st.key not in logged:
+                    logged.add(st.key)
+                    log.info("[Phone Link] %s cannot be read, its Bluetooth reading is "
+                             "shown instead", st.name)
+                continue
+            logged.discard(st.key)
+        kept.append(st)
+    return kept
+
+
 def drop_hid_battery_duplicates(results: List[DeviceStatus],
                                 logged: Set[str]) -> List[DeviceStatus]:
     """A vendor reading beats the standard-HID fallback for the same device.
@@ -2811,6 +2848,10 @@ class App:
             bt = list(self.bt_cache)
             results = dedupe_controllers(results, bt) + bt
             results = drop_bluetooth_duplicates(results, self._bt_dup_logged)
+            phone_logged = getattr(self, "_phone_fallback_logged", None)
+            if phone_logged is None:
+                phone_logged = self._phone_fallback_logged = set()
+            results = drop_phone_link_fallbacks(results, phone_logged)
         # A vendor protocol always wins over the standard-HID fallback.
         logged = getattr(self, "_hid_dup_logged", None)
         if logged is None:                 # apps built in tests skip __init__
