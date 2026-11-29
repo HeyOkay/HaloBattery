@@ -522,6 +522,11 @@ new hardware commands.
 ### ROYUAN 2.4 GHz keyboards (3151:4011)
 
 **Connection:** `3151:4011` receiver ("2.4G Wireless Keyboard"), interface 2, `FFFF:0002`.
+The same request is also sent to the `3151:5038` receiver, which has the same collections
+(interface 2 `FFFF:0002`, a 64-byte feature report with report id 0). Source: EPOMAKER Driver
+v4 3.2.22 lists `3151:5038` as a `dongle` on that collection, and its
+`___dongleCheck24GStatusByF7` sends `F7` and reads the keyboard level at byte 1, the device
+type at byte 6 and online at byte 3 - the layout below. Read on one unit: level 80%.
 
 The receiver answers a status request itself, so a keyboard's level is read without
 relaying anything to the keyboard. [`dniminenn/sharkfin`](https://github.com/dniminenn/sharkfin)

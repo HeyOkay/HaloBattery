@@ -34,6 +34,10 @@ from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x3151
 PID = 0x4011
+# 3151:5038 is listed as a "dongle" on FFFF:0002 / interface 2 by EPOMAKER Driver v4
+# 3.2.22, whose ___dongleCheck24GStatusByF7 sends the same 0xF7 feature report and reads
+# the keyboard level at byte 1 (device type at byte 6, online at byte 3).
+PIDS = (PID, 0x5038)
 CABLE_PID = 0x4015                      # the keyboard itself, seen only on a USB cable
 NAME = "ROYUAN 2.4G keyboard"
 KEY = f"royuan:{PID:04x}"
@@ -137,7 +141,7 @@ class RoyuanProvider(Provider):
             return []
 
         mine = [d for d in infos
-                if d.get("product_id") == PID
+                if d.get("product_id") in PIDS
                 and (d.get("usage_page"), d.get("usage")) == USAGE]
         # In wired mode (Fn+5), a data cable makes the keyboard enumerate as
         # 3151:4015 while the receiver stays plugged in. That is the only
@@ -156,7 +160,7 @@ class RoyuanProvider(Provider):
         # lists it more than once; the others do not answer the status request
         mine.sort(key=lambda d: (d.get("interface_number") != 2,))
         for d in mine:
-            self._diag.append(f"[ROYUAN] pid={PID:04x} "
+            self._diag.append(f"[ROYUAN] pid={d['product_id']:04x} "
                               f"iface={d.get('interface_number')} "
                               f"{d.get('usage_page', 0):04x}:{d.get('usage', 0):04x}")
             got = self._read(d["path"])

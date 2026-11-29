@@ -125,6 +125,14 @@ class PollTests(unittest.TestCase):
         self.assertEqual([b"royuan"], dev.opened)
         self.assertIn("-> 96%", "\n".join(self.provider.diagnostics()))
 
+    def test_the_5038_receiver_is_read_with_the_same_request(self):
+        dev = FakeDevice([status(80)])
+        out = self.poll([entry(pid=0x5038)], dev)
+        self.assertEqual([(s.level, s.online, s.kind) for s in out],
+                         [(80, True, "keyboard")])
+        self.assertEqual([R.status_request()], dev.sent)
+        self.assertIn("pid=5038", "\n".join(self.provider.diagnostics()))
+
     def test_the_interface_two_collection_is_tried_first(self):
         first = entry(iface=1, path=b"first")
         second = entry(iface=2, path=b"second")
