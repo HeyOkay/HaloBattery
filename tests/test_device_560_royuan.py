@@ -133,6 +133,29 @@ class PollTests(unittest.TestCase):
         self.assertEqual([R.status_request()], dev.sent)
         self.assertIn("pid=5038", "\n".join(self.provider.diagnostics()))
 
+    def test_both_receivers_are_read_with_their_own_keys(self):
+        dev = FakeDevice([status(80), status(60)])
+        out = self.poll([entry(pid=0x5038, path=b"a"), entry(path=b"b")], dev)
+        # the 4011 receiver is read first, then 5038, whatever the enumeration order
+        self.assertEqual([("royuan:4011", 80), ("royuan:5038", 60)],
+                         [(s.key, s.level) for s in out])
+
+    def test_the_4015_cable_does_not_mark_the_5038_keyboard_as_charging(self):
+        dev = FakeDevice([status(80)])
+        out = self.poll([entry(pid=R.CABLE_PID, path=b"cable"),
+                         entry(pid=0x5038, path=b"a")], dev)
+        by_key = {s.key: s for s in out}
+        self.assertEqual((80, False, False), (by_key["royuan:5038"].level,
+                                              by_key["royuan:5038"].charging,
+                                              by_key["royuan:5038"].charging_known))
+        self.assertTrue(by_key["royuan:4011"].charging)       # the TH80 on its cable
+
+    def test_a_silent_5038_does_not_show_the_4011_keyboards_level(self):
+        self.poll([entry()], FakeDevice([status(96)]))
+        out = self.poll([entry(pid=0x5038, path=b"a")], FakeDevice([]))
+        self.assertEqual([("royuan:5038", None, False)],
+                         [(s.key, s.level, s.online) for s in out])
+
     def test_the_interface_two_collection_is_tried_first(self):
         first = entry(iface=1, path=b"first")
         second = entry(iface=2, path=b"second")

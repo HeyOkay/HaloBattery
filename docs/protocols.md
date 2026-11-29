@@ -527,6 +527,8 @@ The same request is also sent to the `3151:5038` receiver, which has the same co
 v4 3.2.22 lists `3151:5038` as a `dongle` on that collection, and its
 `___dongleCheck24GStatusByF7` sends `F7` and reads the keyboard level at byte 1, the device
 type at byte 6 and online at byte 3 - the layout below. Read on one unit: level 80%.
+Each receiver id is a separate keyboard with its own key and cached level; the `3151:4015`
+cable id is tied to the `4011` receiver only, so `5038` never reports a wired charge.
 
 The receiver answers a status request itself, so a keyboard's level is read without
 relaying anything to the keyboard. [`dniminenn/sharkfin`](https://github.com/dniminenn/sharkfin)
