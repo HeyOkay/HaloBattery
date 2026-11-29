@@ -3,6 +3,7 @@
 All HID calls and XInput slot checks are fake; requests and replies are literal
 fixtures so the new path cannot pass just by agreeing with its own constants.
 """
+import hashlib
 import unittest
 from unittest import mock
 
@@ -24,12 +25,14 @@ def collection(path=PATH, pid=0x2401, page=0xFFA0):
 
 class StandaloneTests(unittest.TestCase):
     def setUp(self):
+        self.now = 100.0
         self.pad = FakePad(frames=[INFO])
         self.infos = [collection()]
         self.dll = mock.Mock()
         self.dll.XInputGetState.return_value = 1167
         self.loader = mock.Mock(return_value=self.dll)
         for patch in (
+            mock.patch.object(flydigi.time, "monotonic", side_effect=lambda: self.now),
             mock.patch.object(flydigi.hid, "device", side_effect=lambda: self.pad),
             mock.patch.object(flydigi.hidlist, "enumerate", side_effect=lambda vid: self.infos),
             mock.patch.object(xinput, "load_xinput", self.loader),
@@ -124,6 +127,7 @@ class StandaloneTests(unittest.TestCase):
             invalid.append(bytes(frame))
         for frame in invalid:
             with self.subTest(frame=frame):
+                self.now += 30
                 self.pad = FakePad(frames=[frame])
                 self.assertEqual(self.provider.poll(), [])
                 self.assertTrue(self.pad.closed)
@@ -143,12 +147,88 @@ class StandaloneTests(unittest.TestCase):
         self.assertEqual(self.provider.poll(), [])
         self.assertTrue(self.pad.closed)
         self.pad = FakePad(frames=[INFO])
+        self.now += 15
         self.assertEqual(self.provider.poll()[0].level, 60)
 
     def test_device_cannot_be_opened(self):
         self.pad.open_path = mock.Mock(side_effect=OSError("device removed"))
         self.assertEqual(self.provider.poll(), [])
         self.assertIn("device removed", "\n".join(self.provider.diagnostics()))
+
+    def test_silent_endpoint_waits_15_seconds_after_read_timeouts(self):
+        self.pad = FakePad()
+        timeouts = []
+
+        def timed_read(size, timeout_ms):
+            timeouts.append(timeout_ms)
+            self.now += timeout_ms / 1000
+            return []
+
+        self.pad.read = mock.Mock(side_effect=timed_read)
+        self.assertEqual(self.provider.poll(), [])
+        self.assertEqual(timeouts.count(25), 80)
+        self.assertAlmostEqual(self.now, 102.002)
+        finished = self.now
+        writes = list(self.pad.written)
+        for elapsed in (0, 5, 14.999):
+            self.now = finished + elapsed
+            self.assertEqual(self.provider.poll(), [])
+            self.assertEqual(self.pad.written, writes)
+            self.assertIn("retry deferred", "\n".join(self.provider.diagnostics()))
+        self.now = finished + 15
+        self.pad = FakePad(frames=[INFO])
+        self.assertEqual(self.provider.poll()[0].level, 60)
+        # A successful read clears the pause; an ordinary next poll reads again.
+        self.pad = FakePad(frames=[INFO])
+        self.assertEqual(self.provider.poll()[0].level, 60)
+
+    def test_silent_endpoint_does_not_pause_another_receiver(self):
+        other = PATH.replace(b"-a", b"-b")
+        self.infos = [collection(), collection(other)]
+        silent, awake = FakePad(), FakePad(frames=[INFO])
+        with mock.patch.object(flydigi.hid, "device", side_effect=[silent, awake]) as device:
+            result = self.provider.poll()
+            self.assertEqual(len(result), 1)
+            self.assertEqual(device.call_count, 2)
+        with mock.patch.object(flydigi.hid, "device", return_value=FakePad(frames=[INFO])) as device:
+            self.assertEqual(self.provider.poll()[0].key, result[0].key)
+            device.assert_called_once()
+
+    def test_removed_endpoint_forgets_pause_and_reconnect_reads_immediately(self):
+        self.pad = FakePad()
+        self.assertEqual(self.provider.poll(), [])
+        # Removing one endpoint must clear only its pause, even with another present.
+        self.infos = [collection(PATH.replace(b"-a", b"-b"))]
+        self.pad = FakePad(frames=[INFO])
+        self.assertEqual(len(self.provider.poll()), 1)
+        self.infos = [collection()]
+        self.pad = FakePad(frames=[INFO])
+        self.assertEqual(len(self.provider.poll()), 1)
+
+    def test_short_keys_migrate_legacy_settings_and_history_without_io(self):
+        from test_hide_rename import hb, make_app
+
+        digest = hashlib.sha256(PATH.lower()).hexdigest()
+        old, new = f"flydigi:{digest}", f"flydigi:{digest[:16]}"
+        self.assertEqual(self.provider.poll()[0].key, new)
+        with mock.patch.object(flydigi.hid, "device") as device, \
+                mock.patch.object(flydigi.hidlist, "enumerate") as enumerate_hid:
+            aliases = self.provider.legacy_key_aliases()
+            self.assertEqual(aliases, {old: new})
+            aliases.clear()
+            self.assertEqual(self.provider.legacy_key_aliases(), {old: new})
+            device.assert_not_called()
+            enumerate_hid.assert_not_called()
+        app = make_app({"names": {old: "My Vader"}, "hidden": {old: True}})
+        app.history.record(old, 60, False, True, 1)
+        with mock.patch.object(hb, "save_config"):
+            app.migrate_device_keys(self.provider.legacy_key_aliases())
+        self.assertEqual(app.cfg["names"], {new: "My Vader"})
+        self.assertEqual(app.cfg["hidden"], {new: True})
+        self.assertEqual(set(app.history.devices), {new})
+        self.infos = []
+        self.provider.poll()
+        self.assertEqual(self.provider.legacy_key_aliases(), {})
 
     def test_diagnostics_are_copied_and_reset_between_polls(self):
         self.provider.poll()

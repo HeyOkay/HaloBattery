@@ -1372,6 +1372,10 @@ level in 20% steps. No mapping, mode-change or control-acquisition commands are 
 
 The standalone HID reader runs only when no XInput slots are connected. If any
 slot is connected, it defers to the existing XInput provider to avoid duplicates.
+Endpoints that return no usable reading are retried after 15 seconds. Device keys
+use 16 hex characters from a hash of the HID path; moving the receiver to another
+USB port can change the key, separating its history and saved name. Keys from the
+initial 64-character test build are migrated when the same endpoint answers.
 
 **Confirmed on Windows (#614):** a 100% reading with the XInput interface disabled,
 and charging indication through both a USB cable and the charging dock.

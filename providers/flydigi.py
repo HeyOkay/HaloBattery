@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import time
 from typing import List, NamedTuple, Optional, Tuple
 
 import hid
@@ -69,6 +70,7 @@ DRAIN_TIMEOUT_MS = 2
 READS = 20                # reads per write shape while the answer is awaited
 READ_TIMEOUT_MS = 25
 REPORT_SIZE = 32
+RETRY_DELAY_SECONDS = 15.0  # standalone endpoints that fail to return a reading
 
 STATE_TEXT = {0: "", 1: "charging", 2: "fully charged"}
 
@@ -226,6 +228,11 @@ class FlydigiProvider(Provider):
         self._diag: List[str] = []
         self._dll = None
         self._loaded = False
+        self._retry_after: dict[str, float] = {}
+        self._legacy_aliases: dict[str, str] = {}
+
+    def legacy_key_aliases(self) -> dict[str, str]:
+        return dict(self._legacy_aliases)
 
     def _xinput_absent(self) -> bool:
         # Import lazily: xinput imports this module for its existing vendor reader.
@@ -251,8 +258,12 @@ class FlydigiProvider(Provider):
 
     def poll(self) -> List[DeviceStatus]:
         self._diag = []
+        self._legacy_aliases = {}
         cols = collections()
-        if not cols or not self._xinput_absent():
+        if not cols:
+            self._retry_after.clear()
+            return []
+        if not self._xinput_absent():
             return []
         self._diag.append("[Flydigi] no XInput slots; querying the vendor HID interface directly")
         out = []
@@ -268,13 +279,25 @@ class FlydigiProvider(Provider):
             if endpoint in seen:
                 continue
             seen.add(endpoint)
+            remaining = self._retry_after.get(endpoint, 0.0) - time.monotonic()
+            if remaining > 0:
+                self._diag.append(f"[Flydigi] retry deferred for {remaining:.1f}s ({endpoint[:16]})")
+                continue
             name = KNOWN[d["product_id"]]
             reading = read_battery(path, self._diag, name)
             if reading is not None:
-                out.append(DeviceStatus(f"flydigi:{endpoint}", reading.name,
+                self._retry_after.pop(endpoint, None)
+                key = f"flydigi:{endpoint[:16]}"
+                self._legacy_aliases[f"flydigi:{endpoint}"] = key
+                out.append(DeviceStatus(key, reading.name,
                                         reading.level, reading.charging,
                                         source=self.name, approx=reading.approx,
                                         kind="gamepad"))
+            else:
+                # Start the pause after the read finishes, including its timeouts.
+                self._retry_after[endpoint] = time.monotonic() + RETRY_DELAY_SECONDS
+        self._retry_after = {key: deadline for key, deadline in self._retry_after.items()
+                             if key in seen}
         return out
 
     def diagnostics(self) -> List[str]:
