@@ -40,6 +40,7 @@ PID = 0x4011
 PIDS = (PID, 0x5038)
 CABLE_PID = 0x4015                      # the keyboard itself, seen only on a USB cable
 NAME = "ROYUAN 2.4G keyboard"
+NAMES = {PID: NAME, 0x5038: "Epomaker 2.4G keyboard"}
 KEY = f"royuan:{PID:04x}"
 
 USAGE = (0xFFFF, 0x0002)                 # the receiver's configuration collection
@@ -200,7 +201,7 @@ class RoyuanProvider(Provider):
     @staticmethod
     def _status(pid: int, level: Optional[int], online: bool, charging: bool = False,
                 charging_known: bool = False) -> DeviceStatus:
-        return DeviceStatus(f"royuan:{pid:04x}", NAME, level, charging, online, "royuan",
+        return DeviceStatus(f"royuan:{pid:04x}", NAMES[pid], level, charging, online, "royuan",
                             kind="keyboard", charging_known=charging_known)
 
     def diagnostics(self) -> List[str]:

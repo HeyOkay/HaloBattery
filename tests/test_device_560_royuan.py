@@ -128,8 +128,8 @@ class PollTests(unittest.TestCase):
     def test_the_5038_receiver_is_read_with_the_same_request(self):
         dev = FakeDevice([status(80)])
         out = self.poll([entry(pid=0x5038)], dev)
-        self.assertEqual([(s.level, s.online, s.kind) for s in out],
-                         [(80, True, "keyboard")])
+        self.assertEqual([(s.name, s.level, s.online, s.kind) for s in out],
+                         [("Epomaker 2.4G keyboard", 80, True, "keyboard")])
         self.assertEqual([R.status_request()], dev.sent)
         self.assertIn("pid=5038", "\n".join(self.provider.diagnostics()))
 
