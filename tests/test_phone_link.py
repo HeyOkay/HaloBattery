@@ -159,6 +159,32 @@ class PhoneLinkTests(unittest.TestCase):
         values, _ = self.poll(snapshot(identities=metadata(identity(), identity())))
         self.assertEqual(len(values), 1)
 
+    def test_regional_space_before_percent_is_read(self):
+        # Phone Link formats the number with the Windows region; lt-LT, fr-FR,
+        # de-DE and others write "52 %" (space, no-break or narrow no-break).
+        for space in (" ", "\u00a0", "\u202f"):
+            for charging in (False, True):
+                with self.subTest(space=repr(space), charging=charging):
+                    value = card()
+                    label = f"Battery 52{space}% remaining" + (", charging" if charging else "")
+                    for index in (4, 6):
+                        value["body"][5]["columns"][index]["items"][0]["tooltip"] = label
+                    values, _ = self.poll(snapshot(value))
+                    self.assertEqual((values[0].level, values[0].online), (52, True))
+                    self.assertEqual(values[0].charging, charging)
+                    self.assertEqual(values[0].charging_known, charging)
+
+    def test_only_one_regional_space_is_accepted(self):
+        for label in ("Battery 52  % remaining", "Battery 52\t% remaining",
+                      "Battery 52 %remaining", "Battery 52 % remaining , charging"):
+            with self.subTest(label=label):
+                value = card()
+                for index in (4, 6):
+                    value["body"][5]["columns"][index]["items"][0]["tooltip"] = label
+                values, _ = self.poll(snapshot(value))
+                self.assertIsNone(values[0].level)
+                self.assertEqual(values[0].ui_message, "state.phone_link_unavailable")
+
     def test_missing_bad_or_conflicting_battery_has_unknown_selected_identity(self):
         cases = [card(level) for level in (-1, 101, 255, True, 46.0, "oops")]
         bad = card(); bad["body"][5]["columns"][4]["items"][0]["type"] = "TextBlock"; cases.append(bad)

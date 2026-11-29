@@ -39,7 +39,9 @@ CLOCK_TOLERANCE = 5.0
 CARD_PATH = Path("LocalState", "StartMenu", "StartMenuCompanion.json")
 IDENTITY_PATH = Path("LocalCache", "DeviceMetadataStorage.json")
 _CONNECTED_SUFFIX = " - Connected to your PC"
-_BATTERY = re.compile(r"Battery ([0-9]{1,3})% remaining(, charging)?")
+# Phone Link formats the number with the Windows region: lt-LT, fr-FR, de-DE
+# and others put a space, no-break space or narrow no-break space before "%".
+_BATTERY = re.compile("Battery ([0-9]{1,3})[ \u00a0\u202f]?% remaining(, charging)?")
 _MESSAGES = {
     "stale": ("state.phone_link_stale", "Phone Link status is out of date; open Phone Link to refresh"),
     "unavailable": ("state.phone_link_unavailable", "Phone Link battery status unavailable"),
