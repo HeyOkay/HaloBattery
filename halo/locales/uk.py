@@ -109,6 +109,7 @@ MESSAGES = {
     "provider.jbl": "JBL Quantum",
     "provider.keychron": "Keychron",
     "provider.akg": "AKG N9 Hybrid",
+    "provider.hyperx_haste": "HyperX Pulsefire Haste Wireless",
     "provider.alienware_aw920h": "Alienware AW920H",
     "provider.aula_a7pro": "AULA A7Pro",
     "provider.pslink": "PULSE Explore",

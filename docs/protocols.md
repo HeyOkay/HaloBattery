@@ -447,6 +447,20 @@ The same feature report exchange as the WLmouse mice (`00 00 02 02 00 83` out, `
 
 The same 17-byte frames as the Pulsar / ATK / VXE row, on the vendor collection `ff02:0002`: [sopparus/hitscan-battery](https://github.com/sopparus/hitscan-battery) mapped them from USB captures of Hitscan Utility 1.0.2 (command 0x04, level in byte 6, charging in byte 7, millivolts in bytes 8-9) and reads them on Linux. Note the vendor application's own battery indicator is broken - it showed 100 % while the device answered 75 - so the raw byte is the truth. **Unverified** here: no Hyperlight was on hand, [so #105's reporter confirming the level](https://github.com/HeyOkay/HaloBattery/issues/105) would settle it
 
+### HyperX Pulsefire Haste Wireless (original)
+
+**Connection:** 2.4 GHz receiver `03F0:028E` or USB cable `03F0:048E`, vendor
+collection `ff00:0001` on interface 2, 65-byte unnumbered reports.
+
+This is a different protocol from the Haste 2 (see the NGENUITY section above).
+The only command sent is GET_BATTERY, an output report `00 51` on report id 0.
+The reply echoes `51`, carries the percentage in byte 4 and the state in byte 5
+(0 discharging, 1 charging, 2 charged on the cable). A level of 0 or 0xFF means
+unavailable - typically wired mode - and is shown as an unknown level rather
+than 0 %. Sources: BatteryHub 1.1.2 `src/drivers/hyperx.cpp` (`HasteOriginal`,
+from OpenMouse-Project/mouse-protocol and open-pulsefire-haste); BatteryHub
+tested both ids on hardware at 100 %. **Unverified in Halo Battery.**
+
 ### HyperX Pulsefire Haste 2 Wireless (NGENUITY protocol)
 
 **Connection:** 2.4 GHz dongle (03F0:0D97 and 03F0:0F98), vendor collection on interface 2 with usage page 0xFF00, 64-byte packets

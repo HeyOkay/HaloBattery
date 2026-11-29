@@ -16,6 +16,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   Failed downloads stay in-app and retry after three hours; an incomplete installation
   requires a manual retry for that version. Settings and portable data are preserved.
 
+- HyperX Pulsefire Haste Wireless (original) on its receiver (`03F0:028E`) and
+  USB cable (`048E`): the read-only GET_BATTERY `0x51` query, with 0/0xFF shown
+  as an unknown level instead of 0 %. Untried on hardware.
 - Redragon M916 Pro 4K receivers (`3554:F54C/F54F/F55F`) and USB cable
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging
