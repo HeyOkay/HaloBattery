@@ -39,9 +39,15 @@ CLOCK_TOLERANCE = 5.0
 CARD_PATH = Path("LocalState", "StartMenu", "StartMenuCompanion.json")
 IDENTITY_PATH = Path("LocalCache", "DeviceMetadataStorage.json")
 _CONNECTED_SUFFIX = " - Connected to your PC"
-# Phone Link formats the number with the Windows region: lt-LT, fr-FR, de-DE
-# and others put a space, no-break space or narrow no-break space before "%".
-_BATTERY = re.compile("Battery ([0-9]{1,3})[ \u00a0\u202f]?% remaining(, charging)?")
+# Phone Link fills "Battery {0} remaining[, charging | , power saving]" with
+# the percentage formatted by the Windows region. Across Windows' regions that
+# is "24%", "24 %" (lt-LT, fr-FR, de-DE), "%24" (tr-TR), "% 24" (eu-ES) or
+# "24\u066a" (ur-IN, ar-SO); the space may be a no-break or narrow no-break one.
+_SPACE = "[ \u00a0\u202f]?"
+_PERCENT = "[%\u066a]"
+_BATTERY = re.compile(
+    f"Battery (?:(?P<after>[0-9]{{1,3}}){_SPACE}{_PERCENT}|{_PERCENT}{_SPACE}(?P<before>[0-9]{{1,3}}))"
+    " remaining(?:(?P<charging>, charging)|, power saving)?")
 _MESSAGES = {
     "stale": ("state.phone_link_stale", "Phone Link status is out of date; open Phone Link to refresh"),
     "unavailable": ("state.phone_link_unavailable", "Phone Link battery status unavailable"),
@@ -216,11 +222,12 @@ def battery_from_card(card):
             if not _text(label, 100):
                 return None
             match = _BATTERY.fullmatch(label)
-            if match is None or int(match[1]) > 100:
+            level = int(match["after"] or match["before"]) if match else None
+            if level is None or level > 100:
                 return None
-            # Bare "remaining" proves percentage, not charger state. Only
-            # explicitly reported charging is known by this initial profile.
-            readings.append((int(match[1]), True if match[2] else None))
+            # Bare "remaining" and "power saving" prove percentage, not charger
+            # state. Only explicitly reported charging is known.
+            readings.append((level, True if match["charging"] else None))
         return readings[0] if readings[0] == readings[1] else None
     except (KeyError, IndexError, TypeError):
         return None

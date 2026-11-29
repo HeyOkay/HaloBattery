@@ -174,9 +174,37 @@ class PhoneLinkTests(unittest.TestCase):
                     self.assertEqual(values[0].charging, charging)
                     self.assertEqual(values[0].charging_known, charging)
 
+    def test_percent_sign_before_number_and_arabic_percent_are_read(self):
+        # Windows regional formats for 24%: tr-TR "%24", eu-ES "% 24",
+        # ur-IN/ar-SO "24\u066a" (Arabic percent sign).
+        for text in ("%52", "% 52", "%\u00a052", "52\u066a", "52 \u066a", "\u066a52"):
+            with self.subTest(text=text):
+                value = card()
+                for index in (4, 6):
+                    value["body"][5]["columns"][index]["items"][0]["tooltip"] = \
+                        f"Battery {text} remaining, charging"
+                values, _ = self.poll(snapshot(value))
+                self.assertEqual((values[0].level, values[0].charging, values[0].charging_known),
+                                 (52, True, True))
+
+    def test_power_saving_keeps_level_with_charging_unknown(self):
+        for text in ("52%", "52 %", "%52"):
+            with self.subTest(text=text):
+                value = card()
+                for index in (4, 6):
+                    value["body"][5]["columns"][index]["items"][0]["tooltip"] = \
+                        f"Battery {text} remaining, power saving"
+                values, _ = self.poll(snapshot(value))
+                self.assertEqual((values[0].level, values[0].online), (52, True))
+                self.assertFalse(values[0].charging)
+                self.assertFalse(values[0].charging_known)
+
     def test_only_one_regional_space_is_accepted(self):
         for label in ("Battery 52  % remaining", "Battery 52\t% remaining",
-                      "Battery 52 %remaining", "Battery 52 % remaining , charging"):
+                      "Battery 52 %remaining", "Battery 52 % remaining , charging",
+                      "Battery %52% remaining", "Battery 52%% remaining", "Battery % % remaining",
+                      "Battery 52 % remaining, power saving, charging",
+                      "Battery 52 % remaining, charging, power saving"):
             with self.subTest(label=label):
                 value = card()
                 for index in (4, 6):
