@@ -216,6 +216,16 @@ class PollTests(unittest.TestCase):
                          (77, True, True))
         self.assertEqual([s[8] for s in dev.sent], [B.CMD_BATTERY, B.CMD_CHARGING])
 
+    def test_the_xbox_edition_0a5b_is_read_and_named(self):
+        info = [{"path": b"xbox-ff82", "interface_number": 0, "usage_page": 0xFF82,
+                 "usage": 1, "product_id": B.PID_XBOX,
+                 "product_string": "BlackShark V3 X Xbox"}]
+        out, dev = self.poll([reply(75), charge_reply(0)], infos=info)
+        self.assertEqual([("Razer BlackShark V3 X Xbox", 75, False, True)],
+                         [(s.name, s.level, s.charging, s.charging_known) for s in out])
+        self.assertEqual([b"xbox-ff82"], dev.opened)
+        self.assertFalse(R.maybe_wireless(B.PID_XBOX, "BlackShark V3 X Xbox"))
+
     def test_the_cable_identity_is_read_with_the_same_protocol(self):
         out, dev = self.poll([reply(88), charge_reply(1)], infos=CABLE_INFO)
         self.assertEqual([(s.key, s.name, s.level, s.charging, s.charging_known)

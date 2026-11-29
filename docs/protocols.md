@@ -1572,6 +1572,12 @@ answered, on both ids, so only interface 0 `ff82:0001` is written; the cable is
 tried first and the two identities share one icon. The general Razer reader
 skips both ids.
 
+The Xbox edition itself (`1532:0A5B`, product `BlackShark V3 X Xbox`) is read with
+the same frames: it publishes the same four collections on interface 0, and the
+reference protocol above was captured on it. Read on one unit (battery 75%, on
+battery): `ff82:0001` answered both the battery and the charging query, and the
+general Razer reader skips this id too.
+
 **Confirmed on hardware** in [#280](https://github.com/HeyOkay/HaloBattery/issues/280)
 with test build 2: the reporter saw a live level (49%). The charging state is
 class `0x07`, command `0x04` read as `0x84`; its reply carries the charge flag at
