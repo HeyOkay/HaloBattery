@@ -26,7 +26,8 @@
 | [Bluetooth devices, tested on the 1MORE SonoFlow headset (users also report Audio-Technica and JBL Tune 760NC headphones working)](protocols.md#bluetooth-devices-tested-on-the-1more-sonoflow-headset) | Bluetooth (on by default, can be turned off in the menu) | yes (level); charging state from Windows: no |
 | [IO Graphite 2 Pro Wireless](protocols.md#bluetooth-devices-tested-on-the-1more-sonoflow-headset) | Bluetooth | yes (level reported by an owner, [#490](https://github.com/HeyOkay/HaloBattery/issues/490)); charging: no |
 | [Arbiter Studio Akitsu / 3950 / Medium](protocols.md#arbiter-studio-akitsu) | 8K receiver or USB cable | unverified |
-| [Areson/Redragon M915RGB-WL, M913](protocols.md#areson-redragon-m915-m913) | 2.4 GHz receiver | unverified |
+| [Areson/Redragon M915RGB-WL, M913, Xtrfy M4 RGB Wireless](protocols.md#areson-redragon-m915-m913) | 2.4 GHz receiver | unverified |
+| [Sharkoon Skiller SGM50W, Zenith Pro](protocols.md#compx-sharkoon-and-zenith) | 2.4 GHz receiver (`260d:1125`, `260d:1114`) or Zenith USB cable (`1143`) | no |
 | [CHERRY MX 3.0S Wireless](protocols.md#cherry-mx-30s-wireless) | 2.4 GHz receiver or USB cable | unverified |
 | [Machenike L7 Arctic / L7 Mix](protocols.md#machenike-l7) | 2.4 GHz receiver or USB cable | unverified |
 | [MOONDROP GM01 Pro](protocols.md#moondrop-gm01-pro) | 2.4 GHz dongle or USB cable | unverified |

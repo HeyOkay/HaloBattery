@@ -16,6 +16,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   Failed downloads stay in-app and retry after three hours; an incomplete installation
   requires a manual retry for that version. Settings and portable data are preserved.
 
+- Sharkoon Skiller SGM50W (`260D:1125`) and Zenith Pro (`260D:1114` receiver,
+  `1143` cable): the Compx power query, on the feature/input pair for the
+  Sharkoon and the output collection for the Zenith. Untried on hardware.
 - Redragon M916 Pro 4K receivers (`3554:F54C/F54F/F55F`) and USB cable
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging

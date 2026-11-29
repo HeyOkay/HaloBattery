@@ -1307,6 +1307,27 @@ Both expose a 64-byte vendor collection on usage page `FF00` / usage `0001`. Out
 
 Vendor collection `FFFF:0000`, 65-byte feature report 0. A feature report with bytes 3=02, 4=02, 6=83 is followed by a feature read; status A1/A2 means answered, A0 means the mouse is asleep. Byte 7 is charging and byte 8 the percentage (both shifted when the report id is present). Read-only; no mode writes. **Unverified in this app.**
 
+### Compx: Sharkoon and Zenith
+
+**Connection:** Sharkoon Skiller SGM50W `260D:1125`, Zenith Pro receiver
+`260D:1114` or USB cable `260D:1143`, interface 1.
+
+Both answer the shared 17-byte Compx power frame `08 04 …` with the checksum
+`0x55 - sum(bytes 0..15)` in byte 16, but on different transports. The Sharkoon
+takes the request as a **feature** report on `FF02:0002` and answers on the
+`FF01:0000` input collection with `09 04 00`, percentage in byte 6 and the
+charging flag in byte 7 (no reply checksum). The Zenith takes an **output**
+report on `FF02:0002` and answers on the same collection with `08 04 …`,
+percentage byte 6, charging byte 7, millivolts bytes 8-9 and a frame sum of
+`0x55`. The Zenith cable and receiver share one icon; the cable is read first,
+since it is the one that charges.
+
+Sources: BatteryHub 1.1.2 `src/drivers/dareu.cpp` (the EM901X feature/input
+pair also serves `1125`, named there as the Sharkoon) and `src/drivers/zenith.cpp`
+(observed on hardware from Zenith's "Segment"). The Sharkoon is untested in
+BatteryHub; the Zenith level was tested there, its charging flag not.
+**Unverified in Halo Battery.**
+
 ### Areson / Redragon M915, M913
 
 **Connection:** 2.4 GHz receiver `25A7:FA07` / `FA08`.
