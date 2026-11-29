@@ -82,6 +82,23 @@ class PhoneFallbackTests(unittest.TestCase):
             with self.subTest(level=entry.level, online=entry.online, stale=entry.polling_stale):
                 self.assertEqual(merged([entry, bt_phone()]), [self.BT])
 
+    def test_bluetooth_fallback_level_is_shown_as_approximate(self):
+        source = bt_phone(60)
+        out = hb.drop_phone_link_fallbacks(
+            hb.drop_bluetooth_duplicates([phone_link(None, False), source], set()), set())
+        self.assertEqual(keys(out), [self.BT])
+        self.assertEqual((out[0].level, out[0].approx, out[0].ui_message, out[0].ui_params),
+                         (60, "about 60%", "state.approx", {"level": 60}))
+        self.assertTrue(hb.is_coarse_reading(out[0]))
+        self.assertEqual(hb.device_state(out[0]), "about 60%")
+        self.assertEqual(hb.device_state(out[0], language="fr"), "environ 60 %")
+        self.assertEqual(source.approx, "")         # the provider's object is not changed
+
+    def test_bluetooth_phone_alone_keeps_its_plain_level(self):
+        # Without a Phone Link entry for it, nothing about the Bluetooth phone changes.
+        out = hb.drop_phone_link_fallbacks([bt_phone(60)], set())
+        self.assertEqual((out[0].level, out[0].approx), (60, ""))
+
     def test_last_reported_phone_link_level_wins_while_bluetooth_is_connected(self):
         # Not charging: Phone Link's card is older than five minutes (grey, 42%),
         # Bluetooth still reports an old 60%. One icon, Phone Link's 42%, shown current.

@@ -1300,7 +1300,10 @@ def drop_phone_link_fallbacks(results: List[DeviceStatus],
         current - the Bluetooth connection says the phone is still there - and the
         Bluetooth copy is hidden. Charging stays unknown.
       * Phone Link has no level at all (closed, signed out, a card it cannot read):
-        the Bluetooth level is shown and the grey Phone Link entry is hidden.
+        the Bluetooth level is shown and the grey Phone Link entry is hidden. It is
+        shown as "about NN%": a phone reports its battery over Bluetooth hands-free
+        in five bars only (Windows turns them into 20% steps) and only when a bar
+        changes, so it is never an exact, current percentage.
     Without a live Bluetooth phone of the same name nothing changes.
     """
     def same(a: str, b: str) -> bool:
@@ -1311,6 +1314,7 @@ def drop_phone_link_fallbacks(results: List[DeviceStatus],
                  if (st.key.startswith("bt:") or st.source == "bluetooth")
                  and st.kind == "phone" and _live(st)]
     hidden_bt: Set[str] = set()
+    fallback_bt: Set[str] = set()
     out: List[DeviceStatus] = []
     for st in results:
         if st.source != "phone_link" or _live(st):
@@ -1331,11 +1335,20 @@ def drop_phone_link_fallbacks(results: List[DeviceStatus],
             out.append(replace(st, online=True, charging=False, charging_known=False,
                                ui_message="", ui_params={}))
         else:
+            fallback_bt.update(b.key for b in twins)
             if st.key not in logged:
                 logged.add(st.key)
                 log.info("[Phone Link] %s cannot be read, its Bluetooth reading is "
-                         "shown instead", st.name)
-    return [st for st in out if st.key not in hidden_bt]
+                         "shown instead (approximate)", st.name)
+    kept: List[DeviceStatus] = []
+    for st in out:
+        if st.key in hidden_bt:
+            continue
+        if st.key in fallback_bt and not st.approx:
+            st = replace(st, approx="about %d%%" % st.level, ui_message="state.approx",
+                         ui_params={"level": st.level})
+        kept.append(st)
+    return kept
 
 
 def drop_hid_battery_duplicates(results: List[DeviceStatus],
