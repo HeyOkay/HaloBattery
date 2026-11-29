@@ -8,6 +8,14 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Choose a writable installation folder in setup. Repairs and upgrades remember
+  the existing location; changing it requires uninstalling first with settings kept.
+- Optional automatic updates in General settings, off by default. The app downloads
+  and verifies the stable release, waits for Settings and full-screen apps to close,
+  then updates in place and restarts. The default remains one-click installation.
+  Failed downloads stay in-app and retry after three hours; an incomplete installation
+  requires a manual retry for that version. Settings and portable data are preserved.
+
 - Redragon M916 Pro 4K receivers (`3554:F54C/F54F/F55F`) and USB cable
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging

@@ -65,6 +65,8 @@ class SettingsController:
                           custom_icon_errors=list(getattr(app, "_custom_icon_errors", [])),
                           status_path=ctx["status_path"], update=dict(version=release.version, url=release.url) if release else None,
                           update_progress=getattr(app, "update_progress", None), install_ok=getattr(app, "install_ok", False),
+                          update_status=getattr(app, "update_status", ""),
+                          update_message=app.update_message_text(),
                           icon_light_taskbar=bool(app.light_taskbar))
         # Sorting, translations, and autostart registry reads do not hold the
         # polling/tray lock. Only cached status and configuration are copied.
@@ -138,6 +140,8 @@ class SettingsController:
                     app.update_wake.set()
                 else:
                     app.update = None
+            if key == "update_auto":
+                app.update_wake.set()
             self._save()
             if key == "status_file" and not value:
                 ctx["remove_status_file"]()

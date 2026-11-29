@@ -1058,6 +1058,103 @@ class SettingsHostTests(unittest.TestCase):
             self.manager._dispatch_notifications()
         failed.assert_called_once_with("unexpectedExit")
 
+    def test_update_restart_waits_for_launch_visibility_show_and_close(self):
+        manager = host.SettingsHost(self.controller)
+        self.assertFalse(manager.busy_for_update())
+
+        with patch.object(manager, "_thread"):
+            manager.open()
+        session = manager._session
+        self.assertTrue(manager.busy_for_update())
+        manager._handle(session, dict(type="hello", protocol=1, uiVersion="1"))
+        self.assertTrue(manager.busy_for_update())
+        manager._handle(session, dict(type="visibility", visible=True))
+        self.assertTrue(manager.busy_for_update())
+        manager._handle(session, dict(type="visibility", visible=False))
+        self.assertFalse(manager.busy_for_update())
+        with patch.object(manager, "_thread"):
+            manager.open()
+        self.assertTrue(manager.busy_for_update())
+        manager._show(session)
+        manager._handle(session, dict(type="visibility", visible=True,
+                                     requestId=session.show_generation))
+        manager._handle(session, dict(type="visibility", visible=False))
+        self.assertFalse(manager.busy_for_update())
+        manager._handle(session, dict(type="closing"))
+        self.assertTrue(manager.busy_for_update())
+        manager._cleanup(session)
+        self.assertFalse(manager.busy_for_update())
+
+    def test_auto_update_opt_in_has_typed_settings_command_and_wire_state(self):
+        self.controller.snapshot.return_value["cfg"]["update_auto"] = False
+        _, state = self.hello()
+        self.assertIs(state["settings"]["update_auto"], False)
+        result, _ = self.command("setGlobal", dict(key="update_auto", value=True))
+        self.assertTrue(result["ok"])
+        self.controller.set_global.assert_called_once_with("update_auto", True)
+
+    def test_update_restart_waits_for_inflight_command_without_app_lock(self):
+        self.hello()
+        self.manager._handle(self.session, dict(type="visibility", visible=True))
+        self.manager._handle(self.session, dict(type="visibility", visible=False))
+        observations = []
+        self.controller.set_global.side_effect = lambda *a: observations.append(self.manager.busy_for_update())
+        self.command("setGlobal", dict(key="animation", value=True))
+        self.assertEqual(observations, [True])
+        self.controller.snapshot.reset_mock()
+        self.assertFalse(self.manager.busy_for_update())
+        self.controller.snapshot.assert_not_called()
+        with self.assertRaises(ValueError):
+            self.manager._handle(self.session, {"type": "invalid", "id": None})
+        self.assertFalse(self.manager.busy_for_update())
+
+    def test_update_restart_waits_for_apply_after_hidden_view_is_detached(self):
+        from halo.iconify_process import IconifyProcessJobs
+        self.hello()
+        self.manager._handle(self.session, dict(type="visibility", visible=True))
+        jobs = IconifyProcessJobs(self.controller, Mock(), Mock(), lambda: True)
+        jobs._accepted.add(1)
+        self.session.icon_jobs = jobs
+        with patch.object(jobs, "close"):
+            self.manager._handle(self.session, dict(type="visibility", visible=False))
+        self.assertIsNone(self.session.icon_jobs)
+        self.assertTrue(self.manager.busy_for_update())
+        jobs._accepted.clear()
+        self.assertFalse(self.manager.busy_for_update())
+        jobs._cleanup_done.set()
+        self.assertFalse(self.manager.busy_for_update())
+
+    def test_update_busy_query_does_not_wait_for_broker_lock_or_retain_closed_jobs(self):
+        import gc
+        import weakref
+        from halo.iconify_process import IconifyProcessJobs
+        self.hello()
+        self.manager._handle(self.session, dict(type="visibility", visible=True))
+        jobs = IconifyProcessJobs(self.controller, Mock(), Mock(), lambda: True)
+        self.session.icon_jobs = jobs
+        with patch.object(jobs, "close"):
+            self.manager._handle(self.session, dict(type="visibility", visible=False))
+        locked = threading.Event()
+        release = threading.Event()
+        broker_lock = jobs._lock
+        def hold():
+            with broker_lock:
+                locked.set()
+                release.wait(5)
+        worker = threading.Thread(target=hold)
+        worker.start()
+        self.assertTrue(locked.wait(2))
+        try:
+            self.assertTrue(self.manager.busy_for_update())
+        finally:
+            release.set()
+            worker.join(2)
+        reference = weakref.ref(jobs)
+        del jobs
+        gc.collect()
+        self.assertIsNone(reference())
+        self.assertFalse(self.manager.busy_for_update())
+
     def test_paths_are_bundle_or_explicit_source_override(self):
         with patch.object(host.sys, "frozen", True, create=True), patch.object(host.sys, "_MEIPASS", "bundle", create=True):
             self.assertEqual(host.executable_path(), Path("bundle/settings-ui/HaloBattery.Settings.exe"))

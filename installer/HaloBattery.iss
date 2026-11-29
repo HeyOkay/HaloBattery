@@ -4,8 +4,8 @@
 ;   iscc /DAppVersion=1.17.0 installer\HaloBattery.iss
 ; The setup lands in dist\.
 ;
-; Per-user install, no admin prompt: the app goes to %LOCALAPPDATA%\Programs\HaloBattery.
-; That folder stays writable, so the in-app updater can keep replacing the files.
+; Per-user install, no admin prompt: the user chooses a writable app folder.
+; Repairs and upgrades reuse it; relocation requires uninstalling first.
 ; Registry: the uninstall entry (Settings > Apps) under HKCU, and the optional
 ; "Start with Windows" value under HKCU\...\Run - the same value the app's own
 ; menu toggle writes. Uninstall removes both (the Run value only if it points at this
@@ -41,6 +41,8 @@ VersionInfoProductName=HaloBattery
 VersionInfoProductVersion={#AppVersion}
 PrivilegesRequired=lowest
 DefaultDirName={localappdata}\Programs\HaloBattery
+DisableDirPage=no
+UsePreviousAppDir=yes
 DisableProgramGroupPage=yes
 DefaultGroupName={#AppName}
 UninstallDisplayName={#AppName}
@@ -147,6 +149,59 @@ begin
     Result := MsgBox('Halo Battery ' + Installed + ' is installed, which is newer than {#AppVersion}.' + #13#10 +
                      'Replace it with the older version? Your settings are kept.',
                      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+end;
+
+{ Do not move a registered install: its old uninstall log, shortcuts and running
+  copy would otherwise be left behind. Also enforce this for silent /DIR runs. }
+function InstallDirectoryError(): String;
+var
+  Previous, Selected: String;
+begin
+  Result := '';
+  Selected := RemoveBackslashUnlessRoot(ExpandFileName(ExpandConstant('{app}')));
+  RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', Previous);
+  if Previous = '' then
+    RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: App Path', Previous);
+  if Previous <> '' then
+    if CompareText(Selected, RemoveBackslashUnlessRoot(ExpandFileName(Previous))) <> 0 then
+      Result := 'Halo Battery is already installed in ' + Previous + '.' + #13#10 +
+        'Use that folder to update or repair. To change folders, uninstall first and keep your settings.';
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  ErrorText: String;
+begin
+  Result := True;
+  if CurPageID <> wpSelectDir then
+    Exit;
+  ErrorText := InstallDirectoryError();
+  Result := ErrorText = '';
+  if not Result then
+    MsgBox(ErrorText, mbError, MB_OK);
+end;
+
+{ Unique zero-length probe: never overwrite an existing user file.
+  https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-gettempfilenamew }
+function InstallerTempFile(Path, Prefix: String; Unique: Cardinal; FileName: String): Cardinal;
+  external 'GetTempFileNameW@kernel32.dll stdcall';
+
+function WritableInstallDirectoryError(): String;
+var
+  Probe, Directory: String;
+begin
+  Directory := ExpandConstant('{app}');
+  Result := 'Choose a folder you can write to without administrator permission. ' +
+    'Halo Battery needs this access for in-app updates.';
+  if not ForceDirectories(Directory) then
+    Exit;
+  Probe := StringOfChar(#0, 260);
+  if InstallerTempFile(Directory, 'hbu', 0, Probe) = 0 then
+    Exit;
+  SetLength(Probe, Pos(#0, Probe) - 1);
+  if not DeleteFile(Probe) then
+    Exit;
+  Result := '';
 end;
 
 { Native handle types follow the installer bitness, including 32-bit setup on
@@ -279,6 +334,12 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  Result := InstallDirectoryError();
+  if Result <> '' then
+    Exit;
+  Result := WritableInstallDirectoryError();
+  if Result <> '' then
+    Exit;
   Result := CloseApp();
 end;
 

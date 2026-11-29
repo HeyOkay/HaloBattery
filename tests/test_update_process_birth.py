@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import tempfile
 import threading
+import time
 import types
 import unittest
 from unittest import mock
@@ -263,8 +264,8 @@ class AppWiringTests(unittest.TestCase):
         tree = ast.parse((HERE / 'halo_battery.pyw').read_text(encoding='utf-8'))
         node = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name)
         globals_ = {'updates': updates, 'sys': types.SimpleNamespace(argv=[]), 'os': os,
-                    'VERSION': '1.0', 'BASE_DIR': 'app', 'log': mock.Mock(),
-                    'save_config': mock.Mock(), 'flyout': mock.Mock()}
+                    'VERSION': '1.0', 'BASE_DIR': 'app', 'log': mock.Mock(), 'time': time,
+                    'save_config': mock.Mock(return_value=True), 'flyout': mock.Mock()}
         exec(compile(ast.Module(body=[node], type_ignores=[]), '<update wiring>', 'exec'), globals_)
         return globals_[name], globals_
 
@@ -287,6 +288,7 @@ class AppWiringTests(unittest.TestCase):
         app = types.SimpleNamespace(update=types.SimpleNamespace(zip_url='fake', version='2.0',
                                     notes='', url='', published=''), update_lock=threading.Lock(),
                                     lock=threading.Lock(), cfg={}, update_progress=0,
+                                    stopping=lambda: False,
                                     notify_update=mock.Mock(), _update_progress=mock.Mock(),
                                     refresh_menus=mock.Mock(), open_update=mock.Mock(), quit=mock.Mock())
         with mock.patch.object(updates, 'staging_dir', return_value='stage'), \

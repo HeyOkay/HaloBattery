@@ -431,6 +431,7 @@ class MenuLayoutTests(HideRenameTestCase):
                                  "Device pictogram", "Percentage in the icon", "Icon style", "Charging animation",
                                  "Icon colour", "Status file for other apps",
                                  "Start with Windows", "Check for updates",
+                                 "Automatically download and install updates",
                                  "Check for updates now"])
 
 

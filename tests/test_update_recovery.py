@@ -101,11 +101,11 @@ class UpdateRecoveryTests(unittest.TestCase):
                 mock.patch.object(hb.updates, 'prepare_runner', return_value='fake-runner'), \
                 mock.patch.object(hb.updates, 'current_process_creation_time', return_value=0x123456789ABCDEF0), \
                 mock.patch.object(hb.updates, 'start_detached', side_effect=OSError('blocked')) as launch, \
-                mock.patch.object(hb, 'save_config'):
+                mock.patch.object(hb, 'save_config', return_value=True):
             app.install_update()
         launch.assert_called_once()
         app.quit.assert_not_called()
-        app.open_update.assert_called_once_with()
+        app.open_update.assert_not_called()
         self.assertIsNone(app.update_progress)
         for key in ('update_target', 'update_from', 'whats_new_notes'):
             self.assertNotIn(key, app.cfg)
@@ -125,7 +125,7 @@ class UpdateRecoveryTests(unittest.TestCase):
                 mock.patch.object(hb.updates, 'download', return_value='fake-new'), \
                 mock.patch.object(hb.updates, 'prepare_runner', return_value='fake-runner'), \
                 mock.patch.object(hb.updates, 'current_process_creation_time', return_value=0x123456789ABCDEF0), \
-                mock.patch.object(hb, 'save_config', side_effect=lambda cfg: observed.append(dict(cfg))), \
+                mock.patch.object(hb, 'save_config', side_effect=lambda cfg: (observed.append(dict(cfg)), True)[1]), \
                 mock.patch.object(hb.updates, 'start_detached', side_effect=lambda *a, **k:
                                   self.assertEqual(observed[-1]['update_target'], '99.0.0')):
             app.install_update()

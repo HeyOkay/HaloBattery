@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 import uuid
+import weakref
 
 from . import i18n
 
@@ -22,7 +23,7 @@ MAX_MESSAGE = 4 * 1024 * 1024
 PAGES = frozenset(("general", "devices", "icons", "notifications", "advanced", "about"))
 GLOBAL_KEYS = frozenset(("language", "interval", "low", "bluetooth", "keep_disconnected", "filled_icons", "ring_style",
     "badges", "animation", "time_left", "icon_theme", "full_alert", "low_sound", "quiet_fullscreen",
-    "playstation_full_mode", "status_file", "update_check", "percent_in_icon"))
+    "playstation_full_mode", "status_file", "update_check", "update_auto", "percent_in_icon"))
 
 
 def executable_path():
@@ -108,6 +109,35 @@ class SettingsHost:
         self._generation = 0
         self._notifications = []
         self._notifications_running = False
+        self._active_messages = 0
+        self._draining_icon_jobs = weakref.WeakSet()
+
+    def busy_for_update(self):
+        """Observe restart blockers without taking a model or application lock.
+
+        Retained hidden windows are idle, but accepted icon applies can outlive
+        their view. Inspect brokers only after releasing the host lock: broker
+        callbacks may themselves need the host lock.
+        """
+        with self._lock:
+            session = self._session
+            if (self._active_messages or self._pending_open is not None
+                    or session is not None and (not session.ready.is_set()
+                        or not session.startup_visibility_seen or session.visible
+                        or session.closing or session.pending_show is not None)):
+                return True
+            jobs = [jobs for jobs in self._draining_icon_jobs if not jobs._cleanup_done.is_set()]
+            if session is not None and session.icon_jobs is not None:
+                jobs.append(session.icon_jobs)
+        for broker in jobs:
+            if not broker._lock.acquire(blocking=False):
+                return True
+            try:
+                if broker._accepted:
+                    return True
+            finally:
+                broker._lock.release()
+        return False
 
     def open(self, device_key=None, *, page=None):
         if (page is not None and (not isinstance(page, str) or page not in PAGES) or
@@ -431,6 +461,15 @@ class SettingsHost:
                 log.exception("settings: lifecycle callback failed")
 
     def _handle(self, session, message):
+        with self._lock:
+            self._active_messages += 1
+        try:
+            return self._handle_message(session, message)
+        finally:
+            with self._lock:
+                self._active_messages -= 1
+
+    def _handle_message(self, session, message):
         if message["type"] == "visibility":
             if self._current(session):
                 self._visibility(session, message)
@@ -534,7 +573,10 @@ class SettingsHost:
 
     def _end_browse(self, session):
         with session.cleanup_lock:
-            jobs, session.icon_jobs = session.icon_jobs, None
+            with self._lock:
+                jobs, session.icon_jobs = session.icon_jobs, None
+                if jobs is not None:
+                    self._draining_icon_jobs.add(jobs)
             session.catalog_generation += 1
             if jobs is not None:
                 # Its asynchronous disposal clears temporary search caches while
@@ -602,7 +644,10 @@ class SettingsHost:
         try:
             # Jobs callbacks capture this session. Detach before closing so a
             # retired session/process does not wait for cyclic GC to release.
-            jobs, session.icon_jobs = session.icon_jobs, None
+            with self._lock:
+                jobs, session.icon_jobs = session.icon_jobs, None
+                if jobs is not None:
+                    self._draining_icon_jobs.add(jobs)
             if jobs is not None:
                 jobs.close()
             if graceful:
