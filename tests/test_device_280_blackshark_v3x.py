@@ -226,6 +226,31 @@ class PollTests(unittest.TestCase):
         self.assertEqual([b"xbox-ff82"], dev.opened)
         self.assertFalse(R.maybe_wireless(B.PID_XBOX, "BlackShark V3 X Xbox"))
 
+    def test_the_xbox_edition_is_a_separate_headset_from_the_pc_edition(self):
+        xbox = [{"path": b"xbox-ff82", "interface_number": 0, "usage_page": 0xFF82,
+                 "usage": 1, "product_id": B.PID_XBOX,
+                 "product_string": "BlackShark V3 X Xbox"}]
+        out, dev = self.poll([reply(77), charge_reply(0), reply(75), charge_reply(0)],
+                             infos=INFO + xbox)
+        self.assertEqual([("blackshark_v3x:057d", 77), ("blackshark_v3x:0a5b", 75)],
+                         [(s.key, s.level) for s in out])
+        self.assertEqual([b"ff82", b"xbox-ff82"], dev.opened)
+
+    def test_a_silent_xbox_receiver_does_not_show_the_pc_headsets_level(self):
+        xbox = [{"path": b"xbox-ff82", "interface_number": 0, "usage_page": 0xFF82,
+                 "usage": 1, "product_id": B.PID_XBOX,
+                 "product_string": "BlackShark V3 X Xbox"}]
+        provider = B.BlackSharkV3XProvider()
+        dev = FakeDevice([reply(77), charge_reply(0)])
+        B.hid = type("HID", (), {"device": staticmethod(lambda: dev)})
+        B.hidlist = type("HL", (), {"enumerate": staticmethod(lambda vid=0: list(INFO))})
+        provider.poll()
+        dev2 = FakeDevice([])
+        B.hid = type("HID", (), {"device": staticmethod(lambda: dev2)})
+        B.hidlist = type("HL", (), {"enumerate": staticmethod(lambda vid=0: list(xbox))})
+        out = provider.poll()
+        self.assertEqual([("blackshark_v3x:0a5b", None)], [(s.key, s.level) for s in out])
+
     def test_the_cable_identity_is_read_with_the_same_protocol(self):
         out, dev = self.poll([reply(88), charge_reply(1)], infos=CABLE_INFO)
         self.assertEqual([(s.key, s.name, s.level, s.charging, s.charging_known)
