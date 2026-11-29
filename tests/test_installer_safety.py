@@ -27,10 +27,13 @@ class InstallerSafetyTests(unittest.TestCase):
             "function NextButtonClick", 1)[0]
         self.assertIn("RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', Previous)", guard)
         self.assertIn("'Inno Setup: App Path', Previous", guard)
-        self.assertIn("if Previous <> '' then", guard)
-        self.assertIn("RemoveBackslashUnlessRoot(ExpandFileName(Previous))", guard)
-        self.assertIn("CompareText(Selected,", guard)
-        self.assertIn("uninstall first and keep your settings", guard)
+        self.assertIn("ExistingInstallDirectoryError(Previous, ExpandConstant('{app}'))", guard)
+        paths = self.source.split("function ExistingInstallDirectoryError(", 1)[1].split(
+            "function InstallDirectoryError()", 1)[0]
+        self.assertIn("RemoveBackslashUnlessRoot(ExpandFileName(Previous))", paths)
+        self.assertIn("uninstall first and keep your settings", paths)
+        self.assertIn("FileExists(AddBackslash(Previous) + '{#AppExe}')", paths)
+        self.assertIn("FileExists(AddBackslash(Previous) + 'unins000.exe')", paths)
         click = self.source.split("function NextButtonClick", 1)[1].split(
             "function InstallerTempFile", 1)[0]
         self.assertIn("if CurPageID <> wpSelectDir then", click)

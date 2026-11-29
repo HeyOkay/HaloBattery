@@ -189,12 +189,15 @@ after downloading; turning the option off cancels the automatic handoff. Network
 or download failures wait three hours before another automatic attempt. If a
 replacement fails and the old version starts again, that version needs a manual
 retry rather than repeatedly restarting. A later release can update normally.
+Local installation or settings-save failures also stop automatic retries for
+that version until a manual retry or a newer release.
 Program files are replaced transactionally; errors during replacement or starting
 the new process restore the previous files. This does not detect a later crash in
 the newly started application.
 
 Source runs open the release page instead. A built copy in a folder it cannot
-write to reports the problem in the app. From version 1.14.0 or older, update by
+write to, or awaiting recovery, reports the problem in the app; its manual
+**Download** action opens the release page. From version 1.14.0 or older, update by
 hand: tray menu > **Exit**, then replace the folder; **Start with Windows** follows
 the new copy. If you used the old single-file `HaloBattery.exe`, delete it.
 
@@ -226,7 +229,9 @@ Setup shows the installation folder and remembers a previous custom location.
 Choose a folder writable by your Windows account; administrator permission is
 not required. Updates and repairs use that same folder. To relocate a registered
 installation, uninstall it while keeping its settings, then install in the new
-folder. The in-app updater always follows the running executable's directory.
+folder. If the remembered installation folder no longer contains the application
+or its uninstaller, setup permits a new destination without registry editing.
+The in-app updater always follows the running executable's directory.
 
 Setup and uninstall close only the app and Settings from the selected install
 folder. Uninstall preserves settings, history, custom icons and other user files

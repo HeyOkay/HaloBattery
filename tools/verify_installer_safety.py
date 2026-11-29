@@ -63,6 +63,8 @@ def compile_runner(iscc, base, app):
     source = SCRIPT.read_text(encoding="utf-8")
     start = source.index("type\n  TProcessIds")
     helpers = source[start:source.index("function PrepareToInstall(", start)]
+    directory_start = source.index("function ExistingInstallDirectoryError(")
+    helpers += source[directory_start:source.index("function InstallDirectoryError()", directory_start)]
     run_start = source.index("function RunValueBelongsToInstall(")
     helpers += source[run_start:source.index("procedure CurUninstallStepChanged", run_start)]
     runner = base / "installer-helper.iss"
@@ -80,7 +82,30 @@ var
   NativeHandle: THandle;
   Started: Int64;
   Cmd: String;
+  Previous, Selected: String;
 begin
+  Previous := ExpandConstant('{app}') + '-missing';
+  Selected := ExpandConstant('{app}');
+  if ExistingInstallDirectoryError('', Selected) <> '' then
+    RaiseException('Fresh install rejected');
+  if ExistingInstallDirectoryError(Previous, Selected) <> '' then
+    RaiseException('Missing old directory rejected');
+  if not ForceDirectories(Previous) then
+    RaiseException('Cannot create empty old directory');
+  if ExistingInstallDirectoryError(Previous, Selected) <> '' then
+    RaiseException('Empty old directory rejected');
+  if not SaveStringToFile(Previous + '\\HaloBattery.exe', '', False) then
+    RaiseException('Cannot create old executable fixture');
+  if ExistingInstallDirectoryError(Previous, Selected) = '' then
+    RaiseException('Existing install relocation accepted');
+  if ExistingInstallDirectoryError(Previous, Uppercase(Previous) + '\\') <> '' then
+    RaiseException('Same install repair rejected');
+  if not DeleteFile(Previous + '\\HaloBattery.exe') then
+    RaiseException('Cannot remove old executable fixture');
+  if not SaveStringToFile(Previous + '\\unins000.exe', '', False) then
+    RaiseException('Cannot create old uninstaller fixture');
+  if ExistingInstallDirectoryError(Previous, Selected) = '' then
+    RaiseException('Repairable install relocation accepted');
   Started := InstallerTicks();
   Result := CloseApp();
   if Result <> '' then

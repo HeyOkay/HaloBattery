@@ -153,19 +153,31 @@ end;
 
 { Do not move a registered install: its old uninstall log, shortcuts and running
   copy would otherwise be left behind. Also enforce this for silent /DIR runs. }
-function InstallDirectoryError(): String;
-var
-  Previous, Selected: String;
+function ExistingInstallDirectoryError(Previous, Selected: String): String;
 begin
   Result := '';
-  Selected := RemoveBackslashUnlessRoot(ExpandFileName(ExpandConstant('{app}')));
+  { A stale registry entry must not strand users on a deleted/disconnected path.
+    Keep the guard for a repairable install with only its uninstaller left. }
+  if Previous = '' then
+    Exit;
+  if not FileExists(AddBackslash(Previous) + '{#AppExe}') and
+     not FileExists(AddBackslash(Previous) + 'unins000.exe') then
+    Exit;
+  if CompareText(RemoveBackslashUnlessRoot(ExpandFileName(Selected)),
+                 RemoveBackslashUnlessRoot(ExpandFileName(Previous))) <> 0 then
+    Result := 'Halo Battery is already installed in ' + Previous + '.' + #13#10 +
+      'Use that folder to update or repair. To change folders, uninstall first and keep your settings.';
+end;
+
+function InstallDirectoryError(): String;
+var
+  Previous: String;
+begin
+  Previous := '';
   RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', Previous);
   if Previous = '' then
     RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: App Path', Previous);
-  if Previous <> '' then
-    if CompareText(Selected, RemoveBackslashUnlessRoot(ExpandFileName(Previous))) <> 0 then
-      Result := 'Halo Battery is already installed in ' + Previous + '.' + #13#10 +
-        'Use that folder to update or repair. To change folders, uninstall first and keep your settings.';
+  Result := ExistingInstallDirectoryError(Previous, ExpandConstant('{app}'));
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;

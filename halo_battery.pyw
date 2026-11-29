@@ -3551,8 +3551,7 @@ class App:
         return self.start_update(automatic=True)
 
     def start_update(self, *, automatic: bool = False) -> bool:
-        """Menu: "Update to vX.Y.Z". The built app downloads and installs it; from
-        source the release page opens. Compiled copies report failures in-app."""
+        """Install in-app when possible; otherwise a manual click opens the release."""
         with self.lock:
             if self.stopping() or getattr(self, "update_progress", None) is not None:
                 return False
@@ -3564,13 +3563,15 @@ class App:
             self.install_ok, self.install_why = updates.can_install(True, BASE_DIR)
         if not self.install_ok:
             if automatic:
+                with self.lock:
+                    if self.update is not None and updates.parse_version(self.update.version) is not None:
+                        updates.defer_auto_update(self.cfg, self.update.version, time.time(), permanent=True)
+                        save_config(self.cfg)
                 return False
-            if not getattr(sys, "frozen", False):
-                self.open_update()
-            else:
+            if getattr(sys, "frozen", False):
                 self.update_status, self.update_error = "unavailable", self.install_why
-                self.notify_update("notification.update_failed", error=self.install_why)
                 self.refresh_menus()
+            self.open_update()
             return False
         with self.lock:
             if self.stopping() or getattr(self, "update_progress", None) is not None:
@@ -3594,6 +3595,7 @@ class App:
     def install_update(self, *, automatic: bool = False) -> None:
         rel = self.update
         handed_off = False
+        permanent_failure = False
         try:
             with self.update_lock:
                 if self.stopping():
@@ -3609,11 +3611,15 @@ class App:
                 if getattr(sys, "frozen", False):
                     self.install_ok, self.install_why = updates.can_install(True, BASE_DIR)
                     if not self.install_ok:
+                        permanent_failure = True
                         raise OSError(self.install_why)
                 self.update_status = "downloading"
                 self.notify_update("notification.update_downloading", version=rel.version)
                 staging = updates.staging_dir()
                 new_app = updates.download(rel, staging, VERSION, progress=self._update_progress)
+                # Once the verified download is complete, failures concern the
+                # local installation. Re-downloading cannot repair that state.
+                permanent_failure = True
                 self.update_progress = 100
                 if self.stopping() or (automatic and not self._wait_automatic_update(rel.version)):
                     return
@@ -3659,7 +3665,7 @@ class App:
                     self.cfg.pop("update_from", None)
                     self.cfg.pop("whats_new_notes", None)
                 if rel is not None and updates.parse_version(rel.version) is not None:
-                    updates.defer_auto_update(self.cfg, rel.version, time.time())
+                    updates.defer_auto_update(self.cfg, rel.version, time.time(), permanent=permanent_failure)
                 save_config(self.cfg)
             self.update_status, self.update_error = "failed", str(e)
             self.update_progress = None
