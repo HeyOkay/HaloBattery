@@ -192,7 +192,8 @@ class RoyuanProvider(Provider):
                 shown = level if pid == PID else None
                 self._diag.append(f"  -> {level}% on its USB cable"
                                   + ("" if shown is not None else " (not shown while charging)"))
-                return self._status(pid, shown, online=True, charging=True, charging_known=True)
+                return self._status(pid, shown, online=True, charging=True, charging_known=True,
+                                    note=shown is None)
             if online:
                 self._last[pid] = (level, time.time())
                 self._diag.append(f"  -> {level}%")
@@ -214,9 +215,12 @@ class RoyuanProvider(Provider):
 
     @staticmethod
     def _status(pid: int, level: Optional[int], online: bool, charging: bool = False,
-                charging_known: bool = False) -> DeviceStatus:
+                charging_known: bool = False, note: bool = False) -> DeviceStatus:
+        # note: charging with the level deliberately not shown (existing catalog string)
+        text = dict(approx="charging (level not reported while charging)",
+                    ui_message="state.charging_level_unknown") if note else {}
         return DeviceStatus(f"royuan:{pid:04x}", NAMES[pid], level, charging, online, "royuan",
-                            kind="keyboard", charging_known=charging_known)
+                            kind="keyboard", charging_known=charging_known, **text)
 
     def diagnostics(self) -> List[str]:
         return list(self._diag)

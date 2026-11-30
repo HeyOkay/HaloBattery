@@ -537,8 +537,10 @@ neither does that driver's 2.4 GHz status.
 The level byte is trustworthy only while the keyboard is awake on 2.4 GHz and not charging:
 on one G84 HE it read 43-46% against 45% shown for the same cell over Bluetooth on a Mac.
 Asleep, the receiver repeats its last byte (`[3]` is 1); while charging the cell voltage
-reads high (45% became 63% as soon as a charger was connected) and a wired keyboard is
-offline to the receiver. So the level is not shown while the `5038` keyboard is on its
+reads high (45% became 63% as soon as a charger was connected, and 71% back to 54% when
+it was removed: about 17 points either way at that level) and a wired keyboard is offline
+to the receiver. The jump is not used to infer charging: near a full charge it shrinks,
+and no source documents it. So the level is not shown while the `5038` keyboard is on its
 `5030` cable, only the charging state. The official driver does not read the level in wired
 mode at all; it sets it to 100.
 

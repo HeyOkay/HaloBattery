@@ -165,6 +165,8 @@ class PollTests(unittest.TestCase):
         out = self.poll([entry(pid=0x5030, path=b"cable"), entry(pid=0x5038, path=b"a")], dev)
         self.assertEqual([("royuan:5038", None, True, True)],
                          [(s.key, s.level, s.online, s.charging) for s in out])
+        self.assertEqual("state.charging_level_unknown", out[0].ui_message)
+        self.assertIn("charging", out[0].approx)
 
     def test_the_4011_level_is_still_shown_on_its_cable(self):
         out = self.poll([entry(pid=R.CABLE_PID, path=b"cable"), entry()],
