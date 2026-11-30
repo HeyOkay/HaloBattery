@@ -79,7 +79,7 @@ class AdapterSelectionTests(unittest.TestCase):
             self.reader.reset_mock()
             self.module.hidlist.enumerate.reset_mock()
             info = endpoint(device)
-            # Include enabled siblings plus held targets in the fake inventory.
+            # Include enabled sibling ids in the fake inventory.
             entries = [dict(info, product_id=pid) for pid in
                        (0x5C2F, 0x0AF7, 0x0D58, 0x5031, 0x2232)] + [info]
             result, _ = self.probe(device, entries)

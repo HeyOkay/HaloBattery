@@ -10,14 +10,11 @@ class StableDevicePolicyTests(unittest.TestCase):
     def test_aj159_is_enabled_after_its_level_was_confirmed(self):
         self.assertIn((0x3151, 0x402D), ajazz.ENABLED_ALT_TARGETS)
 
-    def test_kysona_is_not_opened_even_with_valid_vendor_collections(self):
-        entries = [{"product_id": 0x5031, "usage_page": 0xFFFF, "usage": 2,
-                    "path": b"held", "interface_number": 2}]
-        with mock.patch.object(ajazz.hidlist, "enumerate",
-                               side_effect=lambda vid=0: entries if vid == 0x3151 else []), \
-             mock.patch.object(ajazz.hid, "device") as device:
-            self.assertEqual(ajazz.AjazzProvider().poll(), [])
-            device.assert_not_called()
+    def test_kysona_5031_is_enabled_after_the_615_confirmation(self):
+        # #615: an HP Professor 1 on this receiver answered the same read-only
+        # AJ-series exchange, so the id left the hold; the read has no charging
+        # flag, and the poll test in test_device_pr246_ajazz.py covers it.
+        self.assertIn((0x3151, 0x5031), ajazz.ENABLED_ALT_TARGETS)
 
     def test_stealth_600x_is_not_opened(self):
         entries = [{"product_id": 0x2232, "usage_page": 0xFF13, "usage": 1,
