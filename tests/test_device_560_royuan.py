@@ -168,6 +168,29 @@ class PollTests(unittest.TestCase):
         self.assertEqual("state.charging_level_unknown", out[0].ui_message)
         self.assertIn("charging", out[0].approx)
 
+    def test_the_cable_state_renders_as_charging_not_as_a_lost_link(self):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from test_hide_rename import hb
+        out = self.poll([entry(pid=0x5030, path=b"cable"), entry(pid=0x5038, path=b"a")],
+                        FakeDevice([status(63)]))
+        self.assertIn("charging", hb.device_state(out[0], language="en"))
+        for language in ("en", "uk"):
+            self.assertNotEqual(hb.i18n.translate("state.no_link", language=language),
+                                hb.device_state(out[0], language=language))
+        self.assertEqual(hb.i18n.translate("state.charging_level_unknown", language="uk"),
+                         hb.device_state(out[0], language="uk"))
+
+    def test_a_charging_reading_is_never_the_5038_fallback_level(self):
+        self.poll([entry(pid=0x5038, path=b"a")], FakeDevice([status(45)]))
+        cable = [entry(pid=0x5030, path=b"cable"), entry(pid=0x5038, path=b"a")]
+        self.poll(cable, FakeDevice([status(63)]))                 # inflated while charging
+        out = self.poll(cable, FakeDevice([]))                     # then a poll with no answer
+        self.assertEqual([("royuan:5038", 45, True)],
+                         [(s.key, s.level, s.charging) for s in out])
+        out = self.poll([entry(pid=0x5038, path=b"a")], FakeDevice([]))   # cable removed, asleep
+        self.assertEqual([("royuan:5038", 45, False)],
+                         [(s.key, s.level, s.online) for s in out])
+
     def test_the_4011_level_is_still_shown_on_its_cable(self):
         out = self.poll([entry(pid=R.CABLE_PID, path=b"cable"), entry()],
                         FakeDevice([status(88)]))
