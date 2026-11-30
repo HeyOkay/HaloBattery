@@ -83,6 +83,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Isolate completed Logitech HID I/O failures per physical device/receiver so
+  an offline G733 receiver does not make another receiver's battery stale
+  (#653). Retain failed devices as stale without refreshing their cached
+  readings; report the collection and operation without device identifiers.
+  Native deadlines, cancellation and unresolved cleanup still fail the poll.
+
 - Refresh connected ATK N9 Pro receivers every 5 seconds and Redragon M916 Pro 4K
   receivers every 15 seconds on their existing provider workers, so power cycles update the icons
   without waiting for the general battery interval. Quiet mode still suppresses
