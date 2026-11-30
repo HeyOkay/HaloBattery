@@ -1,6 +1,8 @@
-"""No provider's poll() may raise when the HID layer gives nothing, an error, or odd
-descriptors. One provider that raises costs the user every device of that provider for the
-cycle (the poll loop logs it and moves on), so each must degrade to "no devices".
+"""Provider polls handle empty/odd descriptors and device-local failures safely.
+One provider that raises costs the user every device of that provider for the
+cycle (the poll loop logs it and moves on), so device-local errors degrade safely.
+Logitech enumeration errors must propagate: they are global failures, not confirmed
+absence, and PollingRuntime must retain its previous readings as stale (#653).
 
 hid.enumerate and hid.device are replaced: no real HID device is touched. The list of
 serial ports is replaced by an empty one too: the Sony INZONE provider reads its dongle
@@ -56,6 +58,11 @@ class PollWithoutDevicesTests(unittest.TestCase):
             self.assertGreater(len(providers), 40)
             for provider in providers:
                 with self.subTest(provider=provider.name):
+                    if provider.name == "logitech" and enumerate_function is raising:
+                        with self.assertRaisesRegex(OSError, "enumerate failed"):
+                            provider.poll()
+                        self.assertIn("enumeration failed", " ".join(provider.diagnostics()))
+                        continue
                     result = provider.poll()
                     self.assertIsInstance(result, list)
                     self.assertEqual([], [r for r in result if r.level is not None and not 0 <= r.level <= 100])
