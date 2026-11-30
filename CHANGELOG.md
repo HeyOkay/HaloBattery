@@ -16,8 +16,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   Failed downloads stay in-app and retry after three hours; an incomplete installation
   requires a manual retry for that version. Settings and portable data are preserved.
 - Razer BlackShark V3 X Xbox edition (`1532:0A5B`): battery level and charging, read with
-  the BlackShark V3 X protocol that was captured on this id. Battery tested on one unit;
-  on its USB cable (`1532:0A54`) the query collection is absent, so nothing is read or sent.
+  the BlackShark V3 X protocol that was captured on this id. Battery and charging tested
+  on one unit on the 2.4 GHz link. Plugged into a PC the headset switches to its USB mode
+  (`1532:0A54`), which has no query collection, so nothing is read or sent there.
 - Redragon M916 Pro 4K receivers (`3554:F54C/F54F/F55F`) and USB cable
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging

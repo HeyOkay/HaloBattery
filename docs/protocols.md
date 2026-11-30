@@ -1574,17 +1574,21 @@ skips both ids.
 
 The Xbox edition itself (`1532:0A5B`, product `BlackShark V3 X Xbox`) is read with
 the same frames: it publishes the same four collections on interface 0, and the
-reference protocol above was captured on it. Read on one unit (battery 75%, on
-battery): `ff82:0001` answered both the battery and the charging query, and the
-general Razer reader skips this id too. It is a separate headset from the PC
-edition: its own key (`blackshark_v3x:0a5b`), cached level and icon.
+reference protocol above was captured on it. Read on one unit: `ff82:0001` answered both
+the battery and the charging query, and the general Razer reader skips this id too. It is
+a separate headset from the PC edition: its own key (`blackshark_v3x:0a5b`), cached level
+and icon.
 
-With a USB-C cable plugged in, the Xbox edition also enumerates as `1532:0A54` ("BlackShark
-V3 X Xbox USB") with interface 0 collections `000c`, `000b` and `ff90` only: there is no
-`ff82:0001`, the collection the battery and charging queries use, and the `0A5B` receiver
-stops answering (the headset leaves the wireless link). So charging is not readable on the
-cable with this protocol; the headset shows its last known level as asleep. The general
-Razer reader skips `0A54` too, so nothing is sent to it.
+**Charging, confirmed on that unit** while the headset stayed on the 2.4 GHz link, with
+its USB-C cable on a mains adapter: level 61%, charging reply `07 84 00 01`; after
+unplugging, `07 84 00 00` ("on battery") at the same level.
+
+Plugged into a PC instead, the headset switches to its USB mode: it enumerates as
+`1532:0A54` ("BlackShark V3 X Xbox USB") with interface 0 collections `000c`, `000b` and
+`ff90` only, there is no `ff82:0001` (the collection the queries use), and the `0A5B`
+receiver stops answering because the wireless link is off. In that mode nothing is read;
+the headset shows its last known level as asleep. The general Razer reader skips `0A54`
+too, so nothing is sent to it.
 
 **Confirmed on hardware** in [#280](https://github.com/HeyOkay/HaloBattery/issues/280)
 with test build 2: the reporter saw a live level (49%). The charging state is
