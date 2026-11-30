@@ -96,6 +96,52 @@ class AppAutoUpdateTests(unittest.TestCase):
         self.app.open_update.assert_not_called()
         self.app.quit.assert_called_once()
 
+    def test_manual_download_opens_release_when_compiled_install_is_unavailable(self):
+        thread = self.patch(hb.threading, 'Thread')
+        for reason in ('folder cannot be written', 'recovery pending', 'run setup to repair'):
+            with self.subTest(reason=reason):
+                self.app.open_update.reset_mock()
+                self.installable.return_value = False, reason
+                self.assertFalse(self.app.start_update())
+                self.app.open_update.assert_called_once()
+                self.assertEqual(self.app.update_status, 'unavailable')
+                self.assertEqual(self.app.update_error, reason)
+        thread.assert_not_called()
+        self.app.notify_update.assert_not_called()
+        self.app.quit.assert_not_called()
+
+    def test_automatic_preflight_refusal_blocks_target_without_browser_or_repeated_probes(self):
+        self.automatic()
+        self.installable.return_value = False, 'recovery pending'
+        self.assertFalse(self.app.maybe_auto_update())
+        calls = self.installable.call_count
+        with mock.patch.object(hb.time, 'time', return_value=10**12):
+            self.assertFalse(self.app.maybe_auto_update())
+        self.assertEqual(self.installable.call_count, calls)
+        self.assertTrue(self.app.cfg['update_auto_failure']['blocked'])
+        self.saved.assert_called_once_with(self.app.cfg)
+        self.download.assert_not_called()
+        self.app.open_update.assert_not_called()
+        self.app.notify_update.assert_not_called()
+
+    def test_install_refusal_before_or_after_download_blocks_automatic_redownload(self):
+        self.automatic()
+        for after_download in (False, True):
+            with self.subTest(after_download=after_download):
+                self.app.cfg.pop('update_auto_failure', None)
+                self.download.reset_mock()
+                self.installable.side_effect = ([(True, ''), (False, 'folder cannot be written')]
+                                                if after_download else [(False, 'recovery pending')])
+                self.app.install_update(automatic=True)
+                self.assertTrue(self.app.cfg['update_auto_failure']['blocked'])
+                with mock.patch.object(hb.time, 'time', return_value=10**12):
+                    self.assertFalse(self.app.maybe_auto_update())
+                self.assertEqual(self.download.call_count, int(after_download))
+                self.assertNotIn('update_target', self.app.cfg)
+        self.launch.assert_not_called()
+        self.app.quit.assert_not_called()
+        self.app.open_update.assert_not_called()
+
     def test_auto_rechecks_conditions_after_download_and_waits_without_redownload(self):
         self.automatic()
         def downloaded(*args, **kwargs):
@@ -173,6 +219,8 @@ class AppAutoUpdateTests(unittest.TestCase):
         self.assertEqual(self.app.update_status, 'failed')
         self.assertIn('save', self.app.update_error)
         self.assertNotIn('update_target', self.app.cfg)
+        self.assertTrue(self.app.cfg['update_auto_failure']['blocked'])
+        self.assertFalse(updates.auto_update_due(self.app.cfg, '99.0.0', 10**12))
 
     def test_background_download_failure_is_visible_and_backed_off_without_browser(self):
         self.automatic()
@@ -184,6 +232,52 @@ class AppAutoUpdateTests(unittest.TestCase):
         self.download.assert_called_once()
         self.app.open_update.assert_not_called()
         self.app.quit.assert_not_called()
+
+    def test_raised_save_failure_still_reports_and_blocks_restart_for_this_session(self):
+        self.automatic()
+        self.saved.side_effect = OSError('settings storage unavailable')
+        self.app.install_update(automatic=True)
+        self.assertEqual(self.saved.call_count, 2)
+        self.assertEqual(self.app.update_status, 'failed')
+        self.assertEqual(self.app.update_error, 'settings storage unavailable')
+        self.assertIsNone(self.app.update_progress)
+        self.assertFalse(self.app._update_handoff)
+        self.assertNotIn('update_target', self.app.cfg)
+        self.assertTrue(self.app.cfg['update_auto_failure']['blocked'])
+        self.assertFalse(self.app.maybe_auto_update())
+        self.app.notify_update.assert_any_call('notification.update_failed', error='settings storage unavailable')
+        self.launch.assert_not_called()
+        self.app.quit.assert_not_called()
+
+    def test_error_state_save_exception_does_not_hide_original_download_failure(self):
+        self.automatic()
+        self.download.side_effect = OSError('download offline')
+        self.saved.side_effect = RuntimeError('unexpected storage failure')
+        self.app.install_update(automatic=True)
+        self.saved.assert_called_once_with(self.app.cfg)
+        self.assertEqual(self.app.update_status, 'failed')
+        self.assertEqual(self.app.update_error, 'download offline')
+        self.assertIsNone(self.app.update_progress)
+        self.assertFalse(self.app.cfg['update_auto_failure']['blocked'])
+        self.app.notify_update.assert_any_call('notification.update_failed', error='download offline')
+        self.app.refresh_menus.assert_called_once()
+        self.launch.assert_not_called()
+        self.app.quit.assert_not_called()
+
+    def test_network_and_checksum_failures_remain_retryable_after_backoff(self):
+        self.automatic()
+        for failure in (OSError('offline'), ValueError('checksum mismatch')):
+            with self.subTest(failure=failure):
+                self.app.cfg.pop('update_auto_failure', None)
+                self.download.side_effect = failure
+                with mock.patch.object(hb.time, 'time', return_value=100):
+                    self.app.install_update(automatic=True)
+                self.assertFalse(self.app.cfg['update_auto_failure']['blocked'])
+                self.assertFalse(updates.auto_update_due(self.app.cfg, '99.0.0', 10899))
+                self.assertTrue(updates.auto_update_due(self.app.cfg, '99.0.0', 10900))
+        self.launch.assert_not_called()
+        self.app.quit.assert_not_called()
+        self.app.open_update.assert_not_called()
 
     def test_explicit_retry_clears_automatic_block(self):
         updates.defer_auto_update(self.app.cfg, '99.0.0', 1, permanent=True)
