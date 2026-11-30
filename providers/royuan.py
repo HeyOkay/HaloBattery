@@ -184,8 +184,15 @@ class RoyuanProvider(Provider):
             if on_cable:
                 if online:
                     self._last[pid] = (level, time.time())
-                self._diag.append(f"  -> {level}% on its USB cable")
-                return self._status(pid, level, online=True, charging=True, charging_known=True)
+                # While charging the cell voltage reads high and a wired keyboard is
+                # offline to the receiver, so its level is inflated or stale: on an
+                # Epomaker G84 HE, 45% (the same cell over Bluetooth on a Mac) read 63%
+                # as soon as a charger was connected. Only the confirmed 4011 receiver
+                # keeps showing it.
+                shown = level if pid == PID else None
+                self._diag.append(f"  -> {level}% on its USB cable"
+                                  + ("" if shown is not None else " (not shown while charging)"))
+                return self._status(pid, shown, online=True, charging=True, charging_known=True)
             if online:
                 self._last[pid] = (level, time.time())
                 self._diag.append(f"  -> {level}%")
