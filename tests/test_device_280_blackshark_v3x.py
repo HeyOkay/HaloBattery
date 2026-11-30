@@ -154,6 +154,9 @@ class ProtocolTests(unittest.TestCase):
     def test_razer_standard_path_does_not_claim_the_v3x(self):
         self.assertFalse(R.maybe_wireless(B.PID, "BlackShark V3 X"))
 
+    def test_razer_standard_path_does_not_claim_the_xbox_cable_0a54(self):
+        self.assertFalse(R.maybe_wireless(0x0A54, "BlackShark V3 X Xbox USB"))
+
     def test_razer_standard_path_does_not_claim_the_057c_cable(self):
         self.assertFalse(R.maybe_wireless(B.PID_CABLE, "BlackShark V3 X USB"))
 

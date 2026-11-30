@@ -1579,6 +1579,13 @@ battery): `ff82:0001` answered both the battery and the charging query, and the
 general Razer reader skips this id too. It is a separate headset from the PC
 edition: its own key (`blackshark_v3x:0a5b`), cached level and icon.
 
+With a USB-C cable plugged in, the Xbox edition also enumerates as `1532:0A54` ("BlackShark
+V3 X Xbox USB") with interface 0 collections `000c`, `000b` and `ff90` only: there is no
+`ff82:0001`, the collection the battery and charging queries use, and the `0A5B` receiver
+stops answering (the headset leaves the wireless link). So charging is not readable on the
+cable with this protocol; the headset shows its last known level as asleep. The general
+Razer reader skips `0A54` too, so nothing is sent to it.
+
 **Confirmed on hardware** in [#280](https://github.com/HeyOkay/HaloBattery/issues/280)
 with test build 2: the reporter saw a live level (49%). The charging state is
 class `0x07`, command `0x04` read as `0x84`; its reply carries the charge flag at
