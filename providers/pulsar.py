@@ -300,6 +300,7 @@ def me5_voltage_level(mv: int) -> int:
         return 1
     lower, upper = ME5_VOLTAGES[band:band + 2]
     level = band * 5 + (mv - lower) // ((upper - lower) // 5)
+    # HIDUsb.dll 1.0.0.32 (0x624a-0x6254) increments interpolated results of 0 and 15.
     return level + 1 if level in (0, 15) else level
 
 

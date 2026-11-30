@@ -553,6 +553,13 @@ class PulsarTest(unittest.TestCase):
         self.assertEqual((5, True), poll(3610, cable=charging, awake_seconds=10))
         self.assertEqual((6, True), poll(3611, cable=charging, awake_seconds=11))
 
+    def test_me5_reports_full_on_first_poll_after_sleep(self):
+        poll = self.me5_session()
+        self.assertEqual((60, False), poll(0, receiver=reply(60, 0, 3960)))
+        self.assertEqual((60, True), poll(1, cable=reply(95, 1, 4200)))
+        full = reply(100, 1, 4197)
+        self.assertEqual((100, True), poll(7201, cable=full, awake_seconds=1))
+
     def test_me5_awake_five_minute_polls_account_for_elapsed_ticks(self):
         poll = self.me5_session()
         charging = reply(75, 1, 4000)  # target 75, so the fast rise holds at 65

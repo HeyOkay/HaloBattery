@@ -777,13 +777,21 @@ On battery Halo Battery shows the firmware percentage directly.
 While charging, Halo Battery starts from its most recent live reading on battery
 (up to five minutes old) and tracks the voltage target at the rates used in
 `HIDUsb.dll` 1.0.0.32 (voltage curve at 0x5e78/0x61c0, charging steps at 0x6425).
-It can gain one point per ten seconds while more than ten points below target.
-Once the target reaches 95% and the display reaches 85%, the step interval
-switches to five minutes. A live 100% report at 4110 mV or above confirms full.
-This is an estimate. When Halo Battery first sees a mouse partway through a charge,
-the initial estimate uses the existing single-report rule (firmware percentage,
-refined by voltage above 94%). Diagnostics include firmware percentage, voltage
-and displayed level. [Manufacturer's ME5 Pro software download](https://darkproject.ru/products/DP-ME5-2001)
+For ten-second steps, the estimate gains one point only when the voltage target
+is more than ten points ahead. It holds once the target is within ten points, so
+the display can stay up to ten percentage points below a steady target during
+mid-charge. With a target of at least 95% and a displayed level of at least 85%,
+the step interval switches to five minutes.
+
+The step timer counts time while Windows is awake. After sleep, it continues
+from the previous estimate. The first fresh USB report of 100% with a valid
+voltage of at least 4110 mV immediately confirms full charge, including on
+resume from sleep.
+
+When Halo Battery first sees a mouse partway through a charge, the initial
+estimate uses the single-report rule (firmware percentage, refined by voltage
+above 94%). Diagnostics include firmware percentage, voltage and displayed
+level. [Manufacturer's ME5 Pro software download](https://darkproject.ru/products/DP-ME5-2001)
 
 ### Pulsar X2 V2 Mini, Pulsar X2 CrazyLight Mini, ATK VXE R1 SE+, VXE R1 Pro Max
 
