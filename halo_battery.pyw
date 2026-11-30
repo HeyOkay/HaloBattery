@@ -3666,7 +3666,12 @@ class App:
                     self.cfg.pop("whats_new_notes", None)
                 if rel is not None and updates.parse_version(rel.version) is not None:
                     updates.defer_auto_update(self.cfg, rel.version, time.time(), permanent=permanent_failure)
-                save_config(self.cfg)
+                try:
+                    save_config(self.cfg)
+                except Exception as save_error:
+                    # Failure reporting must survive an unexpected persistence
+                    # exception too. The retry policy still applies in memory.
+                    log.warning("save update failure state: %s", save_error)
             self.update_status, self.update_error = "failed", str(e)
             self.update_progress = None
             self.refresh_menus()

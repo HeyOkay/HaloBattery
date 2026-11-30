@@ -190,7 +190,11 @@ or download failures wait three hours before another automatic attempt. If a
 replacement fails and the old version starts again, that version needs a manual
 retry rather than repeatedly restarting. A later release can update normally.
 Local installation or settings-save failures also stop automatic retries for
-that version until a manual retry or a newer release.
+that version until a manual retry or a newer release. If the failure state cannot
+be saved, this block lasts only for the current session; restarting may retry.
+After fixing folder permissions or repairing an installation with leftover
+update backups, use the manual update action to try again. If in-app installation
+is still unavailable, **Download** opens the release page for a setup repair.
 Program files are replaced transactionally; errors during replacement or starting
 the new process restore the previous files. This does not detect a later crash in
 the newly started application.

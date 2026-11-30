@@ -233,6 +233,37 @@ class AppAutoUpdateTests(unittest.TestCase):
         self.app.open_update.assert_not_called()
         self.app.quit.assert_not_called()
 
+    def test_raised_save_failure_still_reports_and_blocks_restart_for_this_session(self):
+        self.automatic()
+        self.saved.side_effect = OSError('settings storage unavailable')
+        self.app.install_update(automatic=True)
+        self.assertEqual(self.saved.call_count, 2)
+        self.assertEqual(self.app.update_status, 'failed')
+        self.assertEqual(self.app.update_error, 'settings storage unavailable')
+        self.assertIsNone(self.app.update_progress)
+        self.assertFalse(self.app._update_handoff)
+        self.assertNotIn('update_target', self.app.cfg)
+        self.assertTrue(self.app.cfg['update_auto_failure']['blocked'])
+        self.assertFalse(self.app.maybe_auto_update())
+        self.app.notify_update.assert_any_call('notification.update_failed', error='settings storage unavailable')
+        self.launch.assert_not_called()
+        self.app.quit.assert_not_called()
+
+    def test_error_state_save_exception_does_not_hide_original_download_failure(self):
+        self.automatic()
+        self.download.side_effect = OSError('download offline')
+        self.saved.side_effect = RuntimeError('unexpected storage failure')
+        self.app.install_update(automatic=True)
+        self.saved.assert_called_once_with(self.app.cfg)
+        self.assertEqual(self.app.update_status, 'failed')
+        self.assertEqual(self.app.update_error, 'download offline')
+        self.assertIsNone(self.app.update_progress)
+        self.assertFalse(self.app.cfg['update_auto_failure']['blocked'])
+        self.app.notify_update.assert_any_call('notification.update_failed', error='download offline')
+        self.app.refresh_menus.assert_called_once()
+        self.launch.assert_not_called()
+        self.app.quit.assert_not_called()
+
     def test_network_and_checksum_failures_remain_retryable_after_backoff(self):
         self.automatic()
         for failure in (OSError('offline'), ValueError('checksum mismatch')):
