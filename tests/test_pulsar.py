@@ -469,6 +469,99 @@ class PulsarTest(unittest.TestCase):
         P.hidlist = Both()
         P.hid = types.SimpleNamespace(device=device)
 
+    def me5_session(self):
+        buses = []
+        self.use_buses(buses)
+        provider = P.PulsarProvider()
+
+        def poll(seconds, *, receiver=None, cable=None, awake_seconds=None):
+            if awake_seconds is None:
+                awake_seconds = seconds
+            buses.clear()
+            if receiver is not None:
+                buses.append(FakeBus(0x3554, 0xF5BC, [receiver]))
+            if cable is not None:
+                buses.append(FakeBus(0x3554, 0xFB2D, [cable]))
+            with mock.patch.object(P.time, "time", return_value=1700000000 + seconds), \
+                 mock.patch.object(P.time, "monotonic", return_value=1000 + seconds), \
+                 mock.patch.object(P, "me5_awake_seconds", return_value=700 + awake_seconds):
+                devices = provider.poll()
+            if not buses:
+                self.assertEqual([], devices)
+                return None
+            [device] = devices
+            self.assertTrue(device.online)
+            self.assertEqual("pulsar:3554f5bc", device.key)
+            return device.level, device.charging
+
+        return poll
+
+    def test_me5_charge_advances_only_after_a_tick_and_with_a_sufficient_gap(self):
+        poll = self.me5_session()
+        self.assertEqual((5, False), poll(0, receiver=reply(5, 0, 3390)))
+        # 3540 mV maps to a target of 16. It is eleven points ahead of 5,
+        # but only ten points ahead of 6, so the second tick must hold.
+        charging = reply(15, 1, 3540)
+        self.assertEqual((5, True), poll(1, cable=charging))
+        self.assertEqual((5, True), poll(10.9, cable=charging))
+        self.assertEqual((6, True), poll(11, cable=charging))
+        self.assertEqual((6, True), poll(21, cable=charging))
+
+    def test_me5_high_charge_uses_five_minute_ticks_until_full_is_confirmed(self):
+        poll = self.me5_session()
+        self.assertEqual((84, False), poll(0, receiver=reply(84, 0, 4030)))
+        charging = reply(95, 1, 4201)
+        self.assertEqual((84, True), poll(1, cable=charging))
+        self.assertEqual((85, True), poll(11, cable=charging))
+        self.assertEqual((86, True), poll(21, cable=charging))
+        for seconds in range(51, 321, 30):
+            self.assertEqual((86, True), poll(seconds, cable=charging))
+        self.assertEqual((86, True), poll(320.9, cable=charging))
+        self.assertEqual((87, True), poll(321, cable=charging))
+        self.assertEqual((100, True), poll(322, cable=reply(100, 1, 4110)))
+
+    def test_me5_replug_starts_from_last_wireless_poll(self):
+        poll = self.me5_session()
+        self.assertEqual((5, False), poll(0, receiver=reply(5, 0, 3400)))
+        charging = reply(15, 1, 3850)
+        self.assertEqual((5, True), poll(1, cable=charging))
+        self.assertEqual((6, True), poll(11, receiver=reply(30, 0, 3720), cable=charging))
+        self.assertEqual((23, False), poll(12, receiver=reply(23, 0, 3660)))
+        self.assertEqual((23, True), poll(13, receiver=reply(30, 0, 3720), cable=charging))
+
+    def test_me5_already_charging_at_startup_uses_single_report_estimate(self):
+        poll = self.me5_session()
+        self.assertEqual((15, True), poll(0, cable=reply(15, 1, 3850)))
+
+    def test_me5_stale_wireless_level_is_not_used_to_seed_a_charge(self):
+        poll = self.me5_session()
+        self.assertEqual((5, False), poll(0, receiver=reply(5, 0, 3400)))
+        self.assertEqual((80, True), poll(601, cable=reply(80, 1, 4030)))
+
+    def test_me5_remembers_recent_level_when_receiver_is_removed_before_usb(self):
+        poll = self.me5_session()
+        self.assertEqual((15, False), poll(0, receiver=reply(15, 0, 3540)))
+        self.assertIsNone(poll(5))
+        self.assertEqual((15, True), poll(20, cable=reply(95, 1, 4164)))
+
+    def test_me5_sleep_does_not_advance_charge_until_ten_seconds_awake(self):
+        poll = self.me5_session()
+        charging = reply(95, 1, 4200)
+        poll(0, receiver=reply(5, 0, 3400))
+        self.assertEqual((5, True), poll(1, cable=charging))
+        self.assertEqual((5, True), poll(3601, cable=charging, awake_seconds=1))
+        self.assertEqual((5, True), poll(3610, cable=charging, awake_seconds=10))
+        self.assertEqual((6, True), poll(3611, cable=charging, awake_seconds=11))
+
+    def test_me5_awake_five_minute_polls_account_for_elapsed_ticks(self):
+        poll = self.me5_session()
+        charging = reply(75, 1, 4000)  # target 75, so the fast rise holds at 65
+        self.assertEqual((5, False), poll(0, receiver=reply(5, 0, 3400)))
+        self.assertEqual((5, True), poll(1, cable=charging))
+        self.assertEqual((35, True), poll(302, cable=charging))  # 30 ten-second ticks
+        self.assertEqual((65, True), poll(603, cable=charging))  # another 30 ticks
+        self.assertEqual((65, True), poll(904, cable=charging))
+
     def test_me5_cable_and_receiver_share_one_icon(self):
         # USB capture on the owner's ME5 Pro: 95%, charging, 4088 mV.
         wired = bytes.fromhex("08 04 00 00 00 02 5f 01 0f f8 00 00 00 00 00 00 e0")
