@@ -83,6 +83,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A HID collection without an input report (such as `000b:0000` on the Attack Shark
+  `1d57:fa60` receiver) no longer fails the whole provider poll with "report size must
+  be within the transport 32 KiB limit"; only that read fails, as with hidapi (#647).
 - Refresh connected ATK N9 Pro receivers every 5 seconds and Redragon M916 Pro 4K
   receivers every 15 seconds on their existing provider workers, so power cycles update the icons
   without waiting for the general battery interval. Quiet mode still suppresses

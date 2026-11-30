@@ -304,6 +304,18 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(self.device.read(64), [111, 107])
         self.assertEqual(self.device.error(), 'Success')
 
+    def test_read_on_collection_without_input_fails_only_that_read(self):
+        # 000b:0000 on the 1d57:fa60 receiver has no input report
+        self.device.close()
+        self.metadata.report_caps = ReportCaps(0, 64, 0)
+        self.device.open_path(b'output-only')
+        with self.runtime.provider_scope('inphic:0') as marker:
+            with self.assertRaises(OSError):
+                self.device.read(100, 250)
+        self.assertFalse(marker.failed)
+        self.assertEqual(self.device.error(), 'collection has no input report')
+        self.assertEqual(self.api.requests, [])
+
     def test_open_error_keeps_native_cause_and_retry_clears_it(self):
         self.device.close()
         original = self.api.open_path

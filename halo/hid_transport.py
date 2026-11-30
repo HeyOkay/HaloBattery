@@ -733,6 +733,13 @@ class HidDevice:
     def read(self, max_length, timeout_ms=0):
         self._require_open()
         _length(max_length)
+        if not self._caps.input:
+            # A collection without an input report (e.g. 000b:0000 on the
+            # 1d57:fa60 receiver) has nothing to read. Fail this read only, like
+            # hidapi does, instead of raising ValueError, which fails the
+            # provider's whole poll.
+            self._last_error = "collection has no input report"
+            raise OSError(self._last_error)
         # Binding uses hid_read for <=0; a positive explicit timeout overrides
         # nonblocking mode. Native input buffer always uses the collection caps.
         delay = timeout_ms / 1000 if timeout_ms > 0 else (0 if self._nonblocking else None)
