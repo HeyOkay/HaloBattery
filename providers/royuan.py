@@ -160,7 +160,10 @@ class RoyuanProvider(Provider):
                 self._diag.append(f"[ROYUAN] cable keyboard {CABLE_PIDS[pid]:04x} is present")
             if mine:
                 out.append(self._poll_receiver(pid, mine, on_cable))
-            elif on_cable:
+            elif on_cable and (pid == PID or self._kept_level(pid) is not None):
+                # 5030 is a wired board often used without its receiver: show it only
+                # while a recent level from that receiver is kept, not as a permanent
+                # "charging" icon with no percentage
                 self._diag.append("  no receiver status; the keyboard is on its cable")
                 out.append(self._status(pid, self._kept_level(pid), online=True,
                                         charging=True, charging_known=True))

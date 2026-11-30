@@ -160,6 +160,15 @@ class PollTests(unittest.TestCase):
         self.assertEqual((False, False), (by_key["royuan:4011"].charging,
                                           by_key["royuan:4011"].charging_known))
 
+    def test_a_5030_cable_without_its_receiver_shows_nothing(self):
+        self.assertEqual([], self.poll([entry(pid=0x5030, path=b"cable")], FakeDevice([])))
+
+    def test_a_5030_cable_keeps_the_recent_level_when_the_receiver_is_unplugged(self):
+        self.poll([entry(pid=0x5038, path=b"a")], FakeDevice([status(80)]))
+        out = self.poll([entry(pid=0x5030, path=b"cable")], FakeDevice([]))
+        self.assertEqual([("royuan:5038", 80, True, True)],
+                         [(s.key, s.level, s.online, s.charging) for s in out])
+
     def test_a_silent_5038_does_not_show_the_4011_keyboards_level(self):
         self.poll([entry()], FakeDevice([status(96)]))
         out = self.poll([entry(pid=0x5038, path=b"a")], FakeDevice([]))
