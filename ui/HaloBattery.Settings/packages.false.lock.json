@@ -1,7 +1,7 @@
 {
   "version": 1,
   "dependencies": {
-    "net10.0-windows10.0.26100": {
+    "net10.0-windows10.0.19041": {
       "Microsoft.WindowsAppSDK.InteractiveExperiences": {
         "type": "Direct",
         "requested": "[2.1.9, 2.1.9]",
@@ -66,7 +66,7 @@
         }
       }
     },
-    "net10.0-windows10.0.26100/win-x64": {
+    "net10.0-windows10.0.19041/win-x64": {
       "Microsoft.Web.WebView2": {
         "type": "Transitive",
         "resolved": "1.0.3719.77",

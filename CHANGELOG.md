@@ -10,6 +10,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 - Freeze Python persistence contracts, provider migration waves and reproducible
   protocol golden observations for the C# migration.
+- Add the .NET 10 migration solution with isolated Core/Tray projects, HID and OS
+  battery transports, compatible profile/history storage, localization, diagnostics
+  and a hardware-checkpoint probe alongside the existing WinUI Settings project.
 
 ## [1.18.0] - 2026-11-27
 

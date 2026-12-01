@@ -1,7 +1,7 @@
-# HaloBattery v2.0 Migration Handoff (Python → C# / .NET 8 + WinUI 3)
+# HaloBattery v2.0 Migration Handoff (Python → C# / .NET 10 + WinUI 3)
 
 ## 1. Mission & Context
-Migrate **HaloBattery** from the Python codebase (`halo/`, `providers/`, `tests/`) to a native **C# (.NET 8)** solution while reusing and integrating the existing WinUI 3 settings UI in `ui/`.
+Migrate **HaloBattery** from the Python codebase (`halo/`, `providers/`, `tests/`) to a native **C# (.NET 10)** solution while reusing and integrating the existing WinUI 3 settings UI in `ui/`.
 
 - **Active branch:** `v2-csharp` (never commit breaking changes to `main`).
 - **Source of truth during migration:** existing Python implementation (`halo/`, `providers/`) and unit tests (`tests/`). Keep Python code untouched in the repo until Phase 5 is verified, so behavior can be diffed at any moment.
@@ -16,7 +16,7 @@ Migrate **HaloBattery** from the Python codebase (`halo/`, `providers/`, `tests/
    - `HaloBattery.Settings` (existing WinUI 3 `ui/`) runs as a separate process launched on demand by `Tray` and exits completely when closed to release XAML/WinUI memory.
    - `HaloBattery.Core` contains all business logic, providers, transports, config, localization, diagnostics, and icon rendering. It **MUST NOT** reference WinUI 3.
 2. **WinRT OS APIs Without Windows App SDK:**
-   - Use TFM `net8.0-windows10.0.19041.0` in `Core` and `Tray` to access native WinRT (`Windows.Devices.Bluetooth`, `Windows.Gaming.Input`) without pulling in Windows App SDK.
+   - Use TFM `net10.0-windows10.0.19041.0` in all four projects (`Core`, `Tray`, `Settings`, `Tests`) to access native WinRT (`Windows.Devices.Bluetooth`, `Windows.Gaming.Input`) without pulling in Windows App SDK.
 3. **HID Transport Parity (`hidapi.dll` First):**
    - Do **NOT** replace `hidapi` with `HidSharp` during the initial migration.
    - Wrap native `hidapi.dll` via `[LibraryImport("hidapi.dll")]` behind an injectable `IHidTransport` interface. This guarantees identical OS-level interface enumeration, report ID `0x00` handling, and `hid_read_timeout` behavior for picky 2.4 GHz dongles.
@@ -27,6 +27,14 @@ Migrate **HaloBattery** from the Python codebase (`halo/`, `providers/`, `tests/
 6. **Byte-Exact Provider Verification:**
    - Never guess HID report formats, magic bytes, bitmasks, or report IDs. Every ported provider must pass golden test vectors extracted from Python `tests/`.
 
+
+7. **Approved Phase 0 decisions (2026-12-02):**
+   - All four projects target `net10.0-windows10.0.19041.0`. Core and Tray have no Microsoft.WindowsAppSDK references or UseWinUI. Settings remains a separate WinUI process.
+   - Config/history reads use `AllowTrailingCommas = true`, `ReadCommentHandling = JsonCommentHandling.Skip`, and `NumberHandling = JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.AllowNamedFloatingPointLiterals`. Legacy bare Python NaN/Infinity/-Infinity also require tolerant ingestion. Sanitize all nonfinite numbers to null or safe defaults. Writes must always be strict RFC 8259 JSON.
+   - Core owns the single ProfileResolver/AppPaths implementation and preserves the Python portable rules in docs/migration/contracts.md. Tray.exe and Settings.exe share the application directory. Tray passes `--profile-dir <path>` explicitly when launching Settings. While Tray is active, it alone writes config/history through Phase 4 IPC. Standalone Settings may write directly only when Tray is absent.
+   - Preserve diagnostics section order/keys and identify v2 with `Runtime: .NET 10 (C#)`, actual .NET version and `Tray + Settings` process architecture.
+8. **Frozen provider inventory:** 98 concrete provider classes across 115 Python modules (97 factory entries plus separately instantiated Bluetooth). Shared/helper modules are included in the matrix. Provider implementation remains deferred to its designated wave.
+
 ---
 
 ## 3. Target Solution Layout
@@ -34,7 +42,7 @@ Migrate **HaloBattery** from the Python codebase (`halo/`, `providers/`, `tests/
 ```text
 HaloBattery.sln
 ├── src/
-│   ├── HaloBattery.Core/              # net8.0-windows10.0.19041.0 (NO WinUI)
+│   ├── HaloBattery.Core/              # net10.0-windows10.0.19041.0 (NO WinUI)
 │   │   ├── Abstractions/              # IDeviceProvider, IHidTransport, IClock, ISystemEvents
 │   │   ├── Transport/                 # HidApiNative (LibraryImport), WinUsb, Serial, BluetoothWinRt, PnpCfgMgr32, XInput
 │   │   ├── Providers/
@@ -46,14 +54,14 @@ HaloBattery.sln
 │   │   ├── Config/                    # Settings schema, portable mode detection, history store, i18n (11 langs)
 │   │   ├── Diagnostics/               # diagnostics.txt generator
 │   │   └── Ipc/                       # NamedPipe JSON-RPC protocol DTOs (System.Text.Json source-gen)
-│   ├── HaloBattery.Tray/              # net8.0-windows10.0.19041.0 (WinExe, NO WinUI)
+│   ├── HaloBattery.Tray/              # net10.0-windows10.0.19041.0 (WinExe, NO WinUI)
 │   │   ├── Shell/                     # Shell_NotifyIconW (multi-icon), custom menu/flyout, DPI/theme/power/USB hooks
 │   │   ├── Notifications/             # Toast/balloon + SHQueryUserNotificationState game-mode pause
 │   │   └── IpcServer/                 # NamedPipeServerStream bridging Tray <-> Settings
 │   └── HaloBattery.Settings/          # Existing ui/ migrated into solution (WinUI 3, Windows App SDK)
 ├── tests/
 │   ├── HaloBattery.Tests/             # xUnit + NSubstitute
-│   └── golden/                        # Exported JSON byte-level test vectors from Python pytest suite
+│   └── golden/                        # Exported JSON byte-level test vectors from Python unittest suite
 └── tools/
     └── export_golden_vectors.py       # Phase 0 extraction script
 ```

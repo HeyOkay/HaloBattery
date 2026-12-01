@@ -1,0 +1,244 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Localization;
+
+namespace HaloBattery.Core.Diagnostics;
+
+public sealed record ProviderDiagnostics(string Name, IReadOnlyList<string> Lines);
+public sealed record NativeDiagnosticsContext(IReadOnlyList<string> ProtocolLines, IReadOnlyList<string> TransportLines);
+public sealed record HidInventoryEntry(int VendorId, int ProductId, int InterfaceNumber = 0, int UsagePage = 0, int Usage = 0, string Manufacturer = "", string Product = "");
+public sealed record WindowEventsContext(bool Running, int Count);
+/// <summary>All volatile/native inputs are supplied by the host. Rendering performs no I/O.</summary>
+public sealed class DiagnosticsContext
+{
+    public string AppTitle { get; init; } = "Halo Battery";
+    public string Version { get; init; } = "";
+    public string Timestamp { get; init; } = "";
+    public string DotNetVersion { get; init; } = Environment.Version.ToString();
+    public string Platform { get; init; } = "win32";
+    public string DataFolder { get; init; } = "";
+    public bool Portable { get; init; }
+    public string? HidBackendError { get; init; }
+    public IReadOnlyList<DeviceStatus> Results { get; init; } = [];
+    public JsonObject Settings { get; init; } = new();
+    public IReadOnlySet<string> DisabledProviders { get; init; } = new HashSet<string>();
+    public bool FullScreenAppRunning { get; init; }
+    public int HeldNotifications { get; init; }
+    public string StatusPath { get; init; } = "";
+    public IReadOnlyList<string> HistoryLines { get; init; } = ["(no history yet)"];
+    public bool LightTaskbar { get; init; }
+    public WindowEventsContext? WindowEvents { get; init; }
+    public Func<IReadOnlyList<string>> ThemeReport { get; init; } = () => [];
+    public NativeDiagnosticsContext? NativeRuntime { get; init; }
+    public IReadOnlyList<ProviderDiagnostics> Providers { get; init; } = [];
+    public ProviderDiagnostics? Bluetooth { get; init; }
+    public bool HidAvailable { get; init; } = true;
+    public string? HidEnumerationError { get; init; }
+    public IReadOnlyList<HidInventoryEntry> HidInventory { get; init; } = [];
+    // null means unreadable. An empty readable log contributes zero lines.
+    public IReadOnlyList<string>? RecentLogLines { get; init; }
+}
+
+public static class DiagnosticsReport
+{
+    public static string Generate(DiagnosticsContext c)
+    {
+        var localizer = new Localizer();
+        var lines = new List<string>
+        {
+            $"{c.AppTitle} v{c.Version}  {c.Timestamp}",
+            "Runtime: .NET 10 (C#)",
+            $".NET {c.DotNetVersion}  {c.Platform}",
+            "Processes: Tray + Settings",
+            "data folder: " + c.DataFolder + (c.Portable ? "  (portable)" : ""),
+            "",
+        };
+        if (!string.IsNullOrEmpty(c.HidBackendError))
+        {
+            lines.Add("HID support unavailable: " + c.HidBackendError);
+            lines.Add("");
+        }
+
+        lines.Add("=== Poll result ===");
+        if (c.Results.Count == 0)
+        {
+            lines.Add("(nothing)");
+        }
+        else
+        {
+            lines.AddRange(c.Results.Select(s => localizer.Describe(s) + $"   [{s.Key}]"));
+        }
+
+        foreach (var (key, prefix, suffix) in new[]
+        {
+            ("hidden", "hidden by the user: ", ""),
+            ("names", "renamed by the user: ", ""),
+            ("icons", "icon picked by the user: ", ""),
+            ("lows", "low battery alert set by the user: ", "%"),
+        }
+
+        )
+        {
+            if (c.Settings[key] is JsonObject map)
+            {
+                foreach (var (deviceKey, value) in map)
+                {
+                    lines.Add(prefix + PythonValue(value) + suffix + $"   [{deviceKey}]");
+                }
+            }
+        }
+
+        if (c.DisabledProviders.Count > 0)
+        {
+            lines.Add("device types turned off: " + string.Join(", ", c.DisabledProviders.Order(StringComparer.Ordinal)));
+        }
+
+        lines.Add($"quiet while gaming: {(Truthy(c.Settings["quiet_fullscreen"], !c.Settings.ContainsKey("quiet_fullscreen")) ? "on" : "off")}, full-screen app in front now: {c.FullScreenAppRunning}, {c.HeldNotifications} notification(s) held");
+        lines.Add("status file: " + (Truthy(c.Settings["status_file"]) ? c.StatusPath : "off"));
+        lines.Add("");
+        lines.Add("=== Battery history (time left) ===");
+        lines.AddRange(c.HistoryLines);
+        lines.Add("");
+        lines.Add("=== Icon colour ===");
+        lines.Add($"mode: {(c.Settings.ContainsKey("icon_theme") ? PythonValue(c.Settings["icon_theme"]) : "auto")}, icons drawn for a {(c.LightTaskbar ? "light" : "dark")} bar");
+        lines.Add("window events: " + (c.WindowEvents is null ? "not used" : $"{(c.WindowEvents.Running ? "on" : "unavailable")}, {c.WindowEvents.Count} received"));
+        try
+        {
+            lines.AddRange(c.ThemeReport());
+        }
+        catch (Exception e)
+        {
+            lines.Add($"(failed: {e.Message})");
+        }
+
+        lines.Add("");
+        lines.Add("=== Protocol details ===");
+        lines.Add("PlayStation full mode over Bluetooth: " + (Truthy(c.Settings["playstation_full_mode"]) ? "on (the app switches the controller)" : "off (listen only)"));
+        if (c.NativeRuntime is not null)
+        {
+            lines.AddRange(c.NativeRuntime.ProtocolLines);
+            lines.Add("");
+            lines.Add("=== Cached HID inventory ===");
+            lines.AddRange(c.NativeRuntime.TransportLines);
+        }
+        else
+        {
+            foreach (var provider in c.Providers.Concat(Truthy(c.Settings["bluetooth"], !c.Settings.ContainsKey("bluetooth")) && c.Bluetooth is not null ? [c.Bluetooth] : Array.Empty<ProviderDiagnostics>()))
+            {
+                if (!c.DisabledProviders.Contains(provider.Name))
+                {
+                    lines.AddRange(provider.Lines);
+                }
+            }
+
+            lines.Add("");
+            lines.Add("=== All HID devices ===");
+            lines.AddRange(DumpHid(c));
+        }
+
+        lines.Add("");
+        lines.Add("=== Recent log entries ===");
+        if (c.RecentLogLines is null)
+        {
+            lines.Add("(log is empty)");
+        }
+        else
+        {
+            lines.AddRange(c.RecentLogLines.TakeLast(120).Select(l => l.TrimEnd('\n')));
+        }
+
+        return string.Join("\n", lines);
+    }
+
+    public static IReadOnlyList<string> DumpHid(DiagnosticsContext c)
+    {
+        if (!c.HidAvailable)
+        {
+            return[string.IsNullOrEmpty(c.HidBackendError) ? "hidapi is not installed" : "HID support unavailable: " + c.HidBackendError];
+        }
+
+        if (c.HidEnumerationError is not null)
+        {
+            return["hid.enumerate: " + c.HidEnumerationError];
+        }
+
+        return c.HidInventory.OrderBy(d => d.VendorId).ThenBy(d => d.ProductId).ThenBy(d => d.InterfaceNumber).Select(d => $"VID={d.VendorId:x4} PID={d.ProductId:x4} if={d.InterfaceNumber} usage={d.UsagePage:x4}:{d.Usage:x4} '{d.Manufacturer}' '{d.Product}'").ToArray();
+    }
+
+    private static bool Truthy(JsonNode? n, bool missing = false) => n switch
+    {
+        null => missing,
+        JsonArray a => a.Count > 0,
+        JsonObject o => o.Count > 0,
+        JsonValue v when v.TryGetValue<bool>(out var b) => b,
+        JsonValue v when v.TryGetValue<string>(out var s) => s.Length > 0,
+        JsonValue v when v.TryGetValue<double>(out var d) => d != 0,
+        _ => true,
+    };
+    private static string PythonValue(JsonNode? value, bool nested = false)
+    {
+        if (value is null)
+        {
+            return "None";
+        }
+
+        if (value is JsonArray a)
+        {
+            return "[" + string.Join(", ", a.Select(v => PythonValue(v, true))) + "]";
+        }
+
+        if (value is JsonObject o)
+        {
+            return "{" + string.Join(", ", o.Select(p => Quote(p.Key) + ": " + PythonValue(p.Value, true))) + "}";
+        }
+
+        var v = value.AsValue();
+        if (v.TryGetValue<string>(out var s))
+        {
+            return nested ? Quote(s) : s;
+        }
+
+        if (v.TryGetValue<bool>(out var b))
+        {
+            return b ? "True" : "False";
+        }
+
+        return value.ToJsonString();
+    }
+
+    private static string Quote(string s)
+    {
+        var quote = s.Contains('\'') && !s.Contains('"') ? '"' : '\'';
+        var result = new System.Text.StringBuilder().Append(quote);
+        foreach (var ch in s)
+        {
+            if (ch == quote || ch == '\\')
+            {
+                result.Append('\\').Append(ch);
+            }
+            else if (ch == '\n')
+            {
+                result.Append("\\n");
+            }
+            else if (ch == '\r')
+            {
+                result.Append("\\r");
+            }
+            else if (ch == '\t')
+            {
+                result.Append("\\t");
+            }
+            else if (char.IsControl(ch))
+            {
+                result.Append(ch <= 255 ? "\\x" + ((int)ch).ToString("x2") : "\\u" + ((int)ch).ToString("x4"));
+            }
+            else
+            {
+                result.Append(ch);
+            }
+        }
+
+        return result.Append(quote).ToString();
+    }
+}

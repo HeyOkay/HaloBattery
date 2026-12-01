@@ -21,3 +21,7 @@
 
 # Keep generated migration vectors byte-identical on Windows checkouts.
 /tests/golden/*.json text eol=lf
+
+# Preserve reproducible migrated catalogs and the upstream hidapi license.
+/src/HaloBattery.Core/Localization/Catalogs/*.json text eol=lf
+/docs/licenses/hidapi-LICENSE-bsd.txt -text -whitespace

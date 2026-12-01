@@ -2,6 +2,17 @@
 
 Phase 0 audit, 2026-12-02. Baseline `3c2a07260ee0946879dbf4851939506ee20ef72f` (`origin/main`, migration branch `v2-csharp`), app version `1.18.0`. This describes source behavior, including quirks. Repository-relative evidence links assume this document is copied to `docs/migration/contracts.md`. No Python implementation was changed and no application, device probe, build, network request or profiler was run.
 
+## Approved v2 contract changes (2026-12-02)
+
+The Python behavior below remains the compatibility reference. The maintainer approved these v2 differences before Phase 1.
+
+- Every project targets net10.0-windows10.0.19041.0. Core and Tray use native WinRT without Windows App SDK/WinUI. Settings remains a separate process.
+- Config/history reads accept comments, trailing commas, quoted numbers and named floating-point strings. Bare Python NaN/Infinity/-Infinity and overflowing nonfinite numeric lexemes are handled at the input boundary. Nonfinite numeric values become null or field-specific safe defaults. Strict writes emit RFC 8259 JSON. Literal user names such as "NaN" remain text. History uses a temporary numeric view to distinguish poisoned numeric use from an actual null, defaulting use to zero while preserving valid samples. Nonfinite seen/sample coordinates/levels are refused.
+- Core ProfileResolver/AppPaths chooses the profile. Colocated Tray and Settings use --profile-dir. Tray alone writes while active, with live canWrite admission in ConfigStore and BatteryHistory. Standalone Settings fallback writes require Tray absence. Runtime IPC ownership is wired in Phase 4.
+- Technical report section names and keys remain stable. The header includes Runtime: .NET 10 (C#), actual runtime version and Processes: Tray + Settings.
+
+Current implementation and checkpoint evidence are recorded in [Phase 1](phase1.md) and [migration status](../../MIGRATION_STATUS.md).
+
 ## 1. Data directory and portable mode
 
 Evidence: [startup identity](../../halo_battery.pyw#L43), [paths](../../halo_battery.pyw#L75), [tests](../../tests/test_portable.py#L39).
@@ -399,7 +410,7 @@ Record approved behavior choices in MIGRATION_STATUS.md before implementation; t
 5. Diagnostics runtime header currently says Python; .NET identification and cached-inventory heading semantics need review while preserving section structure. Whole-text byte parity requires normalization of time/version/platform/path.
 6. Companion recovery: retain tray journals/window state/custom artwork/attribution and Python updater transactions. New exe names affect tray hash/Explorer identities. Separate updater/catalog schema audit required before packaging/data ownership changes; not completed here.
 7. Coverage gap: no single complete golden diagnostics.txt fixture covers runtime/fallback, populated maps, backend error, log error/empty log and theme exceptions. Existing test verifies language independence and selected headings/content. Add deterministic file/string fixtures before porting generator.
-8. **Concrete Phase 1 framework mismatch:** existing [Settings project](../../ui/HaloBattery.Settings/HaloBattery.Settings.csproj#L3) targets `net10.0-windows10.0.26100.0`, supported OS `10.0.19041.0`, Windows SDK package `10.0.26100.57`, .NET runtime/targeting pack `10.0.15`; its package references are Microsoft.WindowsAppSDK.WinUI `[2.3.9]`, InteractiveExperiences `[2.1.9]`, Runtime `[2.5.1]`. Handoff target for Core/Tray is `net8.0-windows10.0.19041.0`. Before scaffolding, explicitly choose whether Core/Tray stay net8 in separate processes while existing Settings remains net10, or retarget Settings/dependencies with a reviewed compatibility/build plan. The project's supported OS minimum is not its TFM/SDK version. Do not silently downgrade UI, install new SDKs or pull WinUI/WindowsAppSDK into Core/Tray. No compatibility claim has been validated by build/network research in Phase 0.
+8. **Framework decision resolved in Phase 1:** all projects now target net10.0-windows10.0.19041.0. Existing Settings retains supported OS10.0.19041.0, Windows SDK package10.0.26100.57, runtime/targeting pack10.0.15 and pinned WinUI packages. All four projects built successfully together. Core/Tray have no Windows App SDK dependency. Other original decisions1-5 above are superseded by the approved v2 changes at the top of this document. Companion recovery audits and whole-report fixture expansion remain future work as described.
 
 ## 9. Verification record
 

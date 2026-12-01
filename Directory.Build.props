@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup Condition="'$(HALOBATTERY_BUILD_ROOT)' != ''">
+    <BaseIntermediateOutputPath>$(HALOBATTERY_BUILD_ROOT)/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(HALOBATTERY_BUILD_ROOT)/bin/$(MSBuildProjectName)/</BaseOutputPath>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,124 @@
+using System.Text.Json.Nodes;
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Diagnostics;
+using Xunit;
+
+namespace HaloBattery.Tests;
+
+public sealed class DiagnosticsTests
+{
+    [Fact]
+    public void EmptyFallbackSnapshotRetainsExactSectionsAndTechnicalEnglish()
+    {
+        var report = DiagnosticsReport.Generate(new DiagnosticsContext
+        {
+            Version = "2.0.0",
+            Timestamp = "2026-12-02 12:00:00",
+            DotNetVersion = "10.0.0",
+            DataFolder = "D:/profile",
+            Settings = new JsonObject { ["language"] = "fr" }
+        });
+        var expected = """
+Halo Battery v2.0.0  2026-12-02 12:00:00
+Runtime: .NET 10 (C#)
+.NET 10.0.0  win32
+Processes: Tray + Settings
+data folder: D:/profile
+
+=== Poll result ===
+(nothing)
+quiet while gaming: on, full-screen app in front now: False, 0 notification(s) held
+status file: off
+
+=== Battery history (time left) ===
+(no history yet)
+
+=== Icon colour ===
+mode: auto, icons drawn for a dark bar
+window events: not used
+
+=== Protocol details ===
+PlayStation full mode over Bluetooth: off (listen only)
+
+=== All HID devices ===
+
+=== Recent log entries ===
+(log is empty)
+""";
+        Assert.Equal(expected.Replace("\r\n", "\n"), report);
+    }
+
+    [Fact]
+    public void NativeContextMapsAndThemeFailureHaveStableOrder()
+    {
+        var settings = JsonNode.Parse("""{"hidden":{"h":"Hidden"},"names":{"a":"Alias"},"icons":{"a":"mouse"},"lows":{"a":15},"icon_theme":"light","quiet_fullscreen":false,"status_file":true,"playstation_full_mode":true}""")!.AsObject();
+        var report = DiagnosticsReport.Generate(new DiagnosticsContext
+        {
+            Results = [new DeviceStatus("a", "Original", 50)],
+            Settings = settings,
+            Portable = true,
+            StatusPath = "D:/profile/status.json",
+            FullScreenAppRunning = true,
+            HeldNotifications = 2,
+            DisabledProviders = new HashSet<string> { "z", "a" },
+            LightTaskbar = true,
+            WindowEvents = new(true, 7),
+            HistoryLines = ["[a] no estimate yet"],
+            ThemeReport = () => throw new IOException("theme failed"),
+            NativeRuntime = new(["[Provider: native]", "protocol"], ["Native active calls: 0"]),
+            RecentLogLines = []
+        });
+        Assert.Contains("Original: 50%   [a]\nhidden by the user: Hidden   [h]\nrenamed by the user: Alias   [a]\nicon picked by the user: mouse   [a]\nlow battery alert set by the user: 15%   [a]", report);
+        Assert.Contains("device types turned off: a, z", report);
+        Assert.Contains("(failed: theme failed)", report);
+        Assert.Contains("=== Cached HID inventory ===\nNative active calls: 0", report);
+        Assert.DoesNotContain("=== All HID devices ===", report);
+        Assert.EndsWith("=== Recent log entries ===", report);
+        Assert.Contains("window events: on, 7 received", report);
+    }
+
+    [Fact]
+    public void FallbackInventorySortsAndSkipsDisabledProviders()
+    {
+        var report = DiagnosticsReport.Generate(new DiagnosticsContext
+        {
+            Providers = [new("off", ["excluded"]), new("on", ["included"])],
+            DisabledProviders = new HashSet<string> { "off" },
+            Bluetooth = new("bluetooth", ["bt"]),
+            HidInventory = [new(0x1532, 1, 2), new(0x046d, 0xc539, 0, 1, 2, "Maker", "Product")],
+            RecentLogLines = Enumerable.Range(0, 125).Select(i => "line" + i + "\n").ToArray()
+        });
+        Assert.DoesNotContain("excluded", report);
+        Assert.Contains("included\nbt\n\n=== All HID devices ===\nVID=046d PID=c539 if=0 usage=0001:0002 'Maker' 'Product'\nVID=1532", report);
+        Assert.Contains("=== Recent log entries ===\nline5\n", report);
+        Assert.EndsWith("line124", report);
+    }
+
+    [Fact]
+    public void BackendAndEnumerationFailuresRemainDistinct()
+    {
+        Assert.Equal(["hidapi is not installed"], DiagnosticsReport.DumpHid(new DiagnosticsContext { HidAvailable = false }));
+        Assert.Equal(["HID support unavailable: unavailable"], DiagnosticsReport.DumpHid(new DiagnosticsContext
+        {
+            HidAvailable = false,
+            HidBackendError = "unavailable"
+        }));
+        Assert.Equal(["hid.enumerate: gone"], DiagnosticsReport.DumpHid(new DiagnosticsContext { HidEnumerationError = "gone" }));
+    }
+
+    [Fact]
+    public void ExplicitNullSettingsDoNotUseMissingKeyDefaults()
+    {
+        var report = DiagnosticsReport.Generate(new DiagnosticsContext
+        {
+            Settings = new JsonObject
+            {
+                ["quiet_fullscreen"] = null,
+                ["bluetooth"] = null
+            },
+            Bluetooth = new ProviderDiagnostics("bluetooth", ["bluetooth payload"])
+        });
+        Assert.Contains("quiet while gaming: off", report);
+        Assert.DoesNotContain("bluetooth payload", report);
+    }
+}

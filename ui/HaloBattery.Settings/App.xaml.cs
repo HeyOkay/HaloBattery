@@ -65,7 +65,8 @@ public partial class App : Application
    return output.Length>0?Path.GetFullPath(output):Path.Combine(
     Path.GetDirectoryName(Path.GetFullPath(fixture))!,"native-window-state-"+Environment.ProcessId);
   }
-  var profile=Value("--data-dir");
+  var profile=Value("--profile-dir");
+  if(profile.Length==0)profile=Value("--data-dir");
   return profile.Length>0?Path.GetFullPath(profile):null;
  }
  private static void LogStartup(string stage,Exception? error=null)
