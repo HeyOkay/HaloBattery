@@ -6,6 +6,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Development
+
+- Freeze Python persistence contracts, provider migration waves and reproducible
+  protocol golden observations for the C# migration.
+
 ## [1.18.0] - 2026-11-27
 
 ### Added

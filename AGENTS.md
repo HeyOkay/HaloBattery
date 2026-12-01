@@ -1,3 +1,5 @@
+Для всех задач по переезду на C# / WinUI 3 сначала прочитай MIGRATION_HANDOFF.md и строго следуй его правилам перед внесением изменений.
+
 # Instructions for AI agents and contributors
 
 Halo Battery: a Windows tray app (Python) that shows the battery level of wireless mice, keyboards, headsets and controllers. The canonical repository is `HeyOkay/HaloBattery`. Human-facing rules are in [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md); this file is the short version for agents.
