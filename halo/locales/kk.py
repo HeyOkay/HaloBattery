@@ -389,4 +389,21 @@ MESSAGES = {
     'settings.iconify_saved': 'Белгіше сақталды',
     'settings.iconify_no_licenses': 'Белгішелердің лицензиялары әлі жүктелмеді.',
     'settings.iconify_offline_error': 'Интернет жоқ және бұл белгішелер кэште сақталмаған. Желіге қосылып, қайталап көріңіз.',
+
+    # Compact battery-day card.
+    'day.today': 'Бүгін',
+    'day.battery_level': 'Заряд деңгейі',
+    'day.charging': 'Зарядталуда',
+    'day.estimate': 'Болжам',
+    'day.on_battery': 'Батареядан жұмыс істеуде',
+    'day.full': 'Толық зарядталған',
+    'day.power_unknown': 'Қуат күйі белгісіз',
+    'day.offline': 'Ажыратылған немесе ұйқыда',
+    'day.not_enough_data': 'Деректер әлі жеткіліксіз',
+    'day.no_history': 'Батарея тарихы әлі жоқ',
+    'day.info_title': 'Болжамды жұмыс уақыты',
+    'day.info_body': 'Батареядан нақты жұмыс уақыты пайдалану сипатына қарай өзгеруі мүмкін.',
+    'day.continuous_use': 'Графиктегі болжам үздіксіз пайдалануды болжайды.',
+    'day.remaining_hours': 'Шамамен {hours} сағ жұмыс',
+    'day.remaining_less_hour': '1 сағаттан аз жұмыс',
 }

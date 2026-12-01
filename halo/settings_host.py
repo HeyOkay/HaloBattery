@@ -24,6 +24,7 @@ PAGES = frozenset(("general", "devices", "icons", "notifications", "advanced", "
 GLOBAL_KEYS = frozenset(("language", "interval", "low", "bluetooth", "keep_disconnected", "filled_icons", "ring_style",
     "badges", "animation", "time_left", "icon_theme", "full_alert", "low_sound", "quiet_fullscreen",
     "playstation_full_mode", "status_file", "update_check", "update_auto", "percent_in_icon"))
+_DAY_UPDATE = object()
 
 
 def executable_path():
@@ -89,6 +90,17 @@ class _Session:
     enqueued_show_generation: int = 0
     startup_visibility_seen: bool = False
     pending_show: tuple[int, str | None, str | None] | None = None
+    settings_requested: bool = True
+    launch_day_only: bool = False
+    day_key: str | None = None
+    day_model: dict | None = None
+    day_refresh: object = None
+    day_request: int = 0
+    day_revision: int = 0
+    day_pending: str | None = None
+    day_queued: bool = False
+    day_pending_show: bool = False
+    day_after_settings_show: bool = False
 
 
 class SettingsHost:
@@ -105,6 +117,7 @@ class SettingsHost:
         self._model_lock = threading.RLock()
         self._session = None
         self._pending_open = None
+        self._pending_day = None
         self._closed = False
         self._generation = 0
         self._notifications = []
@@ -121,10 +134,10 @@ class SettingsHost:
         """
         with self._lock:
             session = self._session
-            if (self._active_messages or self._pending_open is not None
+            if (self._active_messages or self._pending_open is not None or self._pending_day is not None
                     or session is not None and (not session.ready.is_set()
                         or not session.startup_visibility_seen or session.visible
-                        or session.closing or session.pending_show is not None)):
+                        or session.day_key is not None or session.closing or session.pending_show is not None)):
                 return True
             jobs = [jobs for jobs in self._draining_icon_jobs if not jobs._cleanup_done.is_set()]
             if session is not None and session.icon_jobs is not None:
@@ -147,6 +160,7 @@ class SettingsHost:
         with self._lock:
             if self._closed:
                 return False
+            self._pending_day = None
             session = self._session
             if session is not None and session.closing:
                 # Leave the draining session current until EOF: its final edits
@@ -161,6 +175,8 @@ class SettingsHost:
                 self._request_show(session)
                 self._thread(self._launch, session, "settings-launch")
             else:
+                session.settings_requested = True
+                session.day_after_settings_show = False
                 session.restore_view = preserve_view
                 if not preserve_view:
                     session.page, session.device_key = page or "general", device_key
@@ -172,6 +188,122 @@ class SettingsHost:
                 allow_companion_foreground(getattr(session.process, "pid", None))
                 self._thread(self._show, session, "settings-show")
         return True
+
+    @property
+    def day_key(self):
+        with self._lock:
+            if self._pending_day is not None:
+                return self._pending_day[0]["key"]
+            session = self._session
+            return session.day_key if session is not None and not session.stop.is_set() else None
+
+    @staticmethod
+    def _day_model_copy(model):
+        if not isinstance(model, dict) or not isinstance(model.get("key"), str) or not model["key"]:
+            raise ValueError("invalid day model")
+        # Detach nested bins from the application and reject NaN/oversized IPC.
+        wire = encode_message(dict(type="day_model", model=model))
+        if len(wire.encode("utf-8")) > MAX_MESSAGE:
+            raise ValueError("day model too large")
+        return json.loads(wire)["model"]
+
+    def open_day(self, model, refresh=None):
+        """Toggle a card, sharing the existing companion and its writer thread."""
+        model = self._day_model_copy(model)
+        if refresh is not None and not callable(refresh):
+            raise ValueError("invalid day refresh callback")
+        with self._lock:
+            if self._closed:
+                return False
+            session = self._session
+            selected = self._pending_day[0]["key"] if self._pending_day else (
+                session.day_key if session is not None else None)
+            if selected == model["key"]:
+                self._close_day_locked(session)
+                return True
+            if session is not None and session.closing:
+                self._pending_open = None
+                self._pending_day = (model, refresh)
+                return True
+            if session is None or session.stop.is_set():
+                session = _Session("general", None, settings_requested=False, launch_day_only=True)
+                self._session = session
+                self._generation += 1
+                self._set_day_locked(session, model, refresh)
+                self._thread(self._launch, session, "settings-launch")
+            else:
+                self._set_day_locked(session, model, refresh)
+                if session.ready.is_set() and not session.day_after_settings_show:
+                    allow_companion_foreground(getattr(session.process, "pid", None))
+                    self._send_day_locked(session, show=True)
+        return True
+
+    @staticmethod
+    def _set_day_locked(session, model, refresh):
+        session.day_request += 1
+        session.day_key, session.day_model, session.day_refresh = model["key"], model, refresh
+        session.day_pending = None
+        session.day_pending_show = True
+        session.day_after_settings_show = (session.pending_show is not None and
+            session.pending_show[0] != session.enqueued_show_generation)
+
+    def _send_day_locked(self, session, *, show=False):
+        session.day_revision += 1
+        message = dict(type="day_state", protocol=1, sessionId=session.id,
+                       revision=session.day_revision, requestId=session.day_request, model=session.day_model)
+        if show:
+            self._send(session, message)
+            self._send(session, dict(type="show_day", requestId=session.day_request))
+        else:
+            session.day_pending = encode_message(message)
+            if not session.day_queued:
+                try:
+                    session.outgoing.put_nowait(_DAY_UPDATE)
+                    session.day_queued = True
+                except queue.Full:
+                    session.day_pending = None
+                    return False
+        return True
+
+    def update_day(self, model):
+        """Replace only the latest pending model; never wait for the UI or snapshot."""
+        model = self._day_model_copy(model)
+        with self._lock:
+            session = self._session
+            if (session is None or session.stop.is_set() or session.closing
+                    or session.day_key != model["key"]):
+                return False
+            self._replace_day_locked(session, model)
+            return not session.ready.is_set() or self._send_day_locked(session)
+
+    @staticmethod
+    def _replace_day_locked(session, model):
+        # Application refreshes carry battery data only. Keep the physical
+        # monitor placement from the user's initial tray activation.
+        previous = session.day_model or {}
+        for field in ("anchor", "work", "scale", "taskbar", "gap"):
+            if field not in model and field in previous:
+                model[field] = previous[field]
+        session.day_model = model
+
+    def close_day(self):
+        with self._lock:
+            self._close_day_locked(self._session)
+
+    def _close_day_locked(self, session):
+        self._pending_day = None
+        if session is None or session.day_key is None:
+            return
+        session.day_key = session.day_model = session.day_refresh = session.day_pending = None
+        session.day_pending_show = False
+        if not session.settings_requested:
+            # The last window will retire the child. Queue subsequent user
+            # activation for EOF rather than sending it behind native teardown.
+            session.closing = True
+        if session.ready.is_set():
+            self._send(session, dict(type="close_day", requestId=session.day_request))
+        elif not session.settings_requested:
+            self._thread(self._cleanup, session, "settings-day-cancel")
 
     @staticmethod
     def _request_show(session):
@@ -212,17 +344,28 @@ class SettingsHost:
                 message["restoreView"] = True
             if self._send(session, message):
                 session.enqueued_show_generation = generation
+                if session.day_key is not None and session.day_after_settings_show:
+                    # A newer card activation arrived while Settings was still
+                    # starting. Preserve that order on the single writer.
+                    session.day_after_settings_show = False
+                    self._send_day_locked(session, show=True)
+                else:
+                    # Native show constructs Settings before destroying the card.
+                    session.day_key = session.day_model = session.day_refresh = session.day_pending = None
+                    session.day_pending_show = False
             else:
                 session.pending_show = None
 
-    def _launch_args(self):
+    def _launch_args(self, session=None):
         # The context is fixed at application startup, including portable mode.
         # Do not assemble a presentation snapshot merely to find its profile.
         context = getattr(self.controller, "context", None)
         data_dir = context.get("data_dir") if isinstance(context, dict) else None
-        if data_dir is None:
+        if data_dir is None and (session is None or not session.launch_day_only):
             data_dir = self.controller.snapshot().get("data_dir")
         args = [str(executable_path())]
+        if session is not None and session.launch_day_only:
+            args.append("--day-flyout")
         if data_dir:
             args.extend(("--data-dir", str(Path(data_dir).resolve())))
         return args
@@ -249,7 +392,7 @@ class SettingsHost:
 
     def _launch(self, session):
         try:
-            process = self._popen(self._launch_args(), stdin=subprocess.PIPE,
+            process = self._popen(self._launch_args(session), stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
                 errors="strict", bufsize=1, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             session.process = process
@@ -271,6 +414,21 @@ class SettingsHost:
                     wire = session.outgoing.get(timeout=.2)
                 except queue.Empty:
                     continue
+                if wire is _DAY_UPDATE:
+                    with self._lock:
+                        if not session.outgoing.empty():
+                            # Latest-only updates cannot overtake an older
+                            # queued show/state pair and regress its request ID.
+                            try:
+                                session.outgoing.put_nowait(_DAY_UPDATE)
+                            except queue.Full:
+                                session.day_pending = None
+                                session.day_queued = False
+                            continue
+                        wire, session.day_pending = session.day_pending, None
+                        session.day_queued = False
+                    if wire is None:
+                        continue
                 session.process.stdin.write(wire)
                 session.process.stdin.flush()
         except (OSError, ValueError):
@@ -325,7 +483,8 @@ class SettingsHost:
                 return
             try:
                 with self._model_lock:
-                    self._publish(session)
+                    if session.settings_requested:
+                        self._publish(session)
             except Exception:
                 log.exception("settings: snapshot failed")
 
@@ -470,6 +629,9 @@ class SettingsHost:
                 self._active_messages -= 1
 
     def _handle_message(self, session, message):
+        if message["type"] in ("day_visible", "day_closed", "day_refresh"):
+            self._day_message(session, message)
+            return
         if message["type"] == "visibility":
             if self._current(session):
                 self._visibility(session, message)
@@ -495,16 +657,48 @@ class SettingsHost:
                 if session.ready.is_set() or set(message) != {"type", "protocol", "uiVersion"} or type(message["protocol"]) is not int or message["protocol"] != 1 or not isinstance(message["uiVersion"], str):
                     raise ValueError("unsupported settings handshake")
                 self._send(session, dict(type="welcome", protocol=1, sessionId=session.id))
-                self._publish(session)
+                if session.settings_requested:
+                    self._publish(session)
                 session.ready.set()
-                self._show_window(session)
-                if callable(getattr(type(self.controller), "create_browse_catalog", None)):
+                if session.settings_requested:
+                    self._show_window(session)
+                elif session.day_key is not None:
+                    with self._lock:
+                        self._send_day_locked(session, show=True)
+                if session.settings_requested and callable(getattr(type(self.controller), "create_browse_catalog", None)):
                     jobs = self._ensure_icon_jobs(session)
                     if jobs is not None:
                         jobs.prewarm()
                 return
             if not session.ready.is_set():
                 raise ValueError("settings handshake required")
+            if kind == "settings_closed":
+                if (set(message) != {"type", "requestId"}
+                        or type(message["requestId"]) is not int
+                        or not 0 <= message["requestId"] <= session.show_generation):
+                    raise ValueError("invalid settings closed")
+                with self._lock:
+                    request = session.pending_show
+                    stale = message["requestId"] < session.show_generation
+                    if stale and request is None:
+                        return  # A newer Settings HWND is already visible.
+                    # A queued activation is newer than the closing HWND. It
+                    # may already have sent its state to the dying HWND, so
+                    # repeat initialization only after this definitive close.
+                    retry = stale and request is not None
+                    session.settings_requested = retry
+                    session.visible = False
+                    # The next Settings activation must initialize a new HWND,
+                    # even when its presentation model has not changed.
+                    session.last_state = None
+                    if retry:
+                        session.enqueued_show_generation = 0
+                    else:
+                        session.pending_show = None
+                self._end_browse(session)
+                if retry:
+                    self._thread(self._show, session, "settings-show")
+                return
             if kind == "closing":
                 if set(message) != {"type"}:
                     raise ValueError("invalid settings closing")
@@ -514,9 +708,16 @@ class SettingsHost:
                     session.closing = True
                     if self._pending_open is None and session.pending_show is not None:
                         self._pending_open = session.pending_show[1:]
+                    if (self._pending_open is None and self._pending_day is None
+                            and session.day_key is not None and session.day_pending_show):
+                        self._pending_day = (session.day_model, session.day_refresh)
+                    session.day_key = session.day_model = session.day_refresh = session.day_pending = None
+                    session.day_pending_show = False
                     session.pending_show = None
                 return
             request_id = message.get("id")
+            if not session.settings_requested:
+                raise ValueError("settings window required")
             if type(request_id) is not int or not 0 <= request_id <= 2147483647:
                 raise ValueError("invalid settings request id")
             if kind == "preview":
@@ -557,6 +758,46 @@ class SettingsHost:
             self._publish(session, result)
             if deferred is not None:
                 deferred()
+
+    def _day_message(self, session, message):
+        if not self._current(session):
+            return
+        if not session.ready.is_set():
+            raise ValueError("settings handshake required")
+        if (set(message) != {"type", "sessionId", "requestId", "key"}
+                or message["sessionId"] != session.id
+                or type(message["requestId"]) is not int or message["requestId"] < 1
+                or not isinstance(message["key"], str)):
+            raise ValueError("invalid day message")
+        with self._lock:
+            if (self._session is not session or session.closing
+                    or message["requestId"] != session.day_request or message["key"] != session.day_key):
+                return
+            if message["type"] == "day_closed":
+                session.day_key = session.day_model = session.day_refresh = session.day_pending = None
+                session.day_pending_show = False
+                return
+            if message["type"] == "day_visible":
+                session.day_pending_show = False
+                session.startup_visibility_seen = True
+                session.first_visible.set()
+                return
+            refresh, key, request = session.day_refresh, session.day_key, session.day_request
+        if refresh is not None:
+            # Runs on the existing reader, never creates a timer/worker per card.
+            try:
+                model = refresh()
+            except Exception:
+                log.exception("settings: day model refresh failed")
+                return
+            if model is not None:
+                model = self._day_model_copy(model)
+                with self._lock:
+                    if (self._session is session and session.day_key == key
+                            and session.day_request == request and not session.closing):
+                        if model["key"] == key:
+                            self._replace_day_locked(session, model)
+                            self._send_day_locked(session)
 
     def _ensure_icon_jobs(self, session):
         from .iconify_process import IconifyProcessJobs
@@ -690,13 +931,21 @@ class SettingsHost:
             session.first_visible.set()
             with self._lock:
                 if self._session is session:
+                    session.day_key = session.day_model = session.day_refresh = session.day_pending = None
                     self._session = None
                     pending, self._pending_open = self._pending_open, None
+                    pending_day, self._pending_day = self._pending_day, None
                     if pending is not None and not self._closed:
                         page, device_key = pending
                         successor = _Session(page or "general", device_key)
                         successor.restore_view = page is None and device_key is None
                         self._request_show(successor)
+                        self._session = successor
+                        self._generation += 1
+                        self._thread(self._launch, successor, "settings-launch")
+                    elif pending_day is not None and not self._closed:
+                        successor = _Session("general", None, settings_requested=False, launch_day_only=True)
+                        self._set_day_locked(successor, *pending_day)
                         self._session = successor
                         self._generation += 1
                         self._thread(self._launch, successor, "settings-launch")
@@ -717,6 +966,7 @@ class SettingsHost:
         with self._lock:
             self._closed = True
             self._pending_open = None
+            self._pending_day = None
             session = self._session
         if session is not None:
             self._cleanup(session, graceful=True)

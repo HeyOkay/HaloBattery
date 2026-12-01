@@ -395,4 +395,21 @@ MESSAGES = {
     "settings.iconify_saved": "アイコンを保存しました",
     "settings.iconify_no_licenses": "ダウンロード済みアイコンのライセンスはまだありません。",
     "settings.iconify_offline_error": "オフラインのため、キャッシュされていないアイコンは読み込めません。接続して再試行してください。",
+
+    # Compact battery-day card.
+    'day.today': '今日',
+    'day.battery_level': 'バッテリー残量',
+    'day.charging': '充電中',
+    'day.estimate': '予測',
+    'day.on_battery': 'バッテリー駆動',
+    'day.full': '充電完了',
+    'day.power_unknown': '電源状態不明',
+    'day.offline': '未接続またはスリープ中',
+    'day.not_enough_data': 'データがまだ不足しています',
+    'day.no_history': 'バッテリー履歴はまだありません',
+    'day.info_title': '推定バッテリー駆動時間',
+    'day.info_body': '実際のバッテリー駆動時間は使用状況により異なる場合があります。',
+    'day.continuous_use': 'グラフの予測は連続使用を想定しています。',
+    'day.remaining_hours': '使用可能時間：約{hours}時間',
+    'day.remaining_less_hour': '使用可能時間：1時間未満',
 }

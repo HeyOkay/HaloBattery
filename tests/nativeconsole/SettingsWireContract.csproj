@@ -10,8 +10,10 @@
     <NuGetLockFilePath>$(MSBuildProjectDirectory)/packages.lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="DayDeactivationChecks.cs;../../ui/HaloBattery.Settings/BatteryDayDeactivation.cs" />
+    <Compile Include="DayPlacementChecks.cs;../../ui/HaloBattery.Settings/BatteryDayPlacement.cs" />
     <FrameworkReference Update="Microsoft.NETCore.App" RuntimeFrameworkVersion="10.0.15" TargetingPackVersion="10.0.15" />
-    <Compile Include="Program.cs;WindowStub.cs;../../ui/HaloBattery.Settings/SettingsProtocol.cs;../../ui/HaloBattery.Settings/SettingsJson.cs;../../ui/HaloBattery.Settings/WindowStateStore.cs" />
+    <Compile Include="Program.cs;WindowStub.cs;../../ui/HaloBattery.Settings/SettingsProtocol.cs;../../ui/HaloBattery.Settings/SettingsJson.cs;../../ui/HaloBattery.Settings/BatteryDayModel.cs;../../ui/HaloBattery.Settings/WindowStateStore.cs" />
     <Content Include="wire-goldens.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

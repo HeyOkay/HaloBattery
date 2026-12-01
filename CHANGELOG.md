@@ -8,6 +8,14 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Click a device's tray icon once for a compact WinUI battery card with today's
+  observed charge history. Double-click still opens that device's Settings.
+  The card uses the Windows accent and application language, is destroyed when
+  dismissed, and does not keep a separate warmed-up UI process. A limited
+  calendar-time journal reuses existing readings without extra device queries.
+  Estimates describe hours of use; the chart's forecast explicitly assumes
+  continuous use and is omitted when readings or history are insufficient.
+
 - Choose a writable installation folder in setup. Repairs and upgrades remember
   the existing location; changing it requires uninstalling first with settings kept.
 - Optional automatic updates in General settings, off by default. The app downloads

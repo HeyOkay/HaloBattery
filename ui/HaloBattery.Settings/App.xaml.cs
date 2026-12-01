@@ -6,6 +6,12 @@ namespace HaloBattery.Settings;
 public partial class App : Application
 {
  private MainWindow? window;
+ private BatteryDayWindow? dayWindow;
+ private SettingsBridge? bridge;
+ private bool creatingSettings;
+ private bool stopping;
+ private bool settingsResourcesInstalled;
+ private BatteryDayModel? pendingDay;
  // Explicit identity prevents Windows from heuristically grouping this native
  // companion with an unrelated application. Set it before creating any UI.
  // https://learn.microsoft.com/windows/win32/api/shobjidl_core/nf-shobjidl_core-setcurrentprocessexplicitappusermodelid
@@ -23,10 +29,29 @@ public partial class App : Application
  }
  protected override async void OnLaunched(LaunchActivatedEventArgs args)
  {
-  var bridge=new SettingsBridge();
+  bridge=new SettingsBridge();
   try
   {
-   ScrollBarAppearance.Install(Resources);
+   var dispatcher=Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+   bridge.SetDispatcher(action=>dispatcher.TryEnqueue(()=>action()));
+   bridge.CreateSettings=CreateSettingsAsync;
+   bridge.ApplyDay=ApplyDay;
+   bridge.CloseDay=CloseDay;
+   bridge.HasDayWindow=()=>dayWindow is not null;
+   bridge.Shutdown=ShutdownAsync;
+   if(Environment.GetCommandLineArgs().Contains("--day-flyout"))
+   {
+    // Popup mode never constructs even a hidden Settings window or its model.
+    // A double-click can supersede the card while the child is handshaking.
+    // The parent's explicit Settings state then selects the requested window.
+    if(await bridge.InitializeDayAsync() is {} settingsState)
+     await CreateSettingsAsync(settingsState);
+    else if(bridge.InitialDayModel is {} model)ApplyDay(model,true);
+    else throw new InvalidDataException("Missing initial day model");
+    bridge.StartReading();
+    return;
+   }
+   EnsureSettingsResources();
    // Restore geometry before showing the lightweight splash. Backend startup
    // continues in parallel; the settings tree is built behind the same HWND.
    var initialState=bridge.InitializeAsync();
@@ -34,24 +59,127 @@ public partial class App : Application
    UiState? state=null;
    if(directory is null) { state=await initialState;directory=Path.GetFullPath(state.DataDir); }
    var saved=await new WindowStateStore(directory).LoadAsync();
-   window=new MainWindow(bridge,UiState.Empty,directory,saved);
-   window.Closed+=(_,_)=>bridge.Dispose();
-   window.ShowStartupSplash();
+   var owner=window=new MainWindow(bridge,UiState.Empty,directory,saved);
+   TrackSettingsWindow(owner);
+   owner.ShowStartupSplash();
    state??=await initialState;
-   if(window.IsClosingSettings) return;
-   window.ApplyState(state);
-   bridge.Attach(window);
-   if(bridge.FixtureMode)window.ShowSettingsWindow(state.Page,state.SelectedDeviceKey);
-   await window.CompleteStartupAsync();
+   if(owner.IsClosingSettings) return;
+   owner.ApplyState(state);
+   bridge.Attach(owner);
+   if(bridge.FixtureMode)owner.ShowSettingsWindow(state.Page,state.SelectedDeviceKey);
+   await owner.CompleteStartupAsync();
    LogStartup("Activated native window");
   }
   catch(Exception error)
   {
    LogStartup("Window launch failed",error);
-   bridge.Dispose();
+   bridge?.Dispose();
    if(window is not null)await window.ShutdownSettingsWindowAsync();
    Exit();
   }
+ }
+ private void TrackSettingsWindow(MainWindow owner)
+ {
+  owner.Closed+=(_,_)=>
+  {
+   if(ReferenceEquals(window,owner))window=null;
+   if(dayWindow is null && !creatingSettings)FinishExit();
+  };
+ }
+ private async Task CreateSettingsAsync(UiState state)
+ {
+  if(stopping)return;
+  creatingSettings=true;
+  try
+  {
+   EnsureSettingsResources();
+   var directory=Path.GetFullPath(state.DataDir);
+   var saved=await new WindowStateStore(directory).LoadAsync();
+   window=new MainWindow(bridge!,state,directory,saved);
+   TrackSettingsWindow(window);
+   bridge!.Attach(window);
+   window.ShowStartupSplash();
+   await window.CompleteStartupAsync();
+  }
+  finally
+  {
+   creatingSettings=false;
+   if(window is null && dayWindow is null)FinishExit();
+  }
+ }
+ private void EnsureSettingsResources()
+ {
+  if(settingsResourcesInstalled)return;
+  ScrollBarAppearance.Install(Resources);
+  settingsResourcesInstalled=true;
+ }
+ private void ApplyDay(BatteryDayModel model,bool show)
+ {
+  if(stopping)return;
+  if(dayWindow?.IsClosing==true)
+  {
+   // A previous close may still be flushing the pipe. With Settings alive,
+   // create the next popup only after its old visual tree has been released.
+   if(window is not null && show)pendingDay=model;
+   else if(pendingDay is not null)pendingDay=model;
+   return;
+  }
+  if(dayWindow is null)
+  {
+   if(!show)return;
+   var owner=new BatteryDayWindow(model);
+   dayWindow=owner;
+   owner.RefreshRequested+=OnDayRefresh;
+   owner.BeforeCloseAsync=async ()=>
+   {
+    bridge!.SendDayClosed();
+    if(window is null && !creatingSettings)bridge.SendProcessClosing();
+    await bridge.FlushAsync();
+   };
+   owner.Closed+=(_,_)=>
+   {
+    owner.RefreshRequested-=OnDayRefresh;
+    owner.BeforeCloseAsync=null;
+    if(ReferenceEquals(dayWindow,owner))dayWindow=null;
+    if(pendingDay is {} next && !stopping)
+    {
+     pendingDay=null;
+     ApplyDay(next,true);
+    }
+    if(window is null && dayWindow is null && !creatingSettings)FinishExit();
+   };
+  }
+  else dayWindow.ApplyModel(model);
+  if(show)
+  {
+   var anchor=model.Anchor;var work=model.Work;
+   if(anchor.Length<2 || work.Length<4)throw new InvalidDataException("Missing day placement");
+   dayWindow.ShowAt(new Windows.Graphics.RectInt32(anchor[0],anchor[1],
+    anchor.Length>=4?Math.Max(0,anchor[2]-anchor[0]):0,anchor.Length>=4?Math.Max(0,anchor[3]-anchor[1]):0),
+    new Windows.Graphics.RectInt32(work[0],work[1],Math.Max(1,work[2]-work[0]),Math.Max(1,work[3]-work[1])),model.Scale);
+   bridge!.SendDayVisible();
+  }
+ }
+ private void CloseDay()
+ {
+  pendingDay=null;
+  dayWindow?.Close();
+ }
+ private void OnDayRefresh(object? sender,EventArgs args)=>bridge?.RequestDayRefresh();
+ private async Task ShutdownAsync()
+ {
+  if(stopping)return;
+  stopping=true;
+  if(window is not null)await window.ShutdownSettingsWindowAsync();
+  dayWindow?.Close();
+  if(dayWindow is null)FinishExit();
+ }
+ private void FinishExit()
+ {
+  stopping=true;
+  bridge?.Dispose();
+  bridge=null;
+  Exit();
  }
  private static string? InitialWindowStateDirectory()
  {

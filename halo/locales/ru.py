@@ -389,4 +389,21 @@ MESSAGES = {
     "settings.iconify_saved": "Значок сохранён",
     "settings.iconify_no_licenses": "Загруженных лицензий значков пока нет.",
     "settings.iconify_offline_error": "Нет интернета, а эти значки ещё не сохранены. Подключитесь к сети и повторите попытку.",
+
+    # Compact battery-day card.
+    'day.today': 'Сегодня',
+    'day.battery_level': 'Заряд',
+    'day.charging': 'Зарядка',
+    'day.estimate': 'Прогноз',
+    'day.on_battery': 'Работа от аккумулятора',
+    'day.full': 'Полностью заряжено',
+    'day.power_unknown': 'Состояние питания неизвестно',
+    'day.offline': 'Отключено или спит',
+    'day.not_enough_data': 'Пока недостаточно данных',
+    'day.no_history': 'Истории заряда пока нет',
+    'day.info_title': 'Расчётное время работы',
+    'day.info_body': 'Фактическое время работы от аккумулятора может отличаться в зависимости от характера использования.',
+    'day.continuous_use': 'Прогноз на графике предполагает непрерывное использование.',
+    'day.remaining_hours': 'Около {hours} ч работы',
+    'day.remaining_less_hour': 'Менее 1 ч работы',
 }

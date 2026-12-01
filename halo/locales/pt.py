@@ -390,4 +390,21 @@ MESSAGES = {
     "settings.iconify_saved": "Ícone salvo",
     "settings.iconify_no_licenses": "Nenhuma licença de ícone baixada ainda.",
     "settings.iconify_offline_error": "Você está offline e esses ícones não estão em cache. Conecte-se e tente novamente.",
-    }
+
+    # Compact battery-day card.
+    'day.today': 'Hoje',
+    'day.battery_level': 'Nível da bateria',
+    'day.charging': 'Carregando',
+    'day.estimate': 'Estimativa',
+    'day.on_battery': 'Usando a bateria',
+    'day.full': 'Carga completa',
+    'day.power_unknown': 'Estado de alimentação desconhecido',
+    'day.offline': 'Desconectado ou em repouso',
+    'day.not_enough_data': 'Ainda não há dados suficientes',
+    'day.no_history': 'Ainda não há histórico da bateria',
+    'day.info_title': 'Autonomia estimada',
+    'day.info_body': 'A autonomia real pode variar conforme o uso.',
+    'day.continuous_use': 'A estimativa do gráfico pressupõe uso contínuo.',
+    'day.remaining_hours': 'Cerca de {hours} h de uso',
+    'day.remaining_less_hour': 'Menos de 1 h de uso',
+}

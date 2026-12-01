@@ -154,7 +154,7 @@ except ImportError:
 import pystray  # noqa: E402
 from pystray import Menu, MenuItem as Item  # noqa: E402
 
-from halo import app_icon, build_info, device_events, flyout, history, icons, tray_history, updates, whatsnew, winevents  # noqa: E402
+from halo import app_icon, build_info, day_history, device_events, flyout, history, icons, tray_history, updates, whatsnew, winevents  # noqa: E402
 from halo import i18n, tray_dpi  # noqa: E402
 
 from providers import hidlist  # noqa: E402
@@ -1068,7 +1068,32 @@ def connect_session_end(icon, callback) -> None:
     handlers[WM_ENDSESSION] = end_session
 
 
-def connect_settings_click(icon, callback) -> None:
+def tray_icon_rect(icon):
+    """Physical bounds of this exact shell icon, including the overflow tray.
+
+    https://learn.microsoft.com/windows/win32/api/shellapi/nf-shellapi-shell_notifyicongetrect
+    """
+    import ctypes
+    from ctypes import wintypes
+    try:
+        class Identity(ctypes.Structure):
+            _fields_ = [("size", wintypes.DWORD), ("hwnd", ctypes.c_void_p),
+                        ("uid", wintypes.UINT), ("guid", ctypes.c_byte * 16)]
+        identity = Identity(ctypes.sizeof(Identity), getattr(icon, "_hwnd", None),
+                            getattr(icon, "_hb_uid", 0))
+        shell = ctypes.WinDLL("shell32", use_last_error=True)
+        shell.Shell_NotifyIconGetRect.argtypes = [ctypes.POINTER(Identity), ctypes.POINTER(wintypes.RECT)]
+        shell.Shell_NotifyIconGetRect.restype = ctypes.c_long
+        bounds = wintypes.RECT()
+        if shell.Shell_NotifyIconGetRect(ctypes.byref(identity), ctypes.byref(bounds)) == 0:
+            if bounds.right > bounds.left and bounds.bottom > bounds.top:
+                return (bounds.left, bounds.top, bounds.right, bounds.bottom)
+    except (AttributeError, OSError):
+        pass
+    return None
+
+
+def connect_settings_click(icon, callback, single=None) -> None:
     """Add double-click activation without replacing pystray's menu handling.
 
     The shell may report either DBLCLK or two button releases (pystray's hidden
@@ -1085,6 +1110,57 @@ def connect_settings_click(icon, callback) -> None:
         return
     original = handlers.get(notify_message)
     if original is None:
+        return
+    if single is not None:
+        # A window timer runs on this icon's existing native message pump, never
+        # a new Python timer thread or the Tk/Settings companion.
+        import ctypes
+        from halo.tray_click import ClickSequence
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.SetTimer.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint, ctypes.c_void_p]
+        user32.SetTimer.restype = ctypes.c_size_t
+        user32.KillTimer.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+        user32.KillTimer.restype = ctypes.c_int
+        timer_id = 0x484244
+        interval = user32.GetDoubleClickTime()
+        sequence = ClickSequence(single, callback,
+                                 lambda: user32.SetTimer(icon._hwnd, timer_id, interval, None),
+                                 lambda: user32.KillTimer(icon._hwnd, timer_id), interval / 1000.0)
+        previous_timer = handlers.get(0x0113)
+        previous_stop = handlers.get(win32.WM_STOP)
+
+        def timer(wparam, lparam):
+            if wparam == timer_id:
+                sequence.expire()
+            elif previous_timer:
+                return previous_timer(wparam, lparam)
+            return 0
+
+        def stop(wparam, lparam):
+            sequence.clear()
+            if previous_stop:
+                return previous_stop(wparam, lparam)
+            return 0
+
+        def notify(wparam, lparam):
+            if lparam == WM_LBUTTONDBLCLK:
+                sequence.double_click()
+            elif lparam == WM_LBUTTONUP:
+                # Capture before the double-click delay: overflow may retract
+                # and the pointer may move before a single click is committed.
+                if not sequence.suppress_release and not sequence.pending:
+                    icon._hb_day_anchor = tray_icon_rect(icon)
+                sequence.release(time.monotonic())
+            else:
+                if lparam == WM_RBUTTONUP:
+                    sequence.clear()
+                    close = getattr(icon, "_hb_close_day", None)
+                    if close:
+                        close()
+                return original(wparam, lparam)
+            return None
+
+        handlers[0x0113], handlers[win32.WM_STOP], handlers[notify_message] = timer, stop, notify
         return
     last_up = None
     suppress_up = False
@@ -1543,7 +1619,9 @@ class DeviceIcon:
                                            ring_style=app.cfg.get("ring_style", "thin")),
                               APP_TITLE, app.build_tray_menu(self))
         self.icon._hb_flyout = getattr(app, "flyout", None)
-        connect_settings_click(self.icon, lambda: app.open_settings(self.key, page="devices"))
+        self.icon._hb_close_day = app.close_day_card
+        connect_settings_click(self.icon, lambda: app.open_settings(self.key, page="devices"),
+                               single=lambda: app.open_day_card(self.key))
         connect_session_end(self.icon, app.begin_shutdown)
         # pystray calls the setup function once the icon's window exists. The app shows
         # the icon itself (in _update), after that, so a show is never lost.
@@ -1632,6 +1710,7 @@ class DeviceIcon:
                     pass
 
     def stop(self) -> None:
+        self.app.close_day_card(self.key)
         with self.app.lock:
             self.frames = None                  # the animation stops touching the icon
         try:
@@ -1710,6 +1789,8 @@ class App:
         self.key_provider: Dict[str, str] = {}   # device key -> provider name
         self.history = history.History(HISTORY_PATH)
         self.history.load()
+        self.day_history = day_history.DayHistory(os.path.join(DATA_DIR, "day-history.json"))
+        self.day_history.load()
         self.held: Dict[tuple, tuple] = {}      # (device key, kind) -> English text/title + parameters
         self.was_quiet = False
         self.bt = BluetoothProvider(native=True)
@@ -1867,6 +1948,77 @@ class App:
             # Host.open only admits/queues asynchronous work. Serialize that
             # admission with automatic-update handoff, including a new host.
             self._settings_host.open(device_key, page=page)
+
+    def day_card_model(self, key: str):
+        """Detached presentation data; never queries hardware or reads history files."""
+        from halo.day_model import build_model
+        with self.lock:
+            owner = self.icons.get(key)
+            journal = getattr(self, "day_history", None)
+            if self.stopping() or owner is None or owner.status is None or journal is None:
+                return None
+            st = owner.status
+            now = time.time()
+            model = build_model(st, self.display_name(st), journal.snapshot(key, now),
+                                self.history.seconds_left(key, st.level) if self.cfg.get("time_left", True) else None,
+                                self.cfg.get("language", "en"), flyout.apps_use_light_theme())
+            model["kind"] = self.pictogram(st)
+        language = self.cfg.get("language", "en")
+        if language in ("zh-CN", "zh-TW", "ja"):
+            model["font_family"] = {"zh-CN": "Microsoft YaHei UI", "zh-TW": "Microsoft JhengHei UI",
+                                    "ja": "Yu Gothic UI"}[language]
+        return model
+
+    def close_day_card(self, key=None):
+        host = getattr(self, "_settings_host", None)
+        close = getattr(host, "close_day", None)
+        if close is not None and (key is None or getattr(host, "day_key", None) == key):
+            close()
+
+    def open_day_card(self, key: str):
+        """Admit an on-demand WinUI card; do not query devices or launch Settings."""
+        if sys.platform != "win32":
+            return
+        from halo.settings_host import SettingsHost
+        model = self.day_card_model(key)
+        if model is None:
+            return
+        with self.lock:
+            if self.stopping() or getattr(self, "_update_handoff", False):
+                return
+            owner = self.icons.get(key)
+            if owner is None:
+                return
+            if getattr(self, "_settings_host", None) is None:
+                self._settings_host = SettingsHost(
+                    self.settings, on_failure=self._settings_unavailable,
+                    on_ready=self._settings_available)
+            host = self._settings_host
+        try:
+            native = flyout._Win32()
+            rect = getattr(owner.icon, "_hb_day_anchor", None) or tray_icon_rect(owner.icon)
+            owner.icon._hb_day_anchor = None
+            if rect is None:
+                # Do not silently anchor a device card to a moved cursor when
+                # Explorer cannot identify its icon.
+                log.info("battery day card: tray icon bounds unavailable for %s", key)
+                return
+            x, y = (rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2
+            work, scale = native.monitor(x, y)
+            taskbar = native.taskbar(x, y)
+            work = flyout.usable_area(work, taskbar)
+            model.update(anchor=list(rect), work=list(work), scale=scale,
+                         taskbar=list(taskbar) if taskbar is not None else [], gap=flyout.MENU_GAP)
+            with self.lock:
+                # Placement can run while the updater is deciding to hand off.
+                # Serialize the actual UI admission, like open_settings().
+                if (self.stopping() or getattr(self, "_update_handoff", False)
+                        or self.icons.get(key) is not owner):
+                    return
+                host.open_day(model, refresh=lambda: self.day_card_model(host.day_key) if host.day_key else None)
+        except Exception:
+            log.exception("battery day card could not open")
+            host.close_day()
 
     def _settings_unavailable(self, reason: str) -> None:
         """Offer basic tray preferences without blocking the transport workers."""
@@ -2771,6 +2923,9 @@ class App:
                         values.setdefault(new, previous)  # keep an existing newer choice
                         changed = True
             history_changed = self.history.migrate_device_keys(aliases)
+            journal = getattr(self, "day_history", None)
+            if journal is not None:
+                journal.migrate_device_keys(aliases)
             if changed:
                 save_config(self.cfg)
             if history_changed:
@@ -2979,6 +3134,16 @@ class App:
                     self.history.record(st.key, st.level, st.charging,
                                         st.online and st.charging_known and not st.polling_stale, now,
                                         coarse=bool(st.approx))
+                    journal = getattr(self, "day_history", None)
+                    if journal is not None:
+                        # Do not graph derived placeholders or a cached failed query
+                        # as a new battery observation. Real coarse grades retain
+                        # their explicit approximation flag.
+                        level = st.level if not st.approx or is_coarse_reading(st) else None
+                        journal.record(st.key, level, st.charging,
+                                       st.online and not st.polling_stale and not st.polling_paused, now,
+                                       charging_known=st.charging_known, asleep=st.asleep,
+                                       coarse=bool(st.approx))
                 self.missing.pop(st.key, None)
                 ic = self.icons.get(st.key)
                 try:
@@ -3016,6 +3181,9 @@ class App:
                 if key not in seen and (may_go is None or may_go(key)):
                     self.full_state.pop(key, None)
                     st = self.icons[key].status
+                    journal = getattr(self, "day_history", None)
+                    if journal is not None:
+                        journal.record(key, None, False, False, now)
                     if (keep and st is not None and not st.online and not st.polling_paused
                             and key not in self.missing):
                         continue      # already kept: greyed with its last level
@@ -3039,7 +3207,17 @@ class App:
             ic.stop()
 
         self.show_placeholder(not self.icons)
+        host = getattr(self, "_settings_host", None)
+        if host is not None and getattr(host, "day_key", None) is not None:
+            model = self.day_card_model(host.day_key)
+            if model is None:
+                host.close_day()
+            else:
+                host.update_day(model)
         self.history.save()
+        journal = getattr(self, "day_history", None)
+        if journal is not None:
+            journal.save(now=now)
         self.deliver_update_failure()
 
     def show_placeholder(self, show: bool, *, ensure_owner=False) -> None:
@@ -3771,6 +3949,7 @@ class App:
             if getattr(self, "_shutdown_started", False):
                 return
             self._shutdown_started = True
+            self.close_day_card()
             log.info("shutdown: stopping publication and saving state")
             self.stop_evt.set()
             runtime = getattr(self, "_polling_runtime", None)
@@ -3784,6 +3963,12 @@ class App:
                 self.history.save(force=True)
             except Exception:
                 log.exception("shutdown: history could not be saved")
+            journal = getattr(self, "day_history", None)
+            if journal is not None:
+                try:
+                    journal.save(force=True)
+                except Exception:
+                    log.exception("shutdown: day history could not be saved")
             if self.cfg.get("status_file"):
                 try:
                     write_json(STATUS_PATH, self.status_data([], running=False))

@@ -94,6 +94,64 @@ class NativeSettingsWireContractTests(unittest.TestCase):
         self.assertIsNone(records[3]['args']['value'])
         self.assertIn('.NET ' + RUNTIME, result.stderr)
 
+    def test_popup_handshake_and_sourcegenerated_snake_case_without_settings_window(self):
+        welcome = dict(type='welcome', protocol=1, sessionId='day-test')
+        state = dict(type='day_state', protocol=1, revision=3, sessionId='day-test', requestId=7,
+                     model=dict(key='fixture:一', level=0, info_title='説明', bins=[
+                         dict(level=None), dict(level=100, charging_known=False)]))
+        result = self.run_checked([*self.executable, '--test-root', str(self.work / 'day-pipe'),
+                                   '--day-pipe-test'], input='\n'.join(map(json.dumps, [welcome, state])) + '\n')
+        records = [json.loads(line) for line in result.stdout.splitlines()]
+        self.assertEqual(records[0]['type'], 'hello')
+        self.assertEqual([r['type'] for r in records[1:]],
+                         ['day_visible', 'day_refresh', 'day_closed', 'closing'])
+        for record in records[1:4]:
+            self.assertEqual(record, dict(type=record['type'], sessionId='day-test',
+                                          requestId=7, key='fixture:一'))
+
+    def test_popup_switch_rejects_stale_revision_and_close_without_mainwindow(self):
+        messages = [dict(type='welcome', protocol=1, sessionId='day-test'),
+                    dict(type='day_state', protocol=1, sessionId='day-test', revision=3,
+                         requestId=7, model=dict(key='fixture:one')),
+                    dict(type='day_state', protocol=1, sessionId='day-test', revision=4,
+                         requestId=8, model=dict(key='fixture:two')),
+                    dict(type='show_day', requestId=8), dict(type='close_day', requestId=7),
+                    dict(type='day_state', protocol=1, sessionId='day-test', revision=2,
+                         requestId=7, model=dict(key='stale')),
+                    dict(type='close_day', requestId=8), dict(type='shutdown')]
+        result = self.run_checked([*self.executable, '--test-root', str(self.work / 'day-flow'),
+                                   '--day-flow-test'], input='\n'.join(map(json.dumps, messages)) + '\n')
+        records = [json.loads(line) for line in result.stdout.splitlines()]
+        self.assertEqual(records, [dict(type='hello', protocol=1, uiVersion='1'),
+                                  dict(type='day_closed', sessionId='day-test', requestId=8,
+                                       key='fixture:two')])
+
+    def test_settings_reopens_only_on_show_after_async_close_and_keeps_old_close_id(self):
+        messages = [dict(type='welcome', protocol=1, sessionId='day-test'),
+                    dict(type='day_state', protocol=1, sessionId='day-test', revision=1,
+                         requestId=1, model=dict(key='fixture:one'))]
+        for revision, version in enumerate(('first', 'second', 'periodic-after-close'), 1):
+            messages.append(dict(type='state', protocol=1, sessionId='day-test',
+                                 revision=revision, version=version))
+            if revision < 3:
+                messages.append(dict(type='show', requestId=revision, page='general'))
+        messages.append(dict(type='shutdown'))
+        result = self.run_checked([*self.executable, '--test-root', str(self.work / 'settings-lifecycle'),
+                                   '--settings-lifecycle-test'], input='\n'.join(map(json.dumps, messages)) + '\n')
+        records = [json.loads(line) for line in result.stdout.splitlines()]
+        self.assertEqual(records, [dict(type='hello', protocol=1, uiVersion='1'),
+                                  dict(type='settings_closed', requestId=1),
+                                  dict(type='settings_closed', requestId=2)])
+
+    def test_settings_request_can_supersede_popup_during_initial_handshake(self):
+        messages = [dict(type='welcome', protocol=1, sessionId='day-test'),
+                    dict(type='state', protocol=1, sessionId='day-test', revision=1,
+                         version='promoted')]
+        result = self.run_checked([*self.executable, '--test-root', str(self.work / 'day-promote'),
+                                   '--day-settings-startup-test'], input='\n'.join(map(json.dumps, messages)) + '\n')
+        self.assertEqual([json.loads(line)['type'] for line in result.stdout.splitlines()],
+                         ['hello', 'closing'])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -173,6 +173,44 @@ back, while the ring fades, slides and scales through native Composition animati
   community, the GitHub page, issue reporting, and authors and licenses for the
   interface fonts, Lucide glyphs and downloaded icons.
 
+## Battery day card
+
+Single-click a device icon to open its compact WinUI 3 battery card. Double-click
+still opens that device's Settings; right-click opens its existing menu. A second
+single click dismisses the card, and another device switches the card. Escape or
+a click outside closes it. The information button explains the usage-time estimate.
+
+The graph shows the local calendar day in 48 half-hour bins. It uses only battery
+readings already obtained by the normal providers, including charging, coarse
+grades, offline states and real gaps. A bin averages its observed covered time;
+its charging colour means that charging was observed within that interval, not
+that it charged throughout. No line fills unobserved gaps. Repeated/skipped civil
+times at daylight-saving changes share/omit their corresponding bins.
+
+The separate `day-history.json` journal keeps at most 48 hours, 128 devices and
+512 compact segments per device. Identical readings extend an existing segment.
+It is atomically saved alongside the normal history cadence, at most every five
+minutes and on exit. Restarts and gaps longer than ten minutes break continuity.
+The journal follows the application's existing data directory and portable mode.
+It is independent of the discharge-rate history, which resets during charging.
+
+Remaining time still means hours of device use. Only reliable live on-battery
+readings with sufficient history can produce a forecast; that projection assumes
+continuous use and says so in the explanation. Charging, unknown/coarse readings,
+stale observations and daylight-saving transition days have no projected curve.
+
+The C# card shares the existing Settings companion. Opening the card alone does
+not create even a hidden Settings window. Dismissal destroys the card, its timers
+and event subscriptions; a companion serving no other window exits. An existing
+Settings window remains available when the card closes. No new hardware polling
+or permanent animation loop is used. Google Sans is bundled under the SIL OFL;
+Japanese/Chinese text uses the corresponding system UI font only for characters
+missing from Google Sans. The bundled fonts include offline-prepared hinting for
+small text; no font preparation tool runs or installs fonts on the user's PC.
+The card reuses the app's device pictograms and the context menu's taskbar gap.
+The background tint, acrylic material and native frame match the context menu,
+with a solid background where the material is unavailable.
+
 ## Updates
 
 The app checks for a new stable release once a day (or at once with **Settings >

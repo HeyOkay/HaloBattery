@@ -17,9 +17,12 @@ internal static class FixtureWindowCapture
     {
         var arguments = Environment.GetCommandLineArgs();
         var fixtureIndex = Array.IndexOf(arguments, "--fixture-state");
-        if (fixtureIndex < 0 || fixtureIndex + 1 >= arguments.Length ||
-            string.IsNullOrWhiteSpace(arguments[fixtureIndex + 1]))
-            throw new InvalidOperationException("Window capture is available only with --fixture-state.");
+        bool settingsFixture = fixtureIndex >= 0 && fixtureIndex + 1 < arguments.Length &&
+            !string.IsNullOrWhiteSpace(arguments[fixtureIndex + 1]);
+        bool dayFixture = arguments.Contains("--day-flyout") && arguments.Contains("--verify-day") &&
+            arguments.Contains("--verify-day-window");
+        if (!settingsFixture && !dayFixture)
+            throw new InvalidOperationException("Window capture requires an explicit Settings or battery-day verification fixture.");
         GetWindowThreadProcessId(ownWindow, out var owner);
         if (ownWindow == 0 || owner != (uint)Environment.ProcessId)
             throw new ArgumentException("Capture requires this process's own window.", nameof(ownWindow));

@@ -98,6 +98,7 @@ public sealed partial class SettingsBridge : IDisposable
         SingleReader=true, SingleWriter=false, FullMode=BoundedChannelFullMode.Wait });
     private readonly CancellationTokenSource cancel = new();
     private MainWindow? window;
+    private TaskCompletionSource<bool>? settingsWindowClosed;
     private StreamReader? input;
     private StreamWriter? output;
     private long nextId;
@@ -111,10 +112,28 @@ public sealed partial class SettingsBridge : IDisposable
 
     private string? fixturePath;
     private bool initialized;
+    private bool reading;
+    private Func<Action,bool>? dispatch;
+    internal Func<UiState,Task>? CreateSettings { get; set; }
+    internal Action<BatteryDayModel,bool>? ApplyDay { get; set; }
+    internal Action? CloseDay { get; set; }
+    internal Func<Task>? Shutdown { get; set; }
+    internal Func<bool>? HasDayWindow { get; set; }
+    internal BatteryDayModel? InitialDayModel { get; private set; }
+    private BatteryDayModel? dayModel;
+    private long lastDayRevision=-1;
+    private long dayRequestId;
+    private long settingsRequestId;
+    private long? closingSettingsRequestId;
+    private UiState? latestSettingsState;
+    private string dayKey="";
     private sealed record FlushBarrier(TaskCompletionSource<bool> Completion);
 
     // The splash can be shown while the real model arrives over this handshake.
-    public async Task<UiState> InitializeAsync()
+    public async Task<UiState> InitializeAsync()=>await InitializeCoreAsync(false)
+        ??throw new InvalidDataException("Missing Settings state");
+    internal Task<UiState?> InitializeDayAsync()=>InitializeCoreAsync(true);
+    private async Task<UiState?> InitializeCoreAsync(bool dayMode)
     {
         if(initialized) throw new InvalidOperationException("Settings bridge already initialized.");
         var args=Environment.GetCommandLineArgs();
@@ -129,6 +148,7 @@ public sealed partial class SettingsBridge : IDisposable
                 return JsonSerializer.Deserialize(File.ReadAllText(fixturePath,Encoding.UTF8),SettingsJson.Context.UiState)
                     ?? throw new InvalidDataException("Invalid fixture state");
             });
+            latestSettingsState=state;
             initialized=true;
             return state;
         }
@@ -155,8 +175,13 @@ public sealed partial class SettingsBridge : IDisposable
                     var state=message.Deserialize(SettingsJson.Context.UiState)??throw new InvalidDataException("Missing initial state");
                     if(state.Protocol!=1 || session.Length==0 || state.SessionId!=session) throw new InvalidDataException("Settings session mismatch");
                     lastRevision=state.Revision;
+                    latestSettingsState=state;
                     initialized=true;
                     return state;
+                case "day_state" when dayMode:
+                    InitialDayModel=ReadDayModel(message);
+                    initialized=true;
+                    return null;
                 case "shutdown": throw new EndOfStreamException("Settings backend shut down during initialization.");
                 default: throw new InvalidDataException("Unexpected initial settings message");
             }
@@ -167,7 +192,17 @@ public sealed partial class SettingsBridge : IDisposable
     {
         if(!initialized || window is not null) throw new InvalidOperationException("Invalid settings bridge attachment.");
         window=owner;
-        owner.Closed+=(_,_)=>Dispose();
+        closingSettingsRequestId=null;
+        var closed=settingsWindowClosed=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        owner.Closed+=(_,_)=>
+        {
+            if(ReferenceEquals(window,owner))window=null;
+            // The final focused-editor commands have already been flushed.
+            // Do not revoke the host's Settings command permission before that.
+            if(!fixture && HasDayWindow?.Invoke()==true)
+                Enqueue(SettingsJson.Object(("type","settings_closed"),("requestId",closingSettingsRequestId??settingsRequestId)));
+            closed.TrySetResult(true);
+        };
         if(fixture)
         {
 #if HALO_BATTERY_VERIFICATION
@@ -175,7 +210,30 @@ public sealed partial class SettingsBridge : IDisposable
 #endif
             return;
         }
+        dispatch??=action=>owner.DispatcherQueue.TryEnqueue(()=>action());
+        StartReading();
+    }
+
+    internal void SetDispatcher(Func<Action,bool> dispatcher) => dispatch=dispatcher;
+    internal void StartReading()
+    {
+        if(!initialized || dispatch is null)throw new InvalidOperationException("Bridge is not ready.");
+        if(reading || fixture)return;
+        reading=true;
         _=Task.Run(ReadLoop);
+    }
+    internal void SendDayClosed()=>SendDayEvent("day_closed");
+    internal void SendDayVisible()=>SendDayEvent("day_visible");
+    internal void RequestDayRefresh()=>SendDayEvent("day_refresh");
+    private void SendDayEvent(string type)=>Enqueue(SettingsJson.Object(("type",type),
+        ("sessionId",session),("requestId",dayRequestId),("key",dayKey)));
+    private bool SetDayRequest(JsonElement message)
+    {
+        var id=message.GetProperty("requestId").GetInt64();
+        if(id<1)throw new InvalidDataException("Invalid day request");
+        if(id<dayRequestId)return false;
+        dayRequestId=id;
+        return true;
     }
 
     internal void SendVisibility(bool visible,long? requestId=null)
@@ -189,8 +247,10 @@ public sealed partial class SettingsBridge : IDisposable
 
     internal void SendClosing()
     {
-        if(!fixture)Enqueue(SettingsJson.Object(("type", "closing")));
+        closingSettingsRequestId??=settingsRequestId;
+        if(!fixture && HasDayWindow?.Invoke()!=true)Enqueue(SettingsJson.Object(("type", "closing")));
     }
+    internal void SendProcessClosing()=>Enqueue(SettingsJson.Object(("type","closing")));
 
     internal async Task FlushAsync()
     {
@@ -277,17 +337,23 @@ public sealed partial class SettingsBridge : IDisposable
                 if(Encoding.UTF8.GetByteCount(line)>4*1024*1024) throw new InvalidDataException("Oversized settings message");
                 using var document=JsonDocument.Parse(line,new JsonDocumentOptions { MaxDepth=32 });
                 var message=document.RootElement.Clone();
-                if(window is null || !window.DispatcherQueue.TryEnqueue(()=>Handle(message))) break;
+                var handled=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                if(dispatch is null || !dispatch(async ()=>
+                {
+                    try { await Handle(message); handled.TrySetResult(true); }
+                    catch(Exception error) { handled.TrySetException(error); }
+                }))break;
+                await handled.Task.WaitAsync(cancel.Token);
             }
         }
-        catch(Exception error) when(error is IOException or OperationCanceledException or JsonException or ObjectDisposedException)
+        catch(Exception error) when(error is IOException or OperationCanceledException or JsonException or ObjectDisposedException or InvalidOperationException or KeyNotFoundException)
         { if(!disposed) Console.Error.WriteLine(error.Message); }
         finally { Disconnect(); }
     }
 
-    private void Handle(JsonElement message)
+    private async Task Handle(JsonElement message)
     {
-        if(disposed || window is null) return;
+        if(disposed) return;
         try
         {
             var type=message.GetProperty("type").GetString();
@@ -302,16 +368,36 @@ public sealed partial class SettingsBridge : IDisposable
                     if(state.Protocol!=1 || session.Length==0 || state.SessionId!=session) throw new InvalidDataException("Settings session mismatch");
                     if(state.Revision<lastRevision) return;
                     lastRevision=state.Revision;
-                    window.ApplyState(state);
+                    latestSettingsState=state;
+                    // A periodic state queued before Closed must never recreate
+                    // Settings. Only an explicit show may allocate its HWND.
+                    if(window?.IsClosingSettings==false)window.ApplyState(state);
                     break;
+                case "day_state":
+                    var model=ReadDayModel(message);
+                    if(model is not null)ApplyDay?.Invoke(model,false);
+                    break;
+                case "show_day":
+                    if(!SetDayRequest(message))return;
+                    if(dayModel is not null)ApplyDay?.Invoke(dayModel,true);
+                    break;
+                case "close_day": if(SetDayRequest(message))CloseDay?.Invoke(); break;
                 case "show":
+                    // Closing commits editors/geometry asynchronously. Wait for
+                    // its actual destruction before creating a replacement HWND.
+                    if(window?.IsClosingSettings==true && settingsWindowClosed is {} oldWindow)
+                        await oldWindow.Task.WaitAsync(cancel.Token);
+                    if(message.TryGetProperty("requestId",out var settingsId))settingsRequestId=settingsId.GetInt64();
+                    if(window is null && CreateSettings is not null)
+                        await CreateSettings(latestSettingsState??throw new InvalidDataException("Missing Settings state"));
+                    CloseDay?.Invoke();
                     var restore=message.TryGetProperty("restoreView",out var restoreView) && restoreView.ValueKind==JsonValueKind.True;
-                    window.ShowSettingsWindow(restore?null:message.GetProperty("page").GetString(),
+                    window?.ShowSettingsWindow(restore?null:message.GetProperty("page").GetString(),
                         !restore && message.TryGetProperty("deviceKey",out var showKey) && showKey.ValueKind==JsonValueKind.String?showKey.GetString():null,
                         message.TryGetProperty("requestId",out var requestId) && requestId.ValueKind==JsonValueKind.Number && requestId.TryGetInt64(out var showId)?showId:null);
                     break;
                 case "navigate":
-                    window.NavigateFromBackend(message.GetProperty("page").GetString() ?? "general",
+                    window?.NavigateFromBackend(message.GetProperty("page").GetString() ?? "general",
                         message.TryGetProperty("deviceKey",out var key) && key.ValueKind==JsonValueKind.String?key.GetString():null);
                     break;
                 case "preview":
@@ -320,17 +406,20 @@ public sealed partial class SettingsBridge : IDisposable
                     Interlocked.Exchange(ref pendingPreview,0);
                     if(message.GetProperty("size").GetInt32()!=80) throw new InvalidDataException("Preview must be 80 physical pixels");
                     var deviceKey=message.TryGetProperty("deviceKey",out var dk) && dk.ValueKind==JsonValueKind.String?dk.GetString():null;
-                    window.ApplyPreview(deviceKey,message.GetProperty("png").GetString() ?? "",
+                    window?.ApplyPreview(deviceKey,message.GetProperty("png").GetString() ?? "",
                         message.TryGetProperty("transition",out var previewTransition) ? previewTransition.Clone() : null);
                     break;
                 case "catalog":
-                    window.ApplyIconCatalogResponse(message);
+                    window?.ApplyIconCatalogResponse(message);
                     break;
                 case "result":
                     if(!message.GetProperty("ok").GetBoolean())
-                        window.ShowError(message.TryGetProperty("message",out var error)?error.GetString() ?? "": "Could not apply settings");
+                        window?.ShowError(message.TryGetProperty("message",out var error)?error.GetString() ?? "": "Could not apply settings");
                     break;
-                case "shutdown": _=window.ShutdownSettingsWindowAsync(); break;
+                case "shutdown":
+                    if(Shutdown is not null)await Shutdown();
+                    else if(window is not null)await window.ShutdownSettingsWindowAsync();
+                    break;
                 default: throw new InvalidDataException("Unknown settings message");
             }
         }
@@ -341,7 +430,27 @@ public sealed partial class SettingsBridge : IDisposable
     private void Disconnect()
     {
         if(disposed) return;
-        window?.DispatcherQueue.TryEnqueue(()=> { if(!disposed) _=window.ShutdownSettingsWindowAsync(); });
+        dispatch?.Invoke(async ()=>
+        {
+            if(disposed)return;
+            if(Shutdown is not null)await Shutdown();
+            else if(window is not null)await window.ShutdownSettingsWindowAsync();
+        });
+    }
+
+    private BatteryDayModel? ReadDayModel(JsonElement message)
+    {
+        if(message.GetProperty("protocol").GetInt32()!=1 || session.Length==0 ||
+            message.GetProperty("sessionId").GetString()!=session)
+            throw new InvalidDataException("Day session mismatch");
+        var revision=message.GetProperty("revision").GetInt64();
+        if(revision<lastDayRevision)return null;
+        var model=message.GetProperty("model").Deserialize(SettingsJson.Context.BatteryDayModel)
+            ??throw new InvalidDataException("Missing day model");
+        if(!SetDayRequest(message))return null;
+        lastDayRevision=revision;
+        dayKey=message.GetProperty("model").GetProperty("key").GetString()??"";
+        return dayModel=model;
     }
 
     public void Dispose()

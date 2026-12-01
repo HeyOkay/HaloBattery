@@ -395,4 +395,21 @@ MESSAGES = {
     "settings.iconify_saved": "圖示已儲存",
     "settings.iconify_no_licenses": "尚無已下載圖示的授權條款。",
     "settings.iconify_offline_error": "目前離線，且這些圖示尚未快取。請連線後重試。",
+
+    # Compact battery-day card.
+    'day.today': '今天',
+    'day.battery_level': '電量',
+    'day.charging': '充電中',
+    'day.estimate': '預測',
+    'day.on_battery': '使用電池供電',
+    'day.full': '已充滿',
+    'day.power_unknown': '電源狀態未知',
+    'day.offline': '離線或睡眠中',
+    'day.not_enough_data': '資料尚不足',
+    'day.no_history': '尚無電量歷史',
+    'day.info_title': '預估電池續航時間',
+    'day.info_body': '實際電池續航時間可能因使用方式而異。',
+    'day.continuous_use': '圖表預測假設裝置持續使用。',
+    'day.remaining_hours': '預計還可使用 {hours} 小時',
+    'day.remaining_less_hour': '預計可用時間不足 1 小時',
 }

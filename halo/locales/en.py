@@ -390,4 +390,21 @@ MESSAGES = {
     "settings.iconify_saved": "Icon saved",
     "settings.iconify_no_licenses": "No downloaded icon licenses yet.",
     "settings.iconify_offline_error": "You are offline and these icons are not cached. Connect and retry.",
+
+    # Compact battery-day card.
+    'day.today': 'Today',
+    'day.battery_level': 'Battery level',
+    'day.charging': 'Charging',
+    'day.estimate': 'Estimate',
+    'day.on_battery': 'On battery power',
+    'day.full': 'Fully charged',
+    'day.power_unknown': 'Power status unknown',
+    'day.offline': 'Offline or asleep',
+    'day.not_enough_data': 'Not enough data yet',
+    'day.no_history': 'No battery history yet',
+    'day.info_title': 'Estimated battery time',
+    'day.info_body': 'Actual battery time may vary depending on your usage patterns.',
+    'day.continuous_use': 'The chart estimate assumes continuous use.',
+    'day.remaining_hours': 'About {hours} h of use left',
+    'day.remaining_less_hour': 'Less than 1 h of use left',
 }

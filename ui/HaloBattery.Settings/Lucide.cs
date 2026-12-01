@@ -57,16 +57,19 @@ public sealed partial class MainWindow
   ["x"]=new[]{"M18 6 6 18","m6 6 12 12"},
  };
  internal UIElement LucideIcon(string name,double size=20,string? strokeColor=null,double strokeThickness=1.5)
+  =>CreateLucideIcon(name,size,strokeColor??(dark?"#FFFFFF":"#1B1B1B"),strokeThickness);
+ // Shared vector factory: popup-only callers do not construct a Settings window.
+ internal static UIElement CreateLucideIcon(string name,double size,string strokeColor,double strokeThickness=1.5)
  {
   name=name.Replace("lucide-","");
   if(!LucidePaths.TryGetValue(name,out var paths))paths=LucidePaths["info"];
-  var stroke=strokeColor??(dark?"#FFFFFF":"#1B1B1B");
+  var stroke=strokeColor;
   var geometry=string.Concat(paths.Select(d=>FormattableString.Invariant($"<Path Data='{d}' Stroke='{stroke}' StrokeThickness='{strokeThickness}' StrokeLineJoin='Round' StrokeStartLineCap='Round' StrokeEndLineCap='Round'/>")));
   return (UIElement)XamlReader.Load(FormattableString.Invariant($"<Viewbox xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Width='{size}' Height='{size}' VerticalAlignment='Center'><Canvas Width='24' Height='24'>{geometry}</Canvas></Viewbox>"));
  }
  private static string NavigationIcon(string id)=>id switch
  {"general"=>"sliders-horizontal","devices"=>"mouse","icons"=>"palette","notifications"=>"bell","advanced"=>"wrench","about"=>"info",_=>"sliders-horizontal"};
- private static string DeviceKindGlyph(string? kind)=>kind switch
+ internal static string DeviceKindGlyph(string? kind)=>kind switch
  {
   "mouse"=>"mouse", "keyboard"=>"keyboard", "headset"=>"headphones",
   "microphone"=>"mic", "speaker"=>"speaker", "webcam"=>"webcam",

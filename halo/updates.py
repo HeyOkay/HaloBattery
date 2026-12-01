@@ -91,7 +91,7 @@ STAGE_STATE = ".halobattery-stage.json"
 # left their removal to the next start of the new copy.
 LEGACY_BACKUPS = (EXE_NAME + OLD_SUFFIX, INTERNAL + OLD_SUFFIX)
 # in the app folder, never copied over or removed: the user's own files
-KEEP = {"portable.txt", "config.json", "config.json.bad", "history.json", "status.json",
+KEEP = {"portable.txt", "config.json", "config.json.bad", "history.json", "day-history.json", "status.json",
         "halo_battery.log", "halo_battery.log.1", "diagnostics.txt", "notification_icon.png",
         "iconify", "settings-window.json", UPDATE_STATE, STAGE_STATE}
 WAIT_EXIT_S = 30                 # how long the staged copy waits for the old app to end

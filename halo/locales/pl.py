@@ -404,4 +404,21 @@ MESSAGES = {
     "settings.discord": "Społeczność na Discordzie",
     "settings.support_kofi": "Wesprzyj na Ko-fi",
     "settings.iconify_saved_unavailable": "Nie udało się zweryfikować zapisanej ikony niestandardowej. Twój wybór został zachowany, ale wyświetlana jest ikona domyślna. Otwórz Ustawienia > Urządzenia, aby wybrać ją ponownie lub przywrócić ikonę domyślną.",
+
+    # Compact battery-day card.
+    'day.today': 'Dzisiaj',
+    'day.battery_level': 'Poziom baterii',
+    'day.charging': 'Ładowanie',
+    'day.estimate': 'Prognoza',
+    'day.on_battery': 'Zasilanie z baterii',
+    'day.full': 'W pełni naładowane',
+    'day.power_unknown': 'Nieznany stan zasilania',
+    'day.offline': 'Rozłączone lub uśpione',
+    'day.not_enough_data': 'Za mało danych',
+    'day.no_history': 'Brak historii baterii',
+    'day.info_title': 'Szacowany czas pracy',
+    'day.info_body': 'Rzeczywisty czas pracy na baterii może się różnić w zależności od sposobu użytkowania.',
+    'day.continuous_use': 'Prognoza na wykresie zakłada ciągłe użytkowanie.',
+    'day.remaining_hours': 'Około {hours} godz. pracy',
+    'day.remaining_less_hour': 'Mniej niż 1 godz. pracy',
 }

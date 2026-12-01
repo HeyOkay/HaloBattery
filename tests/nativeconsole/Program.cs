@@ -1,9 +1,12 @@
 using System.Text.Json;
 using HaloBattery.Settings;
+DayDeactivationChecks.Run();
+DayPlacementChecks.Run();
 
 var framework=System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription;
 if(framework!=".NET 10.0.15") throw new Exception("Wrong security test runtime: "+framework);
 Console.Error.WriteLine("Security parity runtime: "+framework);
+if (args.Contains("--day-placement-test")) { Console.WriteLine("Day placement checks passed"); return; }
 
 // Exercise the production bridge/DTO/store with JSON reflection disabled.
 // Goldens were independently captured from the pre-sourcegen implementation.
@@ -11,6 +14,81 @@ var rootIndex = Array.IndexOf(args, "--test-root");
 if (rootIndex < 0 || rootIndex + 1 >= args.Length) throw new Exception("Test root required");
 var root = Path.GetFullPath(args[rootIndex + 1]);
 Directory.CreateDirectory(root);
+if(args.Contains("--day-settings-startup-test"))
+{
+    using var pipe=new SettingsBridge();
+    var promoted=await pipe.InitializeDayAsync();
+    if(promoted?.Version!="promoted" || pipe.InitialDayModel is not null)
+        throw new Exception("Settings request during popup handshake was lost");
+    pipe.SendProcessClosing();
+    await pipe.FlushAsync();
+    return;
+}
+if(args.Contains("--settings-lifecycle-test"))
+{
+    using var pipe=new SettingsBridge();
+    await pipe.InitializeDayAsync();
+    var versions=new List<string>();
+    var done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+    pipe.SetDispatcher(action=> { action();return true; });
+    pipe.HasDayWindow=()=>true;
+    pipe.CreateSettings=state=>
+    {
+        versions.Add(state.Version);
+        var owner=new MainWindow { OnApply=_=>throw new Exception("State applied to a closing stub") };
+        owner.OnShow=id=>
+        {
+            owner.IsClosingSettings=true;
+            pipe.SendClosing();
+            if(id==1)_=Task.Run(async ()=> { await Task.Delay(30);owner.CompleteClose(); });
+            else owner.CompleteClose();
+        };
+        pipe.Attach(owner);
+        return Task.CompletedTask;
+    };
+    pipe.Shutdown=()=> { done.TrySetResult(true);return Task.CompletedTask; };
+    pipe.StartReading();
+    await done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    if(!versions.SequenceEqual(new[]{"first","second"}))
+        throw new Exception("Periodic state allocated Settings or stale model used: "+string.Join(",",versions));
+    await pipe.FlushAsync();
+    return;
+}
+if(args.Contains("--day-flow-test"))
+{
+    using var pipe=new SettingsBridge();
+    await pipe.InitializeDayAsync();
+    var events=new List<string>();
+    var done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+    pipe.SetDispatcher(action=> { action(); return true; });
+    pipe.ApplyDay=(model,show)=>events.Add(model.Key+":"+show);
+    pipe.CloseDay=()=> { events.Add("close");pipe.SendDayClosed(); };
+    pipe.Shutdown=()=> { done.TrySetResult(true);return Task.CompletedTask; };
+    pipe.StartReading();
+    await done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    if(!events.SequenceEqual(new[]{"fixture:two:False","fixture:two:True","close"}))
+        throw new Exception("Day ordering/stale revision isolation failed: "+string.Join(",",events));
+    await pipe.FlushAsync();
+    return;
+}
+if(args.Contains("--day-pipe-test"))
+{
+    using var pipe=new SettingsBridge();
+    await pipe.InitializeDayAsync();
+    var day=pipe.InitialDayModel??throw new Exception("Missing day model");
+    if(day.Key!="fixture:一" || day.Level!=0 || day.InfoTitle!="説明" || day.Bins.Length!=2 ||
+        day.Bins[0].Level is not null || day.Bins[1].Level!=100 || day.Bins[1].ChargingKnown)
+        throw new Exception("Day snake_case DTO lost null/zero/full/unknown state");
+    var roundtrip=JsonSerializer.Serialize(day,SettingsJson.Context.BatteryDayModel);
+    using var json=JsonDocument.Parse(roundtrip);
+    if(json.RootElement.GetProperty("info_title").GetString()!="説明")throw new Exception("Day source generation is not snake_case");
+    pipe.SendDayVisible();
+    pipe.RequestDayRefresh();
+    pipe.SendDayClosed();
+    pipe.SendProcessClosing();
+    await pipe.FlushAsync();
+    return;
+}
 if (args.Contains("--pipe-test"))
 {
     using var pipe = new SettingsBridge();

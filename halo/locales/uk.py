@@ -404,4 +404,21 @@ MESSAGES = {
     "settings.iconify_saved": "Значок збережено",
     "settings.iconify_no_licenses": "Ліцензій завантажених значків ще немає.",
     "settings.iconify_offline_error": "Немає інтернету, а ці значки не кешовано. Підключіться до мережі та спробуйте ще раз.",
+
+    # Compact battery-day card.
+    'day.today': 'Сьогодні',
+    'day.battery_level': 'Заряд',
+    'day.charging': 'Заряджання',
+    'day.estimate': 'Прогноз',
+    'day.on_battery': 'Робота від акумулятора',
+    'day.full': 'Повністю заряджено',
+    'day.power_unknown': 'Стан живлення невідомий',
+    'day.offline': 'Відключено або спить',
+    'day.not_enough_data': 'Поки недостатньо даних',
+    'day.no_history': 'Історії заряду ще немає',
+    'day.info_title': 'Розрахунковий час роботи',
+    'day.info_body': 'Фактичний час роботи від акумулятора може відрізнятися залежно від характеру використання.',
+    'day.continuous_use': 'Прогноз на графіку передбачає безперервне використання.',
+    'day.remaining_hours': 'Приблизно {hours} год роботи',
+    'day.remaining_less_hour': 'Менше 1 год роботи',
 }

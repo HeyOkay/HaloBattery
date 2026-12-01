@@ -78,3 +78,11 @@ Both font families are distributed under the SIL Open Font License, Version 1.1.
 The full notices are bundled as `assets/fonts/OFL-Outfit.txt` and
 `assets/fonts/OFL-Onest.txt` in the source tree and alongside the fonts in frozen
 builds. The settings interface also uses Windows' Segoe UI Variable font.
+
+The battery-day card uses Google Sans Regular and Medium, Copyright 2025 The
+Google Sans Project Authors ([upstream](https://github.com/googlefonts/googlesans)),
+under the SIL Open Font License 1.1. Static Latin/Cyrillic font derivatives,
+the full license, naming notice, pinned input hashes and an offline preparation
+recipe are in `halo/assets/day-flyout-fonts/`. The fonts and license notices are
+bundled in the native companion's `Assets/DayFonts/` directory. Font use does
+not imply Google sponsorship. Japanese and Chinese use Windows UI font fallback.

@@ -395,4 +395,21 @@ MESSAGES = {
     "settings.iconify_saved": "图标已保存",
     "settings.iconify_no_licenses": "尚无已下载图标的许可证。",
     "settings.iconify_offline_error": "当前离线，且这些图标尚未缓存。请连接网络后重试。",
+
+    # Compact battery-day card.
+    'day.today': '今天',
+    'day.battery_level': '电量',
+    'day.charging': '充电中',
+    'day.estimate': '预测',
+    'day.on_battery': '使用电池供电',
+    'day.full': '已充满',
+    'day.power_unknown': '电源状态未知',
+    'day.offline': '离线或休眠中',
+    'day.not_enough_data': '数据尚不足',
+    'day.no_history': '暂无电量历史',
+    'day.info_title': '预计电池续航时间',
+    'day.info_body': '实际电池续航时间可能因使用方式而异。',
+    'day.continuous_use': '图表预测假设设备持续使用。',
+    'day.remaining_hours': '预计还可使用 {hours} 小时',
+    'day.remaining_less_hour': '预计可用时间不足 1 小时',
 }

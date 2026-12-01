@@ -72,5 +72,6 @@ internal static class SettingsJson
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, MaxDepth = 32,
     GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(UiState))]
+[JsonSerializable(typeof(BatteryDayModel))]
 [JsonSerializable(typeof(JsonNode))]
 internal partial class SettingsJsonContext : JsonSerializerContext { }
