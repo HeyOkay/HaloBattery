@@ -89,6 +89,14 @@ and the project follows [Semantic Versioning](https://semver.org/).
   readings; report the collection and operation without device identifiers.
   Native deadlines, cancellation and unresolved cleanup still fail the poll.
 
+- Keep manual release downloads available when this installation cannot update
+  itself. Stop automatic retries for local installation or settings-save failures
+  until a manual retry or a newer release; network and checksum failures retain
+  the three-hour retry. An unsaved retry block lasts only for the current session;
+  errors are still shown if saving the failure state raises an exception.
+  Setup allows a new folder when the registered old
+  installation no longer exists.
+
 - Refresh connected ATK N9 Pro receivers every 5 seconds and Redragon M916 Pro 4K
   receivers every 15 seconds on their existing provider workers, so power cycles update the icons
   without waiting for the general battery interval. Quiet mode still suppresses
