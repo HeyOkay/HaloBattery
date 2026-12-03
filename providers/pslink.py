@@ -1,4 +1,4 @@
-"""PlayStation PULSE Explore earbuds on the PlayStation Link adapter `054c:0ecc`.
+"""PlayStation PULSE Explore and PULSE Elite on the PlayStation Link adapter `054c:0ecc`.
 
 The adapter's vendor collection is usage `ff01:0020` on interface 3, with
 64-byte feature reports. Read-only:
@@ -9,8 +9,12 @@ The adapter's vendor collection is usage `ff01:0020` on interface 3, with
         low nibble = left, high nibble = right, each on a 0-15 scale
 
 The reader publishes the lower earbud as the device level; both earbud levels
-are in the diagnostics. Charging and the case level are not decoded. Other
-PlayStation Link devices use unverified status layouts and are ignored.
+are in the diagnostics. PULSE Elite uses byte 3 of report 82 instead,
+with a 0-15 level. Charging is unknown for both devices. Different device
+names are not interpreted.
+
+Elite protocol source: Jprnp/pslink-libusb app/PulseTray/WinUsbDevice.cs
+(MIT; protocol reference only), confirmed with the Windows HID driver.
 
 Protocol source: BatteryHub 1.1.1 src/drivers/playstation_link.cpp
 (GPL-3.0-or-later; protocol reference only), from PlayStation Link app captures
@@ -34,12 +38,22 @@ NAME_ID = 0xA0
 STATUS_ID = 0xB0
 LEVELS_AT = 55
 DEVICE_NAME = "PULSE Explore"
+ELITE_NAME = "PULSE Elite"
+ELITE_KEY = "pslink:0ecc:elite"
 KEY = "pslink:0ecc"
 NAME = "PULSE Explore"
 
 
 def nibble_to_percent(n: int) -> int:
     return (n * 100 + 7) // 15
+
+
+def parse_elite_level(report: bytes) -> Optional[int]:
+    """Approximate percent from a connected Elite's 82 report."""
+    if len(report) < 4 or report[0] != LINK_ID or report[1] != 1:
+        return None
+    raw_level = report[3]
+    return nibble_to_percent(raw_level) if raw_level <= 15 else None
 
 
 def _feature(report, report_id: int) -> bytes:
@@ -74,6 +88,7 @@ class PsLinkProvider(Provider):
 
     def __init__(self):
         self._diag: List[str] = []
+        self._last_model = (KEY, NAME)
 
     def _pick(self, infos: List[dict]) -> Optional[dict]:
         for d in infos:
@@ -84,7 +99,7 @@ class PsLinkProvider(Provider):
                 return d
         return None
 
-    def _get(self, dev, report_id: int) -> Optional[bytes]:
+    def _get(self, dev, report_id: int, *, normalize=True) -> Optional[bytes]:
         try:
             report = dev.get_feature_report(report_id, REPORT_LEN)
         except (OSError, ValueError) as e:
@@ -92,7 +107,7 @@ class PsLinkProvider(Provider):
             return None
         if not report:
             return None
-        return _feature(report, report_id)
+        return _feature(report, report_id) if normalize else bytes(report)
 
     def poll(self) -> List[DeviceStatus]:
         self._diag = []
@@ -104,7 +119,7 @@ class PsLinkProvider(Provider):
         d = self._pick(infos)
         if d is None:
             return []
-        self._diag.append(f"[PULSE Explore] pid={PID:04x} iface={d.get('interface_number')}")
+        self._diag.append(f"[PlayStation Link] pid={PID:04x} iface={d.get('interface_number')}")
         dev = hid.device()
         try:
             dev.open_path(d["path"])
@@ -112,21 +127,36 @@ class PsLinkProvider(Provider):
             self._diag.append(f"  open: {e}")
             return []
         try:
-            link = self._get(dev, LINK_ID)
+            raw_link = self._get(dev, LINK_ID, normalize=False)
+            link = _feature(raw_link, LINK_ID) if raw_link else None
             if link is None or len(link) < 2:
                 self._diag.append("  no link-state report")
                 return []
             if link[1] == 0:
-                self._diag.append("  adapter present, earbuds off or in the case")
-                return [DeviceStatus(KEY, NAME, None, False, False, "pslink",
+                self._diag.append("  adapter present, headset disconnected")
+                key, model = self._last_model
+                return [DeviceStatus(key, model, None, False, False, "pslink",
                                      kind="headset", charging_known=False)]
             name = self._get(dev, NAME_ID)
-            status = self._get(dev, STATUS_ID)
-            if name is None or status is None:
+            if name is None:
                 return []
-            self._diag.append(f"  name: {ascii_name(name)!r}")
-            if ascii_name(name) != DEVICE_NAME:
+            model = ascii_name(name)
+            self._diag.append(f"  name: {model!r}")
+            if model == ELITE_NAME:
+                self._last_model = (ELITE_KEY, ELITE_NAME)
+                level = parse_elite_level(raw_link)
+                if level is None:
+                    self._diag.append("  no valid Elite battery level")
+                    return []
+                self._diag.append(f"  estimated {level}% ({raw_link[3]}/15)")
+                return [DeviceStatus(ELITE_KEY, ELITE_NAME, level, source="pslink",
+                                     kind="headset", charging_known=False)]
+            if model != DEVICE_NAME:
                 self._diag.append("  another PlayStation Link device; layout unknown")
+                return []
+            self._last_model = (KEY, NAME)
+            status = self._get(dev, STATUS_ID)
+            if status is None:
                 return []
             levels = parse_levels(status)
             if levels is None:

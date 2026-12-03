@@ -120,7 +120,7 @@ MESSAGES = {
     "provider.compx": "Compx receivers (Sharkoon, Zenith)",
     "provider.alienware_aw920h": "Alienware AW920H",
     "provider.aula_a7pro": "AULA A7Pro",
-    "provider.pslink": "PULSE Explore",
+    "provider.pslink": "PULSE Explore / PULSE Elite",
     "provider.nuphy": "NuPhy 鍵盤",
     "provider.darkrim": "DARKRIM SHADOW",
     "provider.atk_extra": "ATK 耳機、Z87 和 8K Nano",

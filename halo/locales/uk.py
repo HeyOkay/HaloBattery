@@ -116,7 +116,7 @@ MESSAGES = {
     "provider.compx": "Compx receivers (Sharkoon, Zenith)",
     "provider.alienware_aw920h": "Alienware AW920H",
     "provider.aula_a7pro": "AULA A7Pro",
-    "provider.pslink": "PULSE Explore",
+    "provider.pslink": "PULSE Explore / PULSE Elite",
     "provider.nuphy": "Клавіатури NuPhy",
     "provider.darkrim": "DARKRIM SHADOW",
     "provider.atk_extra": "Навушники ATK, Z87 і 8K Nano",

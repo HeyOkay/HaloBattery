@@ -13,6 +13,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   (#614). Silent endpoints pause for 15 seconds between attempts; shorter device
   keys preserve settings and history from the initial test build. Reading at 100%
   and charging indication over USB cable and the charging dock confirmed on Windows; percentage changes during discharge remain untested.
+
+- Sony PULSE Elite battery display via the PlayStation Link USB adapter
+  (`054C:0ECC`), without replacing the Windows HID driver.
 - Choose a writable installation folder in setup. Repairs and upgrades remember
   the existing location; changing it requires uninstalling first with settings kept.
 - Optional automatic updates in General settings, off by default. The app downloads

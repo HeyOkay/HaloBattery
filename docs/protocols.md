@@ -2279,9 +2279,18 @@ The PlayStation Link adapter (`054c:0ecc`) uses usage `ff01:0020` on interface
 connected), `A0` for the ASCII device name, and `B0` for status. Status byte 55
 holds the two earbud levels as nibbles: low = left, high = right, each 0..15.
 Halo publishes the lower earbud; both levels are in the diagnostics. Charging and
-the case level are not decoded, and other PlayStation Link devices are ignored
-because their status layout is unverified. Source: BatteryHub
+the case level are not decoded. Source: BatteryHub
 `src/drivers/playstation_link.cpp`.
+
+### PULSE Elite
+
+Uses the same adapter and HID collection as PULSE Explore. When feature report
+`A0` identifies `PULSE Elite` and byte 1 of report `82` is 1, byte 3 of
+`82` gives a 0..15 battery level. Halo rounds the corresponding percentage;
+charging is not decoded. No driver changes or configuration writes.
+Reference: [pslink-libusb's protocol implementation](https://github.com/Jprnp/pslink-libusb/blob/main/app/PulseTray/WinUsbDevice.cs).
+Read at full charge on Windows with the stock HID driver and a `054c:0ecc`
+adapter; not verified across the entire discharge range.
 
 ## Ported BatteryHub headset readers
 
