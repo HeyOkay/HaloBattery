@@ -83,7 +83,7 @@
 | [Logitech G PRO X3 SUPERSTRIKE (mouse)](protocols.md#logitech-g-pro-x3-superstrike) | LIGHTSPEED receiver (`046d:c54f`); USB cable (`046d:c0a9`) | author-confirmed: wireless battery, charging, power-off/reconnect; wired battery and charging, on the previous build and again on the merged one (#504 follow-up); low-battery alert untested |
 | [Logitech G435 LIGHTSPEED (046D:0ACB, Realtek receiver)](protocols.md#logitech-g435-lightspeed-046d0acb-realtek-receiver) | LIGHTSPEED receiver | yes (approximate level; charging unknown) |
 | [Logitech MX Revolution](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | 2.4 GHz receiver (`046D:C525`) | yes (reporter confirmed) |
-| [MCHOSE A5 Pro Max](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver or USB cable | yes |
+| [MCHOSE A5 Pro / Pro Max](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver or USB cable | yes (Pro Max); the A5 Pro ids are untested |
 | [MCHOSE A7 V2 Ultra](protocols.md#mchose-a7-v2-ultra) | 2.4 GHz receiver | no |
 | [MCHOSE A7 V2 Pro](protocols.md#mchose-a7-v2-pro) | 2.4 GHz receiver (`3837:100A`) or USB cable (`3837:4018`) | level and charging confirmed on one unit |
 | [MCHOSE G7](protocols.md#mchose-g7) | USB (chip 'YJX-CHIP') | yes |
@@ -138,8 +138,9 @@
 | [SteelSeries Rival 3 Wireless](protocols.md#steelseries-rival-3-wireless) | 2.4 GHz dongle | no |
 | [VAXEE E1 Wireless (and other 3057 models)](protocols.md#vaxee-wireless-mice-3057) | 4K dongle or USB cable | yes (E1 Wireless; other models untested) |
 | [VGN Dragonfly 4K (receiver and cable)](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 4K dongle or USB cable | confirmed (receiver and cable) |
-| [WLmouse Beast X and Beast X Mini Pro](protocols.md#wlmouse-beast-x-and-beast-x-mini-pro) | 8K or 1K receiver, or USB cable | likely |
+| [WLmouse Beast X, Beast X V2 and Beast X Mini Pro](protocols.md#wlmouse-beast-x-and-beast-x-mini-pro) | 8K or 1K receiver, or USB cable | likely |
 | [WLmouse Beast X Max](protocols.md#wlmouse-beast-x-max) | 8K receiver or USB cable (`36A7:A881`) | yes (receiver, cable charging and unplug recovery) |
+| [WLmouse Beast G](protocols.md#wlmouse-beast-x-and-beast-x-mini-pro) | 8K receiver (`36A7:A860`) or USB cable (`A861`) | no |
 | [WLmouse Sword X 8K](protocols.md#wlmouse-sword-x-8k) | 8K receiver (`36A7:A878`) | yes (level; charging not observed) |
 | [Wraith W1 / W1 Freestyle](protocols.md#wraith-w1) | 2.4 GHz receiver or USB cable | unverified |
 | [Xbox-compatible controllers (other models)](protocols.md#xbox-compatible-controllers-other-models) | 2.4 GHz receiver, USB or the Xbox wireless adapter | likely; a third-party `2c16:a2b3` pad's real level from Windows was confirmed on hardware (#596) |

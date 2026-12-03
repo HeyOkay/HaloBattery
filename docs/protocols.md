@@ -695,7 +695,7 @@ sleeps.
 
 **Connection:** 1K receiver (2023:F013), 4K receiver (2023:F015) or USB cable (2023:F019)
 
-A third MCHOSE exchange, on a third vendor id: 64-byte feature reports on the vendor collection (usage page `0xFFFF`, report id 0), from the community web driver [z750sasr/mchose-a5-pro-max-web-driver](https://github.com/z750sasr/mchose-a5-pro-max-web-driver) - the same route/length/page/command framing for every command, battery on page `0x00` command `0x83`, whose reply carries the `0xA1` marker, echoes page and command, and holds the charging state in byte 6 and the percentage in byte 7. Halo Battery refuses values above 100 rather than turning a malformed reading into a full battery. The transport is corroborated by [Klegus/mchose-macos](https://github.com/Klegus/mchose-macos), an independent reverse-engineering of the same vendor id's driver. **Confirmed on hardware** (@Pekish992, [#149](https://github.com/HeyOkay/HaloBattery/issues/149)): his 1K receiver answered 22 % and then 25 % while charging, matching the MCHOSE software and its charging animation; the 4K receiver and cable ids are still untried
+A third MCHOSE exchange, on a third vendor id: 64-byte feature reports on the vendor collection (usage page `0xFFFF`, report id 0), from the community web driver [z750sasr/mchose-a5-pro-max-web-driver](https://github.com/z750sasr/mchose-a5-pro-max-web-driver) - the same route/length/page/command framing for every command, battery on page `0x00` command `0x83`, whose reply carries the `0xA1` marker, echoes page and command, and holds the charging state in byte 6 and the percentage in byte 7. Halo Battery refuses values above 100 rather than turning a malformed reading into a full battery. The transport is corroborated by [Klegus/mchose-macos](https://github.com/Klegus/mchose-macos), an independent reverse-engineering of the same vendor id's driver. **Confirmed on hardware** (@Pekish992, [#149](https://github.com/HeyOkay/HaloBattery/issues/149)): his 1K receiver answered 22 % and then 25 % while charging, matching the MCHOSE software and its charging animation; the 4K receiver and cable ids are still untried. The A5 Pro ids (`2023:F017` on its cable, `F018` for the A5 Pro Max 1K receiver) come from the same Klegus table and are read with this exchange; neither has been tried here
 
 ### MCHOSE A7 V2 Ultra
 
@@ -933,7 +933,7 @@ The mouse exchange on the same interface and the same `0xFFC0` configuration col
 
 **Connection:** 8K or 1K receiver, or USB cable
 
-The same feature-report exchange as the Beast X Max (`00 00 02 02 00 83` out, `a1 00 02 02 00 83 <charging> <battery %>` back), on the vendor collection `ffff:0000`. The provider's receiver table lists `0xA887` (Beast X) and `0xA868` (Beast X Mini Pro); the Max is confirmed, these two are not.
+The same feature-report exchange as the Beast X Max (`00 00 02 02 00 83` out, `a1 00 02 02 00 83 <charging> <battery %>` back), on the vendor collection `ffff:0000`. The provider's receiver table lists `0xA887` (Beast X), `0xA868` (Beast X Mini Pro), `0xA856` (Beast X V2 8K receiver) and `0xA860` (Beast G 8K receiver) with `0xA861` as the Beast G cable; only the Max is confirmed, the rest are not. The V2 and Beast G ids and their cable pairing come from BatteryHub's `src/drivers/wlmouse.cpp`, which reads the same query on the same collection.
 
 ### WLmouse Beast X Max
 
@@ -948,8 +948,9 @@ The cable identity is confirmed by the owner's 22 November 2026 capture:
 transport. The owner also confirmed the updated Desktop build works both on
 the cable and after unplugging it back to the receiver.
 
-Active requests are limited to the four explicit PIDs (`A887`, `A868`, `A880`,
-`A881`) on `ffff:0000`. Other collections and unlisted identities receive no
+Active requests are limited to the seven explicit PIDs (`A887`, `A868`, `A856`,
+`A860`, `A880`, `A881`, `A861`) on `ffff:0000`. Other collections and unlisted
+identities receive no
 feature query; the existing passive vendor heartbeat fallback is retained.
 The cable is not a receiver: its charging reading wins without querying the
 silent receiver, and unplugging it restores the receiver with the same icon

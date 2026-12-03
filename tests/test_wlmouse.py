@@ -155,7 +155,7 @@ class PollTest(ProviderTest):
     def test_each_listed_pid_receives_only_the_documented_query(self):
         # Literal identities/bytes from devices.py and the owner's cable
         # diagnostic, not W.KNOWN/QUERY.
-        for pid in (0xA887, 0xA868, 0xA880, 0xA881):
+        for pid in (0xA887, 0xA868, 0xA880, 0xA881, 0xA856, 0xA860, 0xA861):
             with self.subTest(pid=pid):
                 puck = FakePuck(feature=feature_reply(85, 0))
                 res = self.poll([entry(pid, 2)], {path_for(pid, 2): puck})
@@ -218,6 +218,22 @@ class PollTest(ProviderTest):
         self.assertEqual(receiver.sends, 2)
         self.assertEqual([(r.key, r.name) for r in (wireless, charging, unplugged)],
                          [("wlmouse", "WLmouse Beast X Max")] * 3)
+
+    def test_beast_g_receiver_and_cable_share_one_icon(self):
+        # 36A7:A860 is the Beast G 8K receiver and A861 its cable (BatteryHub's
+        # wlmouse.cpp table, from WL MOUSE HUB). Same query, one icon.
+        receiver = FakePuck(feature=feature_reply(71, 0))
+        cable = FakePuck(feature=feature_reply(73, 1))
+        receiver_info = entry(0xA860, 2, product="WLMOUSE BEAST G 8K RECEIVER")
+        cable_info = entry(0xA861, 2, product="WLMOUSE BEAST G")
+        pucks = {receiver_info["path"]: receiver, cable_info["path"]: cable}
+        [wireless] = self.poll([receiver_info], pucks)
+        self.assertEqual((wireless.name, wireless.level, wireless.charging),
+                         ("WLmouse Beast G", 71, False))
+        [charging] = self.poll([receiver_info, cable_info], pucks)
+        self.assertEqual((charging.key, charging.name, charging.level, charging.charging),
+                         ("wlmouse", "WLmouse Beast G", 73, True))
+        self.assertEqual(receiver.sends, 1)   # the cable is charging: receiver skipped
 
     def test_an_excluded_feature_collection_can_still_supply_a_passive_heartbeat(self):
         puck = FakePuck(beats=[heartbeat(47, 0)])
