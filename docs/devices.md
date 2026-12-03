@@ -140,6 +140,7 @@
 | [VGN Dragonfly 4K (receiver and cable)](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 4K dongle or USB cable | confirmed (receiver and cable) |
 | [WLmouse Beast X and Beast X Mini Pro](protocols.md#wlmouse-beast-x-and-beast-x-mini-pro) | 8K or 1K receiver, or USB cable | likely |
 | [WLmouse Beast X Max](protocols.md#wlmouse-beast-x-max) | 8K receiver or USB cable (`36A7:A881`) | yes (receiver, cable charging and unplug recovery) |
+| [WLmouse Sword X 8K](protocols.md#wlmouse-sword-x-8k) | 8K receiver (`36A7:A878`) | yes (level; charging not observed) |
 | [Wraith W1 / W1 Freestyle](protocols.md#wraith-w1) | 2.4 GHz receiver or USB cable | unverified |
 | [Xbox-compatible controllers (other models)](protocols.md#xbox-compatible-controllers-other-models) | 2.4 GHz receiver, USB or the Xbox wireless adapter | likely; a third-party `2c16:a2b3` pad's real level from Windows was confirmed on hardware (#596) |
 
