@@ -542,7 +542,9 @@ it was removed: about 17 points either way at that level) and a wired keyboard i
 to the receiver. The jump is not used to infer charging: near a full charge it shrinks,
 and no source documents it. So the level is not shown while the `5038` keyboard is on its
 `5030` cable, only the charging state. The official driver does not read the level in wired
-mode at all; it sets it to 100.
+mode at all; it sets it to 100. The `4011` receiver keeps its existing behaviour on the
+`4015` cable and still shows the level; the same charging inflation is expected there, so a
+TH80 reading a few points high while it charges is the cell voltage, not a fault.
 
 The receiver answers a status request itself, so a keyboard's level is read without
 relaying anything to the keyboard. [`dniminenn/sharkfin`](https://github.com/dniminenn/sharkfin)
