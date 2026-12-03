@@ -41,6 +41,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Turtle Beach Stealth 700 Gen 3 PC transmitter (`10F5:2262`, "Stealth 700PC Gen 3"):
   the same CoAP tunnel already used for `10F5:2250/2251/2253`, from BatteryHub's
   turtlebeach.cpp. Untried on hardware.
+- ENDORFY Viro Wireless on its 2.4 GHz dongle (`3738:0072`): the Airoha RACE
+  battery request already used for the AKG N9 and Audeze Maxwell, with the level
+  in the `05 5D` indication and no charging flag. Untried on hardware.
 - Redragon M916 Pro 4K receivers (`3554:F54C/F54F/F55F`) and USB cable
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging

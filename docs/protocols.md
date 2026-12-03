@@ -2183,6 +2183,17 @@ There is no charging field. The reply is polled for up to 600 ms; a failed
 read is retried inside that window because the reply is not always ready on
 the first read. Source: BatteryHub `src/drivers/akg.cpp`.
 
+### ENDORFY Viro Wireless
+
+The Viro's dongle (`3738:0072`) shows the stock Airoha layout that the AKG N9,
+Audeze Maxwell and Skullcandy dongles use: usage `ff13:0001`, 62-byte reports,
+report 06 out and 07 in, with the same read-only RACE battery request
+`06 07 80 05 5A 03 00 D6 0C 00`. The level rides the `05 5D` indication of
+opcode `0CD6`, and there is no charging flag, so the icon shows a level only.
+The interface number is not pinned: the collection is matched by usage and
+report lengths, as BatteryHub's `src/drivers/endorfy.cpp` does. **Unverified** -
+no Viro was on hand; a silent dongle shows nothing rather than a placeholder.
+
 ### Alienware AW920H
 
 The dongle (`413c:a515`) exposes interface 5, usage `ff13:0001`, 62-byte
