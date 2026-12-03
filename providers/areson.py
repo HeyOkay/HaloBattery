@@ -1,13 +1,17 @@
 """Redragon Areson/CompX mice (vendor 25A7).
 
-Only the FA07/FA08 receivers use this GetPower exchange: a 17-byte feature
-request on FF02:0002, answered on the FF01:0000 input collection:
+The FA07/FA08 receivers and the Xtrfy M4 RGB Wireless (FA99) use this GetPower
+exchange: a 17-byte feature request on FF02:0002, answered on the FF01:0000
+input collection:
 
     request [08][04][00 ...][checksum], checksum = 0x55 - sum(bytes 0..15)
     reply   [09][04][00] ... [6] level 0..10, [7] charging, whole frame sums to 0x55
 
-Level is in 10 % steps. The FA7B/FA7C family uses a different scale and is
-not claimed here. Only the read-only request is sent.
+Level is in 10 % steps. The Xtrfy M4 (FA99) answers the same request with a
+Fantech-style frame whose command byte 0x04 can lead at index 0 or 1 and whose
+level is a plain percentage (bytes 5/6, 4/5 or 6/7) - BatteryHub's areson.cpp
+tries those three layouts only for that product id. The FA7B/FA7C family uses a
+different scale and is not claimed here. Only the read-only request is sent.
 """
 from __future__ import annotations
 
@@ -23,7 +27,9 @@ from . import hidlist
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x25A7
-PIDS = (0xFA07, 0xFA08)
+PIDS = (0xFA07, 0xFA08, 0xFA99)
+FLEXIBLE_PIDS = frozenset({0xFA99})
+NAMES = {0xFA99: "Xtrfy M4 RGB Wireless"}
 IFACE = 1
 CMD_PAGE, CMD_USAGE = 0xFF02, 0x0002
 REP_PAGE, REP_USAGE = 0xFF01, 0x0000
@@ -42,15 +48,37 @@ def build_request() -> bytes:
     return bytes(r)
 
 
-def parse_reply(r) -> Optional[Tuple[int, bool]]:
+def _flexible(b) -> Optional[Tuple[int, bool]]:
+    """The Fantech-style reply the Xtrfy M4 sends (BatteryHub's areson.cpp)."""
+    def plausible(level_at: int, charge_at: int):
+        if len(b) <= charge_at:
+            return None
+        level, charging = b[level_at], b[charge_at]
+        if not 1 <= level <= 100 or charging > 1:
+            return None
+        return level, charging != 0
+
+    # BatteryHub's third layout (level at 4/5) is deliberately not accepted: a
+    # frame with level 1 at byte 5 is indistinguishable from it, so it could turn
+    # a real 1 % reading into a wrong level. Only the two unambiguous layouts are.
+    if b[0] == 0x04:
+        return plausible(5, 6)
+    if b[1] == 0x04:
+        return plausible(6, 7)
+    return None
+
+
+def parse_reply(r, flexible: bool = False) -> Optional[Tuple[int, bool]]:
     if not r or len(r) < LEN:
         return None
     b = list(r[:LEN])
     if (sum(b) & 0xFF) != 0x55:
         return None
-    if b[0] != 0x09 or b[1] != 0x04 or b[2] != 0x00 or b[6] > 10:
-        return None
-    return b[6] * 10, b[7] != 0
+    if b[0] == 0x09 and b[1] == 0x04 and b[2] == 0x00:
+        if b[6] > 10:
+            return None
+        return b[6] * 10, b[7] != 0
+    return _flexible(b) if flexible else None
 
 
 class AresonProvider(Provider):
@@ -80,16 +108,17 @@ class AresonProvider(Provider):
                         and (d.get("input_report_byte_length") or 0) >= LEN), None)
             if cmd is None or rep is None:
                 continue
-            got = self._read(cmd["path"], rep["path"])
+            got = self._read(cmd["path"], rep["path"], pid)
             if got is None:
                 continue
             level, charging = got
             self._diag.append(f"  -> {level}% charging={charging}")
-            return [DeviceStatus(f"{KEY}:{pid:04x}", NAME, level, charging, True,
-                                 "areson", kind="mouse", via="2.4 GHz receiver")]
+            return [DeviceStatus(f"{KEY}:{pid:04x}", NAMES.get(pid, NAME), level,
+                                 charging, True, "areson", kind="mouse",
+                                 via="2.4 GHz receiver")]
         return []
 
-    def _read(self, cmd_path, rep_path) -> Optional[Tuple[int, bool]]:
+    def _read(self, cmd_path, rep_path, pid) -> Optional[Tuple[int, bool]]:
         cmd = hid.device()  # type: ignore[union-attr]
         rep = hid.device()  # type: ignore[union-attr]
         try:
@@ -110,7 +139,7 @@ class AresonProvider(Provider):
                     if not r:
                         continue
                     self._diag.append(f"  {hexdump(r, 16)}")
-                    parsed = parse_reply(r)
+                    parsed = parse_reply(r, flexible=pid in FLEXIBLE_PIDS)
                     if parsed is not None:
                         return parsed
         except (OSError, IOError, ValueError) as e:  # pragma: no cover

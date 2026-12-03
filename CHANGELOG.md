@@ -33,6 +33,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
   cable), and the MCHOSE A5 Pro identities (`2023:F017` cable, `F018` 1K
   receiver): existing readers, ids from BatteryHub's driver tables. Untried on
   hardware.
+
+- Xtrfy M4 RGB Wireless (`25A7:FA99`): the Areson/CompX 17-byte GetPower request
+  already used for the Redragon M915/M913, with the Fantech-style reply layout
+  this model sends. The third layout BatteryHub accepts is ignored here, because
+  a genuine 1 % frame is indistinguishable from it. Untried on hardware.
 - Redragon M916 Pro 4K receivers (`3554:F54C/F54F/F55F`) and USB cable
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging

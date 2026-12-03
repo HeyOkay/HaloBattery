@@ -1346,9 +1346,9 @@ Vendor collection `FFFF:0000`, 65-byte feature report 0. A feature report with b
 
 ### Areson / Redragon M915, M913
 
-**Connection:** 2.4 GHz receiver `25A7:FA07` / `FA08`.
+**Connection:** 2.4 GHz receiver `25A7:FA07` / `FA08`; the Xtrfy M4 RGB Wireless on `25A7:FA99`.
 
-GetPower feature request on `FF02:0002` (interface 1), 17 bytes, checksum `0x55 - sum(bytes 0..15)`. The reply arrives on `FF01:0000`, starts `09 04 00`, carries a 0-10 level in byte 6 and charging in byte 7, and the whole frame sums to `0x55`. Level maps to 10 % steps. The FA7B/FA7C family uses another scale and is not claimed. **Unverified in this app.**
+GetPower feature request on `FF02:0002` (interface 1), 17 bytes, checksum `0x55 - sum(bytes 0..15)`. The reply arrives on `FF01:0000`, starts `09 04 00`, carries a 0-10 level in byte 6 and charging in byte 7, and the whole frame sums to `0x55`. Level maps to 10 % steps. The Xtrfy M4 answers the same request with a Fantech-style frame instead: the `0x04` command leads at byte 0 (level in byte 5, charging in byte 6) or at byte 1 (level 6, charging 7), and the level is a plain percentage. BatteryHub's `areson.cpp` also accepts a third layout (level 4/5) that Halo refuses, because a frame reporting 1 % at byte 5 is indistinguishable from it and would be misread. The FA7B/FA7C family uses another scale and is not claimed. **Unverified in this app.**
 
 ### Machenike L7
 
