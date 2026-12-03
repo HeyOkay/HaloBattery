@@ -115,6 +115,7 @@ MESSAGES = {
     "provider.endorfy": "ENDORFY Viro Wireless",
     "provider.evision": "Evision receivers",
     "provider.hyperx_haste": "HyperX Pulsefire Haste Wireless",
+    "provider.compx": "Compx receivers (Sharkoon, Zenith)",
     "provider.alienware_aw920h": "Alienware AW920H",
     "provider.aula_a7pro": "AULA A7Pro",
     "provider.pslink": "PULSE Explore",

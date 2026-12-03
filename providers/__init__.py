@@ -20,6 +20,7 @@ from .alienware_aw920h import AlienwareAw920hProvider  # noqa: F401
 from .akg import AkgProvider  # noqa: F401
 from .endorfy import EndorfyProvider  # noqa: F401
 from .evision import EvisionProvider  # noqa: F401
+from .compx_mice import CompxMiceProvider  # noqa: F401
 from .aula_a7pro import AulaA7ProProvider  # noqa: F401
 from .pslink import PsLinkProvider  # noqa: F401
 from .barracuda import BarracudaProvider  # noqa: F401
