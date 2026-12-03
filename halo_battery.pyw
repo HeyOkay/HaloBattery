@@ -286,7 +286,7 @@ PROVIDER_LABELS = {
     "alienware_aw920h": "Alienware AW920H",
     "aula_a7pro": "AULA A7Pro",
     "maono": "MAONO PD200W",
-    "pslink": "PULSE Explore",
+    "pslink": "PULSE Explore / PULSE Elite",
     "evga": "EVGA X20",
     "niceboy": "Niceboy MW400",
     "piao": "IPI PIAO mice",

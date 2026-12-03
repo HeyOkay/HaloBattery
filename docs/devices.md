@@ -169,6 +169,7 @@ captures. Check charging transitions before calling any of them confirmed.
 | [AKG N9 Hybrid](protocols.md#akg) | USB-C dongle (0ecb:20d9) | no |
 | [Alienware AW920H](protocols.md#alienware-aw920h) | 2.4 GHz dongle (413c:a515) | no |
 | [AULA A7Pro](protocols.md#aula-a7pro) | 2.4 GHz receiver (38a6:0001) | no |
+| [PULSE Elite](protocols.md#pulse-elite) | PlayStation Link adapter (054c:0ecc) | yes |
 | [PULSE Explore](protocols.md#pulse-explore) | PlayStation Link adapter (054c:0ecc) | no |
 
 ## Ported BatteryHub headset readers

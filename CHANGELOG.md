@@ -8,6 +8,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Sony PULSE Elite battery display via the PlayStation Link USB adapter
+  (`054C:0ECC`), without replacing the Windows HID driver.
+
 - Choose a writable installation folder in setup. Repairs and upgrades remember
   the existing location; changing it requires uninstalling first with settings kept.
 - Optional automatic updates in General settings, off by default. The app downloads

@@ -115,7 +115,7 @@ MESSAGES = {
     "provider.akg": "AKG N9 Hybrid",
     "provider.alienware_aw920h": "Alienware AW920H",
     "provider.aula_a7pro": "AULA A7Pro",
-    "provider.pslink": "PULSE Explore",
+    "provider.pslink": "PULSE Explore / PULSE Elite",
     "provider.nuphy": "Teclados NuPhy",
     "provider.darkrim": "DARKRIM SHADOW",
     "provider.atk_extra": "Fones ATK, Z87 e 8K Nano",

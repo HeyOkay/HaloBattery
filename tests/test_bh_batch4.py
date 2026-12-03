@@ -222,6 +222,40 @@ class PsLinkTest(unittest.TestCase):
         found = run(P, P.PsLinkProvider, infos, fake)
         self.assertEqual(found[0].level, 100)
 
+    def test_elite_level_is_bounded(self):
+        for raw, level in [(0, 0), (9, 60), (15, 100), (16, None), (255, None)]:
+            with self.subTest(raw=raw):
+                self.assertEqual(P.parse_elite_level(bytes([P.LINK_ID, 1, 0, raw])), level)
+        for invalid in [b"", b"\x82", b"\x82\x01\x00", b"\x82\x00\x00\x0f",
+                        b"\x81\x01\x00\x0f", b"\x82\x02\x00\x0f"]:
+            self.assertIsNone(P.parse_elite_level(invalid))
+
+    def test_elite_does_not_need_earbud_report(self):
+        infos = [{"path": b"p", "product_id": P.PID, "interface_number": 3,
+                  "usage_page": 0xFF01, "usage": 0x20, "feature_report_byte_length": 64}]
+        fake = FakeHid(features=[self.reply(P.LINK_ID, b"\x01\x00\x0f"),
+                                 self.reply(P.NAME_ID, b"PULSE Elite")])
+        found = run(P, P.PsLinkProvider, infos, fake)
+        self.assertEqual((found[0].key, found[0].level, found[0].charging_known),
+                         (P.ELITE_KEY, 100, False))
+        self.assertFalse(fake.written)
+
+    def test_elite_keeps_its_identity_on_disconnect(self):
+        infos = [{"path": b"p", "product_id": P.PID, "interface_number": 3,
+                  "usage_page": 0xFF01, "usage": 0x20, "feature_report_byte_length": 64}]
+        fake = FakeHid(features=[self.reply(P.LINK_ID, b"\x01\x00\x09"),
+                                 self.reply(P.NAME_ID, b"PULSE Elite"),
+                                 self.reply(P.LINK_ID, b"\x00")])
+        provider = P.PsLinkProvider()
+        with mock.patch.object(P.hid, "device", return_value=fake), \
+                mock.patch.object(P.hidlist, "enumerate", return_value=infos):
+            online, = provider.poll()
+            offline, = provider.poll()
+            self.assertEqual(provider.poll(), [])
+        self.assertEqual((online.key, online.level), (P.ELITE_KEY, 60))
+        self.assertEqual((offline.key, offline.level, offline.online, offline.charging_known),
+                         (P.ELITE_KEY, None, False, False))
+
     def test_earbuds_off_is_offline(self):
         infos = [{"path": b"p", "product_id": P.PID, "interface_number": 3,
                   "usage_page": 0xFF01, "usage": 0x20, "feature_report_byte_length": 64}]
