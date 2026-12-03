@@ -13,6 +13,7 @@
 | [Akko Verge S9 Ultra](protocols.md#akko-verge-s9-ultra) | 2.4 GHz dongle (36EB:1087); USB cable (36EB:0087) for charging | yes (battery and cable charging confirmed by reporter, #505) |
 | [AM Infinity 8K (Angry Miao)](protocols.md#am-infinity-8k-angry-miao) | 2.4 GHz receiver | no |
 | [AJAZZ AJ159 PRO](protocols.md#ajazz-aj159-pro) | 8K receiver (3151:402d) | yes (level only; no charging flag) |
+| [Kysona Uranus / HP Professor 1](protocols.md#ajazz-aj159-pro) | 2.4 GHz receiver (3151:5031) | yes (level only; no charging flag; #615) |
 | [Astro A50 Gen 5 (Logitech 046D:0B1C)](protocols.md#astro-a50-gen-5-logitech-046d0b1c) | Base station | no |
 | [ASUS ROG Gladius III Aimpoint and other ROG / TUF wireless mice (list in `providers/asus.py`)](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz / 8K receiver or USB cable | yes on 8K; 1K/wired untried |
 | [ASUS ROG Harpe II Ace / Harpe II Extreme](protocols.md#asus-rog-harpe-ii-ace--harpe-ii-extreme) | 2.4 GHz receiver or USB cable | Harpe II Ace on its receiver |
@@ -240,7 +241,7 @@ them confirmed.
 
 ## Excluded from 1.17.0
 
-The current Endgame 4K reader (`3367:1970`), Kysona Uranus (`3151:5031`),
+The current Endgame 4K reader (`3367:1970`),
 Turtle Beach Stealth 600X Gen 3 (`10f5:2232`),
 Lamzu Tachi (`37b0:000c`) and Logitech PRO X 3 (`046d:0b45`)
 are disabled pending the [release holds](maintenance.md#open-investigations-and-release-holds).

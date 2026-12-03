@@ -288,7 +288,7 @@ class PollTest(unittest.TestCase):
         # collections as the AJ159's receiver
         out = self.alt(1, "2.4G Wireless Mouse")
         self.assertEqual([(s.key, s.name, s.level, s.kind) for s in out],
-                         [("ajazz:5031", "Kysona Uranus", 75, "mouse")])
+                         [("ajazz:5031", "2.4G Wireless Mouse", 75, "mouse")])
 
     # Exercise the retained experimental protocol independently of release policy.
     @mock.patch.object(A, "ENABLED_ALT_TARGETS",
