@@ -522,6 +522,27 @@ new hardware commands.
 ### ROYUAN 2.4 GHz keyboards (3151:4011)
 
 **Connection:** `3151:4011` receiver ("2.4G Wireless Keyboard"), interface 2, `FFFF:0002`.
+The same request is also sent to the `3151:5038` receiver, which has the same collections
+(interface 2 `FFFF:0002`, a 64-byte feature report with report id 0). Source: EPOMAKER Driver
+v4 3.2.22 lists `3151:5038` as a `dongle` on that collection, and its
+`___dongleCheck24GStatusByF7` sends `F7` and reads the keyboard level at byte 1, the device
+type at byte 6 and online at byte 3 - the layout below. Read on one unit: level 80%.
+Each receiver id is a separate keyboard with its own key and cached level, and its own
+cable id: `3151:4015` for the `4011` receiver and `3151:5030` for `5038`. With an Epomaker
+G84 HE switched to wired mode, `3151:5030` ("G84 HE") appeared next to the `5038` receiver;
+EPOMAKER Driver v4 lists `3151:5030` as "G84 HE" (company EPOMAKER). As for the TH80, the
+cable id is the only charging signal: the `F7` status carries no charging field, and
+neither does that driver's 2.4 GHz status.
+
+The level byte is trustworthy only while the keyboard is awake on 2.4 GHz and not charging:
+on one G84 HE it read 43-46% against 45% shown for the same cell over Bluetooth on a Mac.
+Asleep, the receiver repeats its last byte (`[3]` is 1); while charging the cell voltage
+reads high (45% became 63% as soon as a charger was connected, and 71% back to 54% when
+it was removed: about 17 points either way at that level) and a wired keyboard is offline
+to the receiver. The jump is not used to infer charging: near a full charge it shrinks,
+and no source documents it. So the level is not shown while the `5038` keyboard is on its
+`5030` cable, only the charging state. The official driver does not read the level in wired
+mode at all; it sets it to 100.
 
 The receiver answers a status request itself, so a keyboard's level is read without
 relaying anything to the keyboard. [`dniminenn/sharkfin`](https://github.com/dniminenn/sharkfin)

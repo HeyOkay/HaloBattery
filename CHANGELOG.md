@@ -19,6 +19,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   the BlackShark V3 X protocol that was captured on this id. Battery and charging tested
   on one unit on the 2.4 GHz link. Plugged into a PC the headset switches to its USB mode
   (`1532:0A54`), which has no query collection, so nothing is read or sent there.
+- Epomaker 2.4 GHz receiver `3151:5038`: keyboard level, read with the `F7` status request
+  already used for the ROYUAN `3151:4011` receiver (the request EPOMAKER Driver v4 sends).
+  The keyboard on its wired id `3151:5030` (Epomaker G84 HE) is shown as charging, without
+  a level: the receiver's level is stale or inflated while charging. Tested on one unit.
 - Redragon M916 Pro 4K receivers (`3554:F54C/F54F/F55F`) and USB cable
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging
