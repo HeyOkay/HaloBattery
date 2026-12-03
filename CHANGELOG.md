@@ -63,9 +63,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   queries, with bounded reads and no configuration writes.
 - Dark Project ME5 Pro battery level on its 2.4 GHz 8K receiver (`3554:F5BC`)
   and USB cable (`3554:FB2D`), with one icon across both connections and a
-  charging indicator driven by the mouse's power report. Near the end of a charge,
-  where the firmware percentage stops at 95, the model's voltage calibration takes
-  the level the rest of the way to 100.
+  charging indicator driven by the mouse's power report. During USB charging,
+  the estimate follows the manufacturer's charging rates to avoid showing 99%
+  within minutes of plugging in a nearly empty mouse.
 - Waizowl OGM Pro V2 on the OGM 8K receiver (`1915:0728`), read with the requests of
   Waizowl's own web driver (Waizowl Hub). On its USB cable (`1915:07A2`) the mouse is
   shown as charging on the same icon, with the last level read before it was plugged

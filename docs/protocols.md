@@ -812,17 +812,29 @@ The owner's wired mouse returned `08 04 00 00 00 02 5f 01 0f f8 00 00 00 00 00 0
 cable reading takes precedence when both answer. After unplugging the cable, a
 silent receiver retains the last level in grey until the mouse reports again.
 
-While charging, the firmware percentage can stay at 95 while voltage rises. A
-later wired report from the same mouse was
-`08 04 00 00 00 02 5f 01 10 69 00 00 00 00 00 00 6e`. At 4201 mV the owner's
-Dark Project software displayed 99%. Only in that case (charging, firmware at 95
-or above) Halo Battery refines the percentage with the voltage curve from the
-Windows driver's `HIDUsb.dll` 1.0.0.32, never below the firmware value and at most
-99% until the curve's top (4110 mV) is reached. The two wired reports above yield
-96% and 99%. Otherwise the firmware percentage is shown unchanged: the curve
-moves a few percent between polls on voltage noise, rises as soon as a charger is
-connected, and has been checked against the firmware at one point only (3720 mV =
-30%). Diagnostics include the original percentage, voltage and displayed value. [Manufacturer's ME5 Pro software download](https://darkproject.ru/products/DP-ME5-2001)
+In a recorded USB charge the firmware rose from 15% to 95% in about three minutes.
+At one point it reported 95% at 4164 mV while the vendor software recorded 32%.
+The first 100% report (4197 mV) agreed with the vendor within one sampling interval.
+On battery Halo Battery shows the firmware percentage directly.
+
+While charging, Halo Battery starts from its most recent live reading on battery
+(up to five minutes old) and tracks the voltage target at the rates used in
+`HIDUsb.dll` 1.0.0.32 (voltage curve at 0x5e78/0x61c0, charging steps at 0x6425).
+For ten-second steps, the estimate gains one point only when the voltage target
+is more than ten points ahead. It holds once the target is within ten points, so
+the display can stay up to ten percentage points below a steady target during
+mid-charge. With a target of at least 95% and a displayed level of at least 85%,
+the step interval switches to five minutes.
+
+The step timer counts time while Windows is awake. After sleep, it continues
+from the previous estimate. The first fresh USB report of 100% with a valid
+voltage of at least 4110 mV immediately confirms full charge, including on
+resume from sleep.
+
+When Halo Battery first sees a mouse partway through a charge, the initial
+estimate uses the single-report rule (firmware percentage, refined by voltage
+above 94%). Diagnostics include firmware percentage, voltage and displayed
+level. [Manufacturer's ME5 Pro software download](https://darkproject.ru/products/DP-ME5-2001)
 
 ### Pulsar X2 V2 Mini, Pulsar X2 CrazyLight Mini, ATK VXE R1 SE+, VXE R1 Pro Max
 
