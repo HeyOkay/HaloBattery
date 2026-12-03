@@ -243,7 +243,10 @@ class BlackSharkV3XProvider(Provider):
                                     True, self.name, kind="headset",
                                     charging_known=charging_known)
         self._diag.append("  no battery reply (wrong channel, headset off or asleep)")
-        return DeviceStatus(key, display_name(g), self._last.get(g), False, False, self.name,
+        # name it after what is plugged in, as a reply would: a silent cable-only 057C
+        # keeps its "(USB cable)" suffix instead of flipping names between polls
+        pid = found[0].get("product_id") if found else g
+        return DeviceStatus(key, display_name(pid), self._last.get(g), False, False, self.name,
                             kind="headset", charging_known=False)
 
     def diagnostics(self) -> List[str]:

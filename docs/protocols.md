@@ -1587,7 +1587,8 @@ Plugged into a PC instead, the headset switches to its USB mode: it enumerates a
 `1532:0A54` ("BlackShark V3 X Xbox USB") with interface 0 collections `000c`, `000b` and
 `ff90` only, there is no `ff82:0001` (the collection the queries use), and the `0A5B`
 receiver stops answering because the wireless link is off. In that mode nothing is read;
-the headset shows its last known level as asleep. The general Razer reader skips `0A54`
+while the receiver stays plugged in, the headset shows its last known level as asleep
+(with only `0A54` present there is no icon). The general Razer reader skips `0A54`
 too, so nothing is sent to it.
 
 **Confirmed on hardware** in [#280](https://github.com/HeyOkay/HaloBattery/issues/280)

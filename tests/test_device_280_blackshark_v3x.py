@@ -305,6 +305,12 @@ class PollTests(unittest.TestCase):
         out, _dev = self.poll([])
         self.assertEqual([(s.level, s.online) for s in out], [(None, False)])
 
+    def test_a_silent_cable_keeps_its_cable_name(self):
+        # #624 review: the no-reply fallback named a cable-only 057C after the receiver
+        out, _dev = self.poll([], infos=CABLE_INFO)
+        self.assertEqual([(s.name, s.level, s.online) for s in out],
+                         [("Razer BlackShark V3 X HyperSpeed (USB cable)", None, False)])
+
     def test_no_receiver_is_harmless(self):
         out, _dev = self.poll([], infos=[])
         self.assertEqual([], out)
