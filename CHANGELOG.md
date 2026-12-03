@@ -44,6 +44,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - ENDORFY Viro Wireless on its 2.4 GHz dongle (`3738:0072`): the Airoha RACE
   battery request already used for the AKG N9 and Audeze Maxwell, with the level
   in the `05 5D` indication and no charging flag. Untried on hardware.
+- JBL Quantum 360 / 610 / 810 Wireless receivers (`0ECB:2115` / `205C` / `2069`):
+  the same read-only GET 68 / GET 49 exchange as the Quantum 350, with each
+  model's own interface-5 collection. Untried on hardware.
 - Redragon M916 Pro 4K receivers (`3554:F54C/F54F/F55F`) and USB cable
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging
