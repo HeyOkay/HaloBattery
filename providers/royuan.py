@@ -22,7 +22,7 @@ request is read-only.
 from __future__ import annotations
 
 import time
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 try:
     import hid
@@ -34,8 +34,17 @@ from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x3151
 PID = 0x4011
+# 3151:5038 is listed as a "dongle" on FFFF:0002 / interface 2 by EPOMAKER Driver v4
+# 3.2.22, whose ___dongleCheck24GStatusByF7 sends the same 0xF7 feature report and reads
+# the keyboard level at byte 1 (device type at byte 6, online at byte 3).
+PIDS = (PID, 0x5038)
 CABLE_PID = 0x4015                      # the keyboard itself, seen only on a USB cable
+# The keyboard's own id in wired mode, per receiver. 3151:5030 appeared next to the 5038
+# receiver when an Epomaker G84 HE was switched to wired mode; EPOMAKER Driver v4 3.2.22
+# lists 3151:5030 as "G84 HE" (company EPOMAKER).
+CABLE_PIDS = {PID: CABLE_PID, 0x5038: 0x5030}
 NAME = "ROYUAN 2.4G keyboard"
+NAMES = {PID: NAME, 0x5038: "Epomaker 2.4G keyboard"}
 KEY = f"royuan:{PID:04x}"
 
 USAGE = (0xFFFF, 0x0002)                 # the receiver's configuration collection
@@ -92,7 +101,7 @@ class RoyuanProvider(Provider):
 
     def __init__(self):
         self._diag: List[str] = []
-        self._last: Optional[Tuple[int, float]] = None
+        self._last: Dict[int, Tuple[int, float]] = {}   # per receiver id
 
     def _read(self, path: bytes) -> Optional[Tuple[int, bool]]:
         dev = hid.device()
@@ -136,27 +145,36 @@ class RoyuanProvider(Provider):
             log.warning("hid.enumerate(royuan): %s", e)
             return []
 
-        mine = [d for d in infos
-                if d.get("product_id") == PID
-                and (d.get("usage_page"), d.get("usage")) == USAGE]
         # In wired mode (Fn+5), a data cable makes the keyboard enumerate as
         # 3151:4015 while the receiver stays plugged in. That is the only
         # charging signal this receiver exposes: its F7 status has no usable
         # charging byte, and a board on a wall charger cannot be seen here.
-        on_cable = any(d.get("product_id") == CABLE_PID for d in infos)
-        if on_cable:
-            self._diag.append(f"[ROYUAN] cable keyboard {CABLE_PID:04x} is present")
-        if not mine:
+        # Each receiver has its own cable id (CABLE_PIDS): 4015 for 4011, 5030 for 5038.
+        present = {d.get("product_id") for d in infos}
+        out = []
+        for pid in PIDS:
+            mine = [d for d in infos if d.get("product_id") == pid
+                    and (d.get("usage_page"), d.get("usage")) == USAGE]
+            on_cable = CABLE_PIDS[pid] in present
             if on_cable:
+                self._diag.append(f"[ROYUAN] cable keyboard {CABLE_PIDS[pid]:04x} is present")
+            if mine:
+                out.append(self._poll_receiver(pid, mine, on_cable))
+            elif on_cable and (pid == PID or self._kept_level(pid) is not None):
+                # 5030 is a wired board often used without its receiver: show it only
+                # while a recent level from that receiver is kept, not as a permanent
+                # "charging" icon with no percentage
                 self._diag.append("  no receiver status; the keyboard is on its cable")
-                return [self._status(self._kept_level(), online=True,
-                                     charging=True, charging_known=True)]
-            return []
+                out.append(self._status(pid, self._kept_level(pid), online=True,
+                                        charging=True, charging_known=True))
+        return out
+
+    def _poll_receiver(self, pid: int, mine: List[dict], on_cable: bool) -> DeviceStatus:
         # the configuration collection sits on interface 2 where the receiver
         # lists it more than once; the others do not answer the status request
         mine.sort(key=lambda d: (d.get("interface_number") != 2,))
         for d in mine:
-            self._diag.append(f"[ROYUAN] pid={PID:04x} "
+            self._diag.append(f"[ROYUAN] pid={d['product_id']:04x} "
                               f"iface={d.get('interface_number')} "
                               f"{d.get('usage_page', 0):04x}:{d.get('usage', 0):04x}")
             got = self._read(d["path"])
@@ -164,33 +182,46 @@ class RoyuanProvider(Provider):
                 continue
             level, online = got
             if on_cable:
-                if online:
-                    self._last = (level, time.time())
-                self._diag.append(f"  -> {level}% on its USB cable")
-                return [self._status(level, online=True, charging=True, charging_known=True)]
+                # While charging the cell voltage reads high and a wired keyboard is
+                # offline to the receiver, so its level is inflated or stale: on an
+                # Epomaker G84 HE, 45% (the same cell over Bluetooth on a Mac) read 63%
+                # as soon as a charger was connected. Only the confirmed 4011 receiver
+                # keeps showing it; for 5038 it is neither shown nor kept as the last
+                # level, so a later poll cannot fall back to a charging reading.
+                shown = level if pid == PID else None
+                if online and shown is not None:
+                    self._last[pid] = (level, time.time())
+                self._diag.append(f"  -> {level}% on its USB cable"
+                                  + ("" if shown is not None else " (not shown while charging)"))
+                return self._status(pid, shown, online=True, charging=True, charging_known=True,
+                                    note=shown is None)
             if online:
-                self._last = (level, time.time())
+                self._last[pid] = (level, time.time())
                 self._diag.append(f"  -> {level}%")
-                return [self._status(level, online=True)]
-            kept = self._kept_level()
+                return self._status(pid, level, online=True)
+            kept = self._kept_level(pid)
             self._diag.append("  keyboard offline (switched off or out of range)")
-            return [self._status(kept, online=False)]
+            return self._status(pid, kept, online=False)
         self._diag.append("  no 0xF7 answer")
         if on_cable:
-            return [self._status(self._kept_level(), online=True,
-                                 charging=True, charging_known=True)]
-        return [self._status(self._kept_level(), online=False)]
+            return self._status(pid, self._kept_level(pid), online=True,
+                                charging=True, charging_known=True)
+        return self._status(pid, self._kept_level(pid), online=False)
 
-    def _kept_level(self) -> Optional[int]:
-        if self._last and time.time() - self._last[1] < ASLEEP_KEEP:
-            return self._last[0]
+    def _kept_level(self, pid: int) -> Optional[int]:
+        last = self._last.get(pid)
+        if last and time.time() - last[1] < ASLEEP_KEEP:
+            return last[0]
         return None
 
     @staticmethod
-    def _status(level: Optional[int], online: bool, charging: bool = False,
-                charging_known: bool = False) -> DeviceStatus:
-        return DeviceStatus(KEY, NAME, level, charging, online, "royuan",
-                            kind="keyboard", charging_known=charging_known)
+    def _status(pid: int, level: Optional[int], online: bool, charging: bool = False,
+                charging_known: bool = False, note: bool = False) -> DeviceStatus:
+        # note: charging with the level deliberately not shown (existing catalog string)
+        text = dict(approx="charging (level not reported while charging)",
+                    ui_message="state.charging_level_unknown") if note else {}
+        return DeviceStatus(f"royuan:{pid:04x}", NAMES[pid], level, charging, online, "royuan",
+                            kind="keyboard", charging_known=charging_known, **text)
 
     def diagnostics(self) -> List[str]:
         return list(self._diag)

@@ -1,6 +1,7 @@
 """Português (Brasil) - tradução da interface."""
 
 MESSAGES = {
+    "provider.flydigi": "FlyDigi Vader 5 Pro (HID)",
     "provider.phone_link": "Vincular ao Celular (Phone Link)",
     "icon.phone": "Celular",
     "state.phone_link_stale": "O status do Vincular ao Celular está desatualizado; abra o app para atualizar",
@@ -113,9 +114,13 @@ MESSAGES = {
     "provider.jbl": "JBL Quantum",
     "provider.keychron": "Keychron",
     "provider.akg": "AKG N9 Hybrid",
+    "provider.endorfy": "ENDORFY Viro Wireless",
+    "provider.evision": "Evision receivers",
+    "provider.hyperx_haste": "HyperX Pulsefire Haste Wireless",
+    "provider.compx": "Compx receivers (Sharkoon, Zenith)",
     "provider.alienware_aw920h": "Alienware AW920H",
     "provider.aula_a7pro": "AULA A7Pro",
-    "provider.pslink": "PULSE Explore",
+    "provider.pslink": "PULSE Explore / PULSE Elite",
     "provider.nuphy": "Teclados NuPhy",
     "provider.darkrim": "DARKRIM SHADOW",
     "provider.atk_extra": "Fones ATK, Z87 e 8K Nano",

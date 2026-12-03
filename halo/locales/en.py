@@ -1,6 +1,7 @@
 """English is the reference catalog and fallback for every language."""
 
 MESSAGES = {
+    "provider.flydigi": "FlyDigi Vader 5 Pro (HID)",
     "provider.phone_link": "Phone Link",
     "icon.phone": "Phone",
     "state.phone_link_stale": "Phone Link status is out of date; open Phone Link to refresh",
@@ -112,9 +113,13 @@ MESSAGES = {
     "provider.jbl": "JBL Quantum",
     "provider.keychron": "Keychron",
     "provider.akg": "AKG N9 Hybrid",
+    "provider.endorfy": "ENDORFY Viro Wireless",
+    "provider.evision": "Evision receivers",
+    "provider.hyperx_haste": "HyperX Pulsefire Haste Wireless",
+    "provider.compx": "Compx receivers (Sharkoon, Zenith)",
     "provider.alienware_aw920h": "Alienware AW920H",
     "provider.aula_a7pro": "AULA A7Pro",
-    "provider.pslink": "PULSE Explore",
+    "provider.pslink": "PULSE Explore / PULSE Elite",
     "provider.nuphy": "NuPhy keyboards",
     "provider.darkrim": "DARKRIM SHADOW",
     "provider.atk_extra": "ATK headsets, Z87 and 8K Nano",

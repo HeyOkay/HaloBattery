@@ -16,6 +16,9 @@ database access is performed. See docs/protocols.md#phone-link-selected-cache.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import base64
+import binascii
+import io
 import json
 import math
 import os
@@ -24,6 +27,7 @@ import re
 import stat
 import sys
 import time
+import unicodedata
 import uuid
 
 from .base import DeviceStatus, Provider
@@ -39,7 +43,26 @@ CLOCK_TOLERANCE = 5.0
 CARD_PATH = Path("LocalState", "StartMenu", "StartMenuCompanion.json")
 IDENTITY_PATH = Path("LocalCache", "DeviceMetadataStorage.json")
 _CONNECTED_SUFFIX = " - Connected to your PC"
-_BATTERY = re.compile(r"Battery ([0-9]{1,3})% remaining(, charging)?")
+# Phone Link fills "Battery {0} remaining[, charging | , power saving]" with
+# the percentage formatted by the Windows region. Across Windows' regions that
+# is "24%", "24 %" (lt-LT, fr-FR, de-DE), "%24" (tr-TR), "% 24" (eu-ES) or
+# "24\u066a" (ur-IN, ar-SO); the space may be a no-break or narrow no-break one.
+_SPACE = "[ \u00a0\u202f]?"
+_PERCENT = "[%\u066a]"
+_BATTERY = re.compile(
+    f"Battery (?:(?P<after>[0-9]{{1,3}}){_SPACE}{_PERCENT}|{_PERCENT}{_SPACE}(?P<before>[0-9]{{1,3}}))"
+    " remaining(?:(?P<charging>, charging)|, power saving)?")
+# Any display language: Phone Link translates the words but always fills in the
+# level with digits and a percent sign. Such a label must hold exactly one
+# number, next to a percent sign (optionally after one regional space).
+_SPACES = " \u00a0\u202f"
+_PERCENT_SIGNS = "%\u066a\uff05"
+# Hyphen-minus, hyphen, non-breaking hyphen, figure dash, en dash, minus sign,
+# small and fullwidth hyphen-minus: any of them right before the number is a sign.
+_MINUS_SIGNS = "-\u2010\u2011\u2012\u2013\u2212\ufe63\uff0d"
+_DIGITS = re.compile(r"\d+")
+ICON_MAX_BYTES = 64 * 1024
+ICON_MAX_SIDE = 128
 _MESSAGES = {
     "stale": ("state.phone_link_stale", "Phone Link status is out of date; open Phone Link to refresh"),
     "unavailable": ("state.phone_link_unavailable", "Phone Link battery status unavailable"),
@@ -151,29 +174,27 @@ def selected_identity(card, metadata):
     if not isinstance(card, dict) or card.get("type") != "AdaptiveCard":
         return None
     speak = card.get("speak")
-    if not _text(speak, 320) or not speak.endswith(_CONNECTED_SUFFIX):
+    if not _text(speak, 320):
         return None
-    name = speak[:-len(_CONNECTED_SUFFIX)]
+    linked = _linked_entries(metadata)
+    if linked is None:
+        return None
+    if is_english(card):
+        name = speak[:-len(_CONNECTED_SUFFIX)]
+    else:
+        # The words after " - " are translated; the name before it is the
+        # phone's own. Connection is then confirmed by the status icon only.
+        names = {inner.get("DisplayName") for _wrapper, inner in linked}
+        fits = [n for n in names if _text(n) and speak.startswith(n + " - ")
+                and speak[len(n) + 3:].strip()]
+        if len(fits) != 1 or not connected_icon(card):
+            return None
+        name = fits[0]
     if not _text(name):
         return None
-    groups = metadata.get("DeviceMetadatas") if isinstance(metadata, dict) else None
-    if not isinstance(groups, dict) or len(groups) > 64:
-        return None
     matches = {}
-    count = 0
-    for entries in groups.values():
-        if not isinstance(entries, list):
-            return None
-        count += len(entries)
-        if count > 256:
-            return None
-        for entry in entries:
-            if not isinstance(entry, dict) or entry.get("IsLinked") is not True:
-                continue
-            wrapper = entry.get("Metadata")
-            inner = wrapper.get("Metadata") if isinstance(wrapper, dict) else None
-            if not isinstance(inner, dict) or inner.get("DisplayName") != name:
-                continue
+    for wrapper, inner in linked:
+        if inner.get("DisplayName") == name:
             # The same metadata file can contain Windows PCs. IsLinked alone
             # is not a phone classification. Unknown platforms fail closed.
             platform = inner.get("OsName")
@@ -195,13 +216,125 @@ def selected_identity(card, metadata):
     return "phone_link:" + ident, name
 
 
-def battery_from_card(card):
+def _linked_entries(metadata):
+    """(Metadata wrapper, inner metadata) of every linked entry; None if malformed."""
+    groups = metadata.get("DeviceMetadatas") if isinstance(metadata, dict) else None
+    if not isinstance(groups, dict) or len(groups) > 64:
+        return None
+    linked, count = [], 0
+    for entries in groups.values():
+        if not isinstance(entries, list):
+            return None
+        count += len(entries)
+        if count > 256:
+            return None
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("IsLinked") is not True:
+                continue
+            wrapper = entry.get("Metadata")
+            inner = wrapper.get("Metadata") if isinstance(wrapper, dict) else None
+            if isinstance(inner, dict):
+                linked.append((wrapper, inner))
+    return linked
+
+
+def is_english(card):
+    speak = card.get("speak") if isinstance(card, dict) else None
+    return _text(speak, 320) and speak.endswith(_CONNECTED_SUFFIX)
+
+
+def connected_icon(card):
+    """Phone Link's connected status icon is a green disc with a check mark.
+
+    It is the same picture in every display language, so it confirms the
+    connection when the words cannot be read. Anything else (grey, red, a
+    different shape, an unreadable or oversized image) is not a confirmation.
+    """
+    try:
+        item = card["body"][5]["columns"][1]["items"][0]
+        url = item.get("url")
+        if item.get("type") != "Image" or type(url) is not str:
+            return False
+        prefix = "data:image/png;base64,"
+        if not url.startswith(prefix) or len(url) > ICON_MAX_BYTES * 2:
+            return False
+        raw = base64.b64decode(url[len(prefix):], validate=True)
+        if not 0 < len(raw) <= ICON_MAX_BYTES:
+            return False
+        from PIL import Image  # bundled; only imported for non-English cards
+        with Image.open(io.BytesIO(raw)) as image:
+            if image.format != "PNG" or not all(8 <= side <= ICON_MAX_SIDE for side in image.size):
+                return False
+            pixels = list(image.convert("RGBA").getdata())
+    except Exception:  # noqa: BLE001 - any undecodable icon is simply not a confirmation
+        return False
+    solid = [(r, g, b) for r, g, b, a in pixels if a >= 200]
+    green = sum(1 for r, g, b in solid if g >= 90 and g - r >= 40 and g - b >= 40)
+    return len(solid) >= 0.3 * len(pixels) and green >= 0.9 * len(solid)
+
+
+def _level_any_language(text):
+    """The one percentage in a translated label, or None."""
+    if not _text(text, 100):
+        return None
+    runs = list(_DIGITS.finditer(text))
+    if len(runs) != 1:
+        return None
+    digits = runs[0].group()
+    # One script only, at most three digits, no padding: "52", "\u0665\u0662".
+    scripts = {unicodedata.name(c, "").rsplit(" ", 1)[0] for c in digits}
+    if len(digits) > 3 or len(scripts) != 1 or (len(digits) > 1 and int(digits[0]) == 0):
+        return None
+    after, before = text[runs[0].end():], text[:runs[0].start()][::-1]
+
+    def sign(side):
+        side = side[1:] if side[:1] and side[0] in _SPACES else side
+        return side[:1] != "" and side[0] in _PERCENT_SIGNS
+    if not (sign(after) or sign(before)):
+        return None
+
+    def negative(index):
+        # The character before index, skipping invisible direction marks (LRM, ALM).
+        index -= 1
+        while index >= 0 and unicodedata.category(text[index]) == "Cf":
+            index -= 1
+        return index >= 0 and text[index] in _MINUS_SIGNS
+    start = runs[0].start()
+    if negative(start):
+        return None
+    if not sign(after):                     # "%52" / "% 52": the sign comes first
+        start -= 2 if before[:1] in tuple(_SPACES) else 1
+        if negative(start):
+            return None
+    level = int(digits)
+    return level if level <= 100 else None
+
+
+def _battery_any_language(columns):
+    image, container = columns[4]["items"][0], columns[6]["items"][0]
+    if image["type"] != "Image" or container["type"] != "Container":
+        return None
+    block = container["items"][0]
+    if block["type"] != "TextBlock":
+        return None
+    levels = {_level_any_language(image.get("tooltip")),
+              _level_any_language(container.get("tooltip")),
+              _level_any_language(block.get("text"))}
+    if len(levels) != 1 or None in levels:
+        return None
+    # The words saying "charging" or "power saving" are not known here.
+    return levels.pop(), None
+
+
+def battery_from_card(card, english=True):
     """Only the known header status row, never arbitrary card/notification text."""
     try:
         row = card["body"][5]
         if row["type"] != "ColumnSet":
             return None
         columns = row["columns"]
+        if not english:
+            return _battery_any_language(columns)
         readings = []
         for index, expected in ((4, "Image"), (6, "Container")):
             column = columns[index]
@@ -214,11 +347,12 @@ def battery_from_card(card):
             if not _text(label, 100):
                 return None
             match = _BATTERY.fullmatch(label)
-            if match is None or int(match[1]) > 100:
+            level = int(match["after"] or match["before"]) if match else None
+            if level is None or level > 100:
                 return None
-            # Bare "remaining" proves percentage, not charger state. Only
-            # explicitly reported charging is known by this initial profile.
-            readings.append((int(match[1]), True if match[2] else None))
+            # Bare "remaining" and "power saving" prove percentage, not charger
+            # state. Only explicitly reported charging is known.
+            readings.append((level, True if match["charging"] else None))
         return readings[0] if readings[0] == readings[1] else None
     except (KeyError, IndexError, TypeError):
         return None
@@ -257,7 +391,7 @@ class PhoneLinkProvider(Provider):
             if age < -CLOCK_TOLERANCE:
                 self._accepted = None
                 return [self._unavailable(identity, "stale")]
-            reading = battery_from_card(snapshot.card)
+            reading = battery_from_card(snapshot.card, english=is_english(snapshot.card))
             if reading is None:
                 self._accepted = None
                 return [self._unavailable(identity, "unavailable")]

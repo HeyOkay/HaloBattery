@@ -1,6 +1,7 @@
 """Polish application text; brands and device names are kept unchanged."""
 
 MESSAGES = {
+    "provider.flydigi": "FlyDigi Vader 5 Pro (HID)",
     "device.description": "{name}: {state}",
     "menu.rename_hint": "Kliknij dwukrotnie, aby zmienić nazwę",
     "menu.rename": "Zmień nazwę…",
@@ -92,9 +93,13 @@ MESSAGES = {
     "provider.jbl": "JBL Quantum",
     "provider.keychron": "Keychron",
     "provider.akg": "AKG N9 Hybrid",
+    "provider.endorfy": "ENDORFY Viro Wireless",
+    "provider.evision": "Evision receivers",
+    "provider.hyperx_haste": "HyperX Pulsefire Haste Wireless",
+    "provider.compx": "Compx receivers (Sharkoon, Zenith)",
     "provider.alienware_aw920h": "Alienware AW920H",
     "provider.aula_a7pro": "AULA A7Pro",
-    "provider.pslink": "PULSE Explore",
+    "provider.pslink": "PULSE Explore / PULSE Elite",
     "provider.nuphy": "Klawiatury NuPhy",
     "provider.darkrim": "DARKRIM SHADOW",
     "provider.atk_extra": "Słuchawki ATK, Z87 i 8K Nano",

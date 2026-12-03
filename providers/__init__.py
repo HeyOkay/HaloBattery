@@ -18,6 +18,9 @@ from .areson import AresonProvider  # noqa: F401
 from .alienware import AlienwareProvider  # noqa: F401
 from .alienware_aw920h import AlienwareAw920hProvider  # noqa: F401
 from .akg import AkgProvider  # noqa: F401
+from .endorfy import EndorfyProvider  # noqa: F401
+from .evision import EvisionProvider  # noqa: F401
+from .compx_mice import CompxMiceProvider  # noqa: F401
 from .aula_a7pro import AulaA7ProProvider  # noqa: F401
 from .pslink import PsLinkProvider  # noqa: F401
 from .barracuda import BarracudaProvider  # noqa: F401
@@ -35,6 +38,7 @@ from .maono import MaonoProvider  # noqa: F401
 from .roccat import RoccatProvider  # noqa: F401
 from .bluetooth import BluetoothProvider  # noqa: F401
 from .xinput import XInputProvider  # noqa: F401
+from .flydigi import FlydigiProvider  # noqa: F401
 from .logitech import LogitechProvider  # noqa: F401
 from .logitech_g435_rtk import LogitechG435RtkProvider  # noqa: F401
 from .logitech_g325 import LogitechG325Provider  # noqa: F401
@@ -105,6 +109,7 @@ from .hyperx_alpha_wireless import HyperXAlphaWirelessProvider  # noqa: F401
 from .jabra import JabraProvider  # noqa: F401
 from .hyperx_cloud_flight import HyperXCloudFlightProvider  # noqa: F401
 from .hyperx_ngenuity import HyperXNgenuityProvider  # noqa: F401
+from .hyperx_haste import HyperxHasteProvider  # noqa: F401
 from .monsgeek import MonsGeekProvider  # noqa: F401
 from .royuan import RoyuanProvider  # noqa: F401
 from .eweadn import EweadnProvider  # noqa: F401

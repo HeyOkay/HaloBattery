@@ -1,6 +1,7 @@
 """Simplified Chinese UI messages; keys and parameters follow locales/en.py."""
 
 MESSAGES = {
+    "provider.flydigi": "FlyDigi Vader 5 Pro (HID)",
     "provider.phone_link": "手机连接",
     "icon.phone": "手机",
     "state.phone_link_stale": "手机连接的状态已过期；请打开手机连接刷新",
@@ -113,9 +114,13 @@ MESSAGES = {
     "provider.jbl": "JBL Quantum",
     "provider.keychron": "Keychron",
     "provider.akg": "AKG N9 Hybrid",
+    "provider.endorfy": "ENDORFY Viro Wireless",
+    "provider.evision": "Evision receivers",
+    "provider.hyperx_haste": "HyperX Pulsefire Haste Wireless",
+    "provider.compx": "Compx receivers (Sharkoon, Zenith)",
     "provider.alienware_aw920h": "Alienware AW920H",
     "provider.aula_a7pro": "AULA A7Pro",
-    "provider.pslink": "PULSE Explore",
+    "provider.pslink": "PULSE Explore / PULSE Elite",
     "provider.nuphy": "NuPhy 键盘",
     "provider.darkrim": "DARKRIM SHADOW",
     "provider.atk_extra": "ATK 耳机、Z87 和 8K Nano",

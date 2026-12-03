@@ -113,9 +113,11 @@ ALT_TARGETS = (
 )
 
 # #289 is confirmed on hardware for the level, so the AJ159 PRO is enabled.
-# #251's Kysona Uranus shares the transport but has no confirmation, so it
-# stays held before opening.
-ENABLED_ALT_TARGETS = frozenset({(0x3151, 0x402D)})
+# #615 confirmed the same read on the 3151:5031 receiver, seen on an HP
+# Professor 1 dongle: the level matched what the reporter's build showed, so
+# that id is enabled too. The exchange is read-only and reports no charging
+# state, which the device row says.
+ENABLED_ALT_TARGETS = frozenset({(0x3151, 0x402D), (0x3151, 0x5031)})
 
 REPORT_SIZE = 32                 # both directions; hidapi adds the report id on Windows
 OUTPUT_LEN = REPORT_SIZE + 1     # what OutputReportByteLength reports for the vendor
@@ -497,8 +499,15 @@ class AjazzProvider(Provider):
             state = self._alt.setdefault(pid, {"chosen": None, "last": None, "charging": False})
             key = f"ajazz:{pid:04x}"
             got = None
+            label = name
+            if pid == 0x5031:
+                # One receiver id, several brands (#251 Kysona Uranus, #615 HP
+                # Professor 1): show what the dongle calls itself instead of
+                # naming the device after one of them.
+                product = (mine[0].get("product_string") or "").strip() if mine else ""
+                label = product or "2.4G wireless mouse"
             if mine:
-                self._diag.append(f"[AJAZZ] pid={pid:04x} '{name}' "
+                self._diag.append(f"[AJAZZ] pid={pid:04x} '{label}' "
                                   f"product='{(mine[0].get('product_string') or '').strip()}'")
                 # #289: the 3151 8K receivers answer the AJ-series F7/0x05
                 # exchange, not the AJ179's 0x10 info frame. Only the documented
@@ -524,15 +533,15 @@ class AjazzProvider(Provider):
                 else:
                     state["charging"] = charging
                 state["last"] = (level, time.time())
-                out.append(DeviceStatus(key, name, level, charging, True, "ajazz",
+                out.append(DeviceStatus(key, label, level, charging, True, "ajazz",
                                         kind="mouse", charging_known=False))
             elif mine:
                 last = state["last"]
                 if last and time.time() - last[1] < ASLEEP_KEEP:
-                    out.append(DeviceStatus(key, name, last[0], state["charging"], False,
+                    out.append(DeviceStatus(key, label, last[0], state["charging"], False,
                                             "ajazz", kind="mouse", charging_known=False))
                 else:
-                    out.append(DeviceStatus(key, name, None, False, False, "ajazz",
+                    out.append(DeviceStatus(key, label, None, False, False, "ajazz",
                                             kind="mouse", charging_known=False))
         return out
 

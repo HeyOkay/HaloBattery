@@ -132,6 +132,8 @@ krisgfx9/Wireless-Device-Battery-Monitor, src/drivers/kysona.cpp (its PR #4096).
 """
 from __future__ import annotations
 
+import ctypes
+import sys
 import time
 from bisect import bisect_right
 from typing import Dict, List, Optional, Tuple
@@ -285,33 +287,72 @@ KINDS: Dict[Tuple[int, int], str] = {(0x3554, 0xFA09): "keyboard",
 
 
 # Default 5%-step table and interpolation from the installed Dark Project ME5 Pro
-# HIDUsb.dll 1.0.0.32, RVAs 0x5e78 and 0x61c0. Used only at the top of a charge,
-# where the firmware percentage stops at 95 (see me5_display_level).
+# HIDUsb.dll 1.0.0.32, RVAs 0x5e78 and 0x61c0.
 ME5_VOLTAGES = (3050, 3420, 3480, 3540, 3600, 3660, 3720, 3760, 3800, 3840, 3880,
                 3920, 3940, 3960, 3980, 4000, 4020, 4040, 4060, 4080, 4110)
 
 
-def me5_display_level(raw: int, charging: bool, mv: Optional[int]) -> int:
-    """The firmware percentage, refined by voltage only at the top of a charge.
+def me5_voltage_level(mv: int) -> int:
+    band = bisect_right(ME5_VOLTAGES, mv) - 1
+    if band == len(ME5_VOLTAGES) - 1:
+        return 100
+    if band < 0:
+        return 1
+    lower, upper = ME5_VOLTAGES[band:band + 2]
+    level = band * 5 + (mv - lower) // ((upper - lower) // 5)
+    # HIDUsb.dll 1.0.0.32 (0x624a-0x6254) increments interpolated results of 0 and 15.
+    return level + 1 if level in (0, 15) else level
 
-    While charging, the firmware percentage stops at 95 although the cell keeps
-    filling; the manufacturer's software then follows the voltage, and so does this.
-    Everywhere else the firmware percentage is shown as it is: the voltage curve
-    moves a few percent between polls on noise alone, rises as soon as the charger
-    is connected, and has been checked against the firmware at only one point.
-    """
+
+def me5_display_level(raw: int, charging: bool, mv: Optional[int]) -> int:
+    """Single-report estimate when the start of the charge was not observed."""
     if not charging:
         return raw
     if raw < 95 or mv is None or not 2500 <= mv <= 4500:
         return min(raw, 99)
-    band = bisect_right(ME5_VOLTAGES, mv) - 1
-    if band == len(ME5_VOLTAGES) - 1:
-        return 100 if raw >= 100 else 99
-    if band < 0:
-        return min(raw, 99)
-    lower, upper = ME5_VOLTAGES[band:band + 2]
-    level = band * 5 + (mv - lower) // ((upper - lower) // 5)
-    return min(99, max(raw, level))
+    voltage_level = me5_voltage_level(mv)
+    if raw == 100 and voltage_level == 100:
+        return 100
+    return min(99, max(raw, voltage_level))
+
+
+def me5_awake_seconds() -> Optional[float]:
+    """Use time spent awake for the driver's charging timer, including long poll intervals."""
+    if sys.platform == "win32":
+        ticks = ctypes.c_ulonglong()
+        if not ctypes.windll.kernel32.QueryUnbiasedInterruptTime(ctypes.byref(ticks)):
+            return None
+        return ticks.value / 10_000_000
+    return time.monotonic()
+
+
+class Me5Charge:
+    """Track one wired charge. A rise in voltage on plug-in is almost immediate."""
+
+    def __init__(self, level: int, now: float):
+        self.level = level
+        self.next_tick: Optional[float] = now + 10
+
+    def update(self, raw: int, mv: Optional[int], now: float) -> int:
+        # HIDUsb.dll 1.0.0.32, 0x6425-0x648e. Account for elapsed ticks, so the
+        # percentage advances at the same rate for slow and fast tray polling.
+        # After a missed report or a gap longer than any supported poll interval,
+        # resume from the last estimate without replaying unobserved ticks.
+        if self.next_tick is None or now - self.next_tick > 7200:
+            self.next_tick = now + 10
+        valid_mv = mv is not None and 2500 <= mv <= 4500
+        if raw == 100 and valid_mv and mv >= ME5_VOLTAGES[-1]:
+            self.level = 100
+            self.next_tick = now + 10
+            return 100
+        self.level = min(99, self.level)
+        target = me5_voltage_level(mv) if valid_mv else raw
+        while self.next_tick <= now:
+            slow = target >= 95 and self.level >= 85
+            if slow or target - self.level > 10:
+                self.level = min(99, self.level + 1)
+            self.next_tick += 300 if slow else 10
+        return self.level
 
 
 def parse_me5_power(r) -> Optional[Tuple[int, bool]]:
@@ -402,6 +443,27 @@ class PulsarProvider(Provider):
         self._models: Dict[str, str] = {}
         self._aliases: Dict[str, str] = {}     # cable keys that answered last poll
         self._via_cable: set = set()           # receiver keys last read on the cable
+        self._me5_anchor: Optional[Tuple[float, int]] = None
+        self._me5_charge: Optional[Me5Charge] = None
+
+    def _me5_wired_level(self, raw: int, charging: bool, mv: Optional[int]) -> int:
+        if not charging:
+            self._me5_charge = None
+            self._me5_anchor = (time.monotonic(), raw)
+            return raw
+        now = me5_awake_seconds()
+        if now is None:
+            self._me5_charge = None
+            return me5_display_level(raw, True, mv)
+        if self._me5_charge is None:
+            # A previous reading on battery is a better starting point than
+            # the sharp voltage rise on plug-in. Ignore a stale sleeping mouse.
+            anchor = self._me5_anchor
+            initial = (anchor[1] if anchor is not None and time.monotonic() - anchor[0] <= 300
+                       else me5_display_level(raw, True, mv))
+            self._me5_charge = Me5Charge(initial, now)
+            self._me5_anchor = None
+        return self._me5_charge.update(raw, mv, now)
 
     def legacy_key_aliases(self) -> Dict[str, str]:
         """The cable keys this provider used before RECEIVER_OF -> the receiver key it
@@ -673,6 +735,8 @@ class PulsarProvider(Provider):
         for (vid, pid), name in atk_bitmouse.PIDS.items():
             protocols.setdefault(vid, {})[pid] = name
         zero_cable = False
+        me5_wireless = None
+        me5_wired_reply = False
         for vid, pids in protocols.items():
             try:
                 infos = hidlist.enumerate(vid)
@@ -752,7 +816,13 @@ class PulsarProvider(Provider):
                 mv = voltage_mv(reply)
                 if me5:
                     raw = level
-                    level = me5_display_level(raw, on_cable, mv)
+                    if pid == 0xFB2D:
+                        me5_wired_reply = True
+                        level = self._me5_wired_level(raw, on_cable, mv)
+                    else:
+                        level = me5_display_level(raw, on_cable, mv)
+                        if not on_cable:
+                            me5_wireless = (time.monotonic(), raw)
                     self._diag.append(f"  HID {raw}%, {mv} mV, displayed {level}%")
                 elif mv:
                     self._diag.append(f"  {mv} mV")
@@ -780,6 +850,15 @@ class PulsarProvider(Provider):
         # re-creates a removed icon at a new tray position, which is what the
         # 2026-10-03 screen-off report was about.
         self._aliases = aliases
+        if "pulsar:3554fb2d" not in present:
+            self._me5_charge = None
+            # The receiver may be unplugged before the cable enumerates.
+            # The wired reader checks the age of this last live battery sample.
+            if me5_wireless is not None:
+                self._me5_anchor = me5_wireless
+        elif not me5_wired_reply and self._me5_charge is not None:
+            # A silent cable may be asleep. Do not advance over the gap.
+            self._me5_charge.next_tick = None
         plugged_cables = {RECEIVER_OF[k] for k in present if k in RECEIVER_OF}
         for key in list(self._last):
             name, level, charging, seen, kind = self._last[key]

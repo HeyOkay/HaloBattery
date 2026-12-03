@@ -171,7 +171,9 @@ WIRELESS_WORDS = ("hyperspeed", "wireless", "receiver", "dongle", "dock",
 # "BlackShark V3 X USB") speak their own 0x07/08 protocol in blackshark_v3x.py;
 # the standard Razer frames get "read error" on every channel, and on the cable
 # every PA write was refused on all four collections, every poll (#280).
-BLACKSHARK_V3X_PIDS = {0x057D, 0x057C}
+# The Xbox edition is 0a5b; on its USB cable it enumerates as 0a54 ("BlackShark V3 X Xbox
+# USB") with only the 000c, 000b and ff90 collections (no ff82), so nothing is sent to it.
+BLACKSHARK_V3X_PIDS = {0x057D, 0x057C, 0x0A5B, 0x0A54}
 
 
 # 1532:0536 is the Barracuda X (2022) on its USB cable, not a receiver. Its ff00:0001

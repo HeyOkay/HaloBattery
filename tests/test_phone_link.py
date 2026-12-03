@@ -36,6 +36,31 @@ def card(level=46, *, name="Tablet", charging=False):
                  "url": "https://private.invalid/DO-NOT-READ"}]}
 
 
+def status_icon(rgb=(108, 202, 95), size=40):
+    """A filled disc like Phone Link's connected status icon, as a PNG data URL."""
+    import base64
+    import io
+    from PIL import Image, ImageDraw
+    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    ImageDraw.Draw(image).ellipse((4, 4, size - 5, size - 5), fill=rgb + (255,))
+    stream = io.BytesIO()
+    image.save(stream, "PNG")
+    return "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()
+
+
+def localized(label, text, *, name="Tablet", connected="Verbunden mit Ihrem PC", icon=None):
+    """A non-English card: battery row in another language, green connected icon."""
+    value = card(name=name)
+    value["speak"] = name + " - " + connected
+    columns = value["body"][5]["columns"]
+    columns[1]["items"] = [{"type": "Image", "tooltip": connected,
+                            "url": status_icon() if icon is None else icon}]
+    columns[4]["items"][0]["tooltip"] = label
+    columns[6]["items"][0]["tooltip"] = label
+    columns[6]["items"][0]["items"] = [{"type": "TextBlock", "text": text}]
+    return value
+
+
 def snapshot(value=None, identities=None, modified=NOW):
     return P.CacheSnapshot(value if value is not None else card(),
                            identities if identities is not None else metadata(identity()), modified)
@@ -158,6 +183,140 @@ class PhoneLinkTests(unittest.TestCase):
     def test_duplicate_identical_registration_is_one_identity(self):
         values, _ = self.poll(snapshot(identities=metadata(identity(), identity())))
         self.assertEqual(len(values), 1)
+
+    def test_regional_space_before_percent_is_read(self):
+        # Phone Link formats the number with the Windows region; lt-LT, fr-FR,
+        # de-DE and others write "52 %" (space, no-break or narrow no-break).
+        for space in (" ", "\u00a0", "\u202f"):
+            for charging in (False, True):
+                with self.subTest(space=repr(space), charging=charging):
+                    value = card()
+                    label = f"Battery 52{space}% remaining" + (", charging" if charging else "")
+                    for index in (4, 6):
+                        value["body"][5]["columns"][index]["items"][0]["tooltip"] = label
+                    values, _ = self.poll(snapshot(value))
+                    self.assertEqual((values[0].level, values[0].online), (52, True))
+                    self.assertEqual(values[0].charging, charging)
+                    self.assertEqual(values[0].charging_known, charging)
+
+    def test_percent_sign_before_number_and_arabic_percent_are_read(self):
+        # Windows regional formats for 24%: tr-TR "%24", eu-ES "% 24",
+        # ur-IN/ar-SO "24\u066a" (Arabic percent sign).
+        for text in ("%52", "% 52", "%\u00a052", "52\u066a", "52 \u066a", "\u066a52"):
+            with self.subTest(text=text):
+                value = card()
+                for index in (4, 6):
+                    value["body"][5]["columns"][index]["items"][0]["tooltip"] = \
+                        f"Battery {text} remaining, charging"
+                values, _ = self.poll(snapshot(value))
+                self.assertEqual((values[0].level, values[0].charging, values[0].charging_known),
+                                 (52, True, True))
+
+    def test_power_saving_keeps_level_with_charging_unknown(self):
+        for text in ("52%", "52 %", "%52"):
+            with self.subTest(text=text):
+                value = card()
+                for index in (4, 6):
+                    value["body"][5]["columns"][index]["items"][0]["tooltip"] = \
+                        f"Battery {text} remaining, power saving"
+                values, _ = self.poll(snapshot(value))
+                self.assertEqual((values[0].level, values[0].online), (52, True))
+                self.assertFalse(values[0].charging)
+                self.assertFalse(values[0].charging_known)
+
+    def test_any_language_level_is_read_with_charging_unknown(self):
+        cases = (("Akku: 52 % verbleibend", "52 %", "Verbunden mit Ihrem PC"),
+                 ("\u7535\u6c60\u5269\u4f59 52%", "52%", "\u5df2\u8fde\u63a5\u5230\u4f60\u7684\u7535\u8111"),
+                 ("\u7535\u6c60\u5269\u4f59 52%\uff0c\u6b63\u5728\u5145\u7535", "52%", "\u5df2\u8fde\u63a5"),
+                 ("\u30d0\u30c3\u30c6\u30ea\u30fc \u6b8b\u91cf 52%", "52%", "PC \u306b\u63a5\u7d9a\u3057\u307e\u3057\u305f"),
+                 ("Pil %52 kald\u0131", "%52", "Bilgisayar\u0131n\u0131za ba\u011fl\u0131"),
+                 ("\u0627\u0644\u0628\u0637\u0627\u0631\u064a\u0629 \u0665\u0662\u066a", "\u0665\u0662\u066a", "\u0645\u062a\u0635\u0644"),
+                 ("\uBC30\uD130\uB9AC 52\uff05 \ub0a8\uc74c", "52\uff05", "PC\uc5d0 \uc5f0\uacb0\ub428"))
+        for label, text, connected in cases:
+            with self.subTest(label=label):
+                values, _ = self.poll(snapshot(localized(label, text, connected=connected)))
+                self.assertEqual(len(values), 1)
+                value = values[0]
+                self.assertEqual((value.key, value.name, value.level, value.online),
+                                 ("phone_link:" + ONE, "Tablet", 52, True))
+                self.assertFalse(value.charging)
+                self.assertFalse(value.charging_known)
+
+    def test_any_language_name_must_be_one_linked_phone_before_the_dash(self):
+        value = localized("Akku: 52 % verbleibend", "52 %", name="Kasparas's S26 Ultra")
+        values, _ = self.poll(snapshot(value, metadata(identity("Kasparas's S26 Ultra"))))
+        self.assertEqual(values[0].name, "Kasparas's S26 Ultra")
+        # Two linked names that both fit the start of the card are ambiguous.
+        value = localized("Akku: 52 % verbleibend", "52 %", name="Tab - A")
+        both = metadata(identity("Tab"), identity("Tab - A", TWO))
+        self.assertEqual(self.poll(snapshot(value, both))[0], [])
+        for speak in ("Tablet", "Tablet -", "Other - Verbunden", " - Verbunden"):
+            value = localized("Akku: 52 % verbleibend", "52 %")
+            value["speak"] = speak
+            with self.subTest(speak=speak):
+                self.assertEqual(self.poll(snapshot(value))[0], [])
+
+    def test_any_language_needs_the_green_connected_icon(self):
+        for icon in (status_icon((128, 128, 128)), status_icon((196, 43, 28)), "", "data:image/png;base64,AAAA",
+                     "data:image/png;base64,!!", "https://example.invalid/icon.png", status_icon(size=400)):
+            with self.subTest(icon=icon[:40]):
+                value = localized("Akku: 52 % verbleibend", "52 %", icon=icon)
+                self.assertEqual(self.poll(snapshot(value))[0], [])
+        value = localized("Akku: 52 % verbleibend", "52 %")
+        value["body"][5]["columns"][1]["items"][0]["type"] = "TextBlock"
+        self.assertEqual(self.poll(snapshot(value))[0], [])
+
+    def test_any_language_battery_text_must_hold_one_agreeing_percentage(self):
+        cases = [("Akku: 52 % verbleibend", "51 %"), ("Akku: 52 verbleibend", "52"),
+                 ("Akku 52 % verbleibend, 3 Std.", "52 %"), ("Akku: 152 % verbleibend", "152 %"),
+                 ("Akku: 5\u0662 % verbleibend", "5\u0662 %"), ("Akku: 0052 % verbleibend", "0052 %"),
+                 ("Akku: 52 % verbleibend", ""), ("Akku: 52 %  verbleibend", "52 % 1")]
+        for label, text in cases:
+            with self.subTest(label=label, text=text):
+                values, _ = self.poll(snapshot(localized(label, text)))
+                self.assertIsNone(values[0].level)
+                self.assertEqual(values[0].ui_message, "state.phone_link_unavailable")
+        value = localized("Akku: 52 % verbleibend", "52 %")
+        del value["body"][5]["columns"][6]["items"][0]["items"]
+        self.assertIsNone(self.poll(snapshot(value))[0][0].level)
+
+    def test_any_language_negative_percentages_are_refused(self):
+        # Review of #622: the digit scanner used to drop the minus sign, so "-5 %" read as 5.
+        negatives = ("Akku -5 % verbleibend", "Akku \u22125 % verbleibend",
+                     "Akku \uff0d5 % verbleibend", "Pil -%5 kald\u0131", "Pil -% 5 kald\u0131",
+                     "Akku -\u200e5 % verbleibend", "\u0627\u0644\u0628\u0637\u0627\u0631\u064a\u0629 \u061c-\u0665\u066a")
+        for label in negatives:
+            with self.subTest(label=label):
+                self.assertIsNone(P._level_any_language(label))
+        for label, text in (("Akku -5 % verbleibend", "-5 %"), ("Akku \u22125 % verbleibend", "\u22125 %"),
+                            ("Pil -%5 kald\u0131", "-%5")):
+            with self.subTest(provider=label):
+                values, _ = self.poll(snapshot(localized(label, text)))
+                self.assertIsNone(values[0].level)
+                self.assertEqual(values[0].ui_message, "state.phone_link_unavailable")
+        # A hyphen elsewhere in the label is not a sign.
+        self.assertEqual(P._level_any_language("Akku-Ladestand: 52 % verbleibend"), 52)
+        self.assertEqual(P._level_any_language("Pil %52 - kald\u0131"), 52)
+
+    def test_english_negative_percentage_is_refused(self):
+        value = card()
+        for index in (4, 6):
+            value["body"][5]["columns"][index]["items"][0]["tooltip"] = "Battery -5% remaining"
+        self.assertIsNone(self.poll(snapshot(value))[0][0].level)
+
+    def test_only_one_regional_space_is_accepted(self):
+        for label in ("Battery 52  % remaining", "Battery 52\t% remaining",
+                      "Battery 52 %remaining", "Battery 52 % remaining , charging",
+                      "Battery %52% remaining", "Battery 52%% remaining", "Battery % % remaining",
+                      "Battery 52 % remaining, power saving, charging",
+                      "Battery 52 % remaining, charging, power saving"):
+            with self.subTest(label=label):
+                value = card()
+                for index in (4, 6):
+                    value["body"][5]["columns"][index]["items"][0]["tooltip"] = label
+                values, _ = self.poll(snapshot(value))
+                self.assertIsNone(values[0].level)
+                self.assertEqual(values[0].ui_message, "state.phone_link_unavailable")
 
     def test_missing_bad_or_conflicting_battery_has_unknown_selected_identity(self):
         cases = [card(level) for level in (-1, 101, 255, True, 46.0, "oops")]

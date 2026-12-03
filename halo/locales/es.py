@@ -8,6 +8,7 @@ AdrianH23 reviewed the port: https://github.com/TiagoFerreiraDomingues/HaloBatte
 """
 
 MESSAGES = {
+    "provider.flydigi": "FlyDigi Vader 5 Pro (HID)",
     "provider.phone_link": "Enlace Móvil",
     "icon.phone": "Teléfono",
     "state.phone_link_stale": "El estado de Enlace Móvil está desactualizado; abre Enlace Móvil para actualizarlo",
@@ -121,9 +122,13 @@ MESSAGES = {
     "provider.jbl": "JBL Quantum",
     "provider.keychron": "Keychron",
     "provider.akg": "AKG N9 Hybrid",
+    "provider.endorfy": "ENDORFY Viro Wireless",
+    "provider.evision": "Evision receivers",
+    "provider.hyperx_haste": "HyperX Pulsefire Haste Wireless",
+    "provider.compx": "Compx receivers (Sharkoon, Zenith)",
     "provider.alienware_aw920h": "Alienware AW920H",
     "provider.aula_a7pro": "AULA A7Pro",
-    "provider.pslink": "PULSE Explore",
+    "provider.pslink": "PULSE Explore / PULSE Elite",
     "provider.nuphy": "Teclados NuPhy",
     "provider.darkrim": "DARKRIM SHADOW",
     "provider.atk_extra": "Auriculares ATK, Z87 y 8K Nano",

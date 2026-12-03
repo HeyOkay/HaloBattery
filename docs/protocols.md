@@ -148,6 +148,12 @@ The receiver has no vendor collection. It answers two numbered one-byte feature 
 
 Only read-only feature reads are sent. There is no charging byte in this protocol and no wired device is documented for the 350, so the app shows the level with the charging state unknown rather than guessing. **Test build pending** on the reporter's receiver.
 
+The same exchange reads the Quantum 360 (`0ecb:2115`), 610 (`205c`) and 810
+(`2069`) on interface 5: the 360 exposes `0x0001:0x0001`, while the 610 and 810
+are matched on whichever interface-5 collection Windows lists (the 810's is
+`ff13:0001`). Ids and collections are BatteryHub's `kHidv1Models` table; none of
+the three is verified here.
+
 The `03F0:0FCC` receiver is matched separately, using the same `FF13:0001`
 collection and existing requests. Source:
 [HyperBatteryMonitor Cloud3WirelessAlternateReceiverDevice.cs](https://github.com/davidsantanaalves/HyperBatteryMonitor/blob/main/Devices/Cloud3WirelessAlternateReceiverDevice.cs),
@@ -447,6 +453,20 @@ The same feature report exchange as the WLmouse mice (`00 00 02 02 00 83` out, `
 
 The same 17-byte frames as the Pulsar / ATK / VXE row, on the vendor collection `ff02:0002`: [sopparus/hitscan-battery](https://github.com/sopparus/hitscan-battery) mapped them from USB captures of Hitscan Utility 1.0.2 (command 0x04, level in byte 6, charging in byte 7, millivolts in bytes 8-9) and reads them on Linux. Note the vendor application's own battery indicator is broken - it showed 100 % while the device answered 75 - so the raw byte is the truth. **Unverified** here: no Hyperlight was on hand, [so #105's reporter confirming the level](https://github.com/HeyOkay/HaloBattery/issues/105) would settle it
 
+### HyperX Pulsefire Haste Wireless (original)
+
+**Connection:** 2.4 GHz receiver `03F0:028E` or USB cable `03F0:048E`, vendor
+collection `ff00:0001` on interface 2, 65-byte unnumbered reports.
+
+This is a different protocol from the Haste 2 (see the NGENUITY section above).
+The only command sent is GET_BATTERY, an output report `00 51` on report id 0.
+The reply echoes `51`, carries the percentage in byte 4 and the state in byte 5
+(0 discharging, 1 charging, 2 charged on the cable). A level of 0 or 0xFF means
+unavailable - typically wired mode - and is shown as an unknown level rather
+than 0 %. Sources: BatteryHub 1.1.2 `src/drivers/hyperx.cpp` (`HasteOriginal`,
+from OpenMouse-Project/mouse-protocol and open-pulsefire-haste); BatteryHub
+tested both ids on hardware at 100 %. **Unverified in Halo Battery.**
+
 ### HyperX Pulsefire Haste 2 Wireless (NGENUITY protocol)
 
 **Connection:** 2.4 GHz dongle (03F0:0D97 and 03F0:0F98), vendor collection on interface 2 with usage page 0xFF00, 64-byte packets
@@ -522,6 +542,29 @@ new hardware commands.
 ### ROYUAN 2.4 GHz keyboards (3151:4011)
 
 **Connection:** `3151:4011` receiver ("2.4G Wireless Keyboard"), interface 2, `FFFF:0002`.
+The same request is also sent to the `3151:5038` receiver, which has the same collections
+(interface 2 `FFFF:0002`, a 64-byte feature report with report id 0). Source: EPOMAKER Driver
+v4 3.2.22 lists `3151:5038` as a `dongle` on that collection, and its
+`___dongleCheck24GStatusByF7` sends `F7` and reads the keyboard level at byte 1, the device
+type at byte 6 and online at byte 3 - the layout below. Read on one unit: level 80%.
+Each receiver id is a separate keyboard with its own key and cached level, and its own
+cable id: `3151:4015` for the `4011` receiver and `3151:5030` for `5038`. With an Epomaker
+G84 HE switched to wired mode, `3151:5030` ("G84 HE") appeared next to the `5038` receiver;
+EPOMAKER Driver v4 lists `3151:5030` as "G84 HE" (company EPOMAKER). As for the TH80, the
+cable id is the only charging signal: the `F7` status carries no charging field, and
+neither does that driver's 2.4 GHz status.
+
+The level byte is trustworthy only while the keyboard is awake on 2.4 GHz and not charging:
+on one G84 HE it read 43-46% against 45% shown for the same cell over Bluetooth on a Mac.
+Asleep, the receiver repeats its last byte (`[3]` is 1); while charging the cell voltage
+reads high (45% became 63% as soon as a charger was connected, and 71% back to 54% when
+it was removed: about 17 points either way at that level) and a wired keyboard is offline
+to the receiver. The jump is not used to infer charging: near a full charge it shrinks,
+and no source documents it. So the level is not shown while the `5038` keyboard is on its
+`5030` cable, only the charging state. The official driver does not read the level in wired
+mode at all; it sets it to 100. The `4011` receiver keeps its existing behaviour on the
+`4015` cable and still shows the level; the same charging inflation is expected there, so a
+TH80 reading a few points high while it charges is the cell voltage, not a fault.
 
 The receiver answers a status request itself, so a keyboard's level is read without
 relaying anything to the keyboard. [`dniminenn/sharkfin`](https://github.com/dniminenn/sharkfin)
@@ -558,9 +601,9 @@ The mouse announces its level and charging state by itself; nothing is ever writ
 
 `<sub>` is `0x01` for a level, `0x02` for full (shown as 100 %) and `0x03` for charging. A frame carrying only the charging state keeps the last level on screen, as in the vendor app; a level outside 1..100 is refused. On the X3 Max `0x02` is its cable state rather than a full battery — a 67 % unit sent it a minute after plugging in — so the last level stays and the icon shows charging. On the R1 (`0x10`), `03 10 40 03 07` was recorded while charging at 70% over 2.4 GHz ([RichBrokie's capture and hardware test, #567](https://github.com/HeyOkay/HaloBattery/pull/567)). `03 10 40 01 08` reported 80% on battery. Both frames carry the level in steps of ten. The dongle's config ACK (`03 10 50 ...`) and DPI-button report (`03 10 10 ...`) share the shape and are rejected by the `0x40` command check.
 
-Model codes: `0x95 / 0x90 / 0x93 / 0x99` on the Inphic In9 Pro and `0x3F` on the Delux M900 Pro (see [Delux M900 Pro and VGN N75 PRO](#delux-m900-pro-and-vgn-n75-pro)) on `fa65`, `0x55` (X11), `0x4E` (X3 Max) and `0x10` (X6/R1) on the `fa60` receivers. Each receiver is read only for the codes proven on it. Frames arrive every couple of seconds; a poll that misses one keeps the last level, greys it out after a while, then drops the icon — a value is never invented.
+Model codes: `0x95 / 0x90 / 0x93 / 0x99` on the Inphic In9 Pro and `0x3F` on the Delux M900 Pro (see [Delux M900 Pro and VGN N75 PRO](#delux-m900-pro-and-vgn-n75-pro)) on `fa65`, `0x55` and `0x07` (X11), `0x4E` (X3 Max) and `0x10` (X6/R1) on the `fa60` receivers. Each receiver is read only for the codes proven on it. Frames arrive every couple of seconds; a poll that misses one keeps the last level, greys it out after a while, then drops the icon — a value is never invented.
 
-Sources: INPHIC HUB's own parse (the vendor app the reporter linked in [#160](https://github.com/HeyOkay/HaloBattery/issues/160)); [blak0p/attack-shark-linux](https://github.com/blak0p/attack-shark-linux) (`docs/protocol-x6.md`, validated live on the dongle, MIT) for the X6/R1 shape. **Confirmed on hardware**: In9 Pro ([#160](https://github.com/HeyOkay/HaloBattery/issues/160), including the charging state), X11 ([#163](https://github.com/HeyOkay/HaloBattery/issues/163)) and R1 ([#69](https://github.com/HeyOkay/HaloBattery/issues/69), `03 10 40 01 09` = 90 %); the X3 Max's 30 % frame was caught in its reporter's diagnostics ([#228](https://github.com/HeyOkay/HaloBattery/issues/228)).
+Sources: INPHIC HUB's own parse (the vendor app the reporter linked in [#160](https://github.com/HeyOkay/HaloBattery/issues/160)); [blak0p/attack-shark-linux](https://github.com/blak0p/attack-shark-linux) (`docs/protocol-x6.md`, validated live on the dongle, MIT) for the X6/R1 shape. **Confirmed on hardware**: In9 Pro ([#160](https://github.com/HeyOkay/HaloBattery/issues/160), including the charging state), X11 ([#163](https://github.com/HeyOkay/HaloBattery/issues/163); the `0x07` revision in [#646](https://github.com/HeyOkay/HaloBattery/issues/646), `03 07 40 01 5f` = 95 %) and R1 ([#69](https://github.com/HeyOkay/HaloBattery/issues/69), `03 10 40 01 09` = 90 %); the X3 Max's 30 % frame was caught in its reporter's diagnostics ([#228](https://github.com/HeyOkay/HaloBattery/issues/228)).
 
 ### LAMZU Maya X
 
@@ -672,7 +715,7 @@ sleeps.
 
 **Connection:** 1K receiver (2023:F013), 4K receiver (2023:F015) or USB cable (2023:F019)
 
-A third MCHOSE exchange, on a third vendor id: 64-byte feature reports on the vendor collection (usage page `0xFFFF`, report id 0), from the community web driver [z750sasr/mchose-a5-pro-max-web-driver](https://github.com/z750sasr/mchose-a5-pro-max-web-driver) - the same route/length/page/command framing for every command, battery on page `0x00` command `0x83`, whose reply carries the `0xA1` marker, echoes page and command, and holds the charging state in byte 6 and the percentage in byte 7. Halo Battery refuses values above 100 rather than turning a malformed reading into a full battery. The transport is corroborated by [Klegus/mchose-macos](https://github.com/Klegus/mchose-macos), an independent reverse-engineering of the same vendor id's driver. **Confirmed on hardware** (@Pekish992, [#149](https://github.com/HeyOkay/HaloBattery/issues/149)): his 1K receiver answered 22 % and then 25 % while charging, matching the MCHOSE software and its charging animation; the 4K receiver and cable ids are still untried
+A third MCHOSE exchange, on a third vendor id: 64-byte feature reports on the vendor collection (usage page `0xFFFF`, report id 0), from the community web driver [z750sasr/mchose-a5-pro-max-web-driver](https://github.com/z750sasr/mchose-a5-pro-max-web-driver) - the same route/length/page/command framing for every command, battery on page `0x00` command `0x83`, whose reply carries the `0xA1` marker, echoes page and command, and holds the charging state in byte 6 and the percentage in byte 7. Halo Battery refuses values above 100 rather than turning a malformed reading into a full battery. The transport is corroborated by [Klegus/mchose-macos](https://github.com/Klegus/mchose-macos), an independent reverse-engineering of the same vendor id's driver. **Confirmed on hardware** (@Pekish992, [#149](https://github.com/HeyOkay/HaloBattery/issues/149)): his 1K receiver answered 22 % and then 25 % while charging, matching the MCHOSE software and its charging animation; the 4K receiver and cable ids are still untried. The A5 Pro ids (`2023:F017` on its cable, `F018` for the A5 Pro Max 1K receiver) come from the same Klegus table and are read with this exchange; neither has been tried here
 
 ### MCHOSE A7 V2 Ultra
 
@@ -769,17 +812,29 @@ The owner's wired mouse returned `08 04 00 00 00 02 5f 01 0f f8 00 00 00 00 00 0
 cable reading takes precedence when both answer. After unplugging the cable, a
 silent receiver retains the last level in grey until the mouse reports again.
 
-While charging, the firmware percentage can stay at 95 while voltage rises. A
-later wired report from the same mouse was
-`08 04 00 00 00 02 5f 01 10 69 00 00 00 00 00 00 6e`. At 4201 mV the owner's
-Dark Project software displayed 99%. Only in that case (charging, firmware at 95
-or above) Halo Battery refines the percentage with the voltage curve from the
-Windows driver's `HIDUsb.dll` 1.0.0.32, never below the firmware value and at most
-99% until the curve's top (4110 mV) is reached. The two wired reports above yield
-96% and 99%. Otherwise the firmware percentage is shown unchanged: the curve
-moves a few percent between polls on voltage noise, rises as soon as a charger is
-connected, and has been checked against the firmware at one point only (3720 mV =
-30%). Diagnostics include the original percentage, voltage and displayed value. [Manufacturer's ME5 Pro software download](https://darkproject.ru/products/DP-ME5-2001)
+In a recorded USB charge the firmware rose from 15% to 95% in about three minutes.
+At one point it reported 95% at 4164 mV while the vendor software recorded 32%.
+The first 100% report (4197 mV) agreed with the vendor within one sampling interval.
+On battery Halo Battery shows the firmware percentage directly.
+
+While charging, Halo Battery starts from its most recent live reading on battery
+(up to five minutes old) and tracks the voltage target at the rates used in
+`HIDUsb.dll` 1.0.0.32 (voltage curve at 0x5e78/0x61c0, charging steps at 0x6425).
+For ten-second steps, the estimate gains one point only when the voltage target
+is more than ten points ahead. It holds once the target is within ten points, so
+the display can stay up to ten percentage points below a steady target during
+mid-charge. With a target of at least 95% and a displayed level of at least 85%,
+the step interval switches to five minutes.
+
+The step timer counts time while Windows is awake. After sleep, it continues
+from the previous estimate. The first fresh USB report of 100% with a valid
+voltage of at least 4110 mV immediately confirms full charge, including on
+resume from sleep.
+
+When Halo Battery first sees a mouse partway through a charge, the initial
+estimate uses the single-report rule (firmware percentage, refined by voltage
+above 94%). Diagnostics include firmware percentage, voltage and displayed
+level. [Manufacturer's ME5 Pro software download](https://darkproject.ru/products/DP-ME5-2001)
 
 ### Pulsar X2 V2 Mini, Pulsar X2 CrazyLight Mini, ATK VXE R1 SE+, VXE R1 Pro Max
 
@@ -910,7 +965,7 @@ The mouse exchange on the same interface and the same `0xFFC0` configuration col
 
 **Connection:** 8K or 1K receiver, or USB cable
 
-The same feature-report exchange as the Beast X Max (`00 00 02 02 00 83` out, `a1 00 02 02 00 83 <charging> <battery %>` back), on the vendor collection `ffff:0000`. The provider's receiver table lists `0xA887` (Beast X) and `0xA868` (Beast X Mini Pro); the Max is confirmed, these two are not.
+The same feature-report exchange as the Beast X Max (`00 00 02 02 00 83` out, `a1 00 02 02 00 83 <charging> <battery %>` back), on the vendor collection `ffff:0000`. The provider's receiver table lists `0xA887` (Beast X), `0xA868` (Beast X Mini Pro), `0xA856` (Beast X V2 8K receiver) and `0xA860` (Beast G 8K receiver) with `0xA861` as the Beast G cable; only the Max is confirmed, the rest are not. The V2 and Beast G ids and their cable pairing come from BatteryHub's `src/drivers/wlmouse.cpp`, which reads the same query on the same collection.
 
 ### WLmouse Beast X Max
 
@@ -925,12 +980,26 @@ The cable identity is confirmed by the owner's 22 November 2026 capture:
 transport. The owner also confirmed the updated Desktop build works both on
 the cable and after unplugging it back to the receiver.
 
-Active requests are limited to the four explicit PIDs (`A887`, `A868`, `A880`,
-`A881`) on `ffff:0000`. Other collections and unlisted identities receive no
+Active requests are limited to the seven explicit PIDs (`A887`, `A868`, `A856`,
+`A860`, `A880`, `A881`, `A861`) on `ffff:0000`. Other collections and unlisted
+identities receive no
 feature query; the existing passive vendor heartbeat fallback is retained.
 The cable is not a receiver: its charging reading wins without querying the
 silent receiver, and unplugging it restores the receiver with the same icon
 and device key. Silent-device backoff is unchanged.
+
+### WLmouse Sword X 8K
+
+**Connection:** 8K receiver (`36A7:A878`).
+
+The same report-0 feature query as the Beast X Max on `ffff:0000`. The 1.17.0
+diagnostics in [#603](https://github.com/HeyOkay/HaloBattery/issues/603) show
+interface 2 answering `00 a1 00 02 02 00 83 00 2b 00 00 00` = 43 %, on battery.
+Active requests stay limited to the explicit PIDs; this identity was added to
+that list after 1.18.0 stopped querying it. The receiver is passive - it sends
+no heartbeat of its own - so an unlisted identity showed nothing at all rather
+than a stale level. Charging has not been observed on this model, and its cable
+identity is unknown.
 
 ### Akko Verge S9 Ultra
 
@@ -1044,7 +1113,7 @@ an idle test on the keyboard; absence of battery requests alone is not a power m
 
 **Connection:** 2.4 GHz receiver (3434:D028) and USB cable (3434:D048)
 
-Keychron's vendor protocol on interface 4: `b3 06` (status), normally a 64-byte feature report, answered by a 64-byte input report `b4 06`. Byte 20 holds the level in its low seven bits and the charging flag in bit 7. On the captured `ffc1:0001` collections, a refused feature request (Ultra-Link 8K, #373) or an accepted but unanswered request (Link-KM, #270) falls back to the identical output report. From csutcliff/keychron-battery-dkms, which implements it for these two ids. The **Nape Pro** (`3434:d026`, the "Keychron Link-KM" receiver, #270) speaks the same exchange but publishes its vendor collection on **interface 1** (`ffc1:0001`), not 4, so the provider picks interface 4 first and then the `ffc1` vendor page. Only a documented battery collection is ever opened: `ffc1:0001` (interface 1 on the Link-KM, interface 4 on the Ultra-Link 8K per the #373 diagnostics) or a vendor page on interface 4 other than VIA (`ff60`), the interface the Linux module binds to; the output-report retry is made only on `ffc1:0001`. A receiver that shows only keyboard, mouse, consumer, VIA or other vendor collections is skipped without opening any of them. A single receiver id can appear twice (two Ultra-Link 8K dongles); every candidate collection is queried and each answering receiver gets its own icon, keyed on its own HID path (`keychron:<pid>:<hash>`), so a receiver keeps its key, names and history when another one sleeps, is unplugged or is plugged back in. The earlier shared key `keychron:<pid>` moves to the receiver once, through the app's key migration, when exactly one receiver of that id is plugged in and answers; with two plugged in nothing moves, because which of them owned it cannot be known. The level was confirmed on hardware: the reporter's raw capture read 99 % on an M6 8K (`63`, charging bit clear) and 99 % with bit 7 set while on a charger (`e3`), and a G4 with the same `D028` receiver read correctly on the test build in #373. The Ultra-Link 8K charging indication has not been confirmed in the app yet. On the Link-KM receiver, @cocowalla confirmed the M6 level against Keychron Launcher and the charging ring following the cable in #270. A level above 100 after masking bit 7 is refused rather than shown.
+Keychron's vendor protocol on interface 4: `b3 06` (status), normally a 64-byte feature report, answered by a 64-byte input report `b4 06`. Byte 20 holds the level in its low seven bits and the charging flag in bit 7. On the captured `ffc1:0001` collections, a refused feature request (Ultra-Link 8K, #373) or an accepted but unanswered request (Link-KM, #270) falls back to the identical output report. From csutcliff/keychron-battery-dkms, which implements it for these two ids. The **Nape Pro** (`3434:d026`, the "Keychron Link-KM" receiver, #270) speaks the same exchange but publishes its vendor collection on **interface 1** (`ffc1:0001`), not 4, so the provider picks interface 4 first and then the `ffc1` vendor page. Only a documented battery collection is ever opened: `ffc1:0001` (interface 1 on the Link-KM, interface 4 on the Ultra-Link 8K per the #373 diagnostics) or a vendor page on interface 4 other than VIA (`ff60`), the interface the Linux module binds to; the output-report retry is made only on `ffc1:0001`. A receiver that shows only keyboard, mouse, consumer, VIA or other vendor collections is skipped without opening any of them. A single receiver id can appear twice (two Ultra-Link 8K dongles); every candidate collection is queried and each answering receiver gets its own icon, keyed on its own HID path (`keychron:<pid>:<hash>`), so a receiver keeps its key, names and history when another one sleeps, is unplugged or is plugged back in. The earlier shared key `keychron:<pid>` moves to the receiver once, through the app's key migration, when exactly one receiver of that id is plugged in and answers; with two plugged in nothing moves, because which of them owned it cannot be known. The level was confirmed on hardware: the reporter's raw capture read 99 % on an M6 8K (`63`, charging bit clear) and 99 % with bit 7 set while on a charger (`e3`), and a G4 with the same `D028` receiver read correctly on the test build in #373, whose owner then confirmed the charging ring in the app on 1.18.0. The charging indication has not been seen on the M6 8K itself yet. On the Link-KM receiver, @cocowalla confirmed the M6 level against Keychron Launcher and the charging ring following the cable in #270. A level above 100 after masking bit 7 is refused rather than shown.
 
 ### Lofree Hyzen
 
@@ -1307,11 +1376,32 @@ Both expose a 64-byte vendor collection on usage page `FF00` / usage `0001`. Out
 
 Vendor collection `FFFF:0000`, 65-byte feature report 0. A feature report with bytes 3=02, 4=02, 6=83 is followed by a feature read; status A1/A2 means answered, A0 means the mouse is asleep. Byte 7 is charging and byte 8 the percentage (both shifted when the report id is present). Read-only; no mode writes. **Unverified in this app.**
 
+### Compx: Sharkoon and Zenith
+
+**Connection:** Sharkoon Skiller SGM50W `260D:1125`, Zenith Pro receiver
+`260D:1114` or USB cable `260D:1143`, interface 1.
+
+Both answer the shared 17-byte Compx power frame `08 04 …` with the checksum
+`0x55 - sum(bytes 0..15)` in byte 16, but on different transports. The Sharkoon
+takes the request as a **feature** report on `FF02:0002` and answers on the
+`FF01:0000` input collection with `09 04 00`, percentage in byte 6 and the
+charging flag in byte 7 (no reply checksum). The Zenith takes an **output**
+report on `FF02:0002` and answers on the same collection with `08 04 …`,
+percentage byte 6, charging byte 7, millivolts bytes 8-9 and a frame sum of
+`0x55`. The Zenith cable and receiver share one icon; the cable is read first,
+since it is the one that charges.
+
+Sources: BatteryHub 1.1.2 `src/drivers/dareu.cpp` (the EM901X feature/input
+pair also serves `1125`, named there as the Sharkoon) and `src/drivers/zenith.cpp`
+(observed on hardware from Zenith's "Segment"). The Sharkoon is untested in
+BatteryHub; the Zenith level was tested there, its charging flag not.
+**Unverified in Halo Battery.**
+
 ### Areson / Redragon M915, M913
 
-**Connection:** 2.4 GHz receiver `25A7:FA07` / `FA08`.
+**Connection:** 2.4 GHz receiver `25A7:FA07` / `FA08`; the Xtrfy M4 RGB Wireless on `25A7:FA99`.
 
-GetPower feature request on `FF02:0002` (interface 1), 17 bytes, checksum `0x55 - sum(bytes 0..15)`. The reply arrives on `FF01:0000`, starts `09 04 00`, carries a 0-10 level in byte 6 and charging in byte 7, and the whole frame sums to `0x55`. Level maps to 10 % steps. The FA7B/FA7C family uses another scale and is not claimed. **Unverified in this app.**
+GetPower feature request on `FF02:0002` (interface 1), 17 bytes, checksum `0x55 - sum(bytes 0..15)`. The reply arrives on `FF01:0000`, starts `09 04 00`, carries a 0-10 level in byte 6 and charging in byte 7, and the whole frame sums to `0x55`. Level maps to 10 % steps. The Xtrfy M4 answers the same request with a Fantech-style frame instead: the `0x04` command leads at byte 0 (level in byte 5, charging in byte 6) or at byte 1 (level 6, charging 7), and the level is a plain percentage. BatteryHub's `areson.cpp` also accepts a third layout (level 4/5) that Halo refuses, because a frame reporting 1 % at byte 5 is indistinguishable from it and would be misread. The FA7B/FA7C family uses another scale and is not claimed. **Unverified in this app.**
 
 ### Machenike L7
 
@@ -1360,6 +1450,32 @@ Report `0x4B`, read `0x80`: command `0x27` returns link in byte 8 and percentage
 **Connection:** Sora V2 receiver `1915:AE1C` / cable `AE11`; Sprime PM1 receiver `AC1C` / `AD8C`, cable `AC11` / `AC12` / `AC13`.
 
 Collection `FFA0:0001`, feature report `0x05`, command `0x15`, 32-byte request. Reply byte 9 is the level (0 means 100), byte 10 charging, byte 11 full (Sprime), byte 12 online. Only this read is sent. **Unverified in this app.**
+
+### FlyDigi Vader 5 Pro
+
+**Connection:** vendor HID collection `37D7:2401`, `FFA0:0001`.
+
+Uses [SDL's Flydigi HIDAPI protocol](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_flydigi.c):
+check architecture (`00 5A A5 07 00 00`), then request device info
+(`00 5A A5 01 02 00`). The info reply carries the charging state and battery
+level in 20% steps. No mapping, mode-change or control-acquisition commands are sent.
+
+The standalone HID reader runs only when no XInput slots are connected. If any
+slot is connected, it defers to the existing XInput provider to avoid duplicates.
+Endpoints that return no usable reading are retried after 15 seconds. Device keys
+use 16 hex characters from a hash of the HID path; moving the receiver to another
+USB port can change the key, separating its history and saved name. Keys from the
+initial 64-character test build are migrated when the same endpoint answers.
+
+**Confirmed on Windows (#614):** 100% battery reading and recovery after power
+cycling with XInput disabled; charging indication over USB cable and while docked.
+
+The dock test used a separate receiver plugged into the dock. Removing it left
+only `37D7:6001`; `37D7:2401` and the battery reading disappeared. This provider
+queries `37D7:2401` only. The tester reports that both manual power-off and sleep
+also removed the interface and tray icon. Battery percentage changes during
+discharge and retry behaviour with a present but unresponsive interface remain
+unverified on hardware.
 
 ### GameSir G7 Pro; FlyDigi Vader Pro
 
@@ -1471,7 +1587,9 @@ above 100 is refused rather than shown.
 
 **Connection:** USB or the Xbox wireless adapter
 
-Any Xbox-compatible controller is read the same way as the GameSir G7 Pro: the battery level from `Windows.Gaming.Input.RawGameControllers`, with XInput's coarse level (low / medium / full) as the fallback. Controllers other than the GameSir have not been individually tested.
+Any Xbox-compatible controller is read the same way as the GameSir G7 Pro: the battery level from `Windows.Gaming.Input.RawGameControllers`, with XInput's coarse level (low / medium / full) as the fallback. Controllers other than the GameSir have not been individually tested on hardware, apart from the third-party pad below.
+
+A third-party Xbox-protocol pad can leave XInput's battery type at "disconnected" (or report only the coarse "medium") while Windows.Gaming.Input still returns a real percentage. When exactly one XInput slot and one WGI report are present, use that report even if its vendor id is not one this provider names; this is the `2c16:a2b3` "Xbox One Game Controller" from [#596](https://github.com/HeyOkay/HaloBattery/issues/596), which reported 70 % and answered at once in the test build. A `remain=full=1000` placeholder is still refused, and the acceptance is limited to the unambiguous one-slot/one-report case.
 
 WGI report order is not an XInput user index. Associate a level only with one
 eligible WGI report and one XInput slot; multiple pads keep their own coarse
@@ -1571,6 +1689,25 @@ the same collections on interface 0 (`000c`, `000b`, `ff90`, `ff82`). In the
 answered, on both ids, so only interface 0 `ff82:0001` is written; the cable is
 tried first and the two identities share one icon. The general Razer reader
 skips both ids.
+
+The Xbox edition itself (`1532:0A5B`, product `BlackShark V3 X Xbox`) is read with
+the same frames: it publishes the same four collections on interface 0, and the
+reference protocol above was captured on it. Read on one unit: `ff82:0001` answered both
+the battery and the charging query, and the general Razer reader skips this id too. It is
+a separate headset from the PC edition: its own key (`blackshark_v3x:0a5b`), cached level
+and icon.
+
+**Charging, confirmed on that unit** while the headset stayed on the 2.4 GHz link, with
+its USB-C cable on a mains adapter: level 61%, charging reply `07 84 00 01`; after
+unplugging, `07 84 00 00` ("on battery") at the same level.
+
+Plugged into a PC instead, the headset switches to its USB mode: it enumerates as
+`1532:0A54` ("BlackShark V3 X Xbox USB") with interface 0 collections `000c`, `000b` and
+`ff90` only, there is no `ff82:0001` (the collection the queries use), and the `0A5B`
+receiver stops answering because the wireless link is off. In that mode nothing is read;
+while the receiver stays plugged in, the headset shows its last known level as asleep
+(with only `0A54` present there is no icon). The general Razer reader skips `0A54`
+too, so nothing is sent to it.
 
 **Confirmed on hardware** in [#280](https://github.com/HeyOkay/HaloBattery/issues/280)
 with test build 2: the reporter saw a live level (49%). The charging state is
@@ -1749,7 +1886,7 @@ been tested with this provider.
 
 **Connection:** 8K receiver (`3151:402d`, product `AJAZZ 2.4G 8K`)
 
-The receiver publishes `ffff:0002` on interface 2 and has no interrupt-OUT report on any collection. The AJ-series exchange is used instead: a zero-payload `0xF7` feature poll wakes the 2.4G telemetry, then `GET_FEATURE 0x05` returns the charge (`05 00 00 64 ...`, level at byte 3 on Windows). Only that layout is accepted: the report id `05` first, zero padding at bytes 1-2 and a level of 1-100 at byte 3. Any other first byte, the reference's unnumbered Linux frame and `F7`-prefixed replies are refused, and only report `0x05` is requested. The provider tries the 33-, 65- and 67-byte poll lengths reported by the reference project, reads the answer as a feature report, and never calls `read()` on this collection. The reply carries the level only, so the app deliberately shows no charging ring (`charging_known=False`). Confirmed on hardware in [#289](https://github.com/HeyOkay/HaloBattery/issues/289): the reporter's icon shows a percentage after test build 4. The Kysona Uranus (`3151:5031`) shares the transport but remains held until its own confirmation.
+The receiver publishes `ffff:0002` on interface 2 and has no interrupt-OUT report on any collection. The AJ-series exchange is used instead: a zero-payload `0xF7` feature poll wakes the 2.4G telemetry, then `GET_FEATURE 0x05` returns the charge (`05 00 00 64 ...`, level at byte 3 on Windows). Only that layout is accepted: the report id `05` first, zero padding at bytes 1-2 and a level of 1-100 at byte 3. Any other first byte, the reference's unnumbered Linux frame and `F7`-prefixed replies are refused, and only report `0x05` is requested. The provider tries the 33-, 65- and 67-byte poll lengths reported by the reference project, reads the answer as a feature report, and never calls `read()` on this collection. The reply carries the level only, so the app deliberately shows no charging ring (`charging_known=False`). Confirmed on hardware in [#289](https://github.com/HeyOkay/HaloBattery/issues/289): the reporter's icon shows a percentage after test build 4. The same receiver id (`3151:5031`, product `2.4G Wireless Mouse`) is enabled as well: an HP Professor 1 dongle answered this exchange in [#615](https://github.com/HeyOkay/HaloBattery/issues/615), where the reporter saw the level in the test build. That reply carries no charging flag either, so the app shows no charging ring for this id.
 
 ## 1.17.0 release exclusions and confirmations
 
@@ -1763,9 +1900,10 @@ The level reader is now enabled through [PR #427](https://github.com/HeyOkay/Hal
 Its sourced feature-report exchange replaces the old
 AJ179-style request; the [dock follow-up](https://github.com/HeyOkay/HaloBattery/issues/289#issuecomment-6901993307)
 records no charging flag, so a charging state must not be inferred. Kysona Uranus
-([#251](https://github.com/HeyOkay/HaloBattery/issues/251)) remains unconfirmed and
-held before opening a HID device. The captured, confirmed AJ179 V2 MAX exchange
-is unchanged.
+([#251](https://github.com/HeyOkay/HaloBattery/issues/251)) had no confirmation of
+its own, but the same receiver id answered an HP Professor 1 in
+[#615](https://github.com/HeyOkay/HaloBattery/issues/615), so `3151:5031` is enabled
+through this reader. The captured, confirmed AJ179 V2 MAX exchange is unchanged.
 
 Turtle Beach Stealth 600X Gen 3 (`10f5:2232`, [#239](https://github.com/HeyOkay/HaloBattery/issues/239))
 is excluded from the enabled PID allowlist until its exchange is confirmed. The
@@ -2099,6 +2237,17 @@ There is no charging field. The reply is polled for up to 600 ms; a failed
 read is retried inside that window because the reply is not always ready on
 the first read. Source: BatteryHub `src/drivers/akg.cpp`.
 
+### ENDORFY Viro Wireless
+
+The Viro's dongle (`3738:0072`) shows the stock Airoha layout that the AKG N9,
+Audeze Maxwell and Skullcandy dongles use: usage `ff13:0001`, 62-byte reports,
+report 06 out and 07 in, with the same read-only RACE battery request
+`06 07 80 05 5A 03 00 D6 0C 00`. The level rides the `05 5D` indication of
+opcode `0CD6`, and there is no charging flag, so the icon shows a level only.
+The interface number is not pinned: the collection is matched by usage and
+report lengths, as BatteryHub's `src/drivers/endorfy.cpp` does. **Unverified** -
+no Viro was on hand; a silent dongle shows nothing rather than a placeholder.
+
 ### Alienware AW920H
 
 The dongle (`413c:a515`) exposes interface 5, usage `ff13:0001`, 62-byte
@@ -2130,9 +2279,18 @@ The PlayStation Link adapter (`054c:0ecc`) uses usage `ff01:0020` on interface
 connected), `A0` for the ASCII device name, and `B0` for status. Status byte 55
 holds the two earbud levels as nibbles: low = left, high = right, each 0..15.
 Halo publishes the lower earbud; both levels are in the diagnostics. Charging and
-the case level are not decoded, and other PlayStation Link devices are ignored
-because their status layout is unverified. Source: BatteryHub
+the case level are not decoded. Source: BatteryHub
 `src/drivers/playstation_link.cpp`.
+
+### PULSE Elite
+
+Uses the same adapter and HID collection as PULSE Explore. When feature report
+`A0` identifies `PULSE Elite` and byte 1 of report `82` is 1, byte 3 of
+`82` gives a 0..15 battery level. Halo rounds the corresponding percentage;
+charging is not decoded. No driver changes or configuration writes.
+Reference: [pslink-libusb's protocol implementation](https://github.com/Jprnp/pslink-libusb/blob/main/app/PulseTray/WinUsbDevice.cs).
+Read at full charge on Windows with the stock HID driver and a `054c:0ecc`
+adapter; not verified across the entire discharge range.
 
 ## Ported BatteryHub headset readers
 
@@ -2248,6 +2406,27 @@ parser does not round. Source: BatteryHub `docs/darkrim.md`.
   65-byte Generic Desktop collection; write `b4`, read
   `b4 <percent> .. 84/85 40 <charging>` (marker 86 is also accepted on the
   wired mouse). Source: BatteryHub `src/drivers/pulsar.cpp`.
+
+### Evision-family receivers
+
+**Connection:** 2.4 GHz receivers `320F:226F` (Redragon K1NG M999), `320F:50C3`
+(AJAZZ AK992), `38EE:000C` (Akko V9 Dash Pro) and `38EE:000F` (Akko Dash V9
+Ultra), vendor collection `FF1C:0092`.
+
+Two read-only exchanges share this collection. The ATK/Evision one sends output
+report `04`, a little-endian request id, command `1A`, one flag byte and zeroes;
+the reply echoes the id and command, has zeroes in bytes 5-6, and carries the
+percentage in byte 8 and the state in byte 9 (0 on battery, 1 or 2 charging).
+The flag is `02` on the M999 receiver (as its vendor software sends) and `00`
+on the AK992. The Akko receivers replace the request id with a 16-bit sum of
+bytes 3..end and ask with `03 00 00 55`; their reply keeps type `1A` in byte 3
+and the same percentage/state offsets. Levels above 100, a state above 2, or a
+reply without the echoed id are refused rather than shown.
+
+Sources: BatteryHub 1.1.2 `src/drivers/redragon_evision.cpp` (M999, from a USB
+capture of the vendor software), `ajazz_ak992.cpp`, and `akko.cpp` (checksum
+variant, verified by its author on both Akko receivers). **Unverified in Halo
+Battery** - none of the four was on hand.
 
 ### ATK Zero, 8K Nano, Mercury and Z87
 

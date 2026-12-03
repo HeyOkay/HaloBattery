@@ -170,7 +170,7 @@ from providers import (AmInfinityProvider, AstroProvider, AsusProvider,  # noqa:
                        LogitechG435RtkProvider,
                        MchoseProvider, NintendoProvider, NzxtProvider, PlayStationProvider, PulsarProvider,
                        RazerProvider, SteelSeriesEliteProvider, SteelSeriesProvider,
-                       VaxeeProvider, WLmouseProvider, XInputProvider, SteamProvider, EndgameWEProvider,
+                       VaxeeProvider, WLmouseProvider, XInputProvider, FlydigiProvider, SteamProvider, EndgameWEProvider,
                        AjazzProvider, AtkKeyboardProvider, AtkNearlinkProvider, AttackSharkX66Provider, AttackSharkR11Provider, AulaProvider, AulaF108Provider, DareuProvider,
                        EweadnProvider, EweadnYdxProvider, FinalmouseProvider, HyperXAlphaWirelessProvider, HyperXCloudFlightProvider,
                        InphicProvider, JabraProvider, LamzuAtlantisProvider, MchoseKbProvider, MchoseV9Provider, MonsGeekProvider, RoyuanProvider, RapooProvider, ShieldProvider, SkullcandyProvider, SonyInzoneProvider, AtkN9Provider, TurtleBeachProvider, Endgame4kProvider, PlantronicsProvider, HyperXNgenuityProvider, IRocksProvider, AlienwareProvider, GloriousProvider, Gs3075tProvider, LamzuSinowealthProvider, UrxProvider, WaizowlProvider, KrakenV4Provider, BlackSharkV3XProvider, NinjutsoSoraV3Provider, AkkoS9Provider,
@@ -286,7 +286,7 @@ PROVIDER_LABELS = {
     "alienware_aw920h": "Alienware AW920H",
     "aula_a7pro": "AULA A7Pro",
     "maono": "MAONO PD200W",
-    "pslink": "PULSE Explore",
+    "pslink": "PULSE Explore / PULSE Elite",
     "evga": "EVGA X20",
     "niceboy": "Niceboy MW400",
     "piao": "IPI PIAO mice",
@@ -297,6 +297,7 @@ PROVIDER_LABELS = {
     "eweadn_ydx": "EWEADN X23 Pro",
     "fantech": "Fantech Helios Go XD5",
     "finalmouse": "Finalmouse UltralightX",
+    "flydigi": "FlyDigi Vader 5 Pro (HID)",
     "fractal": "Fractal Scape",
     "glorious": "Glorious Model O Wireless",
     "gs3075t": "GANSS GS3075T keyboards",
@@ -383,7 +384,7 @@ def make_providers(jbl_listen_first: float = 0.0) -> list:
             HyperXAlpha2Provider(), HyperXCloud3Provider(), HyperXCloudCoreProvider(), HyperXProvider(),
             KeychronProvider(), RoccatProvider(), MaonoProvider(), MchoseV9Pro2Provider(), VgnProvider(), AkgProvider(), AlienwareAw920hProvider(), AulaA7ProProvider(), PsLinkProvider(), NuphyProvider(), DarkrimProvider(), AtkExtraProvider(), CrocirisProvider(), ScyroxProvider(), SemicoProvider(), ZebronicsProvider(), EvgaProvider(), NiceboyProvider(), PiaoProvider(), PressPlayProvider(), PulsarProvider(), AresonProvider(), ArbiterProvider(), FantechProvider(), MsiProvider(), WraithProvider(), MachenikeProvider(), MoondropProvider(), NinjutsoSprimeProvider(),
             JblProvider(listen_first=jbl_listen_first), JblHidV3Provider(), CherryProvider(), CoolerMasterProvider(), RoyalKludgeProvider(), ZowieProvider(), FractalProvider(), LogitechProvider(), SteelSeriesProvider(), XInputProvider(),
-            PlayStationProvider(), EightBitDoProvider(), BarracudaProvider(), BarracudaXProvider(), NintendoProvider(),
+            FlydigiProvider(), PlayStationProvider(), EightBitDoProvider(), BarracudaProvider(), BarracudaXProvider(), NintendoProvider(),
             AsusProvider(), GWolvesProvider(), AulaProvider(), AulaF108Provider(), LofreeProvider(), AstroProvider(), CorsairProvider(),
             LamzuProvider(), IoAuroraProvider(), VaxeeProvider(), AmInfinityProvider(),
             SteelSeriesEliteProvider(), LogitechCenturionProvider(), LogitechG435RtkProvider(), HyperXCloud3SProvider(), NzxtProvider(),
@@ -1279,6 +1280,77 @@ def drop_bluetooth_duplicates(results: List[DeviceStatus],
                              "Bluetooth copy is not shown", st.name)
                 continue
             logged.discard(st.key)
+        kept.append(st)
+    return kept
+
+
+def _live(st: DeviceStatus) -> bool:
+    return st.online and not st.polling_stale and st.level is not None
+
+
+def drop_phone_link_fallbacks(results: List[DeviceStatus],
+                              logged: Set[str]) -> List[DeviceStatus]:
+    """One phone icon when the phone is linked in Phone Link and paired over Bluetooth.
+
+    While Phone Link has a current reading, drop_bluetooth_duplicates() already hides
+    the Bluetooth copy. Phone Link only rewrites its card when something changes, so
+    a phone that is not charging and holds its level can go minutes without a new
+    card; its reading then turns into "last reported" and the Bluetooth copy came
+    back beside it as a second phone. Windows' Bluetooth battery level of a phone is
+    often far older still (it is only updated when the phone sends one).
+
+    So while the same phone is live on Bluetooth:
+      * Phone Link has a level (only its age is unconfirmed): that level stays on the
+        one phone icon, still marked "last reported by Phone Link", and the Bluetooth
+        copy is hidden. A Bluetooth connection only shows the phone is there, not that
+        Phone Link's cached percentage is current, so the marker is kept.
+      * Phone Link has no level at all (closed, signed out, a card it cannot read):
+        the Bluetooth level is shown and the grey Phone Link entry is hidden. It is
+        shown as "about NN%": a phone reports its battery over Bluetooth hands-free
+        in five bars only (Windows turns them into 20% steps) and only when a bar
+        changes, so it is never an exact, current percentage.
+    Without a live Bluetooth phone of the same name nothing changes.
+    """
+    def same(a: str, b: str) -> bool:
+        return bool(a) and bool(b) and (
+            a == b or (min(len(a), len(b)) >= 6 and (a in b or b in a)))
+
+    bt_phones = [st for st in results
+                 if (st.key.startswith("bt:") or st.source == "bluetooth")
+                 and st.kind == "phone" and _live(st)]
+    hidden_bt: Set[str] = set()
+    fallback_bt: Set[str] = set()
+    out: List[DeviceStatus] = []
+    for st in results:
+        if st.source != "phone_link" or _live(st):
+            out.append(st)
+            continue
+        fam = device_family(st.name)
+        twins = [b for b in bt_phones if same(fam, device_family(b.name))]
+        if not twins:
+            logged.discard(st.key)
+            out.append(st)
+            continue
+        if st.level is not None and not st.polling_stale:
+            hidden_bt.update(b.key for b in twins)
+            if st.key not in logged:
+                logged.add(st.key)
+                log.info("[Phone Link] %s is still connected over Bluetooth, Phone Link's "
+                         "last reported level is shown and the Bluetooth copy is not", st.name)
+            out.append(st)
+        else:
+            fallback_bt.update(b.key for b in twins)
+            if st.key not in logged:
+                logged.add(st.key)
+                log.info("[Phone Link] %s cannot be read, its Bluetooth reading is "
+                         "shown instead (approximate)", st.name)
+    kept: List[DeviceStatus] = []
+    for st in out:
+        if st.key in hidden_bt:
+            continue
+        if st.key in fallback_bt and not st.approx:
+            st = replace(st, approx="about %d%%" % st.level, ui_message="state.approx",
+                         ui_params={"level": st.level})
         kept.append(st)
     return kept
 
@@ -2823,6 +2895,10 @@ class App:
             bt = list(self.bt_cache)
             results = dedupe_controllers(results, bt) + bt
             results = drop_bluetooth_duplicates(results, self._bt_dup_logged)
+            phone_logged = getattr(self, "_phone_fallback_logged", None)
+            if phone_logged is None:
+                phone_logged = self._phone_fallback_logged = set()
+            results = drop_phone_link_fallbacks(results, phone_logged)
         # A vendor protocol always wins over the standard-HID fallback.
         logged = getattr(self, "_hid_dup_logged", None)
         if logged is None:                 # apps built in tests skip __init__
