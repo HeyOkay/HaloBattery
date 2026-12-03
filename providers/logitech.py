@@ -43,12 +43,14 @@ Registers are only ever read, and only when no 2.0 feature answered.
 from __future__ import annotations
 
 import time
+from contextlib import nullcontext
+from dataclasses import replace
 from typing import Dict, List, Optional, Set, Tuple
 
 import hid
 
 from . import hidlist
-from .base import DeviceStatus, Provider, hexdump, log
+from .base import DeviceStatus, Provider, hexdump
 
 LOGITECH_VID = 0x046D
 # our "software id" marks the replies to our own requests. It changes with each
@@ -252,8 +254,9 @@ class _Channel:
     """The HID++ collections of one receiver, cabled device or headset dongle."""
 
     def __init__(self, short_path: Optional[bytes], long_path: bytes,
-                 alt_path: Optional[bytes] = None):
+                 alt_path: Optional[bytes] = None, *, io_errors=None):
         self.devs = []
+        self.io_errors = io_errors if io_errors is not None else []
         # a long-only headset can publish two candidate collections (the G535: its
         # consumer one and ff43:0202); the charge register is tried on both (#339)
         self.alt_path = alt_path
@@ -262,24 +265,43 @@ class _Channel:
         self.error_code = 0      # the error code of that reply
         self._swid = 0
         self.long = hid.device()
-        self.long.open_path(long_path)
-        self.long.set_nonblocking(True)
-        self.devs.append(self.long)
-        if short_path:           # a receiver sends its error replies as short reports
-            try:
+        try:
+            self._call(self.long, "open_path", long_path)
+            self.devs.append(self.long)
+            self._call(self.long, "set_nonblocking", True)
+            if short_path:       # a receiver sends its error replies as short reports
                 s = hid.device()
-                s.open_path(short_path)
-                s.set_nonblocking(True)
+                self._call(s, "open_path", short_path)
                 self.devs.append(s)
-            except (OSError, IOError):
-                pass
+                self._call(s, "set_nonblocking", True)
+        except BaseException:
+            self.close()
+            raise
+
+    def _call(self, device, operation, *args):
+        try:
+            result = getattr(device, operation)(*args)
+            if operation == "write" and result < len(args[0]):
+                raise OSError("incomplete HID write")
+            return result
+        except Exception as exc:
+            collection = "long" if device is self.long else "alternate" if device is self.alt else "short"
+            # Never include a HID path, serial, device name or exception text.
+            self.io_errors.append(f"{operation} collection={collection} "
+                                  f"{type(exc).__name__} errno={getattr(exc, 'errno', None)}")
+            raise
 
     def close(self):
+        timeout = None
         for d in self.devs + ([self.alt] if self.alt is not None else []):
             try:
-                d.close()
+                self._call(d, "close")
+            except TimeoutError as exc:
+                timeout = exc
             except Exception:
                 pass
+        if timeout is not None:
+            raise timeout
 
     def request(self, idx: int, feat: int, func: int, params=(),
                 timeout: float = TIMEOUT) -> Optional[List[int]]:
@@ -292,11 +314,11 @@ class _Channel:
         self._swid = (self._swid + 1) % len(SWIDS)
         fn = (func << 4) | SWIDS[self._swid]
         req = [0x11, idx, feat, fn] + list(params)
-        self.long.write(req + [0] * (20 - len(req)))
+        self._call(self.long, "write", req + [0] * (20 - len(req)))
         end = time.time() + timeout
         while time.time() < end:
             for d in self.devs:
-                r = d.read(64)
+                r = self._call(d, "read", 64)
                 if not r or len(r) < 4 or r[1] != idx:
                     continue
                 # an error reply names the feature and the function it answers;
@@ -327,19 +349,21 @@ class _Channel:
         if self.alt_path and self.alt is None:
             try:
                 alt = hid.device()
-                alt.open_path(self.alt_path)
-                alt.set_nonblocking(True)
                 self.alt = alt
+                self._call(alt, "open_path", self.alt_path)
+                self._call(alt, "set_nonblocking", True)
+            except TimeoutError:
+                raise
             except (OSError, IOError):
                 self.alt_path = None
         if self.alt is not None:
             handles.append(self.alt)
         for h in handles:
-            h.write([0x11, idx, HEADSET_REG_SUBID, reg] + [0] * 16)
+            self._call(h, "write", [0x11, idx, HEADSET_REG_SUBID, reg] + [0] * 16)
         end = time.time() + timeout
         while time.time() < end:
             for d in handles:
-                r = d.read(64)
+                r = self._call(d, "read", 64)
                 if not r or len(r) < 4 or r[1] != idx:
                     continue
                 if r[2] in (0x8F, 0xFF):
@@ -367,11 +391,11 @@ class _Channel:
         if len(self.devs) < 2:        # register reads go on the short collection
             return None
         self.error, self.error_code = False, 0
-        self.devs[1].write([0x10, idx, 0x81, reg, 0, 0, 0])
+        self._call(self.devs[1], "write", [0x10, idx, 0x81, reg, 0, 0, 0])
         end = time.time() + timeout
         while time.time() < end:
             for d in self.devs:
-                r = d.read(64)
+                r = self._call(d, "read", 64)
                 if not r or len(r) < 4 or r[1] != idx:
                     continue
                 if r[2] in (0x8F, 0xFF) and len(r) >= 6 and r[3] == 0x81 and r[4] == reg:
@@ -669,37 +693,71 @@ class LogitechProvider(Provider):
         self._diag = []
         try:
             infos = hidlist.enumerate(LOGITECH_VID)
-        except Exception as e:  # pragma: no cover
-            log.warning("hid.enumerate(logitech): %s", e)
-            infos = []
+        except Exception:  # Enumeration failure is global, not device absence.
+            self._diag.append("[Logitech] enumeration failed")
+            raise
 
         groups = self._collections(infos)
         repeats = {pid for pid, _i in groups
                    if sum(1 for p, _j in groups if p == pid) > 1}   # more than one receiver
         found: Dict[str, DeviceStatus] = {}
-        for (pid, inst), paths in groups.items():
+        failed_keys = set()
+        for group_number, ((pid, inst), paths) in enumerate(groups.items(), 1):
             if 2 not in paths:
                 continue
             product = next((d.get("product_string") or "" for d in infos if d["product_id"] == pid), "")
             receiver = pid in RECEIVERS or "receiver" in product.lower()
-            tag = f" instance {inst}" if pid in repeats else ""
+            tag = f" group={group_number}"
             self._diag.append(f"[Logitech] pid={pid:04x} '{product}'{tag}"
                               f"{' (headset)' if pid in HEADSETS else ''}")
-            try:
-                ch = _Channel(paths.get(1), paths[2], paths.get(3))
-            except (OSError, IOError) as e:
-                self._diag.append(f"  open: {e}")
+            usages = [f"{d.get('usage_page', 0):04x}:{d.get('usage', 0):04x}"
+                      for d in infos if d.get("path") in paths.values()]
+            self._diag.append("  collections=" + ",".join(usages))
+            readings = []
+            io_errors = []
+            # _read can replace a slot key or remember a discharge level.
+            # Commit those cache changes only if this receiver completes safely.
+            previous = (dict(self._last), dict(self._slot_key), dict(self._discharge))
+            failed = False
+            ch, idx, phase = None, None, "open"
+            # Keep the provider owner/lease. Only this physical receiver's
+            # completed errors can be contained, including swallowed HID errors.
+            with getattr(hid, "device_scope", nullcontext)() as scope:
+                try:
+                    ch = _Channel(paths.get(1), paths[2], paths.get(3), io_errors=io_errors)
+                    phase = "request"
+                    for idx in (range(1, 7) if receiver else (0xFF,)):
+                        st = self._read(ch, pid, idx, inst, pid in repeats)
+                        if st:
+                            readings.append(st)
+                except TimeoutError:
+                    raise
+                except (OSError, ValueError) as exc:
+                    failed = True
+                    self._diag.append(f"  I/O failed phase={phase} idx={idx} "
+                                      f"{type(exc).__name__} errno={getattr(exc, 'errno', None)}")
+                finally:
+                    if ch is not None:
+                        ch.close()
+                    for error in io_errors:
+                        self._diag.append(f"  I/O failed idx={idx} {error}")
+                    failed |= bool(io_errors)
+                failed |= scope is not None and scope.failed
+                if scope is not None and scope.failed:
+                    self._diag.append(f"  transport failure errno={scope.error_code}")
+            if scope is not None and (scope.unsafe or scope.cancelled):
+                self._last, self._slot_key, self._discharge = previous
+                raise OSError("Logitech device transport did not retire safely")
+            if failed:
+                self._last, self._slot_key, self._discharge = previous
+                failed_keys.update(key for (p, instance, _idx), key in self._slot_key.items()
+                                   if (p, instance) == (pid, inst))
+                self._diag.append("  device readings discarded; cached values are stale")
                 continue
-            try:
-                for idx in (range(1, 7) if receiver else (0xFF,)):
-                    st = self._read(ch, pid, idx, inst, pid in repeats)
-                    # the same device on the cable and through the receiver: charging wins
-                    if st and (st.key not in found or st.charging):
-                        found[st.key] = st
-            except (OSError, IOError, ValueError) as e:
-                self._diag.append(f"  error: {e}")
-            finally:
-                ch.close()
+            for st in readings:
+                # The same device on cable and receiver: charging wins.
+                if st.key not in found or st.charging:
+                    found[st.key] = st
 
         now = time.time()
         out = list(found.values())
@@ -710,9 +768,11 @@ class LogitechProvider(Provider):
             if key in found:
                 continue
             if now - t < ASLEEP_KEEP and groups:
-                out.append(DeviceStatus(key, st.name, st.level, st.charging, False, "logitech",
-                                        approx=st.approx, kind=st.kind,
-                                        ui_message=st.ui_message, ui_params=dict(st.ui_params)))
+                stale = key in failed_keys
+                out.append(replace(st, online=False, polling_stale=stale,
+                                   charging=False if stale else st.charging,
+                                   charging_known=False if stale else st.charging_known,
+                                   wake_on_input=False, ui_params=dict(st.ui_params)))
             else:
                 del self._last[key]
         return out

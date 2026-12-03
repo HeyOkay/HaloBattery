@@ -21,6 +21,7 @@ class WireDevice:
 
     def write(self, frame):
         self.writes.append(list(frame))
+        return len(frame)  # HIDAPI returns the number of bytes written.
 
     def read(self, size):
         return self.frames.pop(0) if self.frames else []
@@ -34,6 +35,7 @@ class WireTests(unittest.TestCase):
         channel.alt_path = None
         channel.alt = None
         channel._swid = 0
+        channel.io_errors = []
         return channel
 
     def exchange(self, frames, method, *args):

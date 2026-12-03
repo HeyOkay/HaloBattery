@@ -126,6 +126,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Isolate completed Logitech HID I/O failures per physical device/receiver so
+  an offline G733 receiver does not make another receiver's battery stale
+  (#653). Retain failed devices as stale without refreshing their cached
+  readings; report the collection and operation without device identifiers.
+  Native deadlines, cancellation and unresolved cleanup still fail the poll.
+
 - Keep manual release downloads available when this installation cannot update
   itself. Stop automatic retries for local installation or settings-save failures
   until a manual retry or a newer release; network and checksum failures retain
