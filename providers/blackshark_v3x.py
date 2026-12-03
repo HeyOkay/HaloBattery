@@ -34,7 +34,7 @@ nothing.  No configuration, firmware or lighting command is ever sent.
 from __future__ import annotations
 
 import time
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 try:
     import hid  # type: ignore
@@ -47,9 +47,25 @@ from .base import DeviceStatus, Provider, hexdump, log
 VID = 0x1532
 PID_RECEIVER = 0x057D
 PID_CABLE = 0x057C
-PIDS = (PID_CABLE, PID_RECEIVER)
+PID_XBOX = 0x0A5B           # Xbox edition, the id the reference protocol was captured on
+PIDS = (PID_CABLE, PID_RECEIVER, PID_XBOX)
 PID = PID_RECEIVER          # kept for the receiver-only callers and tests
 NAME = "Razer BlackShark V3 X HyperSpeed"
+NAME_XBOX = "Razer BlackShark V3 X Xbox"
+
+
+def group(pid) -> int:
+    """057C and 057D are one headset (cable and receiver); the Xbox edition is another."""
+    return PID_XBOX if pid == PID_XBOX else PID_RECEIVER
+
+
+def key_for(pid) -> str:
+    return f"blackshark_v3x:{group(pid):04x}"
+
+
+def display_name(pid) -> str:
+    return (NAME + " (USB cable)" if pid == PID_CABLE
+            else NAME_XBOX if pid == PID_XBOX else NAME)
 KEY = f"blackshark_v3x:{PID_RECEIVER:04x}"
 
 REPORT_ID = 0x07
@@ -134,7 +150,7 @@ def candidates(infos: List[dict]) -> List[dict]:
     """The proven command collection (iface 0, ff82:0001): cable first, then receiver."""
     mine = [d for d in infos if d.get("product_id") in PIDS and is_command_collection(d)]
     cable = [d for d in mine if d.get("product_id") == PID_CABLE]
-    receiver = [d for d in mine if d.get("product_id") == PID_RECEIVER]
+    receiver = [d for d in mine if d.get("product_id") != PID_CABLE]
     return cable + receiver
 
 
@@ -143,7 +159,7 @@ class BlackSharkV3XProvider(Provider):
 
     def __init__(self):
         self._diag: List[str] = []
-        self._last: Optional[int] = None
+        self._last: Dict[int, int] = {}
 
     def _query(self, dev, command: int, diag: List[str]) -> Optional[int]:
         """Send one read command and wait for a finished reply."""
@@ -201,30 +217,34 @@ class BlackSharkV3XProvider(Provider):
             return []
         for pid in PIDS:
             if any(d.get("product_id") == pid for d in present):
-                label = NAME + (" (USB cable)" if pid == PID_CABLE else "")
+                label = display_name(pid)
                 self._diag.append(f"[BlackShark V3 X] pid={pid:04x} '{label}'")
         if not candidates(infos):
             self._diag.append(f"  no iface={INTERFACE} {USAGE_PAGE:04x}:{USAGE:04x} "
                               "collection; nothing sent")
-        for d in candidates(infos):
+        found = candidates(infos)
+        return [self._poll_headset(g, [d for d in found if group(d.get("product_id")) == g])
+                for g in (PID_RECEIVER, PID_XBOX)
+                if any(group(d.get("product_id")) == g for d in present)]
+
+    def _poll_headset(self, g: int, found: List[dict]) -> DeviceStatus:
+        key = key_for(g)
+        for d in found:
             self._diag.append(f"  trying iface={d.get('interface_number')} "
                               f"{d.get('usage_page', 0):04x}:{d.get('usage', 0):04x}")
             got = self._ask(d["path"], self._diag)
             if got is not None:
                 level, charging, charging_known = got
-                self._last = level
-                name = NAME + (" (USB cable)" if d.get("product_id") == PID_CABLE else "")
+                self._last[g] = level
                 state = (" charging" if charging else " on battery"
                          if charging_known else " charging unknown")
                 self._diag.append(f"  -> {level}%{state}")
-                return [DeviceStatus(KEY, name, level, charging, True, self.name,
-                                     kind="headset", charging_known=charging_known)]
+                return DeviceStatus(key, display_name(d.get("product_id")), level, charging,
+                                    True, self.name, kind="headset",
+                                    charging_known=charging_known)
         self._diag.append("  no battery reply (wrong channel, headset off or asleep)")
-        if self._last is not None:
-            return [DeviceStatus(KEY, NAME, self._last, False, False, self.name,
-                                 kind="headset", charging_known=False)]
-        return [DeviceStatus(KEY, NAME, None, False, False, self.name,
-                             kind="headset", charging_known=False)]
+        return DeviceStatus(key, display_name(g), self._last.get(g), False, False, self.name,
+                            kind="headset", charging_known=False)
 
     def diagnostics(self) -> List[str]:
         return list(self._diag)
