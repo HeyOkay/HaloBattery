@@ -22,6 +22,7 @@
 | [ASUS ROG Raikiri II](protocols.md#asus-rog-raikiri-ii) | 2.4 GHz receiver, vendor collection (0B05:1C92) | yes (level and charging confirmed by reporter) |
 | [ATK N9 Pro](protocols.md#atk-n9-pro) | 2.4 GHz receiver (`373B:11CB`), serial port | level: yes (50%); charging: no |
 | [ATK V75X](protocols.md#atk-v75x) | 2.4 GHz receiver and USB cable | author-confirmed battery and charging on both |
+| [Redragon K1NG M999, AJAZZ AK992, Akko V9 Dash Pro / Dash V9 Ultra](protocols.md#evision-family-receivers) | 2.4 GHz receiver (`320f:226f`, `320f:50c3`, `38ee:000c`, `38ee:000f`) | no |
 | [Audeze Maxwell](protocols.md#audeze-maxwell) | 2.4 GHz dongle or USB-C cable | yes |
 | [Bluetooth devices, tested on the 1MORE SonoFlow headset (users also report Audio-Technica and JBL Tune 760NC headphones working)](protocols.md#bluetooth-devices-tested-on-the-1more-sonoflow-headset) | Bluetooth (on by default, can be turned off in the menu) | yes (level); charging state from Windows: no |
 | [IO Graphite 2 Pro Wireless](protocols.md#bluetooth-devices-tested-on-the-1more-sonoflow-headset) | Bluetooth | yes (level reported by an owner, [#490](https://github.com/HeyOkay/HaloBattery/issues/490)); charging: no |

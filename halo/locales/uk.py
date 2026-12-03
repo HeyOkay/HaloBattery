@@ -111,6 +111,7 @@ MESSAGES = {
     "provider.keychron": "Keychron",
     "provider.akg": "AKG N9 Hybrid",
     "provider.endorfy": "ENDORFY Viro Wireless",
+    "provider.evision": "Evision receivers",
     "provider.alienware_aw920h": "Alienware AW920H",
     "provider.aula_a7pro": "AULA A7Pro",
     "provider.pslink": "PULSE Explore",

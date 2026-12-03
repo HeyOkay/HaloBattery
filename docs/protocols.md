@@ -2350,6 +2350,27 @@ parser does not round. Source: BatteryHub `docs/darkrim.md`.
   `b4 <percent> .. 84/85 40 <charging>` (marker 86 is also accepted on the
   wired mouse). Source: BatteryHub `src/drivers/pulsar.cpp`.
 
+### Evision-family receivers
+
+**Connection:** 2.4 GHz receivers `320F:226F` (Redragon K1NG M999), `320F:50C3`
+(AJAZZ AK992), `38EE:000C` (Akko V9 Dash Pro) and `38EE:000F` (Akko Dash V9
+Ultra), vendor collection `FF1C:0092`.
+
+Two read-only exchanges share this collection. The ATK/Evision one sends output
+report `04`, a little-endian request id, command `1A`, one flag byte and zeroes;
+the reply echoes the id and command, has zeroes in bytes 5-6, and carries the
+percentage in byte 8 and the state in byte 9 (0 on battery, 1 or 2 charging).
+The flag is `02` on the M999 receiver (as its vendor software sends) and `00`
+on the AK992. The Akko receivers replace the request id with a 16-bit sum of
+bytes 3..end and ask with `03 00 00 55`; their reply keeps type `1A` in byte 3
+and the same percentage/state offsets. Levels above 100, a state above 2, or a
+reply without the echoed id are refused rather than shown.
+
+Sources: BatteryHub 1.1.2 `src/drivers/redragon_evision.cpp` (M999, from a USB
+capture of the vendor software), `ajazz_ak992.cpp`, and `akko.cpp` (checksum
+variant, verified by its author on both Akko receivers). **Unverified in Halo
+Battery** - none of the four was on hand.
+
 ### ATK Zero, 8K Nano, Mercury and Z87
 
 - **Zero, `373b:1154` cable and `124f` / `1155` receivers.** The same 64-byte
