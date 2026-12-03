@@ -8,6 +8,7 @@ AdrianH23 reviewed the port: https://github.com/TiagoFerreiraDomingues/HaloBatte
 """
 
 MESSAGES = {
+    "provider.flydigi": "FlyDigi Vader 5 Pro (HID)",
     "provider.phone_link": "Enlace Móvil",
     "icon.phone": "Teléfono",
     "state.phone_link_stale": "El estado de Enlace Móvil está desactualizado; abre Enlace Móvil para actualizarlo",

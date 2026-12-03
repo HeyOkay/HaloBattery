@@ -1,6 +1,7 @@
 """Português (Brasil) - tradução da interface."""
 
 MESSAGES = {
+    "provider.flydigi": "FlyDigi Vader 5 Pro (HID)",
     "provider.phone_link": "Vincular ao Celular (Phone Link)",
     "icon.phone": "Celular",
     "state.phone_link_stale": "O status do Vincular ao Celular está desatualizado; abra o app para atualizar",

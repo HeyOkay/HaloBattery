@@ -1384,6 +1384,32 @@ Report `0x4B`, read `0x80`: command `0x27` returns link in byte 8 and percentage
 
 Collection `FFA0:0001`, feature report `0x05`, command `0x15`, 32-byte request. Reply byte 9 is the level (0 means 100), byte 10 charging, byte 11 full (Sprime), byte 12 online. Only this read is sent. **Unverified in this app.**
 
+### FlyDigi Vader 5 Pro
+
+**Connection:** vendor HID collection `37D7:2401`, `FFA0:0001`.
+
+Uses [SDL's Flydigi HIDAPI protocol](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_flydigi.c):
+check architecture (`00 5A A5 07 00 00`), then request device info
+(`00 5A A5 01 02 00`). The info reply carries the charging state and battery
+level in 20% steps. No mapping, mode-change or control-acquisition commands are sent.
+
+The standalone HID reader runs only when no XInput slots are connected. If any
+slot is connected, it defers to the existing XInput provider to avoid duplicates.
+Endpoints that return no usable reading are retried after 15 seconds. Device keys
+use 16 hex characters from a hash of the HID path; moving the receiver to another
+USB port can change the key, separating its history and saved name. Keys from the
+initial 64-character test build are migrated when the same endpoint answers.
+
+**Confirmed on Windows (#614):** 100% battery reading and recovery after power
+cycling with XInput disabled; charging indication over USB cable and while docked.
+
+The dock test used a separate receiver plugged into the dock. Removing it left
+only `37D7:6001`; `37D7:2401` and the battery reading disappeared. This provider
+queries `37D7:2401` only. The tester reports that both manual power-off and sleep
+also removed the interface and tray icon. Battery percentage changes during
+discharge and retry behaviour with a present but unresponsive interface remain
+unverified on hardware.
+
 ### GameSir G7 Pro; FlyDigi Vader Pro
 
 **Connection:** 2.4 GHz receiver (shows up as an Xbox controller)

@@ -1,6 +1,7 @@
 """Russian translations for the complete application and native settings UI."""
 
 MESSAGES = {
+    "provider.flydigi": "FlyDigi Vader 5 Pro (HID)",
     "provider.phone_link": "Связь с телефоном",
     "icon.phone": "Телефон",
     "state.phone_link_stale": "Данные «Связи с телефоном» устарели; откройте приложение, чтобы обновить их",

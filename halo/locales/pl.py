@@ -1,6 +1,7 @@
 """Polish application text; brands and device names are kept unchanged."""
 
 MESSAGES = {
+    "provider.flydigi": "FlyDigi Vader 5 Pro (HID)",
     "device.description": "{name}: {state}",
     "menu.rename_hint": "Kliknij dwukrotnie, aby zmienić nazwę",
     "menu.rename": "Zmień nazwę…",

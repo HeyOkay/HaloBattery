@@ -1,6 +1,7 @@
 """French application text; brands and device names are kept unchanged."""
 
 MESSAGES = {
+    "provider.flydigi": "FlyDigi Vader 5 Pro (HID)",
     "provider.phone_link": "Mobile connecté",
     "icon.phone": "Téléphone",
     "state.phone_link_stale": "L’état de Mobile connecté est ancien ; ouvrez l’application pour l’actualiser",
