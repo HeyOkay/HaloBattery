@@ -701,7 +701,7 @@ K87's `0x01` while full and off the cable stays a full status and never shows a
 ring. Level and charging confirmed in
 [#378](https://github.com/HeyOkay/HaloBattery/issues/378).
 
-### MCHOSE G75 Pro
+### MCHOSE G75 Pro or AULA F99 Pro
 
 The G75 Pro ships with a Compx receiver (`3554:FA09`, product string
 `2.4G Wireless Receiver`) that lists the same interface-1 `ff02:0002` collection
@@ -715,6 +715,12 @@ receiver were first published by
 [baigegege/halobattery-mchose-zh](https://github.com/baigegege/halobattery-mchose-zh)
 (`providers/compx.py`, measured on a G75 3.0). The charge nibble keeps the K87 /
 G98 Pro meaning; a G75 on its cable was not observed.
+
+The same receiver ships with AULA keyboards: an AULA F99 Pro answered the frame and showed
+its level in [#636](https://github.com/HeyOkay/HaloBattery/issues/636). The reply carries no
+model byte, so the icon is named after the receiver, "Compx 2.4 GHz keyboard", rather than
+after one of the keyboards it ships with; an AULA owner who saw "MCHOSE G75 Pro" there was
+seeing a name that belonged to another product.
 
 `3554:FA09` is also the receiver of the AULA F75 and LEOBOG Hi75C Pro, which the
 Compx report-8 reader in `providers/pulsar.py` claims. On the G75 Pro that reader
