@@ -14,6 +14,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   keys preserve settings and history from the initial test build. Reading at 100%
   and charging indication over USB cable and the charging dock confirmed on Windows; percentage changes during discharge remain untested.
 
+- Darmoshark N3, M3 and M3S on the 2.4 GHz receiver (`248a:ff30`, `248a:ff31`)
+  and on their cable, read over the receiver's `008c:0001` collection with the
+  vendor's own status report (#616).
+
 - Sony PULSE Elite battery display via the PlayStation Link USB adapter
   (`054C:0ECC`), without replacing the Windows HID driver.
 - Choose a writable installation folder in setup. Repairs and upgrades remember

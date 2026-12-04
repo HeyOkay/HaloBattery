@@ -101,6 +101,7 @@ MESSAGES = {
     "provider.corsair": "Corsair 耳機",
     "provider.dji": "DJI Mic Mini 2",
     "provider.darmoshark": "Darmoshark N5",
+    "provider.darmoshark_telink": "Darmoshark N3 / M3 / M3S (2.4 GHz)",
     "provider.gwolves": "G-Wolves 滑鼠",
     "provider.hid_battery": "其他標準 HID 裝置",
     "provider.io_aurora": "IO Aurora",

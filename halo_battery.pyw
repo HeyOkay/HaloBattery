@@ -161,7 +161,7 @@ from providers import hidlist  # noqa: E402
 from providers.base import is_coarse_reading  # noqa: E402
 from providers import (AmInfinityProvider, AstroProvider, AsusProvider,  # noqa: E402
                        AudezeProvider, BarracudaProvider, BarracudaXProvider, BlackSharkMtkProvider, BluetoothProvider, CorsairProvider,
-                       DeviceStatus, DjiProvider, DarmosharkProvider,
+                       DeviceStatus, DjiProvider, DarmosharkProvider, DarmosharkTelinkProvider,
                        EightBitDoProvider, PhoneLinkProvider,
                        GWolvesProvider, HyperXAlpha2Provider, HyperXCloud3Provider, HyperXCloud3SProvider,
                        HyperXCloudCoreProvider, HyperXProvider, IoAuroraProvider, JblProvider,
@@ -292,6 +292,7 @@ PROVIDER_LABELS = {
     "piao": "IPI PIAO mice",
     "pressplay": "Press Play ICARUS V2",
     "darmoshark": "Darmoshark N5",
+    "darmoshark_telink": "Darmoshark N3 / M3 / M3S (2.4 GHz)",
     "dareu": "DAREU mice",
     "eweadn": "EWEADN / 前行者 mice",
     "eweadn_ydx": "EWEADN X23 Pro",
@@ -396,7 +397,7 @@ def make_providers(jbl_listen_first: float = 0.0) -> list:
             SonyInzoneProvider(), AtkN9Provider(), SonyH9IIProvider(), AtkNearlinkProvider(), FinalmouseProvider(), AtkKeyboardProvider(), AttackSharkX66Provider(),
             AttackSharkR11Provider(),
             HyperXAlphaWirelessProvider(), JabraProvider(), HyperXCloudFlightProvider(), MonsGeekProvider(), RoyuanProvider(),
-            EweadnProvider(), EweadnYdxProvider(), MchoseKbProvider(), Endgame4kProvider(), PlantronicsProvider(), HyperXNgenuityProvider(), AlienwareProvider(), DjiProvider(), DarmosharkProvider(), GloriousProvider(), Gs3075tProvider(), LamzuSinowealthProvider(), UrxProvider(), WaizowlProvider(), MchoseK99Provider(), RedSquareProvider(), KrakenV4Provider(), NinjutsoSoraV3Provider(), AkkoS9Provider(), LogitechG325Provider(), JblQuantum350Provider(),
+            EweadnProvider(), EweadnYdxProvider(), MchoseKbProvider(), Endgame4kProvider(), PlantronicsProvider(), HyperXNgenuityProvider(), AlienwareProvider(), DjiProvider(), DarmosharkProvider(), DarmosharkTelinkProvider(), GloriousProvider(), Gs3075tProvider(), LamzuSinowealthProvider(), UrxProvider(), WaizowlProvider(), MchoseK99Provider(), RedSquareProvider(), KrakenV4Provider(), NinjutsoSoraV3Provider(), AkkoS9Provider(), LogitechG325Provider(), JblQuantum350Provider(),
             # last: it is the fallback for devices no vendor driver above can read
             HidBatteryProvider()]
 

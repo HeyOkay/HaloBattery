@@ -94,6 +94,7 @@ MESSAGES = {
     'provider.corsair': 'Corsair гарнитуралары',
     'provider.dji': 'DJI Mic Mini 2',
     'provider.darmoshark': 'Darmoshark N5',
+    'provider.darmoshark_telink': 'Darmoshark N3 / M3 / M3S (2.4 GHz)',
     'provider.gwolves': 'G-Wolves тінтуірлері',
     'provider.hid_battery': 'Басқа стандартты HID құрылғылары',
     'provider.glorious': 'Glorious Model O Wireless',

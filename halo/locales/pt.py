@@ -101,6 +101,7 @@ MESSAGES = {
     "provider.corsair": "Headsets Corsair",
     "provider.dji": "DJI Mic Mini 2",
     "provider.darmoshark": "Darmoshark N5",
+    "provider.darmoshark_telink": "Darmoshark N3 / M3 / M3S (2.4 GHz)",
     "provider.gwolves": "Mouses G-Wolves",
     "provider.hid_battery": "Outros dispositivos HID padrão",
     "provider.io_aurora": "IO Aurora",
