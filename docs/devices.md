@@ -240,6 +240,19 @@ them confirmed.
 | [EVGA X20](protocols.md#evga) | 2.4 GHz receiver or USB cable (3842:2402/2420) | no |
 | [IPI PIAO](protocols.md#piao) | 2.4 GHz receiver or USB cable (372e:1014/1015/1028/1056) | no |
 
+## Headsets with no battery over USB
+
+Some 2.4 GHz headsets carry only audio and media keys on their dongle, and report the level over
+Bluetooth. Their dongle has no battery field, so nothing is read and no icon is shown while they
+are on it.
+
+| Device | Dongle | What it exposes |
+| --- | --- | --- |
+| Dark Project HS6 PRO | `10d6:4801` (Actions ATS28xx) | audio, consumer and telephony collections; two 64-byte vendor collections with no battery field. Level over Bluetooth only ([#632](https://github.com/HeyOkay/HaloBattery/issues/632)). |
+
+Nothing is sent to these dongles: on this chip the vendor collections double as firmware-update
+triggers, as noted in [protocols.md](protocols.md#actions-ats28xx-dongles).
+
 ## Excluded from 1.17.0
 
 The current Endgame 4K reader (`3367:1970`),

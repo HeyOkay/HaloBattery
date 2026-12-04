@@ -366,6 +366,22 @@ statuses changed to online=False. Switching them back on restored online=True
 without restarting the application (mouse 55%, headset 50%). Hardware charging
 transitions and comparisons against vendor battery displays remain untested.
 
+### Actions ATS28xx dongles
+
+Deliberately not read. 2.4 GHz dongles built on Actions' ATS28xx wireless-audio chip expose the
+same shape as the Dark Project HS6 PRO in [#632](https://github.com/HeyOkay/HaloBattery/issues/632):
+on interface 0 a consumer collection (`000c:0001`), a telephony one (`000b:0001`) and two 64-byte
+vendor collections, `ff90:0001` and `ff82:0001`, with no feature report and no standard battery
+field (page `0x06` usage `0x20`). The dongle carries audio and media/telephony keys only; the
+level comes over Bluetooth, which is what the HS6 PRO's owner saw - 70 %, then "battery query
+unavailable" once that copy went stale.
+
+**Never write to these vendor collections.** On the same family (`10d6:4802`, a Baseus AeQur GH02)
+writing to report id `0x55` (`ff90`) or `0x41` (`ff82`) puts the dongle into Actions' ADFU
+bootloader (`10d6:10d6`) until it is unplugged and replugged: those ids are firmware-update
+triggers, not battery channels. Source: [ryan-mant/AreYouLowBattery](https://github.com/ryan-mant/AreYouLowBattery/blob/main/areyoulowbattery/handlers/actions.py)
+(`ActionsHandler`), a hardware finding on `4802`; #632's descriptor set matches it.
+
 ## Mice
 
 ### AM Infinity 8K (Angry Miao)
