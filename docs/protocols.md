@@ -767,6 +767,31 @@ placeholder icon from this provider, so an AULA owner never sees a ghost
 "MCHOSE G75 Pro"; a G75 that was read before keeps its greyed level while it
 sleeps.
 
+### MCHOSE K87 V3 (2.4 GHz receiver)
+
+**Target:** receiver `3837:1015`, interface 2 `FF80:0001` only. The same M HUB
+`4D` / `0900` device-info read the K7 V2 Ultra+ uses, on the keyboard receiver's
+own vendor collection instead of the mouse one: 64-byte output report
+`4D 01 01 00 00 09 00 00 08` plus zeros, XOR checksum, a `37 38` payload with the
+charge flag at `payload[11]` and the level at `payload[12]`. Measured on the
+reporter's hardware (#618):
+
+    -> 4d 01 01 00 00 09 00 00 08 00 ... 00
+    <- 4d 01 01 14 00 09 00 00 37 38 23 20 ... 55 00 0c e4 ... 6d
+
+`0x55` = 85 %, not charging. The length byte is `0x14` on this receiver rather
+than a mouse's `0x10`, and the receiver also pushes unrelated frames - a `0700`
+reply arrived first on one exchange - so only a complete 0900 answer with a
+matching checksum is accepted. The keyboard's other vendor collections
+(`ff70:0071`, `ff81:0001`) are never written to. The receiver takes an icon of
+its own instead of the shared `3837` mouse key, so a K87 and a MCHOSE mouse
+stay two devices, and a silent receiver gets no placeholder icon. The receiver
+only relays a real value while the keyboard itself is awake: an idle K87
+answered nothing over eight consecutive exchanges and came back on its own
+without a re-plug, so a level read earlier stays greyed out until the next
+keystroke (the icon is marked as refreshable on input, as the K87 / G98 Pro
+provider already is). Charging was not observed on the cable.
+
 ### MCHOSE A5 Pro Max
 
 **Connection:** 1K receiver (2023:F013), 4K receiver (2023:F015) or USB cable (2023:F019)
@@ -816,6 +841,25 @@ A different chip from the M7 Ultra, and a different protocol: a 65-byte output r
 **Connection:** 2.4 GHz receiver (5253:1020)
 
 The vendor collection (usage page 0xFF01; the sibling 0xFF0B never answers): feature report 0x11 (the shorter report, tried first) or 0x12 with command 0x06, every payload byte inverted, which returns `53 52 31 00 02 05 07 00 09 64 00 64` — vid 0x5253, model 0x31, firmware, flags, then the level and the charging byte (1 while charging). The request has to be repeated for each read, and the receiver only relays a real value while the mouse is awake: asleep it answers with zeros, so a silent mouse keeps its last level on a greyed icon. On the cable the mouse answers on its own PID (5253:0031, the number it reports as its model id) and the receiver goes quiet: both connections share one icon, and whichever one reports charging wins
+
+### MCHOSE R9
+
+**Connection:** 2.4 GHz dongle (3837:6013, bestechnic strings)
+
+An MC-profile audio device on the same exchange as the V9 family: M HUB's own
+`readBattery` request, output report 0x55 with an AA frame (flags, length, cmdType
+`Request [0, 1]`, command `0x0B`), answered on input report 0x55 with the payload
+`sleepState` then `bit 7 charging | percent`, the layout `parse_audio` already
+decodes. The AA frame's own XOR check has to match, and a sleep state of 0 means
+"asleep" rather than an empty battery. Only the dongle's `ff07:0222` collection
+answers and only that one is written to. Measured on the reporter's hardware
+(#618): `55 aa 01 01 03 00 01 0b 01 2c 25` - awake, `0x2c` = 44 %, bit 7 clear.
+The same unit did not answer the MC `0900` device-info read or the non-audio
+`65 01` frame, so neither is sent to it. M HUB showed 50 % for that unit at the
+time; the read reported 44 % and 45 % on two runs, so the vendor app's number is
+not reproduced here. Charging has not been observed: on its cable the dongle has
+not been re-enumerated yet, so a cabled R9 keeps its last level greyed out and no
+charging state is shown.
 
 ### MCHOSE X9
 
