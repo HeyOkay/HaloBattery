@@ -17,6 +17,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Darmoshark N3, M3 and M3S on the 2.4 GHz receiver (`248a:ff30`, `248a:ff31`)
   and on their cable, read over the receiver's `008c:0001` collection with the
   vendor's own status report (#616).
+- 8BitDo Ultimate 3C+ on its 2.4 GHz dongle (`2dc8:2069`): the level is asked
+  from the dongle with the query 8BitDo's own V2 software sends, so the pad
+  that showed "battery level not reported" now has a percentage (#553).
 
 - Sony PULSE Elite battery display via the PlayStation Link USB adapter
   (`054C:0ECC`), without replacing the Windows HID driver.

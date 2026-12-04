@@ -9,6 +9,7 @@
 | [Endgame Gear XM2we](protocols.md#endgame-gear-xm2we) | Original 2.4 GHz receiver (3367:1961) | yes (battery and charging) |
 | [8BitDo Pro 2, Pro 3, SN30 Pro, SF30 Pro in D-input mode](protocols.md#8bitdo-pro-2-pro-3-sn30-pro-sf30-pro-in-d-input-mode) | Bluetooth or USB | Pro 3 over Bluetooth |
 | [8BitDo Ultimate 2 Wireless (XInput)](protocols.md#8bitdo-ultimate-2-wireless-xinput) | Bluetooth (level); 2.4 GHz receiver (`2dc8:310b`): level asked from the dongle; USB: gamepad only | Bluetooth: 60 % (reporter, #461); dongle level confirmed (#461, #520); XInput publishes no charging state, on the dongle or the cable |
+| [8BitDo Ultimate 3C+ (XInput)](protocols.md#8bitdo-ultimate-3c-xinput) | 2.4 GHz receiver (`2dc8:2069`): level asked from the dongle; Bluetooth: Windows only | level confirmed on the reporter's unit (#553, 98 % and 89 % against Bluetooth 98 % and 90 %); XInput publishes no charging state |
 | [8BitDo Ultimate 2 Wireless (DInput)](protocols.md#8bitdo-ultimate-2-wireless-dinput) | 2.4 GHz receiver or Bluetooth after B+Home (a USB cable forces XInput) | Level confirmed over the dongle (#520); the charging bit stayed clear with a charger connected, so charging is not shown |
 | [Akko Verge S9 Ultra](protocols.md#akko-verge-s9-ultra) | 2.4 GHz dongle (36EB:1087); USB cable (36EB:0087) for charging | yes (battery and cable charging confirmed by reporter, #505) |
 | [AM Infinity 8K (Angry Miao)](protocols.md#am-infinity-8k-angry-miao) | 2.4 GHz receiver | no |
