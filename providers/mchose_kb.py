@@ -42,7 +42,10 @@ baigegege/halobattery-mchose-zh (``providers/compx.py``, measured on a G75 3.0).
 
 The receiver id is shared with AULA / LEOBOG keyboards that providers/pulsar.py reads with the
 Compx report-8 frame, so a silent FA09 receiver gets no placeholder icon here: an AULA owner
-never sees a ghost "MCHOSE G75 Pro". A G75 that was read before keeps its greyed level.
+never sees a ghost icon. The same id answered 47 % on a G75 Pro and, in #636, on an AULA F99 Pro,
+and the frame carries no model byte, so the icon is named after the receiver ("Compx 2.4 GHz
+keyboard") rather than after one of the keyboards that ship with it. A keyboard that was read
+before keeps its greyed level.
 The frame is only sent when Windows reports a 20-byte output report on that collection (the
 G75 Pro's); the AULA / LEOBOG collection takes the 17-byte Compx frame, and an unknown length
 is not written to, so those keyboards are never sent this MCHOSE command.
@@ -62,7 +65,7 @@ VENDOR = 0x41E4
 # (vendor id, product id) -> tray name
 PRODUCTS = {(VENDOR, 0x2001): "MCHOSE K87",
             (VENDOR, 0x2004): "MCHOSE G98 Pro",
-            (0x3554, 0xFA09): "MCHOSE G75 Pro"}
+            (0x3554, 0xFA09): "Compx 2.4 GHz keyboard"}
 # receivers that get a "no reading yet" icon while the keyboard is silent; the shared Compx
 # receiver does not (see the module docstring)
 PLACEHOLDER = {(VENDOR, 0x2001), (VENDOR, 0x2004)}

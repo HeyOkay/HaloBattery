@@ -131,6 +131,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 - Identify the next pre-release as 1.18.1 and allow its updater to install the
   stable 1.18.1 when available. Preview What's new uses the bundled changelog.
+- Name the shared Compx receiver (`3554:FA09`) "Compx 2.4 GHz keyboard" instead of
+  "MCHOSE G75 Pro": AULA keyboards ship with it too, and an AULA F99 Pro was
+  confirmed reading its level on it (#636).
 - Isolate completed Logitech HID I/O failures per physical device/receiver so
   an offline G733 receiver does not make another receiver's battery stale
   (#653). Retain failed devices as stale without refreshing their cached

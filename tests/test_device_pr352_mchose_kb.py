@@ -196,8 +196,16 @@ class PollTest(unittest.TestCase):
         ents = entries(vid=0x3554, pid=0xFA09)
         out, _ = self.poll(fake, ents)
         self.assertEqual([(s.key, s.name, s.level, s.charging, s.online, s.kind) for s in out],
-                         [("mchose_kb:3554fa09", "MCHOSE G75 Pro", 47, False, True, "keyboard")])
+                         [("mchose_kb:3554fa09", "Compx 2.4 GHz keyboard", 47, False, True, "keyboard")])
         self.assertEqual(fake.sent, [(ents[2]["path"], K.REQUEST)])
+
+    def test_the_aula_f99_pro_answers_the_same_frame(self):
+        # #636: the same receiver answered an AULA F99 Pro; only that it reads is
+        # pinned here, the frame comes from the G75 Pro capture above
+        fake = FakeKeyboard([reply(0x34)])
+        out, _ = self.poll(fake, entries(vid=0x3554, pid=0xFA09))
+        self.assertEqual([(s.name, s.level) for s in out],
+                         [("Compx 2.4 GHz keyboard", 52)])
 
     def test_a_silent_compx_receiver_gets_no_ghost_icon(self):
         # the receiver id is shared with AULA / LEOBOG keyboards read by providers/pulsar.py
