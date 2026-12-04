@@ -54,8 +54,14 @@ READ_ATTEMPTS = 15
 READ_GAP_S = 0.03
 
 
-def collection_of(infos: List[dict]) -> Optional[dict]:
-    """The `008C:0001` collection that carries report 51, if any."""
+def collections_of(infos: List[dict]) -> List[dict]:
+    """Every `008C:0001` collection that can carry report 51, wired bodies first.
+
+    A dongle can stay plugged in while the mouse is used on its cable, and the
+    dongle's slot is then unlinked: every collection has to be tried, or the
+    mouse on the cable is never read.
+    """
+    found = []
     for d in infos:
         if d.get("product_id") not in RECEIVER_PIDS and d.get("product_id") not in WIRED_PIDS:
             continue
@@ -64,8 +70,9 @@ def collection_of(infos: List[dict]) -> Optional[dict]:
         declared = d.get("feature_report_byte_length")
         if isinstance(declared, int) and 0 < declared < LENGTH:
             continue                     # the collection cannot hold the report
-        return d
-    return None
+        found.append(d)
+    return sorted(found, key=lambda d: (0 if d.get("product_id") in WIRED_PIDS else 1,
+                                        d.get("interface_number") or 99))
 
 
 def is_receiver(d: dict) -> bool:
@@ -204,17 +211,25 @@ class DarmosharkTelinkProvider(Provider):
         except Exception as e:  # pragma: no cover
             log.warning("hid.enumerate(darmoshark_telink): %s", e)
             return []
-        d = collection_of(infos)
-        if d is None:
+        found = collections_of(infos)
+        if not found:
             return []
-        self._diag.append(f"[darmoshark] pid={d['product_id']:04x} "
-                          f"iface={d.get('interface_number')} "
-                          f"feat={d.get('feature_report_byte_length')}")
-        if is_receiver(d) and not self._bonded(d):
-            self._diag.append("  no mouse paired to this receiver")
-            return []
-        status = self._read(d)
-        return [status] if status is not None else []
+        readings: Dict[str, DeviceStatus] = {}
+        for d in found:
+            self._diag.append(f"[darmoshark] pid={d['product_id']:04x} "
+                              f"iface={d.get('interface_number')} "
+                              f"feat={d.get('feature_report_byte_length')}")
+            if is_receiver(d) and not self._bonded(d):
+                self._diag.append("  no mouse paired to this receiver")
+                continue
+            status = self._read(d)
+            if status is None:
+                continue
+            if status.key in readings:
+                self._diag.append(f"  {status.name}: already read on the other transport")
+                continue
+            readings[status.key] = status
+        return list(readings.values())
 
     def diagnostics(self) -> List[str]:
         return list(self._diag)
