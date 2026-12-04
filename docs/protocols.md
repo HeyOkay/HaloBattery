@@ -1313,6 +1313,35 @@ controller the pad keeps the generic name rather than risk renaming the other on
 Windows.Gaming.Input reports are deliberately left out of the trusted set: the
 `remain=full=1000` placeholder would otherwise become a false 100 % (#110, #191).
 
+### 8BitDo Ultimate 3C+ (XInput)
+
+**Connection:** 2.4 GHz receiver (`2dc8:2069`); Bluetooth (Windows' own reading only).
+
+An XInput pad, so providers/xinput.py owns the icon and this dongle only supplies the
+level. Its vendor collection (`ffa0:0001`, output report `0x81`, input report `0x02`,
+64 bytes) sends nothing by itself, but passes one query on to the controller - the packet
+8BitDo Ultimate Software V2 1.38 sends in `HIDManage.readGamePadNewVersion` ->
+`Dinput.loadVersion2` for PID `0x2069`:
+
+| Request (zero-padded to 64 bytes) | Answer | Read |
+|---|---|---|
+| `81 85 C0` | `02 05 ...` or `02 04 ...` | byte 6 payload length, bytes 8-9 CRC-16/MODBUS of the payload, bytes 18-19 the controller's PID (the dongle forwards the query), byte 21 = battery %, bytes 22-23 firmware x100, byte 24 beta |
+
+V2 stores byte 21 in a field it never displays, which is why its UI shows no battery for
+this controller and why the earlier read-only probe found nothing. The frame and offsets
+were posted by the reporter of [#553](https://github.com/HeyOkay/HaloBattery/issues/553),
+who read them out of the V2 bundle and confirmed them on hardware: 98 % on the dongle
+against 98 % over Bluetooth, then 89 % against 90 %, with the CRC matching. The answer is
+accepted only when the CRC over the declared payload checks out, byte 21 is 1-100, and
+byte 4 is `C0`; report byte 1 may be `04` or `05`, as V2 accepts both and retries.
+
+The idle dongle re-enumerates as `2dc8:207d`, so no collection is found when the controller
+is off or in Bluetooth mode. There is no charging flag - on a wall charger only the
+battery byte and the CRC changed - so the charging state stays unknown and no ring is
+drawn. Only the `ffa0:0001` collection is opened: the pad's XInput collection is never
+touched, and the pairing rule is the one used for the Ultimate 2 (one XInput slot whose
+one Windows.Gaming.Input report is this dongle). Confirmed on hardware in #553.
+
 ### Corsair SABRE v3 PRO Ultralight
 
 **Connection:** 2.4 GHz receiver (`1B1C:2B42`); the mouse on its cable is
