@@ -102,6 +102,30 @@ class VT9ProTests(unittest.TestCase):
             with self.subTest(frame=frame):
                 self.assertIsNone(rapoo.parse_vt9pro(frame))
 
+    def test_the_charging_cable_id_shares_the_icon_and_marks_charging(self):
+        # #109: plugged in, the mouse adds 24ae:418a; it may push nothing at all,
+        # so its presence is the charging signal.
+        receiver = descriptor(b"vt9pro")
+        cable = descriptor(b"vt9cable", pid=0x418A)
+        result = self.poll([receiver, cable],
+                           {b"vt9pro": Device([CAPTURE]), b"vt9cable": Device([])})
+        self.assertEqual([(s.key, s.name, s.level, s.charging, s.online) for s in result],
+                         [("rapoo:185a", "Rapoo VT9 Pro", 100, True, True)])
+
+    def test_the_cable_alone_still_shows_charging_without_inventing_a_level(self):
+        cable = descriptor(b"vt9cable", pid=0x418A)
+        result = self.poll([cable], {b"vt9cable": Device([])})
+        self.assertEqual([(s.key, s.level, s.charging, s.online) for s in result],
+                         [("rapoo:185a", None, True, True)])
+
+    def test_the_cable_does_not_erase_the_last_level(self):
+        receiver = descriptor(b"vt9pro")
+        cable = descriptor(b"vt9cable", pid=0x418A)
+        self.poll([receiver], {b"vt9pro": Device([CAPTURE])})
+        result = self.poll([receiver, cable],
+                           {b"vt9pro": Device([]), b"vt9cable": Device([])})
+        self.assertEqual([(s.level, s.charging) for s in result], [(100, True)])
+
     def test_zero_padded_windows_completion_preserves_the_seven_byte_payload(self):
         item = descriptor(b"vt9pro")
         for length in (8, 10, 32, 64):
@@ -163,6 +187,18 @@ class VT9ProTests(unittest.TestCase):
         self.assertEqual(a.opened, 0)
         self.assertEqual(b.opened, 1)
 
+    def test_duplicate_ff00_0002_paths_are_all_tried(self):
+        # Windows lists ff00:0002 twice on the #109 receiver, as two paths.
+        # The push may ride the second path: test build 2 opened all of them,
+        # but test build 6's shared candidate helper folded them by usage.
+        first, second = descriptor(b"one"), descriptor(b"two")
+        a, b = Device(), Device([CAPTURE])
+        result = self.poll([first, second], {b"one": a, b"two": b})
+        self.assertEqual([s.level for s in result], [100])
+        self.assertEqual(self.provider._chosen[0x185A], b"two")
+        self.assertEqual(len(a.calls), 16)
+        self.assertEqual(b.opened, 1)
+
     def test_transition_and_wrong_family_are_skipped_before_a_settled_frame(self):
         item = descriptor(b"vt9pro")
         device = Device([REPORT7, bytes.fromhex("bb b0 42 20 03 00 64"), CAPTURE])
@@ -184,11 +220,26 @@ class VT9ProTests(unittest.TestCase):
         self.assertNotIn("rapoo:185a", self.provider._last)
         self.assertEqual(self.poll([item], {b"vt9pro": Device()}), [])
 
-    def test_passive_read_attempts_are_bounded_and_cache_expires(self):
+    def test_a_greyed_reading_does_not_keep_claiming_charging(self):
+        # #109 test build 4: the last reading came from the charging cable, and the
+        # greyed tray kept saying "charging" after the cable was removed
+        item = descriptor(b"vt9pro")
+        charging = bytes.fromhex("bb b0 42 20 03 02 50")
+        self.poll([item], {item["path"]: Device([charging])})
+        out = self.poll([item], {item["path"]: Device([])})
+        # pre-release marks it asleep (#569) rather than "charging unknown"
+        self.assertEqual([(s.level, s.charging, s.online, s.asleep, s.wake_on_input)
+                          for s in out],
+                         [(80, False, False, True, True)])
+
+    def test_passive_read_attempts_are_bounded_and_receiver_keeps_its_level(self):
         item = descriptor(b"vt9pro")
         self.poll([item], {b"vt9pro": Device([CAPTURE])})
         self.now += 301
         device = Device([[]] * 16 + [CAPTURE])
-        self.assertEqual(self.poll([item], {b"vt9pro": device}), [])
+        # An idle mouse is silent but the receiver is still plugged in: the last
+        # level stays greyed instead of the icon vanishing after five minutes.
+        result = self.poll([item], {b"vt9pro": device})
+        self.assertEqual([(s.level, s.online) for s in result], [(100, False)])
         self.assertEqual(len(device.calls), 16)
         self.assertEqual(device.closed, 1)

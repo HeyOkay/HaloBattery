@@ -2182,9 +2182,21 @@ Windows HID reads. Other report families, unknown states and percentages above
 claim about this receiver's missing HID report descriptor. A quiet receiver
 keeps its last value greyed for up to five minutes; unplugging clears it.
 
-The capture confirms 100% discharging only. Charging and other percentages
-have source-based simulated tests; the old test build received no reporter
-confirmation, and this recovery has not been tested on hardware.
+On its charging cable the same mouse enumerates as **`24ae:418a`** (reporter's
+list in #109, same vendor collections). That id is treated as the charging
+signal for the `185a` icon: if it pushes the BB frame the state byte decides, and
+if it pushes nothing at all its mere presence reports charging with the level
+from before it was plugged in. **Confirmed on hardware** by the #109 reporter
+(test build 7): the receiver level matched Rapoo's software (87 %, then 86 %),
+the charging ring appeared on the cable and cleared a few seconds after it was
+unplugged. Rapoo's own software shows only "charging" without a percentage on
+the cable, so the last receiver level is what is shown there.
+
+The receiver lists `ff00:0002` twice as separate Windows collections; every
+copy is listened to, since the mouse may report on either. The receiver keeps
+sending while the mouse sits still, so the icon stays live; it greys (asleep,
+without a charging flag) only once the reports stop - the mouse switched off -
+and the last level is kept while the receiver stays plugged in.
 
 ### Wraith W1
 
