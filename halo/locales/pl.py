@@ -382,6 +382,7 @@ MESSAGES = {
     "provider.royal_kludge": "Royal Kludge MG6 Pro",
     "provider.zowie": "Myszy ZOWIE",
     "provider.darmoshark": "Darmoshark N5",
+    "provider.darmoshark_telink": "Darmoshark N3 / M3 / M3S (2.4 GHz)",
     "provider.gs3075t": "Klawiatury GANSS GS3075T",
     "provider.hyperx_cloud_core": "HyperX Cloud Core Wireless",
     "provider.logitech_g325": "Logitech G325 LIGHTSPEED",

@@ -80,6 +80,7 @@ from .royal_kludge import RoyalKludgeProvider  # noqa: F401
 from .zowie import ZowieProvider  # noqa: F401
 from .dji import DjiProvider  # noqa: F401
 from .darmoshark import DarmosharkProvider  # noqa: F401
+from .darmoshark_telink import DarmosharkTelinkProvider  # noqa: F401
 from .lamzu import LamzuAtlantisProvider, LamzuProvider  # noqa: F401
 from .io_aurora import IoAuroraProvider  # noqa: F401
 from .vaxee import VaxeeProvider  # noqa: F401

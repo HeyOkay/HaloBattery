@@ -677,6 +677,40 @@ the receiver and its docs were supplied by the [#430](https://github.com/HeyOkay
 reporter. **Confirmed on hardware** in #430: the receiver's power reply read
 **63%**, matching the mouse. Charging is not decoded.
 
+### Darmoshark N3 / M3 / M3S (Telink)
+
+**Connection:** 1K RF Dongle (`248a:ff30`) or RF-2K-Link (`248a:ff31`), and the
+same mice on their cable (`248a:ff10` N3, `248a:ff12` M3, `248a:ff18` M3S);
+vendor collection `008c:0001`.
+
+One numbered feature report, `0x51`, 21 bytes with its id. A command is written
+into that report and the answer is read back from it, repeatedly, until the
+reply echoes the command byte - until then the report still holds the answer to
+the previous command, and a sleeping mouse never echoes at all.
+
+| Command | Reply |
+|---|---|
+| `03` bond | from byte 3, five bytes a slot: vendor id (LE), product id (LE), `1` = connected |
+| `06` status | `51 06 01 00 VV VV PP PP .. .. [10] [11] [12]` |
+
+`[10]` bits 0-2 give the link mode (0 on the cable, 1 behind the receiver) and
+bit 3 says the mouse is linked; `[11]` is the percentage; `[12]` is `1` for
+charging and `2` for full. A receiver answers with the mouse's own ids, so the
+model is named from the reply, and a cleared link bit means no current reading
+(the receiver keeps repeating the last level it heard). Only 0-100 is accepted.
+
+Note that the collection declares a far longer feature report (Windows reports
+1001 bytes) than the 21 bytes the protocol uses; asking for the declared length
+is what fails with "parameter is incorrect" / "device not functioning".
+
+Protocol from [ayasaki-exs/darmoshark-battery](https://github.com/ayasaki-exs/darmoshark-battery)
+(`docs/PROTOCOL.md`, Telink section) and [BatteryTray](https://github.com/qu1ncky/BatteryTray)
+(`src/providers/devices/mice_platforms.rs`, `dms_status`), which cite
+[Barba2k2/darmoshark-m3-configurator](https://github.com/Barba2k2/darmoshark-m3-configurator)
+and [SwarlexBattery](https://github.com/swarlex/SwarlexBattery). Not yet confirmed
+on hardware for this app; the [#616](https://github.com/HeyOkay/HaloBattery/issues/616)
+report is the first test.
+
 ### MCHOSE K87 / G98 Pro
 
 MCHOSE's web driver (M HUB) defines a 19-byte getBattery template and appends
