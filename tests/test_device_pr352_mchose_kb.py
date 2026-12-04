@@ -199,9 +199,10 @@ class PollTest(unittest.TestCase):
                          [("mchose_kb:3554fa09", "Compx 2.4 GHz keyboard", 47, False, True, "keyboard")])
         self.assertEqual(fake.sent, [(ents[2]["path"], K.REQUEST)])
 
-    def test_the_aula_f99_pro_answers_the_same_frame(self):
-        # #636: the same receiver answered an AULA F99 Pro; only that it reads is
-        # pinned here, the frame comes from the G75 Pro capture above
+    def test_the_shared_compx_receiver_uses_a_generic_name(self):
+        # #636: the same receiver answered an AULA F99 Pro. This pins the shared
+        # label and the level parsing on a synthetic reply shaped like the G75 Pro
+        # capture above; the F99 Pro hardware result is recorded in #636
         fake = FakeKeyboard([reply(0x34)])
         out, _ = self.poll(fake, entries(vid=0x3554, pid=0xFA09))
         self.assertEqual([(s.name, s.level) for s in out],
