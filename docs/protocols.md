@@ -1539,6 +1539,8 @@ unverified on hardware.
 
 Windows.Gaming.Input battery report: exact percentage and charging state. XInput is the fallback (four levels only)
 
+Not every G7 Pro gives a real Windows.Gaming.Input report. On its dongle as `3537:6701` ("GameSir-G7 Pro", listed by Windows as a "HID-compliant game controller") the pad reported `Discharging`, 100 of 1000 mWh (10 %) on every read while GameSir Nexus showed 89 % ([#665](https://github.com/HeyOkay/HaloBattery/issues/665)); a full G7 Pro in its Xbox mode gave the same 100-of-1000 report in LNPANDY/NX2Apple#1033. That exact report on that identity is not shown as a level. Its XInput slot says "disconnected", so the pad is shown without a level until a source for its own battery report is found. A listen-only test build heard nothing battery-like in that mode: over two minutes of use the gamepad collection (`0001:0005`) sent a single report of centred sticks and `fff0:0040` sent nothing. The same pad in its Xbox mode, `3537:109c` ("Xbox One Game Controller"), does move: the owner's log has 700, 700, 400, 1000, 1000 and 1000 of 1000 over two days, the last while GameSir Nexus showed 91 %, so that report is shown as Windows gives it.
+
 ### GameSir G7 Pro 8K
 
 **Connection:** 2.4 GHz dongle (`3537:10c6` for the Aimlabs edition), USB cable (`3537:10c5`) or the charging dock (the pad stays on its dongle). Requires exactly one controller in both XInput and Windows.Gaming.Input and one matching vendor collection; otherwise the existing XInput fallback is kept.
