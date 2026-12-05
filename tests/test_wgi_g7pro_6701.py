@@ -34,8 +34,36 @@ class G7ProReportTests(unittest.TestCase):
 
     def test_the_same_report_on_other_ids_is_kept(self):
         for vid, pid in ((0x3537, 0x109C), (0x3537, 0x1098), (0x045E, 0x028E), (0x1234, 0x6701)):
+            # 100 of 1000 is refused on 6701 only; 109c's refused report is 1000/1000
             with self.subTest(vid=vid, pid=pid):
                 self.assertEqual(10, self.report(vid=vid, pid=pid).level)
+
+
+XBOX_MODE = dict(name='Xbox One Game Controller', vid=0x3537, pid=0x109C,
+                 status='Discharging', remain=1000, full=1000, rate=None)
+
+
+class G7ProXboxModeTests(unittest.TestCase):
+    """The same pad in its Xbox mode (#665): 1000/1000 on every read at 89 %."""
+
+    def report(self, **changes):
+        return wgi.WgiController(dict(XBOX_MODE, **changes))
+
+    def test_captured_placeholder_has_no_level(self):
+        report = self.report()
+        self.assertTrue(report.placeholder)
+        self.assertIsNone(report.level)
+
+    def test_other_values_on_this_identity_are_kept(self):
+        for changes, expected in ((dict(remain=890), 89), (dict(remain=100), 10),
+                                  (dict(status='Charging'), 100), (dict(rate=-250), 100)):
+            with self.subTest(changes=changes):
+                self.assertEqual(expected, self.report(**changes).level)
+
+    def test_the_placeholder_on_other_ids_is_kept(self):
+        for vid, pid in ((0x3537, 0x6701), (0x3537, 0x109B), (0x045E, 0x02EA)):
+            with self.subTest(vid=vid, pid=pid):
+                self.assertEqual(100, self.report(vid=vid, pid=pid).level)
 
 
 class G7ProFusionTests(unittest.TestCase):
@@ -53,6 +81,11 @@ class G7ProFusionTests(unittest.TestCase):
         self.assertTrue(all(r.level != 10 for r in readings), readings)
         for r in readings:
             self.assertIsNone(r.level)
+
+    def test_the_xbox_mode_placeholder_is_not_shown_as_100(self):
+        self.reports = [dict(XBOX_MODE)]
+        readings = xinput.XInputProvider().poll()
+        self.assertTrue(all(r.level != 100 for r in readings), readings)
 
     def test_a_real_level_on_this_identity_is_still_shown(self):
         self.reports = [dict(CAPTURED, remain=890)]

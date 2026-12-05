@@ -25,6 +25,11 @@ rate=None - 10 % - whatever the charge: 10 % on every read while GameSir Nexus
 showed 89 % (#665). The same 100-of-1000 report for a full G7 Pro in its Xbox mode
 is recorded in LNPANDY/NX2Apple#1033, and Xbox pads over Bluetooth give it too
 (#97, #108). That exact report on that identity is refused the same way.
+
+The same pad in its Xbox mode, 3537:109c ("Xbox One Game Controller"), gave the
+remain=full=1000 placeholder (100 %) on every read in the same #665 diagnostics,
+while GameSir Nexus - which reads the pad only in that mode - showed 89 %. Only that
+exact discharging placeholder on that identity is refused, as for the Nova 2 Lite.
 """
 from __future__ import annotations
 
@@ -106,7 +111,7 @@ class WgiController:
         # Only confirmed model-specific rules discard this candidate.
         self.placeholder = bool(self.level is not None and remain == 1000 and full == 1000
                                 and raw.get("rate") is None)
-        if (self.placeholder and (self.vid, self.pid) == (0x3537, 0x1098)
+        if (self.placeholder and (self.vid, self.pid) in ((0x3537, 0x1098), (0x3537, 0x109C))
                 and self.status == "discharging"):
             self.level = None
         # GameSir G7 Pro as 3537:6701: a constant 100 of 1000 (10 %) at 89 % (#665)
