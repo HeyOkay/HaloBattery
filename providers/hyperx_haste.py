@@ -66,7 +66,7 @@ def parse_reply(report) -> Optional[Tuple[Optional[int], bool]]:
 
 
 class HyperxHasteProvider(Provider):
-    name = "hyperx"
+    name = "hyperx_haste"
 
     def __init__(self):
         self._diag: List[str] = []
@@ -137,15 +137,15 @@ class HyperxHasteProvider(Provider):
         if got is None:
             if self._last is not None:
                 return [DeviceStatus(KEY, NAMES[pid], self._last[0], self._last[1],
-                                     False, "hyperx", kind="mouse")]
+                                     False, self.name, kind="mouse")]
             return []
         level, charging = got
         if level is None:
             self._diag.append("  the gauge reports no percentage (wired mode?)")
-            return [DeviceStatus(KEY, NAMES[pid], None, charging, True, "hyperx",
+            return [DeviceStatus(KEY, NAMES[pid], None, charging, True, self.name,
                                  kind="mouse", charging_known=True)]
         self._last = (level, charging)
-        return [DeviceStatus(KEY, NAMES[pid], level, charging, True, "hyperx",
+        return [DeviceStatus(KEY, NAMES[pid], level, charging, True, self.name,
                              kind="mouse", charging_known=True)]
 
     def diagnostics(self) -> List[str]:
