@@ -69,12 +69,12 @@ class Bus:
 class PulsarChargeStartTest(unittest.TestCase):
     def test_app_js_start_rule(self):
         start = P.pulsar_charge_start
-        self.assertEqual(90, start(None, 90, 1000))              # nothing on battery seen
+        self.assertIsNone(start(None, 90, 1000))                 # nothing on battery seen
         self.assertEqual(64, start((1000, 64), 90, 1030))         # under a minute: as stored
         self.assertEqual(81, start((1000, 64), 90, 1600))         # 64 + 0.028 * 600 = 80.8
         self.assertEqual(64, start((1000, 64), 70, 1600))         # within the bounds: as stored
         self.assertEqual(56, start((1000, 64), 10, 1600))         # 64 - 0.014 * 600 = 55.6
-        self.assertEqual(90, start((1000, 64), 90, 1000 + 1801))  # too old: the reading
+        self.assertIsNone(start((1000, 64), 90, 1000 + 1801))    # too old to start from
 
 
 class Pulsar660Test(unittest.TestCase):
@@ -137,10 +137,32 @@ class Pulsar660Test(unittest.TestCase):
         self.assertEqual(("Pulsar X2 CrazyLight Medium (2.4 GHz)", 66, False),
                          (d.name, d.level, d.charging))
 
-    def test_a_cable_without_history_starts_from_the_reading(self):
+    def test_started_on_the_charger_shows_charging_without_a_level(self):
+        # #660: started while charging, the voltage read 99 % while the mouse was at 89 %
         self.bus.present = {0x5502: True, 0x3524: True}
-        self.bus.answers[0x3524][0x04] = power(72, True, 3990)
-        self.assertEqual((72, True), (self.poll().level, self.poll().charging))
+        self.bus.answers[0x3524][0x04] = power(99, True, 4150)
+        d = self.poll()
+        self.assertEqual(("pulsar:37105502", None, True, True, "state.cable"),
+                         (d.key, d.level, d.charging, d.online, d.ui_message))
+        self.t += 600
+        self.assertIsNone(self.poll().level)          # still nothing to start from
+        # off the charger: the mouse's own reading, which a later charge starts from
+        self.bus.present[0x3524] = False
+        self.bus.answers[0x5502][0x04] = power(89, False, 3960)
+        self.t += 60
+        d = self.poll()
+        self.assertEqual((89, False), (d.level, d.charging))
+        self.bus.present[0x3524] = True
+        self.t += 30
+        d = self.poll()
+        self.assertEqual((89, True), (d.level, d.charging))
+
+    def test_a_charging_mouse_that_falls_asleep_keeps_no_level(self):
+        self.bus.answers[0x5502][0x04] = power(99, True, 4150)
+        self.assertIsNone(self.poll().level)
+        self.bus.answers[0x5502][0x04] = b""
+        d = self.poll()
+        self.assertEqual((None, False, False), (d.level, d.charging, d.online))
 
     def test_silence_while_charging_is_not_counted_as_charge(self):
         self.bus.answers[0x5502][0x04] = power(64, False, 3700)

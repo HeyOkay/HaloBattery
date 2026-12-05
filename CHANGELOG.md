@@ -19,7 +19,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   lists this dongle next to `5406` with the same commands (#660). On its USB cable the
   mouse (`3710:3524`, in the same driver's wired list) is read too and keeps the
   dongle's icon, and while it charges the level climbs the way Pulsar's driver shows
-  it instead of jumping with the charging voltage.
+  it instead of jumping with the charging voltage; with no level read on battery
+  to start from, it shows charging without a percentage.
 - Darmoshark N3, M3 and M3S on the 2.4 GHz receiver (`248a:ff30`, `248a:ff31`)
   and on their cable, read over the receiver's `008c:0001` collection with the
   vendor's own status report (#616).
