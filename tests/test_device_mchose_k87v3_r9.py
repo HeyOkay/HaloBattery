@@ -59,6 +59,22 @@ class K87ParseTests(unittest.TestCase):
         self.assertEqual(M.parse_mc_info(K87_CAPTURE), (85, False))
         self.assertEqual(M.parse_mc_info(K87_CAPTURE + bytes(64 - len(K87_CAPTURE))), (85, False))
 
+    def test_the_k87_trailer_after_the_checksum_is_accepted(self):
+        # #618 test build: the K87 V3 appends 00 00 <checksum> after the checksum;
+        # refusing it hid the keyboard. Built from the capture's shape, padded to 64.
+        for level, charge in ((99, 0), (99, 1)):
+            frame = k87_frame(level, charge)
+            padded = frame + bytes([0, 0, frame[28]])
+            padded += bytes(64 - len(padded))
+            self.assertEqual(M.parse_mc_info(padded), (level, bool(charge)))
+
+    def test_any_other_trailer_is_still_refused(self):
+        frame = k87_frame()
+        for tail in (b"\x01", b"\x00\x00\x5b\x01", b"\x01\x00\x5b", b"\x00\x5b",
+                     b"\x00\x00\x5b\x00\x00\x5b"):
+            buf = frame + tail
+            self.assertIsNone(M.parse_mc_info(buf + bytes(64 - len(buf))), tail.hex())
+
     def test_level_bounds_and_unknown_charge(self):
         self.assertEqual(M.parse_mc_info(k87_frame(100, 1)), (100, True))
         for frame in (k87_frame(0), k87_frame(101), k87_frame(255), k87_frame(85, 7)):

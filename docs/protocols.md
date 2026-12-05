@@ -790,7 +790,12 @@ only relays a real value while the keyboard itself is awake: an idle K87
 answered nothing over eight consecutive exchanges and came back on its own
 without a re-plug, so a level read earlier stays greyed out until the next
 keystroke (the icon is marked as refreshable on input, as the K87 / G98 Pro
-provider already is). Charging was not observed on the cable.
+provider already is). On its USB cable the keyboard stays on the same receiver
+collection - no wired id appears - and only the charge flag changes
+(`payload[11]` `00` -> `01`): charging confirmed on the reporter's hardware. This
+receiver appends a short trailer after the checksum (`00 00` plus the checksum
+byte again); exactly that three-byte trailer is accepted, while the mice still
+send only zeros there and any other trailing data is refused.
 
 ### MCHOSE A5 Pro Max
 
@@ -857,9 +862,10 @@ answers and only that one is written to. Measured on the reporter's hardware
 The same unit did not answer the MC `0900` device-info read or the non-audio
 `65 01` frame, so neither is sent to it. M HUB showed 50 % for that unit at the
 time; the read reported 44 % and 45 % on two runs, so the vendor app's number is
-not reproduced here. Charging has not been observed: on its cable the dongle has
-not been re-enumerated yet, so a cabled R9 keeps its last level greyed out and no
-charging state is shown.
+not reproduced here (a later run read 95 % - 99 %, so the gap was the headset's
+own level moving, not a decoding error). On its cable it keeps answering with
+bit 7 set - `... 0b 01 df` = 95 %, charging - and the level keeps rising:
+charging confirmed on the reporter's hardware.
 
 ### MCHOSE X9
 

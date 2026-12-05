@@ -82,10 +82,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - MCHOSE K87 V3 on its 2.4 GHz receiver (`3837:1015`): the M HUB `0900` device-info
   read already used for the K7 V2 Ultra+, on the receiver's own `ff80:0001` collection.
   The keyboard keeps an icon of its own instead of the shared `3837` mouse one. Level
-  confirmed on the reporter's hardware; charging not observed.
+  and charging (on its cable) confirmed on the reporter's hardware.
 - MCHOSE R9 headset on its 2.4 GHz dongle (`3837:6013`): M HUB's AA `readBattery`
-  frame on `ff07:0222`. Level confirmed on the reporter's hardware (44 % where M HUB
-  showed 50 %); charging not observed.
+  frame on `ff07:0222`. Level and charging confirmed on the reporter's hardware.
 - MCHOSE G75 Pro on its Compx receiver (`3554:FA09`): read with the MCHOSE M HUB
   getBattery frame already used for the K87 and G98 Pro, on the same `ff02:0002`
   collection. A silent receiver gets no placeholder icon, because AULA and LEOBOG

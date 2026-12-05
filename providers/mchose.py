@@ -124,8 +124,10 @@ written to; the K87's ff70 and ff81 collections are left alone. A silent receive
 placeholder icon. The receiver only relays a real value while the keyboard itself is awake: an
 idle keyboard answered nothing over eight consecutive exchanges and started answering again
 without a re-plug, so a level read earlier is kept on a greyed icon that new keystrokes refresh
-(wake_on_input, as the K87/G98 Pro provider already does) and the charging flag has not been
-observed on the cable.
+(wake_on_input, as the K87/G98 Pro provider already does). On its USB cable the keyboard stays
+on the same 3837:1015 receiver collection (no wired id appears) and only payload[11] changes
+to 01 - charging confirmed on the reporter's hardware. Its reply carries a short trailer after
+the checksum (00 00 <checksum>), which mc_payload() accepts; the mice send only zeros there.
 
 The R9 headset (3837:6013, bestechnic strings) is the V9-style audio device on the MC profile:
 it answers M HUB's AA-framed readBattery (cmd 0x0B) on output report 0x55 on its ff07:0222
@@ -133,8 +135,9 @@ collection - ``55 aa 01 01 03 00 01 0b 01 2c 25`` -> payload 01 2c, i.e. awake a
 bit 7 clear (on battery). It does not answer the MC 0900 read or the non-audio '65 01' frame
 (measured on the same unit), so only the AA frame is sent to it. M HUB showed 50 % for the same
 unit at the time; the read here was 44-45 % on two runs, so the level is reported as measured
-rather than matched to the vendor app. Charging has not been observed: on its cable the dongle
-has not been re-enumerated yet, so a cabled R9 keeps its last level greyed out.
+rather than matched to the vendor app. On its cable it keeps answering with bit 7 set
+(``55 aa 01 01 03 00 01 0b 01 df`` -> 95 %, charging) and the level keeps climbing, so charging
+is confirmed on the reporter's hardware too.
 
 Not verified: the legacy 0x3837 family (the device in issue #4 is not here), other models, and the
 meaning of the second level/charging pair in the 0x5253 reply (it has matched the first pair
@@ -334,7 +337,14 @@ def mc_payload(resp) -> Optional[bytes]:
     end = MC_HEADER + data[3]
     if data[3] == 0 or end >= len(data):
         return None
-    if data[end] != _mc_xor(data[2:end]) or any(data[end + 1:]):
+    if data[end] != _mc_xor(data[2:end]):
+        return None
+    # After the checksum the mice send nothing but zeros; the K87 V3 keyboard appends a
+    # short block of its own (captured on the reporter's unit, #618: ... | 5b | 00 00 5b,
+    # the last byte tracking the checksum). Anything else after the checksum - an echo
+    # with extra bytes, garbage, a longer trailer - is still refused.
+    tail = data[end + 1:].rstrip(b"\x00")
+    if tail and (len(tail) != 3 or tail[:2] != b"\x00\x00"):
         return None
     return data[MC_HEADER:end]
 
