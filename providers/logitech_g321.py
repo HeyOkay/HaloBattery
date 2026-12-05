@@ -60,13 +60,25 @@ def parse_reply(r) -> Optional[int]:
     return level if 0 <= level <= 100 else None
 
 
+def _too_short(d: dict) -> bool:
+    """True only when Windows *reported* an input length too small for a reply.
+
+    hidapi 0.15 on Windows often leaves the report lengths out of the enumeration
+    (0 or absent), which is unknown, not zero - the same note the main Logitech
+    reader carries. #654's first test build refused the G321's only collection
+    because of this and produced no reading at all.
+    """
+    length = d.get("input_report_byte_length")
+    return bool(length) and length <= PERCENT_AT
+
+
 def candidates(infos: List[dict]) -> List[dict]:
     """The FF00:0212 collection on interface 3, with room for the reply."""
     return [d for d in infos
             if d.get("product_id") == PID
             and d.get("interface_number") == INTERFACE
             and (d.get("usage_page"), d.get("usage")) == (PAGE, USAGE)
-            and (d.get("input_report_byte_length") or 0) > PERCENT_AT]
+            and not _too_short(d)]
 
 
 class LogitechG321Provider(Provider):
@@ -119,6 +131,15 @@ class LogitechG321Provider(Provider):
             return []
         found = candidates(infos)
         if not found:
+            seen = [d for d in infos if d.get("product_id") == PID]
+            if seen:          # say why, instead of a silent empty poll
+                self._diag.append(
+                    f"[G321] pid={PID:04x} present but no ff00:0212 collection on "
+                    f"interface {INTERFACE}: " + ", ".join(
+                        f"if={d.get('interface_number')} "
+                        f"{d.get('usage_page', 0):04x}:{d.get('usage', 0):04x} "
+                        f"in={d.get('input_report_byte_length')}"
+                        for d in seen))
             return []
         self._diag.append(f"[G321] pid={PID:04x} ff00:0212 iface={INTERFACE}")
         for d in found:

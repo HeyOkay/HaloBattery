@@ -74,6 +74,18 @@ class ParseTests(unittest.TestCase):
                   entry(pid=0x0B21)]
         self.assertEqual([PATH], [d["path"] for d in G.candidates([entry()] + others)])
 
+    def test_an_unreported_input_length_is_unknown_not_zero(self):
+        # #654 test1: Windows left the length out, so the only collection was refused
+        for value in (None, 0):
+            weak = entry()
+            weak["input_report_byte_length"] = value
+            self.assertEqual([PATH], [d["path"] for d in G.candidates([weak])])
+
+    def test_a_reported_length_too_short_for_the_reply_is_refused(self):
+        short = entry()
+        short["input_report_byte_length"] = G.PERCENT_AT
+        self.assertEqual([], G.candidates([short]))
+
 
 class PollTests(unittest.TestCase):
     def poll(self, reports, infos=None, provider=None):
@@ -127,6 +139,14 @@ class PollTests(unittest.TestCase):
         G.hidlist = type("HL", (), {"enumerate": staticmethod(lambda vid=0: [entry()])})
         out = G.LogitechG321Provider().poll()
         self.assertEqual([(None, False)], [(s.level, s.online) for s in out])
+
+    def test_a_receiver_without_the_collection_says_why(self):
+        out, dev, provider = self.poll([], infos=[entry(iface=0, page=0x000C, usage=1)])
+        self.assertEqual([], out)
+        self.assertEqual([], dev.opened)
+        [line] = provider.diagnostics()
+        self.assertIn("present but no ff00:0212", line)
+        self.assertIn("if=0 000c:0001", line)
 
     def test_no_receiver_means_no_status(self):
         out, _, _ = self.poll([], infos=[])
