@@ -844,9 +844,11 @@ The Pulsar/ATK reader uses this frame from `andrewrabert/python-pulsar-mouse-too
 
 ### Pulsar mice on the 8K Dongle Gen.2 (model names)
 
-**Connection:** 8K Dongle Gen.2 (3710:5406) and the X2N CrazyLight's USB cable (3710:3510)
+**Connection:** 8K Dongle Gen.2 (3710:5406), LED 8K Dongle Gen.2 (3710:5502) and the X2N CrazyLight's USB cable (3710:3510)
 
 The battery is read with the command 0x04 frame of the next section. The dongle is shared by Pulsar's XS-1 generation, so its product id does not name the mouse: after a valid power reply the mouse is asked once for its model with command 0x10 in the same 17-byte frame (`08 10`, fourteen zeros, checksum). The command number is from DenzoNL/lamzuctl, which lists it as "16 | ReadCIDMID | Read CID/MID" (PROTOCOL.md line 933, commit 3921b2c). The reply layout is from the hardware capture below: status 0 in byte 2, the customer id in byte 6 and the model id in byte 7. The name table and its naming rule are from Pulsar's web driver (bbb.pulsar.gg/cMouse): devicename.json, customer id 87, entry = model id - 1, kept in `providers/pulsar_models.py`. Ids the table lacks keep the name of the product id. Confirmed on an X2N CrazyLight Mini through the dongle and on its cable, which lists the same ff02:0002 collection: both answered `08 10 00 00 00 03 57 1a e4 00 00 00 00 00 00 00 e5` (customer 87, model 26), and on the cable the power reply carried the charging flag. The same exchange is in krisgfx9/Wireless-Device-Battery-Monitor (src/drivers/kysona.cpp, PR #4096); the other model names are from the table and are not hardware-tested.
+
+The LED 8K Dongle Gen.2 (`3710:5502`, "Pulsar LED 8K Dongle", shipped with the X2 CrazyLight Medium in [#660](https://github.com/HeyOkay/HaloBattery/issues/660)) gets the same power and model requests. Pulsar's web driver lists `0x5502` next to `0x5406` in the single wireless-mouse id list of its `cfg.json` (v1.3.14), served by the same code (`BatteryLevel: 4`, checksum 0x55 minus the sum), and the dongle exposes the same 17-byte `ff02:0002` collection on interface 1. Not yet confirmed on hardware; until the mouse answers the model request it is shown as "Pulsar mouse (LED 8K Dongle)".
 
 ### Dark Project ME5 Pro
 

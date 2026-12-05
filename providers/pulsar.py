@@ -129,6 +129,14 @@ which lists the same ff02:0002 collection): both answered
 08 10 00 00 00 03 57 1a e4 00 .. e5 (customer 87, model 26), and the cable's power
 reply carried the charging flag. The same exchange is in
 krisgfx9/Wireless-Device-Battery-Monitor, src/drivers/kysona.cpp (its PR #4096).
+
+Pulsar's LED 8K Dongle Gen.2 (3710:5502, "Pulsar LED 8K Dongle"; it ships with the X2
+CrazyLight Medium in #660) is read and named the same way. Pulsar's own web driver
+(bbb.pulsar.gg/cMouse, cfg.json v1.3.14) lists 0x5502 next to 0x5406 in its one
+wireless-mouse id list, served by the same code (BatteryLevel = command 4, checksum
+0x55 minus the sum), and the dongle exposes the same 17-byte ff02:0002 collection on
+interface 1 (#660's diagnostics; BatteryHub's device request ferloom#436 lists the
+same layout). Not yet confirmed on hardware.
 """
 from __future__ import annotations
 
@@ -164,7 +172,7 @@ MODEL_LENGTH_INDEX = 5
 MODEL_CID_INDEX = 6
 MODEL_MID_INDEX = 7
 # Pulsar ids (vendor 0x3710) whose mouse is asked for its model, and how it is connected
-MODEL_PIDS = {0x5406: "2.4 GHz", 0x3510: "wired"}
+MODEL_PIDS = {0x5406: "2.4 GHz", 0x5502: "2.4 GHz", 0x3510: "wired"}
 
 # This 8K dongle rejects WriteFile on its vendor collection and only answers
 # HID SET_REPORT, so it takes the path in compx.set_output_query().
@@ -261,6 +269,7 @@ PIDS: Dict[int, Dict[int, str]] = {
     },
     0x3710: {
         0x5406: "Pulsar X2 CrazyLight Mini (2.4 GHz)",
+        0x5502: "Pulsar mouse (LED 8K Dongle)",   # #660; named by the model reply
         0x3414: "Pulsar X2 CrazyLight Mini (wired)",
         0x3510: "Pulsar X2N CrazyLight (wired)",
     },
