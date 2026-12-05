@@ -133,6 +133,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Fractal Design Scape: the reader skipped the headset's only vendor collection on
+  Windows, because hidapi there reports no report lengths and a missing length was
+  treated as zero. It now treats a missing length as unknown, and says in Diagnostics
+  when a Scape is present without a usable collection (#656).
+
 - Identify the next pre-release as 1.18.1 and allow its updater to install the
   stable 1.18.1 when available. Preview What's new uses the bundled changelog.
 - Name the shared Compx receiver (`3554:FA09`) "Compx 2.4 GHz keyboard" instead of
