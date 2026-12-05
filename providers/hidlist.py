@@ -147,3 +147,109 @@ def enumerate(vid: int = 0) -> List[dict]:  # noqa: A001  (mirrors hid.enumerate
 
 def stats() -> Dict[str, int]:
     return dict(_stats)
+
+
+# --- report lengths -------------------------------------------------------------
+# hidapi 0.15 on Windows leaves input/output/feature_report_byte_length out of the
+# enumeration entirely. A provider that read a missing length as 0 skipped the very
+# collection it was written for (#656: the Fractal Scape reader never ran on Windows).
+# report_length() fills the gap from Windows' own HID parser - a zero-access open
+# (no read/write rights, nothing sent to the device) and HidP_GetCaps, cached per
+# collection path - and returns None when the length is still unknown.
+
+_LENGTH_FIELDS = {"input_report_byte_length": 0, "output_report_byte_length": 1,
+                  "feature_report_byte_length": 2}
+_caps_lock = threading.Lock()
+_caps_cache: Dict[str, Optional[Tuple[int, int, int]]] = {}
+
+
+class _HIDP_CAPS(ctypes.Structure):
+    _fields_ = [("Usage", ctypes.c_ushort), ("UsagePage", ctypes.c_ushort),
+                ("InputReportByteLength", ctypes.c_ushort),
+                ("OutputReportByteLength", ctypes.c_ushort),
+                ("FeatureReportByteLength", ctypes.c_ushort),
+                ("Reserved", ctypes.c_ushort * 17)] + [
+                (name, ctypes.c_ushort) for name in (
+                    "NumberLinkCollectionNodes", "NumberInputButtonCaps",
+                    "NumberInputValueCaps", "NumberInputDataIndices",
+                    "NumberOutputButtonCaps", "NumberOutputValueCaps",
+                    "NumberOutputDataIndices", "NumberFeatureButtonCaps",
+                    "NumberFeatureValueCaps", "NumberFeatureDataIndices")]
+
+
+_DLLS: list = []
+
+
+def _dlls():
+    if not _DLLS:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateFileW.restype = ctypes.c_void_p
+        k32.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32,
+                                    ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
+                                    ctypes.c_void_p]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        hidd = ctypes.WinDLL("hid")
+        hidd.HidD_GetPreparsedData.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        hidd.HidD_FreePreparsedData.argtypes = [ctypes.c_void_p]
+        hidd.HidP_GetCaps.argtypes = [ctypes.c_void_p, ctypes.POINTER(_HIDP_CAPS)]
+        hidd.HidP_GetCaps.restype = ctypes.c_uint32
+        _DLLS.extend((k32, hidd))
+    return _DLLS[0], _DLLS[1]
+
+
+def _query_caps(path) -> Optional[Tuple[int, int, int]]:
+    """(input, output, feature) report lengths from HidP_GetCaps, or None."""
+    if sys.platform != "win32" or not path:
+        return None
+    try:
+        p = path.decode("utf-8", "ignore") if isinstance(path, (bytes, bytearray)) else str(path)
+        # private DLL instances: setting prototypes on ctypes.windll's shared
+        # function objects would change them for every other module
+        k32, hidd = _dlls()
+        handle = k32.CreateFileW(p, 0, 3, None, 3, 0, None)     # no access rights
+        if handle in (None, ctypes.c_void_p(-1).value):
+            return None
+        try:
+            pp = ctypes.c_void_p()
+            if not hidd.HidD_GetPreparsedData(ctypes.c_void_p(handle), ctypes.byref(pp)):
+                return None
+            try:
+                caps = _HIDP_CAPS()
+                if hidd.HidP_GetCaps(pp, ctypes.byref(caps)) != 0x00110000:
+                    return None
+                return (caps.InputReportByteLength, caps.OutputReportByteLength,
+                        caps.FeatureReportByteLength)
+            finally:
+                hidd.HidD_FreePreparsedData(pp)
+        finally:
+            k32.CloseHandle(ctypes.c_void_p(handle))
+    except Exception:
+        return None
+
+
+def report_length(d: dict, field: str) -> Optional[int]:
+    """A collection's report length: hidapi's value when it gave one, else Windows'."""
+    value = d.get(field)
+    if value:
+        return value
+    path = d.get("path")
+    if not path:
+        return None
+    key = path.decode("utf-8", "ignore") if isinstance(path, (bytes, bytearray)) else str(path)
+    with _caps_lock:
+        if key not in _caps_cache:
+            _caps_cache[key] = _query_caps(path)
+        caps = _caps_cache[key]
+    return caps[_LENGTH_FIELDS[field]] if caps else None   # 0: Windows says none
+
+
+def length_at_least(d: dict, field: str, minimum: int) -> bool:
+    """False only when the length is known and below ``minimum``; unknown is not zero."""
+    length = report_length(d, field)
+    return length is None or length >= minimum
+
+
+def length_is(d: dict, field: str, expected: int) -> bool:
+    """False only when the length is known and differs from ``expected``."""
+    length = report_length(d, field)
+    return length is None or length == expected

@@ -21,6 +21,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import length_is
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x2E3C
@@ -77,8 +78,8 @@ class RoyalKludgeProvider(Provider):
             page = 0xFFF2 if cable else 0xFF00
             if (d.get("usage_page"), d.get("usage")) != (page, 0x0001):
                 continue
-            if (d.get("output_report_byte_length") or 0) != 65 \
-                    or (d.get("input_report_byte_length") or 0) != 65:
+            if not length_is(d, "output_report_byte_length", 65) \
+                    or not length_is(d, "input_report_byte_length", 65):
                 continue
             eligible = True
             got = self._read(d["path"], pid)

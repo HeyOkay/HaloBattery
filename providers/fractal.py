@@ -21,6 +21,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import length_at_least
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x36BC
@@ -45,8 +46,7 @@ def _too_short(d: dict, field: str, minimum: int) -> bool:
     missing value is unknown, not zero. Treating it as zero skipped the Scape's
     only vendor collection on every Windows machine (#656).
     """
-    length = d.get(field)
-    return bool(length) and length < minimum
+    return not length_at_least(d, field, minimum)
 
 
 def parse_state(r, device_type: int) -> Optional[list]:
