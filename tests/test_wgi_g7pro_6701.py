@@ -34,36 +34,25 @@ class G7ProReportTests(unittest.TestCase):
 
     def test_the_same_report_on_other_ids_is_kept(self):
         for vid, pid in ((0x3537, 0x109C), (0x3537, 0x1098), (0x045E, 0x028E), (0x1234, 0x6701)):
-            # 100 of 1000 is refused on 6701 only; 109c's refused report is 1000/1000
             with self.subTest(vid=vid, pid=pid):
                 self.assertEqual(10, self.report(vid=vid, pid=pid).level)
 
 
-XBOX_MODE = dict(name='Xbox One Game Controller', vid=0x3537, pid=0x109C,
-                 status='Discharging', remain=1000, full=1000, rate=None)
-
-
 class G7ProXboxModeTests(unittest.TestCase):
-    """The same pad in its Xbox mode (#665): 1000/1000 on every read at 89 %."""
+    """The same pad in its Xbox mode, 3537:109c: Windows' report there moves.
 
-    def report(self, **changes):
-        return wgi.WgiController(dict(XBOX_MODE, **changes))
+    The #665 owner's second diagnostics (test build 1) log it over two days as
+    remain 700, 700, 400, 1000, 1000, 1000 of full=1000, Discharging, rate=None, with
+    GameSir Nexus at 91 % at the last 1000. In PC mode (6701) the report stayed at
+    100 of 1000 on all ten reads in the same log, so only that one is refused.
+    """
 
-    def test_captured_placeholder_has_no_level(self):
-        report = self.report()
-        self.assertTrue(report.placeholder)
-        self.assertIsNone(report.level)
-
-    def test_other_values_on_this_identity_are_kept(self):
-        for changes, expected in ((dict(remain=890), 89), (dict(remain=100), 10),
-                                  (dict(status='Charging'), 100), (dict(rate=-250), 100)):
-            with self.subTest(changes=changes):
-                self.assertEqual(expected, self.report(**changes).level)
-
-    def test_the_placeholder_on_other_ids_is_kept(self):
-        for vid, pid in ((0x3537, 0x6701), (0x3537, 0x109B), (0x045E, 0x02EA)):
-            with self.subTest(vid=vid, pid=pid):
-                self.assertEqual(100, self.report(vid=vid, pid=pid).level)
+    def test_the_logged_xbox_mode_levels_are_shown(self):
+        for remain, expected in ((700, 70), (400, 40), (1000, 100)):
+            with self.subTest(remain=remain):
+                report = wgi.WgiController(dict(CAPTURED, name='Xbox One Game Controller',
+                                                pid=0x109C, remain=remain))
+                self.assertEqual(expected, report.level)
 
 
 class G7ProFusionTests(unittest.TestCase):
@@ -78,14 +67,14 @@ class G7ProFusionTests(unittest.TestCase):
     def test_the_constant_10_percent_is_not_shown(self):
         self.reports = [dict(CAPTURED)]
         readings = xinput.XInputProvider().poll()
-        self.assertTrue(all(r.level != 10 for r in readings), readings)
-        for r in readings:
-            self.assertIsNone(r.level)
-
-    def test_the_xbox_mode_placeholder_is_not_shown_as_100(self):
-        self.reports = [dict(XBOX_MODE)]
-        readings = xinput.XInputProvider().poll()
-        self.assertTrue(all(r.level != 100 for r in readings), readings)
+        # the pad stays visible: one entry, connected, with no level (HeyOkay's review)
+        self.assertEqual(1, len(readings), readings)
+        [reading] = readings
+        self.assertEqual("xinput:0", reading.key)
+        self.assertTrue(reading.online)
+        self.assertEqual("gamepad", reading.kind)
+        self.assertIsNone(reading.level)
+        self.assertFalse(reading.charging)
 
     def test_a_real_level_on_this_identity_is_still_shown(self):
         self.reports = [dict(CAPTURED, remain=890)]
