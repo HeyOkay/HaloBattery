@@ -170,14 +170,15 @@ class PulsarModelTest(unittest.TestCase):
         # 5406, per Pulsar's web driver cfg.json; model id 27 = X2 CrazyLight Medium.
         dongle = self.plug(pid=0x5502, answers={0x04: POWER, 0x10: model_reply(mid=27)})
         d = self.poll_one(P.PulsarProvider())
-        self.assertEqual(("pulsar:37105502", "Pulsar X2 CrazyLight Medium (2.4 GHz)", 40, False),
+        # on battery 5502 shows Pulsar's voltage level (41 here), not the byte (40)
+        self.assertEqual(("pulsar:37105502", "Pulsar X2 CrazyLight Medium (2.4 GHz)", 41, False),
                          (d.key, d.name, d.level, d.charging))
         self.assertEqual([POWER_REQUEST, MODEL_REQUEST], dongle.sent)
 
     def test_the_led_8k_dongle_keeps_a_generic_name_without_a_model_reply(self):
         self.plug(pid=0x5502, answers={0x04: POWER})
         d = self.poll_one(P.PulsarProvider())
-        self.assertEqual(("Pulsar mouse (LED 8K Dongle)", 40), (d.name, d.level))
+        self.assertEqual(("Pulsar mouse (LED 8K Dongle)", 41), (d.name, d.level))  # voltage level
 
     def test_other_pulsar_ids_are_not_asked(self):
         dongle = self.plug(pid=0x3414)

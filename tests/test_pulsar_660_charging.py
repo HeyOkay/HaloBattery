@@ -77,6 +77,17 @@ class PulsarChargeStartTest(unittest.TestCase):
         self.assertIsNone(start((1000, 64), 90, 1000 + 1801))    # too old to start from
 
 
+class PulsarVoltageLevelTest(unittest.TestCase):
+    def test_app_js_table(self):
+        level = P.pulsar_voltage_level
+        for mv, expected in ((3000, 1), (3050, 1), (3480, 10), (3540, 16), (3600, 20),
+                             (3700, 28), (3956, 64), (3960, 65), (4040, 85), (4052, 88),
+                             (4056, 89), (4110, 100), (4200, 100)):
+            with self.subTest(mv=mv):
+                self.assertEqual(expected, level(mv))
+        self.assertEqual(99, level(4200, True))
+
+
 class Pulsar660Test(unittest.TestCase):
     def setUp(self):
         saved = (P.hid, P.hidlist, P.output_length, P.me5_awake_seconds)
@@ -96,9 +107,40 @@ class Pulsar660Test(unittest.TestCase):
         self.assertEqual(1, len(found), found)
         return found[0]
 
+    def test_on_battery_the_voltage_level_is_shown_not_the_byte(self):
+        # #660 test build 3: the byte said 95 % (5 % steps) while Pulsar showed 88 %
+        self.bus.answers[0x5502][0x04] = power(95, False, 4052)
+        self.assertEqual((88, False), (self.poll().level, self.poll().charging))
+
+    def test_on_battery_the_level_falls_one_point_per_10_seconds_and_never_climbs(self):
+        self.bus.answers[0x5502][0x04] = power(95, False, 4052)
+        self.assertEqual(88, self.poll().level)
+        self.bus.answers[0x5502][0x04] = power(90, False, 4020)    # voltage level 80
+        self.t += 10
+        self.assertEqual(87, self.poll().level)
+        self.t += 30
+        self.assertEqual(84, self.poll().level)
+        self.bus.answers[0x5502][0x04] = power(95, False, 4052)    # back up to 88
+        self.t += 60
+        self.assertEqual(84, self.poll().level)
+
+    def test_the_byte_at_zero_and_at_15(self):
+        self.bus.answers[0x5502][0x04] = power(20, False, 3620)    # voltage level 22
+        self.assertEqual(22, self.poll().level)
+        self.bus.answers[0x5502][0x04] = power(15, False, 3620)
+        self.assertEqual(15, self.poll().level)                    # once per discharge
+        self.bus.answers[0x5502][0x04] = power(0, False, 3400)
+        self.assertEqual(0, self.poll().level)
+
+    def test_other_pulsar_dongles_keep_the_byte_on_battery(self):
+        self.bus.present = {0x5502: False, 0x3524: False}
+        self.bus.present[0x5406] = True
+        self.bus.answers[0x5406] = {0x04: power(95, False, 4052), 0x10: model(26)}
+        self.assertEqual(95, self.poll().level)
+
     def test_power_bank_charge_starts_from_the_level_on_battery(self):
         # #660: on a power bank the byte read 90 % while Pulsar's driver showed 64-65 %
-        self.bus.answers[0x5502][0x04] = power(64, False, 3700)
+        self.bus.answers[0x5502][0x04] = power(65, False, 3956)
         d = self.poll()
         self.assertEqual((64, False), (d.level, d.charging))
         self.t += 30
@@ -108,19 +150,22 @@ class Pulsar660Test(unittest.TestCase):
         self.t += 30                     # three 10-second ticks, voltage level far above
         self.assertEqual(67, self.poll().level)
 
-    def test_unplugged_power_bank_shows_the_reading_again(self):
-        self.bus.answers[0x5502][0x04] = power(64, False, 3700)
+    def test_unplugged_it_carries_on_from_the_charge_and_falls_to_the_voltage_level(self):
+        self.bus.answers[0x5502][0x04] = power(65, False, 3956)
         self.poll()
         self.t += 30
         self.bus.answers[0x5502][0x04] = power(90, True, 4060)
         self.poll()
         self.t += 30
-        self.bus.answers[0x5502][0x04] = power(63, False, 3690)
-        self.assertEqual((63, False), (self.poll().level, self.poll().charging))
+        self.assertEqual(67, self.poll().level)
+        self.bus.answers[0x5502][0x04] = power(65, False, 3952)    # voltage level 63
+        self.assertEqual((67, False), (self.poll().level, self.poll().charging))
+        self.t += 40
+        self.assertEqual(63, self.poll().level)
 
     def test_the_cable_reads_the_mouse_under_the_dongle_key(self):
         # #660: on the cable the mouse enumerates as 3710:3524 and the dongle goes quiet
-        self.bus.answers[0x5502][0x04] = power(64, False, 3700)
+        self.bus.answers[0x5502][0x04] = power(65, False, 3956)
         self.assertEqual("Pulsar X2 CrazyLight Medium (2.4 GHz)", self.poll().name)
         self.t += 40
         self.bus.present[0x3524] = True
@@ -130,8 +175,10 @@ class Pulsar660Test(unittest.TestCase):
         self.assertEqual(("pulsar:37105502", "Pulsar X2 CrazyLight Medium (wired)", 64, True, True),
                          (d.key, d.name, d.level, d.charging, d.online))
         self.assertIn((0x3524, 0x04), self.bus.sent)
+        self.t += 20
+        self.assertEqual(66, self.poll().level)
         self.bus.present[0x3524] = False
-        self.bus.answers[0x5502][0x04] = power(66, False, 3720)
+        self.bus.answers[0x5502][0x04] = power(70, False, 3964)    # voltage level 66
         self.t += 60
         d = self.poll()
         self.assertEqual(("Pulsar X2 CrazyLight Medium (2.4 GHz)", 66, False),
@@ -146,9 +193,9 @@ class Pulsar660Test(unittest.TestCase):
                          (d.key, d.level, d.charging, d.online, d.ui_message))
         self.t += 600
         self.assertIsNone(self.poll().level)          # still nothing to start from
-        # off the charger: the mouse's own reading, which a later charge starts from
+        # off the charger: the voltage level, which a later charge starts from
         self.bus.present[0x3524] = False
-        self.bus.answers[0x5502][0x04] = power(89, False, 3960)
+        self.bus.answers[0x5502][0x04] = power(90, False, 4056)
         self.t += 60
         d = self.poll()
         self.assertEqual((89, False), (d.level, d.charging))
@@ -165,7 +212,7 @@ class Pulsar660Test(unittest.TestCase):
         self.assertEqual((None, False, False), (d.level, d.charging, d.online))
 
     def test_silence_while_charging_is_not_counted_as_charge(self):
-        self.bus.answers[0x5502][0x04] = power(64, False, 3700)
+        self.bus.answers[0x5502][0x04] = power(65, False, 3956)
         self.poll()
         self.t += 30
         self.bus.answers[0x5502][0x04] = power(90, True, 4060)
@@ -180,7 +227,7 @@ class Pulsar660Test(unittest.TestCase):
         self.assertEqual(65, self.poll().level)
 
     def test_from_85_percent_one_point_a_minute(self):
-        self.bus.answers[0x5502][0x04] = power(85, False, 3990)
+        self.bus.answers[0x5502][0x04] = power(85, False, 4040)
         self.poll()
         self.t += 30
         self.bus.answers[0x5502][0x04] = power(99, True, 4100)   # voltage level 98

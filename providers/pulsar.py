@@ -159,6 +159,16 @@ battery reading is over 30 minutes old - Pulsar's driver starts from the voltage
 which reads about 99 % on the charger (#660: 99 % in Halo, 89 % in Pulsar's software
 once unplugged). Halo shows these two ids as charging with no percentage then, until a
 level has been read off the charger.
+
+Off the charger Pulsar's driver does not show the mouse's level byte either, which
+moves in 5 % steps (#660: 95 % in Halo's test build 3 while Pulsar showed 88 %). It
+shows its voltage level (app.js P(), pulsar_voltage_level) and lets the shown number
+only fall, one point per 10-second tick (its $() timer) while the voltage level is
+below it; on battery it never climbs. It starts from the number it showed last (the
+same 30-minute R() rule as a charge), carries on from the charge's level after
+unplugging, drops to 0 when the level byte says 0 and, once per discharge, to 15
+when the byte reaches 15 or less (M()). The shown number is also what a later charge
+starts from. These two ids are shown that way (PulsarBattery).
 """
 from __future__ import annotations
 
@@ -393,6 +403,50 @@ class Me5Charge:
         return self.level
 
 
+def pulsar_voltage_level(mv: int, charging: bool = False) -> int:
+    """app.js P(voltage, charging): the 21-step table, 5 points per step, interpolated.
+
+    app.js leaves a voltage exactly equal to the top entry (4110 mV) at 0 (no entry
+    above it is found); it is treated as the top here."""
+    if mv >= ME5_VOLTAGES[-1]:
+        return 99 if charging else 100
+    upper = bisect_right(ME5_VOLTAGES, mv)
+    if upper == 0:
+        level = 0.0
+    else:
+        step = (ME5_VOLTAGES[upper] - ME5_VOLTAGES[upper - 1]) / 5
+        level = (mv - ME5_VOLTAGES[upper - 1]) / step + 5 * (upper - 1)
+    if level in (0, 15):
+        level += 1
+    return int(level + 0.5)                     # Math.round for non-negative values
+
+
+class PulsarBattery:
+    """The number Pulsar's driver shows off the charger (docstring): it only falls,
+    one point per 10-second tick, towards the voltage level."""
+
+    def __init__(self, level: int, now: float):
+        self.level = level
+        self.next_tick: Optional[float] = now + 10
+        self.snapped_15 = False
+
+    def update(self, raw: int, mv: Optional[int], now: float) -> int:
+        valid_mv = mv is not None and 2500 <= mv <= 4500
+        target = pulsar_voltage_level(mv) if valid_mv else raw
+        if self.next_tick is None or now - self.next_tick > 7200:
+            self.next_tick = now + 10           # resume without replaying a long gap
+        while self.next_tick <= now:
+            if target < self.level and self.level > 0:
+                self.level -= 1
+            self.next_tick += 10
+        if raw == 0:
+            self.level = 0
+        elif raw <= 15 and self.level >= 15 and not self.snapped_15:
+            self.snapped_15 = True
+            self.level = 15
+        return self.level
+
+
 def pulsar_charge_start(anchor: Optional[Tuple[float, int]], target: int,
                         now: float) -> Optional[int]:
     """The level a charge starts from: app.js R(stored, current, seconds since stored).
@@ -506,6 +560,7 @@ class PulsarProvider(Provider):
         # (when, level) and the charge being followed (PULSAR_SMOOTHED)
         self._pulsar_anchor: Dict[str, Tuple[float, int]] = {}
         self._pulsar_charge: Dict[str, Me5Charge] = {}
+        self._pulsar_battery: Dict[str, PulsarBattery] = {}
 
     def _me5_wired_level(self, raw: int, charging: bool, mv: Optional[int]) -> int:
         if not charging:
@@ -531,12 +586,26 @@ class PulsarProvider(Provider):
         """Pulsar's displayed level for a smoothed id (key = the receiver's key);
         None while charging with no reading on battery to start from."""
         now = me5_awake_seconds()
-        if not charging or now is None:
+        if now is None:
             self._pulsar_charge.pop(key, None)
-            if not charging and now is not None:
-                self._pulsar_anchor[key] = (now, raw)
-                return raw
+            self._pulsar_battery.pop(key, None)
             return me5_display_level(raw, charging, mv)
+        if not charging:
+            charge = self._pulsar_charge.pop(key, None)
+            battery = self._pulsar_battery.get(key)
+            if battery is None:
+                valid_mv = mv is not None and 2500 <= mv <= 4500
+                target = pulsar_voltage_level(mv) if valid_mv else raw
+                if charge is not None:
+                    start = charge.level            # unplugged: carry on from the charge
+                else:
+                    start = pulsar_charge_start(self._pulsar_anchor.get(key), target, now)
+                battery = self._pulsar_battery[key] = PulsarBattery(
+                    target if start is None else start, now)
+            level = battery.update(raw, mv, now)
+            self._pulsar_anchor[key] = (now, level)
+            return level
+        self._pulsar_battery.pop(key, None)
         charge = self._pulsar_charge.get(key)
         if charge is None:
             valid_mv = mv is not None and 2500 <= mv <= 4500
@@ -959,6 +1028,9 @@ class PulsarProvider(Provider):
                 self._pulsar_charge[key].next_tick = None
             if key not in present and key not in plugged_cables:
                 del self._pulsar_charge[key]
+        for key in list(self._pulsar_battery):
+            if key not in present and key not in plugged_cables:
+                del self._pulsar_battery[key]
         for key in list(self._last):
             name, level, charging, seen, kind = self._last[key]
             if key in found:
