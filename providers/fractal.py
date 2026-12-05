@@ -21,6 +21,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import length_at_least
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x36BC
@@ -36,6 +37,16 @@ READ_TIMEOUT_MS = 250
 LISTEN_MS = 1000
 KEY = "fractal:scape"
 NAME = "Fractal Scape"
+
+
+def _too_short(d: dict, field: str, minimum: int) -> bool:
+    """True only when Windows *reported* a length below ``minimum``.
+
+    hidapi 0.15 on Windows leaves the report lengths out of the enumeration, so a
+    missing value is unknown, not zero. Treating it as zero skipped the Scape's
+    only vendor collection on every Windows machine (#656).
+    """
+    return not length_at_least(d, field, minimum)
 
 
 def parse_state(r, device_type: int) -> Optional[list]:
@@ -64,13 +75,14 @@ class FractalProvider(Provider):
             return []
 
         eligible = False
+        seen = [d for d in infos if d.get("product_id") in PIDS]
         for d in infos:
             pid = d.get("product_id")
             if pid not in PIDS:
                 continue
             if ((d.get("usage_page"), d.get("usage")) != (PAGE, USAGE)
-                    or (d.get("output_report_byte_length") or 0) < 4
-                    or (d.get("input_report_byte_length") or 0) < 24):
+                    or _too_short(d, "output_report_byte_length", 4)
+                    or _too_short(d, "input_report_byte_length", 24)):
                 continue
             eligible = True
             cable = pid == CABLE
@@ -83,6 +95,12 @@ class FractalProvider(Provider):
                                  kind="headset",
                                  via="USB cable" if cable else "2.4 GHz dongle")]
         if not eligible:
+            if seen:          # say why, instead of a silent empty poll
+                self._diag.append(
+                    f"[Fractal] {VID:04x} present but no usable ff00:0001 collection: "
+                    + ", ".join(f"{d.get('product_id', 0):04x} if={d.get('interface_number')} "
+                                f"{d.get('usage_page', 0):04x}:{d.get('usage', 0):04x}"
+                                for d in seen))
             return []
         self._diag.append("  no answer (headset off or out of range)")
         return [DeviceStatus(KEY, NAME, None, False, False, "fractal", kind="headset")]

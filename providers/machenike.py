@@ -19,6 +19,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import length_is
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x248A
@@ -81,8 +82,8 @@ class MachenikeProvider(Provider):
                     continue
                 if ((d.get("interface_number") != (2 if cable else 1))
                         or (d.get("usage_page"), d.get("usage")) != (PAGE, USAGE)
-                        or (d.get("input_report_byte_length") or 0) != 33
-                        or (d.get("output_report_byte_length") or 0) != 33):
+                        or not length_is(d, "input_report_byte_length", 33)
+                        or not length_is(d, "output_report_byte_length", 33)):
                     continue
                 got = self._read(d["path"], cable)
                 if got is None:

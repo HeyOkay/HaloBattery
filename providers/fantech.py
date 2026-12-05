@@ -24,6 +24,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import length_at_least
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x25A7
@@ -87,7 +88,7 @@ class FantechProvider(Provider):
         for pid in PIDS:
             entries = [d for d in infos if d.get("product_id") == pid]
             cmd_entry = next((d for d in entries
-                              if (d.get("feature_report_byte_length") or 0) >= LEN), None)
+                              if length_at_least(d, "feature_report_byte_length", LEN)), None)
             if cmd_entry is None:
                 continue
             got = self._read(cmd_entry, entries, pid == REDRAGON)
@@ -106,10 +107,10 @@ class FantechProvider(Provider):
         readers = []
         try:
             cmd.open_path(cmd_entry["path"])
-            if (cmd_entry.get("input_report_byte_length") or 0) >= 6:
+            if length_at_least(cmd_entry, "input_report_byte_length", 6):
                 readers.append(cmd)
             for d in entries:
-                if d is cmd_entry or (d.get("input_report_byte_length") or 0) < 6:
+                if d is cmd_entry or not length_at_least(d, "input_report_byte_length", 6):
                     continue
                 try:
                     dev = hid.device()  # type: ignore[union-attr]

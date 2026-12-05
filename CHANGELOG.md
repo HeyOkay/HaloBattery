@@ -133,6 +133,17 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Fractal Design Scape: the reader skipped the headset's only vendor collection on
+  Windows, because hidapi there reports no report lengths and a missing length was
+  treated as zero. It now treats a missing length as unknown, and says in Diagnostics
+  when a Scape is present without a usable collection (#656).
+
+- The same mistake kept eleven more readers from ever running on Windows: Areson,
+  Fantech / Redragon Invader Pro, JBL HIDV3, MOONDROP, the older MSI wireless mice,
+  Ninjutso Sprime, Wraith, CHERRY, Machenike L7, Royal Kludge and the Arbiter mice
+  checked report lengths that Windows hidapi never fills in. A missing length is now
+  read from Windows' own HID parser (a zero-access open, nothing sent to the device),
+  and treated as unknown, not zero, when Windows cannot say either.
 - Identify the next pre-release as 1.18.1 and allow its updater to install the
   stable 1.18.1 when available. Preview What's new uses the bundled changelog.
 - Name the shared Compx receiver (`3554:FA09`) "Compx 2.4 GHz keyboard" instead of

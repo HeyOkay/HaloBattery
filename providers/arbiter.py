@@ -21,6 +21,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import length_is
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x373E
@@ -81,7 +82,7 @@ class ArbiterProvider(Provider):
             got = None
             for d in infos:
                 if d.get("product_id") != pid or d.get("usage_page") != PAGE \
-                        or (d.get("feature_report_byte_length") or 0) != FEATURE_LEN:
+                        or not length_is(d, "feature_report_byte_length", FEATURE_LEN):
                     continue
                 got = self._read(d["path"])
                 if got is not None:
