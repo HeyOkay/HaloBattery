@@ -16,7 +16,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 - Pulsar mice on the LED 8K Dongle Gen.2 (`3710:5502`, shipped with the X2 CrazyLight
   Medium): read and named like the ones on the 8K Dongle Gen.2. Pulsar's own web driver
-  lists this dongle next to `5406` with the same commands (#660).
+  lists this dongle next to `5406` with the same commands (#660). On its USB cable the
+  mouse (`3710:3524`, in the same driver's wired list) is read too and keeps the
+  dongle's icon, and while it charges the level climbs the way Pulsar's driver shows
+  it instead of jumping with the charging voltage.
 - Darmoshark N3, M3 and M3S on the 2.4 GHz receiver (`248a:ff30`, `248a:ff31`)
   and on their cable, read over the receiver's `008c:0001` collection with the
   vendor's own status report (#616).

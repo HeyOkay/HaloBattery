@@ -1,0 +1,181 @@
+"""#660: Pulsar X2 CrazyLight Medium on the LED 8K Dongle (3710:5502) and on its cable
+(3710:3524), and the level shown while it charges (providers/pulsar.py).
+
+No hardware is needed. Frames are built the way the mouse sends them: report 8,
+command 0x04, level in byte 6, charging flag in byte 7, millivolts in bytes 8-9,
+checksum 0x55 minus the sum.
+"""
+import os
+import sys
+import types
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from providers import pulsar as P  # noqa: E402
+
+
+def power(level, charging=False, mv=3800):
+    frame = [0x08, 0x04, 0, 0, 0, 0x02, level, int(charging), mv >> 8, mv & 0xFF] + [0] * 6
+    return bytes(frame + [(0x55 - sum(frame)) & 0xFF])
+
+
+def model(mid):
+    frame = [0x08, 0x10, 0, 0, 0, 0x03, 87, mid] + [0] * 8
+    return bytes(frame + [(0x55 - sum(frame)) & 0xFF])
+
+
+class Bus:
+    """The dongle and, when plugged, the mouse on its cable; each answers its script."""
+
+    def __init__(self):
+        self.answers = {0x5502: {0x10: model(27)}, 0x3524: {0x10: model(27)}}
+        self.present = {0x5502: True, 0x3524: False}
+        self.sent = []
+        self.pending = {}
+
+    def path(self, pid):
+        return b"\\\\?\\hid#vid_3710&pid_%04x#col05" % pid
+
+    def enumerate(self, vid):
+        if vid != 0x3710:
+            return []
+        return [{"path": self.path(pid), "interface_number": 1, "usage_page": 0xFF02,
+                 "usage": 0x0002, "product_id": pid, "vendor_id": 0x3710}
+                for pid, here in self.present.items() if here]
+
+    def device_class(self):
+        bus = self
+
+        class FakeDevice:
+            def open_path(self, path):
+                self.pid = int(path.split(b"pid_")[1][:4], 16)
+                if not bus.present[self.pid]:
+                    raise OSError("device gone")
+
+            def write(self, frame):
+                bus.sent.append((self.pid, frame[1]))
+                bus.pending[self.pid] = bus.answers[self.pid].get(frame[1], b"")
+
+            def read(self, length, timeout_ms=0):
+                return bus.pending.pop(self.pid, b"")
+
+            def close(self):
+                pass
+
+        return FakeDevice
+
+
+class PulsarChargeStartTest(unittest.TestCase):
+    def test_app_js_start_rule(self):
+        start = P.pulsar_charge_start
+        self.assertEqual(90, start(None, 90, 1000))              # nothing on battery seen
+        self.assertEqual(64, start((1000, 64), 90, 1030))         # under a minute: as stored
+        self.assertEqual(81, start((1000, 64), 90, 1600))         # 64 + 0.028 * 600 = 80.8
+        self.assertEqual(64, start((1000, 64), 70, 1600))         # within the bounds: as stored
+        self.assertEqual(56, start((1000, 64), 10, 1600))         # 64 - 0.014 * 600 = 55.6
+        self.assertEqual(90, start((1000, 64), 90, 1000 + 1801))  # too old: the reading
+
+
+class Pulsar660Test(unittest.TestCase):
+    def setUp(self):
+        saved = (P.hid, P.hidlist, P.output_length, P.me5_awake_seconds)
+        self.addCleanup(lambda: setattr(P, "hid", saved[0]) or setattr(P, "hidlist", saved[1])
+                        or setattr(P, "output_length", saved[2])
+                        or setattr(P, "me5_awake_seconds", saved[3]))
+        self.bus = Bus()
+        self.t = 5000.0
+        P.output_length = lambda path: 17
+        P.hidlist = types.SimpleNamespace(enumerate=self.bus.enumerate)
+        P.hid = types.SimpleNamespace(device=self.bus.device_class())
+        P.me5_awake_seconds = lambda: self.t
+        self.provider = P.PulsarProvider()
+
+    def poll(self):
+        found = [d for d in self.provider.poll() if d.key.startswith("pulsar:3710")]
+        self.assertEqual(1, len(found), found)
+        return found[0]
+
+    def test_power_bank_charge_starts_from_the_level_on_battery(self):
+        # #660: on a power bank the byte read 90 % while Pulsar's driver showed 64-65 %
+        self.bus.answers[0x5502][0x04] = power(64, False, 3700)
+        d = self.poll()
+        self.assertEqual((64, False), (d.level, d.charging))
+        self.t += 30
+        self.bus.answers[0x5502][0x04] = power(90, True, 4060)
+        d = self.poll()
+        self.assertEqual(("pulsar:37105502", 64, True), (d.key, d.level, d.charging))
+        self.t += 30                     # three 10-second ticks, voltage level far above
+        self.assertEqual(67, self.poll().level)
+
+    def test_unplugged_power_bank_shows_the_reading_again(self):
+        self.bus.answers[0x5502][0x04] = power(64, False, 3700)
+        self.poll()
+        self.t += 30
+        self.bus.answers[0x5502][0x04] = power(90, True, 4060)
+        self.poll()
+        self.t += 30
+        self.bus.answers[0x5502][0x04] = power(63, False, 3690)
+        self.assertEqual((63, False), (self.poll().level, self.poll().charging))
+
+    def test_the_cable_reads_the_mouse_under_the_dongle_key(self):
+        # #660: on the cable the mouse enumerates as 3710:3524 and the dongle goes quiet
+        self.bus.answers[0x5502][0x04] = power(64, False, 3700)
+        self.assertEqual("Pulsar X2 CrazyLight Medium (2.4 GHz)", self.poll().name)
+        self.t += 40
+        self.bus.present[0x3524] = True
+        self.bus.answers[0x5502][0x04] = b""
+        self.bus.answers[0x3524][0x04] = power(88, True, 4100)
+        d = self.poll()
+        self.assertEqual(("pulsar:37105502", "Pulsar X2 CrazyLight Medium (wired)", 64, True, True),
+                         (d.key, d.name, d.level, d.charging, d.online))
+        self.assertIn((0x3524, 0x04), self.bus.sent)
+        self.bus.present[0x3524] = False
+        self.bus.answers[0x5502][0x04] = power(66, False, 3720)
+        self.t += 60
+        d = self.poll()
+        self.assertEqual(("Pulsar X2 CrazyLight Medium (2.4 GHz)", 66, False),
+                         (d.name, d.level, d.charging))
+
+    def test_a_cable_without_history_starts_from_the_reading(self):
+        self.bus.present = {0x5502: True, 0x3524: True}
+        self.bus.answers[0x3524][0x04] = power(72, True, 3990)
+        self.assertEqual((72, True), (self.poll().level, self.poll().charging))
+
+    def test_silence_while_charging_is_not_counted_as_charge(self):
+        self.bus.answers[0x5502][0x04] = power(64, False, 3700)
+        self.poll()
+        self.t += 30
+        self.bus.answers[0x5502][0x04] = power(90, True, 4060)
+        self.assertEqual(64, self.poll().level)
+        self.bus.answers[0x5502][0x04] = b""
+        self.t += 600
+        self.assertFalse(self.poll().online)
+        self.bus.answers[0x5502][0x04] = power(90, True, 4060)
+        self.t += 5
+        self.assertEqual(64, self.poll().level)  # the 10 silent minutes did not add 60 points
+        self.t += 10
+        self.assertEqual(65, self.poll().level)
+
+    def test_from_85_percent_one_point_a_minute(self):
+        self.bus.answers[0x5502][0x04] = power(85, False, 3990)
+        self.poll()
+        self.t += 30
+        self.bus.answers[0x5502][0x04] = power(99, True, 4100)   # voltage level 98
+        self.assertEqual(85, self.poll().level)
+        self.t += 10
+        self.assertEqual(86, self.poll().level)
+        self.t += 59
+        self.assertEqual(86, self.poll().level)
+        self.t += 1
+        self.assertEqual(87, self.poll().level)
+
+    def test_other_pulsar_dongles_keep_the_raw_byte_while_charging(self):
+        self.bus.present = {0x5502: False, 0x3524: False}
+        self.bus.present[0x5406] = True
+        self.bus.answers[0x5406] = {0x04: power(90, True, 4060), 0x10: model(26)}
+        self.assertEqual(90, self.poll().level)
+
+
+if __name__ == "__main__":
+    unittest.main()

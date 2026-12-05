@@ -136,7 +136,23 @@ CrazyLight Medium in #660) is read and named the same way. Pulsar's own web driv
 wireless-mouse id list, served by the same code (BatteryLevel = command 4, checksum
 0x55 minus the sum), and the dongle exposes the same 17-byte ff02:0002 collection on
 interface 1 (#660's diagnostics; BatteryHub's device request ferloom#436 lists the
-same layout). Not yet confirmed on hardware.
+same layout). On hardware in #660 the dongle answered while the mouse ran on
+battery, and went quiet once the mouse was on its USB cable: the mouse then enumerates
+by itself as 3710:3524 ('X2 CrazyLight Medium', the same ff02:0002 collection on
+interface 1), an id in the same web driver's wired-mouse list, so it is read there and
+reported under the dongle's key (RECEIVER_OF), like the other cables.
+
+While these two charge, the level byte follows the raised charging voltage (#660:
+90 % on a power bank while Pulsar's driver showed 64-65 %). Pulsar's driver
+(app.js, the batteryOptimize path behind BatteryLevel) shows a smoothed level then:
+it starts from the last level it showed, kept for up to 30 minutes and allowed to
+drift by no more than 0.028 %/s up or 0.014 %/s down from it, then climbs one point
+per 10-second tick only while the voltage level (the same 21-step table as
+ME5_VOLTAGES) is more than 10 points above it, and one point a minute (its T()
+timer) once it is at 85 % with the voltage level at 95 % or more. Me5Charge below is
+that same routine, read from Dark Project's HIDUsb.dll, where that last step takes
+5 minutes; these two ids use it with Pulsar's minute, on either transport, starting from the last reading taken on
+battery (pulsar_charge_start).
 """
 from __future__ import annotations
 
@@ -172,7 +188,10 @@ MODEL_LENGTH_INDEX = 5
 MODEL_CID_INDEX = 6
 MODEL_MID_INDEX = 7
 # Pulsar ids (vendor 0x3710) whose mouse is asked for its model, and how it is connected
-MODEL_PIDS = {0x5406: "2.4 GHz", 0x5502: "2.4 GHz", 0x3510: "wired"}
+MODEL_PIDS = {0x5406: "2.4 GHz", 0x5502: "2.4 GHz", 0x3510: "wired", 0x3524: "wired"}
+# ids whose level is smoothed while charging the way Pulsar's driver does (docstring)
+PULSAR_SMOOTHED = frozenset({(0x3710, 0x5502), (0x3710, 0x3524)})
+PULSAR_ANCHOR_S = 1800          # app.js R(): an older reading is not a starting point
 
 # This 8K dongle rejects WriteFile on its vendor collection and only answers
 # HID SET_REPORT, so it takes the path in compx.set_output_query().
@@ -272,6 +291,7 @@ PIDS: Dict[int, Dict[int, str]] = {
         0x5502: "Pulsar mouse (LED 8K Dongle)",   # #660; named by the model reply
         0x3414: "Pulsar X2 CrazyLight Mini (wired)",
         0x3510: "Pulsar X2N CrazyLight (wired)",
+        0x3524: "Pulsar X2 CrazyLight Medium (wired)",   # #660, the LED 8K Dongle's mouse
     },
     # G-Wolves' shared 8K receiver: the WARG's owner ran the read-only probe from #82
     # on his unit (#297). This frame on ff02:0002 got a valid power reply (80 %, 4013
@@ -285,7 +305,8 @@ PIDS: Dict[int, Dict[int, str]] = {
 # receiver's key so the tray keeps one icon across a plug or unplug (docstring)
 RECEIVER_OF: Dict[str, str] = {"pulsar:3554f58c": "pulsar:3554f58a",
                                "pulsar:373b1273": "pulsar:3554f58a",
-                               "pulsar:3554fb2d": "pulsar:3554f5bc"}
+                               "pulsar:3554fb2d": "pulsar:3554f5bc",
+                               "pulsar:37103524": "pulsar:37105502"}
 
 # ids whose pictogram is not a mouse: the Compx exchange is shared with keyboards,
 # and the AULA F75's receiver publishes the same ff02:0002 collection (#247)
@@ -338,9 +359,10 @@ def me5_awake_seconds() -> Optional[float]:
 class Me5Charge:
     """Track one wired charge. A rise in voltage on plug-in is almost immediate."""
 
-    def __init__(self, level: int, now: float):
+    def __init__(self, level: int, now: float, slow_s: float = 300):
         self.level = level
         self.next_tick: Optional[float] = now + 10
+        self.slow_s = slow_s        # the step from 85 %: HIDUsb.dll 300 s, Pulsar app.js 60 s
 
     def update(self, raw: int, mv: Optional[int], now: float) -> int:
         # HIDUsb.dll 1.0.0.32, 0x6425-0x648e. Account for elapsed ticks, so the
@@ -360,8 +382,23 @@ class Me5Charge:
             slow = target >= 95 and self.level >= 85
             if slow or target - self.level > 10:
                 self.level = min(99, self.level + 1)
-            self.next_tick += 300 if slow else 10
+            self.next_tick += self.slow_s if slow else 10
         return self.level
+
+
+def pulsar_charge_start(anchor: Optional[Tuple[float, int]], target: int, now: float) -> int:
+    """The level a charge starts from: app.js R(stored, current, seconds since stored)."""
+    if anchor is None:
+        return target
+    elapsed = now - anchor[0]
+    if elapsed < 0 or elapsed > PULSAR_ANCHOR_S:
+        return target
+    stored = anchor[1]
+    if elapsed < 60:
+        return stored
+    upper = min(100.0, stored + 0.028 * elapsed)
+    lower = max(0.0, stored - 0.014 * elapsed)
+    return round(upper if target > upper else lower if target < lower else stored)
 
 
 def parse_me5_power(r) -> Optional[Tuple[int, bool]]:
@@ -454,6 +491,10 @@ class PulsarProvider(Provider):
         self._via_cable: set = set()           # receiver keys last read on the cable
         self._me5_anchor: Optional[Tuple[float, int]] = None
         self._me5_charge: Optional[Me5Charge] = None
+        # Pulsar's smoothed ids, by the receiver's key: the last level on battery
+        # (when, level) and the charge being followed (PULSAR_SMOOTHED)
+        self._pulsar_anchor: Dict[str, Tuple[float, int]] = {}
+        self._pulsar_charge: Dict[str, Me5Charge] = {}
 
     def _me5_wired_level(self, raw: int, charging: bool, mv: Optional[int]) -> int:
         if not charging:
@@ -473,6 +514,23 @@ class PulsarProvider(Provider):
             self._me5_charge = Me5Charge(initial, now)
             self._me5_anchor = None
         return self._me5_charge.update(raw, mv, now)
+
+    def _pulsar_level(self, key: str, raw: int, charging: bool, mv: Optional[int]) -> int:
+        """Pulsar's displayed level for a smoothed id (key = the receiver's key)."""
+        now = me5_awake_seconds()
+        if not charging or now is None:
+            self._pulsar_charge.pop(key, None)
+            if not charging and now is not None:
+                self._pulsar_anchor[key] = (now, raw)
+                return raw
+            return me5_display_level(raw, charging, mv)
+        charge = self._pulsar_charge.get(key)
+        if charge is None:
+            valid_mv = mv is not None and 2500 <= mv <= 4500
+            target = me5_voltage_level(mv) if valid_mv else raw
+            start = pulsar_charge_start(self._pulsar_anchor.get(key), target, now)
+            charge = self._pulsar_charge[key] = Me5Charge(min(99, start), now, slow_s=60)
+        return charge.update(raw, mv, now)
 
     def legacy_key_aliases(self) -> Dict[str, str]:
         """The cable keys this provider used before RECEIVER_OF -> the receiver key it
@@ -833,6 +891,10 @@ class PulsarProvider(Provider):
                         if not on_cable:
                             me5_wireless = (time.monotonic(), raw)
                     self._diag.append(f"  HID {raw}%, {mv} mV, displayed {level}%")
+                elif (vid, pid) in PULSAR_SMOOTHED:
+                    raw = level
+                    level = self._pulsar_level(RECEIVER_OF.get(key, key), raw, on_cable, mv)
+                    self._diag.append(f"  HID {raw}%, {mv} mV, displayed {level}%")
                 elif mv:
                     self._diag.append(f"  {mv} mV")
                 if vid == 0x3710 and pid in MODEL_PIDS:
@@ -869,13 +931,19 @@ class PulsarProvider(Provider):
             # A silent cable may be asleep. Do not advance over the gap.
             self._me5_charge.next_tick = None
         plugged_cables = {RECEIVER_OF[k] for k in present if k in RECEIVER_OF}
+        for key in list(self._pulsar_charge):
+            if key not in found:
+                # silent (asleep) or gone: do not count the gap as charging time
+                self._pulsar_charge[key].next_tick = None
+            if key not in present and key not in plugged_cables:
+                del self._pulsar_charge[key]
         for key in list(self._last):
             name, level, charging, seen, kind = self._last[key]
             if key in found:
                 continue
             if key in self._via_cable and key not in plugged_cables:
                 vid, pid = int(key[7:11], 16), int(key[11:15], 16)
-                name, charging = PIDS.get(vid, {}).get(pid, name), False
+                name, charging = self._models.get(key) or PIDS.get(vid, {}).get(pid, name), False
                 self._last[key] = (name, level, charging, seen, kind)
                 self._via_cable.discard(key)
             if key in present or key in plugged_cables:
