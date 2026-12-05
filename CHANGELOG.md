@@ -210,6 +210,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   tray (#603).
 - Read the Attack Shark X11 revision that announces model code `0x07` on its
   `1d57:fa60` receiver (#646).
+- Read the Inphic IN6, which announces model code `0x41` on the same `1d57:fa60`
+  receiver family; shown as "Inphic IN6" (#691).
 - A HID collection without an input report (such as `000b:0000` on the Attack Shark
   `1d57:fa60` receiver) no longer fails the whole provider poll with "report size must
   be within the transport 32 KiB limit"; only that read fails, as with hidapi (#647).

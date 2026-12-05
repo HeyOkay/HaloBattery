@@ -261,6 +261,18 @@ class PollTest(unittest.TestCase):
         self.assertEqual([(s.key, s.name, s.level, s.charging) for s in out],
                          [("inphic:fa60", "Attack Shark X11", 95, False)])
 
+    def test_the_inphic_in6_with_model_0x41_reads(self):
+        # `03 41 40 01 30` = 48 %, caught on the IN6's fa60 receiver ("Beken") in #691
+        frame = [0x03, 0x41, 0x40, 0x01, 0x30]
+        self.assertEqual(I.parse_frame(frame, ATTACK), (48, False))
+        self.assertEqual(I.parse_frame([0x03, 0x41, 0x40, 0x03, 0x30], ATTACK), (None, True))
+        self.assertIsNone(I.parse_frame(frame, INPHIC))   # fa65's list does not take it
+        entries = receiver_entries(pid=0xFA60, prefix=b"as")
+        cols = self.cols(entries, replies=(frame,), answer=AS_STATUS_PATH)
+        out = self.poll(entries, cols)
+        self.assertEqual([(s.key, s.name, s.level, s.charging) for s in out],
+                         [("inphic:fa60", "Inphic IN6", 48, False)])
+
     def test_both_receivers_present_read_side_by_side(self):
         entries = receiver_entries() + receiver_entries(pid=0xFA60, prefix=b"as")
         cols = self.cols(entries, replies=(LEVEL75,), answer=STATUS_PATH)
