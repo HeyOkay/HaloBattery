@@ -214,6 +214,7 @@ of them confirmed.
 | [Pulsar PRO Dongle / ZYWOO The Chosen X](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 2.4 GHz receiver or USB cable (3710:5405/7401) | no |
 | [ATK Zero](protocols.md#atk-zero-8k-nano-mercury-and-z87) | USB cable or receiver (373b:1154/124f/1155) | no |
 | [ATK 8K Nano / Mercury I / Z87](protocols.md#atk-zero-8k-nano-mercury-and-z87) | Receiver or cable (373b:1178/107c/1012) | no |
+| [ATK NK 8K NANO dongle (A9 Pro Max 3.0 NK)](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 8K receiver (373b:11dc) | no (#671) |
 | [Keychron 4K Link mice](protocols.md#keychron-additions) | 4K receiver (3434:d038) | no |
 | [Keychron 1K Link mice](protocols.md#keychron-additions) | 1K receiver (3434:d030/d031) | no |
 | [Keychron Link-KM mouse](protocols.md#keychron-additions) | 2.4 GHz receiver (3434:d029) | no |

@@ -2609,6 +2609,15 @@ Battery** - none of the four was on hand.
   cable and 1 on a receiver, and checksum `0x7d`. Command 07 reads the level;
   command 08 answers `02` for charging on the cable. The cable is preferred
   when both identities are present.
+- **NK 8K NANO dongle, `373b:11dc`** ("NK mouse 8K NANO dongle", shipped with
+  the ATK A9 Pro Max 3.0 NK, [#671](https://github.com/HeyOkay/HaloBattery/issues/671)).
+  Read exactly like the NK NANO dongle `373b:1216`, which is confirmed on
+  hardware: BITMOUSE frames on usage `ff05:0001`, target 1, command 07 for the
+  level and 0f for charging. ATK's web driver (ATK HUB 3.2.35,
+  `filter-SLVo8CnF.js`) lists `4572` (`0x11dc`) next to `4630` (`0x1216`) in
+  its BITMOUSE receiver filters with the same usage and flags, and the #671
+  diagnostics show the same collections as 1216's. Not yet confirmed on
+  hardware.
 - **8K Nano, `373b:1178`.** Usage `ff10:0001`; feature report 0 carries
   `00 82`, the reply is an input report starting `82`, byte 9 is the link
   state (0 = no mouse), byte 8 is `bit 7 = charging`, `bits 0..6 = percent`.
