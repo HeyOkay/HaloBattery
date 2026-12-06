@@ -46,6 +46,7 @@ class FakeDevice:
         self.path = None
         self.command = None
         self.sent = []
+        self.asked = []                # (path, command), in order
 
     def open_path(self, path):
         self.path = path
@@ -53,6 +54,7 @@ class FakeDevice:
     def send_feature_report(self, data):
         self.command = data[1]
         self.sent.append(bytes(data))
+        self.asked.append((self.path, data[1]))
         return len(data)
 
     def get_feature_report(self, report_id, size):
@@ -165,10 +167,13 @@ class PollTests(unittest.TestCase):
         self.assertIn("already read on the other transport", "\n".join(diag))
 
     def test_a_silent_first_collection_does_not_stop_the_second(self):
-        device = FakeDevice({b"recv": {0x03: BOND, 0x06: STATUS},
-                             b"wired": {0x06: h("51 06 01 00 8A 24 10 FF 05 01 01 57 00")}})
-        out, _diag = self.poll(device, [WIRED, RECEIVER])   # wired first, but silent on the dongle
-        self.assertEqual(87, out[0].level)
+        # review on #684: the wired collection gives no status reply at all, so only the
+        # live receiver can supply the level - and its status query must have been sent
+        device = FakeDevice({b"recv": {0x03: BOND, 0x06: STATUS}, b"wired": {}})
+        out, _diag = self.poll(device, [WIRED, RECEIVER])   # wired first, and silent
+        self.assertEqual([("Darmoshark N3", 87)], [(d.name, d.level) for d in out])
+        self.assertIn((b"wired", 0x06), device.asked)       # the cable was tried first
+        self.assertIn((b"recv", 0x06), device.asked)        # then the receiver was asked
 
 
 class CollectionTests(unittest.TestCase):
