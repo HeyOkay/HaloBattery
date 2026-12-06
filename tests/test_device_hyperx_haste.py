@@ -115,3 +115,52 @@ class PollTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TransportOrderTest(unittest.TestCase):
+    """Review on #686: a silent receiver listed first must not hide the live cable."""
+
+    def setUp(self):
+        self._saved = (H.hid, H.hidlist)
+        self.provider = H.HyperxHasteProvider()
+
+    def tearDown(self):
+        H.hid, H.hidlist = self._saved
+
+    def poll(self, infos, devices):
+        opened = []
+
+        class Routed:
+            def open_path(inner, path):
+                opened.append(path)
+                inner.dev = devices[path]
+                inner.dev.open_path(path)
+
+            def __getattr__(inner, name):
+                return getattr(inner.dev, name)
+
+        H.hid = types.SimpleNamespace(device=Routed)
+        H.hidlist = types.SimpleNamespace(enumerate=lambda vid=0: list(infos))
+        return self.provider.poll(), opened
+
+    def receiver_and_cable(self):
+        return [dict(entry(), path=b"rf"), dict(entry(pid=H.CABLE_PID), path=b"usb")]
+
+    def test_a_silent_receiver_listed_first_does_not_hide_the_cable(self):
+        res, opened = self.poll(self.receiver_and_cable(),
+                                {b"rf": FakeDevice(), b"usb": FakeDevice([reply(93, 1)])})
+        self.assertEqual([(s.key, s.level, s.charging, s.online) for s in res],
+                         [("hyperx:haste", 93, True, True)])
+        self.assertEqual(opened, [b"usb"])          # the cable is asked first
+
+    def test_a_silent_cable_falls_back_to_the_receiver(self):
+        res, opened = self.poll(self.receiver_and_cable(),
+                                {b"rf": FakeDevice([reply(71, 0)]), b"usb": FakeDevice()})
+        self.assertEqual([(s.key, s.level, s.charging) for s in res],
+                         [("hyperx:haste", 71, False)])
+        self.assertEqual(opened, [b"usb", b"rf"])
+
+    def test_a_zero_report_length_is_unknown_not_short(self):
+        dev = FakeDevice([reply(55, 0)])
+        res, _ = self.poll([dict(entry(out_len=0), path=b"rf")], {b"rf": dev})
+        self.assertEqual([s.level for s in res], [55])

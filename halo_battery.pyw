@@ -167,6 +167,7 @@ from providers import (AmInfinityProvider, AstroProvider, AsusProvider,  # noqa:
                        HyperXCloudCoreProvider, HyperXProvider, IoAuroraProvider, JblProvider,
                        JblQuantum350Provider, KeychronProvider, AkgProvider, AlienwareAw920hProvider, AulaA7ProProvider, PsLinkProvider, NuphyProvider, DarkrimProvider, AtkExtraProvider, CrocirisProvider, ScyroxProvider, SemicoProvider, ZebronicsProvider, EvgaProvider, NiceboyProvider, PiaoProvider, PressPlayProvider, LamzuProvider, LofreeProvider,
                        LogitechProvider, LogitechCenturionProvider, LogitechG325Provider,
+                       CompxMiceProvider, EndorfyProvider, EvisionProvider, HyperxHasteProvider,
                        LogitechG435RtkProvider,
                        MchoseProvider, NintendoProvider, NzxtProvider, PlayStationProvider, PulsarProvider,
                        RazerProvider, SteelSeriesEliteProvider, SteelSeriesProvider,
@@ -305,6 +306,10 @@ PROVIDER_LABELS = {
     "gwolves": "G-Wolves mice",
     "hid_battery": "Other standard-HID devices",
     "hyperx": "HyperX Cloud II Wireless",
+    "hyperx_haste": "HyperX Pulsefire Haste Wireless",
+    "compx": "Compx receivers (Sharkoon, Zenith)",
+    "endorfy": "ENDORFY Viro Wireless",
+    "evision": "Evision receivers",
     "hyperx_alpha2": "HyperX Cloud Alpha 2",
     "hyperx_alpha_wireless": "HyperX Cloud Alpha Wireless",
     "hyperx_cloud3": "HyperX Cloud III Wireless, Cloud II Core Wireless",
@@ -398,6 +403,8 @@ def make_providers(jbl_listen_first: float = 0.0) -> list:
             AttackSharkR11Provider(),
             HyperXAlphaWirelessProvider(), JabraProvider(), HyperXCloudFlightProvider(), MonsGeekProvider(), RoyuanProvider(),
             EweadnProvider(), EweadnYdxProvider(), MchoseKbProvider(), Endgame4kProvider(), PlantronicsProvider(), HyperXNgenuityProvider(), AlienwareProvider(), DjiProvider(), DarmosharkProvider(), DarmosharkTelinkProvider(), GloriousProvider(), Gs3075tProvider(), LamzuSinowealthProvider(), UrxProvider(), WaizowlProvider(), MchoseK99Provider(), RedSquareProvider(), KrakenV4Provider(), NinjutsoSoraV3Provider(), AkkoS9Provider(), LogitechG325Provider(), JblQuantum350Provider(),
+            # registered late (#654 follow-up): exported since 1.18.1 but never polled
+            CompxMiceProvider(), EndorfyProvider(), EvisionProvider(), HyperxHasteProvider(),
             # last: it is the fallback for devices no vendor driver above can read
             HidBatteryProvider()]
 
