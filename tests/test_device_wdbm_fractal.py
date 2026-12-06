@@ -89,6 +89,24 @@ class Tests(unittest.TestCase):
         res = self.poll([entry(F.CABLE)], dev)
         self.assertIsNone(res[0].level)
 
+    def test_hidapi_015_enumeration_without_report_lengths_is_read(self):
+        # #656: Windows hidapi 0.15 omits the report lengths; unknown is not zero
+        e = entry(F.DONGLE)
+        del e["output_report_byte_length"], e["input_report_byte_length"]
+        dev = FakeDevice([state(F.TYPE_DONGLE), state(F.TYPE_HEADSET, 48, 0)])
+        res = self.poll([e], dev)
+        self.assertEqual([(r.level, r.online) for r in res], [(48, True)])
+        self.assertEqual(len(dev.writes[0]), 64)
+
+    def test_a_reported_short_collection_is_skipped_and_explained(self):
+        e = entry(F.DONGLE)
+        e["input_report_byte_length"] = 8
+        dev = FakeDevice([])
+        self.assertEqual(self.poll([e], dev), [])
+        self.assertEqual(dev.writes, [])
+        [line] = self.provider.diagnostics()
+        self.assertIn("no usable ff00:0001 collection", line)
+
     def test_wrong_collection_is_not_opened(self):
         dev = FakeDevice([])
         e = entry(F.DONGLE); e["usage"] = 2
