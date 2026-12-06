@@ -117,7 +117,7 @@ class SettingsController:
             if not ctx["set_autostart"](value):
                 raise ValueError(app.tr("notification.temp_autostart"))
             return
-        if key not in ctx["defaults"] or key == "disabled_providers" or not ctx["valid_setting"](key, value):
+        if key not in ctx["defaults"] or key in ("disabled_providers", "enabled_providers") or not ctx["valid_setting"](key, value):
             raise ValueError("invalid setting: " + str(key))
         if key == "icon_theme" and value not in ("auto", "white", "black", "windows", "topbar"):
             raise ValueError("invalid icon theme")

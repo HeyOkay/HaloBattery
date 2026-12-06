@@ -298,11 +298,24 @@ public sealed partial class MainWindow
         GlobalToggle(p, "quiet_fullscreen", "preferences.quiet", "settings.quiet_hint", "bell-off");
     }
 
+    private static readonly string[] ExperimentalProviders = { "airpods", "fastpair" };
+
     private void BuildAdvanced(StackPanel p)
     {
         Section(p, T("settings.compatibility"));
         p.Children.Add(Warning(T("settings.experimental"), T("settings.playstation_hint")));
         GlobalToggle(p, "playstation_full_mode", "preferences.playstation", icon: "info");
+        // Opt-in device types (AirPods #40, Fast Pair earbuds): shown here rather than only in
+        // the long family list, so that turning one on is a visible, deliberate choice
+        foreach (var name in ExperimentalProviders)
+        {
+            var provider = State.Providers.FirstOrDefault(s => s.Name == name);
+            if (provider is null) continue;
+            var label = provider.Label;
+            p.Children.Add(Warning(T("settings.experimental"), T("settings." + name + "_hint")));
+            p.Children.Add(Card(label, "", ToggleControl(label, () => State.Providers.FirstOrDefault(s => s.Name == name)?.Enabled == true,
+                enabled => Bridge.SendCommand("setProvider", SettingsJson.Object(("name", name), ("enabled", enabled)))), "bluetooth"));
+        }
         Section(p, T("settings.integrations"));
         GlobalToggle(p, "status_file", hint: "settings.status_hint", icon: "folder-open");
         var path = Text(State.StatusPath, 12, true);
@@ -311,13 +324,15 @@ public sealed partial class MainWindow
         p.Children.Add(path);
         Section(p, T("settings.providers"));
         var providers = Expander(T("settings.providers"), T("settings.providers_hint"), icon: "wrench");
+        var listed = 0;
         for (int i = 0; i < State.Providers.Count; i++)
         {
             var providerName = State.Providers[i].Name;
+            if (ExperimentalProviders.Contains(providerName)) continue;   // own card above
             var provider = State.Providers[i];
             var control = ToggleControl(provider.Label, () => State.Providers.FirstOrDefault(s => s.Name == providerName)?.Enabled == true,
                 enabled => Bridge.SendCommand("setProvider", SettingsJson.Object(("name", providerName), ("enabled", enabled))));
-            var row = DetailRow(provider.Label, control, i != 0);
+            var row = DetailRow(provider.Label, control, listed++ != 0);
             if (row is FrameworkElement element) element.Margin = new(60, 0, 24, 0);
             providers.AddBody(row);
         }

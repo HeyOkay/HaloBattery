@@ -26,6 +26,8 @@
 | [Redragon K1NG M999, AJAZZ AK992, Akko V9 Dash Pro / Dash V9 Ultra](protocols.md#evision-family-receivers) | 2.4 GHz receiver (`320f:226f`, `320f:50c3`, `38ee:000c`, `38ee:000f`) | no |
 | [Audeze Maxwell](protocols.md#audeze-maxwell) | 2.4 GHz dongle or USB-C cable | yes |
 | [Bluetooth devices, tested on the 1MORE SonoFlow headset (users also report Audio-Technica and JBL Tune 760NC headphones working)](protocols.md#bluetooth-devices-tested-on-the-1more-sonoflow-headset) | Bluetooth (on by default, can be turned off in the menu) | yes (level); charging state from Windows: no |
+| [AirPods, AirPods Pro (experimental, off by default)](protocols.md#airpods-experimental) | Bluetooth LE advertisement, listen only | no (layout checked against a live AirPods 3 advertisement; the app reading itself untested) |
+| [Google Fast Pair earbuds, e.g. Pixel Buds (experimental, off by default)](protocols.md#google-fast-pair-earbuds-experimental) | Bluetooth LE advertisement, listen only | no (written from Google's specification) |
 | [IO Graphite 2 Pro Wireless](protocols.md#bluetooth-devices-tested-on-the-1more-sonoflow-headset) | Bluetooth | yes (level reported by an owner, [#490](https://github.com/HeyOkay/HaloBattery/issues/490)); charging: no |
 | [Arbiter Studio Akitsu / 3950 / Medium](protocols.md#arbiter-studio-akitsu) | 8K receiver or USB cable | unverified |
 | [Areson/Redragon M915RGB-WL, M913, Xtrfy M4 RGB Wireless](protocols.md#areson-redragon-m915-m913) | 2.4 GHz receiver | unverified |
