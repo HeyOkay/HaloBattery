@@ -253,9 +253,10 @@ are on it.
 | Device | Dongle | What it exposes |
 | --- | --- | --- |
 | Dark Project HS6 PRO | `10d6:4801` (Actions ATS28xx) | audio, consumer and telephony collections; two 64-byte vendor collections with no battery field. Level over Bluetooth only ([#632](https://github.com/HeyOkay/HaloBattery/issues/632)). |
+| ONIKUMA B2 ("GAMING HEADSET B2") | `3634:4155` (Jieli) | media keys and a 64-byte vendor collection (`ff02:0002`). A read-only test build got no answer to the published Jieli battery requests, and no unsolicited reports were observed during 164 seconds of listening, including a power cycle and charging. Over its USB cable the headset is `4c4a:4155` with media keys only. Level over Bluetooth only ([#657](https://github.com/HeyOkay/HaloBattery/issues/657)). |
 
-Nothing is sent to these dongles: on this chip the vendor collections double as firmware-update
-triggers, as noted in [protocols.md](protocols.md#actions-ats28xx-dongles).
+Nothing is sent to these dongles. On the Actions chip the vendor collections double as
+firmware-update triggers, as noted in [protocols.md](protocols.md#actions-ats28xx-dongles).
 
 ## Excluded from 1.17.0
 
