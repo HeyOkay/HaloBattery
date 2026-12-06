@@ -72,16 +72,20 @@ class HyperxHasteProvider(Provider):
         self._diag: List[str] = []
         self._last: Optional[Tuple[int, bool]] = None
 
-    def _pick(self, infos: List[dict]) -> Optional[dict]:
+    def _picks(self, infos: List[dict]) -> List[dict]:
+        """Every matching collection, the cable first: a receiver left plugged in may
+        stop answering once the mouse is on its cable (review on #686)."""
+        found = []
         for d in infos:
             if (d.get("product_id") in PIDS
                     and d.get("interface_number") == IFACE
                     and (d.get("usage_page"), d.get("usage")) == (PAGE, USAGE)):
                 length = d.get("output_report_byte_length")
-                if length is not None and length < REPORT_LEN:
+                if length and length < REPORT_LEN:     # 0 or missing: unknown, not short
                     continue
-                return d
-        return None
+                found.append(d)
+        found.sort(key=lambda d: d["product_id"] != CABLE_PID)
+        return found
 
     def _query(self, path) -> Optional[Tuple[Optional[int], bool]]:
         dev = hid.device()  # type: ignore[union-attr]
@@ -126,14 +130,19 @@ class HyperxHasteProvider(Provider):
         except Exception as e:  # pragma: no cover
             log.warning("hid.enumerate(hyperx_haste): %s", e)
             return []
-        d = self._pick(infos)
-        if d is None:
+        picks = self._picks(infos)
+        if not picks:
             return []
-        pid = d["product_id"]
-        self._diag.append(f"[HyperX Haste] pid={pid:04x} "
-                          f"iface={d.get('interface_number')} "
-                          f"{d.get('usage_page', 0):04x}:{d.get('usage', 0):04x}")
-        got = self._query(d["path"])
+        got = None
+        pid = picks[0]["product_id"]
+        for d in picks:                 # one key for both: the first transport that answers
+            pid = d["product_id"]
+            self._diag.append(f"[HyperX Haste] pid={pid:04x} "
+                              f"iface={d.get('interface_number')} "
+                              f"{d.get('usage_page', 0):04x}:{d.get('usage', 0):04x}")
+            got = self._query(d["path"])
+            if got is not None:
+                break
         if got is None:
             if self._last is not None:
                 return [DeviceStatus(KEY, NAMES[pid], self._last[0], self._last[1],
