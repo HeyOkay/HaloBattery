@@ -8,6 +8,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- German (Deutsch) interface language, selectable in Settings > General > Language and
+  chosen automatically on a German Windows UI language.
 - FlyDigi Vader 5 Pro: standalone HID battery polling when no XInput slot is
   connected, including when the XInput interface is disabled for Steam Input
   (#614). Silent endpoints pause for 15 seconds between attempts; shorter device

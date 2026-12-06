@@ -9,7 +9,7 @@ import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from halo.locales import en, es, fr, ja, kk, pl, pt, ru, uk, zh_CN, zh_TW
+from halo.locales import de, en, es, fr, ja, kk, pl, pt, ru, uk, zh_CN, zh_TW
 
 DEFAULT_LANGUAGE = "en"
 
@@ -77,6 +77,7 @@ LANGUAGES = {
     "en": Language("English", en.MESSAGES, windows_primary_ids=(0x09,)),
     "fr": Language("Français", fr.MESSAGES, plural_rule=_french_plural,
                    windows_primary_ids=(0x0C,)),
+    "de": Language("Deutsch", de.MESSAGES, windows_primary_ids=(0x07,)),
     "es": Language("Español", es.MESSAGES, windows_primary_ids=(0x0A,)),
     "pt": Language("Português (Brasil)", pt.MESSAGES, windows_primary_ids=(0x16,)),
     "pl": Language("Polski", pl.MESSAGES, plural_rule=_polish_plural,
