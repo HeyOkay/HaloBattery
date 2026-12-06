@@ -160,7 +160,11 @@ back, while the ring fades, slides and scales through native Composition animati
   and polls no more often than every 5 minutes. Plugging in a device still
   updates at once; a queued low alert is dropped if charging has begun.
 - **Advanced**: supported device families,
-  **PlayStation full mode (Bluetooth)** and the status file integration. Disabled
+  **PlayStation full mode (Bluetooth)**, **AirPods (experimental)**, **Fast Pair
+  earbuds (experimental)** and the status file integration. The two earbud readers are
+  off by default: turned on, the app listens for the battery the earbuds broadcast over
+  Bluetooth LE (earbuds and case; AirPods in 10% steps), and earbuds of the same kind
+  nearby can show instead of yours. Disabled
   families are not opened or queried. PlayStation full mode is off by default;
   some games may stop seeing the controller until it is turned off and on.
   The optional `%APPDATA%\HaloBattery\status.json` is written after every poll

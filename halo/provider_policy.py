@@ -14,6 +14,14 @@ HELD_PROVIDER_REASONS = MappingProxyType({
 })
 
 
+# Device types that stay off until the user turns them on in Device types: experimental
+# readers whose result the user has to judge (#40).
+OPT_IN_PROVIDERS = frozenset({
+    "airpods",       # experimental: public advertisements, any pair nearby looks the same (#40)
+    "fastpair",      # experimental, as airpods; Fast Pair adverts do not even name the model
+})
+
+
 def provider_available(name: str, labels: Mapping[str, str]) -> bool:
     return isinstance(name, str) and name in labels and name not in HELD_PROVIDER_REASONS
 
