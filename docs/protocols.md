@@ -756,15 +756,15 @@ model byte, so the icon is named after the receiver, "Compx 2.4 GHz keyboard", r
 after one of the keyboards it ships with; an AULA owner who saw "MCHOSE G75 Pro" there was
 seeing a name that belonged to another product.
 
-`3554:FA09` is also the receiver of the AULA F75 and LEOBOG Hi75C Pro, which the
-Compx report-8 reader in `providers/pulsar.py` claims. On the G75 Pro that reader
-gets no valid reply (its 17-byte frame does not fit the 20-byte output report),
-so one keyboard does not get two icons. This provider in turn only writes to an
-`FA09` collection whose output report Windows reports as 20 bytes; the AULA /
-LEOBOG collection takes the 17-byte frame (and an unknown length is not written
-to), so those keyboards are never sent the MCHOSE command. A silent `FA09` receiver gets no
-placeholder icon from this provider, so an AULA owner never sees a ghost
-"MCHOSE G75 Pro"; a G75 that was read before keeps its greyed level while it
+`3554:FA09` is also the receiver of the AULA F75 and LEOBOG Hi75C Pro variants, which
+the Compx report-8 reader in `providers/pulsar.py` claims; that 17-byte collection
+belongs to those variants, not to every AULA keyboard. On the G75 Pro that reader gets
+no valid reply (its 17-byte frame does not fit the 20-byte output report), so one
+keyboard does not get two icons. This provider in turn only writes to an `FA09`
+collection whose output report Windows reports as 20 bytes; the F75 / Hi75C Pro
+collection takes the 17-byte frame (and an unknown length is not written to), so those
+keyboards are never sent the MCHOSE command. A silent `FA09` receiver gets no icon at
+all from this provider; a keyboard that was read before keeps its greyed level while it
 sleeps.
 
 ### MCHOSE A5 Pro Max
