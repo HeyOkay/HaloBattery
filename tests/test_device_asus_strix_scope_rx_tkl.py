@@ -152,9 +152,11 @@ class PollTest(unittest.TestCase):
             self.assertEqual(self.poll({b"if1-ff00": kb}), [], mode)
             self.assertLessEqual(len(kb.writes), A.WRITE_ATTEMPTS, mode)
 
-    def test_standby_and_out_of_range(self):
-        self.assertEqual(self.poll({b"if1-ff00": FakeKeyboard(level=0)}), [])
-        self.assertEqual([r.level for r in self.poll({b"if1-ff00": FakeKeyboard(level=0, charging=1)})], [0])
+    def test_zero_and_out_of_range(self):
+        for charging in (0, 1):
+            with self.subTest(charging=charging):
+                [reading] = self.poll({b"if1-ff00": FakeKeyboard(level=0, charging=charging)})
+                self.assertEqual((0, bool(charging)), (reading.level, reading.charging))
         self.assertEqual(self.poll({b"if1-ff00": FakeKeyboard(level=101)}), [])
 
     def test_cable_id_is_not_opened(self):

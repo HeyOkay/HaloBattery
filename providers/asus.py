@@ -460,14 +460,14 @@ def is_direct_keyboard_reply(r: List[int]) -> bool:
 
 def parse_direct_keyboard(r: List[int]) -> Optional[Reading]:
     """The 12 01 reply of a ROG keyboard on its own dongle -> (level, charging, "").
-    None for anything else, for the asleep marker, for 0 without charging (standby, as
-    for the mice) and for a level out of range."""
+    A matching reply may report any percentage from 0 to 100. The asleep marker uses
+    0xff in the level field."""
     if not is_direct_keyboard_reply(r):
         return None
     m = _offset(r, KEYBOARD_ECHO)
     level = r[m + DIRECT_KEYBOARD_LEVEL]
     charging = r[m + DIRECT_KEYBOARD_CHARGING] == 1    # G-Helper: response[9] == 1
-    if level > 100 or (level == 0 and not charging):
+    if level > 100:
         return None
     return level, charging, ""
 
