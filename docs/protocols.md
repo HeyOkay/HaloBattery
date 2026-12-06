@@ -2184,8 +2184,8 @@ keeps its last value greyed for up to five minutes; unplugging clears it.
 
 On its charging cable the same mouse enumerates as **`24ae:418a`** (reporter's
 list in #109, same vendor collections). That id is treated as the charging
-signal for the `185a` icon: if it pushes the BB frame the state byte decides, and
-if it pushes nothing at all its mere presence reports charging with the level
+signal for the `185a` icon: if it pushes the BB frame, its own level and state byte
+decide (over the receiver's, when both answer), and if it pushes nothing at all its mere presence reports charging with the level
 from before it was plugged in. **Confirmed on hardware** by the #109 reporter
 (test build 7): the receiver level matched Rapoo's software (87 %, then 86 %),
 the charging ring appeared on the cable and cleared a few seconds after it was

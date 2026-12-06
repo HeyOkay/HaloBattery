@@ -301,6 +301,7 @@ class RapooProvider(Provider):
         found: Dict[str, List[Tuple[int, bool, str, str]]] = {}   # key -> readings
         cable_seen = False
         receiver_seen = False
+        vt9_heard: Dict[int, Tuple[int, bool]] = {}   # VT9 Pro pid -> its own reading
         for pid, (name, kind, logical) in PIDS.items():
             if pid in VT9_PRO_PIDS:
                 mine = vt9pro_candidates(infos, pid)
@@ -347,6 +348,8 @@ class RapooProvider(Provider):
                     break
             if got is not None:
                 self._quiet[pid] = 0
+                if pid in VT9_PRO_PIDS:
+                    vt9_heard[pid] = (got[0], got[1])
                 found.setdefault(key, []).append((got[0], got[1], name, kind))
                 continue
             self._quiet[pid] = quiet + 1
@@ -357,11 +360,19 @@ class RapooProvider(Provider):
         # The charging cable enumerates as 418a and may push nothing at all: its
         # presence is the charging signal, as the wired id is on the other models.
         vt9_key = f"rapoo:{VT9_PRO_RECEIVER:04x}"
+        # Presence is only the fallback: when the cable itself sends a valid frame, its
+        # own level and state win over the receiver's (review on #685).
         if cable_seen:
-            if vt9_key in found:
-                level, _charging, name, kind = found[vt9_key][0]
-                found[vt9_key] = [(level, True, name, kind)]
-                self._diag.append("[Rapoo] 418a on the cable: charging")
+            meta = self._meta.get(vt9_key, ("Rapoo VT9 Pro", "mouse"))
+            if VT9_PRO_CABLE in vt9_heard:
+                level, charging = vt9_heard[VT9_PRO_CABLE]
+                found[vt9_key] = [(level, charging, meta[0], meta[1])]
+                self._diag.append(f"[Rapoo] 418a on the cable answered: {level}%"
+                                  f"{' charging' if charging else ', not charging'}")
+            elif VT9_PRO_RECEIVER in vt9_heard:
+                level = vt9_heard[VT9_PRO_RECEIVER][0]
+                found[vt9_key] = [(level, True, meta[0], meta[1])]
+                self._diag.append("[Rapoo] 418a on the cable, silent: charging")
             else:
                 meta = self._meta.get(vt9_key, ("Rapoo VT9 Pro", "mouse"))
                 last = self._last.get(vt9_key)

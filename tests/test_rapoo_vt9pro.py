@@ -112,6 +112,26 @@ class VT9ProTests(unittest.TestCase):
         self.assertEqual([(s.key, s.name, s.level, s.charging, s.online) for s in result],
                          [("rapoo:185a", "Rapoo VT9 Pro", 100, True, True)])
 
+    def test_a_responding_cable_wins_over_the_receiver(self):
+        # review on #685: both paths answer with different levels - the cable's own
+        # frame decides, level and state, instead of the receiver's appended first
+        receiver = descriptor(b"vt9pro")
+        cable = descriptor(b"vt9cable", pid=0x418A)
+        on_cable = bytes.fromhex("bb b0 42 20 03 02 37")      # charging, 55 %
+        result = self.poll([receiver, cable],
+                           {b"vt9pro": Device([CAPTURE]), b"vt9cable": Device([on_cable])})
+        self.assertEqual([(s.key, s.level, s.charging, s.online) for s in result],
+                         [("rapoo:185a", 55, True, True)])
+
+    def test_a_cable_frame_that_says_not_charging_is_kept(self):
+        receiver = descriptor(b"vt9pro")
+        cable = descriptor(b"vt9cable", pid=0x418A)
+        full = bytes.fromhex("bb b0 42 20 03 01 64")          # on battery state, 100 %
+        result = self.poll([receiver, cable],
+                           {b"vt9pro": Device([bytes.fromhex("bb b0 42 20 03 01 50")]),
+                            b"vt9cable": Device([full])})
+        self.assertEqual([(s.level, s.charging) for s in result], [(100, False)])
+
     def test_the_cable_alone_still_shows_charging_without_inventing_a_level(self):
         cable = descriptor(b"vt9cable", pid=0x418A)
         result = self.poll([cable], {b"vt9cable": Device([])})
