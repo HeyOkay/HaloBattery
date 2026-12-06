@@ -160,7 +160,15 @@ def stats() -> Dict[str, int]:
 _LENGTH_FIELDS = {"input_report_byte_length": 0, "output_report_byte_length": 1,
                   "feature_report_byte_length": 2}
 _caps_lock = threading.Lock()
-_caps_cache: Dict[str, Optional[Tuple[int, int, int]]] = {}
+# path -> (input, output, feature) once Windows answered, or the monotonic time of a
+# failed lookup: a transient open or parser failure is retried after _CAPS_RETRY_S
+# instead of being kept for the life of the app (review on #687).
+_caps_cache: Dict[str, object] = {}
+_CAPS_RETRY_S = 30.0
+
+
+def _now() -> float:
+    return time.monotonic()
 
 
 class _HIDP_CAPS(ctypes.Structure):
@@ -237,10 +245,12 @@ def report_length(d: dict, field: str) -> Optional[int]:
         return None
     key = path.decode("utf-8", "ignore") if isinstance(path, (bytes, bytearray)) else str(path)
     with _caps_lock:
-        if key not in _caps_cache:
-            _caps_cache[key] = _query_caps(path)
-        caps = _caps_cache[key]
-    return caps[_LENGTH_FIELDS[field]] if caps else None   # 0: Windows says none
+        entry = _caps_cache.get(key)
+        if entry is None or (isinstance(entry, float) and _now() - entry >= _CAPS_RETRY_S):
+            caps = _query_caps(path)
+            entry = caps if caps else _now()       # only a real answer is kept for good
+            _caps_cache[key] = entry
+    return entry[_LENGTH_FIELDS[field]] if isinstance(entry, tuple) else None   # 0: none
 
 
 def length_at_least(d: dict, field: str, minimum: int) -> bool:

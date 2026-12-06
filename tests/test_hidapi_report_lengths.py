@@ -63,6 +63,24 @@ class ReportLengthTests(unittest.TestCase):
         with mock.patch.object(hidlist, "_query_caps", return_value=None):
             self.assertTrue(hidlist.length_is({"path": b"q"}, "input_report_byte_length", 65))
 
+    def test_a_failed_lookup_is_retried_after_the_backoff(self):
+        # review on #687: a transient failure must not stay cached for the app's lifetime
+        clock = [100.0]
+        d = {"path": b"p"}
+        with mock.patch.object(hidlist, "_now", side_effect=lambda: clock[0]), \
+                mock.patch.object(hidlist, "_query_caps",
+                                  side_effect=[None, (65, 64, 0)]) as query:
+            self.assertIsNone(hidlist.report_length(d, "input_report_byte_length"))
+            clock[0] += hidlist._CAPS_RETRY_S - 1          # still backing off: not asked
+            self.assertIsNone(hidlist.report_length(d, "input_report_byte_length"))
+            self.assertEqual(1, query.call_count)
+            clock[0] += 1                                   # backoff over: asked again
+            self.assertEqual(65, hidlist.report_length(d, "input_report_byte_length"))
+            self.assertEqual(2, query.call_count)
+            clock[0] += 3600                                # a real answer is kept
+            self.assertEqual(64, hidlist.report_length(d, "output_report_byte_length"))
+            self.assertEqual(2, query.call_count)
+
     def test_no_path_means_unknown(self):
         self.assertIsNone(hidlist.report_length({}, "input_report_byte_length"))
 
