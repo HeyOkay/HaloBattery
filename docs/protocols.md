@@ -337,7 +337,9 @@ budget and finite serial write/read timeouts; handles are closed on errors.
 No EQ, microphone, firmware or configuration writes. The macOS-specific 63-byte
 CDC workaround is not used on Windows. The source marks N9 Pro as untested. A real N9 Pro Windows poll returned
 `04 00 04 00 01 ...` (connected), then `04 00 03 00 32 ...` (50%, not charging).
-Comparison with ATK Hub and hardware charging transitions remain pending.
+Confirmed on hardware by the reporter of [#621](https://github.com/HeyOkay/HaloBattery/issues/621)
+(Neptune N9 Pro): the level matches ATK's own app, and with the headset on its charging
+cable and still linked to the dongle the icon shows it charging.
 
 #### Receiver power-cycle refresh
 
