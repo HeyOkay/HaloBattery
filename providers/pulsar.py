@@ -429,8 +429,10 @@ class PulsarBattery:
         self.level = level
         self.next_tick: Optional[float] = now + 10
         self.snapped_15 = False
+        self.seen = now                         # the last live sample it was fed
 
     def update(self, raw: int, mv: Optional[int], now: float) -> int:
+        self.seen = now
         valid_mv = mv is not None and 2500 <= mv <= 4500
         target = pulsar_voltage_level(mv) if valid_mv else raw
         if self.next_tick is None or now - self.next_tick > 7200:
@@ -593,6 +595,13 @@ class PulsarProvider(Provider):
         if not charging:
             charge = self._pulsar_charge.pop(key, None)
             battery = self._pulsar_battery.get(key)
+            if battery is not None and now - battery.seen > PULSAR_ANCHOR_S:
+                # Over 30 minutes without a live sample: the mouse may have been charged
+                # elsewhere meanwhile, and this tracker can only fall, so it would pin the
+                # old level for good. Start over as app.js R() does with an old reading
+                # (review on #694) - whether or not the greyed tray entry was kept.
+                del self._pulsar_battery[key]
+                battery = None
             if battery is None:
                 valid_mv = mv is not None and 2500 <= mv <= 4500
                 target = pulsar_voltage_level(mv) if valid_mv else raw
@@ -894,7 +903,9 @@ class PulsarProvider(Provider):
             except Exception as e:  # pragma: no cover
                 log.warning("hid.enumerate(%04x): %s", vid, e)
                 continue
-            for pid in pids:
+            # a cable id before its receiver's: both may answer in one poll, and the
+            # cable's reply decides before any shared level tracker is updated
+            for pid in sorted(pids, key=lambda p: f"pulsar:{vid:04x}{p:04x}" not in RECEIVER_OF):
                 mine = [d for d in infos if d["product_id"] == pid]
                 if not mine:
                     continue
@@ -964,6 +975,11 @@ class PulsarProvider(Provider):
                 level, on_cable = parsed
                 if zero and pid == atk_bitmouse.ZERO_CABLE:
                     zero_cable = True
+                if key not in RECEIVER_OF and key in aliases.values():
+                    # the cable answered first this poll: its reply wins, and this one
+                    # must not touch the shared charge/discharge tracker (review on #694)
+                    self._diag.append("    already read on its cable this poll; not used")
+                    continue
                 mv = voltage_mv(reply)
                 if me5:
                     raw = level

@@ -184,6 +184,48 @@ class Pulsar660Test(unittest.TestCase):
         self.assertEqual(("Pulsar X2 CrazyLight Medium (2.4 GHz)", 66, False),
                          (d.name, d.level, d.charging))
 
+    def test_a_long_silent_gap_with_the_receiver_attached_restarts_the_level(self):
+        # review on #694: 64 % on battery, then over 30 minutes of silence with the
+        # receiver still plugged in while the mouse was charged elsewhere - the next
+        # reading (4052 mV, 88 %) must not stay pinned at the old 64 %
+        self.bus.answers[0x5502][0x04] = power(65, False, 3956)
+        self.assertEqual(64, self.poll().level)
+        self.bus.answers[0x5502][0x04] = b""
+        self.t += 60
+        self.assertFalse(self.poll().online)          # greyed, receiver still enumerated
+        self.t += P.PULSAR_ANCHOR_S
+        self.bus.answers[0x5502][0x04] = power(95, False, 4052)
+        d = self.poll()
+        self.assertEqual((88, False, True), (d.level, d.charging, d.online))
+        self.t += 10                                  # and it falls from there, as before
+        self.bus.answers[0x5502][0x04] = power(90, False, 4020)
+        self.assertEqual(87, self.poll().level)
+
+    def test_a_shorter_silence_keeps_the_falling_level(self):
+        self.bus.answers[0x5502][0x04] = power(65, False, 3956)
+        self.assertEqual(64, self.poll().level)
+        self.bus.answers[0x5502][0x04] = b""
+        self.t += 600
+        self.poll()
+        self.bus.answers[0x5502][0x04] = power(95, False, 4052)
+        self.t += 10
+        self.assertEqual(64, self.poll().level)       # within 30 minutes: it only falls
+
+    def test_charging_progresses_when_the_cable_and_the_dongle_both_answer(self):
+        # review on #694: the dongle says discharging while the cable says charging;
+        # the cable's reply must win before the shared tracker is touched
+        self.bus.answers[0x5502][0x04] = power(65, False, 3956)
+        self.assertEqual(64, self.poll().level)
+        self.t += 40
+        self.bus.present[0x3524] = True
+        self.bus.answers[0x3524][0x04] = power(88, True, 4100)
+        d = self.poll()                               # both transports answer now
+        self.assertEqual((64, True), (d.level, d.charging))
+        self.t += 20
+        self.assertEqual((66, True), (self.poll().level, self.poll().charging))
+        self.t += 30
+        self.assertEqual(69, self.poll().level)
+
     def test_started_on_the_charger_shows_charging_without_a_level(self):
         # #660: started while charging, the voltage read 99 % while the mouse was at 89 %
         self.bus.present = {0x5502: True, 0x3524: True}
