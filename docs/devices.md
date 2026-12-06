@@ -98,6 +98,8 @@
 | [Attack Shark X820 Ultra](protocols.md#attack-shark-r5-ultra) | 2.4 GHz receiver (3151:5006) | yes (level confirmed; charging unknown) |
 | [MCHOSE M7 Ultra](protocols.md#mchose-m7-ultra) | 2.4 GHz receiver | yes |
 | [MCHOSE K99 V3](protocols.md#mchose-k99-v3-24-ghz) | 2.4 GHz receiver (`3837:3033`) | yes (tested by @Kolomhon) |
+| [MCHOSE K87 V3](protocols.md#mchose-k87-v3-24-ghz-receiver) | 2.4 GHz receiver (`3837:1015`) | level and charging confirmed on the reporter's hardware (#618) |
+| [MCHOSE R9](protocols.md#mchose-r9) | 2.4 GHz dongle (`3837:6013`) | level and charging confirmed on the reporter's hardware (#618) |
 | [MCHOSE G75 Pro, AULA F99 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | Compx 2.4 GHz receiver (`3554:FA09`), shown as "Compx 2.4 GHz keyboard" | yes (level on a G75 Pro and an AULA F99 Pro; charging not observed) |
 | [MCHOSE X9](protocols.md#mchose-x9) | 2.4 GHz dongle | yes (level, also on Windows: #458); charging unobserved |
 | [Nintendo Switch Pro Controller, Joy-Con (L) / (R)](protocols.md#nintendo-switch-pro-controller-joy-con-l--r) | Bluetooth | no |
