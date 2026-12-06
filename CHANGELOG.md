@@ -14,6 +14,15 @@ and the project follows [Semantic Versioning](https://semver.org/).
   keys preserve settings and history from the initial test build. Reading at 100%
   and charging indication over USB cable and the charging dock confirmed on Windows; percentage changes during discharge remain untested.
 
+- Pulsar mice on the LED 8K Dongle Gen.2 (`3710:5502`, shipped with the X2 CrazyLight
+  Medium): read and named like the ones on the 8K Dongle Gen.2. Pulsar's own web driver
+  lists this dongle next to `5406` with the same commands (#660). On its USB cable the
+  mouse (`3710:3524`, in the same driver's wired list) is read too and keeps the
+  dongle's icon, and while it charges the level climbs the way Pulsar's driver shows
+  it instead of jumping with the charging voltage; with no level read on battery
+  to start from, it shows charging without a percentage. On battery the level is
+  worked out from the battery voltage and only falls, as in Pulsar's driver, instead
+  of the mouse's own 5 % steps.
 - Darmoshark N3, M3 and M3S on the 2.4 GHz receiver (`248a:ff30`, `248a:ff31`)
   and on their cable, read over the receiver's `008c:0001` collection with the
   vendor's own status report (#616).
