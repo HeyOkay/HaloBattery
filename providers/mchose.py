@@ -127,7 +127,8 @@ without a re-plug, so a level read earlier is kept on a greyed icon that new key
 (wake_on_input, as the K87/G98 Pro provider already does). On its USB cable the keyboard stays
 on the same 3837:1015 receiver collection (no wired id appears) and only payload[11] changes
 to 01 - charging confirmed on the reporter's hardware. Its reply carries a short trailer after
-the checksum (00 00 <checksum>), which mc_payload() accepts; the mice send only zeros there.
+the checksum (00 00 <checksum>: 5b after a 5b checksum, 5a after 5a in the reporter's two captures),
+which mc_payload() accepts on the K87 path only; the mice send only zeros there.
 
 The R9 headset (3837:6013, bestechnic strings) is the V9-style audio device on the MC profile:
 it answers M HUB's AA-framed readBattery (cmd 0x0B) on output report 0x55 on its ff07:0222
@@ -326,8 +327,11 @@ def make_mc_request() -> bytes:
     return bytes.fromhex("4d 01 01 00 00 09 00 00 08") + bytes(55)
 
 
-def mc_payload(resp) -> Optional[bytes]:
-    """Accept only a bounded, checksum-enabled 0900 response."""
+def mc_payload(resp, k87_trailer: bool = False) -> Optional[bytes]:
+    """Accept only a bounded, checksum-enabled 0900 response.
+
+    `k87_trailer`: the K87 V3 receiver's path, the only one that may carry the
+    `00 00 <checksum>` trailer (review on #688); the mice must send zeros there."""
     if (not resp or not 10 <= len(resp) <= MC_LEN
             or any(type(byte) is not int or not 0 <= byte <= 255 for byte in resp)):
         return None
@@ -340,18 +344,19 @@ def mc_payload(resp) -> Optional[bytes]:
     if data[end] != _mc_xor(data[2:end]):
         return None
     # After the checksum the mice send nothing but zeros; the K87 V3 keyboard appends a
-    # short block of its own (captured on the reporter's unit, #618: ... | 5b | 00 00 5b,
-    # the last byte tracking the checksum). Anything else after the checksum - an echo
-    # with extra bytes, garbage, a longer trailer - is still refused.
+    # short block of its own (captured on the reporter's unit, #618: ... | 5b | 00 00 5b).
+    # On the K87 path exactly `00 00` plus the same checksum byte is accepted; a different
+    # last byte, garbage or a longer trailer is refused, and on every other path anything
+    # but zeros after the checksum is refused.
     tail = data[end + 1:].rstrip(b"\x00")
-    if tail and (len(tail) != 3 or tail[:2] != b"\x00\x00"):
+    if tail and not (k87_trailer and tail == b"\x00\x00" + data[end:end + 1]):
         return None
     return data[MC_HEADER:end]
 
 
-def parse_mc_info(resp) -> Optional[Tuple[int, bool]]:
+def parse_mc_info(resp, k87_trailer: bool = False) -> Optional[Tuple[int, bool]]:
     """Captured device-info payload: 0 is unlinked, 1/0 are known charge states."""
-    payload = mc_payload(resp)
+    payload = mc_payload(resp, k87_trailer)
     if (payload is None or len(payload) < 13 or payload[0] == 0xFF
             or payload[:2] != b"\x37\x38"
             or payload[11] not in (0, 1) or not 0 < payload[12] <= 100):
@@ -521,6 +526,7 @@ class MchoseProvider(Provider):
         self._names: Dict[str, str] = {}
         self._models: Dict[str, int] = {}
         self._kinds: Dict[str, str] = {}
+        self._wake_keys: set = set()     # keys whose greyed icon a keypress refreshes (K87)
 
         self._g7_samples = deque(maxlen=5)
         self._g7_seen_at: Optional[float] = None
@@ -715,8 +721,9 @@ class MchoseProvider(Provider):
                 pass
 
 
-    def _read_mc(self, path: bytes) -> Optional[Tuple[int, bool]]:
+    def _read_mc(self, path: bytes, pid: int = 0) -> Optional[Tuple[int, bool]]:
         """Bounded M HUB read; only a busy or zero-level echo requests a retry."""
+        k87 = pid in MC_KINDS              # only the K87 V3 receiver sends the trailer
         dev = hid.device()
         try:
             dev.open_path(path)
@@ -727,11 +734,11 @@ class MchoseProvider(Provider):
                 retry = False
                 for _ in range(MC_READS):
                     resp = dev.read(MC_LEN, MC_READ_MS)
-                    got = parse_mc_info(resp)
+                    got = parse_mc_info(resp, k87)
                     if got is not None:
                         self._diag.append(f"    0x0900: {hexdump(resp, 25)}")
                         return got
-                    payload = mc_payload(resp)
+                    payload = mc_payload(resp, k87)
                     if payload is not None:
                         retry = (payload[0] == 0xFF
                                  or (len(payload) >= 13 and payload[:2] == b"\x37\x38"
@@ -908,7 +915,7 @@ class MchoseProvider(Provider):
                     if got_a5:
                         found.setdefault(key, []).append((got_a5[0], got_a5[1], pid, 0))
                 elif vid == NEW_VID and pid in MC_TARGETS:
-                    got_mc = self._read_guarded(self._read_mc, d["path"])
+                    got_mc = self._read_guarded(self._read_mc, d["path"], pid)
                     if got_mc is not None:
                         found.setdefault(key, []).append((got_mc[0], got_mc[1], pid, 0))
                 elif pid in HEADSET_PIDS:
@@ -943,6 +950,8 @@ class MchoseProvider(Provider):
                               + (f": {level}%" if level is not None else ": battery pending")
                               + (" (charging)" if charge else ""))
             self._last[key] = (level, charge, time.time())
+            if pid in MC_KINDS:
+                self._wake_keys.add(key)
             out.append(DeviceStatus(key, self._display_name(key), level, charge, True,
                                     "mchose", kind=self._kinds.get(key, "mouse"),
                                     wake_on_input=pid in MC_KINDS))
@@ -953,8 +962,11 @@ class MchoseProvider(Provider):
         for key, last in self._last.items():
             if key in found or now - last[2] >= ASLEEP_KEEP:
                 continue
+            # a K87 that stopped answering keeps its input-triggered refresh, or the grey
+            # icon would wait for the next regular poll after a keypress (review on #688)
             out.append(DeviceStatus(key, self._display_name(key), last[0], last[1],
-                                    False, "mchose", kind=self._kinds.get(key, "mouse")))
+                                    False, "mchose", kind=self._kinds.get(key, "mouse"),
+                                    wake_on_input=key in self._wake_keys))
         return out
 
     def _display_name(self, key: str) -> str:

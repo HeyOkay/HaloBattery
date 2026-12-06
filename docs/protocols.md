@@ -794,8 +794,10 @@ provider already is). On its USB cable the keyboard stays on the same receiver
 collection - no wired id appears - and only the charge flag changes
 (`payload[11]` `00` -> `01`): charging confirmed on the reporter's hardware. This
 receiver appends a short trailer after the checksum (`00 00` plus the checksum
-byte again); exactly that three-byte trailer is accepted, while the mice still
-send only zeros there and any other trailing data is refused.
+byte again: `00 00 5b` after a `5b` checksum and `00 00 5a` after `5a` in the
+reporter's two captures). Exactly that three-byte echo is accepted, and only on
+the K87 receiver's path; the mice send only zeros there, and any other trailing
+data - including a last byte that differs from the checksum - is refused.
 
 ### MCHOSE A5 Pro Max
 

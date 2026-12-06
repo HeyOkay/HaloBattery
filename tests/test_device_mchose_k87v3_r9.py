@@ -66,14 +66,33 @@ class K87ParseTests(unittest.TestCase):
             frame = k87_frame(level, charge)
             padded = frame + bytes([0, 0, frame[28]])
             padded += bytes(64 - len(padded))
-            self.assertEqual(M.parse_mc_info(padded), (level, bool(charge)))
+            self.assertEqual(M.parse_mc_info(padded, k87_trailer=True), (level, bool(charge)))
 
     def test_any_other_trailer_is_still_refused(self):
         frame = k87_frame()
-        for tail in (b"\x01", b"\x00\x00\x5b\x01", b"\x01\x00\x5b", b"\x00\x5b",
-                     b"\x00\x00\x5b\x00\x00\x5b"):
+        cs = frame[28]
+        for tail in (b"\x01", bytes([0, 0, cs, 1]), bytes([1, 0, cs]), bytes([0, cs]),
+                     bytes([0, 0, cs, 0, 0, cs])):
             buf = frame + tail
-            self.assertIsNone(M.parse_mc_info(buf + bytes(64 - len(buf))), tail.hex())
+            self.assertIsNone(M.parse_mc_info(buf + bytes(64 - len(buf)), k87_trailer=True),
+                              tail.hex())
+
+    def test_the_trailer_must_echo_the_checksum(self):
+        # review on #688: the shape alone is not enough - the last byte repeats the
+        # verified checksum, as captured (... | 5b | 00 00 5b)
+        frame = k87_frame()
+        for wrong in ((frame[28] + 1) & 0xFF, 0x5B if frame[28] != 0x5B else 0x5C):
+            buf = frame + bytes([0, 0, wrong])
+            self.assertIsNone(M.parse_mc_info(buf + bytes(64 - len(buf)), k87_trailer=True))
+
+    def test_the_mouse_path_never_accepts_a_trailer(self):
+        # review on #688: mc_payload() also serves the mouse receiver; only the K87
+        # path takes the trailer
+        frame = k87_frame()
+        buf = frame + bytes([0, 0, frame[28]])
+        buf += bytes(64 - len(buf))
+        self.assertIsNone(M.parse_mc_info(buf))
+        self.assertIsNone(M.mc_payload(buf))
 
     def test_level_bounds_and_unknown_charge(self):
         self.assertEqual(M.parse_mc_info(k87_frame(100, 1)), (100, True))
@@ -164,6 +183,21 @@ class PollTests(unittest.TestCase):
         self.dev.open_path.assert_called_once_with(b"k87")
         self.dev.write.assert_called_once_with(M.make_mc_request())
         self.dev.send_feature_report.assert_not_called()
+
+    def test_the_k87_answers_with_its_trailer_end_to_end(self):
+        frame = k87_frame(99, 1)
+        buf = frame + bytes([0, 0, frame[28]])
+        result = self.poll([k87()], {b"k87": buf + bytes(64 - len(buf))})
+        self.assertEqual([(s.level, s.charging, s.online) for s in result], [(99, True, True)])
+
+    def test_an_awake_then_silent_k87_keeps_its_input_refresh(self):
+        # review on #688: the cached, greyed K87 status must keep wake_on_input, or a
+        # keypress waits for the next regular poll instead of refreshing at once
+        [awake] = self.poll([k87()], {b"k87": K87_CAPTURE})
+        self.assertTrue(awake.wake_on_input)
+        [silent] = self.poll([k87()], {})
+        self.assertEqual((silent.key, silent.level, silent.online, silent.wake_on_input),
+                         ("mchose:3837:1015", 85, False, True))
 
     def test_a_silent_k87_receiver_gets_no_placeholder_and_no_legacy_frame(self):
         self.assertEqual(self.poll([k87()], {}), [])
