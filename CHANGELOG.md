@@ -8,6 +8,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- ASUS ROG Strix Scope RX TKL Wireless (and Deluxe) on its own 2.4 GHz dongle
+  (`0B05:1A07`): level and charging from the keyboard's `12 01` power query on the
+  dongle's vendor collection, as G-Helper reads it (`AsusKeyboard.cs`,
+  `Models/StrixScopeRX.cs`). Level confirmed on a Deluxe (71 %); charging not yet seen.
 - FlyDigi Vader 5 Pro: standalone HID battery polling when no XInput slot is
   connected, including when the XInput interface is disabled for Steam Input
   (#614). Silent endpoints pause for 15 seconds between attempts; shorter device

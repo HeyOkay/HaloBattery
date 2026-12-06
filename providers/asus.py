@@ -44,6 +44,22 @@ The Harpe II receiver keeps the captured mi_02&col03 FF01:0001 mouse query
 list can positively identify Azoth 96 HE (1C12, #238), in which case no Harpe
 query is sent. There is no sourced paired Harpe PID; do not infer one from USB.
 
+ROG keyboards on their own 2.4 GHz dongle (G-Helper app/Peripherals/Keyboard/
+AsusKeyboard.cs ReadBattery / ParseBattery and Models/StrixScopeRX.cs, class
+StrixScopeRXTKLWireless 0B05:1A07). G-Helper writes to the dongle's vendor collection
+(usage page FF00) with report id 0 and 65-byte packets, and reads the power query:
+
+    request   00 12 01          report id 0, power query, zeros up to 65 bytes
+    reply     00 12 01 ...      counted with the report id, as G-Helper does:
+                  byte 6        battery percentage
+                  byte 9        charging when not 0
+    asleep    ff aa             (or 12 01 with ff aa in bytes 6-7): no reading
+
+hidapi on Windows leaves out report id 0, so the level is byte 5 of the reply it
+returns. Only 12 01 is sent: G-Helper's other keyboard commands change settings.
+The same model's cable id (1A05, StrixScopeRXTKLWired) has no battery in G-Helper
+and is not opened.
+
 Not included (they use a different collection, report id or byte position in
 G-Helper, and none was on hand to test): Keris II Ace / Origin and
 Harpe Ace Mini / Extreme on their own receiver or cable, Strix Carry, Gladius II Wireless
@@ -268,6 +284,17 @@ SPEEDNOVA_PID = HARPE_II_RECEIVER
 SPEEDNOVA_KEYBOARD_PID = 0x1C12
 SPEEDNOVA_KEYBOARD_NAME = "ROG Azoth 96 HE"
 
+# ROG keyboards on their own dongle (docstring): pid -> name. G-Helper's
+# StrixScopeRXTKLWireless (Models/StrixScopeRX.cs) is 0B05:1A07; the Deluxe sells
+# with the same dongle and names itself "ROG STRIX SCOPE RX TKL WIRELESS DELUXE".
+DIRECT_KEYBOARDS: Dict[int, str] = {
+    0x1A07: "ROG Strix Scope RX TKL Wireless",
+}
+DIRECT_KEYBOARD_REQUEST = [0x00, 0x12, 0x01]
+DIRECT_KEYBOARD_PAGE = 0xFF00
+DIRECT_KEYBOARD_LEVEL = 5            # after the echo is found at 0 and 1 (G-Helper's byte 6)
+DIRECT_KEYBOARD_CHARGING = 8         # G-Helper's byte 9
+
 Reading = Tuple[int, bool, str]     # level %, charging, approximate text ("" = exact)
 
 
@@ -420,6 +447,26 @@ def parse_omni_keyboard(r: List[int], battery_byte: int) -> Optional[Reading]:
         return None
     level = r[battery_byte]
     charging = r[KEYBOARD_CHARGING_BYTE] != 0
+    if level > 100 or (level == 0 and not charging):
+        return None
+    return level, charging, ""
+
+
+def is_direct_keyboard_reply(r: List[int]) -> bool:
+    """A 12 01 reply long enough to hold the charging byte (a short 12 01 report is not one)."""
+    m = _offset(r, KEYBOARD_ECHO)
+    return m is not None and len(r) > m + DIRECT_KEYBOARD_CHARGING
+
+
+def parse_direct_keyboard(r: List[int]) -> Optional[Reading]:
+    """The 12 01 reply of a ROG keyboard on its own dongle -> (level, charging, "").
+    None for anything else, for the asleep marker, for 0 without charging (standby, as
+    for the mice) and for a level out of range."""
+    if not is_direct_keyboard_reply(r):
+        return None
+    m = _offset(r, KEYBOARD_ECHO)
+    level = r[m + DIRECT_KEYBOARD_LEVEL]
+    charging = r[m + DIRECT_KEYBOARD_CHARGING] != 0
     if level > 100 or (level == 0 and not charging):
         return None
     return level, charging, ""
@@ -687,6 +734,23 @@ class AsusProvider(Provider):
                 continue
             self._diag.append(f"  -> {res[2] or str(res[0]) + '%'}{' charging' if res[1] else ''}")
             keep(name, "mouse", res)
+
+        for d in infos:
+            pid = d["product_id"]
+            if pid not in DIRECT_KEYBOARDS:
+                continue
+            if (d.get("usage_page", 0), d.get("usage", 0)) != (DIRECT_KEYBOARD_PAGE, 1):
+                continue                                 # only the vendor collection
+            name = DIRECT_KEYBOARDS[pid]
+            self._diag.append(f"[ASUS] {name} pid={pid:04x} if={d.get('interface_number')} "
+                              f"usage={d.get('usage_page', 0):04x}:{d.get('usage', 0):04x}")
+            r = self._ask(d["path"], DIRECT_KEYBOARD_REQUEST, is_direct_keyboard_reply,
+                          PACKET_LENGTH)
+            res = self._parsed(r, parse_direct_keyboard)
+            if res is None:
+                continue
+            self._diag.append(f"  -> {res[0]}%{' charging' if res[1] else ''}")
+            keep(name, "keyboard", res)
 
         speednova, keyboard_receivers = self._poll_speednova_keyboard(infos)
         for d in infos:
