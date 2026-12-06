@@ -136,6 +136,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The readers for the Sharkoon Skiller SGM50W / Zenith Pro, ENDORFY Viro Wireless,
+  the Evision-family receivers (Redragon M999, AJAZZ AK992, Akko Dash) and the original
+  HyperX Pulsefire Haste Wireless were shipped but never switched on, so the app never
+  polled them. They now run, the Haste has a Device types entry of its own instead of
+  sharing HyperX Cloud II's, and a test fails if an exported reader is left out again.
+
 - Identify the next pre-release as 1.18.1 and allow its updater to install the
   stable 1.18.1 when available. Preview What's new uses the bundled changelog.
 - Name the shared Compx receiver (`3554:FA09`) "Compx 2.4 GHz keyboard" instead of
