@@ -112,6 +112,34 @@ charging state is invented. State 3 is decoded as charging the way M HUB decodes
 has never been seen: M HUB loses the cabled headset the same way. The level is confirmed on
 Windows too, by @Kolomhon with test builds carrying this code (#458).
 
+The K87 V3 keyboard receiver (3837:1015) is the same M HUB exchange on a different collection:
+interface 2, usage page 0xFF80 usage 0x0001, 64-byte output reports, and it answers the no-data
+0900 read with the same deviceInfoToObj payload (37 38 ... level at payload[12], charge flag at
+payload[11]), with 0x14 in the length byte instead of a mouse's 0x10. Measured on the reporter's
+hardware, not charging: ``4d 01 01 14 00 09 00 00 37 38 23 20 03 02 00 00 00 10 02 00 55 00 0c
+e4 00 d5 6a 6c 6d`` -> 0x55 = 85 %. The receiver also pushes unrelated frames (a 0700 reply was
+seen first on one exchange), so the reader keeps reading until the 0900 answer arrives and never
+takes the first report on the interface as a level. The collection's own page is the only one
+written to; the K87's ff70 and ff81 collections are left alone. A silent receiver gets no
+placeholder icon. The receiver only relays a real value while the keyboard itself is awake: an
+idle keyboard answered nothing over eight consecutive exchanges and started answering again
+without a re-plug, so a level read earlier is kept on a greyed icon that new keystrokes refresh
+(wake_on_input, as the K87/G98 Pro provider already does). On its USB cable the keyboard stays
+on the same 3837:1015 receiver collection (no wired id appears) and only payload[11] changes
+to 01 - charging confirmed on the reporter's hardware. Its reply carries a short trailer after
+the checksum (00 00 <checksum>: 5b after a 5b checksum, 5a after 5a in the reporter's two captures),
+which mc_payload() accepts on the K87 path only; the mice send only zeros there.
+
+The R9 headset (3837:6013, bestechnic strings) is the V9-style audio device on the MC profile:
+it answers M HUB's AA-framed readBattery (cmd 0x0B) on output report 0x55 on its ff07:0222
+collection - ``55 aa 01 01 03 00 01 0b 01 2c 25`` -> payload 01 2c, i.e. awake and 0x2c = 44 %,
+bit 7 clear (on battery). It does not answer the MC 0900 read or the non-audio '65 01' frame
+(measured on the same unit), so only the AA frame is sent to it. M HUB showed 50 % for the same
+unit at the time; the read here was 44-45 % on two runs, so the level is reported as measured
+rather than matched to the vendor app. On its cable it keeps answering with bit 7 set
+(``55 aa 01 01 03 00 01 0b 01 df`` -> 95 %, charging) and the level keeps climbing, so charging
+is confirmed on the reporter's hardware too.
+
 Not verified: the legacy 0x3837 family (the device in issue #4 is not here), other models, and the
 meaning of the second level/charging pair in the 0x5253 reply (it has matched the first pair
 in every reading so far). The V9 Turbo+ is confirmed on @IsonanDough's hardware (#193): the
@@ -181,9 +209,13 @@ HEADSET_BODY_PID = 0x600A
 # The X9 headset: M HUB's BLK audio profile on one USB device (see the module docstring).
 X9_PID = 0x6045
 X9_CABLE_PID = 0x6044         # the X9 on its cable: not in M HUB, never written to
-HEADSET_PIDS = (HEADSET_DONGLE_PID, HEADSET_BODY_PID, X9_PID)
+# The R9 headset: the same MC audio profile as the V9, measured on one unit (module docstring).
+R9_PID = 0x6013
+R9_PAGE, R9_USAGE = 0xFF07, 0x0222
+HEADSET_PIDS = (HEADSET_DONGLE_PID, HEADSET_BODY_PID, X9_PID, R9_PID)
 HEADSET_PAIR = {0x6008: 0x6008, 0x600A: 0x6008,   # a dongle and a headset, one icon
-                X9_PID: X9_PID}
+                X9_PID: X9_PID,
+                R9_PID: R9_PID}
 AUDIO_REPORT = 0x55
 AUDIO_LEN = 63                # payload bytes; the report id rides in front of them
 AUDIO_CMD_BATTERY = 0x0B
@@ -218,7 +250,12 @@ NEW_MOUSE_TARGETS = {0x100B: (2, CONFIG_PAGE, 0x0001),
 # 52b25bf9cdb449b84c69f50970c1612a2e33b3c98b7caffd03c1c8e9dca1ce1a.
 # Only the captured 3837:1018 interface 2 FF01:0001 gets output report 4D.
 # Neither other newMouseWirelessPids nor the legacy 06 frame is inferred here.
-MC_TARGETS = {0x1018: (2, CONFIG_PAGE, 0x0001)}
+MC_TARGETS = {0x1018: (2, CONFIG_PAGE, 0x0001),
+              # K87 V3 keyboard receiver (measured, see the module docstring): the same
+              # no-data 0900 read on its own ff80:0001 collection, not the mouse page.
+              0x1015: (2, 0xFF80, 0x0001)}
+# The K87 V3 is a keyboard; every other MC target here is a mouse.
+MC_KINDS = {0x1015: "keyboard"}
 MC_LEN, MC_HEADER = 64, 8
 MC_ATTEMPTS, MC_READS, MC_READ_MS = 3, 5, 200
 SHORT_REPORT = 0x11
@@ -290,8 +327,11 @@ def make_mc_request() -> bytes:
     return bytes.fromhex("4d 01 01 00 00 09 00 00 08") + bytes(55)
 
 
-def mc_payload(resp) -> Optional[bytes]:
-    """Accept only a bounded, checksum-enabled 0900 response."""
+def mc_payload(resp, k87_trailer: bool = False) -> Optional[bytes]:
+    """Accept only a bounded, checksum-enabled 0900 response.
+
+    `k87_trailer`: the K87 V3 receiver's path, the only one that may carry the
+    `00 00 <checksum>` trailer (review on #688); the mice must send zeros there."""
     if (not resp or not 10 <= len(resp) <= MC_LEN
             or any(type(byte) is not int or not 0 <= byte <= 255 for byte in resp)):
         return None
@@ -301,14 +341,22 @@ def mc_payload(resp) -> Optional[bytes]:
     end = MC_HEADER + data[3]
     if data[3] == 0 or end >= len(data):
         return None
-    if data[end] != _mc_xor(data[2:end]) or any(data[end + 1:]):
+    if data[end] != _mc_xor(data[2:end]):
+        return None
+    # After the checksum the mice send nothing but zeros; the K87 V3 keyboard appends a
+    # short block of its own (captured on the reporter's unit, #618: ... | 5b | 00 00 5b).
+    # On the K87 path exactly `00 00` plus the same checksum byte is accepted; a different
+    # last byte, garbage or a longer trailer is refused, and on every other path anything
+    # but zeros after the checksum is refused.
+    tail = data[end + 1:].rstrip(b"\x00")
+    if tail and not (k87_trailer and tail == b"\x00\x00" + data[end:end + 1]):
         return None
     return data[MC_HEADER:end]
 
 
-def parse_mc_info(resp) -> Optional[Tuple[int, bool]]:
+def parse_mc_info(resp, k87_trailer: bool = False) -> Optional[Tuple[int, bool]]:
     """Captured device-info payload: 0 is unlinked, 1/0 are known charge states."""
-    payload = mc_payload(resp)
+    payload = mc_payload(resp, k87_trailer)
     if (payload is None or len(payload) < 13 or payload[0] == 0xFF
             or payload[:2] != b"\x37\x38"
             or payload[11] not in (0, 1) or not 0 < payload[12] <= 100):
@@ -454,12 +502,18 @@ def device_key(vid: int, pid: int) -> str:
     The headsets need keys of their own: the V9 Turbo+ headset (0x600A) and its dongle
     (0x6008) are one product, and both sides deliberately map to the same per-product key
     so they share an icon; the X9 (0x6045) is one device and keeps its own key, apart
-    from the 0x3837 mice.
+    from the 0x3837 mice. The K87 V3 receiver (0x1015) is a keyboard and gets a
+    per-product key for the same reason, so it never takes a mouse's icon.
     """
     if vid == MEASURED_VID:
         return "mchose"
     if pid in HEADSET_PAIR:
         return f"mchose:{vid:04x}:{HEADSET_PAIR[pid]:04x}"
+    if pid in MC_KINDS:
+        # The K87 V3 receiver is a keyboard that would otherwise land on the 0x3837
+        # mouse key and take the mice's icon. It is a new target, so a key of its
+        # own takes no existing custom name or history away.
+        return f"mchose:{vid:04x}:{pid:04x}"
     return f"mchose:{vid:04x}"
 
 
@@ -472,6 +526,7 @@ class MchoseProvider(Provider):
         self._names: Dict[str, str] = {}
         self._models: Dict[str, int] = {}
         self._kinds: Dict[str, str] = {}
+        self._wake_keys: set = set()     # keys whose greyed icon a keypress refreshes (K87)
 
         self._g7_samples = deque(maxlen=5)
         self._g7_seen_at: Optional[float] = None
@@ -666,8 +721,9 @@ class MchoseProvider(Provider):
                 pass
 
 
-    def _read_mc(self, path: bytes) -> Optional[Tuple[int, bool]]:
+    def _read_mc(self, path: bytes, pid: int = 0) -> Optional[Tuple[int, bool]]:
         """Bounded M HUB read; only a busy or zero-level echo requests a retry."""
+        k87 = pid in MC_KINDS              # only the K87 V3 receiver sends the trailer
         dev = hid.device()
         try:
             dev.open_path(path)
@@ -678,11 +734,11 @@ class MchoseProvider(Provider):
                 retry = False
                 for _ in range(MC_READS):
                     resp = dev.read(MC_LEN, MC_READ_MS)
-                    got = parse_mc_info(resp)
+                    got = parse_mc_info(resp, k87)
                     if got is not None:
                         self._diag.append(f"    0x0900: {hexdump(resp, 25)}")
                         return got
-                    payload = mc_payload(resp)
+                    payload = mc_payload(resp, k87)
                     if payload is not None:
                         retry = (payload[0] == 0xFF
                                  or (len(payload) >= 13 and payload[:2] == b"\x37\x38"
@@ -721,6 +777,10 @@ class MchoseProvider(Provider):
                       ("65 01 frame", STATUS_REQUEST, parse_status_55))
             if pid == X9_PID:
                 frames = frames[1:]       # BLK has no AA frame: the X9 never gets it
+            elif pid == R9_PID:
+                # measured: the R9 answers the AA frame and nothing else on this
+                # collection, so the non-audio status frame is not written to it
+                frames = frames[:1]
             for label, request, parser in frames:
                 for attempt in range(HEADSET_ATTEMPTS):
                     try:
@@ -779,7 +839,8 @@ class MchoseProvider(Provider):
                                   "cable, which M HUB does not read; leaving it alone")
                 continue
             key = device_key(vid, pid)
-            self._kinds[key] = "headset" if pid in HEADSET_PIDS else "mouse"
+            self._kinds[key] = ("headset" if pid in HEADSET_PIDS
+                                else MC_KINDS.get(pid, "mouse"))
             product = (ifaces[0].get("product_string") or "").strip()
             if (vid == NEW_VID and pid not in NEW_MOUSE_TARGETS
                     and pid not in MC_TARGETS and pid not in HEADSET_PIDS):
@@ -819,6 +880,11 @@ class MchoseProvider(Provider):
                 # that path is written to (the G7's rule)
                 cols = [d for d in cols
                         if (d.get("usage_page"), d.get("usage")) == (0xFF90, 0x0001)]
+            elif pid == R9_PID:
+                # the R9's ff07:0222 collection is the only one that answered (measured),
+                # so nothing else on the headset is written to (the G7's rule)
+                cols = [d for d in cols
+                        if (d.get("usage_page"), d.get("usage")) == (R9_PAGE, R9_USAGE)]
             elif pid in HEADSET_PIDS:
                 # the dongle's 0xFF00 page first; on the headset none of its pages is
                 # known to carry the report yet, so the dump order is kept otherwise
@@ -849,7 +915,7 @@ class MchoseProvider(Provider):
                     if got_a5:
                         found.setdefault(key, []).append((got_a5[0], got_a5[1], pid, 0))
                 elif vid == NEW_VID and pid in MC_TARGETS:
-                    got_mc = self._read_guarded(self._read_mc, d["path"])
+                    got_mc = self._read_guarded(self._read_mc, d["path"], pid)
                     if got_mc is not None:
                         found.setdefault(key, []).append((got_mc[0], got_mc[1], pid, 0))
                 elif pid in HEADSET_PIDS:
@@ -884,8 +950,11 @@ class MchoseProvider(Provider):
                               + (f": {level}%" if level is not None else ": battery pending")
                               + (" (charging)" if charge else ""))
             self._last[key] = (level, charge, time.time())
+            if pid in MC_KINDS:
+                self._wake_keys.add(key)
             out.append(DeviceStatus(key, self._display_name(key), level, charge, True,
-                                    "mchose", kind=self._kinds.get(key, "mouse")))
+                                    "mchose", kind=self._kinds.get(key, "mouse"),
+                                    wake_on_input=pid in MC_KINDS))
 
         # silent: a receiver cannot tell a switched-off mouse from one that went to sleep
         # a few seconds ago, so keep the last value greyed out for a while
@@ -893,8 +962,11 @@ class MchoseProvider(Provider):
         for key, last in self._last.items():
             if key in found or now - last[2] >= ASLEEP_KEEP:
                 continue
+            # a K87 that stopped answering keeps its input-triggered refresh, or the grey
+            # icon would wait for the next regular poll after a keypress (review on #688)
             out.append(DeviceStatus(key, self._display_name(key), last[0], last[1],
-                                    False, "mchose", kind=self._kinds.get(key, "mouse")))
+                                    False, "mchose", kind=self._kinds.get(key, "mouse"),
+                                    wake_on_input=key in self._wake_keys))
         return out
 
     def _display_name(self, key: str) -> str:

@@ -24,6 +24,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import length_at_least
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x25A7
@@ -101,11 +102,11 @@ class AresonProvider(Provider):
             cmd = next((d for d in infos if d.get("product_id") == pid
                         and d.get("interface_number") == IFACE
                         and (d.get("usage_page"), d.get("usage")) == (CMD_PAGE, CMD_USAGE)
-                        and (d.get("feature_report_byte_length") or 0) >= LEN), None)
+                        and length_at_least(d, "feature_report_byte_length", LEN)), None)
             rep = next((d for d in infos if d.get("product_id") == pid
                         and d.get("interface_number") == IFACE
                         and (d.get("usage_page"), d.get("usage")) == (REP_PAGE, REP_USAGE)
-                        and (d.get("input_report_byte_length") or 0) >= LEN), None)
+                        and length_at_least(d, "input_report_byte_length", LEN)), None)
             if cmd is None or rep is None:
                 continue
             got = self._read(cmd["path"], rep["path"], pid)

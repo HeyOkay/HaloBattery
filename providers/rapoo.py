@@ -76,6 +76,8 @@ from .base import DeviceStatus, Provider, hexdump, log
 RAPOO_VID = 0x24AE
 VT7_RECEIVER = 0x1413      # the mouse's 2.4 GHz receiver
 VT9_PRO_RECEIVER = 0x185A  # older VT9 Pro, passive BB family from issue #109
+VT9_PRO_CABLE = 0x418A     # ... the same mouse on its charging cable (#109)
+VT9_PRO_PIDS = (VT9_PRO_RECEIVER, VT9_PRO_CABLE)
 VT7_CABLE = 0x4613         # ... and the same mouse on its charging cable
 V700DIY_KEYBOARD = 0x4824  # the keyboard on its cable / plugged in
 V700DIY_RECEIVER = 0x1924  # ... and its own 2.4 GHz receiver
@@ -88,6 +90,7 @@ PIDS = {
     V700DIY_KEYBOARD: ("Rapoo V700DIY-98", "keyboard", V700DIY_KEYBOARD),
     0x14A9: ("Rapoo VT9 Pro V2", "mouse", 0x14A9),
     VT9_PRO_RECEIVER: ("Rapoo VT9 Pro", "mouse", VT9_PRO_RECEIVER),
+    VT9_PRO_CABLE: ("Rapoo VT9 Pro", "mouse", VT9_PRO_RECEIVER),
 }
 
 VENDOR_PAGE = 0xFF00
@@ -119,6 +122,7 @@ QUIET_RESCAN_EVERY = 5                # a silent device is fully re-scanned occa
 ASLEEP_KEEP = 300                     # s, as in the other receiver providers
 VT9_PRO_ATTEMPTS = 16                # 4 s covers the observed ~3 s BB push cadence
 VT9_PRO_BUFFER_LIMIT = 64            # existing read(64) caller bound, NOT a descriptor/report size
+VT9_PRO_MAX_PATHS = 3                # 0002 twice + 000e; 3 x 4 s stays inside the 20 s deadline
 
 Reading = Tuple[int, bool]
 
@@ -218,6 +222,32 @@ def candidates(ifaces: List[dict]) -> List[dict]:
     return sorted(out, key=rank)
 
 
+def vt9pro_candidates(ifaces: List[dict], pid: int) -> List[dict]:
+    """The VT9 Pro's vendor collections by path, never folded by usage.
+
+    Windows lists ff00:0002 twice on the #109 receiver, as two top-level
+    collections with their own paths. The push rides one of them, and which one
+    is not visible before a run: test build 2 opened every path and read the
+    level, while folding the duplicate usage lost it again. Keep one entry per
+    exact path and order the two known usages as before.
+    """
+    mine: List[dict] = []
+    seen = set()
+    for d in ifaces:
+        if (d.get("product_id") != pid
+                or d.get("vendor_id", RAPOO_VID) != RAPOO_VID
+                or d.get("interface_number") != 1
+                or d.get("usage_page") != VENDOR_PAGE
+                or d.get("usage") not in PREFERRED_USAGES):
+            continue
+        path = d.get("path")
+        if path in seen:
+            continue
+        seen.add(path)
+        mine.append(d)
+    return sorted(mine, key=lambda d: PREFERRED_USAGES.index(d["usage"]))
+
+
 class RapooProvider(Provider):
     name = "rapoo"
 
@@ -269,16 +299,18 @@ class RapooProvider(Provider):
             log.warning("hid.enumerate(rapoo): %s", e)
             return []
         found: Dict[str, List[Tuple[int, bool, str, str]]] = {}   # key -> readings
+        cable_seen = False
+        receiver_seen = False
+        vt9_heard: Dict[int, Tuple[int, bool]] = {}   # VT9 Pro pid -> its own reading
         for pid, (name, kind, logical) in PIDS.items():
-            mine = [d for d in infos if d["product_id"] == pid]
+            if pid in VT9_PRO_PIDS:
+                mine = vt9pro_candidates(infos, pid)
+            else:
+                mine = [d for d in infos if d["product_id"] == pid]
+            if pid == VT9_PRO_CABLE:
+                cable_seen = bool(mine)
             if pid == VT9_PRO_RECEIVER:
-                # #109 identifies two vendor top-level collections on iface 1.
-                # The capture cannot say which Windows collection receives BB;
-                # listen on these two, never on the pointer/key/consumer faces.
-                mine = [d for d in mine if d.get("vendor_id", RAPOO_VID) == RAPOO_VID
-                        and d.get("interface_number") == 1
-                        and d.get("usage_page") == VENDOR_PAGE
-                        and d.get("usage") in PREFERRED_USAGES]
+                receiver_seen = bool(mine)
             if not mine:
                 if pid == VT9_PRO_RECEIVER:
                     self._last.pop(f"rapoo:{logical:04x}", None)
@@ -289,7 +321,7 @@ class RapooProvider(Provider):
             self._meta[key] = (name, kind)
             self._diag.append(f"[Rapoo] pid={pid:04x} '{name}' "
                               f"'{(mine[0].get('product_string') or '').strip()}'")
-            order = candidates(mine)
+            order = mine if pid in VT9_PRO_PIDS else candidates(mine)
             if self._chosen.get(pid):
                 order = sorted(order, key=lambda d: d["path"] != self._chosen[pid])
             # a device that has stayed silent is listened on its first candidate
@@ -297,7 +329,7 @@ class RapooProvider(Provider):
             quiet = self._quiet.get(pid, 0)
             deep = self._chosen.get(pid) is None and (
                 quiet == 0 or quiet % QUIET_RESCAN_EVERY == 0)
-            max_candidates = 2 if pid == VT9_PRO_RECEIVER else MAX_CANDIDATES
+            max_candidates = VT9_PRO_MAX_PATHS if pid in VT9_PRO_PIDS else MAX_CANDIDATES
             budget = order[:max_candidates] if deep else order[:1]
             got = None
             for n, d in enumerate(budget):
@@ -306,7 +338,7 @@ class RapooProvider(Provider):
                 # The first candidate is the one that carries the pushes, and it gets the
                 # full window (one push period); the extra candidates of a full scan only
                 # a short one - they are a fallback for a device that moved.
-                if pid == VT9_PRO_RECEIVER:
+                if pid in VT9_PRO_PIDS:
                     got = self._listen(d["path"], VT9_PRO_ATTEMPTS, parser=parse_vt9pro)
                 else:
                     got = self._listen(d["path"],
@@ -316,6 +348,8 @@ class RapooProvider(Provider):
                     break
             if got is not None:
                 self._quiet[pid] = 0
+                if pid in VT9_PRO_PIDS:
+                    vt9_heard[pid] = (got[0], got[1])
                 found.setdefault(key, []).append((got[0], got[1], name, kind))
                 continue
             self._quiet[pid] = quiet + 1
@@ -323,20 +357,57 @@ class RapooProvider(Provider):
                               if self._last.get(key) else
                               "  nothing heard yet and no earlier level")
 
+        # The charging cable enumerates as 418a and may push nothing at all: its
+        # presence is the charging signal, as the wired id is on the other models.
+        vt9_key = f"rapoo:{VT9_PRO_RECEIVER:04x}"
+        # Presence is only the fallback: when the cable itself sends a valid frame, its
+        # own level and state win over the receiver's (review on #685).
+        if cable_seen:
+            meta = self._meta.get(vt9_key, ("Rapoo VT9 Pro", "mouse"))
+            if VT9_PRO_CABLE in vt9_heard:
+                level, charging = vt9_heard[VT9_PRO_CABLE]
+                found[vt9_key] = [(level, charging, meta[0], meta[1])]
+                self._diag.append(f"[Rapoo] 418a on the cable answered: {level}%"
+                                  f"{' charging' if charging else ', not charging'}")
+            elif VT9_PRO_RECEIVER in vt9_heard:
+                level = vt9_heard[VT9_PRO_RECEIVER][0]
+                found[vt9_key] = [(level, True, meta[0], meta[1])]
+                self._diag.append("[Rapoo] 418a on the cable, silent: charging")
+            else:
+                meta = self._meta.get(vt9_key, ("Rapoo VT9 Pro", "mouse"))
+                last = self._last.get(vt9_key)
+                found[vt9_key] = [(last[0] if last else None, True, meta[0], meta[1])]
+                self._diag.append("[Rapoo] 418a on the cable: charging"
+                                  + (" with the last level" if last else ", no level yet"))
+
         out: List[DeviceStatus] = []
         for key, readings in found.items():
             # one device over two ids: a reading that reports charging wins
             # over one that does not (a charging cable beats a stale receiver)
             readings.sort(key=lambda r: (not r[1],))
             level, charging, name, kind = readings[0]
-            self._last[key] = (level, charging, time.time())
+            if level is not None:
+                self._last[key] = (level, charging, time.time())
             out.append(DeviceStatus(key, name, level, charging, True, "rapoo",
                                     kind=kind))
         # silent: a receiver cannot tell a switched-off mouse from one that went
-        # to sleep a few seconds ago, so keep the last value greyed out for a while
+        # to sleep a few seconds ago, so keep the last value greyed out for a while.
+        # A silent device also cannot confirm a charger: the last reading may have
+        # come from the charging cable, and keeping its charging flag showed
+        # "charging (last known value, device asleep)" after the cable was removed
+        # (#109, test build 4). The cable id's presence is the charging signal.
+        # The VT9 Pro's receiver only forwards a frame while the mouse is awake, so
+        # its last level is kept for as long as the receiver itself is plugged in
+        # (unplugging it clears the cache above) - expiring it after five minutes
+        # made the icon vanish while the mouse was simply idle (#109, test build 5).
         now = time.time()
         for key, last in self._last.items():
-            if key in found or now - last[2] >= ASLEEP_KEEP:
+            if key in found:
+                continue
+            if key == vt9_key:
+                if not receiver_seen:
+                    continue
+            elif now - last[2] >= ASLEEP_KEEP:
                 continue
             name, kind = self._meta.get(key, ("Rapoo device", "mouse"))
             # A mouse that stopped answering is asleep or off, not on a charger:

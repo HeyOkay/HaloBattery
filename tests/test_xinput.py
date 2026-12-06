@@ -74,14 +74,16 @@ XBOX_BT_HID = {"vendor_id": 0x045E, "product_id": 0x02FD, "interface_number": -1
 class ProviderTest(unittest.TestCase):
     def setUp(self):
         self._saved = (X.load_xinput, X.hidlist, X.wgi.query,
-                       X.eightbitdo_ultimate2.read_connected)
-        # the Ultimate 2's dongle query opens real HID devices; tests that want an
+                       X.eightbitdo_ultimate2.read_connected, X.eightbitdo_3c.read_connected)
+        # the 8BitDo dongle queries open real HID devices; tests that want an
         # answer set their own
         X.eightbitdo_ultimate2.read_connected = lambda diag: None
+        X.eightbitdo_3c.read_connected = lambda diag: None
 
     def tearDown(self):
         (X.load_xinput, X.hidlist, X.wgi.query,
-         X.eightbitdo_ultimate2.read_connected) = self._saved
+         X.eightbitdo_ultimate2.read_connected,
+         X.eightbitdo_3c.read_connected) = self._saved
 
     def poll(self, slots, reports, hid_devices=(), paths=()):
         X.load_xinput = lambda: FakeDll(slots)
@@ -242,6 +244,30 @@ class XboxBluetoothTest(ProviderTest):
         bt = [hb.DeviceStatus("bt:x", "Xbox Wireless Controller", 82, False, True, "bluetooth",
                               kind="gamepad")]
         self.assertEqual(hb.dedupe_controllers(res, bt), [])          # on: Windows' value only
+
+
+class Ultimate3cTest(ProviderTest):
+    """#553: the 3C+ dongle supplies the level for the slot it occupies."""
+
+    C3 = (0x2DC8, 0x2069)
+
+    def test_the_dongle_reading_is_used_for_the_one_slot(self):
+        from providers.eightbitdo_3c import Reading
+        X.eightbitdo_3c.read_connected = lambda diag: Reading("8BitDo Ultimate 3C+", 57,
+                                                              charging_known=False)
+        _p, res = self.poll({0: (X.TYPE_WIRED, 0)}, [wgi_report(*self.C3, 1000, 1000)])
+        self.assertEqual([(r.name, r.level) for r in res], [("8BitDo Ultimate 3C+", 57)])
+
+    def test_no_answer_shows_no_level_rather_than_the_placeholder(self):
+        _p, res = self.poll({0: (X.TYPE_WIRED, 0)}, [wgi_report(*self.C3, 1000, 1000)])
+        self.assertEqual([r.level for r in res], [None])
+
+    def test_an_idle_dongle_next_to_another_pad_is_not_asked(self):
+        asked = []
+        X.eightbitdo_3c.read_connected = lambda diag: asked.append(1)
+        _p, _res = self.poll({0: (X.TYPE_NIMH, 3)}, [wgi_report(*self.C3, 1000, 1000),
+                                                    wgi_report(0x045E, 0x0B12, 800, 1000)])
+        self.assertEqual([], asked)
 
 
 if __name__ == "__main__":

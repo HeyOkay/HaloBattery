@@ -337,7 +337,9 @@ budget and finite serial write/read timeouts; handles are closed on errors.
 No EQ, microphone, firmware or configuration writes. The macOS-specific 63-byte
 CDC workaround is not used on Windows. The source marks N9 Pro as untested. A real N9 Pro Windows poll returned
 `04 00 04 00 01 ...` (connected), then `04 00 03 00 32 ...` (50%, not charging).
-Comparison with ATK Hub and hardware charging transitions remain pending.
+Confirmed on hardware by the reporter of [#621](https://github.com/HeyOkay/HaloBattery/issues/621)
+(Neptune N9 Pro): the level matches ATK's own app, and with the headset on its charging
+cable and still linked to the dongle the icon shows it charging.
 
 #### Receiver power-cycle refresh
 
@@ -401,6 +403,21 @@ The battery command G-Helper uses: output report 0 `12 07` (65 bytes) on the ven
 **Connection:** its own 2.4 GHz receiver (0B05:1AD0) or USB cable (0B05:1C69)
 
 The same `12 07` battery command as the other ROG mice, from G-Helper (`app/Peripherals/Mouse/Models/HarpeIIAce.cs`, `AsusMouse.cs`), but on the receiver it goes to the collection `mi_02&col03` with report id 3, in a 64-byte packet: `03 12 07`, answered by `03 12 07 ..` with the battery in byte 5 and charging in byte 10 (hidapi keeps report id 3 in front). On the cable it is report id 0 on the vendor collection of interface 0. The receiver is shared with the Harpe II Extreme; as in G-Helper, "EXTREME" in the product name tells them apart. 0 without charging, `ff aa` and an all-zero reply give no level. **Confirmed on hardware** for the Harpe II Ace on its receiver (product name 'ROG SPEEDNOVA 8K RECEIVER'): `03 12 07 00 00 35 02 14 fd 0e 00 00 ..` read as 53 %, not charging. Bytes 8-9 look like the cell voltage in mV (`fd 0e` = 3837) and are not used. The cable id and the Harpe II Extreme are still untried
+
+### ASUS ROG keyboards on their own dongle
+
+**Connection:** the keyboard's own 2.4 GHz dongle - ROG Strix Scope RX TKL Wireless (and Deluxe) `0B05:1A07`, vendor collection `FF00:0001` (interface 1)
+
+**Source:** G-Helper (seerge/g-helper), `app/Peripherals/Keyboard/AsusKeyboard.cs` (`ReadBattery`, `ParseBattery`) and `Models/StrixScopeRX.cs` (`StrixScopeRXTKLWireless`).
+
+```
+request   00 12 01          report id 0, power query, zeros up to 65 bytes
+reply     12 01 .. .. .. <level> .. .. <charging>   (hidapi leaves out report id 0;
+                            G-Helper counts with it: level byte 6, charging byte 9)
+asleep    ff aa, or 12 01 with ff aa where the level goes: no reading
+```
+
+Only `12 01` is sent; G-Helper's other keyboard commands change settings. The cable id `1A05` has no battery in G-Helper and is not opened.
 
 ### ASUS ROG OMNI receiver (mice and keyboards)
 
@@ -756,16 +773,48 @@ model byte, so the icon is named after the receiver, "Compx 2.4 GHz keyboard", r
 after one of the keyboards it ships with; an AULA owner who saw "MCHOSE G75 Pro" there was
 seeing a name that belonged to another product.
 
-`3554:FA09` is also the receiver of the AULA F75 and LEOBOG Hi75C Pro, which the
-Compx report-8 reader in `providers/pulsar.py` claims. On the G75 Pro that reader
-gets no valid reply (its 17-byte frame does not fit the 20-byte output report),
-so one keyboard does not get two icons. This provider in turn only writes to an
-`FA09` collection whose output report Windows reports as 20 bytes; the AULA /
-LEOBOG collection takes the 17-byte frame (and an unknown length is not written
-to), so those keyboards are never sent the MCHOSE command. A silent `FA09` receiver gets no
-placeholder icon from this provider, so an AULA owner never sees a ghost
-"MCHOSE G75 Pro"; a G75 that was read before keeps its greyed level while it
+`3554:FA09` is also the receiver of the AULA F75 and LEOBOG Hi75C Pro variants, which
+the Compx report-8 reader in `providers/pulsar.py` claims; that 17-byte collection
+belongs to those variants, not to every AULA keyboard. On the G75 Pro that reader gets
+no valid reply (its 17-byte frame does not fit the 20-byte output report), so one
+keyboard does not get two icons. This provider in turn only writes to an `FA09`
+collection whose output report Windows reports as 20 bytes; the F75 / Hi75C Pro
+collection takes the 17-byte frame (and an unknown length is not written to), so those
+keyboards are never sent the MCHOSE command. A silent `FA09` receiver gets no icon at
+all from this provider; a keyboard that was read before keeps its greyed level while it
 sleeps.
+
+### MCHOSE K87 V3 (2.4 GHz receiver)
+
+**Target:** receiver `3837:1015`, interface 2 `FF80:0001` only. The same M HUB
+`4D` / `0900` device-info read the K7 V2 Ultra+ uses, on the keyboard receiver's
+own vendor collection instead of the mouse one: 64-byte output report
+`4D 01 01 00 00 09 00 00 08` plus zeros, XOR checksum, a `37 38` payload with the
+charge flag at `payload[11]` and the level at `payload[12]`. Measured on the
+reporter's hardware (#618):
+
+    -> 4d 01 01 00 00 09 00 00 08 00 ... 00
+    <- 4d 01 01 14 00 09 00 00 37 38 23 20 ... 55 00 0c e4 ... 6d
+
+`0x55` = 85 %, not charging. The length byte is `0x14` on this receiver rather
+than a mouse's `0x10`, and the receiver also pushes unrelated frames - a `0700`
+reply arrived first on one exchange - so only a complete 0900 answer with a
+matching checksum is accepted. The keyboard's other vendor collections
+(`ff70:0071`, `ff81:0001`) are never written to. The receiver takes an icon of
+its own instead of the shared `3837` mouse key, so a K87 and a MCHOSE mouse
+stay two devices, and a silent receiver gets no placeholder icon. The receiver
+only relays a real value while the keyboard itself is awake: an idle K87
+answered nothing over eight consecutive exchanges and came back on its own
+without a re-plug, so a level read earlier stays greyed out until the next
+keystroke (the icon is marked as refreshable on input, as the K87 / G98 Pro
+provider already is). On its USB cable the keyboard stays on the same receiver
+collection - no wired id appears - and only the charge flag changes
+(`payload[11]` `00` -> `01`): charging confirmed on the reporter's hardware. This
+receiver appends a short trailer after the checksum (`00 00` plus the checksum
+byte again: `00 00 5b` after a `5b` checksum and `00 00 5a` after `5a` in the
+reporter's two captures). Exactly that three-byte echo is accepted, and only on
+the K87 receiver's path; the mice send only zeros there, and any other trailing
+data - including a last byte that differs from the checksum - is refused.
 
 ### MCHOSE A5 Pro Max
 
@@ -817,6 +866,26 @@ A different chip from the M7 Ultra, and a different protocol: a 65-byte output r
 
 The vendor collection (usage page 0xFF01; the sibling 0xFF0B never answers): feature report 0x11 (the shorter report, tried first) or 0x12 with command 0x06, every payload byte inverted, which returns `53 52 31 00 02 05 07 00 09 64 00 64` — vid 0x5253, model 0x31, firmware, flags, then the level and the charging byte (1 while charging). The request has to be repeated for each read, and the receiver only relays a real value while the mouse is awake: asleep it answers with zeros, so a silent mouse keeps its last level on a greyed icon. On the cable the mouse answers on its own PID (5253:0031, the number it reports as its model id) and the receiver goes quiet: both connections share one icon, and whichever one reports charging wins
 
+### MCHOSE R9
+
+**Connection:** 2.4 GHz dongle (3837:6013, bestechnic strings)
+
+An MC-profile audio device on the same exchange as the V9 family: M HUB's own
+`readBattery` request, output report 0x55 with an AA frame (flags, length, cmdType
+`Request [0, 1]`, command `0x0B`), answered on input report 0x55 with the payload
+`sleepState` then `bit 7 charging | percent`, the layout `parse_audio` already
+decodes. The AA frame's own XOR check has to match, and a sleep state of 0 means
+"asleep" rather than an empty battery. Only the dongle's `ff07:0222` collection
+answers and only that one is written to. Measured on the reporter's hardware
+(#618): `55 aa 01 01 03 00 01 0b 01 2c 25` - awake, `0x2c` = 44 %, bit 7 clear.
+The same unit did not answer the MC `0900` device-info read or the non-audio
+`65 01` frame, so neither is sent to it. M HUB showed 50 % for that unit at the
+time; the read reported 44 % and 45 % on two runs, so the vendor app's number is
+not reproduced here (a later run read 95 % - 99 %, so the gap was the headset's
+own level moving, not a decoding error). On its cable it keeps answering with
+bit 7 set - `... 0b 01 df` = 95 %, charging - and the level keeps rising:
+charging confirmed on the reporter's hardware.
+
 ### MCHOSE X9
 
 **Connection:** 2.4 GHz dongle (3837:6045, C-Media strings)
@@ -844,9 +913,15 @@ The Pulsar/ATK reader uses this frame from `andrewrabert/python-pulsar-mouse-too
 
 ### Pulsar mice on the 8K Dongle Gen.2 (model names)
 
-**Connection:** 8K Dongle Gen.2 (3710:5406) and the X2N CrazyLight's USB cable (3710:3510)
+**Connection:** 8K Dongle Gen.2 (3710:5406), LED 8K Dongle Gen.2 (3710:5502), the X2N CrazyLight's USB cable (3710:3510) and the X2 CrazyLight Medium's (3710:3524)
 
 The battery is read with the command 0x04 frame of the next section. The dongle is shared by Pulsar's XS-1 generation, so its product id does not name the mouse: after a valid power reply the mouse is asked once for its model with command 0x10 in the same 17-byte frame (`08 10`, fourteen zeros, checksum). The command number is from DenzoNL/lamzuctl, which lists it as "16 | ReadCIDMID | Read CID/MID" (PROTOCOL.md line 933, commit 3921b2c). The reply layout is from the hardware capture below: status 0 in byte 2, the customer id in byte 6 and the model id in byte 7. The name table and its naming rule are from Pulsar's web driver (bbb.pulsar.gg/cMouse): devicename.json, customer id 87, entry = model id - 1, kept in `providers/pulsar_models.py`. Ids the table lacks keep the name of the product id. Confirmed on an X2N CrazyLight Mini through the dongle and on its cable, which lists the same ff02:0002 collection: both answered `08 10 00 00 00 03 57 1a e4 00 00 00 00 00 00 00 e5` (customer 87, model 26), and on the cable the power reply carried the charging flag. The same exchange is in krisgfx9/Wireless-Device-Battery-Monitor (src/drivers/kysona.cpp, PR #4096); the other model names are from the table and are not hardware-tested.
+
+The LED 8K Dongle Gen.2 (`3710:5502`, "Pulsar LED 8K Dongle", shipped with the X2 CrazyLight Medium in [#660](https://github.com/HeyOkay/HaloBattery/issues/660)) gets the same power and model requests. Pulsar's web driver lists `0x5502` next to `0x5406` in the single wireless-mouse id list of its `cfg.json` (v1.3.14), served by the same code (`BatteryLevel: 4`, checksum 0x55 minus the sum), and the dongle exposes the same 17-byte `ff02:0002` collection on interface 1. Until the mouse answers the model request it is shown as "Pulsar mouse (LED 8K Dongle)".
+
+In #660 the dongle answered while the mouse ran on battery and went quiet with the mouse on its USB cable, where the mouse enumerates as `3710:3524` ("X2 CrazyLight Medium", the same `ff02:0002` collection on interface 1; `0x3524` is in the same `cfg.json`'s wired-mouse list). That id is read with the same frames and reported under the dongle's key, so the mouse keeps one icon that shows charging on the cable.
+
+While this mouse charges, on the cable or on a power bank over the dongle, the level byte follows the charging voltage (90 % in #660 while Pulsar's driver showed 64-65 %). Pulsar's driver (`app.js`, the `batteryOptimize` path behind `BatteryLevel`) shows a smoothed level instead, and Halo does the same for `5502` and `3524`: the charge starts from the last level read on battery, if that is under 30 minutes old and within 0.028 %/s above or 0.014 %/s below it (`R()`); it then climbs one point per 10-second tick while the voltage level (the 21-step table shared with the Dark Project ME5 Pro below) is more than 10 points higher, and one point a minute from 85 % with the voltage level at 95 % or more. With no such reading to start from (Halo started while the mouse was already charging, or the last reading on battery is over 30 minutes old), Pulsar's driver starts from the voltage level, which the charger lifts to about 99 %: in #660 Halo showed 99 % while Pulsar's software showed 89 % once unplugged. Halo then shows the mouse as charging with no percentage until it has read a level off the charger. Off the charger Pulsar's driver does not show the level byte, which moves in 5 % steps (#660 test build 3: 95 % in Halo, 88 % in Pulsar's software): it shows its voltage level (`P()`, the same table, interpolated and rounded) and lets the shown number only fall, one point per 10-second tick, while the voltage level is below it; on battery it never climbs. It starts from the number shown last (the same 30-minute `R()` rule), carries on from the charge's level after unplugging, drops to 0 when the byte says 0 and, once per discharge, to 15 when the byte reaches 15 or less (`M()`); a later charge starts from that number. Halo does the same for `5502` and `3524`. After more than 30 minutes without a reading the falling number is dropped and starts again from the voltage level, the same 30 minutes `app.js` `R()` allows for a stored reading, since the mouse may have been charged elsewhere meanwhile; when the cable and the dongle both answer in one poll, the cable's reply decides and the dongle's is not used. A voltage exactly at the table's top entry (4110 mV) gives 0 in `app.js` (no entry above it is found); Halo treats it as the top. Reported working by the #660 owner: on test build 2 the cable keeping the dongle's icon and the power bank starting from the level on battery; on test build 3 the cable showing charging at the last level, and charging with no percentage when the mouse was already on the cable at start; on test build 4 the level on battery within 1-2 points of Pulsar's software and falling one point at a time.
 
 ### Dark Project ME5 Pro
 
@@ -1313,6 +1388,35 @@ controller the pad keeps the generic name rather than risk renaming the other on
 Windows.Gaming.Input reports are deliberately left out of the trusted set: the
 `remain=full=1000` placeholder would otherwise become a false 100 % (#110, #191).
 
+### 8BitDo Ultimate 3C+ (XInput)
+
+**Connection:** 2.4 GHz receiver (`2dc8:2069`); Bluetooth (Windows' own reading only).
+
+An XInput pad, so providers/xinput.py owns the icon and this dongle only supplies the
+level. Its vendor collection (`ffa0:0001`, output report `0x81`, input report `0x02`,
+64 bytes) sends nothing by itself, but passes one query on to the controller - the packet
+8BitDo Ultimate Software V2 1.38 sends in `HIDManage.readGamePadNewVersion` ->
+`Dinput.loadVersion2` for PID `0x2069`:
+
+| Request (zero-padded to 64 bytes) | Answer | Read |
+|---|---|---|
+| `81 85 C0` | `02 05 ...` or `02 04 ...` | byte 6 payload length, bytes 8-9 CRC-16/MODBUS of the payload, bytes 18-19 the controller's PID (the dongle forwards the query), byte 21 = battery %, bytes 22-23 firmware x100, byte 24 beta |
+
+V2 stores byte 21 in a field it never displays, which is why its UI shows no battery for
+this controller and why the earlier read-only probe found nothing. The frame and offsets
+were posted by the reporter of [#553](https://github.com/HeyOkay/HaloBattery/issues/553),
+who read them out of the V2 bundle and confirmed them on hardware: 98 % on the dongle
+against 98 % over Bluetooth, then 89 % against 90 %, with the CRC matching. The answer is
+accepted only when the CRC over the declared payload checks out, byte 21 is 1-100, and
+byte 4 is `C0`; report byte 1 may be `04` or `05`, as V2 accepts both and retries.
+
+The idle dongle re-enumerates as `2dc8:207d`, so no collection is found when the controller
+is off or in Bluetooth mode. There is no charging flag - on a wall charger only the
+battery byte and the CRC changed - so the charging state stays unknown and no ring is
+drawn. Only the `ffa0:0001` collection is opened: the pad's XInput collection is never
+touched, and the pairing rule is the one used for the Ultimate 2 (one XInput slot whose
+one Windows.Gaming.Input report is this dongle). Confirmed on hardware in #553.
+
 ### Corsair SABRE v3 PRO Ultralight
 
 **Connection:** 2.4 GHz receiver (`1B1C:2B42`); the mouse on its cable is
@@ -1538,6 +1642,8 @@ unverified on hardware.
 **Connection:** 2.4 GHz receiver (shows up as an Xbox controller)
 
 Windows.Gaming.Input battery report: exact percentage and charging state. XInput is the fallback (four levels only)
+
+Not every G7 Pro gives a real Windows.Gaming.Input report. On its dongle as `3537:6701` ("GameSir-G7 Pro", listed by Windows as a "HID-compliant game controller") the pad reported `Discharging`, 100 of 1000 mWh (10 %) on every read while GameSir Nexus showed 89 % ([#665](https://github.com/HeyOkay/HaloBattery/issues/665)); a full G7 Pro in its Xbox mode gave the same 100-of-1000 report in LNPANDY/NX2Apple#1033. That exact report on that identity is not shown as a level. Its XInput slot says "disconnected", so the pad is shown without a level until a source for its own battery report is found. A listen-only test build heard nothing battery-like in that mode: over two minutes of use the gamepad collection (`0001:0005`) sent a single report of centred sticks and `fff0:0040` sent nothing. The same pad in its Xbox mode, `3537:109c` ("Xbox One Game Controller"), does move: the owner's log has 700, 700, 400, 1000, 1000 and 1000 of 1000 over two days, the last while GameSir Nexus showed 91 %, so that report is shown as Windows gives it.
 
 ### GameSir G7 Pro 8K
 
@@ -2182,9 +2288,21 @@ Windows HID reads. Other report families, unknown states and percentages above
 claim about this receiver's missing HID report descriptor. A quiet receiver
 keeps its last value greyed for up to five minutes; unplugging clears it.
 
-The capture confirms 100% discharging only. Charging and other percentages
-have source-based simulated tests; the old test build received no reporter
-confirmation, and this recovery has not been tested on hardware.
+On its charging cable the same mouse enumerates as **`24ae:418a`** (reporter's
+list in #109, same vendor collections). That id is treated as the charging
+signal for the `185a` icon: if it pushes the BB frame, its own level and state byte
+decide (over the receiver's, when both answer), and if it pushes nothing at all its mere presence reports charging with the level
+from before it was plugged in. **Confirmed on hardware** by the #109 reporter
+(test build 7): the receiver level matched Rapoo's software (87 %, then 86 %),
+the charging ring appeared on the cable and cleared a few seconds after it was
+unplugged. Rapoo's own software shows only "charging" without a percentage on
+the cable, so the last receiver level is what is shown there.
+
+The receiver lists `ff00:0002` twice as separate Windows collections; every
+copy is listened to, since the mouse may report on either. The receiver keeps
+sending while the mouse sits still, so the icon stays live; it greys (asleep,
+without a charging flag) only once the reports stop - the mouse switched off -
+and the last level is kept while the receiver stays plugged in.
 
 ### Wraith W1
 
