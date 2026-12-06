@@ -52,7 +52,7 @@ StrixScopeRXTKLWireless 0B05:1A07). G-Helper writes to the dongle's vendor colle
     request   00 12 01          report id 0, power query, zeros up to 65 bytes
     reply     00 12 01 ...      counted with the report id, as G-Helper does:
                   byte 6        battery percentage
-                  byte 9        charging when not 0
+                  byte 9        charging when it is 1
     asleep    ff aa             (or 12 01 with ff aa in bytes 6-7): no reading
 
 hidapi on Windows leaves out report id 0, so the level is byte 5 of the reply it
@@ -293,7 +293,7 @@ DIRECT_KEYBOARDS: Dict[int, str] = {
 DIRECT_KEYBOARD_REQUEST = [0x00, 0x12, 0x01]
 DIRECT_KEYBOARD_PAGE = 0xFF00
 DIRECT_KEYBOARD_LEVEL = 5            # after the echo is found at 0 and 1 (G-Helper's byte 6)
-DIRECT_KEYBOARD_CHARGING = 8         # G-Helper's byte 9
+DIRECT_KEYBOARD_CHARGING = 8         # G-Helper's byte 9, charging when it is 1
 
 Reading = Tuple[int, bool, str]     # level %, charging, approximate text ("" = exact)
 
@@ -466,7 +466,7 @@ def parse_direct_keyboard(r: List[int]) -> Optional[Reading]:
         return None
     m = _offset(r, KEYBOARD_ECHO)
     level = r[m + DIRECT_KEYBOARD_LEVEL]
-    charging = r[m + DIRECT_KEYBOARD_CHARGING] != 0
+    charging = r[m + DIRECT_KEYBOARD_CHARGING] == 1    # G-Helper: response[9] == 1
     if level > 100 or (level == 0 and not charging):
         return None
     return level, charging, ""

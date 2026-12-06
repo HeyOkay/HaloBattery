@@ -165,6 +165,15 @@ class PollTest(unittest.TestCase):
 
 
 class ParseTest(unittest.TestCase):
+    def test_the_reporters_keyboard(self):
+        # #693: --probe on a Deluxe, `12 01 00 00 00 47 04 01 00 0a 47 81` -> 71 %, not charging
+        r = [0x12, 0x01, 0x00, 0x00, 0x00, 0x47, 0x04, 0x01, 0x00, 0x0A, 0x47, 0x81] + [0] * 52
+        self.assertEqual(A.parse_direct_keyboard(r), (71, False, ""))
+
+    def test_charging_only_when_the_byte_is_1(self):
+        # G-Helper reads charging as response[9] == 1 (byte 8 here, without report id 0)
+        self.assertEqual(A.parse_direct_keyboard(reply(77, 2)), (77, False, ""))
+
     def test_parse(self):
         self.assertEqual(A.parse_direct_keyboard(reply(77, 1)), (77, True, ""))
         self.assertEqual(A.parse_direct_keyboard(reply(77, report_id=True)), (77, False, ""))
