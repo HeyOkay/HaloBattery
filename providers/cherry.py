@@ -21,6 +21,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import length_is
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x046A
@@ -84,8 +85,8 @@ class CherryProvider(Provider):
             if pid not in PIDS:
                 continue
             if ((d.get("usage_page"), d.get("usage")) != (PAGE, USAGE)
-                    or (d.get("input_report_byte_length") or 0) != LEN
-                    or (d.get("output_report_byte_length") or 0) != LEN):
+                    or not length_is(d, "input_report_byte_length", LEN)
+                    or not length_is(d, "output_report_byte_length", LEN)):
                 continue
             eligible = True
             got = self._read(d["path"], pid)

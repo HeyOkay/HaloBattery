@@ -3,10 +3,12 @@ import os
 import sys
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from providers import fantech as F  # noqa: E402
+from providers import hidlist  # noqa: E402
 
 
 def reply(level=64, charging=0, leading=True):
@@ -104,6 +106,51 @@ class PollTest(unittest.TestCase):
         res = self.poll([entry(F.REDRAGON)], dev)
         self.assertEqual([(r.name, r.level) for r in res],
                          [("Redragon Invader Pro", 80)])
+
+
+class CommandCollectionTests(unittest.TestCase):
+    """Review on #687: a verified feature collection is tried before an unknown one."""
+
+    def setUp(self):
+        hidlist._caps_cache.clear()
+        self.addCleanup(hidlist._caps_cache.clear)
+
+    def lookup(self, caps_by_path):
+        return mock.patch.object(hidlist, "_query_caps",
+                                 side_effect=lambda path: caps_by_path.get(path))
+
+    def test_a_known_feature_report_goes_before_an_unknown_first_entry(self):
+        unknown = {"product_id": F.DONGLE, "usage_page": 0xFF02, "path": b"a"}
+        verified = {"product_id": F.DONGLE, "usage_page": 0xFF02, "path": b"b"}
+        with self.lookup({b"a": None, b"b": (17, 17, 17)}):
+            self.assertEqual([verified, unknown], F.command_candidates([unknown, verified]))
+
+    def test_an_unknown_length_is_tried_only_on_a_vendor_page(self):
+        generic = {"product_id": F.DONGLE, "usage_page": 0x0001, "path": b"a"}
+        vendor = {"product_id": F.DONGLE, "usage_page": 0xFF02, "path": b"b"}
+        none = {"product_id": F.DONGLE, "usage_page": 0xFF02, "path": b"c"}
+        with self.lookup({b"a": None, b"b": None, b"c": (65, 65, 0)}):   # c: no feature report
+            self.assertEqual([vendor], F.command_candidates([generic, vendor, none]))
+
+    def test_a_failing_first_candidate_does_not_stop_the_next(self):
+        first = {"product_id": F.DONGLE, "usage_page": 0xFF02, "path": b"a",
+                 "feature_report_byte_length": 17}
+        second = {"product_id": F.DONGLE, "usage_page": 0xFF02, "path": b"b"}
+        asked = []
+
+        def read(cmd_entry, entries, tenths):
+            asked.append(cmd_entry["path"])
+            return (64, False, True) if cmd_entry is second else None
+
+        provider = F.FantechProvider()
+        with self.lookup({b"b": None}), \
+                mock.patch.object(F, "hid", types.SimpleNamespace(device=None)), \
+                mock.patch.object(F, "hidlist", types.SimpleNamespace(
+                    enumerate=lambda vid=0: [first, second])), \
+                mock.patch.object(provider, "_read", side_effect=read):
+            res = provider.poll()
+        self.assertEqual([b"a", b"b"], asked)
+        self.assertEqual([("fantech:fa7c", 64)], [(r.key, r.level) for r in res])
 
 
 if __name__ == "__main__":

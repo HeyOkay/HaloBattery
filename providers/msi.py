@@ -29,6 +29,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import length_at_least, report_length
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x0DB0
@@ -138,12 +139,12 @@ class MsiProvider(Provider):
                         or d.get("usage_page") != page or d.get("usage") != usage:
                     continue
                 if mode == "query":
-                    if (d.get("output_report_byte_length") or 0) < 65 \
-                            or (d.get("input_report_byte_length") or 0) < 65:
+                    if not length_at_least(d, "output_report_byte_length", 65) \
+                            or not length_at_least(d, "input_report_byte_length", 65):
                         continue
                     got = self._query(d)
                 else:
-                    if (d.get("input_report_byte_length") or 0) < 7:
+                    if not length_at_least(d, "input_report_byte_length", 7):
                         continue
                     got = self._passive(d)
                 if got is None:
@@ -269,7 +270,7 @@ class MsiProvider(Provider):
         dev = hid.device()  # type: ignore[union-attr]
         try:
             dev.open_path(d["path"])
-            out_len = d.get("output_report_byte_length") or 65
+            out_len = report_length(d, "output_report_byte_length") or 65
             dev.write(REQUEST + bytes(max(0, out_len - len(REQUEST))))
             end = time.time() + QUERY_LISTEN_MS / 1000.0
             while time.time() < end:

@@ -21,6 +21,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import length_at_least, report_length
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x0ECB
@@ -101,7 +102,7 @@ class JblHidV3Provider(Provider):
                 continue
             if d.get("usage_page") != PAGE:
                 continue
-            if (d.get("feature_report_byte_length") or 0) < len(REQUEST):
+            if not length_at_least(d, "feature_report_byte_length", len(REQUEST)):
                 continue
             key, name, via = model
             found.setdefault(key, []).append((name, via, d))
@@ -112,7 +113,7 @@ class JblHidV3Provider(Provider):
             got: Optional[Tuple[int, bool]] = None
             used = ""
             for name, via, d in entries:
-                level = self._read(d["path"], name, d.get("feature_report_byte_length") or len(REQUEST))
+                level = self._read(d["path"], name, report_length(d, "feature_report_byte_length") or len(REQUEST))
                 if level is not None:
                     got = level
                     used = via
