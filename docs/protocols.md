@@ -402,6 +402,21 @@ The battery command G-Helper uses: output report 0 `12 07` (65 bytes) on the ven
 
 The same `12 07` battery command as the other ROG mice, from G-Helper (`app/Peripherals/Mouse/Models/HarpeIIAce.cs`, `AsusMouse.cs`), but on the receiver it goes to the collection `mi_02&col03` with report id 3, in a 64-byte packet: `03 12 07`, answered by `03 12 07 ..` with the battery in byte 5 and charging in byte 10 (hidapi keeps report id 3 in front). On the cable it is report id 0 on the vendor collection of interface 0. The receiver is shared with the Harpe II Extreme; as in G-Helper, "EXTREME" in the product name tells them apart. 0 without charging, `ff aa` and an all-zero reply give no level. **Confirmed on hardware** for the Harpe II Ace on its receiver (product name 'ROG SPEEDNOVA 8K RECEIVER'): `03 12 07 00 00 35 02 14 fd 0e 00 00 ..` read as 53 %, not charging. Bytes 8-9 look like the cell voltage in mV (`fd 0e` = 3837) and are not used. The cable id and the Harpe II Extreme are still untried
 
+### ASUS ROG keyboards on their own dongle
+
+**Connection:** the keyboard's own 2.4 GHz dongle - ROG Strix Scope RX TKL Wireless (and Deluxe) `0B05:1A07`, vendor collection `FF00:0001` (interface 1)
+
+**Source:** G-Helper (seerge/g-helper), `app/Peripherals/Keyboard/AsusKeyboard.cs` (`ReadBattery`, `ParseBattery`) and `Models/StrixScopeRX.cs` (`StrixScopeRXTKLWireless`).
+
+```
+request   00 12 01          report id 0, power query, zeros up to 65 bytes
+reply     12 01 .. .. .. <level> .. .. <charging>   (hidapi leaves out report id 0;
+                            G-Helper counts with it: level byte 6, charging byte 9)
+asleep    ff aa, or 12 01 with ff aa where the level goes: no reading
+```
+
+Only `12 01` is sent; G-Helper's other keyboard commands change settings. The cable id `1A05` has no battery in G-Helper and is not opened.
+
 ### ASUS ROG OMNI receiver (mice and keyboards)
 
 **Connection:** ROG OMNI receiver (0B05:1ACE), vendor collections on interface 2
