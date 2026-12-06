@@ -205,7 +205,7 @@ MESSAGES = {
     "provider.sony_h9ii": "Sony INZONE H9 II",
     "provider.turtlebeach": "Turtle-Beach-Headsets",
     "state.not_reported": "noch nicht gemeldet",
-    "state.charging_unknown": "{state}, Ladezustand unbekannt",
+    "state.charging_unknown": "{state} (ob das Gerät lädt, ist unbekannt)",
     "state.polling_paused": "Abfrage pausiert (zuletzt bekannt; wartet auf Tastatureingabe)",
     "state.last_known": "{state} (letzter bekannter Wert)",
     "state.time_left": "{state}, {left}",
