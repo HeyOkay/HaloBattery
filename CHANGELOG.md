@@ -159,6 +159,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   checked report lengths that Windows hidapi never fills in. A missing length is now
   read from Windows' own HID parser (a zero-access open, nothing sent to the device),
   and treated as unknown, not zero, when Windows cannot say either.
+- GameSir G7 Pro on its dongle as `3537:6701`: Windows' constant "100 of 1000"
+  battery report is no longer shown as 10 % (it said 10 % at 89 %, #665).
 - Identify the next pre-release as 1.18.1 and allow its updater to install the
   stable 1.18.1 when available. Preview What's new uses the bundled changelog.
 - Name the shared Compx receiver (`3554:FA09`) "Compx 2.4 GHz keyboard" instead of
