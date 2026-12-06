@@ -12,6 +12,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   (`0B05:1A07`): level and charging from the keyboard's `12 01` power query on the
   dongle's vendor collection, as G-Helper reads it (`AsusKeyboard.cs`,
   `Models/StrixScopeRX.cs`). Level confirmed on a Deluxe (71 %); charging not yet seen.
+- German (Deutsch) interface language, selectable in Settings > General > Language and
+  chosen automatically on a German Windows UI language.
 - FlyDigi Vader 5 Pro: standalone HID battery polling when no XInput slot is
   connected, including when the XInput interface is disabled for Steam Input
   (#614). Silent endpoints pause for 15 seconds between attempts; shorter device
