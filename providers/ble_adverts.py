@@ -25,6 +25,12 @@ its own pool threads, so it only copies the bytes out and returns at once. Its i
 is the parameterised one for TypedEventHandler<BluetoothLEAdvertisementWatcher,
 BluetoothLEAdvertisementReceivedEventArgs>, derived with the WinRT rule (see
 ``pinterface_iid``) and pinned in a test.
+
+A handler outlives its watcher (a call may still be on its way) and is reused by a later
+one, so it only passes on events whose sender is the watcher it serves now - compared by
+COM identity, the IUnknown pointer - and is not reused until REUSE_AFTER_S after its watcher
+let go of it, so a new watcher can never sit at the address of the one it replaced while
+that one's late events are still about.
 """
 from __future__ import annotations
 
@@ -81,6 +87,8 @@ STATUS_NAMES = {0: "created", 1: "started", 2: "stopping", 3: "stopped", 4: "abo
 STATUS_STARTED, STATUS_ABORTED = 1, 4
 S_OK, E_NOINTERFACE, E_POINTER = 0, -2147467262, -2147467261
 MAX_DATA = 64                       # an advertisement carries at most 31 bytes (legacy) here
+REUSE_AFTER_S = 30.0                # a returned handler rests this long before reuse
+_now = time.monotonic
 
 
 def pinterface_iid(signature: str) -> uuid.UUID:
@@ -95,6 +103,18 @@ def pinterface_iid(signature: str) -> uuid.UUID:
 
 def _same(a: GUID, b: GUID) -> bool:
     return bytes(a) == bytes(b)
+
+
+def _identity(ptr) -> int:
+    """The COM identity of an object: its IUnknown pointer (the same for every interface
+    pointer of one object), or 0."""
+    if not ptr:
+        return 0
+    unknown = _qi(ptr, IID_IUnknown)
+    if not unknown:
+        return 0
+    _release(unknown)          # the caller holds the object; only the address is kept
+    return unknown
 
 
 # ----------------------------------------------------------------------------- the handler
@@ -115,20 +135,25 @@ class _HandlerObject(Structure):
 class _ReceivedHandler:
     """The COM delegate Windows calls. Never freed: a call already on its way when its
     watcher stops must still find valid code, so a stopped watcher's handler goes back to a
-    pool with no target and the next watcher reuses it (see _acquire_handler)."""
+    pool with no target, and a later watcher reuses it once it has rested (see
+    _acquire_handler). Only events from the watcher it currently serves are passed on."""
 
     def __init__(self):
         self._lock = threading.Lock()
         self._target: Optional[Callable[[int], None]] = None
+        self._sender = 0              # COM identity of the watcher served now; 0: none
+        self.idle_since = 0.0         # when it last went back to the pool
+        self.stray = 0                # events from any other sender, dropped
         self._refs = 1
         self._vtbl = _HandlerVtbl(_QI(self._query), _REF(self._add_ref), _REF(self._release),
                                   _INVOKE(self._invoke))
         self._obj = _HandlerObject(ctypes.pointer(self._vtbl))
         self.pointer = ctypes.addressof(self._obj)
 
-    def retarget(self, target: Optional[Callable[[int], None]]) -> None:
+    def retarget(self, target: Optional[Callable[[int], None]], sender: int = 0) -> None:
+        """Serve the watcher whose COM identity is ``sender``; None/0 serves nobody."""
         with self._lock:
-            self._target = target
+            self._target, self._sender = (target, sender) if target and sender else (None, 0)
 
     def _query(self, this, riid, out):
         if not out:
@@ -152,13 +177,18 @@ class _ReceivedHandler:
             return self._refs
 
     def _invoke(self, this, sender, args):
-        with self._lock:
-            target = self._target
-        if target is not None and args:
-            try:
-                target(args)
-            except Exception:                         # never let an exception cross into Windows
-                pass
+        try:
+            with self._lock:
+                target, expected = self._target, self._sender
+            if target is None or not args:
+                return S_OK
+            if _identity(sender) != expected:
+                with self._lock:                      # a late event from a watcher we no
+                    self.stray += 1                   # longer serve: not for this target
+                return S_OK
+            target(args)
+        except Exception:                             # never let an exception cross into Windows
+            pass
         return S_OK
 
 
@@ -167,14 +197,20 @@ _idle_handlers: List[_ReceivedHandler] = []
 
 
 def _acquire_handler() -> _ReceivedHandler:
-    """A handler for one watcher: a pooled one when free, so restarts do not pile up
-    objects; two watchers running at once (AirPods and Fast Pair) get one each."""
+    """A handler for one watcher: a pooled one that has rested REUSE_AFTER_S, so restarts
+    do not pile up objects; otherwise a new one. Two watchers running at once (AirPods and
+    Fast Pair) get one each."""
+    now = _now()
     with _handler_lock:
-        return _idle_handlers.pop() if _idle_handlers else _ReceivedHandler()
+        for i, handler in enumerate(_idle_handlers):
+            if now - handler.idle_since >= REUSE_AFTER_S:
+                return _idle_handlers.pop(i)
+    return _ReceivedHandler()
 
 
 def _return_handler(handler: _ReceivedHandler) -> None:
     handler.retarget(None)
+    handler.idle_since = _now()
     with _handler_lock:
         _idle_handlers.append(handler)
 
@@ -338,7 +374,10 @@ class AdvertWatcher:
             watcher = _activate(com, WATCHER_CLASS, IID_IBluetoothLEAdvertisementWatcher)
             _check(_call(watcher, S_W_PUT_MODE, c_int32(SCAN_PASSIVE), argtypes=(c_int32,)),
                    "put_ScanningMode")
-            handler.retarget(self._received)
+            sender = _identity(watcher)
+            if not sender:
+                raise OSError("the watcher has no IUnknown")
+            handler.retarget(self._received, sender)
             _check(_call(watcher, S_W_ADD_RECEIVED, c_void_p(handler.pointer), byref(token),
                          argtypes=(c_void_p, POINTER(c_int64))), "add_Received")
             registered = True

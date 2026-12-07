@@ -8,6 +8,7 @@ import ctypes
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -166,6 +167,57 @@ class ProviderTest(unittest.TestCase):
         self.p.poll()
         self.assertEqual(2, len(FakeWatcher.instances))
 
+    # ---- #699 review: two pairs, the shared diagnostics, turning the type off
+
+    def test_a_new_winning_pair_does_not_inherit_the_previous_pairs_case(self):
+        self.p.poll()
+        self.hear(message(status=0x75, pods=0x99, flags=0x01), rssi=-60, address=1)  # A: case 10 %
+        self.assertIn(("airpods:2013:case", "AirPods 3 case", 10, False, True), self.rows())
+        self.hear(message(pods=0x88), rssi=-50, address=2)          # B, closer, says no case
+        self.assertEqual([("airpods:2013", "AirPods 3", 80, False, True)], self.rows())
+        self.t += A.FRESH_S + 1                                      # greyed: still B's, no case
+        self.assertEqual([("airpods:2013", "AirPods 3", 80, False, False)], self.rows())
+        self.hear(message(status=0x75, pods=0x88, flags=0x04), rssi=-50, address=2)
+        self.assertIn(("airpods:2013:case", "AirPods 3 case", 40, False, True), self.rows())
+
+    def test_the_diagnostics_show_decoded_values_but_no_address_or_raw_bytes(self):
+        self.p.poll()
+        self.hear(CAPTURE, rssi=-52, address=0xA1B2C3D4E5F6)
+        self.p.poll()
+        diag = "\n".join(self.p.diagnostics())
+        self.assertIn("AirPods 3 -52 dBm", diag)
+        self.assertIn("left 80%, right 90%, case ?", diag)
+        for secret in ("a1b2c3d4e5f6", "a1:b2", CAPTURE.hex(" "), CAPTURE.hex(), "20 2b 98 8f"):
+            self.assertNotIn(secret, diag.lower())
+
+    def test_stop_listening_stops_the_watcher_forgets_readings_and_drops_late_events(self):
+        self.p.poll()
+        old = FakeWatcher.instances[0]
+        self.hear(message(status=0x75, pods=0x99, flags=0x76))
+        self.assertEqual(2, len(self.rows()))
+        self.p.stop_listening()                                      # the type was turned off
+        self.assertTrue(old.stopped)
+        old.on_advert(0xAABBCCDDEEFF, -50, CAPTURE)                   # already on its way
+        self.assertEqual([], self.rows())                            # turned on again: nothing kept
+        self.assertEqual(1, len(FakeWatcher.instances))              # the old one has not ended
+        self.assertTrue(any("still stopping" in line for line in self.p.diagnostics()))
+        old.alive = False
+        self.assertEqual([], self.rows())
+        self.assertEqual(2, len(FakeWatcher.instances))              # now a new one listens
+        old.on_advert(0xAABBCCDDEEFF, -50, CAPTURE)                   # still not let in
+        self.assertEqual([], self.rows())
+        self.hear(CAPTURE)                                           # the new watcher's
+        self.assertEqual([("airpods:2013", "AirPods 3", 80, False, True)], self.rows())
+        self.p.stop_listening()
+        self.p.stop_listening()                                      # again: harmless
+        self.assertTrue(FakeWatcher.instances[1].stopped)
+
+    def test_a_poll_already_running_when_the_type_is_turned_off_starts_nothing(self):
+        began_with = self.p._generation                              # the poll has begun ...
+        self.p.stop_listening()                                      # ... the user turns it off
+        self.assertFalse(self.p._ensure_watcher(began_with))         # ... and the poll goes on
+        self.assertEqual([], FakeWatcher.instances)
+
     def test_the_listener_stops_itself_once_nobody_polls(self):
         self.p.poll()
         idle = FakeWatcher.instances[0].idle
@@ -176,7 +228,8 @@ class ProviderTest(unittest.TestCase):
 
 
 class HandlerTest(unittest.TestCase):
-    """The COM delegate Windows calls; exercised through its own vtable."""
+    """The COM delegate Windows calls; exercised through its own vtable. Watchers are stood
+    in for by other handler objects: real COM objects with an IUnknown of their own."""
 
     def setUp(self):
         self.handler = B._acquire_handler()
@@ -184,6 +237,11 @@ class HandlerTest(unittest.TestCase):
 
     def call(self, slot, *args, argtypes=()):
         return B._call(self.handler.pointer, slot, *args, argtypes=argtypes)
+
+    @staticmethod
+    def invoke(handler, sender, args):
+        return B._call(handler.pointer, 3, ctypes.c_void_p(sender), ctypes.c_void_p(args),
+                       argtypes=(ctypes.c_void_p, ctypes.c_void_p))
 
     def test_the_delegate_iid_follows_the_winrt_rule(self):
         self.assertEqual(B.RECEIVED_HANDLER_IID.strip("{}").lower(),
@@ -200,18 +258,50 @@ class HandlerTest(unittest.TestCase):
                 B._release(out.value)
 
     def test_invoke_reaches_the_current_target_and_swallows_its_errors(self):
-        handler = self.handler
+        handler, watcher = self.handler, B._ReceivedHandler()
         got = []
-        handler.retarget(got.append)
+        handler.retarget(got.append, B._identity(watcher.pointer))
         try:
-            self.assertEqual(B.S_OK, self.call(3, None, ctypes.c_void_p(1234),
-                                               argtypes=(ctypes.c_void_p, ctypes.c_void_p)))
+            self.assertEqual(B.S_OK, self.invoke(handler, watcher.pointer, 1234))
             self.assertEqual([1234], got)
-            handler.retarget(lambda args: 1 / 0)
-            self.assertEqual(B.S_OK, self.call(3, None, ctypes.c_void_p(1),
-                                               argtypes=(ctypes.c_void_p, ctypes.c_void_p)))
+            handler.retarget(lambda args: 1 / 0, B._identity(watcher.pointer))
+            self.assertEqual(B.S_OK, self.invoke(handler, watcher.pointer, 1))
         finally:
             handler.retarget(None)
+
+    def test_a_target_without_a_watcher_serves_nobody(self):
+        got = []
+        self.handler.retarget(got.append)                  # no sender identity given
+        self.invoke(self.handler, B._ReceivedHandler().pointer, 5)
+        self.assertEqual([], got)
+
+    def test_a_reused_handler_drops_late_events_from_the_watcher_it_served_before(self):
+        # ahmedkhursheed23's sequence on #699: a stopped watcher's handler goes back to the
+        # pool, a new watcher reuses it, and an event from the stopped watcher arrives late.
+        t = [100.0]
+        old_watcher, new_watcher = B._ReceivedHandler(), B._ReceivedHandler()
+        with mock.patch.object(B, "_idle_handlers", []), mock.patch.object(B, "_now", lambda: t[0]):
+            handler = B._acquire_handler()
+            got_old, got_new = [], []
+            handler.retarget(got_old.append, B._identity(old_watcher.pointer))
+            self.invoke(handler, old_watcher.pointer, 11)
+            B._return_handler(handler)                     # the old watcher stopped
+            self.invoke(handler, old_watcher.pointer, 12)  # late, while in the pool
+            self.assertIsNot(handler, B._acquire_handler())  # still resting: a new one instead
+            t[0] += B.REUSE_AFTER_S
+            self.assertIs(handler, B._acquire_handler())     # rested: reused
+            handler.retarget(got_new.append, B._identity(new_watcher.pointer))
+            self.invoke(handler, old_watcher.pointer, 13)  # the old watcher's, later still
+            self.invoke(handler, new_watcher.pointer, 14)
+            handler.retarget(None)
+        self.assertEqual([11], got_old)
+        self.assertEqual([14], got_new)
+        self.assertEqual(1, handler.stray)
+
+    def test_identity_is_the_iunknown_of_the_object(self):
+        watcher = B._ReceivedHandler()
+        self.assertEqual(watcher.pointer, B._identity(watcher.pointer))
+        self.assertEqual(0, B._identity(0))
 
 
 if __name__ == "__main__":

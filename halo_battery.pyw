@@ -2572,6 +2572,7 @@ class App:
                 self.cfg["disabled_providers"] = sorted(plain)
             off = self.disabled_providers()
             self.configure_polling()
+            self.stop_disabled_listeners(off)
             save_config(self.cfg)
             stopped = []
             for key in gone:
@@ -2587,6 +2588,20 @@ class App:
             threading.Thread(target=ic.stop, daemon=True).start()
         self.refresh_menus()
         self.wake.set()
+
+    def stop_disabled_listeners(self, disabled: Optional[Set[str]] = None) -> None:
+        """A type that listens in the background (Bluetooth LE advertisements) stops as soon
+        as it is turned off, not when its own idle timeout notices; its readings go too.
+        Called on every toggle and before every poll; harmless when already stopped."""
+        if disabled is None:
+            disabled = self.disabled_providers()
+        for p in getattr(self, "providers", ()):
+            stop = getattr(p, "stop_listening", None)
+            if stop is not None and p.name in disabled:
+                try:
+                    stop()
+                except Exception:
+                    log.exception("stopping the %s listener", p.name)
 
     # ---------------- time left
     def time_left_text(self, st: DeviceStatus, *, language: Optional[str] = None) -> str:
@@ -2808,6 +2823,7 @@ class App:
     # ---------------- polling
     def poll_once(self) -> List[DeviceStatus]:
         runtime = getattr(self, "_polling_runtime", None)
+        self.stop_disabled_listeners()
         if runtime is not None:
             runtime.configure(self.disabled_providers(), bool(self.cfg.get("playstation_full_mode")),
                               refresh=not self.quiet())

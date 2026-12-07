@@ -1822,7 +1822,16 @@ while its level is known, both as "about NN %" since the steps are 10 %. With th
 in the closed case the advertisements stop; the last reading stays greyed for 30 minutes.
 Advertisements are public, so another pair of the same model nearby looks exactly like yours:
 anything weaker than -70 dBm is ignored, and of several pairs of one model the strongest is
-used. That is why the reader is experimental and off by default.
+used, and a case level is only ever shown beside the pair that reported it. That is why the
+reader is experimental and off by default. For the same reason Diagnostics list what was
+decoded and how strong it was, never the sender's Bluetooth address or its raw advertisement:
+the winning pair may be a bystander's.
+
+Turning the reader off stops its watcher at once and forgets what it heard; anything the
+stopped watcher still delivers is dropped, and it is turned on again only after the old watcher
+has ended. The COM handler Windows calls outlives its watcher, so it passes on only events whose
+sender is the watcher it serves now (compared by COM identity), and a released handler rests
+30 seconds before a new watcher reuses it.
 
 ### Google Fast Pair earbuds (experimental)
 

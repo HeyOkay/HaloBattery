@@ -16,12 +16,18 @@ stop are shown greyed, then dropped.
 Advertisements are public. Anything weaker than MIN_RSSI is ignored, and of several devices
 of one group the strongest is used - but a device of the same kind nearby can still look
 like yours, which is why every reader built on this stays experimental and off until the
-user turns it on.
+user turns it on. For the same reason the diagnostics show what was decoded and how strong
+it was, never a sender's address or its raw advertisement: the sender may be a bystander.
+
+Turning the type off calls stop_listening(): the watcher is stopped, the readings are
+forgotten, and anything the stopped watcher still delivers is dropped (each watcher's
+callback carries the generation it was started for).
 """
 from __future__ import annotations
 
 import threading
 import time
+from functools import partial
 from typing import Callable, Dict, List, Optional, Tuple, Union
 
 from .base import DeviceStatus, Provider
@@ -70,11 +76,14 @@ class AdvertBudsProvider(Provider):
         self._listen_first = listen_first
         self._lock = threading.Lock()
         self._heard = threading.Event()
-        self._best: Dict[str, Tuple[float, int, int, dict, bytes]] = {}  # group -> (t, rssi, addr, r, raw)
-        self._case: Dict[str, Tuple[float, int, bool]] = {}              # group -> (t, level, charging)
+        self._best: Dict[str, Tuple[float, int, int, dict]] = {}         # group -> (t, rssi, addr, r)
+        # group -> (t, level, charging, addr): a case belongs to the pair that reported it
+        self._case: Dict[str, Tuple[float, int, bool, int]] = {}
         self._weak: Dict[str, Tuple[int, int]] = {}                      # name -> (best rssi, count)
         self._ignored: Dict[str, int] = {}                               # why -> count
         self._watcher = None
+        self._generation = 0          # bumped by stop_listening(): older callbacks are stale
+        self._retired: list = []      # stopped watchers whose thread has not ended yet
         self._failed_at: Optional[float] = None
         self._last_poll = clock()
         self._diag: List[str] = []
@@ -83,59 +92,90 @@ class AdvertBudsProvider(Provider):
         raise NotImplementedError
 
     # ---- the watcher's thread
-    def _on_advert(self, address: int, rssi: int, data: bytes) -> None:
+    def _on_advert(self, address: int, rssi: int, data: bytes, generation: int = 0) -> None:
         r = self.decode(data)
         if r is None:
             return
-        if isinstance(r, tuple):
-            with self._lock:
-                self._ignored[r[1]] = self._ignored.get(r[1], 0) + 1
-            return
         now = self._clock()
-        group = r["group"]
         with self._lock:
+            if generation != self._generation:
+                return                         # from a watcher stopped since: the type was off
+            if isinstance(r, tuple):
+                self._ignored[r[1]] = self._ignored.get(r[1], 0) + 1
+                return
+            group = r["group"]
             if rssi < MIN_RSSI:
                 best, count = self._weak.get(r["name"], (rssi, 0))
                 self._weak[r["name"]] = (max(best, rssi), count + 1)
                 return
             old = self._best.get(group)
             if old is None or rssi >= old[1] or now - old[0] > BEST_WINDOW_S or address == old[2]:
-                self._best[group] = (now, rssi, address, r, bytes(data))
+                self._best[group] = (now, rssi, address, r)
                 if r["case"] is not None:      # the case is only known while it reports itself
-                    self._case[group] = (now, r["case"], r["case_charging"])
-        self._heard.set()
+                    self._case[group] = (now, r["case"], r["case_charging"], address)
+            self._heard.set()
+
+    def stop_listening(self) -> None:
+        """The type was turned off: stop the watcher now rather than at IDLE_STOP_S, forget
+        what it heard, and drop whatever it still delivers. Safe to call again."""
+        with self._lock:
+            self._generation += 1
+            w, self._watcher = self._watcher, None
+            if w is not None:
+                self._retired.append(w)
+            self._best.clear()
+            self._case.clear()
+            self._weak.clear()
+            self._ignored.clear()
+            self._failed_at = None
+            self._heard.clear()
+        if w is not None:
+            w.stop()
 
     def _idle(self) -> bool:
         return self._clock() - self._last_poll > IDLE_STOP_S
 
     # ---- poll
-    def _ensure_watcher(self) -> bool:
-        """True when a watcher was started by this call."""
-        w = self._watcher
-        if w is not None and w.alive:
-            return False
-        if w is not None:
-            self._diag.append(f"{self.TAG} the listener stopped ({w.status}"
-                              f"{': ' + w.error if w.error else ''})")
-            if w.error and w.status != "stopped":
-                self._failed_at = self._failed_at or self._clock()
-            self._watcher = None
-        if self._failed_at is not None and self._clock() - self._failed_at < RETRY_S:
-            return False
-        self._failed_at = None
-        self._heard.clear()
-        if self.SERVICE_UUID16 is not None:
-            w = self._factory(None, self._on_advert, service_uuid16=self.SERVICE_UUID16)
-        else:
-            w = self._factory(self.COMPANY_ID, self._on_advert)
-        w.idle = self._idle
-        self._watcher = w.start()
-        return True
+    def _ensure_watcher(self, generation: int) -> bool:
+        """True when a watcher was started by this call. ``generation`` is the one the poll
+        began with: a poll that was already running when the type was turned off starts
+        nothing."""
+        with self._lock:
+            if generation != self._generation:
+                return False
+            w = self._watcher
+            if w is not None and w.alive:
+                return False
+            if w is not None:
+                self._diag.append(f"{self.TAG} the listener stopped ({w.status}"
+                                  f"{': ' + w.error if w.error else ''})")
+                if w.error and w.status != "stopped":
+                    self._failed_at = self._failed_at or self._clock()
+                self._watcher = None
+            self._retired = [old for old in self._retired if old.alive]
+            if self._retired:
+                # never two of ours at once: wait for the stopped one to end first
+                self._diag.append(f"{self.TAG} the previous listener is still stopping")
+                return False
+            if self._failed_at is not None and self._clock() - self._failed_at < RETRY_S:
+                return False
+            self._failed_at = None
+            self._heard.clear()
+            callback = partial(self._on_advert, generation=generation)
+            if self.SERVICE_UUID16 is not None:
+                w = self._factory(None, callback, service_uuid16=self.SERVICE_UUID16)
+            else:
+                w = self._factory(self.COMPANY_ID, callback)
+            w.idle = self._idle
+            self._watcher = w.start()
+            return True
 
     def poll(self) -> List[DeviceStatus]:
         self._diag = []
         self._last_poll = self._clock()
-        started = self._ensure_watcher()
+        with self._lock:
+            generation = self._generation
+        started = self._ensure_watcher(generation)
         w = self._watcher
         if started and w is not None:
             w.wait_started(self._listen_first)
@@ -155,7 +195,7 @@ class AdvertBudsProvider(Provider):
             for why, count in sorted(self._ignored.items()):
                 self._diag.append(f"{self.TAG} {why}: {count} advertisement(s) ignored")
             self._ignored.clear()
-            for group, (when, rssi, address, r, raw) in sorted(self._best.items()):
+            for group, (when, rssi, address, r) in sorted(self._best.items()):
                 age = now - when
                 if age > KEEP_S:
                     del self._best[group]
@@ -163,17 +203,19 @@ class AdvertBudsProvider(Provider):
                     self._diag.append(f"{self.TAG} {r['name']}: nothing for {age:.0f} s; dropped")
                     continue
                 case = self._case.get(group)
-                if case is not None and now - case[0] > KEEP_S:
+                # a case is shown only beside the pair that reported it, never another's
+                if case is not None and (now - case[0] > KEEP_S or case[3] != address):
                     del self._case[group]
                     case = None
                 out += self._statuses(r, age <= FRESH_S, case, now)
-                self._diag.append(f"{self.TAG} {r['name']} {address:012X} {rssi} dBm, "
-                                  f"{age:.0f} s ago: {describe(r)} [{raw.hex(' ')}]")
+                # decoded values only: the address and raw bytes may be a bystander's
+                self._diag.append(f"{self.TAG} {r['name']} {rssi} dBm, "
+                                  f"{age:.0f} s ago: {describe(r)}")
         if not out and w is not None and w.status == "started":
             self._diag.append(f"{self.TAG} nothing heard nearby ({self.HINT})")
         return out
 
-    def _statuses(self, r: dict, live: bool, case: Optional[Tuple[float, int, bool]],
+    def _statuses(self, r: dict, live: bool, case: Optional[Tuple[float, int, bool, int]],
                   now: float) -> List[DeviceStatus]:
         out = []
         key = f"{self.name}:{r['group']}"
