@@ -818,6 +818,7 @@ class AsusProvider(Provider):
             if level is not None:
                 c = self._pelta_exchange(dev, PELTA_CMD_CHARGING)
                 if c is not None:
+                    self._diag.append(f"    charging reply: {hexdump(c, 16)}")
                     charging = parse_pelta_reply(c, PELTA_CMD_CHARGING) == 1
             return level, charging
         finally:

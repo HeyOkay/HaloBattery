@@ -275,6 +275,12 @@ class PeltaParseTest(unittest.TestCase):
         self.assertIsNone(A.parse_pelta_reply(charging_nak, 0x08))
         self.assertEqual(A.parse_pelta_reply(pelta_reply(0x08, charging=0), 0x08), 0)
 
+    def test_the_owners_reply_reads_53(self):
+        # #678: the reply in its owner's diagnostics, on the 2.4 GHz receiver
+        real = [0xCC, 0x12, 0x07, 0x00, 0x00, 0x05, 0x35, 0x14, 0x01] + [0] * 7
+        self.assertEqual(A.parse_pelta_reply(real, 0x07), 53)
+        self.assertEqual(real[:9], pelta_reply(0x07, level=0x35)[:9])
+
     def test_out_of_range_is_refused(self):
         self.assertEqual(A.parse_pelta_reply(pelta_reply(0x07, level=0), 0x07), 0)
         self.assertIsNone(A.parse_pelta_reply(pelta_reply(0x07, level=101), 0x07))
@@ -292,6 +298,18 @@ class PeltaPollTest(ProviderTest):
         self.assertEqual(pelta.writes[1][:3], [0xCC, 0x12, 0x08])
         self.assertEqual(len(pelta.writes[0]), A.PELTA_PACKET_LENGTH)
         self.assertEqual(set(pelta.writes[0][3:]), {0})
+
+    def test_pelta_diagnostics_carry_both_replies(self):
+        # #678's diagnostics showed only the battery reply; the charging one is
+        # logged too so a report shows what the charging state came from
+        A.hid = types.SimpleNamespace(
+            device=FakeBus({b"pelta-ff00": FakePelta(level=53, charging=1)}).device_class())
+        A.hidlist = types.SimpleNamespace(enumerate=lambda vid=0: pelta_entries())
+        provider = A.AsusProvider()
+        provider.poll()
+        text = "\n".join(provider.diagnostics())
+        self.assertIn("battery reply: cc 12 07 00 00 05 35", text)
+        self.assertIn("charging reply: cc 12 08 00 00 01", text)
 
     def test_pelta_reply_without_report_id_is_read_too(self):
         res = self.poll(pelta_entries(), {b"pelta-ff00": FakePelta(mode="no_id")})
