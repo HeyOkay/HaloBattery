@@ -65,6 +65,7 @@ class ProviderTest(unittest.TestCase):
         self.t = 1000.0
         self.p = F.FastPairProvider(watcher_factory=FakeWatcher, clock=lambda: self.t,
                                     listen_first=0)
+        self.p.allow_listening()                                     # the app: the type is on
         self.p.poll()
 
     def hear(self, data, rssi=-50, address=0x112233445566):

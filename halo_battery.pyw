@@ -2572,7 +2572,6 @@ class App:
                 self.cfg["disabled_providers"] = sorted(plain)
             off = self.disabled_providers()
             self.configure_polling()
-            self.stop_disabled_listeners(off)
             save_config(self.cfg)
             stopped = []
             for key in gone:
@@ -2589,19 +2588,24 @@ class App:
         self.refresh_menus()
         self.wake.set()
 
-    def stop_disabled_listeners(self, disabled: Optional[Set[str]] = None) -> None:
-        """A type that listens in the background (Bluetooth LE advertisements) stops as soon
-        as it is turned off, not when its own idle timeout notices; its readings go too.
-        Called on every toggle and before every poll; harmless when already stopped."""
-        if disabled is None:
+    def sync_listeners(self) -> None:
+        """Tell each type that listens in the background (Bluetooth LE advertisements)
+        whether it is on. Off, it stops at once rather than when its idle timeout notices,
+        and its readings go; a poll already claimed by the scheduler then starts nothing.
+        Runs under self.lock, the lock toggle_provider changes the setting under, so the
+        setting read here and the state given to the provider can never cross. Called from
+        configure_polling (every toggle and refresh) and before every poll."""
+        with self.lock:
             disabled = self.disabled_providers()
-        for p in getattr(self, "providers", ()):
-            stop = getattr(p, "stop_listening", None)
-            if stop is not None and p.name in disabled:
+            for p in getattr(self, "providers", ()):
+                stop = getattr(p, "stop_listening", None)
+                allow = getattr(p, "allow_listening", None)
+                if stop is None or allow is None:
+                    continue
                 try:
-                    stop()
+                    stop() if p.name in disabled else allow()
                 except Exception:
-                    log.exception("stopping the %s listener", p.name)
+                    log.exception("switching the %s listener", p.name)
 
     # ---------------- time left
     def time_left_text(self, st: DeviceStatus, *, language: Optional[str] = None) -> str:
@@ -2719,6 +2723,7 @@ class App:
                 log.exception("theme")
 
     def configure_polling(self):
+        self.sync_listeners()
         runtime = getattr(self, "_polling_runtime", None)
         if runtime is not None:
             runtime.configure(self.disabled_providers(), bool(self.cfg.get("playstation_full_mode")))
@@ -2823,7 +2828,7 @@ class App:
     # ---------------- polling
     def poll_once(self) -> List[DeviceStatus]:
         runtime = getattr(self, "_polling_runtime", None)
-        self.stop_disabled_listeners()
+        self.sync_listeners()
         if runtime is not None:
             runtime.configure(self.disabled_providers(), bool(self.cfg.get("playstation_full_mode")),
                               refresh=not self.quiet())

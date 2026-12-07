@@ -1827,9 +1827,11 @@ reader is experimental and off by default. For the same reason Diagnostics list 
 decoded and how strong it was, never the sender's Bluetooth address or its raw advertisement:
 the winning pair may be a bystander's.
 
-Turning the reader off stops its watcher at once and forgets what it heard; anything the
-stopped watcher still delivers is dropped, and it is turned on again only after the old watcher
-has ended. The COM handler Windows calls outlives its watcher, so it passes on only events whose
+Listening is off until the app tells the reader it is turned on. Turning it off stops its
+watcher at once and forgets what it heard; anything the stopped watcher still delivers is
+dropped, a poll the scheduler had already claimed starts nothing (the switch is checked under
+the lock that starts a watcher), and turned on again a new watcher starts only after the old
+one has ended. The COM handler Windows calls outlives its watcher, so it passes on only events whose
 sender is the watcher it serves now (compared by COM identity), and a released handler rests
 30 seconds before a new watcher reuses it.
 

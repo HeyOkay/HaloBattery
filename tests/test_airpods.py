@@ -96,6 +96,7 @@ class ProviderTest(unittest.TestCase):
         FakeWatcher.instances = []
         self.t = 1000.0
         self.p = A.AirPodsProvider(watcher_factory=FakeWatcher, clock=lambda: self.t, listen_first=0)
+        self.p.allow_listening()                                     # the app: the type is on
 
     def hear(self, data, rssi=-50, address=0xAABBCCDDEEFF):
         FakeWatcher.instances[-1].on_advert(address, rssi, data)
@@ -198,6 +199,7 @@ class ProviderTest(unittest.TestCase):
         self.p.stop_listening()                                      # the type was turned off
         self.assertTrue(old.stopped)
         old.on_advert(0xAABBCCDDEEFF, -50, CAPTURE)                   # already on its way
+        self.p.allow_listening()
         self.assertEqual([], self.rows())                            # turned on again: nothing kept
         self.assertEqual(1, len(FakeWatcher.instances))              # the old one has not ended
         self.assertTrue(any("still stopping" in line for line in self.p.diagnostics()))
@@ -212,11 +214,36 @@ class ProviderTest(unittest.TestCase):
         self.p.stop_listening()                                      # again: harmless
         self.assertTrue(FakeWatcher.instances[1].stopped)
 
+    def test_listening_is_off_until_the_app_allows_it(self):
+        p = A.AirPodsProvider(watcher_factory=FakeWatcher, clock=lambda: self.t, listen_first=0)
+        self.assertEqual([], p.poll())
+        self.assertEqual([], FakeWatcher.instances)
+        self.assertTrue(any("turned off" in line for line in p.diagnostics()))
+
+    def test_a_poll_claimed_before_the_type_was_turned_off_but_run_after_starts_nothing(self):
+        # HeyOkay's second #699 review: the scheduler claims the job, releases its lock, the
+        # user turns the type off, and only then does the worker enter poll()
+        self.p.stop_listening()
+        self.assertEqual([], self.rows())
+        self.assertEqual([], FakeWatcher.instances)
+        self.p.poll()                                                # and again, still off
+        self.assertEqual([], FakeWatcher.instances)
+
     def test_a_poll_already_running_when_the_type_is_turned_off_starts_nothing(self):
         began_with = self.p._generation                              # the poll has begun ...
         self.p.stop_listening()                                      # ... the user turns it off
         self.assertFalse(self.p._ensure_watcher(began_with))         # ... and the poll goes on
         self.assertEqual([], FakeWatcher.instances)
+
+    def test_off_and_on_again_during_a_poll_starts_no_listener_tied_to_the_old_state(self):
+        began_with = self.p._generation                              # the poll has begun ...
+        self.p.stop_listening()
+        self.p.allow_listening()                                     # ... off and on again
+        self.assertFalse(self.p._ensure_watcher(began_with))         # its callbacks would be stale
+        self.assertEqual([], FakeWatcher.instances)
+        self.p.poll()                                                # the next poll starts one ...
+        self.hear(CAPTURE)                                           # ... whose events count
+        self.assertEqual([("airpods:2013", "AirPods 3", 80, False, True)], self.rows())
 
     def test_the_listener_stops_itself_once_nobody_polls(self):
         self.p.poll()

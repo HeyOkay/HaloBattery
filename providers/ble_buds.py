@@ -19,9 +19,12 @@ like yours, which is why every reader built on this stays experimental and off u
 user turns it on. For the same reason the diagnostics show what was decoded and how strong
 it was, never a sender's address or its raw advertisement: the sender may be a bystander.
 
-Turning the type off calls stop_listening(): the watcher is stopped, the readings are
+Listening is off until the app calls allow_listening() for a type that is turned on, and
+turning the type off calls stop_listening(): the watcher is stopped, the readings are
 forgotten, and anything the stopped watcher still delivers is dropped (each watcher's
-callback carries the generation it was started for).
+callback carries the generation it was started for). A poll the scheduler had already claimed
+before the type was turned off may still run afterwards; it finds listening off and starts
+nothing - the switch is checked under the same lock that starts a watcher.
 """
 from __future__ import annotations
 
@@ -83,6 +86,7 @@ class AdvertBudsProvider(Provider):
         self._ignored: Dict[str, int] = {}                               # why -> count
         self._watcher = None
         self._generation = 0          # bumped by stop_listening(): older callbacks are stale
+        self._enabled = False         # set by the app: allow_listening() / stop_listening()
         self._retired: list = []      # stopped watchers whose thread has not ended yet
         self._failed_at: Optional[float] = None
         self._last_poll = clock()
@@ -115,10 +119,17 @@ class AdvertBudsProvider(Provider):
                     self._case[group] = (now, r["case"], r["case_charging"], address)
             self._heard.set()
 
+    def allow_listening(self) -> None:
+        """The type is turned on: the next poll may start a watcher. Safe to call again."""
+        with self._lock:
+            self._enabled = True
+
     def stop_listening(self) -> None:
         """The type was turned off: stop the watcher now rather than at IDLE_STOP_S, forget
-        what it heard, and drop whatever it still delivers. Safe to call again."""
+        what it heard, and drop whatever it still delivers. Until allow_listening(), no poll
+        starts a watcher, even one that was already on its way. Safe to call again."""
         with self._lock:
+            self._enabled = False
             self._generation += 1
             w, self._watcher = self._watcher, None
             if w is not None:
@@ -141,6 +152,11 @@ class AdvertBudsProvider(Provider):
         began with: a poll that was already running when the type was turned off starts
         nothing."""
         with self._lock:
+            if not self._enabled:
+                # the one gate: checked under the lock that starts a watcher, so a poll the
+                # scheduler claimed before the type was turned off starts nothing after it
+                self._diag.append(f"{self.TAG} turned off: not listening")
+                return False
             if generation != self._generation:
                 return False
             w = self._watcher
