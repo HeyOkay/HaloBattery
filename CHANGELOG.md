@@ -157,6 +157,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The tray menu of every device follows the interface language again. 1.18.0 built
+  those menus in `build_tray_menu()`, which never told the fluent flyout host the
+  selected language, so the host kept English: Chinese, Japanese and Russian menus
+  were drawn with the Latin fallback face and their text came from GDI font linking
+  (a serif face for Chinese) instead of Microsoft YaHei UI, Yu Gothic UI or Segoe UI.
+  It now reports `cfg["language"]` the way the Preferences menu already did.
 - Rapoo VT9 Pro uses the cable's battery and charging report when available.
   With a silent cable, the receiver supplies the level and cable presence indicates
   charging. Both receiver collections are checked (#109).
