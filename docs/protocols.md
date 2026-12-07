@@ -1461,6 +1461,19 @@ drawn. Only the `ffa0:0001` collection is opened: the pad's XInput collection is
 touched, and the pairing rule is the one used for the Ultimate 2 (one XInput slot whose
 one Windows.Gaming.Input report is this dongle). Confirmed on hardware in #553.
 
+With other pads connected, Windows.Gaming.Input's list cannot be lined up with the XInput
+slots, and on the #553 reporter's PC `XInputGetCapabilitiesEx` returned no ids either. The
+slot's own XInput answer identifies the pad instead: the dongle presents it as battery type
+"wired", while a pad on a wireless adapter or on Bluetooth reports its battery type
+(alkaline/NiMH). So the 3C+ is the only slot that says "wired" - used only when exactly one
+slot does, Windows lists this dongle with a pad on it (`2dc8:2069`) and no other 8BitDo
+dongle. A pad on a USB cable also says "wired", and with two "wired" slots neither is named.
+When one other pad and one other Windows report (an Xbox-protocol vendor) are left, that
+pair is unambiguous and the pad takes the report's name; its level stays its own slot's.
+Names are numbered only where two would read the same. Confirmed on hardware in #553 with an
+Xbox Series controller on its own wireless dongle next to the 3C+: each kept its name and
+level, and the 3C+ matched its Bluetooth reading.
+
 ### Corsair SABRE v3 PRO Ultralight
 
 **Connection:** 2.4 GHz receiver (`1B1C:2B42`); the mouse on its cable is

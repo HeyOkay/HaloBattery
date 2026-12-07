@@ -262,6 +262,83 @@ class Ultimate3cTest(ProviderTest):
         _p, res = self.poll({0: (X.TYPE_WIRED, 0)}, [wgi_report(*self.C3, 1000, 1000)])
         self.assertEqual([r.level for r in res], [None])
 
+    # ---- with other pads (#553, test build 2's diagnostics): XInputGetCapabilitiesEx gave
+    # no ids; slot 0 "wired" (the 3C+ on its dongle), slot 1 "alkaline" (an Xbox pad on its
+    # wireless adapter); Windows.Gaming.Input listed both with remain=full=1000.
+    XBOX = (0x045E, 0x0B12)
+
+    def answer(self, level=57):
+        from providers.eightbitdo_3c import Reading
+        asked = []
+        def read(diag):
+            asked.append(1)
+            return Reading("8BitDo Ultimate 3C+", level, charging_known=False) if level else None
+        X.eightbitdo_3c.read_connected = read
+        return asked
+
+    def reports(self):
+        return [wgi_report(*self.C3, 1000, 1000, name="Xbox 360 Controller for Windows"),
+                wgi_report(*self.XBOX, 1000, 1000, name="Xbox One Game Controller")]
+
+    def rows(self, res):
+        return [(r.key, r.name, r.level) for r in res]
+
+    def test_with_an_xbox_pad_each_keeps_its_own_name_and_level(self):
+        self.answer(57)
+        p, res = self.poll({0: (X.TYPE_WIRED, 3), 1: (X.TYPE_ALKALINE, 3)}, self.reports())
+        self.assertEqual([("xinput:0", "8BitDo Ultimate 3C+", 57),
+                          ("xinput:1", "Xbox One Game Controller", 100)], self.rows(res))
+        self.assertFalse(res[0].charging_known)                 # the dongle has no charging flag
+        self.assertTrue(any("the only \"wired\" slot" in line for line in p.diagnostics()))
+
+    def test_the_slot_order_does_not_matter(self):
+        self.answer(57)
+        _p, res = self.poll({0: (X.TYPE_ALKALINE, 2), 1: (X.TYPE_WIRED, 3)},
+                            list(reversed(self.reports())))
+        self.assertEqual([("xinput:0", "Xbox One Game Controller", 55),
+                          ("xinput:1", "8BitDo Ultimate 3C+", 57)], self.rows(res))
+
+    def test_two_wired_slots_name_neither_and_the_dongle_is_not_asked(self):
+        asked = self.answer(57)
+        _p, res = self.poll({0: (X.TYPE_WIRED, 3), 1: (X.TYPE_WIRED, 3)}, self.reports())
+        self.assertEqual(["Gamepad 1", "Gamepad 2"], [r.name for r in res])
+        self.assertEqual([None, None], [r.level for r in res])
+        self.assertEqual([], asked)
+
+    def test_an_idle_3c_dongle_next_to_a_wired_pad_names_nothing(self):
+        asked = self.answer(57)
+        _p, res = self.poll({0: (X.TYPE_WIRED, 3), 1: (X.TYPE_ALKALINE, 3)},
+                            [wgi_report(0x2DC8, 0x207D, 1000, 1000),
+                             wgi_report(*self.XBOX, 1000, 1000)])
+        self.assertEqual([], asked)
+        self.assertNotIn("8BitDo Ultimate 3C+", [r.name for r in res])
+
+    def test_a_pad_on_a_usb_cable_is_not_taken_for_the_3c(self):
+        asked = self.answer(57)
+        _p, res = self.poll({0: (X.TYPE_WIRED, 3), 1: (X.TYPE_ALKALINE, 3)},
+                            [wgi_report(*self.XBOX, 1000, 1000), wgi_report(0x045E, 0x0B13, 800, 1000)])
+        self.assertEqual([], asked)
+        self.assertNotIn("8BitDo Ultimate 3C+", [r.name for r in res])
+
+    def test_another_8bitdo_dongle_listed_names_nothing(self):
+        asked = self.answer(57)
+        _p, _res = self.poll({0: (X.TYPE_WIRED, 3), 1: (X.TYPE_ALKALINE, 3)},
+                             self.reports() + [wgi_report(0x2DC8, 0x310B, 1000, 1000)])
+        self.assertEqual([], asked)
+
+    def test_the_3c_not_answering_keeps_its_name_without_a_level(self):
+        self.answer(None)
+        _p, res = self.poll({0: (X.TYPE_WIRED, 3), 1: (X.TYPE_ALKALINE, 3)}, self.reports())
+        self.assertEqual([("xinput:0", "8BitDo Ultimate 3C+", None),
+                          ("xinput:1", "Xbox One Game Controller", 100)], self.rows(res))
+
+    def test_with_two_other_pads_only_the_3c_is_named(self):
+        self.answer(57)
+        _p, res = self.poll({0: (X.TYPE_WIRED, 3), 1: (X.TYPE_ALKALINE, 3), 2: (X.TYPE_NIMH, 1)},
+                            self.reports() + [wgi_report(0x045E, 0x0B13, 1000, 1000)])
+        self.assertEqual([("xinput:0", "8BitDo Ultimate 3C+", 57), ("xinput:1", "Gamepad 1", 100),
+                          ("xinput:2", "Gamepad 2", 20)], self.rows(res))
+
     def test_an_idle_dongle_next_to_another_pad_is_not_asked(self):
         asked = []
         X.eightbitdo_3c.read_connected = lambda diag: asked.append(1)

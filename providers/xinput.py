@@ -295,6 +295,7 @@ class XInputProvider(Provider):
 
         now = time.time()
         slots = []                                   # (slot, XInput reading or None)
+        slot_types: Dict[int, int] = {}              # slot -> XInput battery type
         for slot in range(4):
             state = XINPUT_STATE()
             if self._dll.XInputGetState(slot, ctypes.byref(state)) != ERROR_SUCCESS:
@@ -304,6 +305,8 @@ class XInputProvider(Provider):
             info = XINPUT_BATTERY_INFORMATION()
             rc = self._dll.XInputGetBatteryInformation(slot, BATTERY_DEVTYPE_GAMEPAD, ctypes.byref(info))
             btype, blevel = info.BatteryType, info.BatteryLevel
+            if rc == ERROR_SUCCESS:
+                slot_types[slot] = btype
             self._diag.append(f"[XInput] slot {slot}: rc={rc} type={TYPE_NAMES.get(btype, hex(btype))} "
                               f"level={blevel}")
             res = interpret(btype, blevel, self._last.get(slot)) if rc == ERROR_SUCCESS else None
@@ -359,6 +362,36 @@ class XInputProvider(Provider):
             len(slots) == 1 and len(all_reports) == 1
             and (all_reports[0].vid, all_reports[0].pid) == (eightbitdo_3c.VID, eightbitdo_3c.PID)
         )
+        # A 3C+ next to other pads (#553, test builds 1-2). Its dongle presents the pad as
+        # XInput "wired"; a pad on a wireless adapter or on Bluetooth reports its battery
+        # type instead. So the 3C+ is the one slot that says "wired" - a property of that
+        # slot's own XInput answer, not a pairing of Windows.Gaming.Input's list with the
+        # slots. Only when exactly one slot says "wired", Windows lists the 3C+ dongle with
+        # a pad on it (2dc8:2069; with the pad off it is 2dc8:207d) and no other 8BitDo
+        # dongle: a pad on a USB cable says "wired" too, and two "wired" slots name neither.
+        # XInputGetCapabilitiesEx gave no ids on the reporter's PC, so ids cannot do this.
+        multi_3c_slot, multi_3c_reading, rest_slot, rest_name = None, None, None, None
+        if len(slots) > 1:
+            wired = [s for s, _ in slots if slot_types.get(s) == TYPE_WIRED]
+            dongles = [r for r in all_reports
+                       if (r.vid, r.pid) == (eightbitdo_3c.VID, eightbitdo_3c.PID)]
+            other_8bitdo = [r for r in all_reports
+                            if r.vid == eightbitdo_3c.VID and (r.vid, r.pid) != (eightbitdo_3c.VID,
+                                                                                eightbitdo_3c.PID)]
+            if len(wired) == 1 and len(dongles) == 1 and not other_8bitdo:
+                multi_3c_slot = wired[0]
+                self._diag.append(f"[XInput] slot {multi_3c_slot}: the 8BitDo Ultimate 3C+ (the only "
+                                  "\"wired\" slot, with its dongle connected)")
+                try:
+                    multi_3c_reading = eightbitdo_3c.read_connected(self._diag)
+                except Exception as e:     # a broken pad path must not blind XInput
+                    self._diag.append(f"[8BitDo Ultimate 3C+] {e}")
+                # The other pad, when it is the only one left with the only report left, is
+                # an unambiguous pair: its name only - its level stays its own slot's.
+                rest = [r for r in all_reports if r not in dongles]
+                others = [s for s, _ in slots if s != multi_3c_slot]
+                if len(others) == 1 and len(rest) == 1 and rest[0].vid in NAMED_VIDS:
+                    rest_slot, rest_name = others[0], rest[0].name or None
         reports = [r for r in all_reports if r.vid in NAMED_VIDS or r.vid == FLYDIGI_VID
                    or (single_beitong and (r.vid, r.pid) == BEITONG_IDS)]
         # A third-party Xbox-protocol pad can report a real Windows.Gaming.Input
@@ -494,6 +527,25 @@ class XInputProvider(Provider):
                 self._diag.append(f"[XInput] slot {slot}: connected over Bluetooth "
                                   "(from the device paths)")
             name = single_pad_name or (rep.name if rep and rep.name else None) or base_name
+            if slot == rest_slot and rest_name:
+                name = rest_name
+            if slot == multi_3c_slot:
+                if multi_3c_reading is None:
+                    self._diag.append(f"[XInput] slot {slot}: the 8BitDo pad did not answer its "
+                                      "dongle (on its cable, or switched off): no level")
+                    connected.append((slot, "8BitDo Ultimate 3C+", None, False,
+                                      "connected, battery level not reported"))
+                    presentation[slot] = ("state.unreported", {})
+                    charging_unknown.add(slot)
+                    continue
+                self._waiting.pop(slot, None)
+                if not getattr(multi_3c_reading, "charging_known", True):
+                    charging_unknown.add(slot)
+                if not multi_3c_reading.charging:
+                    self._last[slot] = multi_3c_reading.level
+                connected.append((slot, multi_3c_reading.name, multi_3c_reading.level,
+                                  multi_3c_reading.charging, multi_3c_reading.approx))
+                continue
             if len(slots) > 1 and res is not None and res[1]:
                 # A receiver may report XInput's wired/no-battery type for a
                 # wireless pad. Without a proven WGI-to-slot identity, neither
@@ -595,9 +647,16 @@ class XInputProvider(Provider):
             presentation[slot] = ("state.pending", {})
 
         out: List[DeviceStatus] = []
-        for n, (slot, name, level, charging, approx) in enumerate(connected):
-            if len(connected) > 1:
-                name = f"{name} {n + 1}"
+        # Number names only where two entries would read the same ("Gamepad 1", "Gamepad 2");
+        # a pad with a name of its own keeps it as it is (#553).
+        counts: Dict[str, int] = {}
+        for entry in connected:
+            counts[entry[1]] = counts.get(entry[1], 0) + 1
+        seen: Dict[str, int] = {}
+        for slot, name, level, charging, approx in connected:
+            if counts[name] > 1:
+                seen[name] = seen.get(name, 0) + 1
+                name = f"{name} {seen[name]}"
             ui_message, ui_params = presentation.get(slot, ("", {}))
             out.append(DeviceStatus(f"xinput:{slot}", name, level, charging, True, "xinput", approx,
                                     kind="gamepad", via=vias.get(slot, ""),
