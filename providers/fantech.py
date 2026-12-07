@@ -24,6 +24,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import length_at_least, report_length
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x25A7
@@ -68,6 +69,25 @@ def parse_reply(r, tenths: bool = False) -> Optional[Tuple[int, bool, bool]]:
     return None
 
 
+def command_candidates(entries: List[dict]) -> List[dict]:
+    """Collections to send the feature request on, in order (review on #687).
+
+    First those with a known feature report of at least LEN bytes. A collection whose
+    length is still unknown is tried only after them, and only on a vendor-defined
+    usage page - the one metadata that marks a command collection when the size is
+    missing; a known length of 0 (no feature report) is never tried.
+    """
+    known, unknown = [], []
+    for d in entries:
+        length = report_length(d, "feature_report_byte_length")
+        if length is None:
+            if (d.get("usage_page") or 0) >= 0xFF00:
+                unknown.append(d)
+        elif length >= LEN:
+            known.append(d)
+    return known + unknown
+
+
 class FantechProvider(Provider):
     name = "fantech"
 
@@ -86,11 +106,11 @@ class FantechProvider(Provider):
 
         for pid in PIDS:
             entries = [d for d in infos if d.get("product_id") == pid]
-            cmd_entry = next((d for d in entries
-                              if (d.get("feature_report_byte_length") or 0) >= LEN), None)
-            if cmd_entry is None:
-                continue
-            got = self._read(cmd_entry, entries, pid == REDRAGON)
+            got = None
+            for cmd_entry in command_candidates(entries):
+                got = self._read(cmd_entry, entries, pid == REDRAGON)
+                if got is not None:
+                    break
             if got is None:
                 continue
             level, charging, _ = got
@@ -106,10 +126,10 @@ class FantechProvider(Provider):
         readers = []
         try:
             cmd.open_path(cmd_entry["path"])
-            if (cmd_entry.get("input_report_byte_length") or 0) >= 6:
+            if length_at_least(cmd_entry, "input_report_byte_length", 6):
                 readers.append(cmd)
             for d in entries:
-                if d is cmd_entry or (d.get("input_report_byte_length") or 0) < 6:
+                if d is cmd_entry or not length_at_least(d, "input_report_byte_length", 6):
                     continue
                 try:
                     dev = hid.device()  # type: ignore[union-attr]

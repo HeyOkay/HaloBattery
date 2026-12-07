@@ -8,6 +8,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- ASUS ROG Strix Scope RX TKL Wireless (and Deluxe) on its own 2.4 GHz dongle
+  (`0B05:1A07`): level and charging from the keyboard's `12 01` power query on the
+  dongle's vendor collection, as G-Helper reads it (`AsusKeyboard.cs`,
+  `Models/StrixScopeRX.cs`). Level confirmed on a Deluxe (71 %); charging not yet seen.
+- German (Deutsch) interface language, selectable in Settings > General > Language and
+  chosen automatically on a German Windows UI language.
 - AirPods (experimental, off until turned on in Settings → Advanced): the earbuds and the
   case, in 10 % steps, from the proximity-pairing advertisement AirPods broadcast over
   Bluetooth LE (#40). Windows' own advertisement watcher runs in passive mode inside the
@@ -17,16 +23,27 @@ and the project follows [Semantic Versioning](https://semver.org/).
   Settings → Advanced): the earbuds and the case from the battery notification in their
   Fast Pair advertisement, as Google's specification describes it, with the same listener.
   The advertisement names no model, so the entries are called "Fast Pair earbuds".
-
 - FlyDigi Vader 5 Pro: standalone HID battery polling when no XInput slot is
   connected, including when the XInput interface is disabled for Steam Input
   (#614). Silent endpoints pause for 15 seconds between attempts; shorter device
   keys preserve settings and history from the initial test build. Reading at 100%
   and charging indication over USB cable and the charging dock confirmed on Windows; percentage changes during discharge remain untested.
 
+- Pulsar mice on the LED 8K Dongle Gen.2 (`3710:5502`, shipped with the X2 CrazyLight
+  Medium): read and named like the ones on the 8K Dongle Gen.2. Pulsar's own web driver
+  lists this dongle next to `5406` with the same commands (#660). On its USB cable the
+  mouse (`3710:3524`, in the same driver's wired list) is read too and keeps the
+  dongle's icon, and while it charges the level climbs the way Pulsar's driver shows
+  it instead of jumping with the charging voltage; with no level read on battery
+  to start from, it shows charging without a percentage. On battery the level is
+  worked out from the battery voltage and only falls, as in Pulsar's driver, instead
+  of the mouse's own 5 % steps.
 - Darmoshark N3, M3 and M3S on the 2.4 GHz receiver (`248a:ff30`, `248a:ff31`)
   and on their cable, read over the receiver's `008c:0001` collection with the
   vendor's own status report (#616).
+- 8BitDo Ultimate 3C+ on its 2.4 GHz dongle (`2dc8:2069`): the level is asked
+  from the dongle with the query 8BitDo's own V2 software sends, so the pad
+  that showed "battery level not reported" now has a percentage (#553).
 
 - Sony PULSE Elite battery display via the PlayStation Link USB adapter
   (`054C:0ECC`), without replacing the Windows HID driver.
@@ -89,6 +106,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
   Waizowl's own web driver (Waizowl Hub). On its USB cable (`1915:07A2`) the mouse is
   shown as charging on the same icon, with the last level read before it was plugged
   in: the cable reply always says 100 %.
+- MCHOSE K87 V3 on its 2.4 GHz receiver (`3837:1015`): the M HUB `0900` device-info
+  read already used for the K7 V2 Ultra+, on the receiver's own `ff80:0001` collection.
+  The keyboard keeps an icon of its own instead of the shared `3837` mouse one. Level
+  and charging (on its cable) confirmed on the reporter's hardware.
+- MCHOSE R9 headset on its 2.4 GHz dongle (`3837:6013`): M HUB's AA `readBattery`
+  frame on `ff07:0222`. Level and charging confirmed on the reporter's hardware.
 - MCHOSE G75 Pro on its Compx receiver (`3554:FA09`): read with the MCHOSE M HUB
   getBattery frame already used for the K87 and G98 Pro, on the same `ff02:0002`
   collection. A silent receiver gets no placeholder icon, because AULA and LEOBOG
@@ -143,6 +166,28 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Rapoo VT9 Pro uses the cable's battery and charging report when available.
+  With a silent cable, the receiver supplies the level and cable presence indicates
+  charging. Both receiver collections are checked (#109).
+- The readers for the Sharkoon Skiller SGM50W / Zenith Pro, ENDORFY Viro Wireless,
+  the Evision-family receivers (Redragon M999, AJAZZ AK992, Akko Dash) and the original
+  HyperX Pulsefire Haste Wireless were shipped but never switched on, so the app never
+  polled them. They now run, the Haste has a Device types entry of its own instead of
+  sharing HyperX Cloud II's, and a test fails if an exported reader is left out again.
+
+- Fractal Design Scape: the reader skipped the headset's only vendor collection on
+  Windows, because hidapi there reports no report lengths and a missing length was
+  treated as zero. It now treats a missing length as unknown, and says in Diagnostics
+  when a Scape is present without a usable collection (#656).
+
+- The same mistake kept eleven more readers from ever running on Windows: Areson,
+  Fantech / Redragon Invader Pro, JBL HIDV3, MOONDROP, the older MSI wireless mice,
+  Ninjutso Sprime, Wraith, CHERRY, Machenike L7, Royal Kludge and the Arbiter mice
+  checked report lengths that Windows hidapi never fills in. A missing length is now
+  read from Windows' own HID parser (a zero-access open, nothing sent to the device),
+  and treated as unknown, not zero, when Windows cannot say either.
+- GameSir G7 Pro on its dongle as `3537:6701`: Windows' constant "100 of 1000"
+  battery report is no longer shown as 10 % (it said 10 % at 89 %, #665).
 - Identify the next pre-release as 1.18.1 and allow its updater to install the
   stable 1.18.1 when available. Preview What's new uses the bundled changelog.
 - Name the shared Compx receiver (`3554:FA09`) "Compx 2.4 GHz keyboard" instead of

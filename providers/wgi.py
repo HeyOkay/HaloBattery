@@ -18,6 +18,13 @@ https://github.com/HeyOkay/HaloBattery/issues/142#issuecomment-5879245780
 https://github.com/casparas123/HaloBattery/commit/f2e6a834dde1aa829f708a16f473b5f18718f752
 Refuse only that report on its own WGI identity, without assigning it to an
 XInput slot. Other vendors' 1000/1000 can be genuine full capacity (#216 review).
+
+GameSir G7 Pro on its 2.4 GHz dongle as 3537:6701 ("GameSir-G7 Pro", Windows'
+"HID-compliant game controller") reports Discharging, remain=100 of full=1000,
+rate=None - 10 % - whatever the charge: 10 % on every read while GameSir Nexus
+showed 89 % (#665). The same 100-of-1000 report for a full G7 Pro in its Xbox mode
+is recorded in LNPANDY/NX2Apple#1033, and Xbox pads over Bluetooth give it too
+(#97, #108). That exact report on that identity is refused the same way.
 """
 from __future__ import annotations
 
@@ -101,6 +108,11 @@ class WgiController:
                                 and raw.get("rate") is None)
         if (self.placeholder and (self.vid, self.pid) == (0x3537, 0x1098)
                 and self.status == "discharging"):
+            self.level = None
+        # GameSir G7 Pro as 3537:6701: a constant 100 of 1000 (10 %) at 89 % (#665)
+        if ((self.vid, self.pid) == (0x3537, 0x6701) and remain == 100 and full == 1000
+                and type(remain) is int and type(full) is int
+                and raw.get("rate") is None and self.status == "discharging"):
             self.level = None
         name = raw["name"].strip() if isinstance(raw.get("name"), str) else ""
         # "HID-compliant game controller" and its translations: a generic HID name

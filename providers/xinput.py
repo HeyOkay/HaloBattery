@@ -22,7 +22,7 @@ import sys
 import time
 from typing import Dict, List, Optional
 
-from . import beitong, eightbitdo_ultimate2, flydigi, gamesir, hidlist, raikiri, wgi
+from . import beitong, eightbitdo_3c, eightbitdo_ultimate2, flydigi, gamesir, hidlist, raikiri, wgi
 from .base import DeviceStatus, Provider, log
 
 ERROR_SUCCESS = 0
@@ -354,6 +354,11 @@ class XInputProvider(Provider):
             and (all_reports[0].vid, all_reports[0].pid)
             == (eightbitdo_ultimate2.VID, eightbitdo_ultimate2.PID)
         )
+        # Same arrangement for the 3C+ dongle (#553): one slot, one WGI report.
+        single_3c = (
+            len(slots) == 1 and len(all_reports) == 1
+            and (all_reports[0].vid, all_reports[0].pid) == (eightbitdo_3c.VID, eightbitdo_3c.PID)
+        )
         reports = [r for r in all_reports if r.vid in NAMED_VIDS or r.vid == FLYDIGI_VID
                    or (single_beitong and (r.vid, r.pid) == BEITONG_IDS)]
         # A third-party Xbox-protocol pad can report a real Windows.Gaming.Input
@@ -427,6 +432,11 @@ class XInputProvider(Provider):
                     vendor_reading = eightbitdo_ultimate2.read_connected(self._diag)
                 except Exception as e:     # a broken pad path must not blind XInput
                     self._diag.append(f"[8BitDo Ultimate 2] {e}")
+            elif single_3c:
+                try:
+                    vendor_reading = eightbitdo_3c.read_connected(self._diag)
+                except Exception as e:     # a broken pad path must not blind XInput
+                    self._diag.append(f"[8BitDo Ultimate 3C+] {e}")
 
         # separately: one of them failing must not blind the other
         try:
@@ -492,14 +502,14 @@ class XInputProvider(Provider):
                 presentation[slot] = ("state.unreported", {})
                 charging_unknown.add(slot)
                 continue
-            if single_ultimate2 and vendor_reading is None:
+            if (single_ultimate2 or single_3c) and vendor_reading is None:
                 # #520: in XInput mode the Ultimate 2 publishes its level only through
                 # its dongle's vendor query. With no answer - on its cable, or switched
                 # off - Windows has nothing but its 1000/1000 placeholder and XInput's
                 # "wired" type, which this family's dongles also report for a pad that
                 # is off and not on any cable (#110). Neither a level nor a charging
                 # state can be shown, so the placeholder is never published.
-                self._diag.append(f"[XInput] slot {slot}: the Ultimate 2 did not answer its "
+                self._diag.append(f"[XInput] slot {slot}: the 8BitDo pad did not answer its "
                                   "dongle (on its cable, or switched off): no level")
                 connected.append((slot, name, None, False,
                                   "connected, battery level not reported"))

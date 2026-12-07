@@ -9,6 +9,7 @@
 | [Endgame Gear XM2we](protocols.md#endgame-gear-xm2we) | Original 2.4 GHz receiver (3367:1961) | yes (battery and charging) |
 | [8BitDo Pro 2, Pro 3, SN30 Pro, SF30 Pro in D-input mode](protocols.md#8bitdo-pro-2-pro-3-sn30-pro-sf30-pro-in-d-input-mode) | Bluetooth or USB | Pro 3 over Bluetooth |
 | [8BitDo Ultimate 2 Wireless (XInput)](protocols.md#8bitdo-ultimate-2-wireless-xinput) | Bluetooth (level); 2.4 GHz receiver (`2dc8:310b`): level asked from the dongle; USB: gamepad only | Bluetooth: 60 % (reporter, #461); dongle level confirmed (#461, #520); XInput publishes no charging state, on the dongle or the cable |
+| [8BitDo Ultimate 3C+ (XInput)](protocols.md#8bitdo-ultimate-3c-xinput) | 2.4 GHz receiver (`2dc8:2069`): level asked from the dongle; Bluetooth: Windows only | level confirmed on the reporter's unit (#553, 98 % and 89 % against Bluetooth 98 % and 90 %); XInput publishes no charging state |
 | [8BitDo Ultimate 2 Wireless (DInput)](protocols.md#8bitdo-ultimate-2-wireless-dinput) | 2.4 GHz receiver or Bluetooth after B+Home (a USB cable forces XInput) | Level confirmed over the dongle (#520); the charging bit stayed clear with a charger connected, so charging is not shown |
 | [Akko Verge S9 Ultra](protocols.md#akko-verge-s9-ultra) | 2.4 GHz dongle (36EB:1087); USB cable (36EB:0087) for charging | yes (battery and cable charging confirmed by reporter, #505) |
 | [AM Infinity 8K (Angry Miao)](protocols.md#am-infinity-8k-angry-miao) | 2.4 GHz receiver | no |
@@ -20,8 +21,9 @@
 | [ASUS ROG Azoth 96 HE](hid-target-safety.md#asus-shared-speednova-receiver) | Shared SPEEDNOVA receiver, paired `1C12` | Level and charging confirmed in #238 test build; no new hardware retest |
 | [ASUS ROG Azoth X](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver (0B05:1ACE) | yes (level confirmed by reporter) |
 | [ASUS TUF Gaming H3 Wireless](protocols.md#asus-tuf-gaming-h3-wireless) | 2.4 GHz dongle (0B05:1963) | yes (level and charging) |
+| [ASUS ROG Strix Scope RX TKL Wireless (Deluxe)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | 2.4 GHz dongle (0B05:1A07) | yes (level confirmed by reporter on a Deluxe; charging untried) |
 | [ASUS ROG Raikiri II](protocols.md#asus-rog-raikiri-ii) | 2.4 GHz receiver, vendor collection (0B05:1C92) | yes (level and charging confirmed by reporter) |
-| [ATK N9 Pro](protocols.md#atk-n9-pro) | 2.4 GHz receiver (`373B:11CB`), serial port | level: yes (50%); charging: no |
+| [ATK N9 Pro](protocols.md#atk-n9-pro) | 2.4 GHz receiver (`373B:11CB`), serial port | yes: level matches ATK's app, and charging is shown over the dongle while the headset is plugged in (#621) |
 | [ATK V75X](protocols.md#atk-v75x) | 2.4 GHz receiver and USB cable | author-confirmed battery and charging on both |
 | [Redragon K1NG M999, AJAZZ AK992, Akko V9 Dash Pro / Dash V9 Ultra](protocols.md#evision-family-receivers) | 2.4 GHz receiver (`320f:226f`, `320f:50c3`, `38ee:000c`, `38ee:000f`) | no |
 | [Audeze Maxwell](protocols.md#audeze-maxwell) | 2.4 GHz dongle or USB-C cable | yes |
@@ -99,12 +101,15 @@
 | [Attack Shark X820 Ultra](protocols.md#attack-shark-r5-ultra) | 2.4 GHz receiver (3151:5006) | yes (level confirmed; charging unknown) |
 | [MCHOSE M7 Ultra](protocols.md#mchose-m7-ultra) | 2.4 GHz receiver | yes |
 | [MCHOSE K99 V3](protocols.md#mchose-k99-v3-24-ghz) | 2.4 GHz receiver (`3837:3033`) | yes (tested by @Kolomhon) |
+| [MCHOSE K87 V3](protocols.md#mchose-k87-v3-24-ghz-receiver) | 2.4 GHz receiver (`3837:1015`) | level and charging confirmed on the reporter's hardware (#618) |
+| [MCHOSE R9](protocols.md#mchose-r9) | 2.4 GHz dongle (`3837:6013`) | level and charging confirmed on the reporter's hardware (#618) |
 | [MCHOSE G75 Pro, AULA F99 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | Compx 2.4 GHz receiver (`3554:FA09`), shown as "Compx 2.4 GHz keyboard" | yes (level on a G75 Pro and an AULA F99 Pro; charging not observed) |
 | [MCHOSE X9](protocols.md#mchose-x9) | 2.4 GHz dongle | yes (level, also on Windows: #458); charging unobserved |
 | [Nintendo Switch Pro Controller, Joy-Con (L) / (R)](protocols.md#nintendo-switch-pro-controller-joy-con-l--r) | Bluetooth | no |
 | [Ninjutso Sora V3](protocols.md#ninjutso-sora-v3-093aeb02) | 2.4 GHz receiver (`093a:eb02`) or USB cable (`093a:e010`) | yes (battery and charging; wireless and cable, tested by @Cynersi) |
 | [NZXT Lift Elite Wireless](protocols.md#nzxt-lift-elite-wireless-1e712101) | 2.4 GHz receiver and USB cable | yes |
 | [Pulsar X2N CrazyLight and the other mice on the 8K Dongle Gen.2](protocols.md#pulsar-mice-on-the-8k-dongle-gen2-model-names) | 8K dongle (3710:5406) or USB cable (3710:3510) | yes (X2N CrazyLight Mini, dongle and cable) |
+| [Pulsar X2 CrazyLight Medium and the other mice on the LED 8K Dongle Gen.2](protocols.md#pulsar-mice-on-the-8k-dongle-gen2-model-names) | LED 8K dongle (3710:5502), USB cable (3710:3524) | yes: level within 1-2 points of Pulsar's software and charging on the cable (#660) |
 | [Pulsar X2 V2 Mini, Pulsar X2 CrazyLight Mini, ATK VXE R1 SE+, VXE R1 Pro Max, Taidu TSG808](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz dongle and USB cable | yes |
 | [Dark Project ME5 Pro](protocols.md#dark-project-me5-pro) | 2.4 GHz 8K receiver (`3554:F5BC`) and USB cable (`3554:FB2D`) | 8K receiver level confirmed. USB charging level estimated from the last reading and the manufacturer's charging rates. |
 | [Zaopin Z2 4K](protocols.md#zaopin-z2-4k) | 2.4 GHz 4K receiver, USB-C, and Bluetooth LE | yes |
@@ -134,7 +139,7 @@
 | [Red Square Alumix TKL (RSQ-20055)](protocols.md#red-square-alumix-tkl-rsq-20055) | 2.4 GHz receiver (342D:E411) | no |
 | [Sony DualSense (PS5)](protocols.md#sony-dualsense-ps5) | USB or Bluetooth | yes |
 | [Sony DualShock 4 (PS4)](protocols.md#sony-dualshock-4-ps4) | USB cable and Bluetooth | yes |
-| [Rapoo VT9 Pro, original `24AE:185A`](protocols.md#passive-inphic--attack-shark-and-rapoo-readers) | 2.4 GHz receiver | capture confirms 100% discharging; recovered app path unverified |
+| [Rapoo VT9 Pro, original `24AE:185A`](protocols.md#passive-inphic--attack-shark-and-rapoo-readers) | 2.4 GHz receiver or USB cable (`24AE:418A`) | level and cable charging confirmed by the reporter (#109) |
 | [Steam Controller (2025) with its puck](protocols.md#steam-controller-2025-with-its-puck) | 2.4 GHz puck | yes |
 | [Steam Controller (2025), wired `28DE:1302`](protocols.md#steam-controller-2025-with-its-puck) | USB | no — recovered path needs hardware confirmation |
 | [SteelSeries Aerox 3 Wireless](protocols.md#steelseries-aerox-3-wireless) | 2.4 GHz dongle | no |
@@ -252,9 +257,10 @@ are on it.
 | Device | Dongle | What it exposes |
 | --- | --- | --- |
 | Dark Project HS6 PRO | `10d6:4801` (Actions ATS28xx) | audio, consumer and telephony collections; two 64-byte vendor collections with no battery field. Level over Bluetooth only ([#632](https://github.com/HeyOkay/HaloBattery/issues/632)). |
+| ONIKUMA B2 ("GAMING HEADSET B2") | `3634:4155` (Jieli) | media keys and a 64-byte vendor collection (`ff02:0002`). A read-only test build got no answer to the published Jieli battery requests, and no unsolicited reports were observed during 164 seconds of listening, including a power cycle and charging. Over its USB cable the headset is `4c4a:4155` with media keys only. Level over Bluetooth only ([#657](https://github.com/HeyOkay/HaloBattery/issues/657)). |
 
-Nothing is sent to these dongles: on this chip the vendor collections double as firmware-update
-triggers, as noted in [protocols.md](protocols.md#actions-ats28xx-dongles).
+Nothing is sent to these dongles. On the Actions chip the vendor collections double as
+firmware-update triggers, as noted in [protocols.md](protocols.md#actions-ats28xx-dongles).
 
 ## Excluded from 1.17.0
 

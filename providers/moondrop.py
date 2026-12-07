@@ -21,6 +21,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import length_at_least, report_length
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x35D8
@@ -78,10 +79,10 @@ class MoondropProvider(Provider):
         if not found:
             return []
         for d in found:
-            if (d.get("output_report_byte_length") or 0) < 4 \
-                    or (d.get("input_report_byte_length") or 0) < 10:
+            if not length_at_least(d, "output_report_byte_length", 4) \
+                    or not length_at_least(d, "input_report_byte_length", 10):
                 continue
-            got = self._read(d["path"], d.get("output_report_byte_length") or 64)
+            got = self._read(d["path"], report_length(d, "output_report_byte_length") or 64)
             if got is not None:
                 link, pct = got
                 if not link:
