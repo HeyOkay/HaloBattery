@@ -18,7 +18,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   connected, including when the XInput interface is disabled for Steam Input
   (#614). Silent endpoints pause for 15 seconds between attempts; shorter device
   keys preserve settings and history from the initial test build. Reading at 100%
-  and charging indication over USB cable and the charging dock confirmed on Windows; percentage changes during discharge remain untested.
+  and charging indication over USB cable and the charging dock confirmed on Windows, and
+  the level falling on battery (80%); the pad reports its level in 20% steps.
 
 - Pulsar mice on the LED 8K Dongle Gen.2 (`3710:5502`, shipped with the X2 CrazyLight
   Medium): read and named like the ones on the 8K Dongle Gen.2. Pulsar's own web driver

@@ -1618,7 +1618,10 @@ Collection `FFA0:0001`, feature report `0x05`, command `0x15`, 32-byte request. 
 Uses [SDL's Flydigi HIDAPI protocol](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_flydigi.c):
 check architecture (`00 5A A5 07 00 00`), then request device info
 (`00 5A A5 01 02 00`). The info reply carries the charging state and battery
-level in 20% steps. No mapping, mode-change or control-acquisition commands are sent.
+level in 20% steps: byte 11's low nibble is a step of 0-5, which SDL multiplies by 20
+for this family too (only the Apex 6 uses 10% steps). Steam reads the pad through SDL,
+so its overlay shows the same steps; no finer level is known from this report. No
+mapping, mode-change or control-acquisition commands are sent.
 
 The standalone HID reader runs only when no XInput slots are connected. If any
 slot is connected, it defers to the existing XInput provider to avoid duplicates.
@@ -1628,14 +1631,14 @@ USB port can change the key, separating its history and saved name. Keys from th
 initial 64-character test build are migrated when the same endpoint answers.
 
 **Confirmed on Windows (#614):** 100% battery reading and recovery after power
-cycling with XInput disabled; charging indication over USB cable and while docked.
+cycling with XInput disabled; charging indication over USB cable and while docked;
+the level falling on battery (to 80%, in the report's 20% steps).
 
 The dock test used a separate receiver plugged into the dock. Removing it left
 only `37D7:6001`; `37D7:2401` and the battery reading disappeared. This provider
 queries `37D7:2401` only. The tester reports that both manual power-off and sleep
-also removed the interface and tray icon. Battery percentage changes during
-discharge and retry behaviour with a present but unresponsive interface remain
-unverified on hardware.
+also removed the interface and tray icon. Retry behaviour with a present but
+unresponsive interface remains unverified on hardware.
 
 ### GameSir G7 Pro; FlyDigi Vader Pro
 
