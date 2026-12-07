@@ -114,21 +114,37 @@ def present_vids(paths: FrozenSet[str]) -> FrozenSet[int]:
     return frozenset(out)
 
 
+def depends_on(paths: FrozenSet[str], vid: int) -> FrozenSet[str]:
+    """The interfaces a cached hid.enumerate(vid) result depends on: the vendor's own, plus
+    any whose path names no vendor (a Bluetooth LE HID path, ``\\?\\BTHLE\\DEV_<mac>``,
+    could belong to anyone). For vid 0 (every device), all of them.
+
+    hidapi opens every HID device on the PC to build any list, so a device Windows is still
+    setting up can hold that call for seconds, and while it does every other list waits
+    behind it (#660: plugging a mouse's cable in froze a headset's icon too). Keying each
+    vendor on its own interfaces means a device arriving leaves the other vendors' lists
+    cached, so their readers never make that call."""
+    if not vid:
+        return paths
+    return frozenset(p for p in paths if vid in _path_vids(p) or not _path_vids(p))
+
+
 def enumerate(vid: int = 0) -> List[dict]:  # noqa: A001  (mirrors hid.enumerate)
-    """hid.enumerate(vid), re-run only when the set of HID devices changes."""
+    """hid.enumerate(vid), re-run only when this vendor's HID interfaces change."""
     if hid is None:
         return []
     paths = interface_paths()
     if paths is None:                        # no cfgmgr32: nothing to compare against
         _stats["hidapi"] += 1
         return hid.enumerate(vid)
+    key = depends_on(paths, vid)
     with _lock:
         if vid and not vendor_present(paths, vid):
-            _cache[vid] = (paths, [])
+            _cache[vid] = (key, [])
             _stats["skipped"] += 1
             return []
         hit = _cache.get(vid)
-        if hit is not None and hit[0] == paths:
+        if hit is not None and hit[0] == key:
             # A short result means hidapi could not open one of the vendor's collections and
             # left it out. Serving that from the cache would hide the collection for the life
             # of the process, so ask again - rate limited, because a permanently unopenable
@@ -139,10 +155,13 @@ def enumerate(vid: int = 0) -> List[dict]:  # noqa: A001  (mirrors hid.enumerate
                 return list(hit[1])
             _short_at[vid] = time.time()
             _stats["short"] += 1
-        result = hid.enumerate(vid)
+    # Outside the lock: a call held up by a device Windows is still setting up must not
+    # keep the other vendors from their cached lists meanwhile (#660).
+    result = hid.enumerate(vid)
+    with _lock:
         _stats["hidapi"] += 1
-        _cache[vid] = (paths, result)
-        return list(result)
+        _cache[vid] = (key, result)
+    return list(result)
 
 
 def stats() -> Dict[str, int]:
