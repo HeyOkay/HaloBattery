@@ -2012,6 +2012,9 @@ class App:
 
     def build_tray_menu(self, owner: Optional[DeviceIcon]) -> Menu:
         """Quick app actions and essential actions for this icon's current device."""
+        host = getattr(self, "flyout", None)
+        if host is not None:
+            host.language = self.cfg.get("language", "en")
         def clean(text):
             text = text.strip()
             while text.endswith(("…", "...")):
