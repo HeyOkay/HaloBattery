@@ -196,14 +196,14 @@ feature report and one input report:
     reply     input report    27 2B 00 0B A1..A6 V1..V4 PP ..
 
 `A1..A6` is the peer address, `V1..V4` the version and `PP` at index 14 the battery
-percent (0-100). The reply carries no charging flag: on the cable it is identical
+percent (0-100). Diagnostics show the address as `xx`. The reply carries no charging flag: on the cable it is identical
 apart from the level, so only the level is shown. No reply within about 800 ms
 means the headset is switched off, out of range or on Bluetooth; the receiver stays
 enumerated and the last level is kept greyed for a few minutes. Back on the dongle,
 the next poll reads it again.
 
 **Confirmed on hardware** by its owner with test build 3 ([#654](https://github.com/HeyOkay/HaloBattery/issues/654)):
-the reply `27 2b 00 0b 80 49 ee 99 58 40 01 01 01 00 29 ..` read 41 % on the dongle,
+the reply `27 2b 00 0b A1..A6 01 01 01 00 29 ..` read 41 % on the dongle,
 and the level stayed with the charging cable in. Windows showed 50 % over Bluetooth
 at the same time; the Bluetooth level in the same log only moves in 10 % steps (60, 70, 50). After a switch to
 Bluetooth and back, the level returned on its own after about a minute, the default

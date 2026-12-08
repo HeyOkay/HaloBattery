@@ -33,7 +33,7 @@ except ImportError:              # pragma: no cover
 
 from . import hidlist
 from .hidlist import report_length
-from .base import DeviceStatus, Provider, hexdump, log
+from .base import DeviceStatus, Provider, log
 
 VID = 0x046D
 PID = 0x0B39
@@ -59,6 +59,18 @@ def parse_reply(r) -> Optional[int]:
         return None
     level = r[PERCENT_AT]
     return level if 0 <= level <= 100 else None
+
+
+ADDRESS = slice(4, 10)       # the headset's peer address in the reply (A1..A6)
+
+
+def masked(report) -> str:
+    """The reply's first 16 bytes for diagnostics, with the peer address masked:
+    the level and framing need it no more than the parser does (PR #717 review)."""
+    shown = [f"{b:02x}" for b in list(report)[:16]]
+    for i in range(ADDRESS.start, min(ADDRESS.stop, len(shown))):
+        shown[i] = "xx"
+    return " ".join(shown)
 
 
 def _too_short(d: dict) -> bool:
@@ -113,7 +125,7 @@ class LogitechG321Provider(Provider):
                     continue
                 level = parse_reply(report)
                 if level is not None:
-                    self._diag.append("  " + hexdump(report, 16))
+                    self._diag.append("  " + masked(report))
                     return level
             return None
         finally:

@@ -88,11 +88,20 @@ class ParseTests(unittest.TestCase):
 
 
 class PollTests(unittest.TestCase):
+    def fake(self, dev, infos=None):
+        # patched for this test only, so a later test of the registered provider
+        # cannot inherit the last fake receiver (PR #717 review)
+        for name, value in (
+                ("hid", type("HID", (), {"device": staticmethod(lambda: dev)})),
+                ("hidlist", type("HL", (), {"enumerate": staticmethod(
+                    lambda vid=0: list(infos if infos is not None else [entry()]))}))):
+            patcher = mock.patch.object(G, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def poll(self, reports, infos=None, provider=None):
         dev = FakeDevice(reports)
-        G.hid = type("HID", (), {"device": staticmethod(lambda: dev)})
-        G.hidlist = type("HL", (), {"enumerate": staticmethod(
-            lambda vid=0: list(infos if infos is not None else [entry()]))})
+        self.fake(dev, infos)
         provider = provider or G.LogitechG321Provider()
         out = provider.poll()
         return out, dev, provider
@@ -133,8 +142,9 @@ class PollTests(unittest.TestCase):
         self.assertEqual([(None, False)], [(s.level, s.online) for s in out])
 
     def test_the_owners_reply_reads_41_percent(self):
-        # #654 test build 3: the first 16 bytes of the reply in its owner's diagnostics
-        real = [0x27, 0x2B, 0x00, 0x0B, 0x80, 0x49, 0xEE, 0x99, 0x58, 0x40, 0x01, 0x01,
+        # #654 test build 3: the reply in its owner's diagnostics, with synthetic
+        # address bytes - parsing does not depend on them
+        real = [0x27, 0x2B, 0x00, 0x0B, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0x01, 0x01,
                 0x01, 0x00, 0x29, 0x00] + [0] * 45
         self.assertEqual(41, G.parse_reply(real))
 
@@ -150,11 +160,21 @@ class PollTests(unittest.TestCase):
         self.assertEqual([(41, True)], [(s.level, s.online) for s in out])
         self.assertEqual(1, len(dev.sent))
 
+    def test_diagnostics_never_show_the_headset_address(self):
+        frame = reply(41)
+        frame[4:10] = [0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6]
+        out, _, provider = self.poll([frame])
+        self.assertEqual([41], [s.level for s in out])
+        diag = "\n".join(provider.diagnostics())
+        for b in ("a1", "a2", "a3", "a4", "a5", "a6"):
+            self.assertNotIn(b, diag)
+        self.assertIn("27 2b 00 0b xx xx xx xx xx xx 01 01 01 00 29", diag)
+        self.assertIn("-> 41%", diag)
+
     def test_a_read_error_does_not_escape(self):
         dev = FakeDevice([])
         dev.send_feature_report = mock.Mock(side_effect=OSError("native I/O failed"))
-        G.hid = type("HID", (), {"device": staticmethod(lambda: dev)})
-        G.hidlist = type("HL", (), {"enumerate": staticmethod(lambda vid=0: [entry()])})
+        self.fake(dev)
         out = G.LogitechG321Provider().poll()
         self.assertEqual([(None, False)], [(s.level, s.online) for s in out])
 
@@ -169,6 +189,17 @@ class PollTests(unittest.TestCase):
     def test_no_receiver_means_no_status(self):
         out, _, _ = self.poll([], infos=[])
         self.assertEqual([], out)
+
+
+class IsolationTests(unittest.TestCase):
+    def test_a_poll_test_leaves_no_fake_receiver_behind(self):
+        before = (G.hid, G.hidlist)
+        for name in ("test_the_g321_is_read_with_one_feature_report",
+                     "test_a_read_error_does_not_escape"):
+            result = unittest.TestResult()
+            PollTests(name).run(result)
+            self.assertTrue(result.wasSuccessful(), result.failures + result.errors)
+            self.assertEqual(before, (G.hid, G.hidlist), name)
 
 
 if __name__ == "__main__":
