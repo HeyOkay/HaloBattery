@@ -343,6 +343,39 @@ class PollTest(unittest.TestCase):
         self.assertEqual([(s.key, s.level, s.charging) for s in out],
                          [("inphic:fa60", 67, True)])
 
+    X11_95 = [0x03, 0x55, 0x40, 0x01, 0x5F]
+
+    def test_a_different_fa60_mouse_and_a_wired_in6_stay_two_icons(self):
+        # PR #715 review: an X11 on an fa60 receiver at 95 % and an IN6 charging on its
+        # fa41 cable. The cable must not share the X11's icon, or its charge-only
+        # frame would reuse 95 % and hide the X11.
+        rx = receiver_entries(pid=0xFA60, prefix=b"as")
+        cable = self.in6_cable_entries()
+        cols = self.cols(rx + cable, replies=(self.X11_95,), answer=AS_STATUS_PATH)
+        cols[cable[4]["path"]].replies = [self.IN6_CABLE]
+        want = [("inphic:fa60", "Attack Shark X11 / R1 / X3 Max", 95, False),
+                ("inphic:fa41", "Inphic IN6", None, True)]
+        out = self.poll(rx + cable, cols)
+        self.assertEqual([(s.key, s.name, s.level, s.charging) for s in out], want)
+        # next poll, both announce again: still two icons, no level crosses over
+        cols[AS_STATUS_PATH].replies = [self.X11_95]
+        cols[cable[4]["path"]].replies = [self.IN6_CABLE]
+        self.now[0] += 5
+        out = self.poll(rx + cable, cols)
+        self.assertEqual([(s.key, s.name, s.level, s.charging) for s in out], want)
+
+    def test_a_kept_level_is_not_reused_by_another_models_charging_frame(self):
+        # the level on an icon belongs to the model that sent it: an IN6's 67 % kept
+        # on fa60 is not shown for an X11 that then announces only "charging" there
+        rx = receiver_entries(pid=0xFA60, prefix=b"as")
+        cols = self.cols(rx, replies=(self.IN6_LEVEL67,), answer=AS_STATUS_PATH)
+        self.poll(rx, cols)
+        cols[AS_STATUS_PATH].replies = [[0x03, 0x55, 0x40, 0x03, 0x5F]]
+        self.now[0] += 5
+        out = self.poll(rx, cols)
+        self.assertEqual([(s.key, s.name, s.level, s.charging) for s in out],
+                         [("inphic:fa60", "Attack Shark X11 / R1 / X3 Max", None, True)])
+
     def test_the_diagnostics_header_names_the_model_once_seen(self):
         # the reporter noticed the header still said the receiver's generic name (#691)
         rx = receiver_entries(pid=0xFA60, prefix=b"as")
