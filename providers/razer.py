@@ -278,7 +278,8 @@ class RazerProvider(Provider):
         self._dead: Dict[bytes, float] = {}   # interfaces known not to respond
         self._diag: List[str] = []
         self._failing: Dict[str, str] = {}    # key -> reason of the ongoing failure
-        self._last: Dict[str, Tuple[int, bool, float]] = {}   # last good level per device
+        # last good level per device; charging None = unknown (PR #716 review)
+        self._last: Dict[str, Tuple[int, Optional[bool], float]] = {}
         self._v3: Dict[bytes, blackshark_v3.Session] = {}     # collections kept open
 
     # ---- low level -------------------------------------------------------
