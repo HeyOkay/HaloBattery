@@ -18,6 +18,7 @@ On other platforms (and in tests) it falls back to plain hid.enumerate().
 from __future__ import annotations
 
 import ctypes
+import itertools
 import re
 import sys
 import threading
@@ -32,6 +33,11 @@ except ImportError:          # pragma: no cover
 _lock = threading.Lock()
 _cache: Dict[int, Tuple[FrozenSet[str], List[dict]]] = {}
 _short_at: Dict[int, float] = {}      # vid -> when a short result was last re-read
+# vid -> the ticket of the snapshot in _cache: a refresh that read the devices earlier
+# (lower ticket) never replaces a newer list, whatever order the calls finish in (#718)
+_cache_ticket: Dict[int, int] = {}
+_inflight: Dict[int, "_Refresh"] = {}  # vid -> the newest hid.enumerate(vid) still running
+_tickets = itertools.count(1)          # next() is atomic under the GIL
 _stats = {"hidapi": 0, "cached": 0, "skipped": 0, "short": 0}
 
 # hidapi opens every device it lists to read its attributes, so it can return fewer entries
@@ -129,10 +135,34 @@ def depends_on(paths: FrozenSet[str], vid: int) -> FrozenSet[str]:
     return frozenset(p for p in paths if vid in _path_vids(p) or not _path_vids(p))
 
 
+class _Refresh:
+    """One hid.enumerate(vid) in flight, for the devices in `key`."""
+
+    def __init__(self, key: FrozenSet[str], ticket: int):
+        self.key, self.ticket = key, ticket
+        self.done = threading.Event()
+        self.result: List[dict] = []
+        self.error: Optional[BaseException] = None
+
+
+def _store_locked(vid: int, key: FrozenSet[str], result: List[dict], ticket: int) -> None:
+    if ticket > _cache_ticket.get(vid, 0):
+        _cache[vid] = (key, result)
+        _cache_ticket[vid] = ticket
+
+
 def enumerate(vid: int = 0) -> List[dict]:  # noqa: A001  (mirrors hid.enumerate)
-    """hid.enumerate(vid), re-run only when this vendor's HID interfaces change."""
+    """hid.enumerate(vid), re-run only when this vendor's HID interfaces change.
+
+    Two readers of one vendor can miss at once (#718 review). A second reader asking for
+    the same devices waits for the call already running instead of starting another slow
+    one; a reader that sees different devices starts its own. Each call carries a ticket
+    taken before it looked at the devices, and only a newer ticket replaces the cached
+    list, so an older call that returns last cannot put back a list that is out of date.
+    Cache hits and other vendors never wait on any of this."""
     if hid is None:
         return []
+    ticket = next(_tickets)
     paths = interface_paths()
     if paths is None:                        # no cfgmgr32: nothing to compare against
         _stats["hidapi"] += 1
@@ -140,7 +170,7 @@ def enumerate(vid: int = 0) -> List[dict]:  # noqa: A001  (mirrors hid.enumerate
     key = depends_on(paths, vid)
     with _lock:
         if vid and not vendor_present(paths, vid):
-            _cache[vid] = (key, [])
+            _store_locked(vid, key, [], ticket)
             _stats["skipped"] += 1
             return []
         hit = _cache.get(vid)
@@ -155,13 +185,33 @@ def enumerate(vid: int = 0) -> List[dict]:  # noqa: A001  (mirrors hid.enumerate
                 return list(hit[1])
             _short_at[vid] = time.time()
             _stats["short"] += 1
+        running = _inflight.get(vid)
+        joined = running is not None and running.key == key
+        if not joined:
+            running = _inflight[vid] = _Refresh(key, ticket)
+    if joined:
+        running.done.wait()
+        if running.error is not None:
+            raise running.error
+        return list(running.result)
     # Outside the lock: a call held up by a device Windows is still setting up must not
     # keep the other vendors from their cached lists meanwhile (#660).
-    result = hid.enumerate(vid)
-    with _lock:
-        _stats["hidapi"] += 1
-        _cache[vid] = (key, result)
-    return list(result)
+    try:
+        result = hid.enumerate(vid)
+    except BaseException as e:
+        running.error = e
+        raise
+    else:
+        running.result = result
+        with _lock:
+            _stats["hidapi"] += 1
+            _store_locked(vid, key, result, running.ticket)
+        return list(result)
+    finally:
+        with _lock:
+            if _inflight.get(vid) is running:
+                del _inflight[vid]
+        running.done.set()
 
 
 def stats() -> Dict[str, int]:

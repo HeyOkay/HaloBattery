@@ -93,12 +93,16 @@ class PerVendorCacheTest(unittest.TestCase):
         self.paths = frozenset(p.lower() for p in STEEL + DONGLE)
         self.calls = []
         self.block = None                   # an Event the 0x3710 enumeration waits on
+        self.block_next = []                # Events: one per 0x3710 call, in call order
 
         def enum(vid=0):
             self.calls.append(vid)
-            if vid == 0x3710 and self.block is not None:
+            seen = self.paths                   # the devices present when the call started
+            if vid == 0x3710 and self.block_next:
+                self.block_next.pop(0).wait(5)
+            elif vid == 0x3710 and self.block is not None:
                 self.block.wait(5)
-            return [{"path": p, "vendor_id": vid} for p in self.paths
+            return [{"path": p, "vendor_id": vid} for p in seen
                     if vid == 0 or vid in hidlist._path_vids(p)]
 
         hidlist.hid = types.SimpleNamespace(enumerate=enum)
@@ -158,6 +162,77 @@ class PerVendorCacheTest(unittest.TestCase):
         self.assertFalse(stuck.is_alive())
         self.assertEqual(6, len(hidlist.enumerate(0x3710)))       # and its result is cached
         self.assertEqual(1, self.calls.count(0x3710))
+
+    def wait_for_calls(self, vid, count):
+        deadline = time.monotonic() + 5
+        while self.calls.count(vid) < count and time.monotonic() < deadline:
+            time.sleep(0.001)
+        self.assertEqual(count, self.calls.count(vid))
+
+    def test_an_older_refresh_finishing_last_does_not_replace_the_newer_list(self):
+        # PR #718 review: two readers of one vendor refresh at once; the older call
+        # (dongle only) stalls, the newer one (cable in) caches, then the older returns
+        older = threading.Event()
+        self.block_next = [older]
+        first = threading.Thread(target=hidlist.enumerate, args=(0x3710,), daemon=True)
+        first.start()
+        self.wait_for_calls(0x3710, 1)
+        self.plug(CABLE)
+        self.assertEqual(6, len(hidlist.enumerate(0x3710)))       # the newer list
+        older.set()
+        first.join(5)
+        self.assertFalse(first.is_alive())
+        self.calls.clear()
+        self.assertEqual(6, len(hidlist.enumerate(0x3710)))       # still the newer list,
+        self.assertEqual([], self.calls)                          # served from the cache
+
+    def test_two_misses_for_the_same_devices_share_one_enumeration(self):
+        # PR #718 review: a second reader asking while the same list is being read waits
+        # for that call instead of starting another slow one
+        gate = threading.Event()
+        self.block_next = [gate]
+        results = []
+        readers = [threading.Thread(target=lambda: results.append(hidlist.enumerate(0x3710)),
+                                    daemon=True) for _ in range(2)]
+        readers[0].start()
+        self.wait_for_calls(0x3710, 1)
+        readers[1].start()
+        time.sleep(0.05)
+        self.assertEqual(1, self.calls.count(0x3710))
+        gate.set()
+        for t in readers:
+            t.join(5)
+            self.assertFalse(t.is_alive())
+        self.assertEqual([3, 3], [len(r) for r in results])
+        self.assertEqual(1, self.calls.count(0x3710))
+
+    def test_a_failed_refresh_reaches_the_reader_waiting_on_it(self):
+        gate = threading.Event()
+        boom = OSError("native transport busy or at capacity")
+
+        def enum(vid=0):
+            self.calls.append(vid)
+            gate.wait(5)
+            raise boom
+        hidlist.hid = types.SimpleNamespace(enumerate=enum)
+        errors = []
+
+        def read():
+            try:
+                hidlist.enumerate(0x3710)
+            except OSError as e:
+                errors.append(e)
+        readers = [threading.Thread(target=read, daemon=True) for _ in range(2)]
+        readers[0].start()
+        self.wait_for_calls(0x3710, 1)
+        readers[1].start()
+        time.sleep(0.05)
+        gate.set()
+        for t in readers:
+            t.join(5)
+        self.assertEqual([boom, boom], errors)
+        self.assertEqual(1, self.calls.count(0x3710))
+        self.assertNotIn(0x3710, hidlist._cache)                  # nothing cached from it
 
     def test_depends_on(self):
         paths = frozenset(p.lower() for p in STEEL + DONGLE + BLE)
