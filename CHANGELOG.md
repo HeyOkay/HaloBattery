@@ -10,7 +10,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 - Razer BlackWidow V4 Low-profile HyperSpeed on its receiver (`1532:02C9`, transaction id
   `0x9F`, interface 2) and cable (`02CC`, `0x1F`, interface 3), from OpenRazer PR #2700 (#703).
-  Not yet confirmed on hardware.
+  The level on the receiver is confirmed by its owner (77 %); charging and the cable are not
+  yet.
 - ASUS ROG Strix Scope RX TKL Wireless (and Deluxe) on its own 2.4 GHz dongle
   (`0B05:1A07`): level and charging from the keyboard's `12 01` power query on the
   dongle's vendor collection, as G-Helper reads it (`AsusKeyboard.cs`,

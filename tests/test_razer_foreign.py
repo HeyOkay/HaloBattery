@@ -266,6 +266,13 @@ class Issue703Test(unittest.TestCase):
         self.assertEqual([(r.level, r.online) for r in res], [(100, True)])
         self.assertEqual(self.provider._cache[gkey].tid, 0x9F)
 
+    def test_the_owners_reply_reads_77_not_charging(self):
+        # razer703-test1 on the owner's receiver: `02 9f 00 00 00 02 07 80 00 c5` and
+        # `.. 07 84 00 00` - 0xC5 = 197/255 = 77 %, on battery
+        kbd = Keyboard703(raw_level=0xC5, charging=0)
+        res = self.poll({b"k11-2": kbd})
+        self.assertEqual([(r.level, r.charging, r.online) for r in res], [(77, False, True)])
+
     def test_a_proven_id_that_times_out_is_still_asleep(self):
         kbd = Keyboard703(raw_level=0xFF)
         self.poll({b"k11-2": kbd})
