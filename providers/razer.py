@@ -361,7 +361,12 @@ class RazerProvider(Provider):
                 return status, None, None
             level = round(raw / 255 * 100)
             cst, craw = self._query(dev, tid, 0x07, 0x84)
-            charging = bool(craw) if cst == STATUS_OK and craw is not None else False
+            # charging only from a state the charging command returned: with another
+            # app on the collection the level can get through while this reply is
+            # overwritten, and that is "unknown", not "not charging" (PR #716 review)
+            charging = bool(craw) if cst == STATUS_OK and craw is not None else None
+            if charging is None:
+                self._diag.append("    charging: no state came back; shown as unknown")
             return status, level, charging
         finally:
             try:
@@ -514,14 +519,15 @@ class RazerProvider(Provider):
                 # sleeping one, so they keep exactly the behaviour they had before.
                 last = self._last.get(key)
                 if not is_headset and last and time.time() - last[2] < ASLEEP_KEEP:
-                    out.append(DeviceStatus(key, name, last[0], last[1], False, "razer", kind=kind))
+                    out.append(DeviceStatus(key, name, last[0], bool(last[1]), False, "razer",
+                                            kind=kind, charging_known=last[1] is not None))
                 continue
             elif self._failing.pop(key, None) is not None:
                 log.info("[Razer] %s: answering again", name)
             status, level, charging = st
             if status == STATUS_OK:
                 if level is not None:
-                    self._last[key] = (level, bool(charging), time.time())
+                    self._last[key] = (level, charging, time.time())
                 approx = ""
                 if pid == blackshark2020.PID and level is None:
                     approx = "battery level unknown"
@@ -530,7 +536,8 @@ class RazerProvider(Provider):
                 if pid == blackshark2020.PID and charging is None:
                     approx = (approx or f"{level}%") + ", charging state unknown"
                 out.append(DeviceStatus(key, name, level, bool(charging), True, "razer",
-                                        approx=approx, kind=kind))
+                                        approx=approx, kind=kind,
+                                        charging_known=charging is not None))
         return out
 
     def _poll_group(self, gkey, ifaces, pref_tid):

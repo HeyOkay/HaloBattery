@@ -68,6 +68,27 @@ class BusyMouse:
         return [0x00] + list(out)
 
 
+class WindowMouse(BusyMouse):
+    """Answers every request, but another app's packet replaces the answer `window`
+    seconds after the request went out - Synapse's lighting traffic on a clock, not
+    by send count (PR #716 review). answers: the command ids it answers at all."""
+
+    def __init__(self, clock, window=0.04, answers=(0x80, 0x84), **kw):
+        super().__init__(answer_on=1, **kw)
+        self.clock, self.window, self.answers = clock, window, answers
+        self.sent_at = None
+
+    def on_request(self, req):
+        self.requests.append((req[1], req[6], req[7]))
+        self.pending = req if req[7] in self.answers else None
+        self.sent_at = self.clock.now
+
+    def reply(self):
+        if self.pending is not None and self.clock.now - self.sent_at > self.window:
+            self.pending = None                       # overwritten by the other app
+        return super().reply()
+
+
 class FakeBus:
     def __init__(self, mice):
         self.mice = mice
@@ -185,6 +206,33 @@ class ForeignRepliesTest(unittest.TestCase):
         self.assertEqual(len(used.requests), R.SENDS)
         self.assertLessEqual(used.reads, R.SENDS + 20)     # bounded by the 1 s deadline
         self.assertLess(self.clock.now - start, 1.5)
+
+    def test_the_fast_read_back_beats_a_reply_that_expires_in_40_ms(self):
+        # PR #716 review: the answer survives 40 ms after each request. The first read
+        # (60 ms) always misses it; only the 15 ms read-back after a resend catches it -
+        # an 80 ms gap would miss it every time.
+        mice = {e["path"]: WindowMouse(self.clock, raw_level=0xC5, charging=1)
+                for e in issue_108_entries()}
+        res = self.poll(mice)
+        self.assertEqual([(r.level, r.charging, r.charging_known, r.online) for r in res],
+                         [(77, True, True, True)])
+        self.assertTrue(any("answered after 1 packet(s) for another app" in line
+                            for line in self.provider.diagnostics()))
+
+    def test_charging_stays_unknown_when_only_the_level_gets_through(self):
+        # PR #716 review: the level reply got through, the charging one was always
+        # overwritten - that is "charging unknown", not a known "not charging"
+        mice = {e["path"]: WindowMouse(self.clock, answers=(0x80,), raw_level=0xC5)
+                for e in issue_108_entries()}
+        res = self.poll(mice)
+        self.assertEqual([(r.level, r.charging, r.charging_known, r.online) for r in res],
+                         [(77, False, False, True)])
+        # and the greyed reading kept from it says unknown too
+        for m in mice.values():
+            m.answers = ()
+        res = self.poll(mice)
+        self.assertEqual([(r.level, r.charging_known, r.online) for r in res],
+                         [(77, False, False)])
 
     def test_an_answer_on_a_late_resend_is_read_and_logged(self):
         res = self.poll(self.mice(answer_on=7, raw_level=0xFF))
