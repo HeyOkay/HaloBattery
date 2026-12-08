@@ -391,6 +391,9 @@ class InphicProvider(Provider):
         # single miss says nothing yet: the last level stays lit for a while,
         # then greys out, then the icon is hidden until the next frame.
         name = MODEL_NAMES.get((icon, self._owner.get(icon)), name)
+        if pid in CABLE_ICON and icon != pid and \
+                self._owner.get(icon) not in (None, CABLE_ICON[pid][1]):
+            return None     # the receiver's icon holds another model's reading: not ours
         if last is not None:
             age = time.time() - last[1]
             if age < ASLEEP_KEEP:
@@ -414,6 +417,11 @@ class InphicProvider(Provider):
                 # frame said, until its receiver announces again
                 self._charging[self._cable_icon.get(pid, receiver)] = False
         self._on_cable = {pid for pid in CABLE_ICON if pid in present}
+        for receiver, _ in CABLE_ICON.values():
+            if receiver not in present:
+                # the model belongs to the receiver's current connection: an unplugged
+                # X11's code must not decide which icon a wired IN6 uses (PR #715 review)
+                self._model.pop(receiver, None)
         by_key: Dict[str, DeviceStatus] = {}
         for pid, (name, models) in PIDS.items():
             mine = [d for d in infos if d.get("product_id") == pid]

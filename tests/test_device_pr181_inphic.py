@@ -364,6 +364,29 @@ class PollTest(unittest.TestCase):
         out = self.poll(rx + cable, cols)
         self.assertEqual([(s.key, s.name, s.level, s.charging) for s in out], want)
 
+    def test_an_unplugged_x11_does_not_decide_the_in6s_icon(self):
+        # PR #715 review: an X11 read on an fa60 receiver, then that receiver unplugged
+        # and only the IN6's cable connected. The X11's model must not send the IN6 to
+        # its own fa41 icon, and the X11's kept 95 % must not show for the cable.
+        rx = receiver_entries(pid=0xFA60, prefix=b"as")
+        cable = self.in6_cable_entries()
+        cols = self.cols(rx + cable, replies=(self.X11_95,), answer=AS_STATUS_PATH)
+        out = self.poll(rx, cols)
+        self.assertEqual([(s.key, s.level) for s in out], [("inphic:fa60", 95)])
+        seen = []
+        for replies in ([], [self.IN6_CABLE]):                   # silent first, then charging
+            cols[cable[4]["path"]].replies = list(replies)
+            self.now[0] += 5
+            seen.append([(s.key, s.name, s.level, s.charging)
+                         for s in self.poll(cable, cols)])
+        self.assertEqual(seen, [[], [("inphic:fa60", "Inphic IN6", None, True)]])
+        # the IN6 back on its own receiver keeps the same icon
+        cols[AS_STATUS_PATH].replies = [self.IN6_LEVEL67]
+        self.now[0] += 5
+        out = self.poll(rx, cols)
+        self.assertEqual([(s.key, s.name, s.level, s.charging) for s in out],
+                         [("inphic:fa60", "Inphic IN6", 67, False)])
+
     def test_a_kept_level_is_not_reused_by_another_models_charging_frame(self):
         # the level on an icon belongs to the model that sent it: an IN6's 67 % kept
         # on fa60 is not shown for an X11 that then announces only "charging" there
