@@ -2616,8 +2616,10 @@ Battery** - none of the four was on hand.
   level and 0f for charging. ATK's web driver (ATK HUB 3.2.35,
   `filter-SLVo8CnF.js`) lists `4572` (`0x11dc`) next to `4630` (`0x1216`) in
   its BITMOUSE receiver filters with the same usage and flags, and the #671
-  diagnostics show the same collections as 1216's. Not yet confirmed on
-  hardware.
+  diagnostics show the same collections as 1216's. **Confirmed on hardware**
+  by its owner on an A9 Pro Max 3.0 NK (#671): the level within 1-2 points of
+  ATK HUB (`08 72 00 05 00 07 01 2d ..` = 45 %), and charging on the cable
+  (`08 72 00 05 00 0f 01 01 ..`), shown at the next poll.
 - **8K Nano, `373b:1178`.** Usage `ff10:0001`; feature report 0 carries
   `00 82`, the reply is an input report starting `82`, byte 9 is the link
   state (0 = no mouse), byte 8 is `bit 7 = charging`, `bits 0..6 = percent`.

@@ -38,7 +38,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 - ATK's NK 8K NANO dongle (`373b:11dc`, shipped with the A9 Pro Max 3.0 NK): read
   like the NK NANO dongle `373b:1216`, which ATK's own web driver lists next to it
-  with the same commands (#671).
+  with the same commands. Confirmed by its owner: the level within 1-2 points of
+  ATK HUB, and charging on the cable (#671).
 - Sony PULSE Elite battery display via the PlayStation Link USB adapter
   (`054C:0ECC`), without replacing the Windows HID driver.
 - Choose a writable installation folder in setup. Repairs and upgrades remember

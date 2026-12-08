@@ -88,6 +88,14 @@ class Nk8kNanoTest(unittest.TestCase):
     def test_charging_from_its_own_command(self):
         self.assertTrue(self.poll(charging=reply(0x0F, 1))[0].charging)
 
+    def test_the_owners_replies_read_45_charging(self):
+        # #671 test build 1, on the A9 Pro Max 3.0 NK with its cable in: the
+        # diagnostics' first ten bytes of each reply (the rest padded here)
+        battery = [0x08, 0x72, 0x00, 0x05, 0x00, 0x07, 0x01, 0x2D, 0xFA, 0x0E] + [0] * 54
+        charging = [0x08, 0x72, 0x00, 0x05, 0x00, 0x0F, 0x01, 0x01, 0xFA, 0x0E] + [0] * 54
+        res = self.poll(battery=battery, charging=charging)
+        self.assertEqual([(s.level, s.charging) for s in res], [(45, True)])
+
     def test_no_answer_shows_no_level(self):
         res = self.poll(battery=None, charging=None)
         self.assertTrue(all(s.level is None for s in res), res)
