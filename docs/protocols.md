@@ -1618,10 +1618,10 @@ Collection `FFA0:0001`, feature report `0x05`, command `0x15`, 32-byte request. 
 Uses [SDL's Flydigi HIDAPI protocol](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_flydigi.c):
 check architecture (`00 5A A5 07 00 00`), then request device info
 (`00 5A A5 01 02 00`). The info reply carries the charging state and battery
-level in 20% steps: byte 11's low nibble is a step of 0-5, which SDL multiplies by 20
-for this family too (only the Apex 6 uses 10% steps). Steam reads the pad through SDL,
-so its overlay shows the same steps; no finer level is known from this report. No
-mapping, mode-change or control-acquisition commands are sent.
+level in 20% steps: byte 11's low nibble is a step of 0-5. SDL's Flydigi HIDAPI driver
+reports the same 20% steps (it multiplies the step by 20 for every model but the Apex 6,
+which uses 10% steps); no finer level is known from this report. No mapping,
+mode-change or control-acquisition commands are sent.
 
 The standalone HID reader runs only when no XInput slots are connected. If any
 slot is connected, it defers to the existing XInput provider to avoid duplicates.
