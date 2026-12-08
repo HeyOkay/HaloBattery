@@ -1524,6 +1524,26 @@ every 9 s with this request and another one (`FF 0A 00 FD 04 00 00 05 81 AA C6 0
 and writes `FF 08 00 FF 04 0C F1 03 02 xx` after each read; the app sends neither.
 Bytes 16-17 (`68 10`, 4200 mV) did not change between the captures and are not read.
 
+### Fantech Helios Go XD5; Redragon Invader Pro
+
+**Connection:** 2.4 GHz receiver `25A7:FA7C` or USB cable `25A7:FA7B` (Fantech Helios Go XD5, and other brands' mice on the same receiver, such as the VGN F1); `25A7:FA7E` for the Redragon Invader Pro
+
+**Source:** Fantech's OemDrv and [jarjut/xd5-go-web](https://github.com/jarjut/xd5-go-web); the dongle layout from [libratbag issue #1893](https://github.com/libratbag/libratbag/issues/1893).
+
+```
+request   08 04 00 .. 00 <sum>   17-byte feature report, report id 0x08, command 0x04;
+                                 the whole frame sums to 0x55
+reply     .. 04 .. .. .. .. <level> <charging>   on an input report of another
+                                 collection, or on the feature report itself:
+                                 level byte 6, charging byte 7 (1 = charging)
+                                 when the report id leads; two older layouts
+                                 (0x04 first: level 5/4) are accepted too
+```
+
+Only the battery request is sent. The Redragon id reports the level in tenths. Halo shows a receiver under its own product string when that name is known (`VGN F1`); otherwise as the Fantech Helios Go XD5.
+
+**Confirmed on hardware** on a VGN F1 on its 1K receiver by its owner ([#672](https://github.com/HeyOkay/HaloBattery/issues/672)): the level matched VGN Hub, in the same 10 % steps, and the icon showed charging with the cable in (`09 04 00 00 00 02 5f 01 ..` = 95 %, charging). The Fantech and Redragon mice themselves are still untried.
+
 ### Fractal Design Scape
 
 **Connection:** 2.4 GHz dongle (`36BC:0001`) or the headset on its USB-C cable (`36BC:2001`).

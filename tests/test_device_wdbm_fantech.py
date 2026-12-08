@@ -96,6 +96,21 @@ class PollTest(unittest.TestCase):
         self.assertEqual(len(dev.sent[0]), 17)
         self.assertEqual(sum(dev.sent[0]) & 0xFF, 0x55)
 
+    def test_the_vgn_f1_receiver_is_named_from_its_product_string(self):
+        # #672: the VGN F1's 1K receiver lists itself as 'Compx' 'VGN F1'; the key
+        # stays fantech:fa7c, so its owner's rename and history carry over
+        vgn = dict(entry(F.DONGLE), product_string="VGN F1")
+        res = self.poll([vgn], FakeDevice([reply(64)]))
+        self.assertEqual([(r.key, r.name) for r in res], [("fantech:fa7c", "VGN F1")])
+        other = dict(entry(F.DONGLE), product_string="2.4G Wireless Receiver")
+        res = self.poll([other], FakeDevice([reply(64)]))
+        self.assertEqual([r.name for r in res], ["Fantech Helios Go XD5"])
+
+    def test_the_vgn_f1_owners_charging_reply(self):
+        # #672 diagnostics: `09 04 00 00 00 02 5f 01 ..` -> 95 %, charging, on the cable
+        r = [0x09, 0x04, 0x00, 0x00, 0x00, 0x02, 0x5F, 0x01] + [0x00] * 8
+        self.assertEqual(F.parse_reply(r)[:2], (95, True))
+
     def test_wired(self):
         dev = FakeDevice([reply(72)])
         res = self.poll([entry(F.WIRED)], dev)

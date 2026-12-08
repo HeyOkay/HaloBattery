@@ -12,6 +12,12 @@ Redragon id reports the level in tenths.
 
 Protocol from Fantech's OemDrv / jarjut/xd5-go-web; the dongle layout was
 confirmed by libratbag issue #1893.
+
+The FA7B/FA7C receiver is sold with other brands' mice too. The VGN F1's 1K receiver
+names itself "VGN F1" (manufacturer "Compx"), and its owner confirmed the level -
+the same 10 % steps VGN Hub shows - and charging on the cable through this reader
+(#672). A receiver whose product string is in PRODUCT_NAMES is shown under that
+name; the key stays fantech:<pid>, so a rename or history carries over.
 """
 from __future__ import annotations
 
@@ -32,6 +38,8 @@ WIRED = 0xFA7B
 DONGLE = 0xFA7C
 REDRAGON = 0xFA7E
 PIDS = (WIRED, DONGLE, REDRAGON)
+# Windows product string -> shown name, for other brands' mice on this receiver (#672)
+PRODUCT_NAMES = {"VGN F1": "VGN F1"}
 REPORT = 0x08
 CMD = 0x04
 LEN = 17
@@ -115,6 +123,11 @@ class FantechProvider(Provider):
                 continue
             level, charging, _ = got
             name = "Redragon Invader Pro" if pid == REDRAGON else "Fantech Helios Go XD5"
+            for d in entries:
+                own = PRODUCT_NAMES.get((d.get("product_string") or "").strip())
+                if own:
+                    name = own
+                    break
             self._diag.append(f"  -> {level}% charging={charging}")
             return [DeviceStatus(f"fantech:{pid:04x}", name, level, charging, True,
                                  "fantech", kind="mouse",
