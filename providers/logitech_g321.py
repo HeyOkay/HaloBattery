@@ -32,6 +32,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import report_length
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x046D
@@ -89,8 +90,8 @@ class LogitechG321Provider(Provider):
         self._last: Optional[tuple] = None      # (level, time)
 
     def _feature_len(self, d: dict) -> int:
-        declared = d.get("feature_report_byte_length") or 0
-        return declared if declared >= len(REQUEST) else FEATURE_LEN
+        declared = report_length(d, "feature_report_byte_length")
+        return declared if declared and declared >= len(REQUEST) else FEATURE_LEN
 
     def _read(self, d: dict) -> Optional[int]:
         if hid is None:          # pragma: no cover - guarded by poll()
@@ -106,7 +107,8 @@ class LogitechG321Provider(Provider):
                 return None
             end = time.time() + READ_TIMEOUT_MS / 1000
             while time.time() < end:
-                report = dev.read(max(64, (d.get("input_report_byte_length") or 0)), 50)
+                # a read buffer, not a gate: unknown means the 64-byte default
+                report = dev.read(max(64, report_length(d, "input_report_byte_length") or 64), 50)
                 if not report:
                     continue
                 level = parse_reply(report)

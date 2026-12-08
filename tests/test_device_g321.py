@@ -132,6 +132,24 @@ class PollTests(unittest.TestCase):
         out, _, _ = self.poll([], provider=provider)
         self.assertEqual([(None, False)], [(s.level, s.online) for s in out])
 
+    def test_the_owners_reply_reads_41_percent(self):
+        # #654 test build 3: the first 16 bytes of the reply in its owner's diagnostics
+        real = [0x27, 0x2B, 0x00, 0x0B, 0x80, 0x49, 0xEE, 0x99, 0x58, 0x40, 0x01, 0x01,
+                0x01, 0x00, 0x29, 0x00] + [0] * 45
+        self.assertEqual(41, G.parse_reply(real))
+
+    def test_back_from_bluetooth_the_next_poll_reads_again(self):
+        # #654: on Bluetooth the receiver stays listed but gets no reply (greyed); back
+        # on the dongle, the next poll reads it - no restart, no cached failure
+        provider = G.LogitechG321Provider()
+        out, _, provider = self.poll([reply(50)], provider=provider)
+        self.assertEqual([(50, True)], [(s.level, s.online) for s in out])
+        out, _, _ = self.poll([], provider=provider)
+        self.assertEqual([(50, False)], [(s.level, s.online) for s in out])
+        out, dev, _ = self.poll([reply(41)], provider=provider)
+        self.assertEqual([(41, True)], [(s.level, s.online) for s in out])
+        self.assertEqual(1, len(dev.sent))
+
     def test_a_read_error_does_not_escape(self):
         dev = FakeDevice([])
         dev.send_feature_report = mock.Mock(side_effect=OSError("native I/O failed"))
