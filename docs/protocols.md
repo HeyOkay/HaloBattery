@@ -214,7 +214,8 @@ Protocol source: [G321 Studio](https://github.com/gleyssonsc/g321-studio)
 reply layout are also in the BatteryHub-family Rust reader
 (`src/drivers/logitech_g321.rs`), whose contributor tested them on hardware - on
 battery, charging and with the headset off. Nothing is sent to `FF0B:0101`, and
-no setting is changed. Not yet confirmed from Halo Battery on hardware.
+no setting is changed. Not confirmed on hardware yet: readings with the headset
+on its USB cable, and a charging state (the reply has none).
 
 ### Logitech G PRO X 2 LIGHTSPEED
 
