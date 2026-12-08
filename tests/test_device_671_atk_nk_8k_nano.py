@@ -97,8 +97,12 @@ class Nk8kNanoTest(unittest.TestCase):
         self.assertEqual([(s.level, s.charging) for s in res], [(45, True)])
 
     def test_no_answer_shows_no_level(self):
+        # PR #714 review: the battery request really went to ff05:0001 and timed out,
+        # and nothing was emitted on that first poll (not a skipped receiver)
         res = self.poll(battery=None, charging=None)
-        self.assertTrue(all(s.level is None for s in res), res)
+        self.assertEqual(res, [])
+        self.assertEqual([(w[0], w[1], w[2]) for w in self.rx.written],
+                         [(0xFF05, 0x0001, A.make_request(0x07))])
 
 
 if __name__ == "__main__":
