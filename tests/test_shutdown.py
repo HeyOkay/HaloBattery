@@ -304,7 +304,13 @@ class ShutdownTests(HideRenameTestCase):
             if not release.wait(3):
                 raise AssertionError('test did not release Settings cleanup')
         app._settings_host = SimpleNamespace(close=close)
+        # With Thread stubbed, the real device-event watcher never sees its window
+        # thread start and sits out its own 2 s ready wait inside run() - as long as
+        # the waits below, which made this test fail at random on loaded runners.
+        # The watcher is not what this test is about.
+        watcher = mock.Mock(start=mock.Mock(return_value=False))
         with mock.patch.object(hb, 'write_json'), \
+                mock.patch.object(hb.device_events, 'DeviceEventWatcher', return_value=watcher), \
                 mock.patch.object(hb.threading, 'Thread', return_value=SimpleNamespace(start=lambda: None)):
             runner = _RealThread(target=lambda: (app.run(), finished.set()), daemon=True)
             runner.start()
