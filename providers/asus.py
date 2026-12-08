@@ -448,7 +448,10 @@ def parse_pelta_reply(r, command: int) -> Optional[int]:
         if level is None or not 0 <= level <= 100:
             return None
         return level
-    return 1 if at(PELTA_CHARGING_BYTE) == 1 else 0
+    state = at(PELTA_CHARGING_BYTE)
+    if state is None:                    # echoed, but no state byte: unknown
+        return None
+    return 1 if state == 1 else 0
 
 
 def parse_reply(r: List[int], scale: int) -> Optional[Reading]:
@@ -790,9 +793,10 @@ class AsusProvider(Provider):
         self._diag.append(f"    no reply to {command:02x}")
         return None
 
-    def _read_pelta(self, path) -> Optional[Tuple[Optional[int], bool]]:
+    def _read_pelta(self, path) -> Optional[Tuple[Optional[int], Optional[bool]]]:
         """The Pelta's two exchanges (docstring): (level, charging), level None
-        when no battery reply came. None only when the device cannot be opened."""
+        when no battery reply came, charging None when its query got no state
+        (silent, NAK or no state byte). None only when the device cannot be opened."""
         dev = hid.device()
         try:
             dev.open_path(path)
@@ -808,7 +812,7 @@ class AsusProvider(Provider):
                 except (OSError, IOError, ValueError):
                     break
             level = None
-            charging = False
+            charging = None
             r = self._pelta_exchange(dev, PELTA_CMD_BATTERY)
             if r is not None:
                 self._diag.append(f"    battery reply: {hexdump(r, 16)}")
@@ -819,7 +823,10 @@ class AsusProvider(Provider):
                 c = self._pelta_exchange(dev, PELTA_CMD_CHARGING)
                 if c is not None:
                     self._diag.append(f"    charging reply: {hexdump(c, 16)}")
-                    charging = parse_pelta_reply(c, PELTA_CMD_CHARGING) == 1
+                    state = parse_pelta_reply(c, PELTA_CMD_CHARGING)
+                    charging = None if state is None else state == 1
+                if charging is None:
+                    self._diag.append("    charging state unknown")
             return level, charging
         finally:
             try:
@@ -959,7 +966,7 @@ class AsusProvider(Provider):
         pelta = [d for d in infos if d.get("product_id") == PELTA_PID]
         if pelta:
             level = None
-            charging = False
+            charging = None
             cands = [d for d in pelta if d.get("usage_page", 0) == 0xFF00]
             if not cands:
                 self._diag.append(f"[ASUS] {PELTA_NAME} pid={PELTA_PID:04x}: "
@@ -968,11 +975,14 @@ class AsusProvider(Provider):
                 self._diag.append(f"[ASUS] {PELTA_NAME} pid={PELTA_PID:04x} usage="
                                   f"{d.get('usage_page', 0):04x}:{d.get('usage', 0):04x}")
                 res = self._read_pelta(d["path"])
-                if res is not None:
+                # an opened but silent collection is no answer: try the next one,
+                # the icon stays without a level if none answers (PR #709 review)
+                if res is not None and res[0] is not None:
                     level, charging = res
                     break
-            out.append(DeviceStatus("asus:rog-pelta", PELTA_NAME, level, charging,
-                                    True, "asus", kind="headset"))
+            out.append(DeviceStatus("asus:rog-pelta", PELTA_NAME, level, bool(charging),
+                                    True, "asus", kind="headset",
+                                    charging_known=charging is not None))
         return out
 
     def diagnostics(self) -> List[str]:

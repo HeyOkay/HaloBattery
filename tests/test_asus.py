@@ -221,7 +221,9 @@ def pelta_entries(usage_page=0xFF00, path=b"pelta-ff00"):
 
 class FakePelta:
     """mode: "answer", "no_id" (replies carry no report id), "nak" (FF AA),
-    "junk" (two other frames first), "silent"."""
+    "junk" (two other frames first), "silent"; the battery answers but the
+    charging query does not: "charge_silent", "charge_nak", "charge_short"
+    (12 08 echoed with no state byte)."""
 
     def __init__(self, level=77, charging=0, mode="answer"):
         self.level, self.charging, self.mode = level, charging, mode
@@ -234,6 +236,12 @@ class FakePelta:
         if list(data[:2]) != [0xCC, 0x12] or self.mode == "silent":
             return
         command = data[2]
+        if command == A.PELTA_CMD_CHARGING and self.mode.startswith("charge_"):
+            if self.mode == "charge_nak":
+                self.queue.append([0xCC, 0x12, 0x08, 0x00, 0x00, 0xFF, 0xAA] + [0] * 57)
+            elif self.mode == "charge_short":
+                self.queue.append([0xCC, 0x12, 0x08, 0x00])
+            return
         if self.mode == "junk":
             self.queue += [[0xCC, 0x12, 0x01, 0x00, 0x77],
                            [0xCC, 0x12, 0x02, 0x00, 0x01]]
@@ -274,6 +282,11 @@ class PeltaParseTest(unittest.TestCase):
         charging_nak = [0xCC, 0x12, 0x08, 0x00, 0x00, 0xFF, 0xAA] + [0] * 57
         self.assertIsNone(A.parse_pelta_reply(charging_nak, 0x08))
         self.assertEqual(A.parse_pelta_reply(pelta_reply(0x08, charging=0), 0x08), 0)
+
+    def test_a_charging_echo_without_its_state_byte_is_unknown(self):
+        # PR #709 review: "12 08" echoed with no byte 5 is not a real 0
+        self.assertIsNone(A.parse_pelta_reply([0xCC, 0x12, 0x08, 0x00], 0x08))
+        self.assertIsNone(A.parse_pelta_reply([0x12, 0x08, 0x00, 0x00], 0x08))
 
     def test_the_owners_reply_reads_53(self):
         # #678: the reply in its owner's diagnostics, on the 2.4 GHz receiver
@@ -335,6 +348,32 @@ class PeltaPollTest(ProviderTest):
         res = self.poll(entries, {b"pelta-ff07": wrong, b"pelta-ff00": pelta})
         self.assertEqual([r.level for r in res], [90])
         self.assertEqual((wrong.opened, pelta.opened), (0, 1))
+
+    def test_pelta_charging_unknown_when_its_query_gets_no_state(self):
+        # PR #709 review: a valid level with a silent, NAK'd or stateless charging
+        # reply is "charging unknown", not a definite "not charging"
+        for mode in ("charge_silent", "charge_nak", "charge_short"):
+            res = self.poll(pelta_entries(), {b"pelta-ff00": FakePelta(level=53, mode=mode)})
+            self.assertEqual([(r.level, r.charging, r.charging_known) for r in res],
+                             [(53, False, False)], mode)
+        # a real 0 in the state byte stays a known "not charging"
+        res = self.poll(pelta_entries(), {b"pelta-ff00": FakePelta(level=53, charging=0)})
+        self.assertEqual([(r.level, r.charging, r.charging_known) for r in res],
+                         [(53, False, True)])
+
+    def test_pelta_a_silent_collection_does_not_stop_the_search(self):
+        # PR #709 review: an opened but silent first 0xFF00 collection must not hide a
+        # later one that answers
+        entries = pelta_entries(path=b"pelta-a") + pelta_entries(path=b"pelta-b")
+        silent, answering = FakePelta(mode="silent"), FakePelta(level=53, charging=1)
+        res = self.poll(entries, {b"pelta-a": silent, b"pelta-b": answering})
+        self.assertEqual([(r.key, r.level, r.charging) for r in res],
+                         [("asus:rog-pelta", 53, True)])
+        self.assertEqual((silent.opened, answering.opened), (1, 1))
+        # both silent: one icon, no level, as before
+        res = self.poll(entries, {b"pelta-a": FakePelta(mode="silent"),
+                                  b"pelta-b": FakePelta(mode="silent")})
+        self.assertEqual([(r.key, r.level) for r in res], [("asus:rog-pelta", None)])
 
     def test_pelta_without_a_vendor_collection_shows_the_device(self):
         res = self.poll(pelta_entries(usage_page=0xFF07, path=b"pelta-ff07"), {})
