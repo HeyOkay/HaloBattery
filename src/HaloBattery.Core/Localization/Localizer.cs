@@ -37,6 +37,19 @@ public sealed class Localizer
         return result;
     }
 
+    public Dictionary<string,string> LabelTemplates(string language)
+    {
+        var result=new Dictionary<string,string>(StringComparer.Ordinal);
+        var selected=Languages.GetValueOrDefault(language)??Languages["en"];
+        foreach(var pair in Languages["en"].Messages)
+        {
+            var value=selected.Messages[pair.Key]??pair.Value;
+            if(value is JsonValue text && text.TryGetValue<string>(out string? template)) result[pair.Key]=template;
+            else if(value is JsonObject plural) result[pair.Key]=(plural["other"]??plural["one"])?.GetValue<string>()??pair.Key;
+        }
+        return result;
+    }
+
     public string DetectLanguage(int? windowsLanguageId)
     {
         if (windowsLanguageId is not int id || id <= 0 || id > 0xffff)

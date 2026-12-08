@@ -1,0 +1,59 @@
+{
+  "Stage": "4.3",
+  "CompletedUtc": "2026-12-07T04:49:19.0712565+00:00",
+  "Status": "Complete - STOP before 4.4",
+  "FrozenProductionFiles": 699,
+  "ChangedFrozen": [],
+  "DeletedPrimaryFiles": 530,
+  "StillPresentTargets": [],
+  "RuntimeVersion": "2.0.0",
+  "ExeSHA256": "0CCC684B935A888548DEB323C814DF730E2E9B76A6313D953C422D6ED5810E18",
+  "HidApiSHA256": "73216E18F875EA9E7366E8B2DC70CC12D042FDD82830EAEB5789E7E18E667EB2",
+  "NativeClrDirectory": 0,
+  "BuildErrors": 0,
+  "BuildWarnings": 0,
+  "NativeCompilerErrors": 0,
+  "NativeCompilerWarnings": 0,
+  "Tests": {
+    "Failed": 0,
+    "Skipped": 0,
+    "OriginalCaseNamesPreserved": true,
+    "Passed": 4787
+  },
+  "Golden": {
+    "Pending": 0,
+    "Reverse": 28659,
+    "Total": 28659,
+    "Forward": 28659
+  },
+  "ExternalAssets": {
+    "Exact": 232,
+    "Mismatches": []
+  },
+  "EmbeddedLocales": 22,
+  "HeadlessProbe": {
+    "Devices": 5,
+    "ForbiddenModules": [],
+    "ValidJSON": true,
+    "ExitCode": 0
+  },
+  "GUI": {
+    "Pass": true,
+    "LoadedSHA256": "0CCC684B935A888548DEB323C814DF730E2E9B76A6313D953C422D6ED5810E18",
+    "ExitCode": 0
+  },
+  "RunningHaloBatteryProcesses": [],
+  "MatrixSHA256": "70A43B7A044E83F1626E2D3D7815D2AB0535B0306C8727F37F1BC41E7B03CBD5",
+  "Report": "docs/migration/phase4-stage3-python-removal.md",
+  "ReportSHA256": "0B54104D32ADF7D6293445FAB9A89F34E9AD54410A0B2C23761033254BABCE82",
+  "BackupSHA256": "D48A89C2F155E3C54A7FA1AC5D7DF5E0D35465BC2EE2CE2555CD086C6A96F063",
+  "NoGitPublication": true,
+  "DesktopOrInstalledFilesChanged": false,
+  "RemainingPythonExceptions": [
+    "native/hidapi/prepare_and_verify.py",
+    "tools/inno_helper.py",
+    "tools/verify_installer_safety.py",
+    "tools/release_notes.py",
+    "tools/update_download_badges.py"
+  ]
+}

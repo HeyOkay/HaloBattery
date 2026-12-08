@@ -1,5 +1,9 @@
 # Phase 1 - build and hardware checkpoint
 
+HUMAN CHECKPOINT 1 passed by maintainer report on 2026-12-02. The instructions
+and verification numbers below record the Phase 1 baseline. Current work stops
+at [HUMAN CHECKPOINT 2](phase2.md).
+
 Branch `v2-csharp` uses .NET SDK 10.0.404 from global.json. Core, Tray, existing
 Settings and Tests all target `net10.0-windows10.0.19041.0`. Core/Tray use native
 Windows APIs and their resolved dependencies exclude Windows App SDK.
@@ -68,8 +72,8 @@ The probe sends no output or feature requests. The default OS deadline is 15
 seconds and can be selected with --timeout 1..120. Passive reads allow 0..5000ms.
 
 Report the VID/PID and collection, whether bytes arrived, and which Bluetooth
-device/level Windows and the probe showed. HUMAN CHECKPOINT 1 remains pending
-until the maintainer confirms these results.
+device/level Windows and the probe showed. The maintainer has confirmed successful
+DLL loading, HID enumeration and real-device reads for this checkpoint.
 
 ## Verified implementation
 

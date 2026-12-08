@@ -18,7 +18,7 @@ internal sealed partial class CardView : UserControl
     private readonly RadialGradientBrush spot = new() { MappingMode = BrushMappingMode.Absolute, RadiusX = SpotlightRadius, RadiusY = SpotlightRadius, Center = new Windows.Foundation.Point(-1000, -1000), GradientOrigin = new Windows.Foundation.Point(-1000, -1000) };
     private readonly Border glow = new() { CornerRadius = new CornerRadius(20), BorderThickness = new Thickness(1), IsHitTestVisible = false };
     internal const double ChevronSpace = 40; // стрелка 32 + отступ 8 - столько резервируют карточки без раскрытия
-    private const double Duration = 300;
+    private const double Duration = ExpanderMotion.DurationMilliseconds;
     private readonly MainWindow ui;
     private readonly Grid head = new() { Padding = new Thickness(24, 16, 24, 16), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
     private readonly ContentControl iconHost = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), IsTabStop = false };
@@ -43,7 +43,18 @@ internal sealed partial class CardView : UserControl
     public UIElement? ActionElement => actionHost.Content as UIElement;
     public bool HasIcon => iconHost.Content is not null;
     public bool Expandable => chevron is not null;
-    internal bool IsAnimating => tick is not null;
+    internal bool ViewportBoundMotion { get; set; }
+    internal bool IsAnimating => tick is not null || compositionMotion is not null;
+    // Composition getters expose base values, not the presented animated value.
+    // This diagnostic is the wall-clock trajectory, never a presented-FPS claim.
+    internal double RevealedBodyHeight => compositionMotion?.CurrentBodyHeight ?? bodyHost.Height;
+    internal double LayoutBodyHeight => bodyHost.Height;
+    internal string AnimationKind => compositionMotion is not null ? "Composition" : tick is not null ? "XamlLayout" : "None";
+    internal long BodyHeightWriteCount { get; private set; }
+    internal string LastCompositionMotionError { get; private set; } = "";
+    internal double NaturalBodyHeight => FullHeight;
+    internal double MotionBodyHeight { get; private set; }
+    internal double LastToggleMilliseconds { get; private set; }
     public IEnumerable<UIElement> BodyElements => body.Children;
     // Entry fade can target content without changing the panel fill/border.
     internal IEnumerable<UIElement> EntryFadeTargets => head.Children.Cast<UIElement>().Append(divider);
@@ -73,8 +84,9 @@ internal sealed partial class CardView : UserControl
         if (action is null) actionHost.Margin = new Thickness(0);
         // Keep a useful label column when the window is narrow, including
         // ComboBoxes whose preferred width follows a very long device name.
-        head.SizeChanged += (_, _) =>
+        head.SizeChanged += (_, e) =>
         {
+            if (e.NewSize.Height != e.PreviousSize.Height) StopCompositionMotion(settle: true);
             if (action is FrameworkElement control)
             {
                 var available = head.ActualWidth - head.Padding.Left - head.Padding.Right
@@ -91,6 +103,7 @@ internal sealed partial class CardView : UserControl
             glyph.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5); glyph.RenderTransform = chevronTurn;
             chevron = new Button { Content = glyph, Width = 32, Height = 32, Padding = new Thickness(0), CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chevron, ui.V("expand"));
+            ui.SetControlToolTip(chevron, MainWindow.ToolTipText(title), MainWindow.ToolTipText(description));
             ui.EnableControlSpotlight(chevron);
             chevron.ClickMode = ClickMode.Press;
             chevron.Click += (_, _) => Toggle();
@@ -119,6 +132,7 @@ internal sealed partial class CardView : UserControl
         SizeChanged += (_, e) =>
         {
             var widthChanged = e.NewSize.Width != e.PreviousSize.Width;
+            if (widthChanged) StopCompositionMotion(settle: true);
             if (widthChanged) divider.Width = Math.Max(0, e.NewSize.Width - 2);
             // Expand/collapse animates the body clip/height only; descendants
             // keep their offsets in this card's Canvas. An animation moving
@@ -126,7 +140,13 @@ internal sealed partial class CardView : UserControl
             if (!widthChanged && IsAnimating) ui.InvalidateCardSpotlightBounds();
             else ui.InvalidateCardSpotlightGeometry();
         };
-        divider.SizeChanged += (_, _) => { if (expanded && tick is null) SetBodyHeight(FullHeight); };
+        divider.SizeChanged += (_, _) =>
+        {
+            // A resized/wrapped row invalidates the compositor's captured shape.
+            // Settle to native layout instead of continuing with stale geometry.
+            StopCompositionMotion(settle: true);
+            if (expanded && !IsAnimating) SetBodyHeight(FullHeight);
+        };
         var stack = new StackPanel();
         stack.Children.Add(head);
         stack.Children.Add(bodyHost);
@@ -144,7 +164,9 @@ internal sealed partial class CardView : UserControl
     private void SetState(bool hover, bool pressed)
     {
         head.Background = pressed ? ui.CardPressedBrush : hover ? ui.CardHoverBrush : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        frame.BorderBrush = hover ? ui.ElevationBorderBrush() : ui.LineBrush;
+        var border = hover ? ui.ElevationBorderBrush() : ui.LineBrush;
+        if (compositionMotion is { } motion) motion.SetBorderBrush(border);
+        else frame.BorderBrush = border;
     }
 
     // Позиция курсора относительно карточки; null - курсор ушёл из окна.
@@ -155,6 +177,7 @@ internal sealed partial class CardView : UserControl
         var p = at ?? new Windows.Foundation.Point(-1000, -1000);
         spot.Center = p;
         spot.GradientOrigin = p;
+        compositionMotion?.SetSpotlight(p);
         return true;
     }
 
@@ -182,14 +205,23 @@ internal sealed partial class CardView : UserControl
     public bool IsExpanded
     {
         get => expanded;
-        set { StopAnimation(); expanded = value; SetBodyHeight(value ? FullHeight : 0); bodyHost.IsHitTestVisible = value; chevronTurn.Angle = value ? 180 : 0; head.CornerRadius = value ? new CornerRadius(19, 19, 0, 0) : new CornerRadius(19); UpdateChevronName(); }
+        set { StopAnimation(settleComposition: false); expanded = value; ApplyExpandedState(); }
+    }
+
+    private void ApplyExpandedState()
+    {
+        SetBodyHeight(expanded ? FullHeight : 0);
+        bodyHost.IsHitTestVisible = expanded;
+        chevronTurn.Angle = expanded ? 180 : 0;
+        head.CornerRadius = expanded ? new CornerRadius(19, 19, 0, 0) : new CornerRadius(19);
+        UpdateChevronName();
     }
 
     private double FullHeight => divider.ActualHeight > 0 ? divider.ActualHeight : divider.DesiredSize.Height;
 
     private void SetBodyHeight(double h)
     {
-        bodyHost.Height = h;
+        if (bodyHost.Height != h) { bodyHost.Height = h; BodyHeightWriteCount++; }
         clip.Rect = new Windows.Foundation.Rect(0, 0, 100000, h);
     }
 
@@ -206,19 +238,40 @@ internal sealed partial class CardView : UserControl
         if (chevron is not null) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chevron, ui.V("expand"));
     }
 
+    private double VisibleBodyHeight(double fullHeight)
+    {
+        for (DependencyObject? node = this; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (node is ScrollViewer scroll && scroll.ActualHeight > 0)
+            {
+                var top = bodyHost.TransformToVisual(scroll).TransformPoint(new Windows.Foundation.Point()).Y;
+                return ExpanderMotion.VisibleHeight(fullHeight, scroll.ActualHeight, top);
+            }
+        return fullHeight;
+    }
+
     internal void Toggle()
     {
+        var dispatch = System.Diagnostics.Stopwatch.StartNew();
+        if (ViewportBoundMotion)
+        {
+            ToggleCompositionMotion();
+            LastToggleMilliseconds = dispatch.Elapsed.TotalMilliseconds;
+            return;
+        }
         var opening = !expanded;
         expanded = opening;
         UpdateChevronName();
-        var from = bodyHost.Height;
-        var to = opening ? FullHeight : 0;
+        // All other expanders retain their existing layout-height transition.
+        MotionBodyHeight = FullHeight;
+        var from = Math.Min(bodyHost.Height, MotionBodyHeight);
+        var to = opening ? MotionBodyHeight : 0;
+        SetBodyHeight(from);
         var angleFrom = chevronTurn.Angle;
         var angleTo = opening ? 180.0 : 0.0;
         if (opening) head.CornerRadius = new CornerRadius(19, 19, 0, 0);
         bodyHost.IsHitTestVisible = opening;
         StopAnimation();
-        if (!ui.AnimationsEnabled) { IsExpanded = opening; return; }
+        if (!ui.AnimationsEnabled) { IsExpanded = opening; LastToggleMilliseconds = dispatch.Elapsed.TotalMilliseconds; return; }
         // Прогресс копится по кадрам, шаг не больше 1/30 с: если кадр задержался (сборка мусора, загрузка),
         // анимация на миг замедляется, а не перескакивает в конец.
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -235,10 +288,12 @@ internal sealed partial class CardView : UserControl
             if (t >= 1) { StopAnimation(); IsExpanded = opening; }
         };
         CompositionTarget.Rendering += tick;
+        LastToggleMilliseconds = dispatch.Elapsed.TotalMilliseconds;
     }
 
-    private void StopAnimation()
+    private void StopAnimation(bool settleComposition = true)
     {
+        StopCompositionMotion(settleComposition);
         if (tick is null) return;
         CompositionTarget.Rendering -= tick;
         tick = null;

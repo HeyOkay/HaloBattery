@@ -22,7 +22,7 @@ public sealed class DiagnosticsTests
 Halo Battery v2.0.0  2026-12-02 12:00:00
 Runtime: .NET 10 (C#)
 .NET 10.0.0  win32
-Processes: Tray + Settings
+Processes: Single NativeAOT executable; native CPU tray process + on-demand WinUI 3 --settings child
 data folder: D:/profile
 
 === Poll result ===

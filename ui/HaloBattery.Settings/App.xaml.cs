@@ -6,6 +6,7 @@ namespace HaloBattery.Settings;
 public partial class App : Application
 {
  private MainWindow? window;
+ private UnifiedTrayHost? trayHost;
  // Explicit identity prevents Windows from heuristically grouping this native
  // companion with an unrelated application. Set it before creating any UI.
  // https://learn.microsoft.com/windows/win32/api/shobjidl_core/nf-shobjidl_core-setcurrentprocessexplicitappusermodelid
@@ -13,20 +14,32 @@ public partial class App : Application
  private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
  public App()
  {
-  var identityResult=SetCurrentProcessExplicitAppUserModelID("HaloBattery.Settings");
+  var identityResult=SetCurrentProcessExplicitAppUserModelID("HaloBattery");
   if(identityResult<0)LogStartup("Setting application identity failed",Marshal.GetExceptionForHR(identityResult));
-  else LogStartup("Application identity: HaloBattery.Settings");
+  else LogStartup("Application identity: HaloBattery");
   UnhandledException+=(_,e)=>LogStartup("Unhandled XAML exception",e.Exception);
-  LogStartup("Before InitializeComponent");
-  try{InitializeComponent();LogStartup("Initialized XAML resources");}
-  catch(Exception error){LogStartup("InitializeComponent failed",error);throw;}
  }
  protected override async void OnLaunched(LaunchActivatedEventArgs args)
  {
+  // Application.Resources is unavailable in Application.Start's construction
+  // callback with explicit runtime activation. Preserve the accepted resource
+  // dictionary, loading it only after the application has been launched.
+  Microsoft.UI.Xaml.XamlTypeInfo.XamlControlsXamlMetaDataProvider.Initialize();
+  LogStartup("Before InitializeComponent");
+  try{InitializeComponent();LogStartup("Initialized XAML resources");}
+  catch(Exception error){LogStartup("InitializeComponent failed",error);throw;}
+
+  if(!Environment.GetCommandLineArgs().Contains("--fixture-state"))
+  {
+   var connection=UnifiedProgram.Connection??throw new InvalidOperationException("Missing tray parent connection.");
+   trayHost=new UnifiedTrayHost(this,connection);
+   connection.Bind(trayHost);
+   return;
+  }
   var bridge=new SettingsBridge();
   try
   {
-   ScrollBarAppearance.Install(Resources);
+
    // Restore geometry before showing the lightweight splash. Backend startup
    // continues in parallel; the settings tree is built behind the same HWND.
    var initialState=bridge.InitializeAsync();
@@ -71,6 +84,7 @@ public partial class App : Application
  }
  private static void LogStartup(string stage,Exception? error=null)
  {
+  UiEventLog.Write(stage,error);
   if(error is not null)Console.Error.WriteLine(error);
   // Fixture diagnostics stay beside the explicitly selected test fixture.
   // Production launches do not create diagnostic files or touch user settings.
@@ -79,7 +93,8 @@ public partial class App : Application
   try
   {
    var directory=Path.GetDirectoryName(Path.GetFullPath(args[at+1]))!;
-   var line=$"{DateTimeOffset.UtcNow:O} {stage}; base={AppContext.BaseDirectory}; appPri={File.Exists(Path.Combine(AppContext.BaseDirectory,"HaloBattery.Settings.pri"))}; appXbf={File.Exists(Path.Combine(AppContext.BaseDirectory,"App.xbf"))}";
+   var appPri=Path.Combine(AppContext.BaseDirectory,typeof(App).Assembly.GetName().Name+".pri");
+   var line=$"{DateTimeOffset.UtcNow:O} {stage}; base={AppContext.BaseDirectory}; appPri={File.Exists(appPri)}; appXbf={File.Exists(Path.Combine(AppContext.BaseDirectory,"App.xbf"))}";
    if(error is not null)line+="\n"+error;
    if(stage=="Activated native window")
     foreach(ProcessModule module in Process.GetCurrentProcess().Modules)

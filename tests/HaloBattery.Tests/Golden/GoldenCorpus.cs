@@ -18,6 +18,7 @@ public sealed record GoldenObservation(JsonElement Record)
 /// <summary>Strict corpus structure and source provenance, independent of adapter availability.</summary>
 public sealed class GoldenCorpus
 {
+    private const string FrozenProvenanceSha256 = "de8bf63b6b1c667e005f92f4ec21ab42715c90e978791a1de8c9696e596ea7e7";
     public IReadOnlyList<GoldenObservation> Observations { get; }
     public IReadOnlyDictionary<string, int> ProviderCounts { get; }
     public string IndexSha256 { get; }
@@ -32,8 +33,26 @@ public sealed class GoldenCorpus
     }
 
     public static GoldenCorpus Load(string goldenDirectory, string sourceRepository)
+        // Keep the historical signature for existing callers. No repository Python
+        // file is consulted: provenance and exact vector bytes are frozen inputs.
+        => LoadWithProvenance(goldenDirectory, Path.Combine(AppContext.BaseDirectory, "Fixtures", "golden-provenance.json"), FrozenProvenanceSha256);
+
+    internal static GoldenCorpus LoadWithProvenance(string goldenDirectory, string provenancePath, string expectedProvenanceSha256)
     {
+        if (Hash(provenancePath) != expectedProvenanceSha256)
+            throw new InvalidDataException("Frozen provenance manifest SHA-256 mismatch: " + provenancePath);
+        using var provenanceDocument = JsonDocument.Parse(File.ReadAllBytes(provenancePath));
+        var provenance = provenanceDocument.RootElement;
+        if (provenance.GetProperty("schema_version").GetInt32() != 1)
+            throw new InvalidDataException("Unknown frozen provenance schema.");
         var indexPath = Path.Combine(goldenDirectory, "index.json");
+        var frozenFiles = provenance.GetProperty("golden_files");
+        foreach (var file in frozenFiles.EnumerateObject())
+        {
+            var path = Path.Combine(goldenDirectory, SafeFileName(file.Name));
+            if (Hash(path) != file.Value.GetString())
+                throw new InvalidDataException("Frozen golden JSON SHA-256 mismatch: " + path);
+        }
         using var indexDocument = JsonDocument.Parse(File.ReadAllBytes(indexPath));
         var index = indexDocument.RootElement;
         if (index.GetProperty("schema_version").GetInt32() != 1 || index.GetProperty("test_framework").GetString() != "unittest")
@@ -53,11 +72,19 @@ public sealed class GoldenCorpus
         {
             throw new InvalidDataException("Golden JSON files differ from the index.");
         }
+        if (!expectedNames.SetEquals(frozenFiles.EnumerateObject().Select(file => file.Name)))
+            throw new InvalidDataException("Golden JSON files differ from frozen provenance.");
+        var frozenProviders = provenance.GetProperty("provider_source_sha256");
+        if (!counts.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(frozenProviders.EnumerateObject().Select(source => source.Name)))
+            throw new InvalidDataException("Provider source metadata differs from frozen provenance.");
 
         var testSources = index.GetProperty("test_source_sha256").EnumerateObject().ToArray();
+        var frozenTests = provenance.GetProperty("test_source_sha256");
+        if (!testSources.Select(source => source.Name).ToHashSet(StringComparer.Ordinal).SetEquals(frozenTests.EnumerateObject().Select(source => source.Name)))
+            throw new InvalidDataException("Test source metadata differs from frozen provenance.");
         foreach (var source in testSources)
         {
-            VerifyPythonSourceHash(Path.Combine(sourceRepository, "tests", SafeFileName(source.Name)), source.Value.GetString()!);
+            VerifySourceMetadata("tests/" + SafeFileName(source.Name), source.Value.GetString()!, frozenTests.GetProperty(source.Name).GetString()!);
         }
 
         var observations = new List<GoldenObservation>();
@@ -76,7 +103,7 @@ public sealed class GoldenCorpus
                 throw new InvalidDataException("Provider file identity mismatch.");
             }
 
-            VerifyPythonSourceHash(Path.Combine(sourceRepository, "providers", provider + ".py"), document.GetProperty("source_sha256").GetString()!);
+            VerifySourceMetadata("providers/" + provider + ".py", document.GetProperty("source_sha256").GetString()!, frozenProviders.GetProperty(provider).GetString()!);
             var vectors = document.GetProperty("vectors");
             if (vectors.GetArrayLength() != count)
             {
@@ -94,6 +121,8 @@ public sealed class GoldenCorpus
         {
             throw new InvalidDataException("Total golden count mismatch.");
         }
+        if (observations.Count != provenance.GetProperty("vector_count").GetInt32())
+            throw new InvalidDataException("Total golden count differs from frozen provenance.");
 
         return new(observations, counts, Hash(indexPath), testSources.Length);
     }
@@ -195,11 +224,11 @@ public sealed class GoldenCorpus
         return name;
     }
 
-    private static void VerifyPythonSourceHash(string path, string expected)
+    private static void VerifySourceMetadata(string historicalName, string actual, string expected)
     {
-        if (Path.GetExtension(path) != ".py" || !SourceMatches(File.ReadAllBytes(path), expected))
+        if (!Regex.IsMatch(expected, "^[0-9a-f]{64}$") || actual != expected)
         {
-            throw new InvalidDataException("Frozen source SHA-256 mismatch: " + path);
+            throw new InvalidDataException("Frozen source SHA-256 mismatch: " + historicalName);
         }
     }
 

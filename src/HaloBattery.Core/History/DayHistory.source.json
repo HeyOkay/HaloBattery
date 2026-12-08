@@ -1,0 +1,10 @@
+{
+  "source_checkout": "C:\\Users\\ameyn\\.codex\\worktrees\\review-kofi-546\\source",
+  "files": {
+    "halo/day_history.py": "51f890fc7c16348f3b4a55e206160d280ab3bb1ef8a1fe03eaae2cf16c7209d4",
+    "halo/day_model.py": "8d163ec51e66f988713f15193715e4a844cdf10261592890715144a729a87cbd",
+    "tests/test_day_history.py": "b546ecc5dba5ab57906854995214273b58426b0887c5a3162d04b97b30035294",
+    "tests/test_day_model.py": "e46377ea9dad35d54231ff3a07a46dfd2e350350dd47d6557846f05208d377a0"
+  },
+  "scope": "Actual local uncommitted battery-day history/model implementation; source untouched"
+}

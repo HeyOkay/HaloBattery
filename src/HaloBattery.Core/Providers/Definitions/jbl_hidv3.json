@@ -1,0 +1,373 @@
+{
+  "schemaVersion": 1,
+  "name": "jbl_hidv3",
+  "sources": [
+    "providers/jbl_hidv3.py: MODELS, REQUEST, parse_reply, JblHidV3Provider; JBL QuantumENGINE 2.9.4 HIDV3 device-info battery feature 000D as implemented by krisgfx9/Wireless-Device-Battery-Monitor, documented in docs/protocols.md.",
+    "tests/test_device_wdbm_jbl_hidv3.py; docs/protocols.md: JBL Quantum HIDV3."
+  ],
+  "vendorIds": [
+    3787
+  ],
+  "groups": [
+    {
+      "key": "jbl:650",
+      "name": "JBL Quantum 650 Wireless",
+      "bindings": [
+        {
+          "pid": 8485,
+          "exchange": "status",
+          "filter": {
+            "page": 65298,
+            "featureLength": {
+              "min": 11
+            }
+          }
+        },
+        {
+          "pid": 8486,
+          "exchange": "status",
+          "filter": {
+            "page": 65298,
+            "featureLength": {
+              "min": 11
+            }
+          },
+          "cable": true
+        }
+      ],
+      "kind": "headset",
+      "order": "enumeration",
+      "selection": "all",
+      "choose": "lastUntilCharging",
+      "onSilence": "offline",
+      "preserveOfflineCharging": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "statusProvider": "jbl"
+    },
+    {
+      "key": "jbl:650x",
+      "name": "JBL Quantum 650X Wireless",
+      "bindings": [
+        {
+          "pid": 8507,
+          "exchange": "status",
+          "filter": {
+            "page": 65298,
+            "featureLength": {
+              "min": 11
+            }
+          }
+        },
+        {
+          "pid": 8509,
+          "exchange": "status",
+          "filter": {
+            "page": 65298,
+            "featureLength": {
+              "min": 11
+            }
+          },
+          "cable": true
+        }
+      ],
+      "kind": "headset",
+      "order": "enumeration",
+      "selection": "all",
+      "choose": "lastUntilCharging",
+      "onSilence": "offline",
+      "preserveOfflineCharging": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "statusProvider": "jbl"
+    },
+    {
+      "key": "jbl:950",
+      "name": "JBL Quantum 950 Wireless",
+      "bindings": [
+        {
+          "pid": 8487,
+          "exchange": "status",
+          "filter": {
+            "page": 65298,
+            "featureLength": {
+              "min": 11
+            }
+          }
+        },
+        {
+          "pid": 8488,
+          "exchange": "status",
+          "filter": {
+            "page": 65298,
+            "featureLength": {
+              "min": 11
+            }
+          },
+          "cable": true
+        }
+      ],
+      "kind": "headset",
+      "order": "enumeration",
+      "selection": "all",
+      "choose": "lastUntilCharging",
+      "onSilence": "offline",
+      "preserveOfflineCharging": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "statusProvider": "jbl"
+    },
+    {
+      "key": "jbl:950x",
+      "name": "JBL Quantum 950X Wireless",
+      "bindings": [
+        {
+          "pid": 8510,
+          "exchange": "status",
+          "filter": {
+            "page": 65298,
+            "featureLength": {
+              "min": 11
+            }
+          }
+        },
+        {
+          "pid": 8512,
+          "exchange": "status",
+          "filter": {
+            "page": 65298,
+            "featureLength": {
+              "min": 11
+            }
+          },
+          "cable": true
+        }
+      ],
+      "kind": "headset",
+      "order": "enumeration",
+      "selection": "all",
+      "choose": "lastUntilCharging",
+      "onSilence": "offline",
+      "preserveOfflineCharging": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "statusProvider": "jbl"
+    },
+    {
+      "key": "jbl:520",
+      "name": "JBL Quantum 520 Wireless",
+      "bindings": [
+        {
+          "pid": 8589,
+          "exchange": "status",
+          "filter": {
+            "page": 65298,
+            "featureLength": {
+              "min": 11
+            }
+          }
+        },
+        {
+          "pid": 8590,
+          "exchange": "status",
+          "filter": {
+            "page": 65298,
+            "featureLength": {
+              "min": 11
+            }
+          },
+          "cable": true
+        }
+      ],
+      "kind": "headset",
+      "order": "enumeration",
+      "selection": "all",
+      "choose": "lastUntilCharging",
+      "onSilence": "offline",
+      "preserveOfflineCharging": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "statusProvider": "jbl"
+    },
+    {
+      "key": "jbl:520x",
+      "name": "JBL Quantum 520X Wireless",
+      "bindings": [
+        {
+          "pid": 8615,
+          "exchange": "status",
+          "filter": {
+            "page": 65298,
+            "featureLength": {
+              "min": 11
+            }
+          }
+        },
+        {
+          "pid": 8617,
+          "exchange": "status",
+          "filter": {
+            "page": 65298,
+            "featureLength": {
+              "min": 11
+            }
+          },
+          "cable": true
+        }
+      ],
+      "kind": "headset",
+      "order": "enumeration",
+      "selection": "all",
+      "choose": "lastUntilCharging",
+      "onSilence": "offline",
+      "preserveOfflineCharging": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "statusProvider": "jbl"
+    },
+    {
+      "key": "jbl:850",
+      "name": "JBL Quantum 850 Wireless",
+      "bindings": [
+        {
+          "pid": 8602,
+          "exchange": "status",
+          "filter": {
+            "page": 65298,
+            "featureLength": {
+              "min": 11
+            }
+          }
+        },
+        {
+          "pid": 8603,
+          "exchange": "status",
+          "filter": {
+            "page": 65298,
+            "featureLength": {
+              "min": 11
+            }
+          },
+          "cable": true
+        }
+      ],
+      "kind": "headset",
+      "order": "enumeration",
+      "selection": "all",
+      "choose": "lastUntilCharging",
+      "onSilence": "offline",
+      "preserveOfflineCharging": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "statusProvider": "jbl"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "88 00 DD 01 00 01 00 02 00 0D 00",
+        "length": 11,
+        "useFeatureReportLength": true,
+        "fallbackLength": 11
+      },
+      "readLength": 64,
+      "parser": "reply",
+      "sendKind": "setFeature",
+      "readKind": "input",
+      "readTimeoutMs": 250,
+      "deadlineMs": 800,
+      "negativeSendFails": false
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 16,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                134
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                221
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                1
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 5,
+              "allowedValues": [
+                1
+              ]
+            },
+            {
+              "offset": 10,
+              "allowedValues": [
+                0
+              ],
+              "mask": 128
+            },
+            {
+              "offset": 11,
+              "allowedValues": [
+                13
+              ]
+            },
+            {
+              "offset": 12,
+              "allowedValues": [
+                0
+              ]
+            }
+          ],
+          "numericChecks": [
+            {
+              "field": {
+                "offset": 13,
+                "min": 0,
+                "max": 65535,
+                "size": 2
+              },
+              "min": 1
+            }
+          ],
+          "level": {
+            "offset": 15,
+            "min": 0,
+            "max": 100,
+            "mask": 127
+          },
+          "charging": {
+            "offset": 15,
+            "mask": 128
+          }
+        }
+      ]
+    }
+  ],
+  "providerName": "jbl",
+  "groupOrderByEnumeration": true
+}

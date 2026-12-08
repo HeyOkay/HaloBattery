@@ -1,0 +1,73 @@
+using HaloBattery.Core.Providers.Vendors;
+using HaloBattery.Tests.Golden;
+using Xunit;
+using static HaloBattery.Tests.VendorMouseQueryWire;
+
+namespace HaloBattery.Tests;
+
+public sealed class MoondropTests
+{
+    [Theory]
+    [InlineData(0x27,64)] [InlineData(0x31,64)] [InlineData(0x27,4)] [InlineData(0x31,0)]
+    public void OnlySourcedReadPrefixesAreSentAtRequestedCapacity(int command,int length)
+    {Assert.Equal(MoonRequest(command,length),MoondropProvider.MakeRequest(command,length));}
+
+    [Theory]
+    [InlineData(0,0,false)] [InlineData(100,1,true)] [InlineData(50,255,true)]
+    public void BatteryPreservesZeroFullAndSourceLinkTruthiness(byte level,byte link,bool linked)
+    {Assert.Equal((linked,(int)level),MoondropProvider.ParseBattery(MoonBattery(level,link)));}
+
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(9)]
+    public void ShortBatteryCannotPublish(int length)
+    {Assert.Null(MoondropProvider.ParseBattery(MoonBattery()[..length]));}
+
+    [Theory]
+    [InlineData(0,0x4a)] [InlineData(1,0x81)] [InlineData(2,0x31)] [InlineData(3,5)] [InlineData(9,101)] [InlineData(9,255)]
+    public void WrongBatteryReportDirectionCommandLengthAndRangeAreRefused(int index,byte value)
+    {var r=MoonBattery();r[index]=value;Assert.Null(MoondropProvider.ParseBattery(r));}
+
+    [Theory]
+    [InlineData(0,false)] [InlineData(1,true)] [InlineData(255,true)]
+    public void LinkHasSourceBooleanSemantics(byte link,bool expected)
+    {Assert.Equal(expected,MoondropProvider.ParseLink(MoonLink(link)));}
+
+    [Fact]
+    public void LinkRequiresAllHeaderFieldsAndAtLeastOnePayloadByte()
+    {Assert.Null(MoondropProvider.ParseLink([0x4b,0x80,0x31]));Assert.Null(MoondropProvider.ParseLink([0x4b,0x80,0x31,0,1]));Assert.Null(MoondropProvider.ParseLink([0x4b,0x80,0x27,1,1]));}
+
+    [Fact]
+    public async Task ValidDongleBatteryIsAHeadsetReadingAndSuppressesCablePathInference()
+    {var a=Moon("single-no-col");var s=new List<HidReplayStep>{Enum(0x35d8,a)};MoonRead(s,a,MoonBattery());var t=new VendorMouseQueryTransport(s);t.Caps.Set(a,input:64,output:64);var r=Assert.Single(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());Assert.Equal(("moondrop:gm01","MOONDROP GM01 Pro",50,false,true,"headset","2.4 GHz receiver"),(r.Key,r.Name,r.Level,r.Charging,r.Online,r.Kind,r.Via));t.Complete();}
+
+    [Fact]
+    public async Task BatteryLinkDownIsOfflineWithoutNumberAndDoesNotAskLinkAgain()
+    {var a=Moon();var s=new List<HidReplayStep>{Enum(0x35d8,a)};MoonRead(s,a,MoonBattery(linked:0));var t=new VendorMouseQueryTransport(s);t.Caps.Set(a,input:64,output:64);var r=Assert.Single(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());Assert.Null(r.Level);Assert.False(r.Online);t.Complete();}
+
+    [Fact]
+    public async Task SilentBatteryUsesOnlySourcedLinkFallbackAndKeepsMissingNumberDistinctFromZero()
+    {var a=Moon();var t=new VendorMouseQueryTransport([Enum(0x35d8,a),Open(a),Write(MoonRequest()),Read(),Read(),Write(MoonRequest(0x31)),Read(MoonLink()),Close()]);t.Caps.Set(a,input:64,output:64);var r=Assert.Single(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());Assert.Null(r.Level);Assert.True(r.Online);Assert.False(r.Charging);t.Complete();}
+
+    [Fact]
+    public async Task MatchingHeaderButInvalidBatteryPayloadMovesToLinkWithoutGuessingAnotherBatteryQuery()
+    {var a=Moon();var bad=MoonBattery(101);var t=new VendorMouseQueryTransport([Open(a),Write(MoonRequest()),Read(bad),Write(MoonRequest(0x31)),Read(MoonLink()),Close()]);Assert.Equal((true,(int?)null),await new MoondropProvider(t,t.Clock,t.Caps).ReadAsync(a.Path,64));t.Complete();}
+
+    [Theory]
+    [InlineData("single-no-col",true,"USB cable")] [InlineData("dongle&COL01",false,"")]
+    public async Task CableInferenceRunsOnlyAfterNoControlAnswer(string path,bool cable,string? via)
+    {var a=Moon(path);var t=new VendorMouseQueryTransport([Enum(0x35d8,a)]);t.Caps.Set(a,input:0,output:0);var r=Assert.Single(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());Assert.Null(r.Level);Assert.Equal(cable,r.Charging);Assert.Equal(cable,r.Online);Assert.Equal(via,r.Via);t.Complete();}
+
+    [Fact]
+    public async Task CableFallbackNeverKeepsAHistoricalBatteryLevel()
+    {var a=Moon();var c=Moon("cable-no-col");var s=new List<HidReplayStep>{Enum(0x35d8,a)};MoonRead(s,a,MoonBattery(75));s.Add(Enum(0x35d8,c));var t=new VendorMouseQueryTransport(s);t.Caps.Set(a,input:64,output:64);t.Caps.Set(c,input:0,output:0);var p=new MoondropProvider(t,t.Clock,t.Caps);Assert.Equal(75,Assert.Single(await p.PollAsync()).Level);var r=Assert.Single(await p.PollAsync());Assert.Null(r.Level);Assert.True(r.Charging);t.Complete();}
+
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(2)]
+    public async Task ForeignPidInterfaceAndPageNeverOpenOrInspectCaps(int kind)
+    {var a=Moon();a=kind switch{0=>a with{ProductId=0x0134},1=>a with{InterfaceNumber=2},_=>a with{UsagePage=1}};var t=new VendorMouseQueryTransport([Enum(0x35d8,a)]);Assert.Empty(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());Assert.Empty(t.Caps.Calls);t.Complete();}
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task LateReadOrFinalCloseCancellationNeverReturnsPowerAndClosesHandle(bool close)
+    {var a=Moon();var s=new List<HidReplayStep>();MoonRead(s,a,MoonBattery());var t=new VendorMouseQueryTransport(s);using var c=new CancellationTokenSource();if(close)t.AfterClose=c.Cancel;else t.AfterRead=c.Cancel;await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>new MoondropProvider(t,t.Clock,t.Caps).ReadAsync(a.Path,64,c.Token));t.Complete();}
+}

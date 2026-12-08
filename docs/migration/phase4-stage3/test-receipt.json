@@ -1,0 +1,26 @@
+{
+  "Passed": 4787,
+  "Failed": 0,
+  "Skipped": 0,
+  "Total": 4787,
+  "BaselineCases": 4787,
+  "PreservesAll4787": true,
+  "MissingBaselineCases": [],
+  "NewCases": [],
+  "Settings": "tests/native-accounting.runsettings",
+  "Filter": null,
+  "TrxSHA256": "DB41F089A165E4892E58C4228B2CD60085C1E1718EFE8823C14B61730D04D74B",
+  "ElapsedSeconds": 181.1241453,
+  "Golden": [
+    {
+      "Name": "HaloBattery.Tests.ReceiverPushGoldenCoverageTests.EntireFrozenCorpusIncludingReceiverPushReplaysInBothOrders(reverse: True)",
+      "Summary": "Unique migrated observations with Stage 4B protocols: 28659 / 28659; individual: 26500; grouped: 2159; pending: 0; reversed: True.",
+      "Outcome": "Passed"
+    },
+    {
+      "Name": "HaloBattery.Tests.ReceiverPushGoldenCoverageTests.EntireFrozenCorpusIncludingReceiverPushReplaysInBothOrders(reverse: False)",
+      "Summary": "Unique migrated observations with Stage 4B protocols: 28659 / 28659; individual: 26500; grouped: 2159; pending: 0; reversed: False.",
+      "Outcome": "Passed"
+    }
+  ]
+}

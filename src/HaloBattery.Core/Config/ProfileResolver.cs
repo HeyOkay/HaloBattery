@@ -17,6 +17,7 @@ public sealed record ProfileOptions
 public sealed record AppPaths(string ApplicationDirectory, string DataDirectory, string AppDataDirectory, bool Portable, bool PortableRequested, bool ExplicitProfile)
 {
     public string ConfigPath => Path.Combine(DataDirectory, "config.json");
+    public string DayHistoryPath => Path.Combine(DataDirectory, "day-history.json");
     public string HistoryPath => Path.Combine(DataDirectory, "history.json");
     public string StatusPath => Path.Combine(DataDirectory, "status.json");
     public string LogPath => Path.Combine(DataDirectory, "halo_battery.log");

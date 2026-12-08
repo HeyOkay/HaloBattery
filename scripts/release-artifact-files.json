@@ -1,0 +1,2408 @@
+{
+  "schema": 1,
+  "version": "2.0.0",
+  "provenance": "Accepted Stage 4.3c single-executable NativeAOT payload; EXE SHA256 67A1243F4E89733F465534E547A726A3D41162100A1F7139A4EEF454DAEAEF7D",
+  "policy": "Own HaloBattery.exe is rebuilt/signed and verified separately; all other runtime dependency/resource bytes are reviewed and pinned.",
+  "files": [
+    {
+      "path": "af-ZA/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26424,
+      "sha256": "3f14366fd65625bbeb60bf3736f9f04e7f9eaa5ece2ca21a34b7642bb8afd6cc"
+    },
+    {
+      "path": "af-ZA/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "1c6ed808e27d5b4884a007e4d1ebfaa5d3c882e142ea88aec80755a79e839df1"
+    },
+    {
+      "path": "am-ET/Microsoft.ui.xaml.dll.mui",
+      "bytes": 23864,
+      "sha256": "2088689ee7ef4626474278974fe0e6ac7fd8fc5e16d06962f21d03a5cd97e8ae"
+    },
+    {
+      "path": "am-ET/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 13624,
+      "sha256": "0f326f5294455b7e82f3675b7827c554b34ea99b5353f4020aee68caf4378550"
+    },
+    {
+      "path": "ar-SA/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26936,
+      "sha256": "d513ee60f4736a9aa2d71d8119ec2321b6222fc9eb43cae131971645e0be50eb"
+    },
+    {
+      "path": "ar-SA/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "c7e394f6e7537305fa6ec067ab7c6959ca4fa8ee739eb95248f7ea380cb2d96a"
+    },
+    {
+      "path": "as-IN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26424,
+      "sha256": "3dced95b8cf103f1259aa075289b556438a8ddaf77cb797b3bd7e793c4daef55"
+    },
+    {
+      "path": "as-IN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "88b390dc37a39159d53bc2e8dc0469b4065b746cd85d4a31ea1f1115af3b8f59"
+    },
+    {
+      "path": "Assets/AppIcon.ico",
+      "bytes": 75481,
+      "sha256": "30daba080fe5b5c5545886217d673062ef18ba0277342ddd02ebf0e618b8c920"
+    },
+    {
+      "path": "Assets/AppIconHeaderDark.svg",
+      "bytes": 1790,
+      "sha256": "b70735372fb2f333fef81ccbc81ede079c9cfc2f5a2aedf8a5371619d1212e85"
+    },
+    {
+      "path": "Assets/AppIconHeaderLight.svg",
+      "bytes": 1778,
+      "sha256": "0c5fe480913c32ddd08bff46abc82e79c468a036ae36725fa2b2b64e3a51290a"
+    },
+    {
+      "path": "Assets/DayFonts/GoogleSans-400.ttf",
+      "bytes": 180568,
+      "sha256": "891d4b60c3d0c3fa83f278277cc4a204d53806b03ed3380692f9b98f4522d9ed"
+    },
+    {
+      "path": "Assets/DayFonts/GoogleSans-500.ttf",
+      "bytes": 181028,
+      "sha256": "1b2b52d1fd9bc451839a5c6dbcbaa162f14af582d561829c2fe3adbddb3da973"
+    },
+    {
+      "path": "Assets/DayFonts/OFL.txt",
+      "bytes": 4487,
+      "sha256": "a1e7d3579b59d7406af5a08dc25f115b01eea8af0833486d4f2a3ff83df0bc88"
+    },
+    {
+      "path": "Assets/DayFonts/TRADEMARKS.md",
+      "bytes": 1470,
+      "sha256": "3c901ee990bb39c5cd8dc8c86fdae0951d67a94eff2ce930e3bf98ffb15d2576"
+    },
+    {
+      "path": "Assets/Fonts/OFL-Onest.txt",
+      "bytes": 4477,
+      "sha256": "38067ada6f2feb2bf53f0e9bd01d25289cfa303194dec55f49f702cb3a2dac24"
+    },
+    {
+      "path": "Assets/Fonts/OFL-Outfit.txt",
+      "bytes": 4482,
+      "sha256": "916fdcb34129e58b62d12a9d27ac746bb8742bc42409521c1438521cfcea7eb5"
+    },
+    {
+      "path": "Assets/Fonts/Onest-Bold.ttf",
+      "bytes": 197736,
+      "sha256": "f7d7dea0419f93545cd8b5577d17cd422500852d8f7f50d69aa3ad876a44e610"
+    },
+    {
+      "path": "Assets/Fonts/Outfit-Medium.ttf",
+      "bytes": 97348,
+      "sha256": "363be11b41718584473ef2290540c6e9c1c1f4b7961ec496cdfd442f8ef2a247"
+    },
+    {
+      "path": "Assets/Fonts/Outfit-SemiBold.ttf",
+      "bytes": 98588,
+      "sha256": "55c9001cb15b6a45de00f34bc55c4d6afab06d1bb6d09873cf5969dbdc233ad8"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/akar-icons.json.gz",
+      "bytes": 20514,
+      "sha256": "58ea20dd4e9e43a205ec09452166015866a7111889157b41c0b93176c60935ee"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/andrsrxn.json.gz",
+      "bytes": 122289,
+      "sha256": "f9c91cff6129f8f0b9612b74741bd0f7cf415eb2a662bc55a680402632b60c78"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/ant-design.json.gz",
+      "bytes": 43774,
+      "sha256": "22ca6d13fa079f821c4fba396213cf15c0f7fdea7bb8fd7f4cb84928ba124819"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/at-icons.json.gz",
+      "bytes": 32272,
+      "sha256": "f342a05c87bf1a1eb1230787c940bbd64f33e23781c2edc672ab2598755c6f81"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/bi.json.gz",
+      "bytes": 92176,
+      "sha256": "eb6c7f4fcc27728eb90def79c14173ac77b32827e86bfc75428005306a7aa31a"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/bitcoin-icons.json.gz",
+      "bytes": 14880,
+      "sha256": "cfb82ca50444b4a8b8bc820b2c7fcb1d7fcc2b2730d41c21d5ac854bf2557dda"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/boxicons.json.gz",
+      "bytes": 151420,
+      "sha256": "6fec547439966694fe93641f9ad04e9189612da5aa1ca7b2f3f10c488eedce33"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/bx.json.gz",
+      "bytes": 103585,
+      "sha256": "ba4322cc5d938069a698dc8eccf65c668750d202ef7641d630bb166dcc7fbc0b"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/bxl.json.gz",
+      "bytes": 13806,
+      "sha256": "e5868ab217b2919fad4945ead15ab0b72ba8962329213e885e296f2e065b3a1b"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/bxs.json.gz",
+      "bytes": 30061,
+      "sha256": "d7f02eee37fbedbf022faefbc87e80d90a8441489e362eadddb17412e9fe4405"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/bytesize.json.gz",
+      "bytes": 4598,
+      "sha256": "91e53b385f903cbfa908334cd1bcfb5caf3e91488fd37086d54e30730d25481d"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/carbon.json.gz",
+      "bytes": 128554,
+      "sha256": "76be9f8294c20128ce6a2020ee112031ff8d4d52a7e0666a1cae9f65aa2dc54a"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/catppuccin.json.gz",
+      "bytes": 29847,
+      "sha256": "87d1d07efa11ccf72e9b19ee787a1d89bfa5be8d2e095811fb798e4ed246ca24"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/charm.json.gz",
+      "bytes": 12005,
+      "sha256": "3b86a10a488f29e5aed274d2b7c2b0dfa44c42097f5ee4db3d4332a1aa645d8f"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/ci.json.gz",
+      "bytes": 32194,
+      "sha256": "b20227aca6468c8b2f323371b39462857593f47578cbdb354c3021296c14681c"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/cib.json.gz",
+      "bytes": 37905,
+      "sha256": "20647f9233ad26dea98e701acd805276b30fdfb0cb03454366809df54608f779"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/cif.json.gz",
+      "bytes": 8333,
+      "sha256": "1de1d5e1b8e37c071692647d6d85f506fb5bcfd380cdfbefba8f3b9546a1abe8"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/cil.json.gz",
+      "bytes": 24268,
+      "sha256": "55578c3c6759e3509ff36a04a5bb93ae63d465e2a418a123344a9edf16d51084"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/circle-flags.json.gz",
+      "bytes": 30562,
+      "sha256": "017dfee9359604cf2062af20f1cde4b4c07a55b2c792cd0e10c7e265fd5e8e4b"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/clarity.json.gz",
+      "bytes": 47031,
+      "sha256": "e4d02061057a642425602f673629c5bc4462727f76973ac5466963ab09cd7c79"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/codex.json.gz",
+      "bytes": 7073,
+      "sha256": "663bbfd8f709a992d14c2a495580c453b0fe06fd2e4735be07f6d1ffbf5590cb"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/codicon.json.gz",
+      "bytes": 30029,
+      "sha256": "950af1f547d0f5f651a85ee8ded979f7a2197690351bdb679af2fc6641497d44"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/coolicons.json.gz",
+      "bytes": 699412,
+      "sha256": "dc702e724217add7e48d93c61ce8878c3820963c63a2abf58fdcae0ee93f16d0"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/covid.json.gz",
+      "bytes": 6817,
+      "sha256": "1e8172c5e325fc70ab97d8a2db17608cea5f6d5c7ca80a274e9c0ab7ce19486c"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/cryptocurrency-color.json.gz",
+      "bytes": 20916,
+      "sha256": "7bcdf6846eb122aee0d52767d68a5904bf81248167c4f5b126289bf2fd8d0ef4"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/cryptocurrency.json.gz",
+      "bytes": 21004,
+      "sha256": "fdb32680b8ab344c866575565e29b14156d7e09dbb33b76d2b54a1b4570637b6"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/cuida.json.gz",
+      "bytes": 8487,
+      "sha256": "1671683b3243f8280849f860ee5baa7f09fb04783c8746eb7468a6406cc96969"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/devicon-plain.json.gz",
+      "bytes": 38520,
+      "sha256": "e15c4e224c20185e73daed194e8ae9911565f2fd35accd787af144184abd50c8"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/devicon.json.gz",
+      "bytes": 51529,
+      "sha256": "f20d6c2d283a84d46ffccbc324370e26b8e9c61be2a77ab4b06d81bf932173b9"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/dinkie-icons.json.gz",
+      "bytes": 54803,
+      "sha256": "eaef47ae77a852dccedaf7cdf15771837eda5f6bd69708a4a6e0373dd4ad8c5f"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/doodle-icons.json.gz",
+      "bytes": 9334,
+      "sha256": "210382e39b250fa4dd574d5b47a20b37af83dcb1fa1b3b3e80100a5aa96c645e"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/duo-icons.json.gz",
+      "bytes": 4140,
+      "sha256": "78a3e2a84356a61e277b8aa8ce6cd3b9d4552c8a61b2ef48cbb5d44dfb1dce53"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/ei.json.gz",
+      "bytes": 3176,
+      "sha256": "60b163a1a34150d95f9aef814546245c7f8c57426d786545cfeae2758a92c57f"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/emojione-monotone.json.gz",
+      "bytes": 67150,
+      "sha256": "1bc2945f0ddd2bbe417baad77bb1d901d05e5138f5e345f9e79c4311a9d8e333"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/emojione.json.gz",
+      "bytes": 87460,
+      "sha256": "cee32c860a5b18903aee2f401f16a9feb336a8fcccc28906ead387ce767c552b"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/energy-icons.json.gz",
+      "bytes": 360599,
+      "sha256": "05c32fbf437e1c264c47e381311219b26b482855c3e64b6ca59018d091cba44a"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/ep.json.gz",
+      "bytes": 13304,
+      "sha256": "ac2d455a42189c5bb641f5142fe6b1d285a1fc1b0f7715e0861f9ceeb515c0ab"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/eva.json.gz",
+      "bytes": 18873,
+      "sha256": "ab8b73791fb39b63f754b7190c71c047643627de0e1714a1e3ae6e857e72c8de"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/f7.json.gz",
+      "bytes": 55938,
+      "sha256": "67f442494e12d982e40204d0d4cc38f6a9240bc95eadac15928a8f0dc87184be"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fa-brands.json.gz",
+      "bytes": 21332,
+      "sha256": "fc8ee902d6a672d65ae6170f80fc68701878d5037e73c1ba0fefd32921e2e238"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fa-regular.json.gz",
+      "bytes": 6910,
+      "sha256": "61f17b78e5de4c361d24aa6b1d93393fe7de588a01dc6c11af0c95fa079a6bee"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fa-solid.json.gz",
+      "bytes": 46226,
+      "sha256": "232f5c8ffd4c2436751e266c55fe33287f1f5cef22f16219cce89ddf3a2165f0"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fa6-brands.json.gz",
+      "bytes": 23082,
+      "sha256": "005c10a9a7cf6cf4c17375e89dd8dd79094b43f667b94cdb684b6aa3dd3f2c55"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fa6-regular.json.gz",
+      "bytes": 7553,
+      "sha256": "d2bf49aabcc25dd4891021d34261fda7eb18a71e34146c58ba7c142109265de4"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fa6-solid.json.gz",
+      "bytes": 63770,
+      "sha256": "5b03bfc70321270891d1e7e5938976f17f573d525797df1758ee296eadab4188"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fa7-brands.json.gz",
+      "bytes": 26752,
+      "sha256": "690662ece1f973468ee02b8e134d3d6c8d2716e3183489e0051d49cdbf2c532b"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fa7-regular.json.gz",
+      "bytes": 8502,
+      "sha256": "02a2f8296a3936564e946bacb371539ca827a7954a13eb89c969111d46ebf4df"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fa7-solid.json.gz",
+      "bytes": 75458,
+      "sha256": "dd58a6b602cc0f8bcf5bfd0060291987de83781a703844ad382e6d3c994af655"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fad.json.gz",
+      "bytes": 7049,
+      "sha256": "2e951019a03526acd63d1fe87a6eef97ed4f0e4f0b9e673c0e204fe7e8d39c53"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/famicons.json.gz",
+      "bytes": 57310,
+      "sha256": "624d4066ee57816a970d7e31209a53e7289dbc527e4f0e2f1e1e5ef13b66f4d1"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fe.json.gz",
+      "bytes": 11576,
+      "sha256": "f833f767eb8eb94f665fd0fdfd65b7707f64c638d48c9adff2284f771499c987"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/feather.json.gz",
+      "bytes": 12987,
+      "sha256": "ea446b313ec3ce6d35c0090217de5b24230e5dd0255f70c7cfd04ee4439b05eb"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/file-icons.json.gz",
+      "bytes": 41860,
+      "sha256": "4204299154e09f0d9648eb92a2bdebc9cc05c2eb4d72638c44ec6fdd476a3cac"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/flag.json.gz",
+      "bytes": 22683,
+      "sha256": "8fe1bbdf9b80cf75a8f8fe3c942d03727c2cb0a706ec32a009fc81664b3772a2"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/flagpack.json.gz",
+      "bytes": 10438,
+      "sha256": "88a96b82cf4253526dc6c6ffccd61d018809d38df6fa106a3577097a084c7e87"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/flowbite.json.gz",
+      "bytes": 36849,
+      "sha256": "75c4cfe7d30f8ec3bfa1f0a4ddf84a092ef2f946ce39c4f027a3148e175e4cb1"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fluent-color.json.gz",
+      "bytes": 39187,
+      "sha256": "75727775e6b3d35c4cfa27053b0796a20a2fadd96877fd9352168e4642281dd3"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fluent-emoji-flat.json.gz",
+      "bytes": 143472,
+      "sha256": "f01e6a71cd9d639d49c75821491435d908df27b5977983b9ef3b3dc401454d15"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fluent-emoji-high-contrast.json.gz",
+      "bytes": 73183,
+      "sha256": "d548f7537646ca496ce4fd6850a07757068eb138cde88a22c5a64f8acf87a6d5"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fluent-emoji.json.gz",
+      "bytes": 143142,
+      "sha256": "7207dcd3c9509b7b4d7576703e2b49689c70ffb90da688bde9c1cc4187fd6e60"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fluent.json.gz",
+      "bytes": 894623,
+      "sha256": "d5e239da753c1069fd0b86b8e6f3f52126b31675b5ec472205799adfe7fc8c90"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fontisto.json.gz",
+      "bytes": 28055,
+      "sha256": "6d5229bf604ac4e767cd55e343d0469f7fc3da6f25236f9f6fe202b4c67aee4c"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/formkit.json.gz",
+      "bytes": 6408,
+      "sha256": "371134423a2ff8e8d9e5c43bf7ff513df8e675310a8cdcacdec950ba1cad9af1"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/fxemoji.json.gz",
+      "bytes": 47710,
+      "sha256": "8c65a42f6a85fdfea7c1b2087647498475c3f610727d97c968a8d753fcaa50b7"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/garden.json.gz",
+      "bytes": 66341,
+      "sha256": "f470230de3f76eea2bd240909833bd019f3aff0d88d4cb2619cc25b0531a972c"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/geo.json.gz",
+      "bytes": 1364,
+      "sha256": "ab6d0aeaa66e5512534a737a0ec2380b9dfc9a480692fadc53cb9f92527605f5"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/ginetex.json.gz",
+      "bytes": 2316,
+      "sha256": "9c3a5a5c1d129b312999d6cce1d48b49ab59cccff1a80c60a344cdc3d8574917"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/gis.json.gz",
+      "bytes": 16625,
+      "sha256": "7d652f1014a98c588c6e03cc9e94b07b94c1a5fd68fe7c5f4a53a7e630231e00"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/glyphs-poly.json.gz",
+      "bytes": 38531,
+      "sha256": "3e66641310c9be52f8dd2b0a657552f17dfe595219720a060d0f9515f0784411"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/glyphs.json.gz",
+      "bytes": 147590,
+      "sha256": "074f6a2ad352e2a7550df5a63a30d62b53add434e1e824d611d2ccf3ea31562a"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/gravity-ui.json.gz",
+      "bytes": 36524,
+      "sha256": "f0a34554b925ab5c20099ce1234465a93fb91c0a62cea01627019c5d14286ca2"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/griddy-icons.json.gz",
+      "bytes": 89069,
+      "sha256": "f3d3bce92aa9d89773bf9dee20ae734156e67e25fd44c4047adaedcb578f612d"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/grommet-icons.json.gz",
+      "bytes": 28831,
+      "sha256": "63ec8d7d08e2833a4e68feb133fd5b9fb6231cb7ec522f76201f3241c5c172de"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/guidance.json.gz",
+      "bytes": 16993,
+      "sha256": "d81971a0d0d45f39fd1e105125cbd10913c68223b6c42ab80ca2b08e6e25401e"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/healthicons.json.gz",
+      "bytes": 129483,
+      "sha256": "356e517fc1d3b20c1a2904bc605c5326be4b5ebf243246dcfee36db2167156f2"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/heroicons-outline.json.gz",
+      "bytes": 17723,
+      "sha256": "c10b836fe51aa7d4d0ab94ed0ca409d03c61fb2a05ed710d9f45da7e1c25d5f3"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/heroicons-solid.json.gz",
+      "bytes": 17826,
+      "sha256": "4dc7b54ebad5e37786abaeb3f93d21c753124699f188d5c876031db0cd6e5d31"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/heroicons.json.gz",
+      "bytes": 56778,
+      "sha256": "21d9d30a70319fcf07bc8c2345b71c628612dc571963aedbc5f9aa7ca8211a37"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/humbleicons.json.gz",
+      "bytes": 13149,
+      "sha256": "9a3e5f4222c887c1338314e4176d6afd504d7e42222228fcfb9b1f494fe6d58a"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/ic.json.gz",
+      "bytes": 528584,
+      "sha256": "795404ce7251d413c4cec08dbbfd87501f6d551dc56765690d4031ad221ec068"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/icon-park-outline.json.gz",
+      "bytes": 119494,
+      "sha256": "78b73c63934264d14cbb35526a5b7f28f9ef69de97c29449587fd1e5a4cb2cf1"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/icon-park-solid.json.gz",
+      "bytes": 88972,
+      "sha256": "d0117ea72083b7836fb7b8d4282e6e5b734ceaca5cd1dd92905d5108e6971965"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/icon-park-twotone.json.gz",
+      "bytes": 87776,
+      "sha256": "4fe12c17b102ccddd3405da26263045a173ac5e7b31eb140c0ab1cfa89eca1ea"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/icon-park.json.gz",
+      "bytes": 119525,
+      "sha256": "96cb4e5283a101ac9d15773536f920fa0f584ca0c921f764b7d9ed09ffec2595"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/iconito.json.gz",
+      "bytes": 5443,
+      "sha256": "93b853adc5f42191894bd03f9c590735b878bcd30750cb91b3cad4c750bbd503"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/iconmind.json.gz",
+      "bytes": 1397203,
+      "sha256": "5801ede1ec801594447b3d172a6609972065c63c914dae31e0f556075dfba144"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/iconoir.json.gz",
+      "bytes": 81879,
+      "sha256": "c585b83fc8a8d9a418c4a66fc9d9836f5e96aad9284c2145910d5a249dc89d99"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/icons8.json.gz",
+      "bytes": 10781,
+      "sha256": "cf35b4c5aa2a46f1d74d0df957b129c82754526b53e7d93d72b3bd85582095e1"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/ion.json.gz",
+      "bytes": 110239,
+      "sha256": "3a822c4b55f9dec5c6f72661c24637d3c7bd7ba9baa87486927f9e2687184c56"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/iwwa.json.gz",
+      "bytes": 4750,
+      "sha256": "32796d04dd584b080fde8ad61c815ceb427299269ee6e28710dbe677ddd2fa1e"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/ix.json.gz",
+      "bytes": 67802,
+      "sha256": "20a7bc4fe114c238dc64e35e39340cd6c3514ccbbd0485dc2c49f06eb0ac7046"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/jam.json.gz",
+      "bytes": 41837,
+      "sha256": "8e892a8a06b1d56e59268ed576672847253a410aea188a986b5e08c81b2a0fa1"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/k8s.json.gz",
+      "bytes": 1669,
+      "sha256": "6856e5c9fed285080d496c3bfd0910801bee3ebc2d1a060cb0c295c2b27e09b2"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/keyline-icons.json.gz",
+      "bytes": 549429,
+      "sha256": "88e44e71cb7c93056ebeb99e91bbde1f481bf3e6a9c75ac74c7527a002cd9942"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/la.json.gz",
+      "bytes": 69903,
+      "sha256": "0d96740630ac4c514927dd7ce350e7f0b2b0ddea1f788a3b5ea75ff779cf84f6"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/lineicons.json.gz",
+      "bytes": 43490,
+      "sha256": "32a3106fe89fdfe3e393cc16d599eab685a97612492e9f666d9599d908897198"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/logos.json.gz",
+      "bytes": 102722,
+      "sha256": "cd1512f7af53c0710dc366824d54b9eaff82d6b12058e838561a16f30523a50a"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/lsicon.json.gz",
+      "bytes": 32069,
+      "sha256": "e01e163822fe2862473645e6d053b2ba2bcd8822fce2117a58fd8092bf2e573c"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/lucide-extended.json.gz",
+      "bytes": 129509,
+      "sha256": "d5bbc43e78cbecda2f6effd2a86190d8e81b453495bd4acc48fdffe454fb35af"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/lucide-lab.json.gz",
+      "bytes": 17577,
+      "sha256": "2c8d609905cc3a6b86d2a15cf26304e535169fc8047bb8be91190862641adf08"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/lucide.json.gz",
+      "bytes": 100592,
+      "sha256": "64946932c213c351b1b7ddf56e9cda2dfe2f2a1fe539b15ee4c97849cc44d148"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/mage.json.gz",
+      "bytes": 46220,
+      "sha256": "2590ec20f80b33ad60488386654f76a4ef9580f3c6586aaefa7e7b5e9fd94dd7"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/majesticons.json.gz",
+      "bytes": 44440,
+      "sha256": "583395df8e98faa15f41bd909304cb6bd55229c64aff67a3b376c3fcc1888be9"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/maki.json.gz",
+      "bytes": 20004,
+      "sha256": "916a967ec0f4dfb635fe73fd7dffaa7a3252745d2f34810b96d6bf12b0c58ad6"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/material-icon-theme.json.gz",
+      "bytes": 52777,
+      "sha256": "35bb9425f598b557fb8a0216a556fd00f28bc645b4c457ca3c9e066f771cd7bb"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/material-symbols-light.json.gz",
+      "bytes": 774744,
+      "sha256": "c762fba21765690fce56273bd9d7a0348b7d1af5dc2b567fb77888dd56f5c257"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/material-symbols.json.gz",
+      "bytes": 792165,
+      "sha256": "e8f8a72212b0f6e3e2f7c19bcc8004ee0d26848d449b9d10221a23776941a36b"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/matita.json.gz",
+      "bytes": 17366,
+      "sha256": "c94338d102b1c3c46d50bfbb2f4a7ea300515f80849074c8790f2166ccc98d04"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/medical-icon.json.gz",
+      "bytes": 6681,
+      "sha256": "8207a6243adeda3aa8e14f01b8d34c1020ce4c46d2888500b9e4597f3d566652"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/meteocons.json.gz",
+      "bytes": 19905,
+      "sha256": "608e8b271c000adadba3fb9b459184a278d6524f7d1128efc6dbdd1a7bc7d525"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/meteor-icons.json.gz",
+      "bytes": 19721,
+      "sha256": "38f970b3615020088504eb2ce3e5b64370e00bb3dfdf96df339b11984625d019"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/mi.json.gz",
+      "bytes": 8065,
+      "sha256": "6283fbe364e69ed69781e9479c2d1a81e3c89a02ca2f9efc248e4ecf5ec4ab55"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/mingcute.json.gz",
+      "bytes": 200790,
+      "sha256": "c300dd89a1d3a5be806384a637553eabd890fd37ae6b6bece71dc12e6a6a14ac"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/mono-icons.json.gz",
+      "bytes": 8065,
+      "sha256": "6283fbe364e69ed69781e9479c2d1a81e3c89a02ca2f9efc248e4ecf5ec4ab55"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/mynaui.json.gz",
+      "bytes": 120494,
+      "sha256": "5624b8e94ae6faf0ac384326343a3abab2f58914d909fa5c64018d3a968652f5"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/nimbus.json.gz",
+      "bytes": 6403,
+      "sha256": "9fae9ff9c170003683d058cb97fb25d861b87c4d9f8d088e395d2e26795d8cbe"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/nonicons.json.gz",
+      "bytes": 3149,
+      "sha256": "72742e1efeefaa4632d026f002662022010a9352aaf1c3592f4e95ee9bd260cb"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/nrk.json.gz",
+      "bytes": 28811,
+      "sha256": "1c978977743072f0762486d01e316a9c7902ffbc6ec361fa5921ff88a5b779be"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/octicon.json.gz",
+      "bytes": 43046,
+      "sha256": "eb04fb25ceaaedf4d35d050be96a70958ca18cf4617951809df8cc0a593f17ff"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/oi.json.gz",
+      "bytes": 10277,
+      "sha256": "6934a909fac8355b78c750d4ea4711d62e783a7b458b4d7605a952168bd1b67f"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/ooui.json.gz",
+      "bytes": 19782,
+      "sha256": "f598540e8c0077a292e8a94d5be549ce0f5d90646cf6b85bfff0d0a130f109bd"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/osmic.json.gz",
+      "bytes": 7903,
+      "sha256": "900cfa340d1cd603abec4b285c64347a2e795150b94b05d9c3e503868425c065"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/oui.json.gz",
+      "bytes": 20494,
+      "sha256": "a73282b01cc1f925c75635605c4945f21458940096d1227b7ff722d25143f2db"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/pepicons-pencil.json.gz",
+      "bytes": 55988,
+      "sha256": "4c08fc0c18ce76bd51a24750260e20498755af87b9a90fbb9b82af26c1ad25e7"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/pepicons-pop.json.gz",
+      "bytes": 56819,
+      "sha256": "85d900aec99ec0b5bc7a63f5c465928caa49889dd38eaf5a82fc57f5250e14f0"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/pepicons-print.json.gz",
+      "bytes": 56242,
+      "sha256": "79fff543fefffed65677f2f2cd6bdc6891fe845b31640df81bbf94108aca7da4"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/pepicons.json.gz",
+      "bytes": 19179,
+      "sha256": "967e918ae83c1bdfc5b762f7aab63a1029da6fca6cc73eb98c08550173ece84a"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/ph.json.gz",
+      "bytes": 398673,
+      "sha256": "fb74b6ee0c554e1faac88c9eff19ddda5fe97ad4bb7a836acaa4525adc784eb3"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/pinhead.json.gz",
+      "bytes": 144833,
+      "sha256": "c425d7b575d84f6d224256b8d7df6729a702e7eeea788ed59f17c0e0b5eaeaaa"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/pixelarticons.json.gz",
+      "bytes": 58019,
+      "sha256": "71dcfda42592e8bfebdcd7b770a5f03176a5a4afa6c255320426e5113e313249"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/prime.json.gz",
+      "bytes": 14121,
+      "sha256": "1192109d68ee0c0e66f93bed0f23133aa9a341b450f7f4e4b98c19434385d3e2"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/proicons.json.gz",
+      "bytes": 25482,
+      "sha256": "c1ed69012eba1b459c6439c2678649836e0bf298e75ede3fdf4a7479c64141d6"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/qlementine-icons.json.gz",
+      "bytes": 40880,
+      "sha256": "fbd767f3c9958c283554ad645c0bf9f5b50fe26ed829cf0020a4c2f7a30facc0"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/quill.json.gz",
+      "bytes": 6439,
+      "sha256": "69781f41cef08dfc2c2a72ddee89f606993a62f35708fee0548a541d5c67eae1"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/radix-icons.json.gz",
+      "bytes": 15693,
+      "sha256": "ab20c0b4ea0ad6ca9389f901f18d6f34bebc200993ac146508c36a641262d975"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/reicon.json.gz",
+      "bytes": 281762,
+      "sha256": "dd0775cbad644a5befdef99110e2caa097415872dcd6d554116926afe74378df"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/ri.json.gz",
+      "bytes": 139963,
+      "sha256": "7c4d51473492ca84d8edb39bf9987c834f3e81411f8bbf83e2726f968381519b"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/rivet-icons.json.gz",
+      "bytes": 9468,
+      "sha256": "36baa98076ae29ac1b64dbb9b2735dc8dbf42893d7590e34539fb25eb24ab762"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/roentgen.json.gz",
+      "bytes": 26943,
+      "sha256": "6f5de5d91bff5c8dd5d6ba7e7b6a3a7fe8e5e718f396b908a79843cddffd0031"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/selfhst.json.gz",
+      "bytes": 317296,
+      "sha256": "1bf4160daed4a98850ca33967d3d25a01ed4ffbcabf2d9a44e8e58250e196034"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/si.json.gz",
+      "bytes": 54203,
+      "sha256": "eab837a5bfaa849ec86e423e507f1f460bc7520fc051a5f64fefc91711f81af9"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/sidekickicons.json.gz",
+      "bytes": 28894,
+      "sha256": "99878b89f83608b177f524d557b3ad91cb35db6cd56ebcfd4059dd37154dece7"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/simple-icons.json.gz",
+      "bytes": 272,
+      "sha256": "dac48eacecf061ddbbf19a4fcf17fe98e566feb32553f9415d189d486e1ce7e1"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/simple-line-icons.json.gz",
+      "bytes": 8896,
+      "sha256": "7df9f5daddba9f7a8cc7f5c8a676a34092ad591b4242ebbf68ef9ab78e0281ab"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/skill-icons.json.gz",
+      "bytes": 18084,
+      "sha256": "899c144f80af4c08ceff5eaccc4c2917e55a8533aed9459d868b8876cd743434"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/stash.json.gz",
+      "bytes": 42161,
+      "sha256": "53a67dd4dac0f16b3d82ca0e60331cf52bb75de923bd1fbd65c3c61f2a577c3e"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-block.json.gz",
+      "bytes": 14087,
+      "sha256": "b20552f933f59b276b069bf7e5dade2d4958b557b406fe69b45fa85259dedc2d"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-color.json.gz",
+      "bytes": 90452,
+      "sha256": "9d228b47cff7bf08517af4d12505e9dd84e96741df41e5437566ca72245cb9b0"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-cyber-color.json.gz",
+      "bytes": 23772,
+      "sha256": "ae1160cee2cec76d86b10f151b0935278d9827cd34c87ad4669f4973d243248d"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-cyber.json.gz",
+      "bytes": 23773,
+      "sha256": "9941ae198b86a259e8949f5d03646e8c403ef43f84cd53f281bfb6e751e4e564"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-emojis.json.gz",
+      "bytes": 36410,
+      "sha256": "f25741e3a1b59ae12be18f12719c86d7d5a64ba5612828f68819ced5fd70ea80"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-flex-color.json.gz",
+      "bytes": 46191,
+      "sha256": "6c3c04ef3899ef8cfb5d740f84f4c9938bb22448d3788031937c1982bd6ab00e"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-flex.json.gz",
+      "bytes": 68066,
+      "sha256": "2d630ab6b3a1d7b7ac589662f1afc2084d35611ccf34d0ae7f50c0f1e3c06320"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-freehand-color.json.gz",
+      "bytes": 48723,
+      "sha256": "9ab175f0fa0663f20e8ec7f90422b8aa43e378240630b48f0c71f8e79bbd1aac"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-freehand.json.gz",
+      "bytes": 48686,
+      "sha256": "263d0862e6a116fc26d83b84bd7f538a50adb2f2ce495f9ffd38ca8768ad5297"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-kameleon-color.json.gz",
+      "bytes": 26943,
+      "sha256": "35f018f3cb0316667cac19f86808ff6e4b77f66401d06e8bb179d81ec83a1af5"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-logos.json.gz",
+      "bytes": 60860,
+      "sha256": "7071714ec4979c7b9e16e88a403a805215049fa7b4c1c1011f3437b8de5ae887"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-memes.json.gz",
+      "bytes": 3961,
+      "sha256": "96ddb4e8d6d570382d0fa2db0f48525a013e229295dc9fda3e02ab2f6cd0350c"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-pixel.json.gz",
+      "bytes": 32268,
+      "sha256": "391468c9608a241dd07c9a48de5dbdcacde620462c460dd48d26de50da3aeefa"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-plump-color.json.gz",
+      "bytes": 45991,
+      "sha256": "a2e8dafc6d4530e19c8a5a7dcc94da942a1b5b79390783c69db8b40bf75dae23"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-plump.json.gz",
+      "bytes": 67921,
+      "sha256": "196dd34d7bcfb24770722953f4fa20f0f57623b597063f5a6cf260c95b37af39"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-sharp-color.json.gz",
+      "bytes": 46083,
+      "sha256": "783b493e3f16e81bd6c3dacf99ec5475e74116dac0c60f26c123062718dd6b81"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-sharp.json.gz",
+      "bytes": 68069,
+      "sha256": "21a78f5a39b71e99b931f30be0ccaaf4f55a436a874a3b78a7ef811d85267616"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-stickies-color.json.gz",
+      "bytes": 9265,
+      "sha256": "0d0ca18a24f4f2c804385388f50b3868f61c14c375fea80b9420f74bae0be097"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-ultimate-color.json.gz",
+      "bytes": 47680,
+      "sha256": "1e8b0fa0c8bd6adb049a93bf86162a8b2fdc7298b46bc000e7679b8c177d7e3e"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline-ultimate.json.gz",
+      "bytes": 92418,
+      "sha256": "3de9bb8ad5014f24bd60ec30a08b8c0a557e86a9f6907ab2ccb3f5a5e88e14b2"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/streamline.json.gz",
+      "bytes": 193680,
+      "sha256": "438a0072a4c6a2e0d6ad6b62c62bdf1356ae3f1cd02871df6bc29a8b4b4a63af"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/subway.json.gz",
+      "bytes": 13603,
+      "sha256": "c9c9ed9d29723fe4a5a7955448cbbd2506ccaf728d4f39e083822f79f6461195"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/system-uicons.json.gz",
+      "bytes": 19595,
+      "sha256": "3d3742e1f4581fb14decb65bd3c0579c1b0f5369433f7b97e24f30fe5b2b81e0"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/tabler-flags.json.gz",
+      "bytes": 13965,
+      "sha256": "69713ab45b0fe6169d4105e15d8a333216175eca580aa7dcc3f045f73919589d"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/tabler.json.gz",
+      "bytes": 293842,
+      "sha256": "e1167d2424863423467ea7273b6d2975b09e2501346ae6a5fa1ecf7de88a4f49"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/tdesign.json.gz",
+      "bytes": 104581,
+      "sha256": "d1f5236e28f283fd8f1dc4c8944319f181d0fb96a014018ff6cb7a67c485a925"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/temaki.json.gz",
+      "bytes": 25918,
+      "sha256": "cb0e4c00bed641afba71707937a2aac3bddc0f7cb33d0caac18c316219e046a4"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/token-branded.json.gz",
+      "bytes": 178148,
+      "sha256": "342a6f66fca3e4b3cff9ab1df4e2a0d39eb1868997f5480c05766b18665a388a"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/token.json.gz",
+      "bytes": 79734,
+      "sha256": "80d4f96caef00c8fb10112e7f82908bd0a9a3be2d982dc5c2a02853a09bc96fa"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/topcoat.json.gz",
+      "bytes": 4022,
+      "sha256": "8ff7ba0d45b10c4a62ddac668dfd6455fc363f18488e8e854b28b6330dfd25a3"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/twemoji.json.gz",
+      "bytes": 193982,
+      "sha256": "25add153a1f626fab85f38e36ee250a05413dc2ef431c21c738959f90a89951a"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/uiw.json.gz",
+      "bytes": 9610,
+      "sha256": "4f42868fc85eb9e6c17e64e5f7b90bcf75538acc6501b55bff03718115bd581b"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/vadivam.json.gz",
+      "bytes": 90962,
+      "sha256": "c0cc8f5b5ff64f4fed2db697311a4c7293ea583c2be07e67ad15f4645a3a0a34"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-anime.json.gz",
+      "bytes": 45187,
+      "sha256": "8b532ed324f95de6e622d53f4b6af16c3bb9a86814d84cc34fde6610429bc044"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-bauhaus.json.gz",
+      "bytes": 45279,
+      "sha256": "3349aab55087b76c225a20f3d88da6673f479f4488980c6fad8b2b4715bdc86b"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-bento.json.gz",
+      "bytes": 45219,
+      "sha256": "dcba8db635bb503b195f1a20acc0e39f834fd522672f1eaf81d1bf5ce6fdd452"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-brutal.json.gz",
+      "bytes": 45185,
+      "sha256": "4e7d3b797bde40b1efffe98b54eca4c3743faea0f609947b1dfa789a9b5661df"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-christmas.json.gz",
+      "bytes": 45249,
+      "sha256": "d3d81e5e5a7bf264083068b2bb940669b18cfc5e5e78bc5d311acd82fe53953c"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-chrome.json.gz",
+      "bytes": 45213,
+      "sha256": "6a57afb2ab2353e34d66ba9d81e9b55b38eb1e29f84af6decc67358d81934f98"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-clay.json.gz",
+      "bytes": 45213,
+      "sha256": "2555aeda8e8f8b339181abcdd15edd05f5a6202ff1ba542762d7e55b01a7229c"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-coquette.json.gz",
+      "bytes": 45230,
+      "sha256": "5226cd7f71d3fca6c5c38e2f752db7730e611a261c4956d1276d16d97f192126"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-dock.json.gz",
+      "bytes": 45261,
+      "sha256": "60f789e8c5d190ecea3585f635eb8762390733fb15a4f6aa6b6a04a6941dfd4e"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-glass.json.gz",
+      "bytes": 45193,
+      "sha256": "f530df8eaf08bdc990d32cb9922b660167bf637f5ef4cb28298272dc18996c8b"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-gothic.json.gz",
+      "bytes": 45238,
+      "sha256": "fcf1fa6aa7c4f6a2ffdae712a0e7e894d122c20fe1831d92118a5ad0d1b24ed4"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-halloween.json.gz",
+      "bytes": 45268,
+      "sha256": "d8fb56911fcbd08a40ba327b86d72fe6ba468017f30d10ce5a02ba04d3b2a413"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-kawaii.json.gz",
+      "bytes": 45220,
+      "sha256": "0d0de6bbc6daf059f588116b331ddc6fc34df84ce8d5d60551593487013e6d50"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-liquid.json.gz",
+      "bytes": 45213,
+      "sha256": "380579d3879d07ae797822364f86640c42c4da9ef7b87aa35ae8ff031d797c84"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-lunar.json.gz",
+      "bytes": 45220,
+      "sha256": "e660b07f218f8fb2125495c858b0cb6dfca386b58d0982176e3066fce9f12f19"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-luxe.json.gz",
+      "bytes": 45231,
+      "sha256": "6e798c74019eafd990143abc641be7bab673f52d3a88e4d616b6873bfa9643b6"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-pastel.json.gz",
+      "bytes": 45206,
+      "sha256": "bc687325d1f59d9e8b39c4914d225e4b088408d836db2a0cbc28a975af24d4bc"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-plush.json.gz",
+      "bytes": 45258,
+      "sha256": "af3dbbd56ffc48ad2c90d9d7adbca36a81dfa84466b10efe3f136bd501c0bab8"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-rangoli.json.gz",
+      "bytes": 45184,
+      "sha256": "070d03e49350064fe141b11cae786d3ac41038d5b17ef0dcc7d43e027975ee79"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-retro.json.gz",
+      "bytes": 45267,
+      "sha256": "c2c376952909c028bdb3767542fdcc77d377b95554bfbdd9a07ec008f5ab10a6"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-skeuo.json.gz",
+      "bytes": 45205,
+      "sha256": "14ca9c52e0cb5b789f4036ba0f19a013c168cd4da5e7af0f437d684857a51c5c"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-soft3d.json.gz",
+      "bytes": 45231,
+      "sha256": "d84d55ac15b1ef7eacff4921b7fdb62fd460aa4cac0c070f92ba8dc3a4f6fd3d"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-sticker.json.gz",
+      "bytes": 45206,
+      "sha256": "8d5e10b9ac2c718e786d44dae37b2bb88194542c214a92a48564d4545d9ca460"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-suite.json.gz",
+      "bytes": 45227,
+      "sha256": "0cc9a79af9b62b3c3b712dc1e5901afc02cc3314c9414e2950a521488847af2d"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-utsav.json.gz",
+      "bytes": 45218,
+      "sha256": "2c48d6c3d943d157683827c2868884af85b273c4d8bbdb7ff86ce4c1d7b6aba8"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons-valentine.json.gz",
+      "bytes": 45186,
+      "sha256": "09ed62c9d0885a0403d10c494833c0f4de107684f11450cdf01fb2403edb0c84"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/withicons.json.gz",
+      "bytes": 299708,
+      "sha256": "8e6c6c7d28e765ea2725687c473ebdbb205fbc01f94e3bf2731466430c99ca40"
+    },
+    {
+      "path": "Assets/IconifyRegistry/manifests/zondicons.json.gz",
+      "bytes": 12872,
+      "sha256": "d9fc92a88a0423841815f321ae05cc8fbee7a26b4a4e3e69e65c88cf426e288d"
+    },
+    {
+      "path": "Assets/IconifyRegistry/registry.json.gz",
+      "bytes": 259626,
+      "sha256": "dc336b03f48bdc02287dbf62eb9fd06e5d007d2dc672f9e08a673cbd74594695"
+    },
+    {
+      "path": "Assets/Licenses/Lucide-LICENSE.txt",
+      "bytes": 3251,
+      "sha256": "6fc5b7332939dd5c61af3a5f97450f7bc05d4a396dd0bc21ac341716b3b05096"
+    },
+    {
+      "path": "Assets/Licenses/QlementineIcons-LICENSE.txt",
+      "bytes": 1092,
+      "sha256": "d9a3d5dfb758eb5955d34b1c64a66816f3a661e302eadc3db0aa28ded880ea40"
+    },
+    {
+      "path": "az-Latn-AZ/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26936,
+      "sha256": "187a4e5f6ded36649616c00fdb2c1f657985eb0b3fcb95af89185aa21c1fb196"
+    },
+    {
+      "path": "az-Latn-AZ/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "f35db3823f8098794c4bf90f2c4b1b5ee7400c6c880225a347a0e78605e9c671"
+    },
+    {
+      "path": "bg-BG/Microsoft.ui.xaml.dll.mui",
+      "bytes": 28472,
+      "sha256": "3b580ca4a3ee657a8b837842948a4f7c46535be2e1fc0b6e2800325f3f4a1491"
+    },
+    {
+      "path": "bg-BG/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "b095b84dd6852fd846ff0994ad81f74d8c2d9461fffbd8346a9d001d812b65a6"
+    },
+    {
+      "path": "bn-IN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26936,
+      "sha256": "7fcad800b27e37c23b22e88fe5ada51b023e43a29d600f7033836059d4466f31"
+    },
+    {
+      "path": "bn-IN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "3c1f2eef0f51af4c0313be2989f8673edbd4a3ca8375e65ebcb43d61ef4a20ce"
+    },
+    {
+      "path": "bs-Latn-BA/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27488,
+      "sha256": "e00deda4a6be09f41770cdac5eb69291e81b6f8928ff3651ed750db07020d81e"
+    },
+    {
+      "path": "bs-Latn-BA/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "22990e609bb173757880657c8801edb7ae064ec4f9047fd19a3053c45e3dfb97"
+    },
+    {
+      "path": "ca-Es-VALENCIA/Microsoft.ui.xaml.dll.mui",
+      "bytes": 28000,
+      "sha256": "601f89585e06476a8c5d624d745b23fe1d7c9994be6e5e2f6a41b47bfa099375"
+    },
+    {
+      "path": "ca-Es-VALENCIA/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "89030a9752553caf144b0e92caae126b1a121ed8272335e9d01359659a8de735"
+    },
+    {
+      "path": "ca-ES/Microsoft.ui.xaml.dll.mui",
+      "bytes": 28000,
+      "sha256": "98704a444e76adc8a450abe91c4b5736f6b54e971b6ecf6567f6045a98b3d43e"
+    },
+    {
+      "path": "ca-ES/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "03db50a9788ea2c0573870d38af70458374a4e0d85bf3351d63cc856da7cb8ca"
+    },
+    {
+      "path": "CoreMessagingXP.dll",
+      "bytes": 1062712,
+      "sha256": "049a1379592513d05bada39d43a46124833c2e5f6ec2eec299927339e12d57df"
+    },
+    {
+      "path": "cs-CZ/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26936,
+      "sha256": "21bf3b8b6cd64d9cd21b16ccd776ccf6fcec2c2bcda02b5c994da8ee6b1e17a7"
+    },
+    {
+      "path": "cs-CZ/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "8e0e960925e25db12bcec1b3e2095891f799fa3fdf67b1d67184809becf0d3bc"
+    },
+    {
+      "path": "cy-GB/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26976,
+      "sha256": "a15a1e74df60fd8f17eb696f4da31ddf3e3ad8032f5cc93ad5d5ca59af3dec8e"
+    },
+    {
+      "path": "cy-GB/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "e44af258929314aabfd5a23ed0163acfd66cfa9e9e5028d6a7c901299bec6b5d"
+    },
+    {
+      "path": "da-DK/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26424,
+      "sha256": "111750ceef82cdee00a1e6c91f440514efe97c139247594f47c72de3300a7ede"
+    },
+    {
+      "path": "da-DK/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "5bcfb3c70464f5c58498cba32d558f46fa481ebbe3bfe3950806618bd14f861b"
+    },
+    {
+      "path": "dcompi.dll",
+      "bytes": 3233560,
+      "sha256": "2123639c1979cf19d6823cf0bd56aa62d9129a4c7ea4fef00d552c2b7cf74799"
+    },
+    {
+      "path": "de-DE/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "86ffe8e01d91fd0fd619bda4334fdc2a4c787d841c6c1e68dae0ee85499e76d4"
+    },
+    {
+      "path": "de-DE/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "e414da8db12ac461871562e02d5a6a786e7f1f76273d274b3477f525a2d2162d"
+    },
+    {
+      "path": "dwmcorei.dll",
+      "bytes": 2914104,
+      "sha256": "2b2cb19c4460b1a72ba666c930a968ca85a2ffd4f34b0f9a7c75e253fb82969c"
+    },
+    {
+      "path": "DwmSceneI.dll",
+      "bytes": 2365224,
+      "sha256": "baea71c5209eff3bafae5211f618da5132b650ff5ba9919190c07911b72dbe30"
+    },
+    {
+      "path": "el-GR/Microsoft.ui.xaml.dll.mui",
+      "bytes": 28512,
+      "sha256": "59a5817cbed74de817c9df12766cf6eefb2ed8afbbd26052a0fe4df3f316628c"
+    },
+    {
+      "path": "el-GR/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "df51a5da5195b105c9ae3b8bd4fa479d84aaf14cc6a1d79f0c841f4e4cc1f10c"
+    },
+    {
+      "path": "en-GB/Microsoft.ui.xaml.dll.mui",
+      "bytes": 25400,
+      "sha256": "684cf386f93f941a4e505eef6c5de918c27d11403a5f0b9739b677fc2efb115d"
+    },
+    {
+      "path": "en-GB/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "7d889bddcca59c3ac3e95c3e7dd9c9401570abd488c9dedfbd5f7cd9b821003a"
+    },
+    {
+      "path": "en-us/Microsoft.ui.xaml.dll.mui",
+      "bytes": 25912,
+      "sha256": "3df362b3e19ac0aa1880ee10120aa908527494e3161c0affc2d733c8d752a906"
+    },
+    {
+      "path": "en-us/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "454fda1ed44b698d7378014d8313c67c98a5490b75feed213dae2d728e37311e"
+    },
+    {
+      "path": "es-ES/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27960,
+      "sha256": "ff57b5a69597547d6f8a8472d56862f368878676dac54d73679fafe7887ed44b"
+    },
+    {
+      "path": "es-ES/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "59e7372dc121de14793a702e47322bee1855c162c1c242445681046ad974916b"
+    },
+    {
+      "path": "es-MX/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27960,
+      "sha256": "310be6c8d66acb76edf6e78f865d495ffd7d0493f06c2ff0a87c87920e2175a6"
+    },
+    {
+      "path": "es-MX/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "bdb252ea143ffda8be064b560ecee7ca583adca446922a036cf5d4da6c35fe02"
+    },
+    {
+      "path": "et-EE/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26976,
+      "sha256": "95a4dadf963ed7191c1fb889d830d9ae7ba36d0322c909a94de37b8f42749fe7"
+    },
+    {
+      "path": "et-EE/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "69e3f721e7f8dfd78e70c26abd656992008f9f243accfbc2eb68278da0373957"
+    },
+    {
+      "path": "eu-ES/Microsoft.ui.xaml.dll.mui",
+      "bytes": 28472,
+      "sha256": "14dd328279ce29e6f23bc786e6b6635b0513a930d029c9f2967c9a72e7135997"
+    },
+    {
+      "path": "eu-ES/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "003246b74af29a5e602f34ed5102dc51588a6c36281aa53a1f9ff51be11ccc0b"
+    },
+    {
+      "path": "fa-IR/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26936,
+      "sha256": "95b7a84d967e941302dd3ebd4dd909a888af56f3f766db4a06c5aabd8c2af6b0"
+    },
+    {
+      "path": "fa-IR/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "183697b53d302d0a6129130a98512cf71453e1ff43c8aca249fae4ed4ecbc819"
+    },
+    {
+      "path": "fi-FI/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "9ff356db7b126f4825ff7801e37241dd5c0e194434f1e3ed1b1264ac4b85f759"
+    },
+    {
+      "path": "fi-FI/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "ae159801d9c6e8d5f339efeb8aefffd7e5cba0dc4fe932ebcd73d5320ba4664e"
+    },
+    {
+      "path": "fil-PH/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "adac91266c3639c83c5731a7f6ac2367ef4f5971b982ff2dd66374d1be1b2285"
+    },
+    {
+      "path": "fil-PH/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "258d91cc6d5ffc3d036a702c4e193db952f9ce2425cfa29e3f0a869bd1d52826"
+    },
+    {
+      "path": "fr-CA/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27960,
+      "sha256": "164887e6745d65b3d4406bca0df58c3d01b3a019b4dcd70171777c5531316926"
+    },
+    {
+      "path": "fr-CA/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "3ad8105f360c82767f6ee6c323d00a9b55449299b2cc18e35d2fb2675386c367"
+    },
+    {
+      "path": "fr-FR/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27960,
+      "sha256": "8417cbafb76ef7dfb38420cf4df5f6696a73242e5ff1e5cd6aacbe723d3b448f"
+    },
+    {
+      "path": "fr-FR/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "67e3aa750a5b7fdb15fd1d6c44173c76d0df6da0775e1ca9cfffa541fb6c2d0a"
+    },
+    {
+      "path": "ga-IE/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "23e4ed54bbea8cc228bb0e027657894d58ae1db4a2e170d4bb76f9dca52e3b13"
+    },
+    {
+      "path": "ga-IE/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "1ce4dff7bd2ddbac3c0a5d3a71b35124d0a21461590eeba74f1114a5980504c9"
+    },
+    {
+      "path": "gd-gb/Microsoft.ui.xaml.dll.mui",
+      "bytes": 28512,
+      "sha256": "ed09938799ad57f7830ee62215217d32ae2708496ffd4f6c2c83ba18e8c08346"
+    },
+    {
+      "path": "gd-gb/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "f023363bfd2278c9968eee0772e51be2d48dfa6872735a5bc56a1325ee7220d5"
+    },
+    {
+      "path": "gl-ES/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27960,
+      "sha256": "8a525cea2b2f31a8453122761f335389bb0466e979b7e3600e20f6fa5d4c2834"
+    },
+    {
+      "path": "gl-ES/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "cccc726309fa865f56b787f8f9776dd6d2c59b32153800605ec480c295895f90"
+    },
+    {
+      "path": "gu-IN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 25952,
+      "sha256": "e08fb17cb5c37ed6679c6fe901cde6e94f3771c9245b35f6ca441d8116b72a5c"
+    },
+    {
+      "path": "gu-IN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "71e1f3bb231ee16a42c9eb269a49cf2a4dc15ff6b82b52455f1d4a1be298dff5"
+    },
+    {
+      "path": "HaloBattery.pri",
+      "bytes": 2211288,
+      "sha256": "1b6bb0d66c87cdfafa1e0353d641b8854b18314c44ba91498cb6c70e13df42cf"
+    },
+    {
+      "path": "HaloBattery.publish.json",
+      "bytes": 105,
+      "sha256": "8fdd030942ab829d1e7275724394c29e81366ea3f9ba69c254e394db743d6cb7"
+    },
+    {
+      "path": "HaloBattery.UI.pri",
+      "bytes": 28176,
+      "sha256": "cdb1c91c555a24f0b5f172987ea7ab71689ff7584aa510cb437f9e36a073c31f"
+    },
+    {
+      "path": "HaloBattery.UI/App.xbf",
+      "bytes": 710,
+      "sha256": "df4e770784f037d87830f03c0d3663d070792ac3569ab168733af4f2d4075863"
+    },
+    {
+      "path": "he-IL/Microsoft.ui.xaml.dll.mui",
+      "bytes": 25912,
+      "sha256": "027746c3a561eea2c03cee925e592fd26841b1ec79b996619317e24b68817c9f"
+    },
+    {
+      "path": "he-IL/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 13664,
+      "sha256": "9ef1151c5a0e0e936ca0857a6a86b71af8bb8fbeb1e340799a9ef403564729c6"
+    },
+    {
+      "path": "hi-IN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26424,
+      "sha256": "228fa683501222e26d62a0f33d7e201f1f0e65b79381bbcf22c219cd6cd6cd92"
+    },
+    {
+      "path": "hi-IN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "16194184dad9ec3c09d273cc104ec707459ffa8d4572b8efd3f83fda764fcec4"
+    },
+    {
+      "path": "hidapi-LICENSE-bsd.txt",
+      "bytes": 1534,
+      "sha256": "30eb1bef29b46f8ba7ab8b416035dbd93cb034a45481dd97815b944284582cd2"
+    },
+    {
+      "path": "hidapi.dll",
+      "bytes": 535040,
+      "sha256": "73216e18f875ea9e7366e8b2dc70cc12d042fdd82830eaeb5789e7e18e667eb2"
+    },
+    {
+      "path": "hr-HR/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "747d5aaf4f0a8b8e9700deba0a294a20e1b11c6d67a2ce665bc4cac7ae642d00"
+    },
+    {
+      "path": "hr-HR/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "e4cb78044a3401c2becae9d6562b013c662a393ba7f0e6eb881a054b9ec1b548"
+    },
+    {
+      "path": "hu-HU/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "79090b5a2ad27d5db674d0a1fe4a8be0d79eead4b57f0e48ba3a37abf6f8aca1"
+    },
+    {
+      "path": "hu-HU/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "52eaa9703232259e303b40faf1051338690d8f7e71dbcc7be380874f87976540"
+    },
+    {
+      "path": "hy-AM/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27488,
+      "sha256": "9fd4c09746ec26d2e2c0fb29b58ba2324d260203245c3a452a578e1835378792"
+    },
+    {
+      "path": "hy-AM/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "e44519772da7aa4b61ecba563a7739d98b78fa57cbb0ff4cdc15e32d9639e8bb"
+    },
+    {
+      "path": "id-ID/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26936,
+      "sha256": "d9023813045feab3ef18eda1a80aa2bf7820ebf6d736530458a2e1628d1a148b"
+    },
+    {
+      "path": "id-ID/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "0d42aa1b8585bc91e7d70890558dd1fc3d65dcba7710576e296f5eaf0827c431"
+    },
+    {
+      "path": "is-IS/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26424,
+      "sha256": "8566e0d19ce56babf9ed74da438b04ce1ed370639af039af31c161236d61c2ce"
+    },
+    {
+      "path": "is-IS/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "edb58c28a2ec748bef1a46440b8522b660300b462b3c17a1d92805073600a41b"
+    },
+    {
+      "path": "it-IT/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27960,
+      "sha256": "7feb0b3a87110bb4aac3c03f8f47d407dbee6dacaebd10958e6433cf75dc0152"
+    },
+    {
+      "path": "it-IT/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "f352a516bba0886fbe53b61e358b34d665d2093fb78a5259c39122d4f1f35a67"
+    },
+    {
+      "path": "ja-JP/Microsoft.ui.xaml.dll.mui",
+      "bytes": 22840,
+      "sha256": "70275ffcac33ffce543447c7812b92ae0df1ac16d9de08160749b4ed88bebfef"
+    },
+    {
+      "path": "ja-JP/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 13624,
+      "sha256": "33c1a024b5ddde13d33d26269b82431a48d1ea5a6e1c19c63cedbc49ab74fc7c"
+    },
+    {
+      "path": "ka-GE/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "da76a0e881c4144bba62733161717b5492f82b6fed989820a592f1cc12679476"
+    },
+    {
+      "path": "ka-GE/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "ee4ef3831bdfbc3ff37e16b7ab19b24d20d41b6239bcd2261346771ab2a67f83"
+    },
+    {
+      "path": "kk-KZ/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "ac7ce0d577df1888977d2a424db2151ca3050c3e092e3f156c1057ab422986c8"
+    },
+    {
+      "path": "kk-KZ/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "e531bb3d207db7ba6ffaf450e25e5a7c614871a4c1d1dfb8192fb66fdc435b9d"
+    },
+    {
+      "path": "km-KH/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26424,
+      "sha256": "e5d2fb40010f52d60f536b8311f5f1ec4f9521ea6f9d41794d61fbecac696c0d"
+    },
+    {
+      "path": "km-KH/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "eaab82446aabd935ed6a6937b06a056336add428be6ced3bb6482a183493407a"
+    },
+    {
+      "path": "kn-IN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26976,
+      "sha256": "9957f0f5ef13055f632c6413ab4a300eb56ce4a1bfbaa273b75882198a41d19a"
+    },
+    {
+      "path": "kn-IN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "9d7cab3b829b55aa58d37d0fed751c0975c3758aaaf6671fd2d1e02cd505d4cf"
+    },
+    {
+      "path": "ko-KR/Microsoft.ui.xaml.dll.mui",
+      "bytes": 22328,
+      "sha256": "45294fc4bcf2cac75c5f631911a9c40a29d6b27c781103c69400c519deb94e6f"
+    },
+    {
+      "path": "ko-KR/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 13624,
+      "sha256": "591487dab4c681236c4e74cfc7743de26f53b6e449ca3893f3492d9f43d9c350"
+    },
+    {
+      "path": "kok-IN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26424,
+      "sha256": "161f8728d7620c5662d381aa41cb7bc40bce623df36003f7795cd7e86a74aba5"
+    },
+    {
+      "path": "kok-IN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "9770bc0d46ddc244ccedf81feddec92a668aeed75cfe512f35a4fbab80ec5b8a"
+    },
+    {
+      "path": "lb-LU/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27488,
+      "sha256": "814ba8e0ca153b735adb2789ecc539396b4efaedbd3a305f00374ec067ae0323"
+    },
+    {
+      "path": "lb-LU/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "95a2da26ffd1efe7855f2c848ce41bc0abc8ac3c463fa29a6e7c7ee29581e8f1"
+    },
+    {
+      "path": "libHarfBuzzSharp.dll",
+      "bytes": 2117432,
+      "sha256": "f27a9c6c6fc37ba6569acf909ada056c3a3316c01e308898799cf95dec6cc456"
+    },
+    {
+      "path": "libSkiaSharp.dll",
+      "bytes": 12272440,
+      "sha256": "0d98e29c028b3315d0e0344d02cd7aa4080abdf17fa67086847da13435320f2a"
+    },
+    {
+      "path": "lo-LA/Microsoft.ui.xaml.dll.mui",
+      "bytes": 25912,
+      "sha256": "9ab1c4207dd7f8bcf95c5771af1acef5a2bdc89a249136de115a7d0160822de4"
+    },
+    {
+      "path": "lo-LA/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "04fec09ee488689edc1c476b69f05c388a2526a90c83710509158e0208328fa3"
+    },
+    {
+      "path": "lt-LT/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27960,
+      "sha256": "4f4b881702e4028e7c9a0b837c4aca104423594552bdeaf572ded5f1b3eb9395"
+    },
+    {
+      "path": "lt-LT/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "18d5970ad5b8d0eb2c3ff40c4f9644ff051276d6d310a9fb0dee666f406a5ea4"
+    },
+    {
+      "path": "lv-LV/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26936,
+      "sha256": "32f0908541af8cf10aab996d2a737fe9e7456ff4a87264a64e63368ac00fe6fa"
+    },
+    {
+      "path": "lv-LV/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "c76b43b0a3f5304e79ab506282ca4be1be7eb019fea954ff75726be3fe062b2e"
+    },
+    {
+      "path": "marshal.dll",
+      "bytes": 509736,
+      "sha256": "e39108048f78df267f6a4dae912b997046425fad98966c2ccb8aa84932bef647"
+    },
+    {
+      "path": "mi-NZ/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26936,
+      "sha256": "a689192ea7ee1c4a97ece5b33dfffd390b1d0f10abc12bb14a465cbff1ffca34"
+    },
+    {
+      "path": "mi-NZ/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "6b1d864cb6e44c35ccac49e7605f55ebdc54aefbe7fbf0170a0ef4e16201945f"
+    },
+    {
+      "path": "Microsoft.DirectManipulation.dll",
+      "bytes": 657200,
+      "sha256": "cd305cae842cdcc9dd95dbc36e2fb0bb535bfedabda47583e4b1eec0d905ec53"
+    },
+    {
+      "path": "Microsoft.Foundation.winmd",
+      "bytes": 11568,
+      "sha256": "6991eee0b499bd1eae5c29f252c993c2643cf25db5a8a311820c78d04f251def"
+    },
+    {
+      "path": "Microsoft.Graphics.Display.dll",
+      "bytes": 227120,
+      "sha256": "a5e515dcafe49100492bb1d09f0c1933ae9883d8c449f89b2e5870e6ccb35211"
+    },
+    {
+      "path": "Microsoft.Graphics.winmd",
+      "bytes": 21296,
+      "sha256": "fa1dbdbdea9e71fb8d9a20b9b1c81b68fb11c47e66800f77349a215a33fa09aa"
+    },
+    {
+      "path": "Microsoft.InputStateManager.dll",
+      "bytes": 460568,
+      "sha256": "d7480554e2c70a82ec3c2f08e10d82062827982e77751a1d73658c07a7003593"
+    },
+    {
+      "path": "Microsoft.Internal.FrameworkUdk.dll",
+      "bytes": 935680,
+      "sha256": "1a9fffee42ba1309c36811a4ff9e95dfa8c3620f6f9190cbbbf334a4cf1b8013"
+    },
+    {
+      "path": "Microsoft.Security.Authentication.OAuth.winmd",
+      "bytes": 24376,
+      "sha256": "f5cb5787c60f79451cbd78ef25c891d77e62797aae519f6c98ee07022cd085e3"
+    },
+    {
+      "path": "Microsoft.UI.Composition.OSSupport.dll",
+      "bytes": 67368,
+      "sha256": "31ae35a221a818f7993fd47870f61a6d2e99176d9958854afe81ae3f9bbd0593"
+    },
+    {
+      "path": "Microsoft.UI.Designer.dll",
+      "bytes": 120600,
+      "sha256": "e5b6a99bd0ec6cbb453bcf4db4e055f3d6ad76c4a483b02378247c84948c530f"
+    },
+    {
+      "path": "Microsoft.UI.dll",
+      "bytes": 177968,
+      "sha256": "dcb2507df89f8b9cccbb33915be3cd88a63104071ea25d43b31c576c03d0421e"
+    },
+    {
+      "path": "Microsoft.UI.Input.dll",
+      "bytes": 1599256,
+      "sha256": "f0cd283d139aa6d8dabbb7ddb4e9e030c3fd8ae7f3825437034c1ecf63154306"
+    },
+    {
+      "path": "Microsoft.UI.pri",
+      "bytes": 101528,
+      "sha256": "bafb8c79dca23d79bbddb7b22baf000dd88803041cf958a68d9e03979cda946c"
+    },
+    {
+      "path": "Microsoft.UI.Text.winmd",
+      "bytes": 35168,
+      "sha256": "a7fdf930159e6c135cdcfe6ff19ef24891a96a06de88e03905b665b82ce979f7"
+    },
+    {
+      "path": "Microsoft.UI.Windowing.Core.dll",
+      "bytes": 550688,
+      "sha256": "380262ed900765a811cb71e15f243053ef901377c12d24084ec59bf48ce331d9"
+    },
+    {
+      "path": "Microsoft.UI.Windowing.dll",
+      "bytes": 562984,
+      "sha256": "c875035075a1c59f658f4b232f1d8a07fee479d1ff3a5febe8bb448d7aa990cc"
+    },
+    {
+      "path": "Microsoft.UI.winmd",
+      "bytes": 293672,
+      "sha256": "f5ac754db1c37b34d97b5a2e8df45b16a6c7a4dffe97369f0a829490f0aac73f"
+    },
+    {
+      "path": "Microsoft.UI.Xaml.Controls.dll",
+      "bytes": 6943032,
+      "sha256": "ed5d153c099092e9927639afab70545cb48d5ca1b6fa79fddfaff0d4f3ca5651"
+    },
+    {
+      "path": "Microsoft.UI.Xaml.Controls.pri",
+      "bytes": 2088000,
+      "sha256": "5edb56c0e4688a74cecc4297cb21bd3aaf9f4fbbd2efd18a1c49464744ef8cf3"
+    },
+    {
+      "path": "Microsoft.ui.xaml.dll",
+      "bytes": 15324472,
+      "sha256": "aad12524765e6fb63f0ae26a45a9ba3104f24fde66413d8a3036fbed74a1e990"
+    },
+    {
+      "path": "Microsoft.UI.Xaml.Internal.dll",
+      "bytes": 936800,
+      "sha256": "1aab9cf0eec4c1dc3d046d03c8a38b4dc214dc2b7bd892dc41095b4a4beca4f0"
+    },
+    {
+      "path": "Microsoft.UI.Xaml.Phone.dll",
+      "bytes": 1103672,
+      "sha256": "c0c69be1dac4e8eaea8034b62311dedb95c10eaac26e7a09733b384c248c393b"
+    },
+    {
+      "path": "Microsoft.ui.xaml.resources.19h1.dll",
+      "bytes": 1120568,
+      "sha256": "7e5ef86a91dcbbfb2bcffdf54e2d823843c00faa7769ab8372d8ab88577815d8"
+    },
+    {
+      "path": "Microsoft.ui.xaml.resources.common.dll",
+      "bytes": 55096,
+      "sha256": "264d608d09742590ff5c0413395dc8ac8d1a3f0d3580d49dee3658e38c8c4e5c"
+    },
+    {
+      "path": "Microsoft.UI.Xaml.winmd",
+      "bytes": 1634656,
+      "sha256": "7a48d821adb8ac4e1da64c69b7ecd570846aec42730b706ba973943b8bfb6692"
+    },
+    {
+      "path": "Microsoft.UI.Xaml/Assets/map.html",
+      "bytes": 32558,
+      "sha256": "1c48985f80bf626fabe1b7e2be7d7c53c271c5f75f5800eba47587505d73f99d"
+    },
+    {
+      "path": "Microsoft.UI.Xaml/Assets/NoiseAsset_256x256_PNG.png",
+      "bytes": 3241,
+      "sha256": "4f2aa94a2e345a32dae689176b86c644bef87081ff9daef8c77417731862031b"
+    },
+    {
+      "path": "Microsoft.Web.WebView2.Core.dll",
+      "bytes": 793704,
+      "sha256": "17ccd9141c486d7a3689ed38d72d3bd8bb0e216b7990fcc76c132dc9102c6320"
+    },
+    {
+      "path": "Microsoft.Windows.ApplicationModel.Background.UniversalBGTask.dll",
+      "bytes": 96056,
+      "sha256": "e673e036e8ca3134984103ec188a4a288e5738849d4cdeec8d912b8a64c6956b"
+    },
+    {
+      "path": "Microsoft.Windows.ApplicationModel.Background.UniversalBGTask.winmd",
+      "bytes": 12600,
+      "sha256": "c04bc881ab5f139f5aa1bdeebdfef4dcd557ce4fb14d3890b49319410a03d9e1"
+    },
+    {
+      "path": "Microsoft.Windows.ApplicationModel.Background.winmd",
+      "bytes": 13624,
+      "sha256": "54b0bcd1629d923b0c374c23a65feef17da404898cdf114a6f8b31403d48efdb"
+    },
+    {
+      "path": "Microsoft.Windows.ApplicationModel.DynamicDependency.winmd",
+      "bytes": 18232,
+      "sha256": "f0ef4e3309af7724d9b11c9e893309199039feb00cace38ee89fc7ea9c2c20c1"
+    },
+    {
+      "path": "Microsoft.Windows.ApplicationModel.Resources.dll",
+      "bytes": 158048,
+      "sha256": "e8065b297ee6b15f81d92b16a9e60bf08bcd971917accd5863620dbb35a56060"
+    },
+    {
+      "path": "Microsoft.Windows.ApplicationModel.Resources.winmd",
+      "bytes": 19256,
+      "sha256": "fb70308fe0ab5fed90a64961e4d8c2c165a301dff11767f8b2ff6d1b61256f7e"
+    },
+    {
+      "path": "Microsoft.Windows.ApplicationModel.WindowsAppRuntime.winmd",
+      "bytes": 22328,
+      "sha256": "cb428e8db613ac0900e00b3492c528e55e4e97fe96891dd7e150ef0fbd792944"
+    },
+    {
+      "path": "Microsoft.Windows.AppLifecycle.winmd",
+      "bytes": 17208,
+      "sha256": "fa197778f78041d3d2120ecf7f7945e0bd221347f83c464c55bbbcc27e229bbf"
+    },
+    {
+      "path": "Microsoft.Windows.AppNotifications.Builder.winmd",
+      "bytes": 24376,
+      "sha256": "bcf3f24c3b1e967d86afc9fcdbd3f58765dcad00e6768980f6618b33b91b85d2"
+    },
+    {
+      "path": "Microsoft.Windows.AppNotifications.winmd",
+      "bytes": 19768,
+      "sha256": "b93a0f86841030e722b6dfbf6396e45414ef59472fd6ae3cf9d74bccec5b2c7a"
+    },
+    {
+      "path": "Microsoft.Windows.BadgeNotifications.winmd",
+      "bytes": 13112,
+      "sha256": "54e2d5155d8712d272c611e97ab1d6c57dc94db55f5cfdd44e7992605d81ea31"
+    },
+    {
+      "path": "Microsoft.Windows.Foundation.winmd",
+      "bytes": 16184,
+      "sha256": "36d24b5d9c88a8869708627561d05e4ad830b1bce203323a6f8e161657cb836e"
+    },
+    {
+      "path": "Microsoft.Windows.Globalization.winmd",
+      "bytes": 12640,
+      "sha256": "3217613a9426cdc909cb2e792be0802a2eca23f032a47c2c55bdef3cab4c46cb"
+    },
+    {
+      "path": "Microsoft.Windows.Management.Deployment.winmd",
+      "bytes": 42296,
+      "sha256": "f710c907814032eb3db37792b4de5e67ace2a17de2ed291bb0814e6daac2cb13"
+    },
+    {
+      "path": "Microsoft.Windows.Media.Capture.winmd",
+      "bytes": 16184,
+      "sha256": "4039ab7eccfa625bf4248ed2b0621073576acbff402cda5cc7c0985bfe419ba4"
+    },
+    {
+      "path": "Microsoft.Windows.PushNotifications.winmd",
+      "bytes": 15672,
+      "sha256": "593771801ca59fc137987675da62d46d11bc48fba43841732b4ad03c489ac6ce"
+    },
+    {
+      "path": "Microsoft.Windows.Security.AccessControl.winmd",
+      "bytes": 12600,
+      "sha256": "e852bbfc371ab45a02028b7d8e4c0b1611612edc4097211b5af4374f117ade00"
+    },
+    {
+      "path": "Microsoft.Windows.Storage.Pickers.winmd",
+      "bytes": 19768,
+      "sha256": "fbe20200330e5586c0770ce66df5f96e50250511926d622b28204cc8f51e7ee2"
+    },
+    {
+      "path": "Microsoft.Windows.Storage.winmd",
+      "bytes": 16184,
+      "sha256": "f6a25f779dbfebe60e055312460d793a8c7bb69a740800ec1ccc25b4ba364c70"
+    },
+    {
+      "path": "Microsoft.Windows.System.Power.winmd",
+      "bytes": 17208,
+      "sha256": "695a2ab83a639a90af7e6da449a9d4d6c678f12daf677f7cfacd314a498b8daa"
+    },
+    {
+      "path": "Microsoft.Windows.System.winmd",
+      "bytes": 13624,
+      "sha256": "6d81cd86368f8efc021ca872e26a73efcb94d2c6ecfde17012d6d4cc91d16bb2"
+    },
+    {
+      "path": "Microsoft.WindowsAppRuntime.Bootstrap.dll",
+      "bytes": 394040,
+      "sha256": "e4acd665ff39f8a0d591459bd5901482e71b4ffbe644f421ffad9431b5fed438"
+    },
+    {
+      "path": "Microsoft.WindowsAppRuntime.dll",
+      "bytes": 2608480,
+      "sha256": "ff2139e2e4a454a23ea624717cd7f867fd8ed92b54f718657159452cd59440ff"
+    },
+    {
+      "path": "Microsoft.WindowsAppRuntime.Insights.Resource.dll",
+      "bytes": 34104,
+      "sha256": "fd3b03be01fcec958cfabadca9e1a301b4d15392dfb9b7c56a9907051d9a30be"
+    },
+    {
+      "path": "Microsoft.WindowsAppRuntime.pri",
+      "bytes": 11296,
+      "sha256": "0ec8d17e6ce296ba51aa539f8f3fc1b93b8bb53c20c82ba440f07e5cd1ce081e"
+    },
+    {
+      "path": "mk-MK/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "a5ea0d655d88032864e7db07c5a48f6294cf77e56a3cd4cfc2588a75e79ce77b"
+    },
+    {
+      "path": "mk-MK/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "fc6c8d4c98d7a1b02af57f605bcad51928acf0876e90dd9b02a3a4d06d0ad4cd"
+    },
+    {
+      "path": "ml-IN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 28984,
+      "sha256": "926354e1659f28e366de05bb91ebb2c213cd9501ed4734b1e439e091f9e01bf7"
+    },
+    {
+      "path": "ml-IN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "1a05c4cb0606475fb700ae9e774efac1fb001746555518f2f8044820368a4883"
+    },
+    {
+      "path": "mr-IN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26424,
+      "sha256": "ad5b2864d8c0b3d571eebed16d9dc4ad653e6b00ec75939e6139703b35e23ab2"
+    },
+    {
+      "path": "mr-IN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "571b0f21f9baf75cc6cd75c05afb298c3a2815bfebfe57cb2f758e221dc373a2"
+    },
+    {
+      "path": "MRM.dll",
+      "bytes": 290104,
+      "sha256": "bb00b556b012276ed1df7eb310b95b95ca26cc7ca84257ba0ddcae694b762bc2"
+    },
+    {
+      "path": "ms-MY/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26936,
+      "sha256": "cc5a78fc58e50f457cac1ed8851999b2131ba8d942b4036a3f44c17f591c4cdd"
+    },
+    {
+      "path": "ms-MY/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "ad68ea179a283358b2cf06ca4e060ad2e1680fb9be869f74223339d94552a834"
+    },
+    {
+      "path": "mt-MT/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "3cc98f0f1885c01356760fd07f32d34bea5a32f1a46910f15960e983259d2e41"
+    },
+    {
+      "path": "mt-MT/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "8b7badfcf79e1c2c3dff0829822a92eba5d8292d10a99894f865cce4ed06856d"
+    },
+    {
+      "path": "nb-NO/Microsoft.ui.xaml.dll.mui",
+      "bytes": 25912,
+      "sha256": "7d7f4bb3c217be6a8ea76f9b371c5bead0157dab1948949e2a742bfc433a9361"
+    },
+    {
+      "path": "nb-NO/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "82a82a0c55b153667c4e8d32e43545cbcadeb6ad572798ce87285bb1345da730"
+    },
+    {
+      "path": "ne-NP/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26976,
+      "sha256": "c70431eec0ac704426e88c28d9c9e624858f46ff24e314f350738a5b12f33426"
+    },
+    {
+      "path": "ne-NP/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "b1421d3c4190306edacf62ef1373d9b66552f51719588362379a350d2dc48585"
+    },
+    {
+      "path": "nl-NL/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "d54ec1692f07e52398c6495af5d457967eb32b0ead3831c4a78a3234f425c3a3"
+    },
+    {
+      "path": "nl-NL/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "30257b2acde04384cd147ee77391fdc8abd5f87889509da882f20e4b5b408d5b"
+    },
+    {
+      "path": "nn-NO/Microsoft.ui.xaml.dll.mui",
+      "bytes": 25952,
+      "sha256": "460493fec04034573c90d56c32e67a03c977f378a1ede2b59eea9fb47b433cae"
+    },
+    {
+      "path": "nn-NO/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "46b84fc048a1131faab82fcc6e06132c663e8a031b1077eeef66f61326a22adc"
+    },
+    {
+      "path": "or-IN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26936,
+      "sha256": "5398067f856463371ad84bfdcb87a93ad90242b2f223619bba87803f92ddf0e1"
+    },
+    {
+      "path": "or-IN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "c28aecbf58aa5a838c4c31dcb61e30ef1c72c3e6165275e3612163adf2ab5ede"
+    },
+    {
+      "path": "pa-IN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 25912,
+      "sha256": "44df2f114235beb97b5fd2dc400bc9a7fc1d6cf61a27137304ead2230fc8f88c"
+    },
+    {
+      "path": "pa-IN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 13664,
+      "sha256": "627f2d1cbf56981ab10a8fd2b655ad9121226510f5cd2535f1aaaf18663bcd04"
+    },
+    {
+      "path": "pl-PL/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27960,
+      "sha256": "8b65cf93149ea65dd82a442f7b61d982e517389846a6f3d8daa991790df05067"
+    },
+    {
+      "path": "pl-PL/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "17229e8353bc6212232916d06e5eaf9d701cba83605875041f14f539eb2dbc65"
+    },
+    {
+      "path": "pt-BR/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "039c46a795e2ea333a0a3f56677b105da9b67130a6af04fe89b293239a12d833"
+    },
+    {
+      "path": "pt-BR/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "227cab89b3bf3ed845abb1acda8b5583d3ce3a3c31862802bfc7cc8f6bcb4d3c"
+    },
+    {
+      "path": "pt-PT/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27488,
+      "sha256": "e479597b56ad529a0f0011ecf34a540795162d75c8bf6324b3c299237e8e6cc5"
+    },
+    {
+      "path": "pt-PT/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "0498f7cbfc337b0218c123e3460bd1d86df241da236c2be652e7324730b90b0a"
+    },
+    {
+      "path": "PushNotificationsLongRunningTask.ProxyStub.dll",
+      "bytes": 33080,
+      "sha256": "612ac217d28a2931c1033faa058404ac0f6220b80698ce58d8ac219010f2acc6"
+    },
+    {
+      "path": "quz-PE/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27960,
+      "sha256": "b88ec0d1db4271cc049a078293c285cdee86a70a385f5272ed3496376a4eb089"
+    },
+    {
+      "path": "quz-PE/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "383389e740359f7ae5b9113fa0a26e69ac94210209d02592ce374822b3b902f9"
+    },
+    {
+      "path": "Rendering/Artwork/SOURCES.txt",
+      "bytes": 8765,
+      "sha256": "df97e4962e3217c6016d47110e46ce5250d835bde4f57d15dd437b7273a72519"
+    },
+    {
+      "path": "Rendering/Licenses/ExCSS.txt",
+      "bytes": 1078,
+      "sha256": "fe201d8ad7c9f2122b4813fe0811075b63fbac9f4fb0c9075f49f38718a728ad"
+    },
+    {
+      "path": "Rendering/Licenses/HarfBuzzSharp.txt",
+      "bytes": 1129,
+      "sha256": "89101e35a8c66fd4d6dffc1763259161d35cb564c169714ec227a768c89f2938"
+    },
+    {
+      "path": "Rendering/Licenses/Native-THIRD-PARTY-NOTICES.txt",
+      "bytes": 139775,
+      "sha256": "21504c46c4c58aa64c1055bd2dcbc5f9a136b4b8c412ed3cc6740e22c5b127f5"
+    },
+    {
+      "path": "Rendering/Licenses/README.md",
+      "bytes": 949,
+      "sha256": "bed4256295b66bb5d6642af8b321130998572edbaf431dde49d5b4a33f608651"
+    },
+    {
+      "path": "Rendering/Licenses/SkiaSharp.txt",
+      "bytes": 1129,
+      "sha256": "89101e35a8c66fd4d6dffc1763259161d35cb564c169714ec227a768c89f2938"
+    },
+    {
+      "path": "Rendering/Licenses/Svg.Custom-MS-PL.html",
+      "bytes": 5385,
+      "sha256": "1e389f5907823543203be92297b6fc8b4c3793dac1742904c8303cc4a4cc7fb4"
+    },
+    {
+      "path": "Rendering/Licenses/Svg.Skia.txt",
+      "bytes": 1074,
+      "sha256": "31fdac60ff94d9cab3afef9794905df38c47e82b6879819c025d703d3aebd953"
+    },
+    {
+      "path": "ro-RO/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "bc4971472bfeeffb6c9b4a56c327ffc20a7da4fac5827efae366c31f0fcb898b"
+    },
+    {
+      "path": "ro-RO/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "eb376e4bee761d613c537dedc53fb3479b43028b4291965d2299a1e8d3b514f2"
+    },
+    {
+      "path": "ru-RU/Microsoft.ui.xaml.dll.mui",
+      "bytes": 29024,
+      "sha256": "08ca6d7d6c981e25dd939caa496aeb7fa515216fe2c5ee64315d33fb99a4fcea"
+    },
+    {
+      "path": "ru-RU/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "8851c8f815f4bf0266109fbfffa5471031fc42016528d5ec205554d5baba99b1"
+    },
+    {
+      "path": "sk-SK/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27960,
+      "sha256": "e119b3eff9cdb74256192fa7e9d07fa9d091cc8cc8266d652082288f0db5bd79"
+    },
+    {
+      "path": "sk-SK/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "9a71be0ab1b667e3418e9c659604a90d46afb1d0ab253d1cc1eb84ea5e6d349a"
+    },
+    {
+      "path": "sl-SI/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "46ba361479ba91f4583750b6a7634a03a47cb9e741d4242836e0170c24c84135"
+    },
+    {
+      "path": "sl-SI/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "a2332b9ea08d64213b41c838f239cb13ab77a82c99c5347e3f39a3de853310a0"
+    },
+    {
+      "path": "sq-AL/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27960,
+      "sha256": "c2fbf9c8eab38ce7190237f96af82d8fa0cc4e934dc7dd8daf0b8fcd0bd6c8ae"
+    },
+    {
+      "path": "sq-AL/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "f3caaae1dd5e8a9b03547af9e6e695fe0eceb69928ce9c1e34081edbb674da4c"
+    },
+    {
+      "path": "sr-Cyrl-BA/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27488,
+      "sha256": "b40184fac3b6e44cb68c62e743742fd8bbcbd20ab4306a3ced42c09390d406c9"
+    },
+    {
+      "path": "sr-Cyrl-BA/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "d08360d6f453bc05ebc5af20f1a5feb493b4d6b3f7b742a02bc4f2b2085fb0a1"
+    },
+    {
+      "path": "sr-Cyrl-RS/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27488,
+      "sha256": "8c5ce4a590a404896ff6582fbf089ebd37d892c6ae876d7248302b52e37654b7"
+    },
+    {
+      "path": "sr-Cyrl-RS/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "4722725ea9af2521c8d676711c3f7e39cc0d15ac786940ee7e2ed19a649e9513"
+    },
+    {
+      "path": "sr-Latn-RS/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27488,
+      "sha256": "e7621835e2e90814afe9deb9b3b631ef5ed64b71cc717a3712338e92c0d1f4eb"
+    },
+    {
+      "path": "sr-Latn-RS/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "d60697cf01156a22e0db8c5e9d874d9ecb538787955dc1f84cf6a69fad5aab17"
+    },
+    {
+      "path": "sv-SE/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26424,
+      "sha256": "a3dcc7068768d98558956b68441d17afa741aacf6f8df354fa3b44d428aa7b53"
+    },
+    {
+      "path": "sv-SE/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "6e370388ee52c430175a65fe128eea762a2a7d80c1ebdb9724bd4a7408274fbe"
+    },
+    {
+      "path": "ta-IN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27960,
+      "sha256": "a8fa7f623f8b075089dee33c855e37e2f635e8a3a97b3b21b6ff4d0ac60fb2d0"
+    },
+    {
+      "path": "ta-IN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "847eb71529e588ac1a49b0ff71a5b7b72919630e1038ec9d13f7901834e2b537"
+    },
+    {
+      "path": "te-IN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "abb8e332bbee891422a846d41c6310afcc0303db7d5528954b52e1d89b67d118"
+    },
+    {
+      "path": "te-IN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "42fcaa9ed2a04c6e4a77d3bc84f6aaaa419fa4c356ffaee721cbbc9048a7b229"
+    },
+    {
+      "path": "th-TH/Microsoft.ui.xaml.dll.mui",
+      "bytes": 25912,
+      "sha256": "ffd9f3cd217a583ba926e3f4a78fa27b02a521bb4e5c9a50585e4531c783d91b"
+    },
+    {
+      "path": "th-TH/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "ed18d0bb83770d1a0f48ecbac3ae0d4bad30b08641f7012aadff769630be4a06"
+    },
+    {
+      "path": "tr-TR/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26424,
+      "sha256": "c5af42085df9e8dd8aa64a0ee28548f6b7bcbf3c499c7554e30c19bf91131fd0"
+    },
+    {
+      "path": "tr-TR/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "9e09fe2bc9a0c2980b4877d3cf061420fbfe2e44f8a5c98635db0890c881b188"
+    },
+    {
+      "path": "tt-RU/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26976,
+      "sha256": "49b416086dac92e8d024a2d85a3630bd782f8c892bf1cace554df30a8f24881e"
+    },
+    {
+      "path": "tt-RU/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "0d78f0696fe79c6a6e9ec297b25838e06c315a0dc3c5adb43d032cfa765eea2e"
+    },
+    {
+      "path": "ug-CN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27448,
+      "sha256": "11a9d32bab4b59c8d328799c37adef6957dfcb410efd70ac4d30ecfcf9c46c67"
+    },
+    {
+      "path": "ug-CN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "d1b27d269a66aada2847f02de3608054d0fb9348d1f5eb7fd638b67c3b8fb9ab"
+    },
+    {
+      "path": "uk-UA/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27960,
+      "sha256": "0bb9329bfb39b5e2f013db0f498001db2b029fd0942cdcb980871019bceb7299"
+    },
+    {
+      "path": "uk-UA/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "62964ad30a6ee32927e9d49af2daedd866628e84cfbb161cc3a413d02b95eaf5"
+    },
+    {
+      "path": "ur-PK/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26424,
+      "sha256": "4add7d36e2d3efaa333bf4cccd24fc21de515e4e5ec117f983cc48caee572b81"
+    },
+    {
+      "path": "ur-PK/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14176,
+      "sha256": "e12efb26f905343281d108e833fdfb5d88535e0e26231c8faa26cd74cd2108c1"
+    },
+    {
+      "path": "uz-Latn-UZ/Microsoft.ui.xaml.dll.mui",
+      "bytes": 27960,
+      "sha256": "887b5e0fcb78e131c5382e9a90f6cd48480a683ecbad1e7430f92bb118b8b473"
+    },
+    {
+      "path": "uz-Latn-UZ/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "707bf527e96246afc24348a63555e1f960410accec6879a3900c4315f63c9ab1"
+    },
+    {
+      "path": "vi-VN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 26936,
+      "sha256": "d0ba6bb11978a6d95bb7af86508328299d16a5a1d30cbd5a0ee124386d87e98e"
+    },
+    {
+      "path": "vi-VN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 14136,
+      "sha256": "103369534ac15804375514ad2bf7ab7b83fd48cb22ac6b178f86086a65054e9d"
+    },
+    {
+      "path": "WebView2Loader.dll",
+      "bytes": 160368,
+      "sha256": "ae69309c5e356350ea28d6b71a900bc43ee7e3f7a457d80a1f82efe6c419cc08"
+    },
+    {
+      "path": "WinUIEdit.dll",
+      "bytes": 3419448,
+      "sha256": "c4e7f1eff4e35d98e7ade013db3f300e98f37df6a58fc478802c24f7b6449e9d"
+    },
+    {
+      "path": "wuceffectsi.dll",
+      "bytes": 497456,
+      "sha256": "590403dcdc0ac4fc326d56460dbfc9600f1739594c5370a513e67cfcee1c6fd6"
+    },
+    {
+      "path": "zh-CN/Microsoft.ui.xaml.dll.mui",
+      "bytes": 21304,
+      "sha256": "7fe8654a30615b380917732746f434618f34d8e80c92d379504efffb2e0e676b"
+    },
+    {
+      "path": "zh-CN/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 13624,
+      "sha256": "4bd938ad58d28f007ad27afdaef94393003b484eaceb48bbbe0d089bed8b7ffa"
+    },
+    {
+      "path": "zh-TW/Microsoft.ui.xaml.dll.mui",
+      "bytes": 21304,
+      "sha256": "517437cb07fbaffdeacf7dc6bc8ff292dc39362b589c8e30a9f01bb04588ea6c"
+    },
+    {
+      "path": "zh-TW/Microsoft.UI.Xaml.Phone.dll.mui",
+      "bytes": 13664,
+      "sha256": "56a64ec30ecfb2d48e176f7e0e4c92c73e27ec5b49b7472c6595a63059e5c2c0"
+    },
+    {
+      "path": "LICENSE-EXCEPTION.txt",
+      "bytes": 4279,
+      "sha256": "f51477123ae00b4cdcd98fa8344db5f78febb41bad9f84a67489455feb85afc7"
+    },
+    {
+      "path": "Assets/Licenses/WindowsAppSDK-LICENSE.txt",
+      "bytes": 12637,
+      "sha256": "5b11e6347756e40fe0274bc08c97f89201b94f0d50181a09a00f1f4740840501"
+    },
+    {
+      "path": "Assets/Licenses/WindowsAppSDK-NOTICE.txt",
+      "bytes": 340893,
+      "sha256": "572b43d41dea717dae7dc5de69acb20a74df025e8f5a3c0aa6f7bca02615e23c"
+    },
+    {
+      "path": "Assets/Licenses/WindowsAppSDK-WinUI-NOTICE.txt",
+      "bytes": 2061,
+      "sha256": "e25393c0d340a1821827b093fa4dbbfcccd8feb7bf769e7fa773e3955cd5314b"
+    },
+    {
+      "path": "Assets/Licenses/WebView2-LICENSE.txt",
+      "bytes": 1487,
+      "sha256": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55"
+    },
+    {
+      "path": "Assets/Licenses/WebView2-NOTICE.txt",
+      "bytes": 3894,
+      "sha256": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90"
+    },
+    {
+      "path": "Assets/Licenses/DotNet-LICENSE.txt",
+      "bytes": 1139,
+      "sha256": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b"
+    },
+    {
+      "path": "Assets/Licenses/DotNet-THIRD-PARTY-NOTICES.txt",
+      "bytes": 78041,
+      "sha256": "6d15e10a101c6bfff2ab4429ed061bf76c456fc4b23ad6b03e0d0f8377148a21"
+    }
+  ]
+}

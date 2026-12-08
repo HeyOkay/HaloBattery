@@ -62,7 +62,9 @@ Choose the stable release above, then pick a file under **Assets**. To try upcom
 | Package | Getting started |
 | --- | --- |
 | `HaloBattery-<version>-setup.exe` | Recommended. Run the installer for your Windows account. It adds a Start menu entry and needs no administrator rights. |
-| `HaloBattery-<version>.zip` | Extract the entire archive to its own folder. Keep `_internal` beside `HaloBattery.exe`, then launch the executable. |
+| `HaloBattery-<version>.zip` | Extract the entire archive to its own folder and launch `HaloBattery.exe`. Keep all bundled DLLs, resources and folders together. |
+
+Version 2.x packages contain one self-contained x64 `HaloBattery.exe`; Python and an external .NET Runtime are not required. Settings opens in a separate child process from that same executable.
 
 To verify your download, compare its SHA-256 hash with the entry in `SHA256SUMS.txt` from the same release.
 
@@ -110,6 +112,12 @@ Settings, the log and the diagnostics report live in `%APPDATA%\HaloBattery` (in
 
 Device protocols come from OpenRazer, HeadsetControl, Solaar, rivalcfg, G-Helper and other open projects, and from captures and test runs sent by the community. **<a href="docs/credits.md"><img src="docs/readme/links/credits.svg" align="middle" alt="Full credits →"></a>**
 
-MIT licensed, see <a href="LICENSE"><img src="docs/readme/links/license.svg" align="middle" alt="LICENSE"></a>. <a href="docs/code-signing.md"><img src="docs/readme/links/signing.svg" align="middle" alt="Code-signing policy"></a>.
+## License and Dual Licensing
+
+Starting with **v2.0.0**, HaloBattery project code is licensed under **GNU GPLv3 only (`GPL-3.0-only`)**, see <a href="LICENSE"><img src="docs/readme/links/license.svg" align="middle" alt="LICENSE"></a>, with the [Section 7 additional permission](LICENSE-EXCEPTION.txt) for combining with Svg.Custom, Windows App SDK and WebView2 under their applicable terms. Previously published releases **v1.18.0 and earlier remain MIT licensed**; their original notice is preserved in [the legacy MIT license](docs/licenses/HaloBattery-legacy-MIT.txt).
+
+**Dual Licensing:** a separate commercial license for proprietary integration or alternative commercial terms is available from the copyright holders for rights they control. GPLv3 itself permits commercial use; a commercial license is an optional alternative, not a requirement for every business user. Third-party code, fonts, icons and runtime components retain their own licenses and attribution requirements; these are not relicensed by this notice. Distribution of the combined binary remains subject to the dependency-license review recorded in the [Stage 4.4 report](docs/migration/phase4-stage4-installer-and-release.md).
+
+<a href="docs/code-signing.md"><img src="docs/readme/links/signing.svg" align="middle" alt="Code-signing policy"></a>.
 
 <a href="docs/privacy.md"><img src="docs/readme/links/privacy.svg" align="middle" alt="Privacy"></a>

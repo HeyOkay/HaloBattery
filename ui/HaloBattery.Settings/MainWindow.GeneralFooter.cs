@@ -6,46 +6,32 @@ namespace HaloBattery.Settings;
 
 public sealed partial class MainWindow
 {
-    private Border? generalFooter;
-    private Border? generalFooterContent;
+    private Grid? generalExitPage;
+    private Button? generalExitButton;
+    private const double GeneralExitRightInset=36,GeneralExitBottomInset=28;
 
-    // The overscroll host keeps this in its Auto bottom row, outside the
-    // scrolling and pulled page content. Collapsing it releases the whole row.
-    private FrameworkElement BuildGeneralFooter()
+    private void BuildGeneralExitPage(Grid page,StackPanel cardsContent)
     {
-        generalFooterContent = new Border { HorizontalAlignment = HorizontalAlignment.Left };
-        generalFooter = new Border { Child = generalFooterContent, Visibility = Visibility.Collapsed };
-        generalFooter.SizeChanged += (_, _) => PositionGeneralFooter();
-        return generalFooter;
+        Grid.SetRow(cardsContent,0);
+        page.RowDefinitions.Add(new(){Height=GridLength.Auto});
+        page.RowDefinitions.Add(new(){Height=new GridLength(1,GridUnitType.Star)});
+        var quit=ActionButton("settings.quit","quit");
+        AutomationProperties.SetName(quit,T("settings.quit"));
+        quit.HorizontalAlignment=HorizontalAlignment.Right;quit.VerticalAlignment=VerticalAlignment.Bottom;
+        quit.Margin=new(0,0,GeneralExitRightInset,GeneralExitBottomInset);
+        quit.Resources["ButtonBackgroundPointerOver"]=Brush(ExitHoverBackground);
+        quit.Resources["ButtonBackgroundPressed"]=Brush(ExitPressedBackground);
+        quit.Resources["ButtonForegroundPointerOver"]=Brush("#FFFFFF");
+        quit.Resources["ButtonForegroundPressed"]=Brush("#FFFFFF");
+        Grid.SetRow(quit,1);page.Children.Add(quit);
+        generalExitPage=page;generalExitButton=quit;
     }
-
-    private void RefreshGeneralFooter(string page)
+    private void UpdateGeneralExitViewport(ScrollViewer scroll)
     {
-        if (generalFooter is null || generalFooterContent is null) return;
-        generalFooter.Visibility = page == "general" ? Visibility.Visible : Visibility.Collapsed;
-        generalFooter.Background = Brush(dark ? "#181818" : "#FFFFFF");
-        if (page != "general") return;
-        var quit = ActionButton("settings.quit", "quit");
-        AutomationProperties.SetName(quit, T("settings.quit"));
-        quit.HorizontalAlignment = HorizontalAlignment.Right;
-        // halo/icons.py RED: the same color as a discharged device indicator.
-        quit.Resources["ButtonBackgroundPointerOver"] = Brush(ExitHoverBackground);
-        quit.Resources["ButtonBackgroundPressed"] = Brush(ExitPressedBackground);
-        quit.Resources["ButtonForegroundPointerOver"] = Brush("#FFFFFF");
-        quit.Resources["ButtonForegroundPressed"] = Brush("#FFFFFF");
-        generalFooterContent.Child = quit;
-        PositionGeneralFooter();
-    }
-
-    private void PositionGeneralFooter()
-    {
-        if (generalFooter is null || generalFooterContent is null) return;
-        var viewport = generalFooter.ActualWidth;
-        if (viewport <= 0) return;
-        var width = PageWidth(viewport);
-        var inset = PageInset(width);
-        generalFooterContent.Width = width;
-        generalFooterContent.Margin = new(PageLeft(viewport), 0, 0, 0);
-        generalFooterContent.Padding = new(inset, 12, inset, 16);
+        // Navigate can transfer this content into its previous ScrollViewer.
+        // Always read the actual owner, never capture the discarded fresh one.
+        if(scroll.Content is not Grid page||!ReferenceEquals(page,generalExitPage))return;
+        double height=scroll.ViewportHeight;
+        if(double.IsFinite(height)&&height>=0&&page.MinHeight!=height)page.MinHeight=height;
     }
 }

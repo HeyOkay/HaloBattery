@@ -53,11 +53,11 @@ public sealed partial class MainWindow
         root.UpdateLayout();
         overscrollPresence.TryGetScalar("Boundary", out var bottomBoundary);
         overscrollPresence.TryGetScalar("ContentEdge", out var bottomCardEdge);
-        Check("General HUD uses the full page gap independently of its fixed footer", generalFooter?.ActualHeight > 0 &&
-            Grid.GetRowSpan(overscrollIndicator) == 2 && Canvas.GetZIndex(overscrollIndicator) > Canvas.GetZIndex(generalFooter) &&
-            Math.Abs(bottomBoundary - overscrollHost.ActualHeight) <= 1 / Scale &&
-            bottomBoundary > frame.ActualHeight + 1 / Scale && bottomCardEdge <= bottomBoundary,
-            new { bottomBoundary, bottomCardEdge, hostHeight = overscrollHost.ActualHeight, frameHeight = frame.ActualHeight });
+        Check("General HUD uses the full page boundary with Exit inside scrolling content",generalExitButton is {IsLoaded:true}&&
+            Grid.GetRowSpan(overscrollIndicator)==2&&overscrollHost.Children.Count==2&&
+            Math.Abs(bottomBoundary-overscrollHost.ActualHeight)<=1/Scale&&
+            Math.Abs(bottomBoundary-frame.ActualHeight)<=1/Scale&&bottomCardEdge<=bottomBoundary,
+            new{bottomBoundary,bottomCardEdge,hostHeight=overscrollHost.ActualHeight,frameHeight=frame.ActualHeight});
         var progressClock = OverscrollProgressGeometry.TryGetAnimationController("TrimEnd");
         var presenceClock = OverscrollPresenceProperties.TryGetAnimationController("Presence");
         if (AnimationsEnabled)

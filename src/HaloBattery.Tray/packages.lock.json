@@ -2,6 +2,69 @@
   "version": 1,
   "dependencies": {
     "net10.0-windows10.0.19041": {
+      "Microsoft.Win32.SystemEvents": {
+        "type": "Direct",
+        "requested": "[10.0.15, )",
+        "resolved": "10.0.15",
+        "contentHash": "kisX7LaeY4exvIgeyRfIp+xUmz2JoL+2n7pZv4W6na115P8659zw6vfB7IxD4sk6g9YZHwJ+vMzgS3Y5GMJqkA=="
+      },
+      "Microsoft.Windows.CsWin32": {
+        "type": "Direct",
+        "requested": "[0.3.183, )",
+        "resolved": "0.3.183",
+        "contentHash": "Ze3aE2y7xgzKxEWtNb4SH0CExXpCHr3sbmwnvMiWMzJhWDX/G4Rs5wgg2UNs3VN+qVHh/DkDWLCPaVQv/b//Nw==",
+        "dependencies": {
+          "Microsoft.Windows.SDK.Win32Docs": "0.1.42-alpha",
+          "Microsoft.Windows.SDK.Win32Metadata": "61.0.15-preview",
+          "Microsoft.Windows.WDK.Win32Metadata": "0.12.8-experimental"
+        }
+      },
+      "ExCSS": {
+        "type": "Transitive",
+        "resolved": "4.3.1",
+        "contentHash": "A8UtcghHQlWxPJhJF5bsfEYO7068JHGTuJ7tzyyMjd5fE/N/xY1cVOUhzuLLFwMOCJVnM4mqSQc93W9fGfZ1kA=="
+      },
+      "HarfBuzzSharp": {
+        "type": "Transitive",
+        "resolved": "14.4.0",
+        "contentHash": "aCTnOq64m3ND/oNnvO5b8rB2/DEZLXdtFkZ6gHloDu/hMQ8jxgNQ5PPsLjrgkbwY/alzswkYeGq58hKlLbeItw==",
+        "dependencies": {
+          "HarfBuzzSharp.NativeAssets.Win32": "14.4.0"
+        }
+      },
+      "HarfBuzzSharp.NativeAssets.Linux": {
+        "type": "Transitive",
+        "resolved": "14.4.0",
+        "contentHash": "KPsUyciEe6F/PKmAZuBo+bbVAkvQGrOtLvlPdQSohyFdlh3KrrUssOCP4RPlM0cCNZ+Iqx0ozHxY0x7vEtJN2g=="
+      },
+      "HarfBuzzSharp.NativeAssets.macOS": {
+        "type": "Transitive",
+        "resolved": "14.4.0",
+        "contentHash": "o5v6LpOgiOUQ8Dr9KsqbScUDp03Cxb1uSMqMBwpQseYu/prWS/CaFArDLDRweHIpsSZ9BREORNNl6GgYDQcD8A=="
+      },
+      "HarfBuzzSharp.NativeAssets.Win32": {
+        "type": "Transitive",
+        "resolved": "14.4.0",
+        "contentHash": "xoxO8vsCRz2A1LJW5zgxEbWBt4DWcR1inMXtVCtytEdSVVPatkMJsHw+5F0Dop+GeZDowdbQ1Ou6n1cmjGgxaw=="
+      },
+      "Microsoft.Windows.SDK.Win32Docs": {
+        "type": "Transitive",
+        "resolved": "0.1.42-alpha",
+        "contentHash": "Z/9po23gUA9aoukirh2ItMU2ZS9++Js9Gdds9fu5yuMojDrmArvY2y+tq9985tR3cxFxpZO1O35Wjfo0khj5HA=="
+      },
+      "Microsoft.Windows.SDK.Win32Metadata": {
+        "type": "Transitive",
+        "resolved": "61.0.15-preview",
+        "contentHash": "cysex3dazKtCPALCluC2XX3f5Aedy9H2pw5jb+TW5uas2rkem1Z7FRnbUrg2vKx0pk0Qz+4EJNr37HdYTEcvEQ=="
+      },
+      "Microsoft.Windows.WDK.Win32Metadata": {
+        "type": "Transitive",
+        "resolved": "0.12.8-experimental",
+        "contentHash": "3n8R44/Z96Ly+ty4eYVJfESqbzvpw96lRLs3zOzyDmr1x1Kw7FNn5CyE416q+bZQV3e1HRuMUvyegMeRE/WedA==",
+        "dependencies": {
+          "Microsoft.Windows.SDK.Win32Metadata": "61.0.15-preview"
+        }
+      },
       "runtime.android-arm.runtime.native.System.IO.Ports": {
         "type": "Transitive",
         "resolved": "10.0.0",
@@ -105,6 +168,78 @@
         "resolved": "10.0.0",
         "contentHash": "kggkJk7S8OcoOLa9OyrP2zQ/eStiKHOytWVK8lJuRckzcz52eUgDo66+d9n2KciukcNmeAbmSHEY6fh2n394Jg=="
       },
+      "ShimSkiaSharp": {
+        "type": "Transitive",
+        "resolved": "5.2.4",
+        "contentHash": "Z93KLAD96oq2dgSBPr47WlnmsziOcUoGPzndHIuBuespqaPaQCqtieDlpqKCYMHNYBaUMM1dubMB/fyu49c6sw=="
+      },
+      "SkiaSharp": {
+        "type": "Transitive",
+        "resolved": "4.151.1",
+        "contentHash": "FNlVsGZ9to3o9pObVqhIZanHjUGOoPb/Zxk5svCSLMJnKwxPKV7sIJrjs9BpB/jF3j9OdsaMOb4cfwSJbjueSw==",
+        "dependencies": {
+          "SkiaSharp.NativeAssets.Win32": "4.151.1"
+        }
+      },
+      "SkiaSharp.NativeAssets.Win32": {
+        "type": "Transitive",
+        "resolved": "4.151.1",
+        "contentHash": "G+nln30ZX2ZuhH+ungf6x/QMXCje38KTS0VTfQeMyeY8uyMBmsZwFz2D30ZxUjZqsVbEIcaC2bsYF65876s4Yg=="
+      },
+      "Svg.Animation": {
+        "type": "Transitive",
+        "resolved": "5.2.4",
+        "contentHash": "ZvhT4dU2FlARvc8qsoCj4JG9dYpeuenQqoQQqGul7NxdrgCeEHxX7x7+UfZn2VNKOAJW2+PQXoVws2g3/57XJQ==",
+        "dependencies": {
+          "ShimSkiaSharp": "5.2.4",
+          "SkiaSharp": "4.151.1",
+          "Svg.Custom": "5.2.4",
+          "Svg.Model": "5.2.4"
+        }
+      },
+      "Svg.Custom": {
+        "type": "Transitive",
+        "resolved": "5.2.4",
+        "contentHash": "MNHaY7BHZPJaE8zzKq4ldf9kxW1uvB91EnObHPxiRr+GTCBGgjoAu13od0q+5uChezKFlAaSVJAUsw6ukHRZ3w==",
+        "dependencies": {
+          "ExCSS": "4.3.1"
+        }
+      },
+      "Svg.Model": {
+        "type": "Transitive",
+        "resolved": "5.2.4",
+        "contentHash": "x1OiQDO2qLgH/Pwt19o/JpYlTmerlkWfU/RcsyOEUYbjgImcoQ+FAjzc70HzVyzmZA1A+v389gYpDveuYq6kLQ==",
+        "dependencies": {
+          "ShimSkiaSharp": "5.2.4",
+          "Svg.Custom": "5.2.4"
+        }
+      },
+      "Svg.SceneGraph": {
+        "type": "Transitive",
+        "resolved": "5.2.4",
+        "contentHash": "A/h8VC7TrEN3EL66sb9VMqbJfNJvt13x+FhS1X1lIU2owxBtuskRaSjDqAjJ1/+sj+6LDmcnb4XKozjx5Ek/eA==",
+        "dependencies": {
+          "ShimSkiaSharp": "5.2.4",
+          "Svg.Custom": "5.2.4",
+          "Svg.Model": "5.2.4"
+        }
+      },
+      "Svg.Skia": {
+        "type": "Transitive",
+        "resolved": "5.2.4",
+        "contentHash": "UlSMkLCfxDrXz+knWqdYewoXmHr1/M5rO8WnxGZMFStf3TgZjq2YXrtMIITri7wkuCtag7b+aitB5DAdODm0VA==",
+        "dependencies": {
+          "HarfBuzzSharp": "14.4.0",
+          "HarfBuzzSharp.NativeAssets.Linux": "14.4.0",
+          "HarfBuzzSharp.NativeAssets.Win32": "14.4.0",
+          "HarfBuzzSharp.NativeAssets.macOS": "14.4.0",
+          "SkiaSharp": "4.151.1",
+          "Svg.Animation": "5.2.4",
+          "Svg.Custom": "5.2.4",
+          "Svg.Model": "5.2.4",
+          "Svg.SceneGraph": "5.2.4"
+        }
+      },
       "System.IO.Ports": {
         "type": "Transitive",
         "resolved": "10.0.0",
@@ -116,6 +251,9 @@
       "halobattery.core": {
         "type": "Project",
         "dependencies": {
+          "SkiaSharp": "[4.151.1, )",
+          "SkiaSharp.NativeAssets.Win32": "[4.151.1, )",
+          "Svg.Skia": "[5.2.4, )",
           "System.IO.Ports": "[10.0.0, )"
         }
       }

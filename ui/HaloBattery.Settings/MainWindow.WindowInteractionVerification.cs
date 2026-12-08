@@ -59,12 +59,9 @@ public sealed partial class MainWindow
                 Math.Abs(content.Padding.Right - inset) <= tolerance &&
                 Math.Abs(content.Margin.Left - ExpectedLeft(viewport, width)) <= tolerance,
                 new { viewport, content.Width, content.Padding, content.Margin });
-            var footerViewport = generalFooter!.ActualWidth;
-            var footerWidth = Math.Min(ContentWidth, footerViewport);
-            Check(phase + ": fixed footer follows the same page geometry", generalFooter.Visibility == Visibility.Visible &&
-                Math.Abs(generalFooterContent!.Width - footerWidth) <= tolerance &&
-                Math.Abs(generalFooterContent.Padding.Left - 44 * footerWidth / ContentWidth) <= tolerance &&
-                Math.Abs(generalFooterContent.Margin.Left - ExpectedLeft(footerViewport, footerWidth)) <= tolerance);
+            Check(phase+": General Exit remains inside the viewport-bound page grid",generalExitPage is not null&&generalExitButton is not null&&
+                ReferenceEquals(scroll.Content,generalExitPage)&&Math.Abs(generalExitPage.MinHeight-scroll.ViewportHeight)<=tolerance&&
+                generalExitPage.RowDefinitions.Count==2&&Grid.GetRow(generalExitButton)==1);
             Check(phase + ": rail interaction retains the page and scroll controls", ReferenceEquals(frame.Content, retainedPage) &&
                 retainedPage is Page { Content: ScrollViewer retainedScroll } && ReferenceEquals(retainedScroll, scroll));
         }

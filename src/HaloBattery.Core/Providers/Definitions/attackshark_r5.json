@@ -1,0 +1,332 @@
+{
+  "schemaVersion": 1,
+  "name": "attackshark_r5",
+  "sources": [
+    "providers/attackshark_r5.py: make_request, _normalize, parse_reply, _score, AttackSharkR5Provider; wireless 373E:0047 only.",
+    "mohammed-just/attack-shark-r6-cli b3438542106999adb743858f267ddc33a167e7d7 r6ctl.py:281-292,354-373; read-only 2,2,0,83 feature exchange.",
+    "tests/test_device_372_attackshark_r5.py; docs/protocols.md: Attack Shark R5 Ultra."
+  ],
+  "vendorIds": [
+    14142
+  ],
+  "groups": [
+    {
+      "key": "attackshark:0047",
+      "name": "Attack Shark R5 Ultra",
+      "bindings": [
+        {
+          "pid": 71,
+          "exchange": "status",
+          "filter": {}
+        }
+      ],
+      "kind": "mouse",
+      "order": "ranked",
+      "selection": "all",
+      "ranking": {
+        "page": 65280,
+        "pageWeight": 100,
+        "usage": 1,
+        "usageWeight": 50,
+        "interfaceCeiling": 10
+      }
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "00 00 00 02 02 00 83",
+        "length": 65
+      },
+      "readLength": 65,
+      "parser": "reply",
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 0,
+      "attempts": 2,
+      "attemptReadDelaysMs": [
+        50
+      ],
+      "setBlocking": true
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 9,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                161
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 5,
+              "allowedValues": [
+                131
+              ]
+            },
+            {
+              "offset": 6,
+              "allowedValues": [
+                0,
+                1
+              ]
+            }
+          ],
+          "level": {
+            "offset": 7,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "offset": 6,
+            "values": [
+              1
+            ]
+          }
+        },
+        {
+          "minLength": 9,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                161
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 5,
+              "allowedValues": [
+                131
+              ]
+            },
+            {
+              "offset": 6,
+              "allowedValues": [
+                0,
+                1
+              ],
+              "negate": true
+            },
+            {
+              "offset": 7,
+              "allowedValues": [
+                0,
+                1
+              ]
+            }
+          ],
+          "level": {
+            "offset": 6,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "offset": 7,
+            "values": [
+              1
+            ]
+          }
+        },
+        {
+          "minLength": 9,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                161
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 5,
+              "allowedValues": [
+                131
+              ]
+            }
+          ],
+          "validationChecks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                161
+              ],
+              "negate": true
+            }
+          ]
+        },
+        {
+          "minLength": 9,
+          "checks": [
+            {
+              "offset": 1,
+              "allowedValues": [
+                161
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 6,
+              "allowedValues": [
+                131
+              ]
+            },
+            {
+              "offset": 7,
+              "allowedValues": [
+                0,
+                1
+              ]
+            }
+          ],
+          "level": {
+            "offset": 8,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "offset": 7,
+            "values": [
+              1
+            ]
+          }
+        },
+        {
+          "minLength": 9,
+          "checks": [
+            {
+              "offset": 1,
+              "allowedValues": [
+                161
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 6,
+              "allowedValues": [
+                131
+              ]
+            },
+            {
+              "offset": 7,
+              "allowedValues": [
+                0,
+                1
+              ],
+              "negate": true
+            },
+            {
+              "offset": 8,
+              "allowedValues": [
+                0,
+                1
+              ]
+            }
+          ],
+          "level": {
+            "offset": 7,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "offset": 8,
+            "values": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "normalize",
+      "cases": [
+        {
+          "minLength": 2,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                0,
+                1
+              ]
+            }
+          ],
+          "level": {
+            "offset": 1,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "offset": 0,
+            "values": [
+              1
+            ]
+          }
+        },
+        {
+          "minLength": 2,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                0,
+                1
+              ],
+              "negate": true
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                0,
+                1
+              ]
+            }
+          ],
+          "level": {
+            "offset": 0,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "offset": 1,
+            "values": [
+              1
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

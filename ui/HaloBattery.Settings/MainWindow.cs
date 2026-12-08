@@ -37,7 +37,7 @@ public sealed partial class MainWindow : Window
  private readonly StackPanel windowButtons=new(){Orientation=Orientation.Horizontal,Spacing=HeaderButtonGap,Margin=new(0),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};
  private readonly ColumnDefinition rail=new(){Width=new(228)};
 
- private readonly string themeOverride,diagnostics;
+ private string themeOverride; private readonly string diagnostics;
  private string current="general";
  private bool expanded=true,dark,closing,changingTheme;
  private Color accent;
@@ -79,11 +79,12 @@ public sealed partial class MainWindow : Window
  internal MainWindow(SettingsBridge bridge,UiState initialState,string windowStateDirectory,SettingsWindowState preferences)
  {
   Bridge=bridge;State=initialState;pagesInitializing=true;
+  ScrollBarAppearance.Install(root.Resources, Application.Current.Resources);
   themeOverride=Arg("--theme");diagnostics=Arg("--diagnostics");Title="HaloBattery";
   hwnd=WinRT.Interop.WindowNative.GetWindowHandle(this);
   dark=ReadDarkTheme();
   startupWindowBackground=new(hwnd,dark);
-  Closed+=(_,_)=>ReleaseStartupWindowBackground();
+  Closed+=OnSettingsStartupBackgroundClosed;
   try{AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory,"Assets","AppIcon.ico"));}catch(Exception error){Debug.WriteLine(error);}
   // A missing projected presenter must fail startup, not leave duplicate chrome or broken buttons.
   if(AppWindow.Presenter is not OverlappedPresenter p)throw new InvalidOperationException("The Settings window presenter is unavailable.");
@@ -95,22 +96,33 @@ public sealed partial class MainWindow : Window
   root.Children.Add(header);Grid.SetRow(body,1);root.Children.Add(body);Grid.SetColumn(card,1);frame.HorizontalAlignment=HorizontalAlignment.Stretch;frame.VerticalAlignment=VerticalAlignment.Stretch;frame.HorizontalContentAlignment=HorizontalAlignment.Stretch;frame.VerticalContentAlignment=VerticalAlignment.Stretch;card.HorizontalAlignment=HorizontalAlignment.Stretch;card.Child=BuildOverscrollHost(frame);body.Children.Add(card);
   var navigation=BuildNavigationHost();AttachPageWheelNavigation(navigation);body.Children.Add(navigation);Content=root;
   header.Background=Brush("#00000000");
-  header.SizeChanged+=(_,_)=>{PositionPill();UpdateDragRegion();};
-  windowButtons.SizeChanged+=(_,_)=>UpdateDragRegion();
-  root.SizeChanged+=(_,_)=>UpdateDragRegion();
+  header.SizeChanged+=(_,_)=>QueueWindowChromeRefresh();
+  windowButtons.SizeChanged+=(_,_)=>QueueWindowChromeRefresh();
+  root.SizeChanged+=(_,_)=>QueueWindowChromeRefresh();
   InitializeCardSpotlights();
   settings.ColorValuesChanged+=OnColorsChanged;
   AppWindow.Changed+=OnWindowChanged;
-  Closed+=(_,_)=>{closing=true;CancelStartupSplash();settings.ColorValuesChanged-=OnColorsChanged;AppWindow.Changed-=OnWindowChanged;DetachWindowLayoutRoot();StopRail();ResetPageEntry();};
+  Closed+=OnSettingsLifecycleClosed;
   ApplyTheme();
   root.Loaded+=(_,_)=>{AttachWindowLayoutRoot();UpdateDragRegion();UpdateMinimumWidth();};
   BuildHeader();
   InitializeStartupSplash();
  }
+ private void OnSettingsStartupBackgroundClosed(object sender,WindowEventArgs args)
+ {
+  Closed-=OnSettingsStartupBackgroundClosed;
+  ReleaseStartupWindowBackground();
+ }
+ private void OnSettingsLifecycleClosed(object sender,WindowEventArgs args)
+ {
+  Closed-=OnSettingsLifecycleClosed;
+  closing=true;CancelStartupSplash();settings.ColorValuesChanged-=OnColorsChanged;AppWindow.Changed-=OnWindowChanged;DetachWindowLayoutRoot();StopRail();ResetPageEntry();
+ }
  [DllImport("user32.dll")] private static extern uint GetDpiForWindow(nint window);
  private double Scale=>root.XamlRoot?.RasterizationScale??GetDpiForWindow(hwnd)/96.0;
  private void UpdateDragRegion()
  {
+  if(settingsSizingLoop){windowChromeDeferred=true;return;}
   try {
    if(root.XamlRoot is null||root.ActualWidth<=0)return;var s=Scale;
    var left=(HeaderEdgeInset+HeaderButtonSize+HeaderButtonGap)*s;
@@ -119,16 +131,26 @@ public sealed partial class MainWindow : Window
     right=windowButtons.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0,0)).X*s;
    var source=Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
    source.SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Caption,new[]{new RectInt32((int)left,0,(int)Math.Max(0,right-left),(int)(56*s))});
+   dragRegionWriteCount++;
   } catch(Exception error){Debug.WriteLine(error);}
  }
  private void OnColorsChanged(UISettings sender,object args)=>DispatcherQueue.TryEnqueue(async()=>
  {
-   if(IsClosingSettings||changingTheme)return;changingTheme=true;
+   if(IsClosingSettings||changingTheme)return;
+   if(IsSettingsWindowHidden&&pageContentUnloaded){pageThemeDirty=true;return;}
+   changingTheme=true;
   try {
    if(pagesInitializing){ApplyTheme();return;}
    ResetPageEntry();
    if(IsSettingsWindowHidden||!settings.AnimationsEnabled){ApplyTheme();Rebuild();return;}
-   var previous=new RenderTargetBitmap();await previous.RenderAsync(root);ApplyTheme();Rebuild();
+   var generation=pageRetirementGeneration;
+   var previous=new RenderTargetBitmap();await previous.RenderAsync(root);
+   if(IsClosingSettings)return;
+   if(IsSettingsWindowHidden&&pageContentUnloaded){pageThemeDirty=true;return;}
+   // Hide/reopen may replace the page while RenderAsync yields. Never overlay
+   // that new page with an image of the retired page.
+   if(generation!=pageRetirementGeneration){ApplyTheme();Rebuild();return;}
+   ApplyTheme();Rebuild();
    var overlay=new Image{Source=previous,Stretch=Stretch.Fill,IsHitTestVisible=false};Grid.SetRowSpan(overlay,2);root.Children.Add(overlay);
    var visual=ElementCompositionPreview.GetElementVisual(overlay);var fade=visual.Compositor.CreateScalarKeyFrameAnimation();fade.InsertKeyFrame(1,0);fade.Duration=TimeSpan.FromMilliseconds(300);visual.StartAnimation("Opacity",fade);await Task.Delay(300);root.Children.Remove(overlay);
   } finally {changingTheme=false;}
@@ -136,7 +158,9 @@ public sealed partial class MainWindow : Window
  private void ApplyTheme()
  {
   dark=ReadDarkTheme();startupWindowBackground?.UpdateTheme(dark);root.RequestedTheme=dark?ElementTheme.Dark:ElementTheme.Light;accent=settings.GetColorValue(dark?UIColorType.AccentLight2:UIColorType.AccentDark1);
-  Application.Current.Resources["SystemAccentColor"]=accent;Application.Current.Resources["ControlCornerRadius"]=new CornerRadius(15);Application.Current.Resources["OverlayCornerRadius"]=new CornerRadius(16);Application.Current.Resources["ContentControlThemeFontFamily"]=bodyFont;
+  settingsResizeUnderlay ??= new(hwnd);
+  settingsResizeUnderlay.Apply(dark);
+  root.Resources["SystemAccentColor"]=accent;root.Resources["ControlCornerRadius"]=new CornerRadius(15);root.Resources["OverlayCornerRadius"]=new CornerRadius(16);root.Resources["ContentControlThemeFontFamily"]=bodyFont;
   if(Environment.OSVersion.Version.Build>=22000&&Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported()){SystemBackdrop=new MicaBackdrop();root.Background=Brush("#00000000");}else{SystemBackdrop=null;root.Background=Brush(dark?"#202020":"#F3F3F3");}
   card.Background=Brush(dark?"#181818":"#FFFFFF");card.Shadow=new ThemeShadow();card.Translation=new(0,0,12);
  }
@@ -149,6 +173,7 @@ public sealed partial class MainWindow : Window
  private void OnWindowChanged(AppWindow sender,AppWindowChangedEventArgs args)
  {
   if(closing)return;
+  if(args.DidVisibilityChange && !sender.IsVisible)HandleSettingsResizeMessage(0x0232);
 #if HALO_BATTERY_VERIFICATION
   if(args.DidPositionChange&&windowInteractionMetrics is {} metrics)metrics.NativePositionEvents++;
 #endif
@@ -168,7 +193,7 @@ public sealed partial class MainWindow : Window
   var glyph=(FrameworkElement)LucideIcon(maximized?"minimize-2":"maximize-2",HeaderIconSize*2/3,null,2.25);
   glyph.Tag=maximized?"restore":"maximize";glyph.Opacity=ChromeGlyphOpacity(maximizeButton);maximizeButton.Content=glyph;
   var label=T(maximized?"settings.restore":"settings.maximize");
-  ToolTipService.SetToolTip(maximizeButton,label);AutomationProperties.SetName(maximizeButton,label);
+  SetControlToolTip(maximizeButton,label);AutomationProperties.SetName(maximizeButton,label);
  }
  private Button HeaderButton(string glyph,string label)
  {
@@ -195,13 +220,13 @@ public sealed partial class MainWindow : Window
    ConfigureCloseCornerTarget(button);
   }
   BindChromeGlyph(button,()=>button.Content as FrameworkElement,close:glyph=="x");
-  ToolTipService.SetToolTip(button,label);AutomationProperties.SetName(button,label);
+  SetControlToolTip(button,label);AutomationProperties.SetName(button,label);
   return button;
  }
  private void BuildHeader()
  {
   header.Children.Clear();
-  hamburger=HeaderButton("menu",MenuName);hamburger.Margin=new(HeaderEdgeInset,0,0,0);hamburger.HorizontalAlignment=HorizontalAlignment.Left;hamburger.Click+=(_,_)=>ToggleRail();header.Children.Add(hamburger);
+  hamburger=HeaderButton("menu",MenuName);hamburger.Margin=new(HeaderEdgeInset,0,0,0);hamburger.HorizontalAlignment=HorizontalAlignment.Left;hamburger.Click+=(_,_)=>ToggleRail();header.Children.Add(hamburger);RefreshHamburgerToolTip();
   pill.Background=Brush("#00000000");
   pill.Child=BuildNativeHeaderBrand();pill.IsHitTestVisible=false;header.Children.Add(pill);
   windowButtons.Children.Clear();var minimize=HeaderButton("minus",T("settings.minimize"));maximizeButton=HeaderButton("maximize-2",T("settings.maximize"));displayedMaximized=null;var close=HeaderButton("x",T("settings.close"));foreach(var button in new[]{minimize,maximizeButton,close})windowButtons.Children.Add(button);minimize.Click+=(_,_)=>((OverlappedPresenter)AppWindow.Presenter).Minimize();maximizeButton.Click+=(_,_)=>{var p=(OverlappedPresenter)AppWindow.Presenter;if(p.State==OverlappedPresenterState.Maximized)p.Restore();else p.Maximize();UpdateMaximizeButton();};close.Click+=(_,_)=>Close();header.Children.Add(windowButtons);UpdateMaximizeButton();PositionPill();
@@ -222,6 +247,7 @@ public sealed partial class MainWindow : Window
  private double PageInset(double width)=>44*width/contentWidth;
  private void LayoutPage(StackPanel content,double viewport)
  {
+  foreach(var (page,scroll) in pageHosts)if(ReferenceEquals(page,content))UpdateGeneralExitViewport(scroll);
 #if HALO_BATTERY_VERIFICATION
   if(windowInteractionMetrics is {} metrics)metrics.LayoutCalls++;
 #endif
@@ -236,9 +262,10 @@ public sealed partial class MainWindow : Window
   // Moving the content does not change card bounds relative to that content.
   if(geometryChanged)InvalidateCardSpotlightGeometry();else RequestSpotlightFrame();
  }
- private void LayoutPages(){foreach(var (content,scroll) in pageHosts)LayoutPage(content,scroll.ViewportWidth>0?scroll.ViewportWidth:scroll.ActualWidth);PositionOverscrollIndicator();PositionGeneralFooter();}
+ private void LayoutPages(){foreach(var (content,scroll) in pageHosts)LayoutPage(content,scroll.ViewportWidth>0?scroll.ViewportWidth:scroll.ActualWidth);PositionOverscrollIndicator();}
  private void PositionPill()
  {
+  if(settingsSizingLoop){windowChromeDeferred=true;return;}
   pill.HorizontalAlignment=HorizontalAlignment.Center;pill.Margin=new(0);
   LayoutPages();
  }
@@ -247,7 +274,8 @@ public sealed partial class MainWindow : Window
  private void ToggleRail()
  {
   expanded=!expanded;var target=expanded?228.0:64.0;StopRail();CaptureWindowState();
-  if(hamburger is not null){ToolTipService.SetToolTip(hamburger,MenuName);AutomationProperties.SetName(hamburger,MenuName);}
+  if(hamburger is not null){RefreshHamburgerToolTip();AutomationProperties.SetName(hamburger,MenuName);}
+  RefreshRailToolTips();
   if(!settings.AnimationsEnabled){rail.Width=new(target);FinishRail();return;}
   var start=rail.Width.Value;var began=Stopwatch.StartNew();var fromOpacity=navLabels.FirstOrDefault()?.Opacity??(expanded?0.0:1.0);var toOpacity=expanded?1.0:0.0;
   // The ScrollViewer's SizeChanged callback lays out the committed viewport.
@@ -446,7 +474,8 @@ public sealed partial class MainWindow : Window
    foreach(var key in new[]{"ButtonForegroundPointerOver","ButtonForegroundPressed"})b.Resources[key]=TextBrush;
   }
   if(primary){b.Background=Brush($"#{accent.R:X2}{accent.G:X2}{accent.B:X2}");b.Foreground=Brush(dark?"#000000":"#FFFFFF");b.FontWeight=Microsoft.UI.Text.FontWeights.SemiBold;}
-  if(!enabled){ToolTipService.SetToolTip(b,Later);AutomationProperties.SetHelpText(b,Later);}
+  if(!enabled){SetControlToolTip(b,Later);AutomationProperties.SetHelpText(b,Later);}
+  else SetControlToolTip(b,label);
   if(!chrome)EnableControlSpotlight(b);
   return b;
  }
@@ -460,6 +489,7 @@ public sealed partial class MainWindow : Window
  private CardView MakeCard(string title,string description,UIElement? action,object icon,bool expandable)
  {
   var iconElement=icon switch{string glyph=>(UIElement)Icon(glyph),UIElement element=>element,_=>null};
+  SetActionToolTips(action,title,description);
   var card=new CardView(this,iconElement,Text(title),description.Length>0?Text(description,12,true):null,action,expandable);cards.Add(card);return card;
  }
  // Все иконки карточек - один стиль: контур 1,5 в сетке 24, размер 20 (как «Адресная строка» и «Полосы прокрутки»).
@@ -520,6 +550,7 @@ public sealed partial class MainWindow : Window
   // The content receives bubbling wheel input before its ScrollViewer parent
   // starts native scrolling. A transparent fill also catches gaps between cards.
   var host=new Grid{HorizontalAlignment=HorizontalAlignment.Stretch,Background=Brush("#00000000")};host.Children.Add(content);
+  if(current=="general")BuildGeneralExitPage(host,content);
   AttachContentWheelNavigation(host);
   var scroll=new ScrollViewer{Content=host,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
   pageHosts.Clear();pageHosts.Add((content,scroll));

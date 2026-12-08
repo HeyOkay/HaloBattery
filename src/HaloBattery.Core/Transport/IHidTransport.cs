@@ -1,6 +1,11 @@
 namespace HaloBattery.Core.Transport;
 
-public sealed record HidDeviceInfo(byte[] Path, ushort VendorId, ushort ProductId, string? SerialNumber, ushort ReleaseNumber, string? Manufacturer, string? Product, ushort UsagePage, ushort Usage, int InterfaceNumber);
+public sealed record HidDeviceInfo(byte[] Path, ushort VendorId, ushort ProductId, string? SerialNumber, ushort ReleaseNumber, string? Manufacturer, string? Product, ushort UsagePage, ushort Usage, int InterfaceNumber)
+{
+    // Distinguish an old backend with no field from a backend reporting unknown/null.
+    public int? BusType { get; init; }
+    public bool BusTypePresent { get; init; }
+}
 public sealed record HidReportLengths(int Input, int Output, int Feature);
 public interface IHidTransport
 {

@@ -70,6 +70,8 @@ public sealed partial class MainWindow
         }
         Closed += (_, _) =>
         {
+            HandleSettingsResizeMessage(0x0232);
+            settingsResizeUnderlay?.Restore();
             if (closeCornerCallback is not { } callback) return;
             RemoveCloseCornerSubclass(hwnd, callback, CloseCornerSubclassId);
             closeCornerCallback = null;
@@ -79,6 +81,7 @@ public sealed partial class MainWindow
     private nint RouteCloseCorner(nint window, uint message, nint data, nint position, nuint id, nuint context)
     {
         var hit = DefCloseCornerSubclass(window, message, data, position);
+        HandleSettingsResizeMessage(message);
         // Keep native resize behavior everywhere except this actual Button.
         // Returning HTCLIENT lets WinUI handle hover, capture, Click and keyboard
         // activation normally; no synthetic pointer events or duplicate actions.

@@ -1,0 +1,142 @@
+using HaloBattery.Core.Providers.Vendors;
+using HaloBattery.Tests.Golden;
+using Xunit;
+using static HaloBattery.Tests.ReceiverPushWire;
+
+namespace HaloBattery.Tests;
+
+public sealed class AjazzTests
+{
+    [Fact]
+    public void StartupReadIsExactlyTheSourcedZeroReportTenCommand()
+    {Assert.Equal(AjRequest(),AjazzProvider.MakeRequest());}
+
+    [Theory]
+    [InlineData(1,0,true)] [InlineData(100,1,false)] [InlineData(75,255,false)]
+    public void InfoLevelAndInvertedChargeFlagAreSourceExact(byte level,byte flag,bool expected)
+    {var r=AjInfo(level,flag);Assert.Equal(((int)level,"info",(bool?)expected),AjazzProvider.ParseReply(r));Assert.Equal(((int)level,"info",(bool?)expected),AjazzProvider.ParseReply([0,..r]));}
+
+    [Theory]
+    [InlineData(0)] [InlineData(101)] [InlineData(255)]
+    public void ZeroAndOutOfRangeAreRefusedInInfoAndAnnouncements(byte level)
+    {Assert.Null(AjazzProvider.ParseReply(AjInfo(level)));Assert.Null(AjazzProvider.ParseReply(Announce(level)));}
+
+    [Fact]
+    public void InfoRequiresChecksumAndAllHeaderFieldsWhileAnnouncementHasNoChargingFlag()
+    {Assert.Equal((75,"announcement",(bool?)null),AjazzProvider.ParseReply(Announce()));Assert.Null(AjazzProvider.ParseReply(Announce(live:0)));foreach(int index in new[]{0,1,2,3,13,31}){var r=AjInfo();r[index]^=0xff;Assert.Null(AjazzProvider.ParseReply(r));}Assert.Null(AjazzProvider.ParseReply(AjInfo()[..31]));Assert.Null(AjazzProvider.ParseReply([0,..AjInfo(),0]));}
+
+    [Theory]
+    [InlineData(1,1)] [InlineData(100,100)] [InlineData(0,null)] [InlineData(101,null)] [InlineData(255,null)]
+    public void SeriesAndDiagnosticOnlyAcceptDocumentedNumberedWindowsHeader(byte raw,int? expected)
+    {Assert.Equal(expected,AjazzProvider.ParseSeriesReply(SeriesReply(raw)));Assert.Equal(expected,AjazzProvider.ParseAj159Diagnostic(SeriesReply(raw)));Assert.Null(AjazzProvider.ParseSeriesReply(SeriesReply(raw),0xf7));}
+
+    [Fact]
+    public void SeriesRejectsUnknownReportAndPaddingWithoutInventingOtherPayloadGates()
+    {Assert.Null(AjazzProvider.ParseSeriesReply([0x99,0,0,70]));Assert.Null(AjazzProvider.ParseSeriesReply([5,1,0,70]));Assert.Null(AjazzProvider.ParseSeriesReply([5,0,1,70]));Assert.Null(AjazzProvider.ParseSeriesReply([0,5,0,0,70]));Assert.Equal(70,AjazzProvider.ParseSeriesReply([5,0,0,70,0xff]));}
+
+    [Fact]
+    public void CandidatePreferenceIsNotAFilterAndNeverIncludesPointerCollectionOrDuplicatePath()
+    {var mouse=Aj("mouse",page:1,usage:2);var consumer=Aj("consumer",page:0xc,usage:1);var bad=Aj("bad",page:0xffff);var vendor=Aj("vendor",page:0xff00);var fit=Aj("fit",page:0);var t=new ReceiverPushTransport([]);t.Caps.Set(bad,output:64);t.Caps.Set(fit,output:33);var p=new AjazzProvider(t,t.Clock,t.Caps);Assert.Equal(new[]{fit,vendor,consumer,bad},p.Candidates([mouse,consumer,bad,vendor,fit,fit]));Assert.Equal(4,t.Caps.Calls.Count);t.Complete();}
+
+    [Fact]
+    public async Task InfoBehindAnnouncementWinsImmediatelyAndStopsOtherReads()
+    {var a=Aj();var t=new ReceiverPushTransport([Open(a),Write(AjRequest()),Read(33,250,Announce(74)),Read(33,250,AjInfo(75)),Close()]);var r=await new AjazzProvider(t,t.Clock,t.Caps).AskAsync(a);Assert.True(r.Accepted);Assert.Equal((75,"info",(bool?)false),r.Reading);t.Complete();}
+
+    [Fact]
+    public async Task NewestAnnouncementIsFallbackOnlyAfterAllFiveReads()
+    {var a=Aj();var t=new ReceiverPushTransport([Open(a),Write(AjRequest()),Read(33,250,Announce(75)),Read(33,250,Announce(74)),Read(33,250),Read(33,250),Read(33,250),Close()]);var r=await new AjazzProvider(t,t.Clock,t.Caps).AskAsync(a);Assert.True(r.Accepted);Assert.Equal((74,"announcement",(bool?)null),r.Reading);t.Complete();}
+
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(32)] [InlineData(33)]
+    public async Task OrdinaryNonnegativeShortWritesAreAcceptedRatherThanStrictDiagnosticWrites(int sent)
+    {var a=Aj();var t=new ReceiverPushTransport([Open(a),Write(AjRequest(),sent),Read(33,250,AjInfo()),Close()]);var r=await new AjazzProvider(t,t.Clock,t.Caps).AskAsync(a);Assert.True(r.Accepted);Assert.Equal(75,r.Reading?.Level);t.Complete();}
+
+    [Fact]
+    public async Task ReadErrorAfterAnnouncementDiscardsFallbackAndAcceptedPath()
+    {var a=Aj();var t=new ReceiverPushTransport([Open(a),Write(AjRequest()),Read(33,250,Announce()),Read(33,250) with{Failure=new IOException("gone")},Close()]);var r=await new AjazzProvider(t,t.Clock,t.Caps).AskAsync(a);Assert.Null(r.Reading);Assert.False(r.Accepted);t.Complete();}
+
+    [Fact]
+    public async Task SeriesTriesThirtyThreeSixtyFiveSixtySevenAndKeepsDuplicateNestedGetLengths()
+    {var a=Alt();var s=new List<HidReplayStep>();SeriesAsk(s,a,null);var t=new ReceiverPushTransport(s);var r=await new AjazzProvider(t,t.Clock,t.Caps).AskSeriesAsync(a);Assert.True(r.Accepted);Assert.Null(r.Reading);Assert.Equal(new double[]{50,50,50},t.Clock.Delays);t.Complete();}
+
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(32)]
+    public async Task SeriesAcceptsEveryNonnegativeWriteAndReadsOnlyReportFive(int sent)
+    {var a=Alt();var t=new ReceiverPushTransport([Open(a),Send(SeriesRequest(33),sent),Feature(5,33,SeriesReply()),Close()]);var r=await new AjazzProvider(t,t.Clock,t.Caps).AskSeriesAsync(a);Assert.True(r.Accepted);Assert.Equal((70,"status",(bool?)null),r.Reading);Assert.Equal(new double[]{50},t.Clock.Delays);t.Complete();}
+
+    [Fact]
+    public async Task AJ159EnabledOrdinaryPollUsesFfffTwoEvenWithNonstandardInterface()
+    {var a=Alt(iface:9);var s=new List<HidReplayStep>{Enum(0x249a),Enum(0x248a),Enum(0x3151,a)};SeriesAsk(s,a,SeriesReply());var t=new ReceiverPushTransport(s);var r=Assert.Single(await new AjazzProvider(t,t.Clock,t.Caps).PollAsync());Assert.Equal(("ajazz:402d",70,true,false),(r.Key,r.Level,r.Online,r.ChargingKnown));t.Complete();}
+
+    [Fact]
+    public async Task PrimarySuccessPreventsCableAndAlternateEnumeration()
+    {var a=Aj();var s=new List<HidReplayStep>{Enum(0x249a,a)};AjAsk(s,a,AjInfo());var t=new ReceiverPushTransport(s);Assert.Single(await new AjazzProvider(t,t.Clock,t.Caps).PollAsync());t.Complete();}
+
+    [Fact]
+    public async Task AcceptedPrimaryPathIsRememberedAndTriedBeforeOtherCandidates()
+    {var a=Aj("refused",page:0xc);var b=Aj("accepted",page:1);var s=new List<HidReplayStep>{Enum(0x249a,a,b),Open(a),Write(AjRequest(),-1),Close()};AjAsk(s,b,AjInfo());s.Add(Enum(0x249a,a,b));AjAsk(s,b,AjInfo(80));var t=new ReceiverPushTransport(s);var p=new AjazzProvider(t,t.Clock,t.Caps);await p.PollAsync();Assert.Equal(b.Path,p.SnapshotState().Chosen);Assert.Equal(80,Assert.Single(await p.PollAsync()).Level);t.Complete();}
+
+    [Fact]
+    public async Task WirelessAnnouncementCannotReusePreviousChargingButCableAnnouncementCan()
+    {var a=Aj();var w=Aj("wire",true);var s=new List<HidReplayStep>{Enum(0x249a,a)};AjAsk(s,a,AjInfo(56,0));s.Add(Enum(0x249a,a));s.Add(Open(a));s.Add(Write(AjRequest()));s.Add(Read(33,250,Announce(74)));for(int n=0;n<4;n++)s.Add(Read(33,250));s.Add(Close());s.Add(Enum(0x249a));s.Add(Enum(0x248a,w));s.Add(Open(w));s.Add(Write(AjRequest()));s.Add(Read(33,250,Announce(75)));for(int n=0;n<4;n++)s.Add(Read(33,250));s.Add(Close());var t=new ReceiverPushTransport(s);var p=new AjazzProvider(t,t.Clock,t.Caps);Assert.True(Assert.Single(await p.PollAsync()).Charging);Assert.False(Assert.Single(await p.PollAsync()).Charging);Assert.True(p.SnapshotState().Charging);Assert.True(Assert.Single(await p.PollAsync()).Charging);Assert.Equal(w.Path,p.SnapshotState().WiredChosen);t.Complete();}
+
+    [Theory]
+    [InlineData(299999,true)] [InlineData(300000,false)]
+    public async Task PrimarySilentCacheUsesStrictSourceBoundaryAndStillShowsNoLinkAfterExpiry(long age,bool retained)
+    {var a=Aj();var s=new List<HidReplayStep>{Enum(0x249a,a)};AjAsk(s,a,AjInfo());s.Add(Enum(0x249a,a));AjAsk(s,a,null);s.Add(Enum(0x248a));var t=new ReceiverPushTransport(s);t.AdvanceReadTime=false;var p=new AjazzProvider(t,t.Clock,t.Caps);await p.PollAsync();t.Clock.Milliseconds=age;var r=Assert.Single(await p.PollAsync());Assert.Equal(retained?(int?)75:null,r.Level);Assert.False(r.Online);t.Complete();}
+
+    [Theory]
+    [InlineData(299999,true)] [InlineData(300000,false)]
+    public async Task AlternateSilentCacheHasIndependentChosenPathAndStrictBoundary(long age,bool retained)
+    {var a=Alt();var s=new List<HidReplayStep>{Enum(0x249a),Enum(0x248a),Enum(0x3151,a)};SeriesAsk(s,a,SeriesReply());s.Add(Enum(0x249a));s.Add(Enum(0x248a));s.Add(Enum(0x3151,a));SeriesAsk(s,a,null);var t=new ReceiverPushTransport(s);var p=new AjazzProvider(t,t.Clock,t.Caps);await p.PollAsync();t.Clock.Milliseconds=age;var r=Assert.Single(await p.PollAsync());Assert.Equal(retained?(int?)70:null,r.Level);Assert.False(r.Online);Assert.False(r.ChargingKnown);Assert.Equal(a.Path,p.SnapshotState().Alt[0x402d].Chosen);t.Complete();}
+
+    [Theory]
+    [InlineData(4)] [InlineData(65)] [InlineData(32768)]
+    public async Task DiagnosticUsesOpenedFeatureCapacityExactWriteAndThirtyMsDelay(int length)
+    {var a=Alt();var t=new ReceiverPushTransport([Open(a),Lengths(feature:length),Send(SeriesRequest(length)),Feature(5,length,SeriesReply()[..4]),Close()]);var r=await new AjazzProvider(t,t.Clock,t.Caps).DiagnoseAj159Async(a);Assert.Equal(((int?)70,true),r);Assert.Equal(new double[]{30},t.Clock.Delays);Assert.Empty(t.Caps.Calls);t.Complete();}
+
+    [Theory]
+    [InlineData(0)] [InlineData(3)] [InlineData(32769)]
+    public async Task DiagnosticRejectsInvalidCapsBeforeAnyRequest(int length)
+    {var a=Alt();var t=new ReceiverPushTransport([Open(a),Lengths(feature:length),Close()]);Assert.Equal(((int?)null,false),await new AjazzProvider(t,t.Clock,t.Caps).DiagnoseAj159Async(a));t.Complete();}
+
+    [Fact]
+    public async Task DiagnosticRejectsInjectedNullMetadataEvenWhenSupplementalCapsWouldBeValid()
+    {var a=Alt();var t=new ReceiverPushTransport([Open(a),new(HidReplayOperation.GetReportLengths){DeviceId="a",ReportLengths=null},Close()]);t.Caps.Set(a,feature:65);Assert.Equal(((int?)null,false),await new AjazzProvider(t,t.Clock,t.Caps).DiagnoseAj159Async(a));Assert.Empty(t.Caps.Calls);t.Complete();}
+
+    [Theory]
+    [InlineData(-1)] [InlineData(0)] [InlineData(64)] [InlineData(66)]
+    public async Task DiagnosticRejectsNonexactWritesWithoutGet(int count)
+    {var a=Alt();var t=new ReceiverPushTransport([Open(a),Lengths(feature:65),Send(SeriesRequest(65),count),Close()]);Assert.Equal(((int?)null,false),await new AjazzProvider(t,t.Clock,t.Caps).DiagnoseAj159Async(a));t.Complete();}
+
+    [Fact]
+    public async Task DiagnosticStrictInterfaceGateDoesNotLeakIntoOrdinaryAlternatePolling()
+    {var a=Alt(iface:9);var t=new ReceiverPushTransport([]);Assert.Equal(((int?)null,false),await new AjazzProvider(t,t.Clock,t.Caps).DiagnoseAj159Async(a));t.Complete();}
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task LatePrimaryReadOrFinalCloseCancellationRestoresAllSnapshotFields(bool close)
+    {var a=Aj();var s=new List<HidReplayStep>{Enum(0x249a,a)};AjAsk(s,a,AjInfo());s.Add(Enum(0x249a,a));AjAsk(s,a,AjInfo(99));var t=new ReceiverPushTransport(s);var p=new AjazzProvider(t,t.Clock,t.Caps);await p.PollAsync();var before=p.SnapshotState();using var c=new CancellationTokenSource();if(close)t.AfterClose=c.Cancel;else t.AfterRead=c.Cancel;await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>p.PollAsync(c.Token));AssertSameState(before,p.SnapshotState());t.Complete();}
+
+    [Theory]
+    [InlineData(0,false)] [InlineData(0,true)] [InlineData(1,false)] [InlineData(1,true)] [InlineData(2,false)] [InlineData(2,true)]
+    public async Task WiredAlternateAndDiagnosticLateIoOrCloseRestoreEverySeededCacheAndPath(int route,bool close)
+    {
+        var a=route==0?Aj("wire",true):Alt();var s=new List<HidReplayStep>();
+        if(route==0){s.Add(Enum(0x249a));s.Add(Enum(0x248a,a));AjAsk(s,a,AjInfo(99));}
+        else if(route==1){s.Add(Enum(0x249a));s.Add(Enum(0x248a));s.Add(Enum(0x3151,a));SeriesAsk(s,a,SeriesReply(99));}
+        else{s.Add(Open(a));s.Add(Lengths(feature:65));s.Add(Send(SeriesRequest(65)));s.Add(Feature(5,65,SeriesReply(99)));s.Add(Close());}
+        var t=new ReceiverPushTransport(s);var p=new AjazzProvider(t,t.Clock,t.Caps);
+        p.RestoreState(new((52,900),true,[1,2],[3,4],new Dictionary<ushort,AjazzAltState>{{0x402d,new([5,6],(53,901),true)},{0x5031,new([7,8],(54,902),false)}}));
+        var before=p.SnapshotState();using var c=new CancellationTokenSource();if(close)t.AfterClose=c.Cancel;else t.AfterRead=c.Cancel;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async()=>{if(route==2)await p.DiagnoseAj159Async(a,c.Token);else await p.PollAsync(c.Token);});
+        AssertSameState(before,p.SnapshotState());t.Complete();
+    }
+
+    [Fact]
+    public async Task AcknowledgedAlternateDiagnosticStillReturnsPrimaryBeforeAnyCableOrAltEnumeration()
+    {var a=Aj();var s=new List<HidReplayStep>{Enum(0x249a,a)};AjAsk(s,a,AjInfo());var t=new ReceiverPushTransport(s);var p=new AjazzProvider(t,t.Clock,t.Caps);var r=Assert.Single(await p.PollExperimentalAltAsync(new HashSet<(ushort,ushort)>{(0x3151,0x5031)},true));Assert.Equal("ajazz:5c2f",r.Key);Assert.Empty(p.SnapshotState().Alt);t.Complete();}
+
+    private static void AssertSameState(AjazzSnapshot expected,AjazzSnapshot actual)
+    {Assert.Equal(expected.Last,actual.Last);Assert.Equal(expected.Charging,actual.Charging);Assert.Equal(expected.Chosen,actual.Chosen);Assert.Equal(expected.WiredChosen,actual.WiredChosen);Assert.Equal(expected.Alt.Keys.OrderBy(x=>x),actual.Alt.Keys.OrderBy(x=>x));foreach(var item in expected.Alt){Assert.Equal(item.Value.Last,actual.Alt[item.Key].Last);Assert.Equal(item.Value.Charging,actual.Alt[item.Key].Charging);Assert.Equal(item.Value.Chosen,actual.Alt[item.Key].Chosen);}}
+}

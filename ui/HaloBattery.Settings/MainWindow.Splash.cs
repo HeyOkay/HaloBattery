@@ -125,7 +125,8 @@ public sealed partial class MainWindow
             startupBackgroundPaintSample=startupWindowBackground!.VerifyPaintColor();
 #endif
         PrepareSettingsWindowForShow();
-        AppWindow.Show();Activate();
+        if(FeatureVerificationGuard.Allowed)FeatureVerificationGuard.ShowBackground(this);
+        else {AppWindow.Show();Activate();}
         Bridge.SendVisibility(true);
         startupRevealDeadline=new();
         _=RevealStartupOnFailureAsync(startupRevealDeadline.Token);

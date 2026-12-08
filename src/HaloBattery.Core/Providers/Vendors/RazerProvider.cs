@@ -1,0 +1,405 @@
+using System.Collections.ObjectModel;
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Providers.Vendors.Razer;
+using HaloBattery.Core.Transport;
+
+namespace HaloBattery.Core.Providers.Vendors;
+
+// Exact routing/state port of providers/razer.py. The 90-byte frames and PID/TID
+// table come from OpenRazer razer_attr_read_charge_level (mouse driver commit
+// 6820f9da16, SE 477f4d6d3ab7, PRs #2975/#2751) and keyboard driver's
+// razer_get_report_params/razer_attr_read_charge_level. Pro Type Ultra 9f:
+// HaloBattery #196 retest. Foreign-buffer bounded resend: issues #3/#108.
+// PA/2020/V3 have their own sourced helpers; a product name NEVER grants PA.
+public class RazerProvider : IDeviceProvider, IDisposable
+{
+    protected readonly record struct Group(ushort Pid, string Serial);
+    protected sealed record Candidate(byte[] Path, byte Tid);
+    public readonly record struct Reading(int? Status, int? Level, bool? Charging);
+    private readonly IHidTransport transport;
+    private readonly IClock clock;
+    private readonly SemaphoreSlim pollGate = new(1, 1);
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly BlacksharkProtocol pa;
+    private readonly Blackshark2020Protocol old;
+    protected readonly List<string> diagnostics = [];
+    protected readonly Dictionary<Group, Candidate> cache = [];
+    protected readonly Dictionary<Group, Candidate> good = [];
+    protected readonly Dictionary<Group, Candidate> paCache = [];
+    protected readonly Dictionary<string, double> dead = [];
+    protected readonly Dictionary<string, (int Level, bool Charging, double When)> last = [];
+    private readonly Dictionary<string, string> failing = [];
+    private readonly Dictionary<string, BlacksharkV3Protocol.Session> v3 = [];
+    private int disposed;
+    public const ushort VendorId = 0x1532;
+    public const int StatusOk = 2, StatusBusy = 1, StatusTimeout = 4, StatusForeign = 0x100;
+    public const double AsleepKeepSeconds = 300;
+    private static readonly byte[] TransactionIds = [0x1f, 0x3f, 0xff, 0x9f, 8];
+    private static readonly string[] WirelessWords = ["hyperspeed", "wireless", "receiver", "dongle", "dock", "blackshark", "barracuda", "nari"];
+    private static readonly IReadOnlyDictionary<ushort, (string Name, byte Tid)> known = new ReadOnlyDictionary<ushort, (string Name, byte Tid)>(new Dictionary<ushort, (string Name, byte Tid)>
+    {
+        [0x0528] = ("Razer BlackShark V2 Pro (2020)", 0x3f),
+        [0x0555] = ("Razer BlackShark V2 Pro (2023)", 0x3f),
+        [0x0556] = ("Razer BlackShark V2 Pro (2023)", 0x3f),
+        [0x0557] = ("Razer BlackShark V2 Pro (2023)", 0x3f),
+        [0x057a] = ("Razer BlackShark V3", 0x3f),
+        [0x0577] = ("Razer BlackShark V3 Pro", 0x3f),
+        [0x00a4] = ("Razer Mouse Dock Pro", 0x1f),
+        [0x0290] = ("Razer DeathStalker V2 Pro", 0x9f),
+        [0x0292] = ("Razer DeathStalker V2 Pro", 0x1f),
+        [0x0296] = ("Razer DeathStalker V2 Pro TKL", 0x9f),
+        [0x0298] = ("Razer DeathStalker V2 Pro TKL", 0x1f),
+        [0x0271] = ("Razer BlackWidow V3 Mini HyperSpeed", 0x9f),
+        [0x0258] = ("Razer BlackWidow V3 Mini HyperSpeed", 0x1f),
+        [0x02ba] = ("Razer BlackWidow V4 Mini HyperSpeed", 0x9f),
+        [0x02b9] = ("Razer BlackWidow V4 Mini HyperSpeed", 0x1f),
+        [0x02d5] = ("Razer BlackWidow V4 Tenkeyless HyperSpeed", 0x9f),
+        [0x02d7] = ("Razer BlackWidow V4 Tenkeyless HyperSpeed", 0x1f),
+        [0x001f] = ("Razer Naga Epic", 0xff),
+        [0x0024] = ("Razer Mamba (2012)", 0xff),
+        [0x0025] = ("Razer Mamba (2012)", 0xff),
+        [0x0032] = ("Razer Ouroboros", 0xff),
+        [0x003e] = ("Razer Naga Epic Chroma", 0xff),
+        [0x003f] = ("Razer Naga Epic Chroma", 0xff),
+        [0x0044] = ("Razer Mamba", 0xff),
+        [0x0045] = ("Razer Mamba", 0xff),
+        [0x0059] = ("Razer Lancehead", 0x3f),
+        [0x005a] = ("Razer Lancehead", 0x3f),
+        [0x0062] = ("Razer Atheris", 0x1f),
+        [0x006f] = ("Razer Lancehead Wireless", 0x1f),
+        [0x0070] = ("Razer Lancehead Wireless", 0x1f),
+        [0x0072] = ("Razer Mamba Wireless", 0x3f),
+        [0x0073] = ("Razer Mamba Wireless", 0x3f),
+        [0x0077] = ("Razer Pro Click", 0x1f),
+        [0x0080] = ("Razer Pro Click", 0x1f),
+        [0x007a] = ("Razer Viper Ultimate", 0xff),
+        [0x007b] = ("Razer Viper Ultimate", 0xff),
+        [0x007c] = ("Razer DeathAdder V2 Pro", 0x3f),
+        [0x007d] = ("Razer DeathAdder V2 Pro", 0x3f),
+        [0x0083] = ("Razer Basilisk X HyperSpeed", 0xff),
+        [0x0086] = ("Razer Basilisk Ultimate", 0x1f),
+        [0x0088] = ("Razer Basilisk Ultimate", 0x1f),
+        [0x008f] = ("Razer Naga Pro", 0x1f),
+        [0x0090] = ("Razer Naga Pro", 0x1f),
+        [0x0094] = ("Razer Orochi V2", 0x1f),
+        [0x009a] = ("Razer Pro Click Mini", 0x1f),
+        [0x009c] = ("Razer DeathAdder V2 X HyperSpeed", 0x1f),
+        [0x009e] = ("Razer Viper Mini SE", 0x1f),
+        [0x009f] = ("Razer Viper Mini SE", 0x1f),
+        [0x00a5] = ("Razer Viper V2 Pro", 0x1f),
+        [0x00a6] = ("Razer Viper V2 Pro", 0x1f),
+        [0x00a7] = ("Razer Naga V2 Pro", 0x1f),
+        [0x00a8] = ("Razer Naga V2 Pro", 0x1f),
+        [0x00aa] = ("Razer Basilisk V3 Pro", 0x1f),
+        [0x00ab] = ("Razer Basilisk V3 Pro", 0x1f),
+        [0x00af] = ("Razer Cobra Pro", 0x1f),
+        [0x00b0] = ("Razer Cobra Pro", 0x1f),
+        [0x00b3] = ("Razer HyperPolling Dongle", 0x1f),
+        [0x00b4] = ("Razer Naga V2 HyperSpeed", 0x1f),
+        [0x00b6] = ("Razer DeathAdder V3 Pro", 0x1f),
+        [0x00b7] = ("Razer DeathAdder V3 Pro", 0x1f),
+        [0x00b8] = ("Razer Viper V3 HyperSpeed", 0x1f),
+        [0x00b9] = ("Razer Basilisk V3 X HyperSpeed", 0x1f),
+        [0x00be] = ("Razer DeathAdder V4 Pro", 0x1f),
+        [0x00bf] = ("Razer DeathAdder V4 Pro", 0x1f),
+        [0x00c0] = ("Razer Viper V3 Pro", 0x1f),
+        [0x00c1] = ("Razer Viper V3 Pro", 0x1f),
+        [0x00de] = ("Razer Viper V3 Pro SE", 0x1f),
+        [0x00df] = ("Razer Viper V3 Pro SE", 0x1f),
+        [0x00e5] = ("Razer Viper V4 Pro", 0x1f),
+        [0x00e6] = ("Razer Viper V4 Pro", 0x1f),
+        [0x00e2] = ("Razer Basilisk V4 Pro", 0x1f),
+        [0x00e3] = ("Razer Basilisk V4 Pro", 0x1f),
+        [0x00c2] = ("Razer DeathAdder V3 Pro", 0x1f),
+        [0x00c3] = ("Razer DeathAdder V3 Pro", 0x1f),
+        [0x00c4] = ("Razer DeathAdder V3 HyperSpeed", 0x1f),
+        [0x00c5] = ("Razer DeathAdder V3 HyperSpeed", 0x1f),
+        [0x00c7] = ("Razer Pro Click V2 Vertical Edition", 0x1f),
+        [0x00c8] = ("Razer Pro Click V2 Vertical Edition", 0x1f),
+        [0x00cc] = ("Razer Basilisk V3 Pro 35K", 0x1f),
+        [0x00cd] = ("Razer Basilisk V3 Pro 35K", 0x1f),
+        [0x00d0] = ("Razer Pro Click V2", 0x1f),
+        [0x00d1] = ("Razer Pro Click V2", 0x1f),
+        [0x00d3] = ("Razer Basilisk Mobile", 0x1f),
+        [0x00d4] = ("Razer Basilisk Mobile", 0x1f),
+        [0x00d6] = ("Razer Basilisk V3 Pro 35K Phantom Green", 0x1f),
+        [0x00d7] = ("Razer Basilisk V3 Pro 35K Phantom Green", 0x1f),
+        [0x025a] = ("Razer BlackWidow V3 Pro", 0x3f),
+        [0x025c] = ("Razer BlackWidow V3 Pro", 0x9f),
+        [0x027b] = ("Razer Pro Type Ultra", 0x9f),
+    });
+    private static readonly IReadOnlyDictionary<ushort, int> keyboardInterfaces = new ReadOnlyDictionary<ushort, int>(new Dictionary<ushort, int>
+    {
+        [0x0290] = 2, [0x0296] = 2, [0x02d5] = 2,
+        [0x0292] = 3, [0x0298] = 3, [0x02d7] = 3,
+        [0x0271] = 3, [0x0258] = 3, [0x02ba] = 3, [0x02b9] = 3
+    });
+    public static IReadOnlyDictionary<ushort, (string Name, byte Tid)> Known => known;
+    public static IReadOnlyDictionary<ushort, int> KeyboardInterfaces => keyboardInterfaces;
+    public string Name => "razer";
+    public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
+    // Transport may be the host's shared HidEnumerationCache. Construction
+    // performs no enumeration/open. Production V3/2020 timers are monotonic.
+    public RazerProvider(IHidTransport transport, IClock? clock = null, BlacksharkProtocol? pa = null, Blackshark2020Protocol? old = null)
+    {
+        this.transport = transport; this.clock = clock ?? new SystemClock();
+        this.pa = pa ?? new BlacksharkProtocol(transport, this.clock);
+        this.old = old ?? new Blackshark2020Protocol(transport, clock);
+    }
+    public static bool MaybeWireless(ushort pid, string name) => pid is not (0x057c or 0x057d) &&
+        (known.ContainsKey(pid) || BlacksharkProtocol.IsPrimaryPid(pid) || WirelessWords.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase)));
+    public static byte[] BuildRequest(byte transaction, byte commandClass, byte command, byte size = 2)
+    {
+        var frame = new byte[90]; frame[1] = transaction; frame[5] = size; frame[6] = commandClass; frame[7] = command;
+        byte checksum = 0; foreach (var value in frame.AsSpan(2, 86)) checksum ^= value; frame[88] = checksum; return frame;
+    }
+    public static byte[]? NormalizeReply(ReadOnlySpan<byte> response) => response.Length >= 91 ? response.Slice(1, 90).ToArray() : response.Length < 90 ? null : response.ToArray();
+    public static (int Status, int? Value) ParseReply(ReadOnlySpan<byte> data, byte commandClass, byte command) =>
+        (data[0], data[6] == commandClass && data[7] == command ? data[9] : null);
+    public static (int Preferred, int Page, int Interface) Rank(ushort pid, HidDeviceInfo info)
+    {
+        int iface = info.InterfaceNumber < 0 ? 99 : info.InterfaceNumber;
+        return (keyboardInterfaces.TryGetValue(pid, out var wanted) && iface == wanted ? 0 : 1, info.UsagePage is 1 or 0xff00 ? 0 : 1, iface);
+    }
+    private static string PathKey(byte[] path) => Convert.ToHexString(path);
+    private static bool Same(byte[] left, byte[] right) => left.AsSpan().SequenceEqual(right);
+    private bool Send(IHidDevice device, byte[] request, byte tid)
+    {
+        try { var frame = new byte[91]; request.CopyTo(frame, 1); device.SendFeatureReport(frame); return true; }
+        catch (Exception error) when (error is IOException or ArgumentException) { diagnostics.Add($"    send tid={tid:x2}: {error.Message}"); return false; }
+    }
+    public async Task<(int? Status, int? Value)> QueryAsync(IHidDevice device, byte tid, byte commandClass, byte command, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        var request = BuildRequest(tid, commandClass, command);
+        if (!Send(device, request, tid)) return (null, null);
+        int sends = 1, foreign = 0; double deadline = clock.UnixSeconds + 1;
+        await clock.DelayAsync(TimeSpan.FromSeconds(.06), token).ConfigureAwait(false);
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            byte[] response;
+            try { response = device.GetFeatureReport(0, 91); }
+            catch (Exception error) when (error is IOException or ArgumentException) { diagnostics.Add($"    get tid={tid:x2}: {error.Message}"); return (null, null); }
+            if (NormalizeReply(response) is not { } data) { diagnostics.Add("    short reply: " + Convert.ToHexString(response)); return (null, null); }
+            var (status, value) = ParseReply(data, commandClass, command);
+            diagnostics.Add($"    tid={tid:x2} cmd={commandClass:x2}:{command:x2} -> status={status:x2} tid'={data[1]:x2} raw={Convert.ToHexString(data.AsSpan(0, 12)).ToLowerInvariant()}");
+            bool isForeign = status == StatusOk && value is null;
+            if (clock.UnixSeconds < deadline && (status == StatusBusy || isForeign))
+            {
+                if (isForeign && ++foreign % 4 == 0 && sends < 3)
+                {
+                    if (!Send(device, request, tid)) return (null, null);
+                    sends++; diagnostics.Add($"    sent tid={tid:x2} again ({sends} of 3)");
+                }
+                await clock.DelayAsync(TimeSpan.FromSeconds(.08), token).ConfigureAwait(false); continue;
+            }
+            if (isForeign) { diagnostics.Add("    every reply was for another command: another app (Synapse, Chroma or other RGB software) is using this collection; close it to read the battery"); return (StatusForeign, null); }
+            return (status, value);
+        }
+    }
+    private async Task<Reading> ReadAsync(byte[] path, byte tid, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        IHidDevice device;
+        try { device = transport.OpenPath(path); }
+        catch (Exception error) when (error is IOException or ArgumentException) { diagnostics.Add("    open: " + error.Message); return new(null, null, null); }
+        try
+        {
+            var (status, raw) = await QueryAsync(device, tid, 7, 0x80, token).ConfigureAwait(false);
+            if (status != StatusOk || raw is null) return new(status, null, null);
+            int level = (int)Math.Round(raw.Value / 255.0 * 100, MidpointRounding.ToEven);
+            var (chargeStatus, chargeRaw) = await QueryAsync(device, tid, 7, 0x84, token).ConfigureAwait(false);
+            return new(status, level, chargeStatus == StatusOk && chargeRaw is not null && chargeRaw != 0);
+        }
+        finally { try { device.Dispose(); } catch (Exception error) when (error is not OperationCanceledException) { } }
+    }
+    public async Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
+        var token = linked.Token;
+        try { await pollGate.WaitAsync(token).ConfigureAwait(false); }
+        catch (OperationCanceledException)
+        {
+            // A pre-cancelled call must retire a collection retained by an
+            // earlier poll too. Never dispose it concurrently with a live poll.
+            await pollGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            try { CloseV3(); } finally { pollGate.Release(); }
+            throw;
+        }
+        try
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
+            var statuses = await PollDevicesAsync(token).ConfigureAwait(false);
+            var live = statuses.Where(status => status.Online && known.Values.Any(model => model.Name == status.Name))
+                .GroupBy(status => status.Name).ToDictionary(group => group.Key, group => group.Select(status => status.Key.Split(':')[1]).ToHashSet(StringComparer.Ordinal));
+            return statuses.Where(status => status.Online || !live.TryGetValue(status.Name, out var pids) || !pids.Any(pid => pid != status.Key.Split(':')[1])).ToArray();
+        }
+        catch (OperationCanceledException) { CloseV3(); throw; }
+        finally { pollGate.Release(); }
+    }
+    private async Task<IReadOnlyList<DeviceStatus>> PollDevicesAsync(CancellationToken token)
+    {
+        diagnostics.Clear();
+        IReadOnlyList<HidDeviceInfo> infos;
+        try { infos = transport.Enumerate(VendorId); }
+        catch (Exception error) when (error is not OperationCanceledException) { diagnostics.Add("hid.enumerate(razer): " + error.Message); return []; }
+        var groups = new Dictionary<Group, List<HidDeviceInfo>>();
+        foreach (var info in infos)
+        {
+            var group = new Group(info.ProductId, info.SerialNumber ?? "");
+            if (!groups.TryGetValue(group, out var values)) groups[group] = values = [];
+            values.Add(info);
+        }
+        foreach (var group in groups.Keys.ToArray())
+        {
+            if (group.Serial.Length != 0) continue;
+            var named = groups.Keys.Where(key => key.Pid == group.Pid && key.Serial.Length != 0).ToArray();
+            if (named.Length == 1) { groups[named[0]].AddRange(groups[group]); groups.Remove(group); }
+        }
+        var present = infos.Select(info => PathKey(info.Path)).ToHashSet(StringComparer.Ordinal);
+        foreach (var path in v3.Keys.Where(path => !present.Contains(path)).ToArray()) { v3.Remove(path, out var session); session!.Dispose(); }
+        var output = new List<DeviceStatus>();
+        foreach (var (group, ifaces) in groups)
+        {
+            token.ThrowIfCancellationRequested();
+            var pid = group.Pid; bool recognized = known.TryGetValue(pid, out var model);
+            string name = recognized ? model.Name : (ifaces[0].Product is { Length: > 0 } product ? product : $"Razer {pid:x4}").Trim();
+            string key = $"razer:{pid:x4}:{group.Serial}", kind = keyboardInterfaces.ContainsKey(pid) ? "keyboard" : "";
+            diagnostics.Add($"[Razer] {name} pid={pid:x4}, interfaces: {ifaces.Count}");
+            if (pid == 0x052e) { diagnostics.Add("  skipped: 2020 charging cable; battery is read from receiver 0528"); continue; }
+            if (pid is 0x0565 or 0x056e) { diagnostics.Add("  skipped: read by the blackshark_mtk provider (MediaTek report 2)"); continue; }
+            if (pid == 0x0536) { diagnostics.Add("  skipped: Barracuda X (2022) on its cable; battery is read from receiver 0552"); continue; }
+            if (pid == 0x0550) { diagnostics.Add("  held: 0550 has no sourced automatic battery exchange"); paCache.Remove(group); continue; }
+            if (!MaybeWireless(pid, name)) { diagnostics.Add("  skipped: not a known wireless device"); continue; }
+            if (pid == 0x0552) { diagnostics.Add("  skipped: read by the barracuda_x provider (Airoha RACE)"); continue; }
+            if (pid == 0x053a) { diagnostics.Add("  skipped: read by the barracuda provider (own PA protocol)"); continue; }
+            bool headset = BlacksharkProtocol.IsPrimaryPid(pid) || name.Contains("blackshark", StringComparison.OrdinalIgnoreCase) || name.Contains("barracuda", StringComparison.OrdinalIgnoreCase);
+            Reading? reading;
+            if (pid == 0x0528) reading = await Poll2020Async(ifaces, token).ConfigureAwait(false);
+            else if (BlacksharkV3Protocol.IsPid(pid)) reading = await PollV3Async(ifaces, token).ConfigureAwait(false);
+            else if (BlacksharkProtocol.IsPrimaryPid(pid))
+                reading = await PollPaAsync(pid, group.Serial, ifaces, token).ConfigureAwait(false) ?? await PollGroupAsync(pid, group.Serial, ifaces, recognized ? model.Tid : null, token).ConfigureAwait(false);
+            else
+            {
+                reading = await PollGroupAsync(pid, group.Serial, ifaces, recognized ? model.Tid : null, token).ConfigureAwait(false);
+                if (pid == 0x0557 && (reading is null || reading.Value.Status != StatusOk))
+                {
+                    var fallback = await PollPaAsync(pid, group.Serial, ifaces, token).ConfigureAwait(false);
+                    if (fallback is not null && (reading is null || fallback.Value.Status == StatusOk)) reading = fallback;
+                }
+            }
+            if (reading is not { Status: StatusOk } value)
+            {
+                string reason = reading is null ? "no reply" : reading.Value.Status == StatusForeign ? "only replies for another app" : $"status {reading.Value.Status:x2}";
+                failing[key] = reason;
+                if (!headset && last.TryGetValue(key, out var previous) && clock.UnixSeconds - previous.When < AsleepKeepSeconds)
+                    output.Add(new(key, name, previous.Level, previous.Charging, false, "razer", Kind: kind));
+                continue;
+            }
+            failing.Remove(key);
+            if (value.Level is { } level) last[key] = (level, value.Charging == true, clock.UnixSeconds);
+            string approx = "";
+            if (pid == 0x0528 && value.Level is null) approx = "battery level unknown" + (value.Charging == true ? ", charging" : "");
+            if (pid == 0x0528 && value.Charging is null) approx = (approx.Length > 0 ? approx : $"{value.Level}%") + ", charging state unknown";
+            output.Add(new(key, name, value.Level, value.Charging == true, true, "razer", approx, kind));
+        }
+        return output;
+    }
+    protected virtual async Task<Reading?> PollGroupAsync(ushort pid, string serial, IReadOnlyList<HidDeviceInfo> ifaces, byte? preferred, CancellationToken token)
+    {
+        var group = new Group(pid, serial);
+        if (cache.TryGetValue(group, out var cached))
+        {
+            var value = await ReadAsync(cached.Path, cached.Tid, token).ConfigureAwait(false);
+            if (value.Status == StatusOk) good[group] = cached;
+            if (value.Status is StatusOk or StatusTimeout or StatusForeign) return value;
+            cache.Remove(group);
+        }
+        var tids = new List<byte>(); if (preferred is { } pref) tids.Add(pref); tids.AddRange(TransactionIds.Where(tid => !tids.Contains(tid)));
+        double now = clock.UnixSeconds; good.TryGetValue(group, out var provenCandidate);
+        Reading? timeout = null;
+        foreach (var info in ifaces.OrderBy(info => Rank(pid, info)))
+        {
+            bool proven = provenCandidate is not null && Same(info.Path, provenCandidate.Path);
+            if (!proven && dead.GetValueOrDefault(PathKey(info.Path)) > now) continue;
+            diagnostics.Add($"  iface={info.InterfaceNumber} usage={info.UsagePage:x4}:{info.Usage:x4}");
+            bool answered = false;
+            foreach (var tid in tids)
+            {
+                var value = await ReadAsync(info.Path, tid, token).ConfigureAwait(false);
+                if (value.Status is null) break;
+                answered = true;
+                if (value.Status == StatusOk) { good[group] = cache[group] = new(info.Path.ToArray(), tid); return value; }
+                if (value.Status == StatusTimeout)
+                {
+                    timeout = new(StatusTimeout, null, null);
+                    if (proven) { cache[group] = provenCandidate!; return timeout; }
+                    continue;
+                }
+                if (value.Status == StatusForeign) { cache[group] = new(info.Path.ToArray(), tid); return new(StatusForeign, null, null); }
+            }
+            if (!answered && !proven) dead[PathKey(info.Path)] = now + 300;
+        }
+        return timeout;
+    }
+    public virtual async Task<Reading?> PollPaAsync(ushort? pid, string serial, IReadOnlyList<HidDeviceInfo> ifaces, CancellationToken token = default)
+    {
+        if (pid is not { } identity || !BlacksharkProtocol.IsPrimaryPid(identity) && identity != 0x0557) return null;
+        var group = new Group(identity, serial); paCache.TryGetValue(group, out var cached);
+        var candidates = ifaces.Where(info => BlacksharkProtocol.IsCandidate(info) && info.VendorId == VendorId && info.ProductId == identity);
+        if (cached is not null) candidates = candidates.OrderBy(info => Same(info.Path, cached.Path) ? 0 : 1);
+        Reading? offline = null, asleep = null;
+        foreach (var info in candidates)
+        {
+            token.ThrowIfCancellationRequested();
+            diagnostics.Add($"  [PA] iface={info.InterfaceNumber} usage={info.UsagePage:x4}:{info.Usage:x4}");
+            var (state, level, charging) = await pa.ReadBatteryAsync(info.Path, diagnostics, token).ConfigureAwait(false);
+            if (state == "ok") { paCache[group] = new(info.Path.ToArray(), 0); return new(StatusOk, level, charging); }
+            if (state == "offline") { paCache[group] = new(info.Path.ToArray(), 0); offline = new(StatusTimeout, null, null); break; }
+            if (state == "nowake") asleep ??= new(StatusTimeout, null, null);
+        }
+        return offline ?? asleep;
+    }
+    protected virtual async Task<Reading?> Poll2020Async(IReadOnlyList<HidDeviceInfo> ifaces, CancellationToken token)
+    {
+        Reading? offline = null;
+        foreach (var info in ifaces.Where(Blackshark2020Protocol.IsCandidate))
+        {
+            diagnostics.Add($"  [2020] iface={info.InterfaceNumber} usage=ff00:0001");
+            var (state, level, charging) = await old.ReadBatteryAsync(info.Path, diagnostics, token).ConfigureAwait(false);
+            if (state == "ok") return new(StatusOk, level, charging);
+            if (state == "offline") offline = new(StatusTimeout, null, null);
+        }
+        return offline;
+    }
+    private async Task<Reading?> PollV3Async(IReadOnlyList<HidDeviceInfo> ifaces, CancellationToken token)
+    {
+        var info = ifaces.FirstOrDefault(BlacksharkV3Protocol.IsCandidate);
+        if (info is null) { diagnostics.Add($"  no ff14:0001 collection among {ifaces.Count}"); return null; }
+        var path = PathKey(info.Path);
+        diagnostics.Add($"  [V3] iface={info.InterfaceNumber} usage={info.UsagePage:x4}:{info.Usage:x4}");
+        try
+        {
+            if (!v3.TryGetValue(path, out var session)) v3[path] = session = new(transport.OpenPath(info.Path), clock);
+            var (level, charging) = await session.PollAsync(diagnostics, token).ConfigureAwait(false);
+            return level is null ? new(StatusTimeout, null, null) : new(StatusOk, level, charging);
+        }
+        catch (Exception error) when (error is IOException or ArgumentException)
+        {
+            diagnostics.Add("    HID: " + error.Message);
+            if (v3.Remove(path, out var stale)) stale.Dispose(); return null;
+        }
+    }
+    private void CloseV3() { foreach (var session in v3.Values) session.Dispose(); v3.Clear(); }
+    // No thread writes/no finalizer device commands. The host currently ends
+    // this provider with the process; OS closes handles at Exit. Explicit owners
+    // can dispose it; unplug/read error/cancel close persistent collections too.
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+        lifetime.Cancel();
+        pollGate.Wait();
+        try { CloseV3(); } finally { pollGate.Release(); }
+    }
+}

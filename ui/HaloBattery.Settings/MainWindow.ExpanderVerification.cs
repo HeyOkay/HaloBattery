@@ -39,6 +39,8 @@ public sealed partial class MainWindow
             var clock = Stopwatch.StartNew();
             double? previous = null;
             var bodyReveal = false;
+            var heights = new List<double>();
+            var dispatchDelays = new List<double>();
             EventHandler<object> frameTick = (_, _) =>
             {
                 if (!expander.IsAnimating) return;
@@ -46,13 +48,19 @@ public sealed partial class MainWindow
                 if (previous is { } last) intervals.Add(now - last);
                 previous = now;
                 bodyReveal |= rows.Any(surface => surface.IsVisible);
+                heights.Add(expander.RevealedBodyHeight);
             };
             CompositionTarget.Rendering += frameTick;
             try
             {
                 expander.Toggle();
                 var deadline = Stopwatch.StartNew();
-                while (expander.IsAnimating && deadline.ElapsedMilliseconds < 5000) await Task.Delay(16);
+                while (expander.IsAnimating && deadline.ElapsedMilliseconds < 5000)
+                {
+                    var sent = deadline.Elapsed.TotalMilliseconds;
+                    await Task.Delay(16);
+                    dispatchDelays.Add(Math.Max(0, deadline.Elapsed.TotalMilliseconds - sent - 16));
+                }
                 Check(phase + " finishes its animation", !expander.IsAnimating && expander.IsExpanded == target);
                 await Task.Delay(80);
                 root.UpdateLayout();
@@ -60,10 +68,15 @@ public sealed partial class MainWindow
                 Check(phase + " reuses control ancestry throughout height animation", metrics.ControlGeometryBuilds - builds <= 3,
                     new { providers = State.Providers.Count, controlCacheBuilds = metrics.ControlGeometryBuilds - builds,
                         cardBoundsBuilds = metrics.GeometryBuilds - cardBuilds, frameCallbacks = intervals.Count + (previous is null ? 0 : 1) });
+                if (AnimationsEnabled)
+                    Check(phase + " has multiple intermediate visible heights", heights.Count(height => height > 0.1 && height < expander.MotionBodyHeight - 0.1) >= 3,
+                        new { heights, motionHeight = expander.MotionBodyHeight, naturalHeight = expander.NaturalBodyHeight });
                 if (target && AnimationsEnabled)
                     Check(phase + " retains live reveal inside the opening body clip", bodyReveal);
                 checks.Add(new { name = phase + " animation timing", diagnostic = true,
                     elapsedMilliseconds = clock.Elapsed.TotalMilliseconds, callbackIntervalsMilliseconds = intervals,
+                    bodyHeights = heights, expander.MotionBodyHeight, expander.NaturalBodyHeight, expander.LastToggleMilliseconds,
+                    maxDispatcherDelayMilliseconds = dispatchDelays.Count > 0 ? dispatchDelays.Max() : 0,
                     note = "Own-fixture XAML callback timings without screen capture, not presented FPS." });
             }
             finally { CompositionTarget.Rendering -= frameTick; }

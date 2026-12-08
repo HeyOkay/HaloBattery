@@ -1,0 +1,13 @@
+RegisterClassExW
+UnregisterClassW
+CreateWindowExW
+DestroyWindow
+DefWindowProcW
+GetModuleHandleW
+RegisterWindowMessageW
+Shell_NotifyIconW
+Shell_NotifyIconGetRect
+FindWindowW
+GetDpiForWindow
+GetSystemMetricsForDpi
+GetCursorPos

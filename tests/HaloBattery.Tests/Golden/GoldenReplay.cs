@@ -56,6 +56,10 @@ public sealed class GoldenAdapterRegistry(IEnumerable<IGoldenScenarioAdapter> ad
         new PureFunctionAdapter("bluetooth", "kind_from_class", inputs => BluetoothPnpProvider.Kind(BluetoothClass(inputs.GetProperty("raw")), inputs.GetProperty("le").GetBoolean())),
         new PureFunctionAdapter("wgi", "capacity_level", inputs => ControllerProvider.CapacityLevel(GoldenValues.Decode(inputs.GetProperty("remaining")), GoldenValues.Decode(inputs.GetProperty("full"))))
     });
+
+    public static GoldenAdapterRegistry WaveOne() => new(
+        BaseWaveOneAdapters.Create().Concat(ControllerWaveOneAdapters.Create())
+            .Concat(OsWaveOneAdapters.Create()).Concat(VendorWaveOneAdapters.Create()));
     private static uint? BluetoothClass(JsonElement raw)
     {
         // The frozen mapped cases are UInt32 classes, null, or a nonnumeric string.

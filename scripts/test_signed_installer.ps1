@@ -55,8 +55,7 @@ function Get-VerifiedSmokeHelperHashes($EnginePaths, [string]$OutputDirectory, [
     foreach ($engine in $EnginePaths) {
         $helper = Join-Path $OutputDirectory ("inno-helper-amd64-$index.exe")
         if (Test-Path -LiteralPath $helper) { throw 'Helper extraction target already exists' }
-        & python $HelperTool extract-engine --engine $engine --output $helper | Out-Host
-        if ($LASTEXITCODE) { throw 'Cannot extract the helper from the verified signed engine' }
+        & $HelperTool -Command extract-engine -Engine $engine -Output $helper | Out-Host
         $helper = Get-RegularSmokePath $helper $false
         # Extraction authenticates origin; an independent embedded signature is
         # also mandatory. An unsigned vendor resource is never accepted.
@@ -116,7 +115,7 @@ function Stop-OwnedSmokeProcesses([string]$TempDirectory, $AllowedHashes, $Helpe
         try {
             if ((Test-OwnedCleanupCandidate $owned.path $TempDirectory $AllowedHashes) -or
                 (Test-OwnedHelperCleanupCandidate $owned.path $TempDirectory $AllowedHashes $HelperHashes)) {
-                if (-not $owned.process.HasExited) { $owned.process.Kill(); $owned.process.WaitForExit(10000) | Out-Null }
+                if (-not $owned.process.HasExited) { throw 'Owned installer helper is still running; no forced termination is permitted.' }
             }
         } finally { $owned.process.Dispose() }
     }
@@ -222,7 +221,7 @@ function Invoke-CapturedProcess([string]$Executable, [string[]]$Arguments, [stri
         finally {
             # The explicit launcher was already verified before invocation. Never
             # terminate a whole descendant tree or kill processes by reused PID.
-            if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit(10000) | Out-Null }
+            if (-not $process.HasExited) { throw 'Installer is still running; no forced termination is permitted.' }
             if (-not $completed) { Stop-OwnedSmokeProcesses $TempDirectory $AllowedHashes $HelperHashes }
             $process.Dispose()
         }
@@ -266,7 +265,7 @@ foreach ($file in $cache) {
 }
 $helperDirectory = Join-Path $evidenceRoot 'verified-helpers'
 New-Item -ItemType Directory -Path $helperDirectory | Out-Null
-$helperHashes = Get-VerifiedSmokeHelperHashes $enginePaths $helperDirectory (Join-Path (Split-Path $PSScriptRoot -Parent) 'tools/inno_helper.py') $verifier $SigningMode $CertificateThumbprint
+$helperHashes = Get-VerifiedSmokeHelperHashes $enginePaths $helperDirectory (Join-Path (Split-Path $PSScriptRoot -Parent) 'tools/inno_helper.ps1') $verifier $SigningMode $CertificateThumbprint
 & $verifier -SignaturePath $InstallerPath -SigningMode $SigningMode -CertificateThumbprint $CertificateThumbprint
 $install = Assert-UnderRoot (Join-Path $root 'installed') $root
 $uninstalled = $false

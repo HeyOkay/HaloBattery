@@ -1,0 +1,92 @@
+--- a/windows/hid.c
++++ b/windows/hid.c
+@@ -196,6 +196,7 @@
+ 		OVERLAPPED write_ol;
+ 		struct hid_device_info* device_info;
+ 		DWORD write_timeout_ms;
++		BOOL write_pending;
+ };
+ 
+ static hid_device *new_hid_device()
+@@ -216,6 +217,7 @@
+ 	dev->last_error_str = NULL;
+ 	dev->last_read_error_str = NULL;
+ 	dev->read_pending = FALSE;
++	dev->write_pending = FALSE;
+ 	dev->read_buf = NULL;
+ 	memset(&dev->ol, 0, sizeof(dev->ol));
+ 	dev->ol.hEvent = CreateEvent(NULL, FALSE, FALSE /*initial state f=nonsignaled*/, NULL);
+@@ -227,6 +229,24 @@
+ 	return dev;
+ }
+ 
++/* Local Windows 10 lifetime fix: cancellation is a request, not completion.
++ * CancelIoEx covers an I/O issued on a different managed worker thread. Keep
++ * the OVERLAPPED, event and buffers alive until GetOverlappedResult has drained
++ * actual completion (including ERROR_OPERATION_ABORTED/device removal).
++ * Sources: Microsoft CancelIoEx/GetOverlappedResult contracts; upstream #133.
++ */
++static void cancel_and_drain_io(hid_device *dev, OVERLAPPED *ol, BOOL *pending)
++{
++	DWORD transferred = 0;
++	DWORD saved_error;
++	if (!*pending)
++		return;
++	saved_error = GetLastError();
++	CancelIoEx(dev->device_handle, ol);
++	GetOverlappedResult(dev->device_handle, ol, &transferred, TRUE);
++	*pending = FALSE;
++	SetLastError(saved_error);
++}
+ static void free_hid_device(hid_device *dev)
+ {
+ 	CloseHandle(dev->ol.hEvent);
+@@ -1107,6 +1127,7 @@
+ 		length = dev->output_report_length;
+ 	}
+ 
++	ResetEvent(dev->write_ol.hEvent);
+ 	res = WriteFile(dev->device_handle, buf, (DWORD) length, &bytes_written, &dev->write_ol);
+ 
+ 	if (!res) {
+@@ -1116,6 +1137,7 @@
+ 			goto end_of_function;
+ 		}
+ 		overlapped = TRUE;
++		dev->write_pending = TRUE;
+ 	} else {
+ 		/* WriteFile() succeeded synchronously. */
+ 		function_result = bytes_written;
+@@ -1126,7 +1148,8 @@
+ 		   hid_write() synchronous. */
+ 		res = WaitForSingleObject(dev->write_ol.hEvent, dev->write_timeout_ms);
+ 		if (res != WAIT_OBJECT_0) {
+-			/* There was a Timeout. */
++			/* Preserve timeout/error reporting while cancellation is drained below. */
++			if (res == WAIT_TIMEOUT) SetLastError(ERROR_TIMEOUT);
+ 			register_winapi_error(dev, L"hid_write/WaitForSingleObject");
+ 			goto end_of_function;
+ 		}
+@@ -1144,6 +1167,12 @@
+ 	}
+ 
+ end_of_function:
++	if (dev->write_pending) {
++		if (function_result < 0)
++			cancel_and_drain_io(dev, &dev->write_ol, &dev->write_pending);
++		else
++			dev->write_pending = FALSE;
++	}
+ 	return function_result;
+ }
+ 
+@@ -1410,7 +1439,8 @@
+ 	if (!dev)
+ 		return;
+ 
+-	CancelIo(dev->device_handle);
++	cancel_and_drain_io(dev, &dev->ol, &dev->read_pending);
++	cancel_and_drain_io(dev, &dev->write_ol, &dev->write_pending);
+ 	free_hid_device(dev);
+ }
+ 

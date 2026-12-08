@@ -1,0 +1,68 @@
+using System.Text.Json.Nodes;
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Tray.Shell;
+
+namespace HaloBattery.Tests;
+
+public sealed class TrayPreferencesTests
+{
+    [Fact]
+    public void MalformedLegacyExtensionMapsNeverCrashTheLiveHost()
+    {
+        var config = JsonNode.Parse("""{"names":{"a":42},"icons":{"a":[]},"lows":{"a":"oops"},"hidden":{"a":false},"disabled_providers":[7,{},"xinput"]}""")!.AsObject();
+        var prefs = new TrayPreferences(config); var status = new DeviceStatus("a", "Mouse", Kind: "mouse");
+        Assert.Equal("Mouse", prefs.Name(status)); Assert.Equal("mouse", prefs.Kind(status));
+        Assert.Equal(20, prefs.Low(status)); Assert.True(prefs.Hidden("a"));
+        Assert.False(prefs.Hidden("absent")); // Python uses membership, even for hand-edited false/null values.
+        Assert.Equal(new[] { "xinput" }, prefs.Disabled);
+        config["lows"] = new JsonObject { ["a"] = 101 }; Assert.Equal(20, prefs.Low(status));
+        config["lows"] = new JsonObject { ["a"] = 0 }; Assert.Equal(0, prefs.Low(status));
+        config["names"] = new JsonObject { ["a"] = "Custom" }; Assert.Equal("Custom", prefs.Name(status));
+        config["hidden"] = new JsonObject { ["a"] = true }; Assert.True(prefs.Hidden("a"));
+        config["hidden"] = new JsonObject { ["a"] = "Saved device display name" }; Assert.True(prefs.Hidden("a"));
+    }
+    [Fact]
+    public void ExplicitHideWinsOverKeepDisconnected()
+    {
+        var prefs=new TrayPreferences(new JsonObject { ["keep_disconnected"]=true,["hidden"]=new JsonObject{["a"]="Mouse"} });
+        Assert.False(prefs.RetainMissing("a"));Assert.True(prefs.RetainMissing("other"));
+    }
+    [Theory]
+    [InlineData("--run-for", "0")]
+    [InlineData("--run-for", "86401")]
+    [InlineData("--run-for", "1.5")]
+    [InlineData("--profile-dir", "--demo-tray")]
+    [InlineData("--demo-tray", "--demo-tray")]
+    public void TrayArgumentsRejectInvalidAndDuplicateValues(string first, string second) =>
+        Assert.ThrowsAny<Exception>(() => TrayOptions.Parse([first, second]));
+    [Fact]
+    public async Task DemoIsSyntheticAndCancellable()
+    {
+        var provider = new DemoProvider();
+        var statuses = await provider.PollAsync();
+        Assert.Equal(3, statuses.Count);
+        Assert.Contains(statuses, s => s.Level == 8 && !s.Charging);
+        Assert.Contains(statuses, s => s.Charging);
+        Assert.All(statuses, s => Assert.StartsWith("demo:", s.Key));
+        using var cts = new CancellationTokenSource(); cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.PollAsync(cts.Token));
+    }
+    [Fact]
+    public void RenderContractPreservesPercentagePriorityPausedAndControllerBrandRules()
+    {
+        var config = new JsonObject { ["badges"] = false, ["percent_in_icon"] = true,
+            ["controller_brands"] = new JsonObject { ["a"] = "xbox" },
+            ["controller_colors"] = new JsonObject { ["a"] = true } };
+        var preferences = new TrayPreferences(config);
+        var status = new DeviceStatus("a", "Pad", 55, Kind: "gamepad", Approx: "about 55%");
+        var options = preferences.RenderOptions(status, 20, true, .5);
+        Assert.True(options.Percentage); Assert.False(options.RingOnly);
+        Assert.Equal("xbox", options.Brand); Assert.True(options.BrandColor);
+        options = preferences.RenderOptions(status with { Approx = "wired (last known)" }, 20, false, 0);
+        Assert.False(options.Percentage); Assert.True(options.RingOnly);
+        options = preferences.RenderOptions(status with { Level = null, Online = false, PollingPaused = true }, 24, false, 0);
+        Assert.True(options.ForceActive); Assert.True(options.Online);
+        options = preferences.RenderOptions(status with { Kind = "mouse" }, 16, false, 0);
+        Assert.Equal("default", options.Brand); Assert.False(options.BrandColor);
+    }
+}

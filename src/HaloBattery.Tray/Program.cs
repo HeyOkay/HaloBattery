@@ -6,17 +6,22 @@ using HaloBattery.Core.Config;
 using HaloBattery.Core.Diagnostics;
 using HaloBattery.Core.Providers;
 using HaloBattery.Core.Transport;
+using HaloBattery.Tray.Shell;
+using System.Runtime.InteropServices;
 
 namespace HaloBattery.Tray;
 
-internal static class Program
+public static partial class ProbeEntry
 {
     private const string Usage = """
-        HaloBattery Phase 1 diagnostic host
+        HaloBattery C# migration host
 
-        HaloBattery.Tray.exe --probe [--json] [--profile-dir <path>]
-        HaloBattery.Tray.exe --probe --json --hid-path-hex <hex> --read-input
+        HaloBattery.Settings.exe --probe [--json] [--profile-dir <path>]
+        HaloBattery.Settings.exe --probe --json --hid-path-hex <hex> --read-input
+        HaloBattery.Settings.exe [--profile-dir <path>]
+        HaloBattery.Settings.exe --demo-tray [--run-for <seconds>] [--no-animation]
 
+        --verbose        Print demo DPI/HICON/click/window events to the attached console.
         --probe          Enumerate hidapi interfaces and read OS Bluetooth/controller battery values.
         --json           Include exact HID path bytes in structured output.
         --hid-path-hex   Select an exact path from a previous JSON probe.
@@ -24,13 +29,14 @@ internal static class Program
         --read-timeout   Passive read timeout in milliseconds, 0..5000 (default 500).
         --timeout        OS adapter deadline in seconds, 1..120 (default 15).
 
-        This Phase 1 host exits after diagnostics. Tray UI starts in Phase 2.
+        No arguments starts the unified WinUI tray. --demo-tray uses synthetic battery devices and an isolated profile.
         """;
 
     [STAThread]
-    private static async Task<int> Main(string[] args)
+    public static async Task<int> RunAsync(string[] args)
     {
-        if (args.Length == 0 || args.SequenceEqual(["--help"]))
+        if (args.Contains("--probe") || args.SequenceEqual(["--help"])) AttachParentConsole();
+        if (args.SequenceEqual(["--help"]))
         {
             Console.WriteLine(Usage);
             return 0;
@@ -38,6 +44,7 @@ internal static class Program
 
         try
         {
+            if (!args.Contains("--probe")) throw new ArgumentException("Launch the unified WinUI application for tray mode.");
             var options = ProbeOptions.Parse(args);
             using var instanceGuard = ProbeInstanceGuard.Acquire();
             var paths = ProfileResolver.Resolve(new ProfileOptions
@@ -64,6 +71,11 @@ internal static class Program
             return 2;
         }
     }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "AttachConsole")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AttachConsole(uint processId);
+    private static void AttachParentConsole() => AttachConsole(uint.MaxValue);
 }
 
 internal sealed record ProbeOptions(bool Json, byte[]? HidPath, bool ReadInput, int ReadTimeout, int Timeout)
@@ -120,7 +132,16 @@ internal static class ProbeRunner
         IHidTransport? hid = null, IReadOnlyList<IDeviceProvider>? providers = null)
     {
         hid ??= new HidApiNative();
-        providers ??= [new BluetoothPnpProvider(), new ControllerProvider()];
+        var settings = new ConfigStore(paths.ConfigPath, () => false).Load();
+        providers ??= ProviderRegistry.Create(new()
+        {
+            BluetoothEnabled = settings["bluetooth"]?.GetValue<bool>() != false,
+            PlayStationFullMode = settings["playstation_full_mode"]?.GetValue<bool>() == true,
+            DisabledProviders = (settings["disabled_providers"] as System.Text.Json.Nodes.JsonArray)?
+                .OfType<System.Text.Json.Nodes.JsonValue>()
+                .Select(value => value.TryGetValue<string>(out string? name) ? name : null)
+                .Where(name => name is not null).Select(name => name!).ToHashSet(StringComparer.Ordinal) ?? []
+        }, hid);
         var errors = new List<string>();
         var devices = new List<DeviceStatus>();
         var details = new List<ProviderDiagnostics>();
@@ -173,12 +194,12 @@ internal static class ProbeRunner
 
         var diagnostics = DiagnosticsReport.Generate(new DiagnosticsContext
         {
-            Version = "2.0.0-phase1",
+            Version = HaloBattery.Core.Metadata.ApplicationVersion.Current,
             Timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
             DataFolder = paths.DataDirectory,
             Portable = paths.Portable,
             Results = devices,
-            Settings = ConfigStore.CreateDefaults(),
+            Settings = settings,
             Providers = details,
             HidAvailable = !errors.Any(error => error.StartsWith("HID: ", StringComparison.Ordinal)),
             HidBackendError = errors.FirstOrDefault(error => error.StartsWith("HID: ", StringComparison.Ordinal)),

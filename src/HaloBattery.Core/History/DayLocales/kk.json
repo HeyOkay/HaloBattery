@@ -1,0 +1,18 @@
+{
+  "day.battery_level": "Заряд деңгейі",
+  "day.charging": "Зарядталуда",
+  "day.continuous_use": "Графиктегі болжам үздіксіз пайдалануды болжайды.",
+  "day.estimate": "Болжам",
+  "day.full": "Толық зарядталған",
+  "day.info_body": "Батареядан нақты жұмыс уақыты пайдалану сипатына қарай өзгеруі мүмкін.",
+  "day.info_title": "Болжамды жұмыс уақыты",
+  "day.no_history": "Батарея тарихы әлі жоқ",
+  "day.not_enough_data": "Деректер әлі жеткіліксіз",
+  "day.offline": "Ажыратылған немесе ұйқыда",
+  "day.on_battery": "Батареядан жұмыс істеуде",
+  "day.power_unknown": "Қуат күйі белгісіз",
+  "day.remaining_days": "Шамамен {days} күн жұмыс",
+  "day.remaining_hours": "Шамамен {hours} сағ жұмыс",
+  "day.remaining_less_hour": "1 сағаттан аз жұмыс",
+  "day.today": "Бүгін"
+}

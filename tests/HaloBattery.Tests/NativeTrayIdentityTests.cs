@@ -1,0 +1,291 @@
+using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
+using HaloBattery.Core.Rendering;
+using HaloBattery.Tray.Shell;
+using Windows.Win32.UI.Shell;
+
+namespace HaloBattery.Tests;
+
+public sealed class NativeTrayIdentityTests
+{
+    // Real owner HWNDs/message pump, fake Shell transport: never registers an
+    // icon with Explorer and never reads/writes the user's tray preferences.
+    private sealed class Shell
+    {
+        internal readonly ConcurrentQueue<TrayShellCall> Calls = new();
+        internal readonly ConcurrentDictionary<nint, byte> Live = new();
+        internal bool RejectRestore, RejectDelete;
+        internal int BrandLoads, BrandDestroys;
+        internal NativeTrayShell Create(Action<uint, nuint, nint> callback, Action<Exception> error) =>
+            new(TrayWindow.CallbackMessage, callback, error, Send,
+                () => { BrandLoads++; return 900; },
+                icon => { Assert.Equal((nint)900, icon); BrandDestroys++; });
+        private bool Send(TrayShellCall call)
+        {
+            Calls.Enqueue(call);
+            return call.Command switch
+            {
+                0 => Live.TryAdd(call.Window, 0),
+                1 => !RejectRestore && Live.ContainsKey(call.Window),
+                2 => !RejectDelete && Live.TryRemove(call.Window, out _),
+                4 => Live.ContainsKey(call.Window),
+                _ => false,
+            };
+        }
+    }
+
+    [Fact]
+    public void MultipleDevicesHaveIndependentHiddenOwnersButOneWirePreferenceIdentity()
+    {
+        var shell = new Shell(); using var renderer = new IconRenderer();
+        using var icon = renderer.RenderHIcon(new(72, Size:20));
+        using var host = new NativeTrayHost(testNativeShellFactory:shell.Create);
+        Assert.True(host.UpdateStatic("mouse", "Mouse 72%", icon));
+        Assert.True(host.UpdateStatic("headset", "Headset 72%", icon));
+        var mouse = host.Entries.Single(e => e.Key == "mouse");
+        var headset = host.Entries.Single(e => e.Key == "headset");
+        nint first = host.GetIconOwnerHandle(mouse.Id);
+        nint second = host.GetIconOwnerHandle("headset");
+        Assert.NotEqual(0, first); Assert.NotEqual(first, second);
+        Assert.NotEqual(host.WindowHandle, first);
+        Assert.Equal(first, host.GetIconOwnerHandle("mouse"));
+        Assert.Equal(second, host.GetIconOwnerHandle(headset.Id));
+        Assert.True(host.GetIconOwner("missing").IsNull);
+        foreach (nint owner in new[] { first, second })
+        {
+            Assert.False(IsWindowVisible(owner));
+            nint style = GetWindowLongPtrW(owner, -20);
+            Assert.NotEqual(0, (long)style & 0x80); // TOOLWINDOW, never TOPMOST.
+            Assert.NotEqual(0, (long)style & 0x08000000); // NOACTIVATE.
+            Assert.Equal(0, (long)style & 8);
+            Assert.True(GetWindowRect(owner, out var rectangle));
+            Assert.InRange(rectangle.Right - rectangle.Left, 0, 1);
+            Assert.InRange(rectangle.Bottom - rectangle.Top, 0, 1);
+            Assert.Equal(host.FrameStats.ThreadId, GetWindowThreadProcessId(owner, out _));
+        }
+        Assert.All(shell.Calls, call =>
+        {
+            Assert.Equal(TrayShellIdentity.SharedUid, call.Uid);
+            Assert.InRange(call.Uid, 1u, ushort.MaxValue);
+            Assert.Equal(Guid.Empty, call.Guid);
+            Assert.False(call.Flags.HasFlag(NOTIFY_ICON_DATA_FLAGS.NIF_GUID));
+        });
+    }
+
+    [Fact]
+    public void ActualOwnerWindowSelectsLogicalDeviceWhileCoordinatesAndClickActionSurvive()
+    {
+        var shell = new Shell(); using var renderer = new IconRenderer();
+        using var icon = renderer.RenderHIcon(new(46, Size:20));
+        using var host = new NativeTrayHost(testNativeShellFactory:shell.Create);
+        host.UpdateStatic("mouse", "Mouse", icon); host.UpdateStatic("keyboard", "Keyboard", icon);
+        var callbacks = new ConcurrentQueue<(uint Id, uint Action, nuint Point)>();
+        host.Message += (message, point, packed) =>
+        {
+            if (message == TrayWindow.CallbackMessage)
+                callbacks.Enqueue(((uint)(nuint)packed >> 16, (uint)(nuint)packed & 0xFFFF, point));
+        };
+        nuint coordinates = unchecked((nuint)((uint)(ushort)-45 | ((uint)(ushort)1240 << 16)));
+        foreach (var entry in host.Entries)
+        {
+            nint owner = host.GetIconOwnerHandle(entry.Id);
+            SendMessageW(owner, TrayWindow.CallbackMessage, coordinates,
+                (nint)((TrayShellIdentity.SharedUid << 16) | 0x0202));
+            Assert.Equal((entry.Id, 0x0202u, coordinates), callbacks.Last());
+            SendMessageW(owner, TrayWindow.CallbackMessage, coordinates, (nint)((3u << 16) | 0x0202));
+            SendMessageW(owner, TrayWindow.CallbackMessage, coordinates,
+                (nint)((TrayShellIdentity.SharedUid << 16) | 0x0200));
+        }
+        Assert.Equal(2, callbacks.Count); // Foreign UID and hover never escape.
+    }
+
+    [Fact]
+    public void UpdatesThemeDpiAndExplorerRebindRetainOwnersAndSuccessfulRemovalReservesThem()
+    {
+        var shell = new Shell(); using var renderer = new IconRenderer();
+        using var icon = renderer.RenderHIcon(new(46, Size:20));
+        var environment = new NativeTrayEnvironment((nint)10, (nint)20, 120, 20, false, false);
+        using var host = new NativeTrayHost(testNativeShellFactory:shell.Create, environmentProbe:() => environment);
+        host.UpdateStatic("mouse", "Mouse", icon); host.UpdateStatic("keyboard", "Keyboard", icon);
+        nint mouse = host.GetIconOwnerHandle("mouse");
+        nint keyboard = host.GetIconOwnerHandle("keyboard");
+        shell.Calls.Clear();
+        environment = environment with { Dpi = 144, PhysicalPixels = 24, LightSystemTheme = true, LightAppTheme = true };
+        SendMessageW(host.WindowHandle, 0x001A, 0, 0);
+        Assert.True(host.UpdateStatic("mouse", "Mouse changed", icon));
+        Assert.All(shell.Calls, call => Assert.Equal(1u, call.Command));
+        host.ExplorerRestarted();
+        Assert.True(host.UpdateStatic("mouse", "Mouse changed", icon));
+        Assert.True(host.UpdateStatic("keyboard", "Keyboard", icon));
+        Assert.Equal(mouse, host.GetIconOwnerHandle("mouse"));
+        Assert.Equal(keyboard, host.GetIconOwnerHandle("keyboard"));
+        host.Remove("mouse");
+        Assert.True(IsWindow(mouse)); Assert.True(IsWindow(keyboard));
+        Assert.True(host.GetIconOwner("mouse").IsNull);
+        Assert.False(shell.Live.ContainsKey(mouse));
+        Assert.True(shell.Live.ContainsKey(keyboard));
+    }
+
+    [Fact]
+    public void BrandingIsOnlyTheAddSnapshotAndItsOwnedHandleRetiresExactlyOnce()
+    {
+        var shell = new Shell(); using var renderer = new IconRenderer();
+        using var icon = renderer.RenderHIcon(new(72, Size:20));
+        var host = new NativeTrayHost(testNativeShellFactory:shell.Create);
+        nint mouse, keyboard;
+        try
+        {
+            Assert.True(host.UpdateStatic("mouse", "Mouse 72%", icon));
+            var first = shell.Calls.ToArray();
+            Assert.Equal(new[] { 0u, 1u, 4u }, first.Select(c => c.Command));
+            Assert.Equal(TrayShellIdentity.ApplicationTooltip, first[0].Tooltip);
+            Assert.Equal((nint)900, first[0].Icon);
+            Assert.Equal("Mouse 72%", first[1].Tooltip);
+            Assert.Equal(icon.DangerousGetHandle(), first[1].Icon);
+            Assert.Equal(4u, first[2].Version);
+            host.UpdateStatic("keyboard", "Keyboard", icon);
+            mouse = host.GetIconOwnerHandle("mouse");
+            keyboard = host.GetIconOwnerHandle("keyboard");
+            host.UpdateStatic("mouse", "Mouse 71%", icon);
+            Assert.Equal(icon.DangerousGetHandle(), shell.Calls.Last().Icon);
+            Assert.Equal(1, shell.BrandLoads); Assert.Equal(0, shell.BrandDestroys);
+            host.Remove("mouse"); Assert.Equal(0, shell.BrandDestroys);
+        }
+        finally { host.Dispose(); }
+        host.Dispose();
+        Assert.False(IsWindow(mouse)); Assert.False(IsWindow(keyboard));
+        Assert.Empty(shell.Live); Assert.Equal(1, shell.BrandDestroys);
+    }
+
+    [Fact]
+    public void ReconnectedDeviceReusesItsReservedWindowWithNewLogicalIdAndNoRetainedImage()
+    {
+        var shell = new Shell(); using var renderer = new IconRenderer();
+        using var host = new NativeTrayHost(testNativeShellFactory:shell.Create);
+        var initialIcon = renderer.RenderHIcon(new(72, Size:20));
+        Assert.True(host.UpdateStatic("mouse", "Mouse", initialIcon));
+        uint initialId = Assert.Single(host.Entries).Id;
+        nint owner = host.GetIconOwnerHandle("mouse");
+        initialIcon.Dispose(); // The host's lease is now the sole HICON owner.
+        host.Remove("mouse");
+        Assert.True(IsWindow(owner)); Assert.Empty(host.Entries);
+        Assert.Equal(0, host.FrameStats.RetainedHIcons);
+        Assert.Throws<System.ComponentModel.Win32Exception>(() => initialIcon.Inspect());
+
+        var callbacks = new ConcurrentQueue<uint>();
+        host.Message += (message, _, packed) =>
+        { if (message == TrayWindow.CallbackMessage) callbacks.Enqueue((uint)(nuint)packed >> 16); };
+        nint nativeClick = (nint)((TrayShellIdentity.SharedUid << 16) | 0x0202);
+        SendMessageW(owner, TrayWindow.CallbackMessage, 0, nativeClick);
+        Assert.Empty(callbacks); // Inactive reservations never route a click.
+
+        using var returnedIcon = renderer.RenderHIcon(new(71, Size:20));
+        Assert.True(host.UpdateStatic("mouse", "Mouse returned", returnedIcon));
+        uint returnedId = Assert.Single(host.Entries).Id;
+        Assert.NotEqual(initialId, returnedId);
+        Assert.True(host.GetIconOwner(initialId).IsNull);
+        Assert.Equal(owner, host.GetIconOwnerHandle(returnedId));
+        SendMessageW(owner, TrayWindow.CallbackMessage, 0, nativeClick);
+        Assert.Equal(returnedId, Assert.Single(callbacks));
+    }
+
+    [Fact]
+    public void InactiveOwnerReservationsAreBoundedAndEvictTheLeastRecentlyUsedKey()
+    {
+        var shell = new Shell(); using var renderer = new IconRenderer();
+        using var icon = renderer.RenderHIcon(new(72, Size:20));
+        using var host = new NativeTrayHost(testNativeShellFactory:shell.Create);
+        var windows = new List<nint>();
+        for (int i = 0; i < NativeTrayShell.MaximumInactiveOwners; i++)
+        {
+            string key = "device:" + i;
+            Assert.True(host.UpdateStatic(key, key, icon));
+            windows.Add(host.GetIconOwnerHandle(key));
+            host.Remove(key);
+        }
+        // Reusing the oldest reservation makes it the newest inactive owner.
+        Assert.True(host.UpdateStatic("device:0", "Device zero returned", icon));
+        Assert.Equal(windows[0], host.GetIconOwnerHandle("device:0"));
+        host.Remove("device:0");
+        Assert.True(host.UpdateStatic("new-device", "New device", icon));
+        windows.Add(host.GetIconOwnerHandle("new-device"));
+        host.Remove("new-device");
+        Assert.False(IsWindow(windows[1]));
+        Assert.True(IsWindow(windows[0]));
+        Assert.Equal(NativeTrayShell.MaximumInactiveOwners, windows.Count(IsWindow));
+        Assert.Empty(host.Entries); Assert.Equal(0, host.FrameStats.RetainedHIcons);
+        host.Dispose();
+        Assert.All(windows, window => Assert.False(IsWindow(window)));
+    }
+
+    [Fact]
+    public void FailedRemoveDeleteRetiresTheUncertainOwnerInsteadOfReservingIt()
+    {
+        var shell = new Shell(); using var renderer = new IconRenderer();
+        using var icon = renderer.RenderHIcon(new(72, Size:20));
+        using var host = new NativeTrayHost(testNativeShellFactory:shell.Create);
+        Assert.True(host.UpdateStatic("mouse", "Mouse", icon));
+        nint owner = host.GetIconOwnerHandle("mouse");
+        OnOwner(host, () => shell.RejectDelete = true);
+        host.Remove("mouse");
+        Assert.False(IsWindow(owner));
+        Assert.True(host.GetIconOwner("mouse").IsNull);
+        Assert.Equal(0, host.FrameStats.RetainedHIcons);
+        Assert.Contains(shell.Calls, call => call.Command == 2 && call.Window == owner);
+    }
+
+    [Fact]
+    public void FailedLiveRestoreDeletesBrandedRegistrationAndRetriesWithSameOwner()
+    {
+        var shell = new Shell { RejectRestore = true }; using var renderer = new IconRenderer();
+        using var icon = renderer.RenderHIcon(new(72, Size:20));
+        using var host = new NativeTrayHost(testNativeShellFactory:shell.Create);
+        Assert.False(host.UpdateStatic("mouse", "Mouse", icon));
+        nint owner = host.GetIconOwnerHandle("mouse");
+        bool noLiveIcon = false;
+        OnOwner(host, () => noLiveIcon = shell.Live.IsEmpty);
+        Assert.True(noLiveIcon);
+        Assert.Contains(shell.Calls, c => c.Command == 2 && c.Window == owner);
+        OnOwner(host, () => shell.RejectRestore = false);
+        Assert.True(host.UpdateStatic("mouse", "Mouse", icon));
+        Assert.Equal(owner, host.GetIconOwnerHandle("mouse"));
+        Assert.Equal(1, shell.BrandLoads);
+    }
+
+    [Fact]
+    public void FailedCompensatingDeleteRepairsSurvivingBrandedIconWithoutReplacingItsOwner()
+    {
+        var shell = new Shell { RejectRestore = true, RejectDelete = true }; using var renderer = new IconRenderer();
+        using var icon = renderer.RenderHIcon(new(72, Size:20));
+        using var host = new NativeTrayHost(testNativeShellFactory:shell.Create);
+        Assert.False(host.UpdateStatic("mouse", "Mouse", icon));
+        nint owner = host.GetIconOwnerHandle("mouse");
+        Assert.True(shell.Live.ContainsKey(owner));
+        OnOwner(host, () => { shell.RejectRestore = false; shell.RejectDelete = false; shell.Calls.Clear(); });
+        Assert.True(host.UpdateStatic("mouse", "Mouse", icon));
+        // The native recovery timer may repair it before the explicit update.
+        // Either route must modify in place, never DELETE/ADD the surviving owner.
+        Assert.All(shell.Calls, call => Assert.True(call.Command is 1 or 4));
+        Assert.Contains(shell.Calls, call => call.Command == 4);
+        Assert.Equal(owner, host.GetIconOwnerHandle("mouse"));
+        Assert.Equal(icon.DangerousGetHandle(), shell.Calls.First().Icon);
+        Assert.Equal("Mouse", shell.Calls.First().Tooltip);
+    }
+
+    private static void OnOwner(NativeTrayHost host, Action action)
+    {
+        void Callback(uint message, nuint point, nint packed)
+        { if (message == TrayWindow.CallbackMessage) action(); }
+        host.Message += Callback;
+        try { SendMessageW(host.WindowHandle, TrayWindow.CallbackMessage, 0, unchecked((nint)((0xFFFFu << 16) | 0x0202u))); }
+        finally { host.Message -= Callback; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct Rectangle { internal int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] [return:MarshalAs(UnmanagedType.Bool)] private static extern bool IsWindow(nint window);
+    [DllImport("user32.dll")] [return:MarshalAs(UnmanagedType.Bool)] private static extern bool IsWindowVisible(nint window);
+    [DllImport("user32.dll")] private static extern nint GetWindowLongPtrW(nint window, int index);
+    [DllImport("user32.dll")] [return:MarshalAs(UnmanagedType.Bool)] private static extern bool GetWindowRect(nint window, out Rectangle rectangle);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
+    [DllImport("user32.dll")] private static extern nint SendMessageW(nint window, uint message, nuint wparam, nint lparam);
+}

@@ -1,0 +1,129 @@
+using System.ComponentModel;
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Providers.Generic;
+using HaloBattery.Core.Providers.Vendors.Shared;
+using HaloBattery.Core.Transport;
+
+namespace HaloBattery.Core.Providers.Vendors;
+
+// Immutable providers/fantech.py and test_device_wdbm_fantech.py; Fantech OemDrv /
+// jarjut/xd5-go-web, dongle collection layout confirmed in libratbag issue1893.
+// Feature command08/04 only. Legacy shifted replies are source-supported and
+// their checksum is metadata, not a mandatory acceptance gate.
+public sealed class FantechProvider : IDeviceProvider
+{
+    public const ushort VendorId = 0x25a7;
+    public static IReadOnlyList<ushort> Pids { get; } = new ushort[] { 0xfa7b, 0xfa7c, 0xfa7e };
+    private readonly IHidTransport transport;
+    private readonly IClock clock;
+    private readonly bool nativeWriteErrorsAsNegative;
+    private readonly CompXProtocol compx;
+    private readonly Dictionary<string, HidReportLengths?> caps = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly List<string> diagnostics = [];
+    public string Name => "fantech";
+    public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
+    public FantechProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null)
+    { this.transport = transport; this.clock = clock ?? new SystemClock(); compx = new(caps); this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative; }
+    public IReadOnlyDictionary<string, HidReportLengths?> SnapshotCaps() => new Dictionary<string, HidReportLengths?>(caps, StringComparer.Ordinal);
+    public static byte[] BuildRequest() => CompXProtocol.MakeRequest();
+    public static (int Level, bool Charging, bool ChecksumOk)? ParseReply(ReadOnlySpan<byte> r, bool tenths = false,
+        Action<int, int, (int Level, bool Charging, bool ChecksumOk)?>? plausibleObserver = null)
+    {
+        if (r.Length == 0) return null;
+        bool checksum = r.Length >= 17 && r[16] == CompXProtocol.Checksum(r[..16]);
+        // A span cannot be captured in a delegate: the small typed helper below
+        // evaluates the same source closure and reports only actual invocations.
+        if (r.Length >= 7 && r[0] == 4) return Plausible(r, 5, 6, tenths, checksum, plausibleObserver) ?? Plausible(r, 4, 5, tenths, checksum, plausibleObserver);
+        if (r.Length >= 8 && r[1] == 4) return Plausible(r, 6, 7, tenths, checksum, plausibleObserver);
+        return null;
+    }
+    private static (int Level, bool Charging, bool ChecksumOk)? Plausible(ReadOnlySpan<byte> r, int power, int charge, bool tenths, bool checksum,
+        Action<int, int, (int Level, bool Charging, bool ChecksumOk)?>? observer)
+    {
+        (int Level, bool Charging, bool ChecksumOk)? result = null;
+        if (r.Length > charge && r[power] is >= 1 and <= 100 && r[charge] <= 1)
+        { int level = tenths ? r[power] * 10 : r[power]; if (level <= 100) result = (level, r[charge] == 1, checksum); }
+        observer?.Invoke(power, charge, result); return result;
+    }
+    private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
+    private HidReportLengths? Caps(byte[] path, CancellationToken token)
+    { string key = Convert.ToHexString(path); token.ThrowIfCancellationRequested(); if (!caps.TryGetValue(key, out var value)) { value = compx.QueryReportLengths(path, token); token.ThrowIfCancellationRequested(); caps[key] = value; } return value; }
+    private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
+    {
+        await gate.WaitAsync(token).ConfigureAwait(false); var before = SnapshotCaps(); var outputBefore = compx.SnapshotCaps();
+        try { token.ThrowIfCancellationRequested(); var result = await operation().ConfigureAwait(false); token.ThrowIfCancellationRequested(); return result; }
+        catch { caps.Clear(); foreach (var item in before) caps[item.Key] = item.Value; compx.RestoreCaps(outputBefore); throw; }
+        finally { gate.Release(); }
+    }
+    public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => Poll(cancellationToken), cancellationToken);
+    public Task<(int Level, bool Charging, bool ChecksumOk)?> ReadAsync(HidDeviceInfo cmdEntry, IReadOnlyList<HidDeviceInfo> entries, bool tenths = false, CancellationToken cancellationToken = default) =>
+        Guarded(() => Task.FromResult(Read(cmdEntry, entries, tenths, cancellationToken)), cancellationToken);
+    private Task<IReadOnlyList<DeviceStatus>> Poll(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested(); diagnostics.Clear(); IReadOnlyList<HidDeviceInfo> infos;
+        try { infos = transport.Enumerate(VendorId); }
+        catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return Task.FromResult<IReadOnlyList<DeviceStatus>>([]); }
+        token.ThrowIfCancellationRequested();
+        foreach (ushort pid in Pids)
+        {
+            var entries = infos.Where(d => d.ProductId == pid).ToArray();
+            var cmd = entries.FirstOrDefault(d => (Caps(d.Path, token)?.Feature ?? 0) >= 17); if (cmd is null) continue;
+            var result = Read(cmd, entries, pid == 0xfa7e, token); if (result is not { } got) continue;
+            string name = pid == 0xfa7e ? "Redragon Invader Pro" : "Fantech Helios Go XD5";
+            diagnostics.Add($"  -> {got.Level}% charging={got.Charging}");
+            return Task.FromResult<IReadOnlyList<DeviceStatus>>([new($"fantech:{pid:x4}", name, got.Level, got.Charging, true, Name, Kind: "mouse", Via: pid == 0xfa7b ? "USB cable" : "2.4 GHz receiver")]);
+        }
+        return Task.FromResult<IReadOnlyList<DeviceStatus>>([]);
+    }
+    private (int Level, bool Charging, bool ChecksumOk)? Read(HidDeviceInfo cmdEntry, IReadOnlyList<HidDeviceInfo> entries, bool tenths, CancellationToken token)
+    {
+        IHidDevice? cmd = null; var readers = new List<IHidDevice>();
+        try
+        {
+            token.ThrowIfCancellationRequested(); cmd = transport.OpenPath(cmdEntry.Path); token.ThrowIfCancellationRequested();
+            if ((Caps(cmdEntry.Path, token)?.Input ?? 0) >= 6) readers.Add(cmd);
+            foreach (var d in entries)
+            {
+                if (ReferenceEquals(d, cmdEntry) || (Caps(d.Path, token)?.Input ?? 0) < 6) continue;
+                IHidDevice? reader = null;
+                try
+                {
+                    token.ThrowIfCancellationRequested(); reader = transport.OpenPath(d.Path); readers.Add(reader); reader = null; token.ThrowIfCancellationRequested();
+                }
+                catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) { }
+                finally { if (reader is not null) try { reader.Dispose(); } catch (Exception) { } }
+            }
+            int sent;
+            token.ThrowIfCancellationRequested();
+            try { sent = cmd.SendFeatureReport(BuildRequest()); } catch (IOException) when (nativeWriteErrorsAsNegative) { sent = -1; }
+            token.ThrowIfCancellationRequested(); if (sent < 0) return null;
+            double end = clock.UnixSeconds + .5; (int Level, bool Charging, bool ChecksumOk)? found = null;
+            while (clock.UnixSeconds < end)
+            {
+                foreach (var dev in readers)
+                {
+                    token.ThrowIfCancellationRequested(); var frame = dev.Read(64, 250); token.ThrowIfCancellationRequested(); if (frame.Length == 0) continue;
+                    diagnostics.Add("  " + string.Join(" ", frame.Take(16).Select(b => b.ToString("x2"))));
+                    var parsed = ParseReply(frame, tenths);
+                    if (parsed is { } value && (found is null || value.ChecksumOk)) found = value;
+                    if (found is { ChecksumOk: true }) return found;
+                }
+            }
+            if (found is not null) return found;
+            try
+            {
+                token.ThrowIfCancellationRequested(); var feature = cmd.GetFeatureReport(8, 17); token.ThrowIfCancellationRequested();
+                if (ParseReply(feature, tenths) is { } result) return result;
+            }
+            catch (Exception e) when (IsIo(e)) { }
+        }
+        catch (Exception e) when (IsIo(e)) { diagnostics.Add("  error: " + e.Message); }
+        finally
+        {
+            foreach (var dev in readers) try { dev.Dispose(); } catch (Exception) { }
+            if (cmd is not null && !readers.Any(d => ReferenceEquals(d, cmd))) try { cmd.Dispose(); } catch (Exception) { }
+        }
+        return null;
+    }
+}

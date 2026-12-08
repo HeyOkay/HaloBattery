@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "name": "am_infinity",
+  "sources": [
+    "providers/am_infinity.py; Aiacos/ajazz-control-center (GPL-3.0), AJ-series mouse battery reference and byte table; source implementation remains unverified on AM Infinity itself.",
+    "tests/test_am_infinity.py; docs/protocols.md: Angry Miao AM Infinity."
+  ],
+  "vendorIds": [
+    12625
+  ],
+  "groups": [
+    {
+      "key": "am_infinity",
+      "name": "AM Infinity 8K Mouse",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 20487,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "page": 65535,
+            "usage": 2
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "retentionSeconds": 300
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "00 f7",
+        "length": 65
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 5,
+      "readLength": 65,
+      "parser": "charge",
+      "alternativeSendLengths": [
+        65,
+        67
+      ],
+      "negativeSendFails": false,
+      "attemptReadDelaysMs": [
+        30
+      ],
+      "sendErrorPolicy": "nextAttempt",
+      "readErrorPolicy": "continue"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "charge",
+      "cases": [
+        {
+          "minLength": 4,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                5
+              ]
+            }
+          ],
+          "validationChecks": [
+            {
+              "offset": 1,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                0
+              ]
+            }
+          ],
+          "level": {
+            "offset": 3,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          }
+        },
+        {
+          "minLength": 4,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                5
+              ],
+              "negate": true
+            }
+          ],
+          "validationChecks": [
+            {
+              "offset": 1,
+              "allowedValues": [
+                0
+              ]
+            }
+          ],
+          "level": {
+            "offset": 2,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          }
+        }
+      ]
+    }
+  ]
+}

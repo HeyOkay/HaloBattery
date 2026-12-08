@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "baselineCount": 472,
+  "baselineEntriesSHA256": "24913ba12b7c4d7107f01926f7e4cd9c2b08ccd6fe4abc164d188ec711a42367",
+  "exception": {
+    "path": "LICENSE-EXCEPTION.txt",
+    "bytes": 4279,
+    "sha256": "f51477123ae00b4cdcd98fa8344db5f78febb41bad9f84a67489455feb85afc7"
+  },
+  "notices": [
+    {
+      "packageFile": "microsoft.windowsappsdk.base/2.0.4/license.txt",
+      "source": "docs/licenses/WindowsAppSDK-LICENSE.txt",
+      "published": "Assets/Licenses/WindowsAppSDK-LICENSE.txt",
+      "bytes": 12637,
+      "sha256": "5b11e6347756e40fe0274bc08c97f89201b94f0d50181a09a00f1f4740840501"
+    },
+    {
+      "packageFile": "microsoft.windowsappsdk.base/2.0.4/NOTICE.txt",
+      "source": "docs/licenses/WindowsAppSDK-NOTICE.txt",
+      "published": "Assets/Licenses/WindowsAppSDK-NOTICE.txt",
+      "bytes": 340893,
+      "sha256": "572b43d41dea717dae7dc5de69acb20a74df025e8f5a3c0aa6f7bca02615e23c"
+    },
+    {
+      "packageFile": "microsoft.windowsappsdk.winui/2.3.9/NOTICE.txt",
+      "source": "docs/licenses/WindowsAppSDK-WinUI-NOTICE.txt",
+      "published": "Assets/Licenses/WindowsAppSDK-WinUI-NOTICE.txt",
+      "bytes": 2061,
+      "sha256": "e25393c0d340a1821827b093fa4dbbfcccd8feb7bf769e7fa773e3955cd5314b"
+    },
+    {
+      "packageFile": "microsoft.web.webview2/1.0.3719.77/LICENSE.txt",
+      "source": "docs/licenses/WebView2-LICENSE.txt",
+      "published": "Assets/Licenses/WebView2-LICENSE.txt",
+      "bytes": 1487,
+      "sha256": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55"
+    },
+    {
+      "packageFile": "microsoft.web.webview2/1.0.3719.77/NOTICE.txt",
+      "source": "docs/licenses/WebView2-NOTICE.txt",
+      "published": "Assets/Licenses/WebView2-NOTICE.txt",
+      "bytes": 3894,
+      "sha256": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90"
+    },
+    {
+      "packageFile": "microsoft.netcore.app.runtime.win-x64/10.0.15/LICENSE.TXT",
+      "source": "docs/licenses/DotNet-LICENSE.txt",
+      "published": "Assets/Licenses/DotNet-LICENSE.txt",
+      "bytes": 1139,
+      "sha256": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b"
+    },
+    {
+      "packageFile": "microsoft.netcore.app.runtime.win-x64/10.0.15/THIRD-PARTY-NOTICES.TXT",
+      "source": "docs/licenses/DotNet-THIRD-PARTY-NOTICES.txt",
+      "published": "Assets/Licenses/DotNet-THIRD-PARTY-NOTICES.txt",
+      "bytes": 78041,
+      "sha256": "6d15e10a101c6bfff2ab4429ed061bf76c456fc4b23ad6b03e0d0f8377148a21"
+    }
+  ],
+  "sharedAppSdkLicensePackages": [
+    "microsoft.windowsappsdk.base/2.0.4",
+    "microsoft.windowsappsdk.foundation/2.3.12",
+    "microsoft.windowsappsdk.interactiveexperiences/2.1.9",
+    "microsoft.windowsappsdk.runtime/2.5.1",
+    "microsoft.windowsappsdk.winui/2.3.9"
+  ],
+  "sharedAppSdkNoticePackages": [
+    "microsoft.windowsappsdk.base/2.0.4",
+    "microsoft.windowsappsdk.runtime/2.5.1"
+  ],
+  "note": "Verbatim existing cached package files; no vendor text normalized; build-only SDK/tools/test licenses are inventoried separately, not misrepresented as shipped runtime components."
+}

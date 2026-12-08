@@ -1,0 +1,186 @@
+{
+  "schemaVersion": 1,
+  "name": "ninjutso_sora_v3",
+  "sources": [
+    "providers/ninjutso_sora_v3.py; OpenMouse-Project/mouse-protocol src/ninjutso and src/drivers/ninjutso, derived from NinjaForce WebHID client; only FF01 queried, never secure FF00.",
+    "tests/test_device_462_ninjutso_sora_v3.py; docs/protocols.md: Ninjutso Sora V3; reporter tested both connections, not a new hardware claim."
+  ],
+  "vendorIds": [
+    2362
+  ],
+  "groups": [
+    {
+      "key": "ninjutso_sora_v3:eb02",
+      "name": "Ninjutso Sora V3",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 57360,
+          "cable": true,
+          "exchange": "battery",
+          "filter": {
+            "page": 65281,
+            "usage": 1
+          }
+        },
+        {
+          "pid": 60162,
+          "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "page": 65281,
+            "usage": 1
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "all",
+      "onSilence": "offline",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "deduplicatePaths": true,
+      "retentionSeconds": 300,
+      "wakeOnInput": true,
+      "offlineChargingKnown": false,
+      "preserveOfflineCharging": true,
+      "optionalChargingExchange": "charging"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "06 12 00 00 01",
+        "length": 16,
+        "patches": [
+          {
+            "offset": 1,
+            "echoCommand": true
+          }
+        ]
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 6,
+      "readLength": 16,
+      "parser": "battery",
+      "attempts": 4,
+      "attemptReadDelaysMs": [
+        30,
+        60
+      ],
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "continue",
+      "command": 18,
+      "acceptMin": 0,
+      "acceptMax": 100
+    },
+    {
+      "id": "charging",
+      "packet": {
+        "prefix": "06 11 00 00 01",
+        "length": 16,
+        "patches": [
+          {
+            "offset": 1,
+            "echoCommand": true
+          }
+        ]
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 6,
+      "readLength": 16,
+      "parser": "charging",
+      "attempts": 4,
+      "attemptReadDelaysMs": [
+        30,
+        60
+      ],
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "continue",
+      "command": 17
+    }
+  ],
+  "parsers": [
+    {
+      "id": "battery",
+      "cases": [
+        {
+          "minLength": 9,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                6
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [],
+              "echoCommand": true
+            }
+          ],
+          "level": {
+            "offset": 8,
+            "max": 255
+          }
+        },
+        {
+          "minLength": 8,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [],
+              "echoCommand": true
+            }
+          ],
+          "level": {
+            "offset": 7,
+            "max": 255
+          }
+        }
+      ]
+    },
+    {
+      "id": "charging",
+      "cases": [
+        {
+          "minLength": 9,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                6
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [],
+              "echoCommand": true
+            }
+          ],
+          "level": {
+            "offset": 8,
+            "max": 255
+          }
+        },
+        {
+          "minLength": 8,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [],
+              "echoCommand": true
+            }
+          ],
+          "level": {
+            "offset": 7,
+            "max": 255
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -110,6 +110,8 @@
 
 设备协议来自 OpenRazer、HeadsetControl、Solaar、rivalcfg、G-Helper 等开源项目，以及社区提供的抓包和测试记录。**<a href="docs/credits.md"><img src="docs/readme/links/zh-credits.svg" align="middle" alt="完整致谢 →"></a>**
 
-本项目采用 MIT 许可证，详见 <a href="LICENSE"><img src="docs/readme/links/license.svg" align="middle" alt="LICENSE"></a>。
+从 **v2.0.0** 起，HaloBattery 项目代码采用 **GNU GPLv3（仅限第 3 版，`GPL-3.0-only`）**，详见 <a href="LICENSE"><img src="docs/readme/links/license.svg" align="middle" alt="LICENSE"></a>，并附有[第 7 条额外许可](LICENSE-EXCEPTION.txt)，允许按各自适用条款与 Svg.Custom、Windows App SDK 和 WebView2 组合分发。已发布的 **v1.18.0 及更早版本仍保留 MIT 许可**，原始声明见[旧版 MIT 许可证](docs/licenses/HaloBattery-legacy-MIT.txt)。
+
+**双重许可（Dual Licensing）：** 版权所有者可就其拥有的权利提供用于专有集成的独立商业许可。GPL 本身允许商业使用，商业许可只是可选方案。第三方代码、字体、图标和运行时组件保留各自的许可；组合二进制文件的分发仍须完成[依赖许可审查](docs/migration/phase4-stage4-installer-and-release.md)。
 
 <a href="docs/privacy.md"><img src="docs/readme/links/zh-privacy.svg" align="middle" alt="隐私说明"></a> · <a href="docs/code-signing.md"><img src="docs/readme/links/zh-signing.svg" align="middle" alt="代码签名政策"></a>

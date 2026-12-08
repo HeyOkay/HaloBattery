@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "name": "jbl_quantum350",
+  "sources": [
+    "providers/jbl_quantum350.py: feature_byte, JblQuantum350Provider._pick/_get/_read/poll; krisgfx9/Wireless-Device-Battery-Monitor JBL driver numbered GET_FEATURE 68/49.",
+    "tests/test_device_454_jbl_quantum350.py; docs/protocols.md: JBL Quantum 350 Wireless."
+  ],
+  "vendorIds": [
+    3787
+  ],
+  "groups": [
+    {
+      "key": "jbl:206b",
+      "name": "JBL Quantum 350 Wireless",
+      "bindings": [
+        {
+          "pid": 8299,
+          "exchange": "link",
+          "filter": {
+            "page": 1,
+            "usage": 0,
+            "interface": 3,
+            "featureLength": {
+              "min": 2,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "kind": "headset",
+      "selection": "first",
+      "onSilence": "offline",
+      "offlineChargingKnown": false,
+      "statusProvider": "jbl",
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "retry",
+            "onReadFailure": "retry",
+            "onDisconnected": "noReading"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "retry",
+            "onReadFailure": "retry"
+          }
+        ],
+        "attempts": 2
+      }
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "link",
+      "packet": {
+        "prefix": "",
+        "length": 0
+      },
+      "readLength": 2,
+      "parser": "link",
+      "sendKind": "none",
+      "readKind": "getFeature",
+      "reportId": 104,
+      "command": 104
+    },
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "",
+        "length": 0
+      },
+      "readLength": 2,
+      "parser": "battery",
+      "sendKind": "none",
+      "readKind": "getFeature",
+      "reportId": 73,
+      "command": 73
+    }
+  ],
+  "parsers": [
+    {
+      "id": "link",
+      "cases": [
+        {
+          "minLength": 2,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                104
+              ]
+            }
+          ],
+          "exactLength": 2,
+          "level": {
+            "offset": 1,
+            "min": 0,
+            "max": 255
+          },
+          "connected": {
+            "offset": 1,
+            "values": [
+              1
+            ]
+          },
+          "chargingKnown": false
+        }
+      ]
+    },
+    {
+      "id": "battery",
+      "cases": [
+        {
+          "minLength": 2,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                73
+              ]
+            }
+          ],
+          "exactLength": 2,
+          "level": {
+            "offset": 1,
+            "min": 0,
+            "max": 100
+          },
+          "chargingKnown": false
+        }
+      ]
+    },
+    {
+      "id": "value",
+      "cases": [
+        {
+          "minLength": 2,
+          "checks": [
+            {
+              "offset": 0,
+              "echoCommand": true
+            }
+          ],
+          "exactLength": 2,
+          "level": {
+            "offset": 1,
+            "min": 0,
+            "max": 255
+          }
+        }
+      ]
+    }
+  ],
+  "providerName": "jbl"
+}

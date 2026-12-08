@@ -1,0 +1,99 @@
+HaloBattery Additional Permission under GNU GPL version 3 section 7
+
+1. Scope and granting copyright holders
+
+This additional permission applies to HaloBattery version 2.0.0 and
+subsequent versions, including modified versions, only to the extent
+that a copyright holder has expressly made its material available
+under the GNU General Public License, version 3 ("GPLv3"), together
+with this additional permission.
+
+Each such copyright holder ("Grantor") grants this permission solely
+under the copyright rights that the Grantor owns or is authorized to
+license. This notice does not represent that any Grantor owns or may
+license all contributions to HaloBattery or any third-party material.
+
+2. Covered Components
+
+For this permission, "Covered Components" means:
+
+(a) Svg.Custom, including its use through Svg.Skia, under the Microsoft
+    Public License (MS-PL);
+
+(b) Microsoft Windows App SDK components supplied for use with
+    HaloBattery, under the license terms applicable to those components,
+    including applicable Microsoft Software License Terms; and
+
+(c) Microsoft WebView2 components supplied for use with HaloBattery,
+    under the license terms applicable to those components, including
+    applicable Microsoft Software License Terms where supplied.
+
+A modified version of a Covered Component is included only to the
+extent its applicable license terms permit that modification and the
+relevant use or distribution.
+
+This list does not extend to other dependencies merely because a
+Covered Component uses them.
+
+3. Additional permission
+
+Notwithstanding the GPLv3 conditions that would otherwise prevent the
+following combination or its conveyance, each Grantor permits you to
+link or combine the material covered by that Grantor's permission with
+the Covered Components, and to convey the resulting work.
+
+This permission includes static linking, dynamic linking and
+ahead-of-time compilation, including NativeAOT compilation.
+
+Solely for such linking, combination and conveyance, the Covered
+Components may remain under their applicable license terms instead
+of GPLv3. GPLv3 conditions are waived only to the extent they would
+otherwise require the Covered Components themselves to be licensed
+under GPLv3, or require their source code or Installation Information
+to be provided solely because of the permitted combination.
+
+All other applicable GPLv3 conditions remain in effect for the
+GPLv3-covered material. In particular, this permission does not waive
+the obligation to provide its Corresponding Source, including required
+build and installation scripts, or any other applicable GPLv3
+obligations concerning that material.
+
+4. Third-party rights and obligations
+
+This permission does not relicense any Covered Component or other
+third-party material. It grants no rights belonging to Microsoft,
+Svg.Custom contributors, other dependency authors, or other persons
+except where that person has expressly granted this permission for
+its own material.
+
+You must obtain and comply with the applicable third-party permissions
+for the Covered Components, including their notice, attribution,
+source-distribution, redistribution and end-user requirements. Such
+requirements apply to the relevant third-party material and do not,
+by virtue of this notice, impose restrictions on the GPLv3-covered
+HaloBattery material.
+
+This permission does not resolve obligations arising from other
+third-party material, including GPL-covered material whose copyright
+holders have not granted the necessary additional permission.
+
+5. Removal and modified versions
+
+When conveying a copy of a covered work, you may remove this
+additional permission from that copy or any part of it, as permitted
+by GPLv3 section 7. That choice is not limited to modified versions
+that no longer use the Covered Components.
+
+Removing this permission does not itself grant permission to convey
+a combination that would otherwise be prohibited by its applicable
+licenses.
+
+You may modify HaloBattery to remove or replace the Covered
+Components. You are not required to extend this permission to
+material you add.
+
+6. Existing licenses
+
+This additional permission does not amend the text of GPLv3 and does
+not revoke or limit rights previously granted under the MIT license
+or any other license.

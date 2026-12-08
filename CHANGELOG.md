@@ -6,13 +6,260 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Package the native v2 application, portable archive and per-user installer
+  without Python or an external .NET runtime; preserve upgrade names and profiles.
+
+- Development: complete the 24 C# declarative HID profiles in migration Wave 2, including conditional link queries, exact voltage curves, Core75 target safety and source-compatible asleep retention; 17,838 golden observations migrated.
+
+- Development: port eight reviewed output/input HID protocols to the C# declarative engine; preserve exact status queries, filtering, reply handling and retention, with 17,269 migrated golden observations.
+
 ### Development
+
+- Use one shared system DWM shadow for native tray cards and menu levels,
+  removing the duplicate software shadow without a retained shadow bitmap.
+- Batch native tray-surface geometry, prepare transparent frames before showing,
+  submit complete fade endpoints and queue the latest card request during exit.
+
+- Preserve fractional chart-bar spacing and heights through antialiasing instead
+  of rounding each edge separately; keep recorded battery-history values exact.
+
+- Develop a single-executable NativeAOT host with CPU-rendered tray surfaces and
+  a self-launched, unloadable Settings child; preserve the accepted WinUI visual
+  reference while auditing text, layout, backdrop clipping and native resources.
+
+- Split the native tray runtime from the lazy WinUI companion. Reuse warm UI
+  windows and unload the UI process after45 idle seconds; keep settings/history
+  writes in the tray through authenticated profile-isolated named pipes.
+
+- Retire the Python application, tests and obsolete build tooling after complete
+  C# parity; preserve frozen golden provenance, move Iconify/font source assets
+  byte-for-byte, and validate the unified .NET build without a Python dependency.
+
+- Restore fade-only nested submenus from the accepted resize-stage baseline,
+  keeping the device-card and root-menu transition fixes.
+
+- Share the card's GPU slide and fade motion with tray menus and submenus;
+  reuse live roots across devices and finish closing animations before releasing
+  owned window resources.
+
+- Keep the system Mica background and matching light/dark native frame on Settings
+  throughout resize; defer repeated chrome, drag-region, state and spotlight work
+  until resize ends, preventing opaque black edge bands on supported Windows 11.
+
+- Prevent verbose diagnostic output from hanging the UI or tray when redirected
+  stdout fills; isolate console/file writers with bounded, nonblocking queues.
+
+- Keep native scrollbar drag pacing tied to its actual thumb; ignore stale or
+  unrelated capture-loss notifications and promote track-to-thumb gestures safely.
+
+- Dismiss navigation tooltips on owner/root exit, handled input and window moves;
+  reset native-close state without blocking rapid re-entry.
+
+- Restore localized Settings tooltips with glyph-centered placement for the
+  collapsed navigation rail; refine What's New release-notes focus padding and
+  match the version to the wordmark's lowercase height and baseline.
+- Anchor collapsed navigation tooltips to glyph centres outside the full button
+  highlight, include Expand/Collapse navigation and use a cancellable 150 ms delay
+  while preserving the release's rounded native style.
+- Stabilize C# background GUI/resource ownership and reuse a small adaptive
+  NativeAOT worker pool; preserve tray artwork and existing event-driven GC policy.
+- Match percentage tray numerals to the Python 1.18 renderer with advance-aware
+  fitting, a 256px grayscale master and BOX reduction, preserving glyph artwork.
+- Restore complete C# Settings commands, localized catalogs, device overrides,
+  family admission switches and live status-file output.
+- Add opt-in automatic update installation with validated package handoff,
+  profile preservation and durable cleanup bookkeeping.
+- Rebuild What's New on the accepted animated shell surface, with current
+  English/Russian content and centering based on the actual arranged panel.
+- Restore release Segoe UI Bold for percentage tray icons while preserving
+  existing glyph and ring artwork; complete font and downloaded-icon notices.
+- Refine What's New dragging, version alignment, button depth and window edges;
+  prevent a light-theme flash when closing the window.
+- Match Authors and licenses opening to the native closing transition and
+  reveal long device-family lists on the compositor without per-frame XAML layout.
+- Show reviewed Iconify search results progressively using small previews,
+  bounded caches and parallel requests; retain full validation on selection.
+
+
+- Set the NativeAOT Gen0 allocation budget to 1 MiB to collect short-lived objects sooner.
+- Reuse the C# Bluetooth monitoring worker between reads while keeping cancellation
+  and shutdown bounded, without changing device polling intervals.
+- Release hidden Settings pages and preview resources while reusing one window;
+  preserve navigation state and handle repeated close and early splash close safely.
+- Reduce repeated Iconify preview, HID-topology, tooltip and unchanged device-merge
+  allocations without changing provider queries or adding recurring memory trims.
+
+- Restore the unified C# Iconify browser, verified custom-icon apply/reset and
+  persistence, with immediate native tray and 80px Settings preview updates.
+- Restore current-version What's New from About and upgrade startup, including
+  English/Russian content and saved version/channel markers.
+- Reuse the lazy Settings window and release temporary gallery/preview caches
+  on close; drain accepted custom-icon writes before application exit.
+
+- Restore the original day-flyout from before typography experiments, with
+  its original unhinted Google Sans fonts; retain the system Segoe tray menu.
+
+
+
+
+- Prevent amplified own flyout/menu grain under Windows ACM/HDR while preserving
+  the SDR noise layer; refresh the per-monitor color policy without blocking open.
+- Restore live C# tray diagnostics with completed protocol snapshots, actual HID
+  inventory and recent logs; generate and save reports off the UI thread.
+
+- Restore the enlarged Settings device-icon preview and original ring/color
+  selection animations in the unified C# host; retain native80px source pixels,
+  live charging frames and verified offline custom icons.
+
+- Integrate canonical C# 2.0.0 metadata and the repository-pinned patched HIDAPI
+  with mandatory build/publish hash checks; verify Python 1.18 profile compatibility
+  and inventory remaining Python/packaging dependencies without changing visuals
+  or device protocols.
+
+- Restore WGI battery-report diagnostics in the native C# controller path, including GameSir 3537:105E, without changing battery selection or device identity.
+
+- Complete Phase 3 of the C# provider migration: Endgame, Finalmouse, Eweadn and Ajazz; preserve release holds, source protocols and cancellation-safe state. All 115 modules and 28,659 golden observations migrated.
+
+- Port eleven additional C# vendor modules with source-matched transport/state rules,
+  including both Lamzu families, held Tachi diagnostics, ATK NearLink, Akko S9,
+  Darmoshark, Wraith, Zowie, MSI and Moondrop; 27,089 golden observations migrated.
+- Port eleven audio/controller providers to C# with source-matched transport/state
+  handling, passive JBL/DJI readers, local Sony serial and DJI WinUSB adapters,
+  SHIELD identity and bounded Steam multi-slot reads; 25,995 golden observations migrated.
+- Port twelve keyboard and receiver providers to C# with source-matched
+  protocol/state handling and a shared header-only Raw Input lease for ATK/MCHOSE.
+  Preserve Bluetooth Flow100 identity; 25,060 golden observations migrated.
+- Port HyperX Cloud II, Cloud III, Cloud III S and Cloud Core battery reads
+  to C#, preserving native control-input preparation, exact report fallback,
+  multi-collection listeners and voltage averaging; 23,433 golden observations migrated.
+- Port Areson, Fantech and AttackShark R11 battery reads to C#, reusing
+  the existing CompX helper with separate caches and source-matched collection,
+  fallback and precharge rules; 23,106 golden observations migrated.
+- Port Pulsar CompX/Sonix/BITMOUSE battery reads and shared protocol/model helpers
+  to C#, preserving model lookup, exact cable aliases, indefinite asleep retention
+  and cancellation-safe handle/cache ownership; 23,049 golden observations migrated.
+- Port Turtle Beach SInf/GSI and CoAP battery reads to C# with NativeAOT-safe
+  fragmented JSON parsing, control-input reports and cancellation-safe cache/handle
+  ownership; preserve the 600X release hold; 22,176 golden observations migrated.
+- Port SteelSeries Nova, Rival/Aerox, classic Arctis and Nova Elite battery reads
+  to C# with source-matched requests, active-bud aggregation, multi-handle cleanup
+  and cancellation-safe path caches; 21,131 golden observations migrated.
+- Port ASUS mouse, OMNI/SpeedNova and Strix Go/TUF H3 headset battery reads to
+  C# with source-matched routing, voltage curves and charging confirmation;
+  preserve handle cleanup and cancellation rollback; 20,201 golden observations migrated.
+- Port the MCHOSE mouse/headset/keyboard families and shared header-only Raw Input
+  keyboard activity gate to C#. Preserve source request/checksum/cache behavior,
+  paused keyboard reads and cancellation cleanup; 19,188 golden observations migrated.
+- Port Corsair legacy, Bragi, HS80, Sabre v3 and Void Elite battery protocols to
+  the C# host with source-matched requests, routing and handle cleanup. Keep
+  software-mode writes out of normal polling; 18,516 golden observations migrated.
+- Add the source-generated declarative C# HID engine and eight feature-status
+  profiles with source-matched collection gates, read-only requests, cable/receiver
+  identity and retention; keep the accepted shell and patched HIDAPI unchanged.
+- Drain Windows HIDAPI overlapped reads/writes before releasing native or caller
+  buffers, including cross-thread close and timed-out writes. Keep the native
+  patch reproducible with pinned sources and hardware-free regression tests.
+- Keep Bluetooth operations, results and COM references on one initialized
+  worker through completion and release them before leaving its apartment.
+  Preserve cancellation deadlines without closing active native work.
+- Use one HaloBattery entry in Windows taskbar preferences with separate,
+  reusable device callback windows. Keep reconnect reservations bounded and
+  release icon images immediately; independent saved ordering is not guaranteed.
+- Restore Python's automatic device pictograms in the C# host, including the
+  BlackShark headset, without changing provider metadata or manual overrides.
+- Port WLmouse to the C# provider registry with the sourced feature query,
+  passive heartbeat fallback, silent-device backoff and stable cable/receiver
+  identity. Respect feature-only HID report lengths and retire every read handle.
+- Port the nine-module Razer C# cluster with separate PA, Airoha, MediaTek,
+  2020, V3 and V3X protocols, source-compatible caches and error/cancel cleanup.
+  Keep strict device routing and avoid HIDAPI calls when Razer hardware is absent.
+- Port the Logitech C# cluster: multi-slot HID++, Centurion PRO X 2 and G435
+  Realtek battery reads. Preserve cable/receiver deduplication, cached charging
+  levels, PRO X 3 release hold and G435 bootloader cleanup and polling floor.
+- Port the first C# provider wave: Bluetooth/PnP, XInput/WGI and sourced controller
+  readers, 8BitDo, Nintendo, PlayStation and read-only Phone Link. Use an explicit
+  NativeAOT-safe registry, shared HID presence cache and cached device-key aliases.
+- Run Bluetooth connection/grace updates through a background provider lease,
+  without recurring UI polling or treating expiry as a fresh battery reading.
+- Skip unchanged taskbar settings/display notifications before dispatching to
+  WinUI, and reuse correct icons instead of rerendering on unrelated broadcasts.
+  Preserve redraws for real DPI/theme changes and Explorer recovery.
+- Keep unused native power/device broadcasts from waking the C# WinUI thread;
+  retain real lifecycle subscriptions and AOT-safe history serialization.
+- Exclude the complete WGC verification implementation from normal builds and
+  check the implementation boundary in Release and Debug opt-out tests.
+
+- Move C# tray animation to a native Win32 timer thread with reused HICON frames,
+  without waking WinUI or allocating managed objects for each frame.
+- Recover tray icons and charging animation after Explorer restarts, including
+  registration races and delayed Shell availability.
+- Name the unified C# host and its Windows product metadata HaloBattery, while
+  preserving the legacy Python Settings companion filename in its build script.
+
+- Match the battery-day chart level lines to its frame and shift its 24-hour
+  history, forecast and time labels to place the current time at the first
+  third, with clock labels relative to the marker.
+
+- Keep the Windows language picker open when dismissing a C# day card by
+  retiring its hidden input host after the picker closes, without changing
+  the card appearance or retaining its Acrylic resources.
+
+- Keep the C# tray host running when its last Settings or day-card window closes,
+  finish UI retirement before exiting, open single-click day cards immediately
+  and interrupt them on double-click before opening Settings, without changing
+  the accepted appearance.
+
+- Restore the original local WinUI battery-day surface, Google Sans typography,
+  material and full-surface animations; port the Python tray menu through the
+  same in-process Tcl/Tk Canvas renderer, native Acrylic and pixel-tested hover.
+  Preserve the reference menu/card taskbar gaps and safely release retired
+  backdrop links on the UI thread.
+
+- Fix migration tray HICON masks/DPI sizing, activate real WinUI popup/menu windows,
+  preserve untranslated label templates for Settings startup and add live demo tracing.
 
 - Freeze Python persistence contracts, provider migration waves and reproducible
   protocol golden observations for the C# migration.
 - Add the .NET 10 migration solution with isolated Core/Tray projects, HID and OS
   battery transports, compatible profile/history storage, localization, diagnostics
   and a hardware-checkpoint probe alongside the existing WinUI Settings project.
+- Add the C# migration tray host with isolated polling, DPI-aware Skia icons,
+  Explorer/power/USB lifecycle handling, battery alerts, autostart control and
+  a hardware-free animated demo for the second maintainer checkpoint.
+
+- Unify the C# migration host in one WinUI 3 process with lazy Settings, modern
+  flyouts/toasts and lifecycle events, Python-reference icon alpha/raster tests,
+  cached charging frames and event-driven idle memory trimming.
+
+## [2.0.0] - Pending release
+
+Release notes draft; this version has not been tagged or published.
+
+### Changed
+
+- License project code under GPL-3.0-only starting with 2.0.0, with an optional
+  separate commercial license from the copyright holders. Releases through
+  1.18.0 retain MIT; third-party components retain their own terms. Combined
+  binary distribution remains subject to the dependency-license review.
+  The [Section 7 additional permission](LICENSE-EXCEPTION.txt) permits combining
+  with Svg.Custom, Windows App SDK and WebView2 within the grantors' rights;
+  their licenses and exact bundled notices remain in effect.
+
+- Run tray monitoring in a native C#/.NET 10 executable; open WinUI Settings
+  on demand in an unloadable child process from the same executable.
+- Preserve supported device protocols, existing preferences, battery history,
+  portable profiles and the accepted tray-card and menu appearance.
+- Keep installer directory selection and in-app download, checksum verification
+  and update installation. Automatic installation remains an optional setting.
+- Publish one self-contained x64 application payload for the installer and ZIP.
+
+### Fixed
+
+- Preserve native Bluetooth error details and cancel timed-out reads without
+  starting overlapping workers; release cancellation resources on retirement.
+- Retry atomic status-file replacement when a concurrent reader briefly holds it.
+- Accept the native UI resource layout and legacy 1.18 update receipts, and
+  distinguish stable releases from previews to prevent same-version reinstalls.
 
 ## [1.18.0] - 2026-11-27
 

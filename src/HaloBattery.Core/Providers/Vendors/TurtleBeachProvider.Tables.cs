@@ -1,0 +1,42 @@
+namespace HaloBattery.Core.Providers.Vendors;
+
+// Sole wire/identity authority: immutable providers/turtlebeach.py,
+// tests/test_device_pr194_turtlebeach.py and test_release_device_policy.py.
+// Named sources: Swarm II capture issue173 packets150(SInf)/616(GSI), reporter
+// diagnostics issue173 and PR194 review (fresh token INFERRED, reporter-confirmed);
+// PaulRichez issue211 Stealth700 RACE/CoAP captures; confirmed AtlasAir issue310
+// e5a43e0 uses SInf/GSI only; Xbox ProII issue401/PR423 shares captured requests.
+// Stealth600X2232 is release-held. Ordinary PollAsync NEVER opens it.
+public sealed partial class TurtleBeachProvider
+{
+    public const ushort VendorId = 0x10f5;
+    public const ushort VendorUsagePage = 0xff13;
+    public const ushort VendorUsage = 1;
+    public const int MessageSize = 62;
+    public const byte ReportIdIn = 7;
+    public const byte OutReportId = 6;
+    public const int RaceCoapClientEnable = 0x9942;
+    public const int RaceCoapUsb = 0x9902;
+    public const int SinfReads = 10, MaxReads = 16, FreshShortReads = 5, TotalReads = 32, CoapReads = 30;
+    public const double PacketDelay = .060, CoapEnablePause = .3, CoapPollDelay = .03, AsleepKeep = 300;
+    public const string FamilyKey = "turtlebeach:stealthpro2", Stealth700Key = "turtlebeach:stealth700", AtlasKey = "turtlebeach:atlasair";
+    public static IReadOnlyDictionary<ushort, string> Known { get; } = new Dictionary<ushort, string>
+    {
+        [0x229b] = "Turtle Beach Stealth Pro II",
+        [0x229e] = "Turtle Beach Stealth Pro II",
+        [0x2285] = "Turtle Beach Stealth Pro II Xbox",
+        [0x2250] = "Turtle Beach Stealth 700 Gen 3",
+        [0x2251] = "Turtle Beach Stealth 700 Gen 3",
+        [0x2253] = "Turtle Beach Stealth 700 Gen 3 headset",
+        [0x225e] = "Turtle Beach Atlas Air",
+        [0x2232] = "Turtle Beach Stealth 600X Gen 3",
+    };
+    public static IReadOnlySet<ushort> EnabledPids { get; } = new HashSet<ushort> { 0x229b, 0x229e, 0x2285, 0x2250, 0x2251, 0x2253, 0x225e };
+    public static IReadOnlySet<ushort> CoapPids { get; } = new HashSet<ushort> { 0x2250, 0x2251, 0x2253 };
+    public static IReadOnlySet<ushort> DualPids { get; } = new HashSet<ushort> { 0x225e, 0x2232 };
+    public static IReadOnlySet<ushort> CoapFallbackPids { get; } = new HashSet<ushort> { 0x2232 };
+    public static IReadOnlyDictionary<ushort, string> DualKeys { get; } = new Dictionary<ushort, string> { [0x225e] = AtlasKey, [0x2232] = "turtlebeach:stealth600x" };
+    public static byte[] AskSinf() => Convert.FromHexString("061800055a140002994801c04a0100000000000000610053496e660000000000000000000000000000000000000000000000000000000000000000000000");
+    public static byte[] AskGsi() => Convert.FromHexString("061800055a140002994801441404000000000000006100534753490000000000000000000000000000000000000000000000000000000000000000000000");
+    public static byte[] AskGsiFresh() => Convert.FromHexString("061800055a140002994801441101000000000000006100534753490000000000000000000000000000000000000000000000000000000000000000000000");
+}

@@ -9,12 +9,13 @@ using System.Text.Json.Nodes;
 namespace HaloBattery.Core.Config;
 
 /// <summary>
-/// Python-compatible settings. While Tray is active it is the sole writer;
-/// Settings uses Phase 4 IPC. Supply a live ownership check for ALL mutations,
+/// Python-compatible settings. The unified application service is the sole writer.
+/// Supply a live ownership check for ALL mutations,
 /// including recovery/language initialization. Read-only clients use () => false.
 /// </summary>
 public sealed partial class ConfigStore
 {
+    public const int DefaultPollIntervalSeconds = 15;
     private static readonly ConcurrentDictionary<string, object> Gates = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private readonly object gate;
     private readonly Func<bool> canWrite;
@@ -27,6 +28,7 @@ public sealed partial class ConfigStore
         "badges",
         "animation",
         "update_check",
+        "auto_install_updates",
         "fluent_menu",
         "playstation_full_mode",
         "time_left",
@@ -61,7 +63,7 @@ public sealed partial class ConfigStore
     public static JsonObject CreateDefaults() => new()
     {
         ["language"] = "en",
-        ["interval"] = 60,
+        ["interval"] = DefaultPollIntervalSeconds,
         ["low"] = 20,
         ["full_alert"] = true,
         ["low_sound"] = false,
@@ -71,6 +73,7 @@ public sealed partial class ConfigStore
         ["animation"] = true,
         ["icon_theme"] = "auto",
         ["update_check"] = true,
+        ["auto_install_updates"] = false,
         ["fluent_menu"] = true,
         ["playstation_full_mode"] = false,
         ["disabled_providers"] = new JsonArray(),
@@ -321,3 +324,4 @@ public sealed partial class ConfigStore
         return node is JsonValue json && json.TryGetValue(out value!) && value is not null;
     }
 }
+

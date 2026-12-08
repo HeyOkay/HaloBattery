@@ -1,4 +1,5 @@
 * text=auto
+/tests/HaloBattery.Tests/Fixtures/*.json text eol=lf
 *.bat text eol=crlf
 *.png binary
 *.gif binary
@@ -17,7 +18,14 @@
 /artwork/settings/*.svg text eol=lf
 
 # Preserve verbatim upstream license notices, including their whitespace.
-/halo/iconify_data/*-LICENSE.txt -text -whitespace
+/LICENSE -text -whitespace
+/LICENSE-EXCEPTION.txt -text -whitespace
+/docs/licenses/HaloBattery-legacy-MIT.txt -text -whitespace
+/docs/licenses/WindowsAppSDK-*.txt -text -whitespace
+/docs/licenses/WebView2-*.txt -text -whitespace
+/docs/licenses/DotNet-*.txt -text -whitespace
+/assets/iconify/*-LICENSE.txt -text -whitespace
+/assets/day-flyout-fonts/* -text
 
 # Keep generated migration vectors byte-identical on Windows checkouts.
 /tests/golden/*.json text eol=lf

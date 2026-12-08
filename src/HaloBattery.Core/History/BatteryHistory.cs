@@ -231,7 +231,7 @@ public sealed class BatteryHistory(string? path = null, IClock? clock = null, Fu
                 var samples = new JsonArray();
                 foreach (var (u, level) in d.Samples)
                 {
-                    samples.Add(new JsonArray(JsonValue.Create(u), JsonNode.Parse(level.ToString(CultureInfo.InvariantCulture))));
+                    samples.Add((JsonNode)new JsonArray(JsonValue.Create(u), JsonNode.Parse(level.ToString(CultureInfo.InvariantCulture))));
                 }
 
                 result[key] = new JsonObject

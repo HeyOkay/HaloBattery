@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup>
-  <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+  <AssemblyName>HaloBattery.UI</AssemblyName><Product>HaloBattery</Product><AssemblyTitle>HaloBattery</AssemblyTitle><RootNamespace>HaloBattery.Settings</RootNamespace>
+  <OutputType>Library</OutputType><DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
   <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion><WindowsSdkPackageVersion>10.0.26100.57</WindowsSdkPackageVersion>
   <UseWinUI>true</UseWinUI><WindowsPackageType>None</WindowsPackageType><Platforms>x64</Platforms><PlatformTarget>x64</PlatformTarget>
   <SelfContained Condition="'$(SelfContained)' == ''">true</SelfContained>
@@ -9,15 +10,19 @@
   <RestoreLockedMode Condition="'$(RestoreLockedMode)' == ''">true</RestoreLockedMode>
   <PublishAot Condition="'$(PublishAot)' == '' and '$(Configuration)' == 'Release' and '$(SelfContained)' == 'true' and '$(HaloBatteryVerification)' != 'true'">true</PublishAot>
   <PublishAot Condition="'$(PublishAot)' == ''">false</PublishAot>
+  <!-- Isolate recurring managed tray work from the shared Windows callback pool. -->
+  <UseWindowsThreadPool Condition="'$(PublishAot)' == 'true'">false</UseWindowsThreadPool>
+  <!-- Keep adaptive capacity; reduce the initial worker goal for short periodic poll bursts. -->
+  <ThreadPoolMinThreads Condition="'$(PublishAot)' == 'true'">4</ThreadPoolMinThreads>
   <NuGetLockFilePath Condition="'$(NuGetLockFilePath)' == '' and '$(PublishAot)' == 'true'">$(MSBuildProjectDirectory)/packages.aot.true.lock.json</NuGetLockFilePath>
   <NuGetLockFilePath Condition="'$(NuGetLockFilePath)' == ''">$(MSBuildProjectDirectory)/packages.$(SelfContained).lock.json</NuGetLockFilePath>
-  <WindowsAppSDKSelfContained>$(SelfContained)</WindowsAppSDKSelfContained>
-  <WindowsAppSDKBootstrapInitialize Condition="'$(SelfContained)' == 'true'">false</WindowsAppSDKBootstrapInitialize>
-  <WindowsAppSDKBootstrapInitialize Condition="'$(SelfContained)' != 'true'">true</WindowsAppSDKBootstrapInitialize>
+  <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+  <WindowsAppSDKBootstrapInitialize>false</WindowsAppSDKBootstrapInitialize>
   <WindowsAppSDKDeploymentManagerInitialize>false</WindowsAppSDKDeploymentManagerInitialize>
-  <WindowsAppSDKUndockedRegFreeWinRTInitialize Condition="'$(SelfContained)' == 'true'">true</WindowsAppSDKUndockedRegFreeWinRTInitialize>
+  <WindowsAppSDKUndockedRegFreeWinRTInitialize>false</WindowsAppSDKUndockedRegFreeWinRTInitialize>
+  <WindowsAppSDKAutoInitialize>false</WindowsAppSDKAutoInitialize>
   <PublishSingleFile>false</PublishSingleFile><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
-  <ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>../../halo.ico</ApplicationIcon>
+  <ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>../../assets/halo.ico</ApplicationIcon>
   <!-- Trim framework dependencies while retaining generated JSON metadata and
        the activation metadata used by dynamic WinUI XAML. -->
   <PublishTrimmed Condition="'$(SelfContained)' == 'true'">true</PublishTrimmed>
@@ -36,6 +41,10 @@
   <HaloBatteryVerification Condition="'$(HaloBatteryVerification)' == ''">false</HaloBatteryVerification>
   <DefineConstants Condition="'$(HaloBatteryVerification)' == 'true'">$(DefineConstants);HALO_BATTERY_VERIFICATION</DefineConstants>
  </PropertyGroup>
+ <ItemGroup Condition="'$(PublishAot)' == 'true'">
+  <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="1048576" />
+  <RuntimeHostConfigurationOption Include="System.Threading.ThreadPool.ThreadsToKeepAlive" Value="4" />
+ </ItemGroup>
  <ItemGroup Condition="'$(HaloBatteryVerification)' != 'true'">
   <Compile Remove="**/*Verification.cs;FixtureWindowCapture.cs" />
  </ItemGroup>
@@ -46,15 +55,29 @@
   <Error Condition="!Exists('$(NuGetLockFilePath)')" Text="Missing committed dependency lock: $(NuGetLockFilePath)" />
  </Target>
  <ItemGroup>
+  <EmbeddedResource Include="../../LICENSE" LogicalName="HaloBattery.ProjectLicense" />
+  <EmbeddedResource Include="../../LICENSE-EXCEPTION.txt" LogicalName="HaloBattery.ProjectLicenseException" />
+  <EmbeddedResource Include="../../docs/licenses/HaloBattery-legacy-MIT.txt" LogicalName="HaloBattery.LegacyMitLicense" />
+  <!-- Copy legal documents without adding paths to either WinUI PRI resource map. -->
+  <None Include="../../LICENSE-EXCEPTION.txt" Link="LICENSE-EXCEPTION.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  <None Include="../../docs/licenses/WindowsAppSDK-*.txt;../../docs/licenses/WebView2-*.txt;../../docs/licenses/DotNet-*.txt" Link="Assets/Licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  <!-- Offline legacy selected-icon verification, required only by Settings preview.
+       Data only: no Python runtime, catalogue UI, network or new dependency. -->
+  <Content Include="../../assets/iconify/registry.json.gz" Link="Assets/IconifyRegistry/registry.json.gz" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  <Content Include="../../assets/iconify/manifests/*.json.gz" Link="Assets/IconifyRegistry/manifests/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  <ProjectReference Include="../../src/HaloBattery.Tray/HaloBattery.Tray.csproj" />
+  <ProjectReference Include="../../src/HaloBattery.Core/HaloBattery.Core.csproj" />
   <!-- Scope the runtime pin to .NET: a global RuntimeFrameworkVersion also
        overrides the unrelated Windows SDK framework reference. -->
   <FrameworkReference Update="Microsoft.NETCore.App" RuntimeFrameworkVersion="10.0.15" TargetingPackVersion="10.0.15" />
   <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="[2.3.9]" />
   <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="[2.1.9]" />
-  <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="[2.5.1]" />
+  <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="[2.5.1]" GeneratePathProperty="true" />
+  <Content Include="Assets/OriginalDayFonts/*.ttf;Assets/OriginalDayFonts/OFL.txt;Assets/OriginalDayFonts/TRADEMARKS.md" Link="Assets/DayFonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   <Content Include="../../assets/fonts/*.ttf;../../assets/fonts/OFL-*.txt" Link="Assets/Fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  <Content Include="../../docs/licenses/lucide-1.17.0-LICENSE.txt" Link="Assets/Licenses/Lucide-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   <Content Include="../../docs/licenses/qlementine-icons-LICENSE.txt" Link="Assets/Licenses/QlementineIcons-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
-  <Content Include="../../halo.ico" Link="Assets/AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
+  <Content Include="../../assets/halo.ico" Link="Assets/AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
   <Content Include="../../assets/app-icon-header-dark.svg" Link="Assets/AppIconHeaderDark.svg" CopyToOutputDirectory="PreserveNewest" />
   <Content Include="../../assets/app-icon-header-light.svg" Link="Assets/AppIconHeaderLight.svg" CopyToOutputDirectory="PreserveNewest" />
  </ItemGroup>
@@ -73,5 +96,18 @@
   <Copy SourceFiles="@(_HaloXamlPublish)"
         DestinationFiles="@(_HaloXamlPublish->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
         SkipUnchangedFiles="true" />
+ </Target>
+ <!-- Foundation's unpackaged notification registration loads this resource DLL by name.
+      The pinned Runtime MSIX contains it, but the component SDK self-contained copy omits it.
+      Extract only that resource from the already-restored official x64 package.
+      Upstream issue: https://github.com/microsoft/WindowsAppSDK/issues/6774 -->
+ <Target Name="CopyNotificationInsightsResource" BeforeTargets="CopyFilesToOutputDirectory" Condition="'$(SelfContained)' == 'true'">
+  <PropertyGroup><_HaloInsightsDir>$(IntermediateOutputPath)notification-resource/</_HaloInsightsDir></PropertyGroup>
+  <Unzip SourceFiles="$(PkgMicrosoft_WindowsAppSDK_Runtime)/tools/MSIX/win10-x64/Microsoft.WindowsAppRuntime.2.msix"
+         DestinationFolder="$(_HaloInsightsDir)" Include="Microsoft.WindowsAppRuntime.Insights.Resource.dll" SkipUnchangedFiles="true" />
+  <Copy SourceFiles="$(_HaloInsightsDir)Microsoft.WindowsAppRuntime.Insights.Resource.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+ </Target>
+ <Target Name="PublishNotificationInsightsResource" AfterTargets="Publish" Condition="'$(SelfContained)' == 'true'">
+  <Copy SourceFiles="$(TargetDir)Microsoft.WindowsAppRuntime.Insights.Resource.dll" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
  </Target>
 </Project>

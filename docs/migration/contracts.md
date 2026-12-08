@@ -8,8 +8,8 @@ The Python behavior below remains the compatibility reference. The maintainer ap
 
 - Every project targets net10.0-windows10.0.19041.0. Core and Tray use native WinRT without Windows App SDK/WinUI. Settings remains a separate process.
 - Config/history reads accept comments, trailing commas, quoted numbers and named floating-point strings. Bare Python NaN/Infinity/-Infinity and overflowing nonfinite numeric lexemes are handled at the input boundary. Nonfinite numeric values become null or field-specific safe defaults. Strict writes emit RFC 8259 JSON. Literal user names such as "NaN" remain text. History uses a temporary numeric view to distinguish poisoned numeric use from an actual null, defaulting use to zero while preserving valid samples. Nonfinite seen/sample coordinates/levels are refused.
-- Core ProfileResolver/AppPaths chooses the profile. Colocated Tray and Settings use --profile-dir. Tray alone writes while active, with live canWrite admission in ConfigStore and BatteryHistory. Standalone Settings fallback writes require Tray absence. Runtime IPC ownership is wired in Phase 4.
-- Technical report section names and keys remain stable. The header includes Runtime: .NET 10 (C#), actual runtime version and Processes: Tray + Settings.
+- Core ProfileResolver/AppPaths chooses the profile once for the unified WinUI application. One in-process application service owns config/history writes, with live canWrite admission in ConfigStore and BatteryHistory. Settings uses direct services; the Phase 2.5 single-process decision supersedes the earlier companion ownership plan.
+- Technical report section names and keys remain stable. The header includes Runtime: .NET 10 (C#), actual runtime version and Processes: Single WinUI 3 process.
 
 Current implementation and checkpoint evidence are recorded in [Phase 1](phase1.md) and [migration status](../../MIGRATION_STATUS.md).
 
@@ -405,7 +405,7 @@ Record approved behavior choices in MIGRATION_STATUS.md before implementation; t
 
 1. Python JSON leniency vs System.Text.Json: extension-data retention, duplicate last-wins, arbitrary integers and nonfinite numbers need explicit parity/recovery policy.
 2. History sanitation: numeric-string/bool coercion, truncation, nonfinite/out-of-range acceptance and load-without-clear are current behavior; existing tolerance tests are not comprehensive poisoned-estimate tests.
-3. Durability/concurrency: stronger history/diagnostics atomic writes and unique temp names may help, but Python has no history/status fsync, atomic diagnostics, process-shared config/history lock or cross-file transaction. Tray should own writes in two-process architecture; that is a design decision, not existing Python guarantee.
+3. Durability/concurrency: stronger history/diagnostics atomic writes and unique temp names may help, but Python has no history/status fsync, atomic diagnostics, process-shared config/history lock or cross-file transaction. The unified application service owns writes under the approved Phase 2.5 architecture; that is a design decision, not an existing Python guarantee.
 4. Portable identity: which v2 executable supplies marker/profile base; retain update-runner --app-dir intent and avoid accidental profile switch. No automatic existing-profile copy occurs in Python.
 5. Diagnostics runtime header currently says Python; .NET identification and cached-inventory heading semantics need review while preserving section structure. Whole-text byte parity requires normalization of time/version/platform/path.
 6. Companion recovery: retain tray journals/window state/custom artwork/attribution and Python updater transactions. New exe names affect tray hash/Explorer identities. Separate updater/catalog schema audit required before packaging/data ownership changes; not completed here.

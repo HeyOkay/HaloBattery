@@ -1,0 +1,131 @@
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Providers.Generic;
+using HaloBattery.Core.Transport;
+
+namespace HaloBattery.Core.Providers.Vendors;
+
+// providers/wraith.py: Wraith web-driver's read-only09/8F device-info and
+//09/86 button reads trigger pushed09 status. Shared PixArt IDs093A:522C/622C
+// are claimed ONLY after the model query identifies18 or20, never from PID alone.
+public sealed class WraithProvider : IDeviceProvider
+{
+    public const ushort VendorId = 0x093a, Receiver = 0x522c, Cable = 0x622c;
+    public static IReadOnlyList<ushort> Pids { get; } = [Receiver, Cable];
+    public static IReadOnlyList<int> Buttons { get; } = [0, 1, 2, 4, 3];
+    private readonly IHidTransport transport;
+    private readonly IClock clock;
+    private readonly IGenericHidReportCaps caps;
+    private readonly IHyperXSessionFactory sessions;
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly List<string> diagnostics = [];
+    private readonly Dictionary<ushort, int> models = [];
+    public string Name => "wraith";
+    public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
+    public WraithProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null)
+    { this.transport = transport; this.clock = clock ?? new SystemClock(); this.caps = caps ?? new GenericWindowsReportCaps(); sessions = AuroraHidBackend.Sessions(transport); }
+    public IReadOnlyDictionary<ushort, int> SnapshotState() => new Dictionary<ushort, int>(models);
+    public void RestoreState(IReadOnlyDictionary<ushort, int> snapshot) { models.Clear(); foreach (var item in snapshot) models[item.Key] = item.Value; }
+    public static string ModelName(int model) => model == 20 ? "Wraith W1 Freestyle" : "Wraith W1";
+    public static (int Level, bool Charging)? ParseStatus(ReadOnlySpan<byte> response) => response.Length >= 2 && response[0] == 9 && (response[1] & 0x7f) <= 100 ? (response[1] & 0x7f, (response[1] & 0x80) != 0) : null;
+    private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
+    {
+        await gate.WaitAsync(token).ConfigureAwait(false); var before = SnapshotState();
+        try { token.ThrowIfCancellationRequested(); var result = await operation().ConfigureAwait(false); token.ThrowIfCancellationRequested(); return result; }
+        catch { RestoreState(before); throw; } finally { gate.Release(); }
+    }
+    private static void Close(IHyperXSession? device) { if (device is not null) try { device.Dispose(); } catch { } }
+    public Task<int?> ProbeAsync(IReadOnlyList<HidDeviceInfo> colls, CancellationToken cancellationToken = default) => Guarded(() => Task.FromResult(Probe(colls, cancellationToken)), cancellationToken);
+    private int? Probe(IReadOnlyList<HidDeviceInfo> colls, CancellationToken token)
+    {
+        foreach (var d in colls.Reverse())
+        {
+            IHyperXSession? device = null;
+            try
+            {
+                token.ThrowIfCancellationRequested(); device = sessions.Open(d.Path); token.ThrowIfCancellationRequested();
+                device.SendFeatureReport([9, 0x8f]); token.ThrowIfCancellationRequested(); double end = clock.UnixSeconds + .5;
+                while (clock.UnixSeconds < end)
+                {
+                    token.ThrowIfCancellationRequested(); var r = device.GetFeatureReport(9, 9); token.ThrowIfCancellationRequested();
+                    if (r.Length < 4 || r[0] != 9 || r[1] != 0x8f) continue;
+                    if (r[3] is 18 or 20) { diagnostics.Add($"  model {r[3]} on {System.Text.Encoding.UTF8.GetString(d.Path)}"); return r[3]; }
+                    return null;
+                }
+            }
+            catch (Exception e) when (VendorHid.IsIo(e)) { diagnostics.Add("  model probe: " + e.Message); }
+            finally { Close(device); }
+        }
+        return null;
+    }
+    public Task<bool> ButtonAsync(IHyperXSession device, int button, CancellationToken cancellationToken = default) => Guarded(() => Button(device, button, cancellationToken), cancellationToken);
+    private async Task<bool> Button(IHyperXSession device, int button, CancellationToken token)
+    {
+        try
+        {
+            token.ThrowIfCancellationRequested(); device.SendFeatureReport([9, 0x86, (byte)button]); token.ThrowIfCancellationRequested();
+            foreach (double delay in new[] { .15, .02 })
+            {
+                await clock.DelayAsync(TimeSpan.FromSeconds(delay), token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
+                try { device.GetFeatureReport(9, 9); } catch (Exception e) when (VendorHid.IsIo(e)) { }
+                token.ThrowIfCancellationRequested();
+            }
+            return true;
+        }
+        catch (Exception e) when (VendorHid.IsIo(e)) { return false; }
+    }
+    public Task<(int Level, bool Charging)?> ListenAsync(IReadOnlyList<IHyperXSession> readers, int milliseconds, CancellationToken cancellationToken = default) => Guarded(() => Task.FromResult(Listen(readers, milliseconds, cancellationToken)), cancellationToken);
+    private (int Level, bool Charging)? Listen(IReadOnlyList<IHyperXSession> readers, int milliseconds, CancellationToken token)
+    {
+        double end = clock.UnixSeconds + milliseconds / 1000d;
+        while (clock.UnixSeconds < end)
+        {
+            token.ThrowIfCancellationRequested();
+            foreach (var device in readers)
+            {
+                token.ThrowIfCancellationRequested(); var response = device.Read(64, 50); token.ThrowIfCancellationRequested();
+                if (response.Length == 0) continue; diagnostics.Add("  " + VendorHid.Hex(response, 8)); if (ParseStatus(response) is { } result) return result;
+            }
+        }
+        token.ThrowIfCancellationRequested(); return null;
+    }
+    public Task<(int Level, bool Charging)?> ReadStatusAsync(IReadOnlyList<HidDeviceInfo> entries, IReadOnlyList<HidDeviceInfo> colls, bool cable, CancellationToken cancellationToken = default) => Guarded(() => ReadStatus(entries, colls, cable, new(StringComparer.Ordinal), cancellationToken), cancellationToken);
+    private async Task<(int Level, bool Charging)?> ReadStatus(IReadOnlyList<HidDeviceInfo> entries, IReadOnlyList<HidDeviceInfo> colls, bool cable, Dictionary<string, HidReportLengths?> metadata, CancellationToken token)
+    {
+        var readers = new List<IHyperXSession>(); IHyperXSession? command = null;
+        try
+        {
+            foreach (var d in entries)
+            {
+                if (d.UsagePage != 0xff05 || (VendorMouseQueryCaps.Get(caps, d, metadata, token)?.Input ?? 0) < 2) continue;
+                try { token.ThrowIfCancellationRequested(); readers.Add(sessions.Open(d.Path)); token.ThrowIfCancellationRequested(); } catch (IOException) { }
+            }
+            token.ThrowIfCancellationRequested(); command = sessions.Open(colls[^1].Path); token.ThrowIfCancellationRequested();
+            if (readers.Count == 0) return null;
+            await clock.DelayAsync(TimeSpan.FromMilliseconds(200), token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
+            (int Level, bool Charging)? found = null;
+            foreach (int button in Buttons)
+            { if (!await Button(command, button, token).ConfigureAwait(false)) continue; found = Listen(readers, 400, token); if (found is not null) break; }
+            for (int i = 0; i < 4 && found is null; i++)
+            { if (!await Button(command, 0, token).ConfigureAwait(false)) break; found = Listen(readers, 550, token); }
+            if (found is { } reading) diagnostics.Add($"  -> {reading.Level}% charging={reading.Charging}"); return found;
+        }
+        catch (Exception e) when (VendorHid.IsIo(e)) { diagnostics.Add("  status error: " + e.Message); return null; }
+        finally { foreach (var reader in readers) Close(reader); Close(command); }
+    }
+    public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => Poll(cancellationToken), cancellationToken);
+    private async Task<IReadOnlyList<DeviceStatus>> Poll(CancellationToken token)
+    {
+        diagnostics.Clear(); token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
+        try { infos = transport.Enumerate(VendorId); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
+        token.ThrowIfCancellationRequested(); var output = new List<DeviceStatus>(); var metadata = new Dictionary<string, HidReportLengths?>(StringComparer.Ordinal);
+        foreach (ushort pid in Pids)
+        {
+            var entries = infos.Where(d => d.ProductId == pid).ToArray();
+            var colls = entries.Where(d => d.UsagePage == 0xff05 && (VendorMouseQueryCaps.Get(caps, d, metadata, token)?.Feature ?? 0) >= 9).ToArray();
+            if (colls.Length == 0 || Probe(colls, token) is not int model) continue;
+            models[pid] = model; var got = await ReadStatus(entries, colls, pid == Cable, metadata, token).ConfigureAwait(false);
+            output.Add(new($"wraithw1:{pid:x4}", ModelName(model), got?.Level, got?.Charging ?? false, got is not null, Name, Kind: "mouse", Via: pid == Cable ? "USB cable" : "2.4 GHz receiver"));
+        }
+        token.ThrowIfCancellationRequested(); return output;
+    }
+}

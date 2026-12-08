@@ -1,0 +1,134 @@
+[
+  {
+    "SourceMatches": true,
+    "SHA256": "62AE186DB805988466B8613325270D35837C972DA46F65346638167CBF637B36",
+    "Resource": "HaloBattery.Core.Localization.Catalogs.en.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\Localization\\Catalogs\\en.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "35C1947C79E399F3D218C80AB22E8952BFDA6C5E97292AFC7887E1B36A7895A0",
+    "Resource": "HaloBattery.Core.Localization.Catalogs.es.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\Localization\\Catalogs\\es.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "5AC94CFCD5AD076863294BA7E1AB5113B746449045F4D96A365E34E166902D89",
+    "Resource": "HaloBattery.Core.Localization.Catalogs.fr.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\Localization\\Catalogs\\fr.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "9615A8C55B0759D7E3BEC34EA517E96F33EE5B3C887A3A03892DC5D2DA60457B",
+    "Resource": "HaloBattery.Core.Localization.Catalogs.ja.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\Localization\\Catalogs\\ja.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "F231A9445FDA12A3764573671F2FC6CB6CE3201B176500B80C1C5C252E990EAF",
+    "Resource": "HaloBattery.Core.Localization.Catalogs.kk.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\Localization\\Catalogs\\kk.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "331DC0D2F8D27A209E277EE042DA9763B0D091F5816866A65AB1189A5C2A501E",
+    "Resource": "HaloBattery.Core.Localization.Catalogs.pl.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\Localization\\Catalogs\\pl.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "AFC48C245BC68098B1ADF6E316B017E216EB9B02C9360C310E8C6879F9D2AB95",
+    "Resource": "HaloBattery.Core.Localization.Catalogs.pt.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\Localization\\Catalogs\\pt.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "EE145EDD35BF140CEBB6C2DD40BF3954B117B8A1005184E1000BC17F8F38CFE4",
+    "Resource": "HaloBattery.Core.Localization.Catalogs.ru.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\Localization\\Catalogs\\ru.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "2F598333D3DEB07C4000C0D0842293953D6923A3DB5FF6B4CEF59F8364C4BFEE",
+    "Resource": "HaloBattery.Core.Localization.Catalogs.uk.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\Localization\\Catalogs\\uk.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "502BBCB7B512A3422477572A1E0334655808060E761A213DD22BE4CD4806E841",
+    "Resource": "HaloBattery.Core.Localization.Catalogs.zh-CN.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\Localization\\Catalogs\\zh-CN.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "86479D17F0FF91DC74182706194A8440E6D00C518DADE6311AC6820BE056C0C0",
+    "Resource": "HaloBattery.Core.Localization.Catalogs.zh-TW.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\Localization\\Catalogs\\zh-TW.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "7A083B80DE5BB7C4411A766EB419DA97422F97BDF8E568267302F78548F5ED92",
+    "Resource": "HaloBattery.Core.History.DayLocales.en.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\History\\DayLocales\\en.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "D63CCA0E93594B439FE3213CF83089FF64F137CA8088C685275378BDC4A6B684",
+    "Resource": "HaloBattery.Core.History.DayLocales.es.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\History\\DayLocales\\es.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "3E510A3414EE067D2EEAAF138578BB14E4F8DD4D21607043E9A30947E61766E5",
+    "Resource": "HaloBattery.Core.History.DayLocales.fr.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\History\\DayLocales\\fr.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "4432633A6E4C351377C01C72C059AF049928C880E761130761CE3A373BD18905",
+    "Resource": "HaloBattery.Core.History.DayLocales.ja.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\History\\DayLocales\\ja.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "40CE9B903553802768FF1546BEA42BAD1AFAF3C334DF586CD7DB267242636F78",
+    "Resource": "HaloBattery.Core.History.DayLocales.kk.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\History\\DayLocales\\kk.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "4434C7069050EF6B96D91B2BE717743377069CE10A9DECAB37FA8C5B94D36EA6",
+    "Resource": "HaloBattery.Core.History.DayLocales.pl.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\History\\DayLocales\\pl.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "0DBD0D8EBC7C69C92C2637624E1ADAA6EC8E7CFC3079A78AE7177BA95F981E9D",
+    "Resource": "HaloBattery.Core.History.DayLocales.pt.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\History\\DayLocales\\pt.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "6ECD561C31877AC32998346A1A16A01A39B82F1D09ECBBFEE2841AFEA4F28C96",
+    "Resource": "HaloBattery.Core.History.DayLocales.ru.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\History\\DayLocales\\ru.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "82912EF9B4AE7B100B2884961B2DD921EAC5DB6EEEF71A872D8044408BE39957",
+    "Resource": "HaloBattery.Core.History.DayLocales.uk.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\History\\DayLocales\\uk.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "9BC4277AD9D02DE51EFE7B93945CB0F168FD988D81E7A4BDC895D0B5289EB740",
+    "Resource": "HaloBattery.Core.History.DayLocales.zh-CN.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\History\\DayLocales\\zh-CN.json"
+  },
+  {
+    "SourceMatches": true,
+    "SHA256": "04769AEB0F8F7376E4CB1D1B6AA1DCE24E356C49D09774E3A9B5D2DCF0BFF8A0",
+    "Resource": "HaloBattery.Core.History.DayLocales.zh-TW.json",
+    "Source": "C:\\Users\\ameyn\\.codex\\worktrees\\halobattery-v2-csharp\\source\\src\\HaloBattery.Core\\History\\DayLocales\\zh-TW.json"
+  }
+]

@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace HaloBattery.Core.Config;
 
-/// <summary>Shared-directory launch contract. IPC and process lifetime are wired in Phase 4.</summary>
+/// <summary>Legacy companion launch compatibility helper. The unified host uses in-process Settings services.</summary>
 public static class SettingsLaunch
 {
     public static ProcessStartInfo CreateStartInfo(AppPaths paths)

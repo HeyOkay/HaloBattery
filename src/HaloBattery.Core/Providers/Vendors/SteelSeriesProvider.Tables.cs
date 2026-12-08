@@ -1,0 +1,93 @@
+namespace HaloBattery.Core.Providers.Vendors;
+
+// Identity/wire authority: immutable providers/steelseries.py and tests/test_steelseries.py,
+// test_steelseries_aerox.py, test_steelseries_ranges.py and test_edge_parsers.py.
+// Named sources: Sapd/HeadsetControl 62e361b085d7716805a3bf524bc9cca3761e0e15,
+// lib/devices/steelseries_arctis_{nova_7,nova_5,7_plus,gamebuds,1,7,9,pro_wireless,nova_pro_wireless}.hpp;
+// torvalds/linux fe2ec83746e501645709761605c2464a44fd2929,
+// drivers/hid/hid-steelseries-arctis.c:144-150,183-198; yurtemre7/steel-mouse;
+// flozz/rivalcfg devices/aerox{3,5,9}_wireless_{wired,wireless}.py;
+// alloyctl and gort818/aerox3-wireless captures (receiver D2, never silent wired92).
+// Pro Wireless zero-report-ID fallback is sourced from confirmed upstream PR389.
+public enum SteelSeriesParser { Nova7, Nova7Discrete, Nova5, Arctis7Plus, GameBuds, Rival3, Aerox3 }
+public enum SteelSeriesClassicExchange { Arctis1, Arctis7_2018, Arctis7, Arctis9, ProWireless, NovaPro }
+public sealed record SteelSeriesModel(string Name, SteelSeriesParser Parser);
+public sealed record SteelSeriesClassicModel(string Name, int[] Interfaces, ushort? UsagePage, SteelSeriesClassicExchange Exchange);
+public sealed record SteelSeriesMouseExchange(byte[] Request, byte Echo);
+public delegate byte[]? SteelSeriesAsk(byte[] request, Func<byte[], bool> accept);
+
+public sealed partial class SteelSeriesProvider
+{
+    public const ushort VendorId = 0x1038;
+    public const ushort VendorUsagePage = 0xffc0;
+    public const int Interface = 3;
+    public static byte[] Request() => [0, 0xb0];
+    public static byte[] MouseRequest() => [0, 0xaa, 1];
+    public static byte[] AeroxRequest() => [0, 0xd2];
+    public static byte[] NovaProRequest() => [6, 0xb0];
+    public static IReadOnlyDictionary<ushort, SteelSeriesModel> Models { get; } = new Dictionary<ushort, SteelSeriesModel>
+    {
+        [0x22a1] = new("Arctis Nova 7", SteelSeriesParser.Nova7),
+        [0x2202] = new("Arctis Nova 7", SteelSeriesParser.Nova7Discrete),
+        [0x227e] = new("Arctis Nova 7 Gen 2", SteelSeriesParser.Nova7),
+        [0x2206] = new("Arctis Nova 7x", SteelSeriesParser.Nova7Discrete),
+        [0x2258] = new("Arctis Nova 7x", SteelSeriesParser.Nova7),
+        [0x229e] = new("Arctis Nova 7x", SteelSeriesParser.Nova7),
+        [0x22ad] = new("Arctis Nova 7x", SteelSeriesParser.Nova7),
+        [0x22a4] = new("Arctis Nova 7X", SteelSeriesParser.Nova7Discrete),
+        [0x22a5] = new("Arctis Nova 7X", SteelSeriesParser.Nova7),
+        [0x223a] = new("Arctis Nova 7 Diablo IV", SteelSeriesParser.Nova7Discrete),
+        [0x22a9] = new("Arctis Nova 7 Diablo IV", SteelSeriesParser.Nova7),
+        [0x227a] = new("Arctis Nova 7 WoW Edition", SteelSeriesParser.Nova7Discrete),
+        [0x2232] = new("Arctis Nova 5", SteelSeriesParser.Nova5),
+        [0x2253] = new("Arctis Nova 5X", SteelSeriesParser.Nova5),
+        [0x220a] = new("Arctis Nova 7P", SteelSeriesParser.Nova7Discrete),
+        [0x22a7] = new("Arctis Nova 7P", SteelSeriesParser.Nova7),
+        [0x2298] = new("Arctis Nova 7P", SteelSeriesParser.Nova7),
+        [0x2269] = new("Arctis Nova 3P Wireless", SteelSeriesParser.Nova5),
+        [0x226d] = new("Arctis Nova 3X Wireless", SteelSeriesParser.Nova5),
+        [0x220e] = new("Arctis 7+", SteelSeriesParser.Arctis7Plus),
+        [0x2212] = new("Arctis 7+ PS5", SteelSeriesParser.Arctis7Plus),
+        [0x2216] = new("Arctis 7+ Xbox", SteelSeriesParser.Arctis7Plus),
+        [0x2236] = new("Arctis 7+ Destiny", SteelSeriesParser.Arctis7Plus),
+        [0x230a] = new("Arctis GameBuds", SteelSeriesParser.GameBuds),
+        [0x2317] = new("Arctis GameBuds X", SteelSeriesParser.GameBuds),
+    };
+    public static IReadOnlyDictionary<ushort, SteelSeriesModel> MouseModels { get; } = new Dictionary<ushort, SteelSeriesModel>
+    {
+        [0x1830] = new("SteelSeries Rival 3 Wireless", SteelSeriesParser.Rival3),
+        [0x1872] = new("SteelSeries Rival 3 Wireless Gen 2", SteelSeriesParser.Rival3),
+        [0x1838] = new("SteelSeries Aerox 3 Wireless", SteelSeriesParser.Aerox3),
+        [0x1878] = new("SteelSeries Aerox 3 Wireless CS2 Dragon Lore", SteelSeriesParser.Aerox3),
+        [0x1852] = new("SteelSeries Aerox 5 Wireless", SteelSeriesParser.Aerox3),
+        [0x185c] = new("SteelSeries Aerox 5 Wireless Destiny 2 Edition", SteelSeriesParser.Aerox3),
+        [0x1860] = new("SteelSeries Aerox 5 Wireless Diablo IV Edition", SteelSeriesParser.Aerox3),
+        [0x1858] = new("SteelSeries Aerox 9 Wireless", SteelSeriesParser.Aerox3),
+        [0x1874] = new("SteelSeries Aerox 9 Wireless WOW Edition", SteelSeriesParser.Aerox3),
+    };
+    public static IReadOnlyDictionary<ushort, SteelSeriesMouseExchange> MouseExchanges { get; } = new Dictionary<ushort, SteelSeriesMouseExchange>
+    {
+        [0x1838] = new(AeroxRequest(), 0xd2),
+        [0x1878] = new(AeroxRequest(), 0xd2),
+        [0x1852] = new(AeroxRequest(), 0xd2),
+        [0x185c] = new(AeroxRequest(), 0xd2),
+        [0x1860] = new(AeroxRequest(), 0xd2),
+        [0x1858] = new(AeroxRequest(), 0xd2),
+        [0x1874] = new(AeroxRequest(), 0xd2),
+    };
+    public static IReadOnlyDictionary<ushort, SteelSeriesClassicModel> ClassicModels { get; } = new Dictionary<ushort, SteelSeriesClassicModel>
+    {
+        [0x12b3] = new("Arctis 1 Wireless", [3], 0xff43, SteelSeriesClassicExchange.Arctis1),
+        [0x12b6] = new("Arctis 1 Wireless Xbox", [3], 0xff43, SteelSeriesClassicExchange.Arctis1),
+        [0x12d7] = new("Arctis 7X", [3], 0xff43, SteelSeriesClassicExchange.Arctis1),
+        [0x12d5] = new("Arctis 7P", [3], 0xff43, SteelSeriesClassicExchange.Arctis1),
+        [0x12ad] = new("Arctis 7", [5], null, SteelSeriesClassicExchange.Arctis7_2018),
+        [0x1260] = new("Arctis 7", [5], null, SteelSeriesClassicExchange.Arctis7),
+        [0x1252] = new("Arctis Pro Wireless 2019", [5], null, SteelSeriesClassicExchange.Arctis7),
+        [0x12c2] = new("Arctis 9", [0], null, SteelSeriesClassicExchange.Arctis9),
+        [0x1290] = new("Arctis Pro Wireless", [0], null, SteelSeriesClassicExchange.ProWireless),
+        [0x12e0] = new("Arctis Nova Pro Wireless", [3, 4], null, SteelSeriesClassicExchange.NovaPro),
+        [0x12e5] = new("Arctis Nova Pro Wireless X", [3, 4], null, SteelSeriesClassicExchange.NovaPro),
+    };
+    public static IReadOnlySet<ushort> CoarseModels { get; } = new HashSet<ushort> { 0x12e0, 0x12e5, 0x1290 };
+}

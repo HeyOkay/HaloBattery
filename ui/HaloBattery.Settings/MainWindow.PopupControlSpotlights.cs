@@ -188,7 +188,17 @@ public sealed partial class MainWindow
     }
     private void PopupSpotlightMoved(object sender, PointerRoutedEventArgs args)
     {
-        if (popupSpotlightChild is null || spotlightDragPointer is not null) return;
+        if (popupSpotlightChild is null) return;
+        // Keep the captured fast path free of tree walks and coordinate work;
+        // only a track-only session needs promotion to a native thumb owner.
+        if (spotlightDragPointer is not null && scrollDragFrame is not null) return;
+        if (ScrollBarThumbSource(args.OriginalSource) is { IsDragging: true } thumb &&
+            args.GetCurrentPoint(popupSpotlightChild).Properties.IsLeftButtonPressed)
+        {
+            if (BeginSpotlightScrollDrag(args.Pointer.PointerId, true, thumb)) popupSpotlightDrag = args.Pointer.PointerId;
+            return;
+        }
+        if (spotlightDragPointer is not null) return;
         QueuePopupControlSpotlight(args.GetCurrentPoint(popupSpotlightChild).Position);
     }
     private void PopupSpotlightExited(object sender, PointerRoutedEventArgs args)
@@ -201,14 +211,22 @@ public sealed partial class MainWindow
     {
         if (popupSpotlightChild is not { } child || !args.GetCurrentPoint(child).Properties.IsLeftButtonPressed ||
             !IsSpotlightScrollBarSource(args.OriginalSource)) return;
-        BeginSpotlightScrollDrag(args.Pointer.PointerId, IsScrollBarThumbSource(args.OriginalSource));
-        popupSpotlightDrag = args.Pointer.PointerId;
+        if (BeginSpotlightScrollDrag(args.Pointer.PointerId, IsScrollBarThumbSource(args.OriginalSource), ScrollBarThumbSource(args.OriginalSource)))
+            popupSpotlightDrag = args.Pointer.PointerId;
     }
     private void PopupSpotlightReleased(object sender, PointerRoutedEventArgs args)
     {
-        if (popupSpotlightDrag != args.Pointer.PointerId) return;
+        if (popupSpotlightDrag != args.Pointer.PointerId)
+        {
+            // DragCompleted can retire the session before PointerReleased
+            // bubbles here; restore the same release hover without reviving it.
+            if (spotlightDragPointer is null && popupSpotlightChild is { } releasedChild && IsSpotlightScrollBarSource(args.OriginalSource))
+                QueuePopupControlSpotlight(args.GetCurrentPoint(releasedChild).Position);
+            return;
+        }
+        RequestEndSpotlightScrollDrag(args.Pointer.PointerId);
+        if (spotlightDragPointer is not null) return;
         popupSpotlightDrag = null;
-        EndSpotlightScrollDrag(args.Pointer.PointerId);
         if (popupSpotlightChild is { } child) QueuePopupControlSpotlight(args.GetCurrentPoint(child).Position);
     }
     internal void QueuePopupControlSpotlight(Point popupLocal)

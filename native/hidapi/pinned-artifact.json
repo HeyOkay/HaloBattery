@@ -1,0 +1,26 @@
+{
+  "SchemaVersion": 1,
+  "Name": "hidapi",
+  "UpstreamVersion": "0.15.0",
+  "Architecture": "win-x64",
+  "Artifact": "bin/win-x64/hidapi.dll",
+  "Bytes": 535040,
+  "SHA256": "73216E18F875EA9E7366E8B2DC70CC12D042FDD82830EAEB5789E7E18E667EB2",
+  "UpstreamCommit": "d6b2a974608dec3b76fb1e36c189f22b9cf3650c",
+  "SourceArchive": "https://github.com/libusb/hidapi/archive/refs/tags/hidapi-0.15.0.zip",
+  "SourceArchiveSHA256": "dea0c29849e7cac86a4561bf36ba0d97a755a16dc99b9e75714f4af7ea2af2f1",
+  "OriginalWindowsHidCSHA256": "d7f2e2302d49550aba46decd90e4f0bd21a358c21fce9a9508e0ea02025c8877",
+  "PatchedWindowsHidCSHA256": "b94555cd7d250ae05b40d18ccaf28854993e1de72ffd25782575012eefb40fe6",
+  "Patch": "windows-lifetime.patch",
+  "PatchSHA256": "F74C07A9C46D387C0A4CCF043B6A2E57ED4F0FAD1F46886CFEC81DC2844E4BDF",
+  "BuildRecipe": "build-and-test.ps1",
+  "License": "LICENSE-bsd.txt",
+  "LicenseSHA256": "30EB1BEF29B46F8BA7AB8B416035DBD93CB034A45481DD97815B944284582CD2",
+  "ExportCount": 28,
+  "ImportedDlls": [
+    "KERNEL32.dll"
+  ],
+  "BindingReproducible": true,
+  "BitExactRebuildProven": false,
+  "RebuildNote": "The recipe builds the pinned patched source. COFF timestamps, RSDS identities and debug paths vary; a rebuilt artifact needs native tests, a receipt and explicit review before changing this fixed artifact hash."
+}

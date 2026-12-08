@@ -1,28 +1,52 @@
 using System.Runtime.InteropServices;
-using Windows.Gaming.Input;
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Providers;
 
 namespace HaloBattery.Core.Transport;
 
 public sealed record XInputReading(int Slot, bool Connected, byte BatteryType, byte BatteryLevel, bool BatteryAvailable = true);
-public sealed record WgiReading(ushort VendorId, ushort ProductId, string Name, bool Wireless, string? Status, object? Remaining, object? Full, object? Rate = null);
+public sealed record WgiReading(ushort VendorId, ushort ProductId, string Name, bool Wireless, string? Status, object? Remaining, object? Full, object? Rate = null)
+{
+    public string StatusNormalized => Status?.ToLowerInvariant() ?? "";
+    public bool Charging => StatusNormalized == "charging";
+    public int? Level => ControllerProvider.WgiLevel(this);
+    public bool Placeholder => StatusNormalized != "notpresent" && ControllerProvider.CapacityLevel(Remaining, Full) is not null && Remaining is int r && r == 1000 && Full is int f && f == 1000 && Rate is null;
+    public string DisplayName
+    {
+        get
+        {
+            string name = Name.Trim();
+            string? vendor = VendorId switch {0x3537 => "GameSir controller",0x045E => "Xbox controller",_ => null};
+            if (name.Contains("hid",StringComparison.OrdinalIgnoreCase)) return vendor ?? "";
+            if (new[] {"","xbox controller","xbox one controller","controller (xbox one for windows)","xbox wireless controller"}.Contains(name.ToLowerInvariant())) return vendor ?? name;
+            return name;
+        }
+    }
+}
 public sealed record ControllerSnapshot(IReadOnlyList<XInputReading> Slots, IReadOnlyList<WgiReading> Reports, IReadOnlyList<string>? Errors = null);
 public interface IControllerSnapshotSource
 {
     Task<ControllerSnapshot> ReadAsync(CancellationToken cancellationToken);
+    async Task<IReadOnlySet<int>> ConnectedSlotsAsync(CancellationToken cancellationToken) => (await ReadAsync(cancellationToken).ConfigureAwait(false)).Slots.Where(s => s.Connected && s.Slot is >= 0 and < 4).Select(s => s.Slot).ToHashSet();
 }
 
-public sealed class ControllerNativeSource : IControllerSnapshotSource
+public sealed class ControllerNativeSource(IClock? clock = null, Func<int, XInputReading>? slotReader = null, Func<CancellationToken, Task<WgiSnapshot>>? reportReader = null) : IControllerSnapshotSource
 {
-    public async Task<ControllerSnapshot> ReadAsync(CancellationToken cancellationToken)
+    private readonly IClock clock = clock ?? new SystemClock();
+    private readonly Func<int,XInputReading> slotReader = slotReader ?? XInputNative.Read;
+    private readonly Func<CancellationToken,Task<WgiSnapshot>> reportReader = reportReader ?? WindowsGamingInputBattery.ReadAsync;
+    private HashSet<int>? connected;
+    private WgiSnapshot? cached;
+    private double cachedAt;
+    private List<XInputReading> ReadSlots(CancellationToken cancellationToken, List<string> errors)
     {
         var slots = new List<XInputReading>();
-        var errors = new List<string>();
         for (int slot = 0; slot < 4; slot++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                var reading = XInputNative.Read(slot);
+                var reading = slotReader(slot);
                 if (reading.Connected)
                     slots.Add(reading);
             }
@@ -33,36 +57,29 @@ public sealed class ControllerNativeSource : IControllerSnapshotSource
             }
         }
 
-        var reports = new List<WgiReading>();
-        try
+        var current = slots.Select(s => s.Slot).ToHashSet();
+        if (connected is null || !connected.SetEquals(current)) cached = null;
+        connected = current;
+        return slots;
+    }
+    public Task<IReadOnlySet<int>> ConnectedSlotsAsync(CancellationToken cancellationToken)
+    {
+        ReadSlots(cancellationToken, []);
+        return Task.FromResult<IReadOnlySet<int>>(connected!.ToHashSet());
+    }
+    public async Task<ControllerSnapshot> ReadAsync(CancellationToken cancellationToken)
+    {
+        var errors = new List<string>();
+        var slots = ReadSlots(cancellationToken, errors);
+        if (slots.Count == 0) return new(slots, [], errors);
+        double now = clock.UnixSeconds;
+        if (cached is null || now - cachedAt >= 8)
         {
-            // WinRT discovery is asynchronous on first activation, as in providers/wgi.py.
-            for (int i = 0; i < 30 && RawGameController.RawGameControllers.Count == 0; i++)
-                await Task.Delay(100, cancellationToken).ConfigureAwait(false);
-            await Task.Delay(300, cancellationToken).ConfigureAwait(false);
-            foreach (var controller in RawGameController.RawGameControllers)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (Gamepad.FromGameController(controller) is null)
-                    continue;
-                try
-                {
-                    var battery = controller.TryGetBatteryReport();
-                    reports.Add(new(controller.HardwareVendorId, controller.HardwareProductId, controller.DisplayName, controller.IsWireless, battery?.Status.ToString(), battery?.RemainingCapacityInMilliwattHours, battery?.FullChargeCapacityInMilliwattHours, battery?.ChargeRateInMilliwatts));
-                }
-                catch (Exception e) when (e is not OperationCanceledException)
-                {
-                    errors.Add("WGI battery unavailable: " + e.GetType().Name);
-                    reports.Add(new(controller.HardwareVendorId, controller.HardwareProductId, controller.DisplayName, controller.IsWireless, null, null, null));
-                }
-            }
+            cached = await reportReader(cancellationToken).ConfigureAwait(false);
+            cachedAt = now;
         }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            errors.Add("WGI unavailable: " + e.GetType().Name);
-        }
-
-        return new(slots, reports, errors);
+        errors.AddRange(cached.Errors);
+        return new(slots, cached.Reports, errors);
     }
 }
 

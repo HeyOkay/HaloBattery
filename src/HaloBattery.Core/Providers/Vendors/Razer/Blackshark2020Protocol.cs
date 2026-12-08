@@ -1,0 +1,60 @@
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Transport;
+
+namespace HaloBattery.Core.Providers.Vendors.Razer;
+
+// providers/blackshark2020.py: OpenRazer issue #1280 Synapse capture and
+// Modzeleczek/RazerNariBatteryLevel. State/voltage/level semantics are from
+// direct Windows HID reads of 1532:0528 documented in that Python source.
+public class Blackshark2020Protocol(IHidTransport transport, IClock? clock = null)
+{
+    private readonly IClock clock = clock is null or SystemClock ? new RazerMonotonicClock() : clock;
+    public const ushort ProductId = 0x0528, CableProductId = 0x052e;
+    private static readonly byte[] Prefix = [0xff, 0x0f, 5, 0xfe, 0x12, 4, 0x1f, 8, 5];
+    private static readonly byte[] StalePrefix = [0xff, 1, 0, 0xfe, 0x12, 4, 0x1f, 8, 5];
+    public static byte[] Request()
+    {
+        var frame = new byte[64]; new byte[] { 0xff, 0x0a, 0, 0xfd, 4, 0x12, 0xf1, 2, 5 }.CopyTo(frame, 0); return frame;
+    }
+    public static bool IsCandidate(HidDeviceInfo info) => info.UsagePage == 0xff00 && info.Usage == 1;
+    public static (int State, int Millivolts, int RawLevel)? ParseReply(ReadOnlySpan<byte> data) =>
+        data.Length == 64 && data.StartsWith(Prefix) ? (data[11], data[12] << 8 | data[13], data[14]) : null;
+    public virtual async Task<(string State, int? Level, bool? Charging)> ReadBatteryAsync(byte[] path, List<string> diagnostics, CancellationToken token = default)
+    {
+        IHidDevice? device = null;
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            device = transport.OpenPath(path);
+            var written = device.SendFeatureReport(Request());
+            if (written != 64) { diagnostics.Add($"    [2020] short feature write: {written}"); return ("fail", null, false); }
+            var deadline = clock.UnixSeconds + .5;
+            while (true)
+            {
+                await clock.DelayAsync(TimeSpan.FromSeconds(.1), token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                var data = device.GetFeatureReport(0xff, 64);
+                diagnostics.Add("    [2020] feature ff: " + Convert.ToHexString(data.AsSpan(0, Math.Min(data.Length, 16))).ToLowerInvariant());
+                if (ParseReply(data) is { } parsed)
+                {
+                    var (state, voltage, raw) = parsed;
+                    diagnostics.Add($"    [2020] power={state:x2} voltage={voltage}mV byte14={raw:x2}");
+                    if (voltage == 0) return ("offline", null, false);
+                    bool? charging = state == 9 ? true : state is 1 or 2 or 3 or 6 ? false : null;
+                    if (charging is null) diagnostics.Add($"    [2020] unknown power state: {state:x2}; keeping fresh reading, charging unknown");
+                    int? level = raw <= 100 ? raw : null;
+                    diagnostics.Add($"    [2020] device-reported level={level?.ToString() ?? "None"}");
+                    if (charging == true) { diagnostics.Add("    [2020] level hidden: unreliable during charging"); level = null; }
+                    return ("ok", level, charging);
+                }
+                if (clock.UnixSeconds >= deadline)
+                {
+                    if (data.Length == 64 && data.AsSpan().StartsWith(StalePrefix)) { diagnostics.Add("    [2020] no fresh headset reply (off / out of range)"); return ("offline", null, false); }
+                    diagnostics.Add("    [2020] no valid battery reply"); return ("fail", null, false);
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or ArgumentException) { diagnostics.Add("    [2020] HID: " + error.Message); return ("fail", null, false); }
+        finally { try { device?.Dispose(); } catch (IOException) { } }
+    }
+}

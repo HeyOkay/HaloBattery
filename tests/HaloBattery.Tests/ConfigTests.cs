@@ -14,17 +14,30 @@ public sealed class ConfigTests : IDisposable
     public void Dispose() => Directory.Delete(directory, recursive: true);
     private ConfigStore Store(Func<bool>? writer = null) => new(ConfigPath, writer);
     private void Put(string text) => File.WriteAllText(ConfigPath, text, new UTF8Encoding(false));
+    [Theory]
+    [InlineData("{}", true)]
+    [InlineData("{\"update_check\":true}", true)]
+    [InlineData("{\"update_check\":false}", false)]
+    public void UpdateChecksDefaultOnWithoutOverwritingAnExplicitPreference(string json, bool enabled)
+    {
+        Put(json);
+        var config = Store().Load();
+        Assert.Equal(enabled, config["update_check"]!.GetValue<bool>());
+        Assert.False(config["auto_install_updates"]!.GetValue<bool>());
+    }
     [Fact]
     public void DefaultsAreCompleteValidAndOwnTheirMutableMaps()
     {
         var first = ConfigStore.CreateDefaults();
-        Assert.Equal(22, first.Count);
+        Assert.Equal(23, first.Count);
+        Assert.True(first["update_check"]!.GetValue<bool>());
+        Assert.False(first["auto_install_updates"]!.GetValue<bool>());
         foreach (var item in first)
         {
             Assert.True(ConfigStore.IsValidSetting(item.Key, item.Value), item.Key);
         }
 
-        Assert.Equal(60, first["interval"]!.GetValue<int>());
+        Assert.Equal(15, first["interval"]!.GetValue<int>());
         Assert.Equal(20, first["low"]!.GetValue<int>());
         Assert.Equal("en", first["language"]!.GetValue<string>());
         Assert.Equal("thin", first["ring_style"]!.GetValue<string>());
@@ -53,7 +66,10 @@ public sealed class ConfigTests : IDisposable
     {
         Put("{\"interval\":" + value + ",\"badges\":false}");
         var config = Store().Load();
-        Assert.Equal(expected, config["interval"]!.GetValue<int>());
+        // Preserve existing theory names/arguments: expected=60 denotes the old
+        // fallback for invalid tokens, not an explicit valid 60-second choice.
+        if(expected==60)Assert.False(ConfigStore.IsValidSetting("interval",TolerantJson.Parse(value)));
+        Assert.Equal(expected==60?15:expected, config["interval"]!.GetValue<int>());
         Assert.False(config["badges"]!.GetValue<bool>());
         Assert.False(File.Exists(ConfigPath + ".bad"));
     }
@@ -207,7 +223,7 @@ public sealed class ConfigTests : IDisposable
     {
         Put(input);
         var result = Store().Load();
-        Assert.Equal(60, result["interval"]!.GetValue<int>());
+        Assert.Equal(15, result["interval"]!.GetValue<int>());
         Assert.Equal(input, File.ReadAllText(ConfigPath + ".bad"));
         Assert.False(File.Exists(ConfigPath));
     }

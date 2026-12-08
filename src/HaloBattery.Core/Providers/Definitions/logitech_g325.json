@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "name": "logitech_g325",
+  "sources": [
+    "providers/logitech_g325.py: make_request, parse_reply, pick, LogitechG325Provider; captured request/battery/ACK from Platerios in Sapd/HeadsetControl issue #581, confirmed HaloBattery issue #232.",
+    "tests/test_device_232_logitech_g325.py: captured report, ACK refusal, unknown charger knowledge and retained offline level; docs/protocols.md: Logitech G325 LIGHTSPEED."
+  ],
+  "vendorIds": [
+    1133
+  ],
+  "groups": [
+    {
+      "key": "logitech:g325",
+      "name": "Logitech G325 LIGHTSPEED",
+      "bindings": [
+        {
+          "pid": 2849,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1
+          }
+        }
+      ],
+      "kind": "headset",
+      "order": "ranked",
+      "ranking": {
+        "preferredInterface": 3
+      },
+      "selection": "all",
+      "statusProvider": "logitech",
+      "wakeOnInput": true,
+      "wakeOnlyWithLevel": true,
+      "onSilence": "offline",
+      "onNoCollection": "offline",
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true,
+      "retainOnNoCollection": true
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "50 23 0B 00 03 1A 00 03 00 07 0A",
+        "length": 64
+      },
+      "readLength": 64,
+      "parser": "reply",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 1500,
+      "readsPerAttempt": 4,
+      "readErrorPolicy": "continue"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 14,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                80
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                35
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                11
+              ]
+            },
+            {
+              "offset": 5,
+              "allowedValues": [
+                16
+              ]
+            },
+            {
+              "offset": 13,
+              "allowedValues": [
+                0,
+                2
+              ]
+            }
+          ],
+          "level": {
+            "offset": 12,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "offset": 13,
+            "values": [
+              2
+            ]
+          }
+        },
+        {
+          "minLength": 14,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                80
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                35
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                11
+              ]
+            },
+            {
+              "offset": 5,
+              "allowedValues": [
+                16
+              ]
+            }
+          ],
+          "chargingKnown": false,
+          "level": {
+            "offset": 12,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          }
+        }
+      ]
+    }
+  ]
+}

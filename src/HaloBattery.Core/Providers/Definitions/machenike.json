@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "name": "machenike",
+  "sources": [
+    "providers/machenike.py; official L7 Mix app read-only feature report 0x51 command 0x06; source device status remains unverified in this app.",
+    "tests/test_device_wdbm_machenike.py; docs/protocols.md: Machenike L7 Arctic / L7 Mix."
+  ],
+  "vendorIds": [
+    9354
+  ],
+  "groups": [
+    {
+      "key": "machenike:l7",
+      "name": "Machenike L7 Arctic / L7 Mix",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 65358,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "productContains": "L7",
+            "interface": 2,
+            "page": 140,
+            "usage": 1,
+            "inputLength": {
+              "exact": 33
+            },
+            "outputLength": {
+              "exact": 33
+            }
+          }
+        },
+        {
+          "pid": 65356,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "productContains": "L7",
+            "interface": 1,
+            "page": 140,
+            "usage": 1,
+            "inputLength": {
+              "exact": 33
+            },
+            "outputLength": {
+              "exact": 33
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "all",
+      "onSilence": "omit",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "51 06",
+        "length": 21
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 81,
+      "readLength": 21,
+      "parser": "status",
+      "deadlineMs": 200,
+      "readDelayMs": 10,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "status",
+      "cases": [
+        {
+          "minLength": 21,
+          "exactLength": 21,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                81
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                6
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                138
+              ]
+            },
+            {
+              "offset": 5,
+              "allowedValues": [
+                36
+              ]
+            },
+            {
+              "offset": 6,
+              "allowedValues": [
+                78
+              ]
+            },
+            {
+              "offset": 7,
+              "allowedValues": [
+                255
+              ]
+            },
+            {
+              "offset": 10,
+              "allowedValues": [
+                1
+              ],
+              "mask": 7,
+              "cableValues": [
+                0
+              ]
+            }
+          ],
+          "validationChecks": [
+            {
+              "offset": 12,
+              "allowedValues": [
+                0,
+                1
+              ]
+            }
+          ],
+          "connected": {
+            "offset": 10,
+            "mask": 8,
+            "orCable": true
+          },
+          "earlyOffline": true,
+          "nullLevelOffline": true,
+          "level": {
+            "offset": 11
+          },
+          "charging": {
+            "offset": 12,
+            "values": [
+              1
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

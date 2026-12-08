@@ -59,6 +59,12 @@ public sealed partial class MainWindow
                     WriteVerificationReport(destination, new { complete = true, scope = "header-branding", checks });
                     return;
                 }
+                if (Arg("--verify-scope") == "device-preview-direct")
+                {
+                    await VerifyDirectSettingsPreview(destination, checks);
+                    WriteVerificationReport(destination, new { complete = true, scope = "device-preview-direct", checks });
+                    return;
+                }
                 if (Arg("--verify-scope") == "device-preview-selection")
                 {
                     await VerifyDevicePreviewSelection(destination, checks);

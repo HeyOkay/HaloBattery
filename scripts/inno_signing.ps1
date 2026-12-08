@@ -49,9 +49,8 @@ foreach ($entry in Get-ChildItem -LiteralPath (Split-Path $CompilerPath -Parent)
 Copy-Item -Path (Join-Path (Split-Path $CompilerPath -Parent) '*') -Destination $privateCompiler -Recurse
 $patchedTemplate = Join-Path $privateCompiler 'Setup.e32'
 Remove-Item -LiteralPath $patchedTemplate
-$patcher = Join-Path $repo 'tools/inno_helper.py'
-$patchMessages = @(& python $patcher patch-template --template $originalTemplate --signed-helper $SignedHelperPath --output $patchedTemplate)
-if ($LASTEXITCODE -ne 0) { throw 'Inno helper patch failed' }
+$patcher = Join-Path $repo 'tools/inno_helper.ps1'
+$patchMessages = @(& $patcher -Command patch-template -Template $originalTemplate -SignedHelper $SignedHelperPath -Output $patchedTemplate)
 $patchReceipt = ($patchMessages -join "`n") | ConvertFrom-Json
 if ($patchReceipt.source_sha256 -cne (Get-FileHash -LiteralPath $originalTemplate -Algorithm SHA256).Hash.ToLowerInvariant() -or
     $patchReceipt.output_sha256 -cne (Get-FileHash -LiteralPath $patchedTemplate -Algorithm SHA256).Hash.ToLowerInvariant()) {
@@ -132,9 +131,8 @@ $messages | ForEach-Object { "$_" } | Set-Content -LiteralPath (Join-Path $WorkD
 $helperIndex = 0
 foreach ($engine in Get-ChildItem -LiteralPath $cache -File) {
     $extracted = Join-Path $WorkDirectory ("embedded-helper-" + $Stage.ToLowerInvariant() + "-$helperIndex.exe")
-    $null = & python $patcher extract-engine --engine $engine.FullName --output $extracted
-    if ($LASTEXITCODE -ne 0 -or
-        (Get-FileHash -LiteralPath $extracted -Algorithm SHA256).Hash -cne $binding.signedHelper) {
+    $null = & $patcher -Command extract-engine -Engine $engine.FullName -Output $extracted
+    if ((Get-FileHash -LiteralPath $extracted -Algorithm SHA256).Hash -cne $binding.signedHelper) {
         throw 'Compiler engine did not retain the verified signed helper'
     }
     $helperIndex++

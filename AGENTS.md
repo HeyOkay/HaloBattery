@@ -1,23 +1,44 @@
-Для всех задач по переезду на C# / WinUI 3 сначала прочитай MIGRATION_HANDOFF.md и строго следуй его правилам перед внесением изменений.
+Р”Р»СЏ РІСЃРµС… Р·Р°РґР°С‡ РїРѕ РїРµСЂРµРµР·РґСѓ РЅР° C# / WinUI 3 СЃРЅР°С‡Р°Р»Р° РїСЂРѕС‡РёС‚Р°Р№ MIGRATION_HANDOFF.md Рё СЃС‚СЂРѕРіРѕ СЃР»РµРґСѓР№ РµРіРѕ РїСЂР°РІРёР»Р°Рј РїРµСЂРµРґ РІРЅРµСЃРµРЅРёРµРј РёР·РјРµРЅРµРЅРёР№.
+
+## Approved C# architecture
+
+- Stage 4.3c supersedes the earlier two-EXE layout: one NativeAOT HaloBattery.exe owns native CPU tray/runtime and launches the same EXE with --settings for the lazy WinUI child. The child exits after 45 idle seconds with no pending durable work; no separate HaloBattery.UI.exe is published.
+- Core, Tray and Host exclude AppSDK/WinUI/WinRT.Runtime including transitive managed inputs. Use native ABI for Bluetooth/WGI and cfgmgr32/SystemEvents for lifecycle. The native process must not load d3d11/dcomp.
+- Keep Shell_NotifyIconW ownership/DestroyIcon, TaskbarCreated and DPI callbacks. Do not use H.NotifyIcon.WinUI. Visible shell UI and AppNotificationManager stay in the unloadable UI host.
+- Authenticated source-generated named-pipe IPC is profile/SID-isolated. Tray is the sole config/history writer; shutdown drains accepted writes before the pipe closes. Never block a UI dispatcher waiting for RPC.
+- Approved memory trim is event-driven only: one cancellable/debounced 10-15 second delay after startup or UI close; reopen cancels. Aggressive compacting GC, finalizers, then K32EmptyWorkingSet. Never add a recurring trim timer or claim trim reduces private allocation.
+- Render against Python image references with explicit alpha handling, 4x supersampling and bounded reusable surfaces/buffers/animation frames.
+- Preserve headless --probe --json before XAML initialization, portable profiles and diagnostics section structure. The latest MIGRATION_HANDOFF.md entry governs the current stage and stop point; older checkpoint notes are historical.
+
 
 # Instructions for AI agents and contributors
 
-Halo Battery: a Windows tray app (Python) that shows the battery level of wireless mice, keyboards, headsets and controllers. The canonical repository is `HeyOkay/HaloBattery`. Human-facing rules are in [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md); this file is the short version for agents.
+Halo Battery: a Windows tray app (C# / .NET 10 + WinUI 3) that shows the battery level of wireless mice, keyboards, headsets and controllers. The canonical repository is `HeyOkay/HaloBattery`. Human-facing rules are in [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md); this file is the short version for agents.
 
 ## Repo map
 
-- `halo_battery.pyw`: the app. Holds `VERSION`, `PROVIDER_LABELS`, `make_providers()` and `--probe`.
-- `providers/`: one module per protocol family (`base.py` is the interface). A new device goes into the existing provider of its protocol; a new provider only for a new protocol. A new provider must be:
-  - imported in `providers/__init__.py`;
-  - added to `make_providers()` and `PROVIDER_LABELS` in `halo_battery.pyw`;
-  - given a `provider.*` key in all catalogs in `halo/locales/` (`en es fr ja kk pl pt ru uk zh_CN zh_TW`). The catalogs must keep identical keys.
-- `halo/`: app modules (i18n, icons, flyout, history, updates, whatsnew, winevents) and `locales/`.
-- `tests/`: `unittest`, with fake HID devices. No hardware, no network.
-- `docs/`: `devices.md` (support table), `protocols.md` (how each device is read, with source), `features.md`, `credits.md`.
-- `installer/HaloBattery.iss`: Inno Setup script for the per-user `-setup.exe` (built by the release workflows; its `AppId` must never change).
-- `tools/`, `scripts/`: build and helper scripts. `CHANGELOG.md`: user-visible changes under `[Unreleased]`.
+The C# migration covers 98 concrete providers and 115 legacy logical modules; provider families can share declarative implementations.
 
-Run the tests from the repo root: `python -m unittest discover -s tests`. Smoke test: `python halo_battery.pyw --probe`.
+- `src/HaloBattery.Core/`: protocol providers, scheduling, persistence, localization and rendering without WinUI. `Providers/ProviderRegistry.cs` admits providers; `Providers/Definitions/` contains reviewed declarative protocols. Add devices to their existing protocol family; add a provider only for a new protocol.
+- `src/HaloBattery.Tray/` and `src/HaloBattery.Host/` supply the native tray/runtime entry. `src/HaloBattery.App/` publishes the sole NativeAOT `HaloBattery.exe`, including the lazy WinUI implementation from `ui/HaloBattery.Settings/`. Settings runs as a child of that same EXE with `--settings`; retain its complete native dependency/resource folder.
+- `tests/HaloBattery.Tests/`: .NET tests with fake transports. `tests/golden/` holds immutable extracted observations; `tests/HaloBattery.Tests/Fixtures/` holds SHA-pinned provenance and model tables. Preserve every replay, schema, wire, exception and rendering assertion. No Python source or interpreter is required.
+- `assets/iconify/`: reviewed registry, manifests, licenses and provenance. `assets/day-flyout-fonts/` holds historical font assets; current DayFonts come from `ui/HaloBattery.Settings/Assets/OriginalDayFonts/`. Keep all font/license/icon bytes and output paths exact.
+- `src/HaloBattery.Core/Localization/Catalogs/`: registered locale catalogs (`en es fr ja kk pl pt ru uk zh_CN zh_TW`); keep identical keys and add provider labels consistently with the presentation catalog.
+- `Directory.Build.props`: canonical `HaloBatteryReleaseVersion` (currently `2.0.0`). `global.json` pins .NET SDK `10.0.404` without roll-forward.
+- `docs/`: `devices.md`, `protocols.md` (named wire sources), `features.md`, `credits.md` and migration evidence.
+- `installer/HaloBattery.iss`: per-user NativeAOT installer; its upgrade `AppId` must never change. `scripts/build_release.ps1` publishes, validates and packages the single-EXE payload; local verification uses an explicit isolated D: sandbox.
+- `scripts/build_settings.ps1`: supported unified publisher; requires PowerShell 7.2+ and existing pinned prerequisites. See `docs/building.md`. `CHANGELOG.md` records user-visible changes under `[Unreleased]`.
+
+From the repository root, use SDK 10.0.404 and D: output/package locations:
+
+```powershell
+$env:HALOBATTERY_BUILD_ROOT = 'D:/Dev/HaloBattery/build'
+$env:NUGET_PACKAGES = 'D:/Dev/NuGet/packages'
+dotnet build HaloBattery.sln --configuration Release
+dotnet test HaloBattery.sln --no-build --configuration Release --settings tests/native-accounting.runsettings
+```
+
+Keep committed package/toolchain locks intact. Never install prerequisites on C: without explicit permission. Build candidates, install/load the exact candidate and check affected behavior in the target application before authorized publication; compilation and tests alone are not live verification.
 
 ## Writing style
 
@@ -26,7 +47,7 @@ Run the tests from the repo root: `python -m unittest discover -s tests`. Smoke 
 ## Workflow
 
 - Branch from `pre-release` (`feat/`, `fix/`, `device/`, `docs/`, `test/` + short name). Never commit to `main` or `pre-release` directly. Pull requests target `pre-release`.
-- Never bump `VERSION` outside a "Release X.Y.Z" pull request (see CONTRIBUTING, "Branches and releases").
+- Never change `HaloBatteryReleaseVersion` in `Directory.Build.props` outside a "Release X.Y.Z" pull request (see CONTRIBUTING, "Branches and releases").
 - Never send guessed commands to a device. Every request written to a device must come from a named source (documentation, an open-source project with file and line, or a capture). Name it in a comment at the top of the provider and in `docs/protocols.md`. A wrong command can change device settings.
 - No network and no real hardware in tests.
 
@@ -36,7 +57,7 @@ Run the tests from the repo root: `python -m unittest discover -s tests`. Smoke 
 2. Read your own full diff (`git diff`) as a skeptical reviewer: correctness, unrelated changes, leftover debug output, Windows path and encoding problems (use UTF-8 explicitly, no hard-coded separators).
 3. Write tests for the edge cases and make them pass:
    - truncated, short and garbage HID replies;
-   - level `None`, `0`, `100` and out of range (refuse it, do not show it);
+   - level `null`, `0`, `100` and out of range (refuse it, do not show it);
    - the device disappears in the middle of a poll;
    - unknown charging state;
    - all supported locales (when you add or change strings);
@@ -54,5 +75,5 @@ Run the tests from the repo root: `python -m unittest discover -s tests`. Smoke 
 - Delete, skip or weaken tests to get green. Fix the code, or the test for a real reason.
 - Reformat or rename unrelated code.
 - Commit build output (`dist/`, `build/`, `*.spec`), `__pycache__`, logs or `diagnostics.txt`.
-- Add dependencies without a clear need (the app is built into one folder with PyInstaller).
+- Add dependencies without a clear need, change committed pins to bypass failures, or apply global RID/AOT/AssemblyName overrides to library projects.
 - Push or force-push to `main` or `pre-release`.

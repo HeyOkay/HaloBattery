@@ -14,7 +14,7 @@ public sealed partial class MainWindow
 {
     private IconCatalogView? iconCatalog;
     private readonly Dictionary<string, string> iconCatalogQueries = new();
-    private bool iconCatalogCloseHook, iconCatalogDialogOpen;
+    private bool iconCatalogCloseHook;
     private readonly HashSet<long> iconCatalogLicenseRequests = new();
 
     private sealed class CatalogTile
@@ -147,6 +147,9 @@ public sealed partial class MainWindow
         public readonly Dictionary<long, long> PrefetchAnchors = new();
         public CancellationTokenSource? Debounce;
         public long SearchGeneration, DetailGeneration;
+        public long SearchStartedAt;
+        public double ResultsVisibleMs,FirstThumbnailMs;
+        public System.Text.Json.Nodes.JsonObject? SearchMetrics;
         public bool Active = true, Loading;
         public bool HasMore;
         public int NextStart, Start;
@@ -162,6 +165,7 @@ public sealed partial class MainWindow
 
     private void StopIconCatalog()
     {
+        CloseCatalogNotices();
         if (iconCatalog is not { } view) return;
         view.Active = false;
         if (view.Root is not null && view.RootChanged is not null) view.Root.Changed -= view.RootChanged;
@@ -175,12 +179,18 @@ public sealed partial class MainWindow
         iconCatalog = null;
     }
 
+    private void OnSettingsIconCatalogClosed(object sender, WindowEventArgs args)
+    {
+        Closed -= OnSettingsIconCatalogClosed;
+        StopIconCatalog(); iconCatalogQueries.Clear(); iconCatalogLicenseRequests.Clear();
+    }
+
     private void BuildIconCatalog(StackPanel parent, string deviceKey)
     {
         if (!iconCatalogCloseHook)
         {
             iconCatalogCloseHook = true;
-            Closed += (_, _) => { StopIconCatalog(); iconCatalogQueries.Clear(); iconCatalogLicenseRequests.Clear(); };
+            Closed += OnSettingsIconCatalogClosed;
         }
         Section(parent, T("settings.iconify_title"));
         var browse = Button(T("settings.iconify_browse"), true);
@@ -204,6 +214,7 @@ public sealed partial class MainWindow
         };
         EnableControlSpotlight(search);
         AutomationProperties.SetName(search, T("settings.iconify_search"));
+        SetControlToolTip(search, T("settings.iconify_search"));
         var searchButton = Button(T("settings.iconify_search_button"), true);
         var searchRow = new Grid { ColumnSpacing = 8 };
         searchRow.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
@@ -280,7 +291,7 @@ public sealed partial class MainWindow
             view.RootChanged = (_, _) => RefreshCatalogScale(view);
             view.Root.Changed += view.RootChanged;
         };
-        browse.Click += (_, _) => { if (!CatalogActive(view)) return; catalog.IsExpanded = true; catalog.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 }); search.Focus(FocusState.Programmatic); if (view.Items.Count == 0 && !view.Loading) BeginCatalogSearch(view); };
+        browse.Click += (_, _) => { if (!CatalogActive(view)) return; catalog.IsExpanded = true; catalog.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 }); if(!FeatureVerificationGuard.Allowed)search.Focus(FocusState.Programmatic); if (view.Items.Count == 0 && !view.Loading) BeginCatalogSearch(view); };
         search.TextChanged += async (_, _) =>
         {
             if (!CatalogActive(view) || !catalog.IsExpanded) return;
@@ -299,6 +310,8 @@ public sealed partial class MainWindow
             view.Notices = ""; view.Preview80.Source = view.PreviewActual.Source = null;
             if (results.SelectedItem is string selectedId && FindCatalogTile(view, selectedId) is { } tile)
             {
+                // Details supersedes a progressive search; its cancelled terminal response will never arrive.
+                foreach(var pending in view.Requests.Where(pair=>pair.Value.Action=="search").Select(pair=>pair.Key).ToArray())view.Requests.Remove(pending);
                 view.SelectedId = tile.Id; view.Metadata.Text = tile.Id;
                 SendCatalog(view, "details", iconId: tile.Id);
             }
@@ -311,6 +324,7 @@ public sealed partial class MainWindow
 #endif
             if (args.InRecycleQueue)
             {
+                SetControlToolTip(args.ItemContainer, "");
 #if HALO_BATTERY_VERIFICATION
                 if (view.Metrics is { } recycledMetrics) recycledMetrics.Recycles++;
 #endif
@@ -329,16 +343,18 @@ public sealed partial class MainWindow
             var background = (Border)panel.Children[0];
             var image = (Image)background.Child;
             image.Source = tile.Image; image.Width = image.Height = tile.ThumbnailDip;
+            if(tile.Image is not null)RecordFirstCatalogThumbnail(view);
             background.Background = tile.PreviewBackground;
             ((TextBlock)panel.Children[1]).Text = tile.Name;
             ((TextBlock)panel.Children[2]).Text = tile.Collection;
             AutomationProperties.SetName(args.ItemContainer, tile.Name + " · " + tile.Collection);
+            SetControlToolTip(args.ItemContainer, tile.Name, tile.Collection);
             try
             {
                 var bitmap = await GetCatalogThumbnail(view, tile);
                 if (CatalogActive(view) && ContainsCatalogTile(view, tile) && Equals(panel.Tag, id))
                 {
-                    image.Source = bitmap;
+                    image.Source = bitmap;RecordFirstCatalogThumbnail(view);
                 }
             }
             catch (Exception error) when (error is FormatException or ArgumentException or System.Runtime.InteropServices.COMException or IOException)
@@ -402,6 +418,8 @@ public sealed partial class MainWindow
     private void SendCatalog(IconCatalogView view, string action, int start = 0, string? iconId = null, bool background = false)
     {
         if (!CatalogActive(view)) return;
+        if(action=="search"&&!background)
+        {view.SearchStartedAt=System.Diagnostics.Stopwatch.GetTimestamp();view.ResultsVisibleMs=0;view.FirstThumbnailMs=0;view.SearchMetrics=null;}
         var id = Bridge.RequestCatalog(action, view.DeviceKey, view.Query, start, CatalogPixelSize, iconId);
         if (id == 0) { view.Status.Text = T("settings.iconify_error"); return; }
         view.Requests[id] = new(action, view.SearchGeneration, view.DetailGeneration, iconId, start, background);
@@ -412,6 +430,8 @@ public sealed partial class MainWindow
         RenderCatalogPager(view);
     }
 
+    private static void RecordFirstCatalogThumbnail(IconCatalogView view)
+    {if(view.SearchStartedAt>0&&view.FirstThumbnailMs==0)view.FirstThumbnailMs=System.Diagnostics.Stopwatch.GetElapsedTime(view.SearchStartedAt).TotalMilliseconds;}
     private static void ClearCatalogPages(IconCatalogView view)
     {
         view.Results.Items.Clear(); view.Items.Clear();
@@ -447,21 +467,29 @@ public sealed partial class MainWindow
             SendCatalog(view, "search", start);
         }
     }
-    private void ShowCatalogPage(IconCatalogView view, CatalogPage page)
+    private void ShowCatalogPage(IconCatalogView view, CatalogPage page,bool partial=false)
     {
+        bool resetScroll=view.Start!=page.Start||view.Items.Count==0;
         view.Start = page.Start; view.HasMore = page.HasMore;
         view.NextStart = page.Start + CatalogPageSize;
         if (page.Total is { } total) view.Total = total;
         CacheCatalogPage(view, page);
-        view.Results.Items.Clear(); view.Items.Clear();
-        foreach (var tile in page.Items) { view.Items.Add(tile); view.Results.Items.Add(tile.Id); }
-        if (CatalogScrollViewer(view.Results) is { } scroll)
+        var wanted=page.Items.Select(tile=>tile.Id).ToHashSet(StringComparer.Ordinal);
+        for(int index=view.Results.Items.Count-1;index>=0;index--)if(view.Results.Items[index] is not string id||!wanted.Contains(id))view.Results.Items.RemoveAt(index);
+        for(int index=0;index<page.Items.Count;index++)
+        {
+            string id=page.Items[index].Id;if(index<view.Results.Items.Count&&Equals(view.Results.Items[index],id))continue;
+            int previous=view.Results.Items.IndexOf(id);if(previous>=0)view.Results.Items.RemoveAt(previous);
+            view.Results.Items.Insert(index,id);
+        }
+        view.Items.Clear();view.Items.AddRange(page.Items);
+        if (resetScroll&&CatalogScrollViewer(view.Results) is { } scroll)
             scroll.ChangeView(null, 0, null, true);
         view.Status.Text = T(page.Offline ? "settings.iconify_offline" : page.Cached ? "settings.iconify_cached" :
             page.Items.Count == 0 ? "settings.iconify_empty" : "settings.iconify_results") +
             (page.Items.Count > 0 ? " · " + (page.Start + 1) + "-" + (page.Start + page.Items.Count) +
                 (view.Total is { } count ? " / " + count : "") : "");
-        RenderCatalogPager(view);
+        if(!partial)RenderCatalogPager(view);
     }
     private static void CacheCatalogPage(IconCatalogView view, CatalogPage page)
     {
@@ -560,6 +588,7 @@ public sealed partial class MainWindow
                 AutomationProperties.SetItemStatus(button, T("settings.iconify_current_page"));
             }
             AutomationProperties.SetName(button, T("settings.iconify_page").Replace("{page}", (target / CatalogPageSize + 1).ToString()));
+            SetControlToolTip(button, T("settings.iconify_page").Replace("{page}", (target / CatalogPageSize + 1).ToString()));
             button.Click += (_, _) => { if (target != view.Start && !view.Loading) NavigateCatalogPage(view, target); };
             return button;
         }
@@ -571,6 +600,7 @@ public sealed partial class MainWindow
             if (previous) { glyph.RenderTransformOrigin = new(.5, .5); glyph.RenderTransform = new RotateTransform { Angle = 180 }; }
             button.Content = glyph;
             AutomationProperties.SetName(button, T(previous ? "settings.iconify_previous" : "settings.iconify_next"));
+            SetControlToolTip(button, T(previous ? "settings.iconify_previous" : "settings.iconify_next"));
             return button;
         }
         view.Pager.Children.Add(Arrow(true));
@@ -608,12 +638,14 @@ public sealed partial class MainWindow
         var view = iconCatalog;
         if (view is not null && CatalogBool(message, "prefetch")) { await AcceptCatalogPrefetch(view, message); return; }
         if (view is null || !CatalogActive(view) || !message.TryGetProperty("id", out var idValue) ||
-            !idValue.TryGetInt64(out var id) || !view.Requests.Remove(id, out var request)) return;
+            !idValue.TryGetInt64(out var id) || !view.Requests.TryGetValue(id, out var request)) return;
+        bool partial=CatalogBool(message,"partial")&&request.Action=="search";
+        if(!partial)view.Requests.Remove(id);
         // Even an obsolete selection response completes its pending operation.
         // Do not leave the spinner active after discarding its visual result.
         view.Loading = view.Requests.Values.Any(pending => !pending.Background); view.Busy.IsActive = view.Loading;
         view.Busy.Visibility = view.Loading ? Visibility.Visible : Visibility.Collapsed;
-        if (!request.Background) RenderCatalogPager(view);
+        if (!request.Background&&!partial) RenderCatalogPager(view);
         if (request.SearchGeneration != view.SearchGeneration ||
             CatalogString(message, "deviceKey") != view.DeviceKey ||
             CatalogString(message, "action") != request.Action) return;
@@ -635,12 +667,18 @@ public sealed partial class MainWindow
                 if (contextChanged) { ClearCatalogPages(view); ResetCatalogSelection(view); }
                 view.ContextKey = context;
                 var page = ReadCatalogPage(view, message);
+                if(!request.Background&&message.TryGetProperty("metrics",out var searchMetrics)&&searchMetrics.ValueKind==JsonValueKind.Object)
+                    view.SearchMetrics=System.Text.Json.Nodes.JsonNode.Parse(searchMetrics.GetRawText()) as System.Text.Json.Nodes.JsonObject;
                 if (request.Background && !contextChanged)
                 {
                     CacheCatalogPage(view, page);
                     if (page.Total != view.Total) { view.Total = page.Total; RenderCatalogPager(view); }
                 }
-                else ShowCatalogPage(view, page);
+                else
+                {
+                    ShowCatalogPage(view,page,partial);
+                    if(!request.Background&&view.SearchStartedAt>0&&view.ResultsVisibleMs==0)view.ResultsVisibleMs=System.Diagnostics.Stopwatch.GetElapsedTime(view.SearchStartedAt).TotalMilliseconds;
+                }
             }
             else if (request.Action == "details" && message.TryGetProperty("detail", out var detail))
             {
@@ -691,24 +729,16 @@ public sealed partial class MainWindow
     {
         var icons = message.TryGetProperty("attributions", out var entries) && entries.ValueKind == JsonValueKind.Array
             ? string.Join("\n\n", entries.EnumerateArray().Select(CatalogNotices)) : "";
-        return T("settings.fonts") + "\nLucide · ISC / MIT\n\n" + (icons.Length > 0 ? icons : T("settings.iconify_no_licenses"));
+        var bundled = SettingsLicenseNotices.Read(AppContext.BaseDirectory).Select(notice =>
+            string.Join("\n", new[] { notice.Title, notice.License, notice.Source, notice.Text,
+                notice.Available ? "" : State.Language == "ru" ? "Текст лицензии отсутствует в этой установке." : "License text is missing from this installation." }
+                .Where(value => value.Length > 0)));
+        return T("settings.fonts") + "\n\n" + string.Join("\n\n", bundled) + "\n\n" +
+            (icons.Length > 0 ? icons : T("settings.iconify_no_licenses"));
     }
     private static string CatalogNotices(JsonElement detail) =>
         string.Join("\n", new[] { "id", "name", "collection", "author", "license", "licenseUrl", "sourceUrl", "licenseText", "notices" }
             .Select(key => CatalogString(detail, key)).Where(value => value.Length > 0));
-    private async Task ShowCatalogNotices(string notices)
-    {
-        if (closing || root.XamlRoot is null || iconCatalogDialogOpen) return;
-        iconCatalogDialogOpen = true;
-        var text = Text(notices.Length > 0 ? notices : T("settings.iconify_no_licenses"), 12);
-        text.IsTextSelectionEnabled = true;
-        var dialog = new ContentDialog { XamlRoot = root.XamlRoot, Title = T("settings.iconify_licenses"),
-            CloseButtonText = T("settings.close"), Content = new ScrollViewer { Content = text, MaxHeight = 420 },
-            RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light };
-        try { await dialog.ShowAsync(); }
-        catch (Exception error) when (error is System.Runtime.InteropServices.COMException or InvalidOperationException) { System.Diagnostics.Debug.WriteLine(error); }
-        finally { iconCatalogDialogOpen = false; }
-    }
     private static async Task<BitmapImage> CatalogBitmap(string png)
     {
         if (png.Length == 0 || png.Length > 256 * 1024) throw new InvalidDataException("Invalid catalog image");

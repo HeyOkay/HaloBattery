@@ -1,0 +1,48 @@
+using System.Text.Json.Nodes;
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Presentation;
+using HaloBattery.Core.Rendering;
+
+namespace HaloBattery.Tray.Shell;
+
+/// <summary>Legacy extension maps are untyped JSON; never trust a persisted per-device value.</summary>
+internal sealed class TrayPreferences(JsonObject config)
+{
+    public bool Flag(string key, bool fallback = false) => Boolean(config[key], fallback);
+    public int Integer(string key, int fallback) => config[key] is JsonValue value && value.TryGetValue<int>(out int integer) ? integer : fallback;
+    public string Text(string key, string fallback = "") => String(config[key], fallback);
+    public string Name(DeviceStatus status) => String(Map("names", status.Key), status.Name);
+    public string Kind(DeviceStatus status)
+    {
+        string choice = String(Map("icons", status.Key), "");
+        return choice.Length > 0 && DevicePreferenceEditor.IsPictogram(choice) ? choice : DevicePresentationKind.Automatic(status);
+    }
+    public int Low(DeviceStatus status)
+    {
+        int fallback = Math.Clamp(Integer("low", 20), 0, 100);
+        return Map("lows", status.Key) is JsonValue value && value.TryGetValue<int>(out int low) && low is >= 0 and <= 100 ? low : fallback;
+    }
+    // Python stores the display name as the map value; admission is by key membership, not truthiness.
+    public bool RetainMissing(string key) => !Hidden(key) && Flag("keep_disconnected");
+    public bool Hidden(string key) => (config["hidden"] as JsonObject)?.ContainsKey(key) == true;
+    public IconRenderOptions RenderOptions(DeviceStatus status, int pixels, bool light, double phase)
+    {
+        bool percentage = Flag("percent_in_icon") && status.Level.HasValue && (status.Approx.Length == 0 || status.IsCoarseReading);
+        string kind = Kind(status);
+        string brand = kind is "gamepad" or "xbox" or "dualshock" or "dualsense" or "ps4" or "ps5" or "G"
+            ? String(Map("controller_brands", status.Key), "default") : "default";
+        if (brand is not ("xbox" or "playstation" or "nintendo")) brand = "default";
+        bool retainedPhone = status.Source == "phone_link" && status.UiMessage == "state.phone_link_last_reported" && status.Level is >= 0 and <= 100;
+        return new(status.Level, status.Charging, status.Online || status.PollingPaused || retainedPhone, pixels, kind, light,
+            Low(status), Flag("filled_icons"), percentage, !percentage && (!Flag("badges", true) || kind == "none"),
+            Text("ring_style") == "classic", ForceActive: status.PollingPaused,
+            AnimationPhase: Flag("animation", true) && status.Charging && status.Online ? phase : 0,
+            Brand: brand, BrandColor: brand != "default" && Boolean(Map("controller_colors", status.Key)));
+    }
+    public IReadOnlySet<string> Disabled => (config["disabled_providers"] as JsonArray)?
+        .OfType<JsonValue>().Select(v => v.TryGetValue<string>(out string? text) ? text : null)
+        .Where(v => v is not null).Select(v => v!).ToHashSet(StringComparer.Ordinal) ?? [];
+    private JsonNode? Map(string name, string key) => (config[name] as JsonObject)?[key];
+    private static string String(JsonNode? node, string fallback) => node is JsonValue value && value.TryGetValue<string>(out string? text) && !string.IsNullOrWhiteSpace(text) ? text : fallback;
+    private static bool Boolean(JsonNode? node, bool fallback = false) => node is JsonValue value && value.TryGetValue<bool>(out bool flag) ? flag : fallback;
+}

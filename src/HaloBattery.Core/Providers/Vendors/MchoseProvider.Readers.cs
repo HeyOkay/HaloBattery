@@ -1,0 +1,137 @@
+using HaloBattery.Core.Transport;
+
+namespace HaloBattery.Core.Providers.Vendors;
+
+public sealed partial class MchoseProvider
+{
+    private async Task<(int Level, int Charging, int Model, int Flags)?> ReadCollection(byte[] path, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
+            foreach (var channel in new[] { (Report: 0x11, Length: 20), (Report: 0x12, Length: 64) })
+            {
+                var request = MakeRequest(6, channel.Report, channel.Length);
+                for (int attempt = 0; attempt < 4; attempt++)
+                {
+                    try { Send(dev, request, true, token); }
+                    catch (Exception e) when (IsIo(e)) { Note("    send: " + e.Message); break; }
+                    await Delay(120, token).ConfigureAwait(false); byte[] response;
+                    try { response = Feature(dev, channel.Report, channel.Length + 1, token); }
+                    catch (Exception e) when (IsIo(e)) { continue; }
+                    if (ParseStatus(response) is { } got) return got;
+                }
+            }
+            return null;
+        }
+        catch (Exception e) when (IsIo(e)) { Note("    open: " + e.Message); return null; }
+        finally { Close(dev); }
+    }
+    private async Task<(int Level, bool Charging)?> ReadG7(byte[] path, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
+            try { dev.SetNonBlocking(true); } catch (Exception e) when (e is not OperationCanceledException) { }
+            token.ThrowIfCancellationRequested();
+            try { Send(dev, G7Request(), false, token); }
+            catch (Exception e) when (IsIo(e)) { Note("    write: " + e.Message); return null; }
+            for (int read = 0; read < 25; read++)
+            {
+                await Delay(20, token).ConfigureAwait(false); byte[] response;
+                try { response = Receive(dev, 64, 0, token); }
+                catch (Exception e) when (IsIo(e)) { continue; }
+                if (ParseG7(response) is { } got) return got;
+            }
+            return null;
+        }
+        catch (Exception e) when (IsIo(e)) { Note("    open: " + e.Message); return null; }
+        finally { Close(dev); }
+    }
+    private async Task<(int Level, bool Charging)?> ReadA5(byte[] path, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
+            try { Send(dev, MakeA5Request(), true, token); }
+            catch (Exception e) when (IsIo(e)) { Note("    send: " + e.Message); return null; }
+            await Delay(34, token).ConfigureAwait(false);
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                if (attempt == 3)
+                {
+                    try { Send(dev, MakeA5Request(), true, token); }
+                    catch (Exception e) when (IsIo(e)) { Note("    send: " + e.Message); return null; }
+                    await Delay(34, token).ConfigureAwait(false);
+                }
+                byte[] response;
+                try { response = Feature(dev, 0, 65, token); }
+                catch (Exception e) when (IsIo(e)) { response = []; }
+                if (ParseA5(response) is { } got) return got;
+                await Delay(30, token).ConfigureAwait(false);
+            }
+            return null;
+        }
+        catch (Exception e) when (IsIo(e)) { Note("    open: " + e.Message); return null; }
+        finally { Close(dev); }
+    }
+    private Task<(int Level, bool Charging)?> ReadMc(byte[] path, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                if (Send(dev, MakeMcRequest(), false, token) != 64) return Task.FromResult<(int, bool)?>(null);
+                bool retry = false;
+                for (int read = 0; read < 5; read++)
+                {
+                    var response = Receive(dev, 64, 200, token);
+                    if (ParseMcInfo(response) is { } got) return Task.FromResult<(int, bool)?>(got);
+                    var payload = McPayload(response);
+                    if (payload is not null)
+                    {
+                        retry = payload[0] == 255 || payload.Length >= 13 && payload[0] == 0x37 && payload[1] == 0x38 && payload[11] is 0 or 1 && payload[12] == 0;
+                        break;
+                    }
+                }
+                if (!retry) break;
+            }
+        }
+        catch (Exception e) when (IsIo(e)) { Note("    0x0900: " + e.Message); }
+        finally { Close(dev, narrow: true); }
+        return Task.FromResult<(int, bool)?>(null);
+    }
+    private Task<(int? Level, bool Charging)?> ReadHeadset(byte[] path, int pid, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
+            int[] protocols = pid == 0x6045 ? [1] : [0, 1];
+            foreach (int protocol in protocols)
+            {
+                var request = protocol == 0 ? AudioRequest() : Status55Request();
+                for (int attempt = 0; attempt < 2; attempt++)
+                {
+                    int sent;
+                    try { sent = Send(dev, request, false, token); }
+                    catch (Exception e) when (IsIo(e)) { Note("    write: " + e.Message); break; }
+                    if (sent < 0) break;
+                    byte[] response;
+                    try { response = Receive(dev, 64, 400, token); }
+                    catch (Exception e) when (IsIo(e)) { Note("    read: " + e.Message); return Task.FromResult<(int?, bool)?>(null); }
+                    var got = protocol == 0 ? ParseAudio(response) : ParseStatus55(response);
+                    if (got is not null) return Task.FromResult(got);
+                }
+            }
+        }
+        catch (Exception e) when (IsIo(e)) { Note("    open: " + e.Message); }
+        finally { Close(dev); }
+        return Task.FromResult<(int?, bool)?>(null);
+    }
+}

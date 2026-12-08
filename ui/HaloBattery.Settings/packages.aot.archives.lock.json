@@ -64,6 +64,134 @@
     "Microsoft.Windows.SDK.NET.Ref": {
       "resolved": "10.0.26100.57",
       "archiveSha512": "BG2X8tqoPJu7Lde8hlg/3bF9QwOW3VsxI7MGPEQM5+i4YG0WgNeesIeia2VTRkVEnoC9SdxpFGJtdGQHHIBwcA=="
+    },
+    "ExCSS": {
+      "resolved": "4.3.1",
+      "archiveSha512": "ZUNhlG7ekZoWwY6a5wu07LwXwDFDECvPgrk5aSMHTFjBOdPruHU1hljVnNwulMc0jvc5sArdyv+QSfUZVvIHIw=="
+    },
+    "HarfBuzzSharp": {
+      "resolved": "14.4.0",
+      "archiveSha512": "p69uOFCegqedbvrMRQzb0Jzxc5dwP/cAfaRF/SFcj9U1G++n1f/QMuAtzJb4mB6W4/X2fsfAh5jj+KNi0LaszQ=="
+    },
+    "HarfBuzzSharp.NativeAssets.Linux": {
+      "resolved": "14.4.0",
+      "archiveSha512": "jOTvkBfptor5SMMu9CcAtl13RGW9jObutn7KTe5Ii+QCzrVMIfyyUvlziPrx1QvAcEz0gopjIZFFPPlH6X6b+g=="
+    },
+    "HarfBuzzSharp.NativeAssets.macOS": {
+      "resolved": "14.4.0",
+      "archiveSha512": "YvBT4gK0mcba8rUqsPZr6zlpqVWISz+CdM/idt6tUW/AomxV+gKib4RxEy1PMsYktqRLnB3edeqWWEffT6BNFg=="
+    },
+    "HarfBuzzSharp.NativeAssets.Win32": {
+      "resolved": "14.4.0",
+      "archiveSha512": "iLzMrQlMGtoo2vOrMKVaoUgHKTWwQvqV6jCNLTSdYjAEzbPiDS06g1V0pgVdHhn04TwP7Ih9RsdRSbpWPsLANw=="
+    },
+    "Microsoft.Win32.SystemEvents": {
+      "resolved": "10.0.15",
+      "archiveSha512": "W43eD2rQK8kBfPz2yKiRAk3SWmnMtQVIelg41a0csrtQ/NoVTWMX0vIH/uX1+WogGyq40HPUemP4iWgiBrv21A=="
+    },
+    "runtime.android-arm.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "QWaKTNx+ns+Hp4naLBUVaXhXyemJ5X6xXcsICipTLoawul7+tv8aftaFyiYJJpTJ1F7ryFjNGgrGYqxvE0wMVQ=="
+    },
+    "runtime.android-arm64.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "wPW62940X090WAIW/ey9j14ju7VBz3BfguILHMrP3+2tzTgFhPmjvAXRJlnO6/xLxOioA5EZCAoP6Jr+UVN+ZA=="
+    },
+    "runtime.android-x64.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "fLPM2u0lEmYTpTfoiRgf/wM4hFWPgnWZ7b9b6HTbNTEQtv9NzecNR6AKgi6rjvq2iy/JmL1sgts39wruiIPn3Q=="
+    },
+    "runtime.android-x86.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "r0uRw+Bnc35us44OMAlEexjrzrcO1Mv0f7A61ThF19oBgCXOeoHZVv5B9QOoCeyQEUbEtcpiIWMSZv/fbeJoHw=="
+    },
+    "runtime.linux-arm.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "f8PH3CvxiOVASiiaz8PtbshLU5u0CSofTeH8/FCH2+TPS/llNzWsPfaDedEk3JOM/H03bw+Lm0lI9zAgAokwCg=="
+    },
+    "runtime.linux-arm64.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "+nceu6l5IjJaaVMqmBORnR4wm19up5siyWS3UK5L+h3ij9Mp8ntKco0167cxRbnxCLv0B35Xxctswnn0rb+3IA=="
+    },
+    "runtime.linux-bionic-arm64.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "srqdsnFTpOoNqRfzd8IrOZjRnQyWD944Fm68XKU9A3dvUnwR5Zft0uDIQ5OVNXRwwBfT0ybqURQCFA1Pl02/RA=="
+    },
+    "runtime.linux-bionic-x64.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "czoiezJ2B4apPSC1e5r13Wv22eHmW0uuMiPgGFMSkg1hYxc/J0Wu0+xJ+wBmWaIQ+bRKonSCzq82pwFiO/E0Gg=="
+    },
+    "runtime.linux-musl-arm.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "OE8uUscGsaZ6KYBz8UgYfDaeU2nLBnHHlwWNBEat9W+efuV5H/5+XD/CY0sZPwJWsuo27XCtnd+pE8t8x800/w=="
+    },
+    "runtime.linux-musl-arm64.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "oFKOUGM0j6UPWmDxdiyh6cCtmwNBTTCgk5ESy4lJXrsYzlX8YaVb21X6rly4cfHk0Eexu5AwkYE28HuI87hj8w=="
+    },
+    "runtime.linux-musl-x64.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "bgefETfqY/qcVdU9ZB2ZO+AcbUSDq4yV8HDGreXXzpV6hUrusDCKpRBKSBTOdJD3MIBCd4zTwrVQJGOlC3DN7A=="
+    },
+    "runtime.linux-x64.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "A6+ML8JG8Q9QoMxcMznF5Kw1JQuzYSCQ7fP1hx9VGalme3FI/0rMeopGWb202pSFFl+vRe6UWmfpmhGiNxEUhw=="
+    },
+    "runtime.maccatalyst-arm64.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "y8c6Y0Gqslyd3ganB7w4GY23q9c97/ZC33Znc3QdPTibh3SRONvMxO+EUo8OybaksvLc6m5V4GdPvPLyCcyK6A=="
+    },
+    "runtime.maccatalyst-x64.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "lInzHoCkm2HSeHAyEqzaAR+xAunaUXLIMvqqNBa0KZ8Lbdp0gw6G0Y+wcbuXcsqN2iBRDvyBJMEdGcC45BtSGQ=="
+    },
+    "runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "CMGZ810KhDmjC2Kxm7d8+K6y2v6L+BOVy1K5ZaH+35ARBc6Q39xuDc9o0injzPY0muzGX3LQleokAbI6/U3gog=="
+    },
+    "runtime.osx-arm64.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "CEvELy2k5BjN68pVT1f2dFlAXHkNq01UcPzL1ocTNk1mNVVksRw0oYveiPDelUA1bueKdhVRdAQyJ5w1s1mrig=="
+    },
+    "runtime.osx-x64.runtime.native.System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "fH2AwROpQ9A5Q2+8OIdq/vUfe1nXfdUTAb8hRvyByrxS5cI017b+usvbJbAxdHh4B1PbmH8N4wvVgSxAbBvUVQ=="
+    },
+    "ShimSkiaSharp": {
+      "resolved": "5.2.4",
+      "archiveSha512": "3ST0dAV9hE8GomaTjKCtYiOhUOIp+wJi1LdgeGOKLyCpI22ypdMt02DoQW5q477SYDMPdQUhWQKgbuODUY5nyQ=="
+    },
+    "SkiaSharp": {
+      "resolved": "4.151.1",
+      "archiveSha512": "PAyOpPWQLsCnTRo8vousKrxLxBKY/YrBcVg0NK2zi2KmLR6kWQOHe+VvaRI2XV7D3miV6oS1KUZho5xutOvyrA=="
+    },
+    "SkiaSharp.NativeAssets.Win32": {
+      "resolved": "4.151.1",
+      "archiveSha512": "IhVkNP0tyX/8hteJ6risThr2NHdcrau7R2UZVxgOw81CEGlfo6iICE2msl/qHQ2VUHDj0qHRb2vrcs1V2TZ6fQ=="
+    },
+    "Svg.Animation": {
+      "resolved": "5.2.4",
+      "archiveSha512": "P0wRqp9zziiJDwoBagW7fD0gPV9HkXe6XGR5BJjIZusB9bcOibUl3ZO9uCwJ9K3nHyxaGK9Yv9MNU798knscTw=="
+    },
+    "Svg.Custom": {
+      "resolved": "5.2.4",
+      "archiveSha512": "BfyoE6g5cLg4wd7FNMkwUeNroLcMhSWisltV18mhxKrO0UyTXhQpIg3+llr459YjvSOQqIS4mcPDSFQAn2zbww=="
+    },
+    "Svg.Model": {
+      "resolved": "5.2.4",
+      "archiveSha512": "0oialVM+d0Ah49TpGKRXfOWoBlrD7q5TNEW1R/5FI8G9dhPq/FXsuTut5sxtxgi9mUaC7uL+5vF8j+dBr7ZsuQ=="
+    },
+    "Svg.SceneGraph": {
+      "resolved": "5.2.4",
+      "archiveSha512": "hzj+sJ8HLIDUpzFAQSa8F8ki7WNlTjUcvZHho/eXOwO+uNKr/MN96qQ56cA3T1FmjbuZnx8pCr9SHcY+IQC/ZQ=="
+    },
+    "Svg.Skia": {
+      "resolved": "5.2.4",
+      "archiveSha512": "P25MXDCb1F2UIGf8D9GUWqlX6NVb1ngSTLO20vA3tfLuG5M7ewveuV+/drx/5v6znLtxLlnUa+WMqOoKxAowRA=="
+    },
+    "System.IO.Ports": {
+      "resolved": "10.0.0",
+      "archiveSha512": "JdTMrUAwZSK1A13tnyiV/9tKKyxBPmUq02bjmNu78L0Rl53aA0KpBJC2QTfb4vDGinCt/VrAfJ9qubffl8LXBA=="
     }
   }
 }

@@ -1,43 +1,22 @@
-# Fetch the same upstream hidapi version pinned by the Python baseline.
+# Stage the repository-pinned patched HIDAPI. No network, installation or D:/Dev mutation.
 [CmdletBinding()]
 param([Parameter(Mandatory = $true)][string]$DestinationDirectory)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-
+$repository = Split-Path -Parent $PSScriptRoot
+$source = if ($env:HALOBATTERY_HIDAPI_PATH) { [IO.Path]::GetFullPath($env:HALOBATTERY_HIDAPI_PATH) } else { Join-Path $repository 'native/hidapi/bin/win-x64/hidapi.dll' }
+$expected = '73216E18F875EA9E7366E8B2DC70CC12D042FDD82830EAEB5789E7E18E667EB2'
+if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing pinned patched HIDAPI: $source" }
+if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -cne $expected) { throw 'Refusing HIDAPI: reviewed patched hash does not match.' }
 $directory = [IO.Path]::GetFullPath($DestinationDirectory)
+$globalDependencyRoot = [IO.Path]::GetFullPath('D:\Dev').TrimEnd([IO.Path]::DirectorySeparatorChar)
+if ($directory.Equals($globalDependencyRoot, [StringComparison]::OrdinalIgnoreCase) -or
+    $directory.StartsWith($globalDependencyRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Use an isolated staging directory; replacing global D:/Dev dependencies is forbidden.'
+}
 [IO.Directory]::CreateDirectory($directory) | Out-Null
-$archivePath = Join-Path $directory 'hidapi-win.zip'
 $dllPath = Join-Path $directory 'hidapi.dll'
-$archiveHash = 'D18C43EC9506A2F6D7FAA9C7E0A342C4B64FBAE521B71B5D4AC0777FD24DDA93'
-$dllHash = 'D4C05BA2138CB5259A7F796464B5EAA63B9F8F67BB5CB003F96989244EE01583'
-
-if (-not (Test-Path -LiteralPath $archivePath)) {
-    $partial = $archivePath + '.' + [Guid]::NewGuid().ToString('N') + '.part'
-    try {
-        Invoke-WebRequest -Uri 'https://github.com/libusb/hidapi/releases/download/hidapi-0.15.0/hidapi-win.zip' -OutFile $partial
-        if ((Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash -cne $archiveHash) {
-            throw 'The downloaded hidapi archive differs from the reviewed pin.'
-        }
-        [IO.File]::Move($partial, $archivePath)
-    }
-    finally {
-        if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial }
-    }
-}
-if ((Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash -cne $archiveHash) {
-    throw 'The existing hidapi archive differs from the reviewed pin.'
-}
-if (-not (Test-Path -LiteralPath $dllPath)) {
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $archive = [IO.Compression.ZipFile]::OpenRead($archivePath)
-    try {
-        $entry = $archive.GetEntry('x64/hidapi.dll')
-        if ($null -eq $entry -or $entry.Length -ne 166912) { throw 'Unexpected hidapi x64 payload.' }
-        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dllPath, $false)
-    }
-    finally { $archive.Dispose() }
-}
-if ((Get-FileHash -LiteralPath $dllPath -Algorithm SHA256).Hash -cne $dllHash) {
-    throw 'The existing hidapi DLL differs from the reviewed x64 pin.'
-}
+if ($source -ine $dllPath) { Copy-Item -LiteralPath $source -Destination $dllPath -Force }
+if ((Get-FileHash -LiteralPath $dllPath -Algorithm SHA256).Hash -cne $expected) { throw 'Staged HIDAPI checksum mismatch.' }
+Copy-Item -LiteralPath (Join-Path $repository 'native/hidapi/LICENSE-bsd.txt') -Destination (Join-Path $directory 'hidapi-LICENSE-bsd.txt') -Force
 Write-Output $dllPath

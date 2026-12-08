@@ -29,11 +29,7 @@ public sealed class GoldenReplayTests(ITestOutputHelper output)
     {
         var directory = Path.Combine(Path.GetTempPath(), "halo-golden-eol-" + Guid.NewGuid().ToString("N"));
         var golden = Path.Combine(directory, "golden");
-        var providers = Path.Combine(directory, "providers");
-        var tests = Path.Combine(directory, "tests");
         Directory.CreateDirectory(golden);
-        Directory.CreateDirectory(providers);
-        Directory.CreateDirectory(tests);
         try
         {
             const string providerLf = "def battery():\n    return '日本語 🎮', 55\n";
@@ -41,10 +37,10 @@ public sealed class GoldenReplayTests(ITestOutputHelper output)
             string FrozenText(string text) => frozenUsesCrlf ? text.Replace("\n", "\r\n") : text;
             string CheckoutText(string text) => frozenUsesCrlf ? text : text.Replace("\n", "\r\n");
             string FrozenHash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(FrozenText(text)))).ToLowerInvariant();
-            var providerPath = Path.Combine(providers, "fixture.py");
-            var testPath = Path.Combine(tests, "test_fixture.py");
-            File.WriteAllBytes(providerPath, Encoding.UTF8.GetBytes(CheckoutText(providerLf)));
-            File.WriteAllBytes(testPath, Encoding.UTF8.GetBytes(CheckoutText(testLf)));
+            const string providerPath = "providers/fixture.py"; // Historical labels, not files.
+            const string testPath = "tests/test_fixture.py";
+            Assert.True(GoldenCorpus.SourceMatches(Encoding.UTF8.GetBytes(CheckoutText(providerLf)), FrozenHash(providerLf)));
+            Assert.True(GoldenCorpus.SourceMatches(Encoding.UTF8.GetBytes(CheckoutText(testLf)), FrozenHash(testLf)));
             var providerDocument = new
             {
                 provider = "fixture",
@@ -65,18 +61,47 @@ public sealed class GoldenReplayTests(ITestOutputHelper output)
             var providerJsonPath = Path.Combine(golden, "fixture.json");
             var providerJson = JsonSerializer.SerializeToUtf8Bytes(providerDocument);
             File.WriteAllBytes(providerJsonPath, providerJson);
-            File.WriteAllBytes(Path.Combine(golden, "index.json"), JsonSerializer.SerializeToUtf8Bytes(index));
+            var indexJson = JsonSerializer.SerializeToUtf8Bytes(index);
+            File.WriteAllBytes(Path.Combine(golden, "index.json"), indexJson);
+            var provenancePath = Path.Combine(directory, "provenance.json");
+            string WriteProvenance(string providerSha, string testSha)
+            {
+                var bytes = JsonSerializer.SerializeToUtf8Bytes(new
+                {
+                    schema_version = 1,
+                    vector_count = 0,
+                    golden_files = new Dictionary<string, string>
+                    {
+                        ["fixture.json"] = Convert.ToHexStringLower(SHA256.HashData(providerJson)),
+                        ["index.json"] = Convert.ToHexStringLower(SHA256.HashData(indexJson))
+                    },
+                    provider_source_sha256 = new Dictionary<string, string> { ["fixture"] = providerSha },
+                    test_source_sha256 = new Dictionary<string, string> { ["test_fixture.py"] = testSha }
+                });
+                File.WriteAllBytes(provenancePath, bytes);
+                return Convert.ToHexStringLower(SHA256.HashData(bytes));
+            }
+            string provenanceSha = WriteProvenance(FrozenHash(providerLf), FrozenHash(testLf));
 
-            var corpus = GoldenCorpus.Load(golden, directory);
+            var corpus = GoldenCorpus.LoadWithProvenance(golden, provenancePath, provenanceSha);
             Assert.Equal(1, corpus.TestSourceCount);
             Assert.Single(corpus.ProviderCounts);
             Assert.Equal(providerJson, File.ReadAllBytes(providerJsonPath));
 
-            File.WriteAllBytes(providerPath, Encoding.UTF8.GetBytes(CheckoutText(providerLf.Replace("55", "56"))));
-            Assert.Contains(providerPath, Assert.Throws<InvalidDataException>(() => GoldenCorpus.Load(golden, directory)).Message);
-            File.WriteAllBytes(providerPath, Encoding.UTF8.GetBytes(CheckoutText(providerLf)));
-            File.WriteAllBytes(testPath, Encoding.UTF8.GetBytes(CheckoutText(testLf.Replace("55", "56"))));
-            Assert.Contains(testPath, Assert.Throws<InvalidDataException>(() => GoldenCorpus.Load(golden, directory)).Message);
+            Assert.False(GoldenCorpus.SourceMatches(Encoding.UTF8.GetBytes(CheckoutText(providerLf.Replace("55", "56"))), FrozenHash(providerLf)));
+            string changedSha = WriteProvenance(FrozenHash(providerLf.Replace("55", "56")), FrozenHash(testLf));
+            Assert.Throws<InvalidDataException>(() => GoldenCorpus.LoadWithProvenance(golden, provenancePath, provenanceSha));
+            Assert.Contains(providerPath, Assert.Throws<InvalidDataException>(() => GoldenCorpus.LoadWithProvenance(golden, provenancePath, changedSha)).Message);
+            Assert.False(GoldenCorpus.SourceMatches(Encoding.UTF8.GetBytes(CheckoutText(testLf.Replace("55", "56"))), FrozenHash(testLf)));
+            changedSha = WriteProvenance(FrozenHash(providerLf), FrozenHash(testLf.Replace("55", "56")));
+            Assert.Contains(testPath, Assert.Throws<InvalidDataException>(() => GoldenCorpus.LoadWithProvenance(golden, provenancePath, changedSha)).Message);
+
+            provenanceSha = WriteProvenance(FrozenHash(providerLf), FrozenHash(testLf));
+            File.WriteAllBytes(providerJsonPath, [.. providerJson, (byte)' ']);
+            Assert.Contains(providerJsonPath, Assert.Throws<InvalidDataException>(() => GoldenCorpus.LoadWithProvenance(golden, provenancePath, provenanceSha)).Message);
+            File.WriteAllBytes(providerJsonPath, providerJson);
+            File.WriteAllBytes(Path.Combine(golden, "index.json"), [.. indexJson, (byte)' ']);
+            Assert.Contains("index.json", Assert.Throws<InvalidDataException>(() => GoldenCorpus.LoadWithProvenance(golden, provenancePath, provenanceSha)).Message);
 
             Assert.False(GoldenCorpus.SourceMatches(Encoding.UTF8.GetBytes(providerLf.TrimEnd('\n')), FrozenHash(providerLf)));
             Assert.False(GoldenCorpus.SourceMatches(Encoding.UTF8.GetBytes(providerLf + " "), FrozenHash(providerLf)));

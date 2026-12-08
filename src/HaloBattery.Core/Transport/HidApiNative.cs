@@ -7,6 +7,7 @@ namespace HaloBattery.Core.Transport;
 // Injectable raw boundary from hidapi.h. Signed return values preserve native errors.
 public interface IHidApi
 {
+    bool IncludesBusType => false;
     nint Enumerate(ushort vid, ushort pid);
     void FreeEnumeration(nint head);
     nint OpenPath(byte[] nulTerminatedPath);
@@ -49,7 +50,12 @@ public sealed class HidApiNative(IHidApi? native = null) : IHidTransport
                 if (!visited.Add(node) || visited.Count > 65536)
                     throw new IOException("Invalid HID enumeration chain.");
                 var nativeInfo = Marshal.PtrToStructure<HidDeviceInfoNative>(node);
-                result.Add(new(ReadPath(nativeInfo.Path), nativeInfo.VendorId, nativeInfo.ProductId, ReadWideString(nativeInfo.SerialNumber), nativeInfo.ReleaseNumber, ReadWideString(nativeInfo.Manufacturer), ReadWideString(nativeInfo.Product), nativeInfo.UsagePage, nativeInfo.Usage, nativeInfo.InterfaceNumber));
+                bool hasBusType = api.IncludesBusType;
+                result.Add(new(ReadPath(nativeInfo.Path), nativeInfo.VendorId, nativeInfo.ProductId, ReadWideString(nativeInfo.SerialNumber), nativeInfo.ReleaseNumber, ReadWideString(nativeInfo.Manufacturer), ReadWideString(nativeInfo.Product), nativeInfo.UsagePage, nativeInfo.Usage, nativeInfo.InterfaceNumber)
+                {
+                    BusTypePresent = hasBusType,
+                    BusType = hasBusType ? Marshal.ReadInt32(node, Marshal.OffsetOf<HidDeviceInfoNative>(nameof(HidDeviceInfoNative.Next)).ToInt32() + IntPtr.Size) : null
+                });
                 node = nativeInfo.Next;
             }
 
@@ -222,6 +228,20 @@ public sealed class HidApiNative(IHidApi? native = null) : IHidTransport
 // Packaging supplies exactly hidapi.dll in the application directory. No Python extension/DLL alias guessing.
 internal sealed unsafe partial class PInvokeHidApi : IHidApi
 {
+    private bool? includesBusType;
+    public bool IncludesBusType => includesBusType ??= ReadBusTypeCapability();
+    private static bool ReadBusTypeCapability()
+    {
+        // hidapi.h v0.15.0: bus_type follows next since 0.13. Older prefixes
+        // and injected test backends must never be read past their allocation.
+        // https://github.com/libusb/hidapi/blob/hidapi-0.15.0/hidapi/hidapi.h#L167-L173
+        try
+        {
+            nint version = hid_version();
+            return version != 0 && Marshal.ReadInt32(version) == 0 && Marshal.ReadInt32(version, 4) >= 13;
+        }
+        catch (EntryPointNotFoundException) { return false; }
+    }
     public nint Enumerate(ushort vendorId, ushort productId) => hid_enumerate(vendorId, productId);
     public void FreeEnumeration(nint handle) => hid_free_enumeration(handle);
     public nint OpenPath(byte[] buffer)
@@ -270,6 +290,11 @@ internal sealed unsafe partial class PInvokeHidApi : IHidApi
     }
 
     public string? Error(nint handle) => Marshal.PtrToStringUni(hid_error(handle));
+
+    [LibraryImport("hidapi.dll")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.System32)]
+    private static partial nint hid_version();
 
     [LibraryImport("hidapi.dll")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

@@ -1,0 +1,335 @@
+{
+  "schemaVersion": 1,
+  "name": "hyperx_ngenuity",
+  "sources": [
+    "providers/hyperx_ngenuity.py: request, parse_battery/link, CHARGE, HyperXNgenuityProvider; PMarinov1994/ngenuity-linux-cli protocol reverse-engineered from NGENUITY 3.1.0, confirmed Pulsefire Haste 2 Wireless.",
+    "tests/test_hyperx_ngenuity.py; docs/protocols.md: HyperX Pulsefire NGENUITY universal HID."
+  ],
+  "vendorIds": [
+    1008
+  ],
+  "groups": [
+    {
+      "key": "hyperx_ngenuity:0d97",
+      "name": "HyperX Pulsefire Haste 2 Wireless",
+      "bindings": [
+        {
+          "pid": 3479,
+          "exchange": "link",
+          "filter": {
+            "page": 65280
+          }
+        }
+      ],
+      "kind": "mouse",
+      "order": "ranked",
+      "ranking": {
+        "preferredInterface": 2,
+        "usage": 1,
+        "usageWeight": 1
+      },
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true,
+      "preserveOfflineChargingKnown": true,
+      "wakeOnInput": true,
+      "wakeOnlyOffline": true,
+      "clearOnNoIdentity": true,
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "continue",
+            "onSendFailure": "continue",
+            "onReadFailure": "noReading",
+            "onDisconnected": "noReading"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "noReading"
+          }
+        ]
+      }
+    },
+    {
+      "key": "hyperx_ngenuity:0f98",
+      "name": "HyperX Pulsefire Haste 2 Wireless",
+      "bindings": [
+        {
+          "pid": 3992,
+          "exchange": "link",
+          "filter": {
+            "page": 65280
+          }
+        }
+      ],
+      "kind": "mouse",
+      "order": "ranked",
+      "ranking": {
+        "preferredInterface": 2,
+        "usage": 1,
+        "usageWeight": 1
+      },
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true,
+      "preserveOfflineChargingKnown": true,
+      "wakeOnInput": true,
+      "wakeOnlyOffline": true,
+      "clearOnNoIdentity": true,
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "continue",
+            "onSendFailure": "continue",
+            "onReadFailure": "noReading",
+            "onDisconnected": "noReading"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "noReading"
+          }
+        ]
+      }
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "link",
+      "packet": {
+        "prefix": "52 01",
+        "length": 64
+      },
+      "readLength": 64,
+      "parser": "link",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 50,
+      "deadlineMs": 400,
+      "attemptReadDelaysMs": [
+        10
+      ],
+      "negativeSendFails": false,
+      "stopAfterReplyChecks": {
+        "minLength": 2,
+        "checks": [
+          {
+            "offset": 0,
+            "allowedValues": [
+              83
+            ]
+          },
+          {
+            "offset": 1,
+            "allowedValues": [
+              1
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "50 02",
+        "length": 64
+      },
+      "readLength": 64,
+      "parser": "battery",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 50,
+      "deadlineMs": 400,
+      "attemptReadDelaysMs": [
+        10
+      ],
+      "negativeSendFails": false,
+      "stopAfterReplyChecks": {
+        "minLength": 2,
+        "checks": [
+          {
+            "offset": 0,
+            "allowedValues": [
+              81
+            ]
+          },
+          {
+            "offset": 1,
+            "allowedValues": [
+              2
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "parsers": [
+    {
+      "id": "link",
+      "cases": [
+        {
+          "minLength": 3,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                83
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                1
+              ]
+            }
+          ],
+          "connected": {
+            "offset": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "battery",
+      "cases": [
+        {
+          "minLength": 10,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                81
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                0
+              ]
+            }
+          ],
+          "level": {
+            "offset": 2,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          },
+          "chargingKnown": true,
+          "voltage": {
+            "offset": 6,
+            "min": 0,
+            "max": 65535,
+            "size": 2
+          },
+          "temperature": {
+            "offset": 4,
+            "min": -32768,
+            "max": 32767,
+            "size": 2,
+            "signed": true
+          }
+        },
+        {
+          "minLength": 10,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                81
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                1,
+                2
+              ]
+            }
+          ],
+          "level": {
+            "offset": 2,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "constant": true
+          },
+          "chargingKnown": true,
+          "voltage": {
+            "offset": 6,
+            "min": 0,
+            "max": 65535,
+            "size": 2
+          },
+          "temperature": {
+            "offset": 4,
+            "min": -32768,
+            "max": 32767,
+            "size": 2,
+            "signed": true
+          }
+        },
+        {
+          "minLength": 10,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                81
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                2
+              ]
+            }
+          ],
+          "level": {
+            "offset": 2,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          },
+          "chargingKnown": false,
+          "voltage": {
+            "offset": 6,
+            "min": 0,
+            "max": 65535,
+            "size": 2
+          },
+          "temperature": {
+            "offset": 4,
+            "min": -32768,
+            "max": 32767,
+            "size": 2,
+            "signed": true
+          }
+        }
+      ]
+    }
+  ]
+}

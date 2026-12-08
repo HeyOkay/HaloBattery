@@ -7,7 +7,7 @@ using Windows.Graphics.Imaging;
 
 namespace HaloBattery.Settings;
 
-// Fixture-only capture of this process's window, including compositor-owned
+// Explicit synthetic-run capture of this process's window, including compositor-owned
 // animations that XAML RenderTargetBitmap does not include. No input injection.
 // https://learn.microsoft.com/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow
 // https://learn.microsoft.com/uwp/api/windows.graphics.capture.direct3d11captureframepool.createfreethreaded
@@ -17,9 +17,15 @@ internal static class FixtureWindowCapture
     {
         var arguments = Environment.GetCommandLineArgs();
         var fixtureIndex = Array.IndexOf(arguments, "--fixture-state");
-        if (fixtureIndex < 0 || fixtureIndex + 1 >= arguments.Length ||
-            string.IsNullOrWhiteSpace(arguments[fixtureIndex + 1]))
-            throw new InvalidOperationException("Window capture is available only with --fixture-state.");
+        bool demoCapture=arguments.Contains("--demo-tray") && arguments.Contains("--demo-ui-smoke") && arguments.Contains("--report");
+        if (!demoCapture && (fixtureIndex < 0 || fixtureIndex + 1 >= arguments.Length ||
+            string.IsNullOrWhiteSpace(arguments[fixtureIndex + 1])))
+            throw new InvalidOperationException("Window capture requires fixture or explicit synthetic UI smoke.");
+        await CaptureOwnedWindowAsync(ownWindow, pngPath);
+    }
+
+    private static async Task CaptureOwnedWindowAsync(nint ownWindow, string pngPath)
+    {
         GetWindowThreadProcessId(ownWindow, out var owner);
         if (ownWindow == 0 || owner != (uint)Environment.ProcessId)
             throw new ArgumentException("Capture requires this process's own window.", nameof(ownWindow));

@@ -1,0 +1,331 @@
+{
+  "schemaVersion": 1,
+  "name": "hyperx_alpha_wireless",
+  "sources": [
+    "providers/hyperx_alpha_wireless.py: make_request, is_reply, parse_connected/level/charging, HyperXAlphaWirelessProvider._ask/_read/poll.",
+    "HeadsetControl lib/devices/hyperx_cloud_alpha_wireless.hpp d4fb352; davidsantanaalves/HyperXBatteryMonitor Devices/CloudAlphaWirelessDevice.cs 9d01847. Read-only selector 03/0C/0B output requests.",
+    "tests/test_device_pr318_hyperx_alpha_wireless.py; docs/protocols.md: HyperX Cloud Alpha Wireless."
+  ],
+  "vendorIds": [
+    1008
+  ],
+  "groups": [
+    {
+      "key": "hyperx:098d",
+      "name": "HyperX Cloud Alpha Wireless",
+      "bindings": [
+        {
+          "pid": 2445,
+          "exchange": "link",
+          "filter": {
+            "page": 65347,
+            "usage": 514
+          }
+        }
+      ],
+      "kind": "headset",
+      "selection": "first",
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "offline",
+            "onSendFailure": "omit",
+            "onReadFailure": "offline",
+            "onDisconnected": "offline"
+          },
+          {
+            "exchange": "charging",
+            "role": "charging",
+            "onMissing": "continue"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "continue"
+          }
+        ],
+        "output": "levelOrCharging"
+      }
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "link",
+      "packet": {
+        "prefix": "21 BB 03",
+        "length": 31
+      },
+      "readLength": 64,
+      "parser": "link",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 200,
+      "deadlineMs": 2000,
+      "monotonicDeadline": true,
+      "stopAfterReplyChecks": {
+        "minLength": 4,
+        "checks": [
+          {
+            "offset": 0,
+            "allowedValues": [
+              33
+            ]
+          },
+          {
+            "offset": 1,
+            "allowedValues": [
+              187
+            ]
+          },
+          {
+            "offset": 2,
+            "allowedValues": [
+              3
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "charging",
+      "packet": {
+        "prefix": "21 BB 0C",
+        "length": 31
+      },
+      "readLength": 64,
+      "parser": "charging",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 200,
+      "deadlineMs": 2000,
+      "monotonicDeadline": true,
+      "stopAfterReplyChecks": {
+        "minLength": 4,
+        "checks": [
+          {
+            "offset": 0,
+            "allowedValues": [
+              33
+            ]
+          },
+          {
+            "offset": 1,
+            "allowedValues": [
+              187
+            ]
+          },
+          {
+            "offset": 2,
+            "allowedValues": [
+              12
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "21 BB 0B",
+        "length": 31
+      },
+      "readLength": 64,
+      "parser": "battery",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 200,
+      "deadlineMs": 2000,
+      "monotonicDeadline": true,
+      "stopAfterReplyChecks": {
+        "minLength": 4,
+        "checks": [
+          {
+            "offset": 0,
+            "allowedValues": [
+              33
+            ]
+          },
+          {
+            "offset": 1,
+            "allowedValues": [
+              187
+            ]
+          },
+          {
+            "offset": 2,
+            "allowedValues": [
+              11
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "parsers": [
+    {
+      "id": "link",
+      "cases": [
+        {
+          "minLength": 4,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                33
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                187
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                3
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                1
+              ]
+            }
+          ],
+          "connected": {
+            "constant": false
+          }
+        },
+        {
+          "minLength": 4,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                33
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                187
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                3
+              ]
+            }
+          ],
+          "connected": {
+            "constant": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "charging",
+      "cases": [
+        {
+          "minLength": 4,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                33
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                187
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                12
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                0,
+                1
+              ]
+            }
+          ],
+          "charging": {
+            "offset": 3,
+            "values": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "battery",
+      "cases": [
+        {
+          "minLength": 4,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                33
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                187
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                11
+              ]
+            }
+          ],
+          "level": {
+            "offset": 3,
+            "min": 0,
+            "max": 100
+          }
+        }
+      ]
+    },
+    {
+      "id": "echo",
+      "cases": [
+        {
+          "minLength": 4,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                33
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                187
+              ]
+            },
+            {
+              "offset": 2,
+              "echoCommand": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

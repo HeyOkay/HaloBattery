@@ -7,6 +7,7 @@ public sealed class TransportTests
 {
     private sealed class FakeHidApi : IHidApi
     {
+        public bool IncludesBusType { get; set; }
         public byte[]? Opened, Written, Feature;
         public byte RequestedId;
         public int Timeout, Closed, Freed;
@@ -85,6 +86,27 @@ public sealed class TransportTests
         Assert.Equal(new byte[] { 0x80, 0xFE, 65 }, result.Path);
         Assert.Equal("Mouse", result.Product);
         Assert.Equal(0x1234, result.VendorId);
+        Assert.Equal(1, api.Freed);
+        Assert.False(result.BusTypePresent); // Old/fake prefixes never expose an unallocated tail.
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void EnumerationReadsBusTailOnlyForACapableBackend(int busType)
+    {
+        var api = new FakeHidApi { IncludesBusType = true };
+        int offset = Marshal.OffsetOf<HidDeviceInfoNative>(nameof(HidDeviceInfoNative.Next)).ToInt32() + IntPtr.Size;
+        nint path = Marshal.AllocHGlobal(2), node = Marshal.AllocHGlobal(offset + sizeof(int));
+        Marshal.WriteByte(path, 0, 65); Marshal.WriteByte(path, 1, 0);
+        Marshal.StructureToPtr(new HidDeviceInfoNative { Path = path }, node, false);
+        Marshal.WriteInt32(node, offset, busType);
+        api.Head = node;
+        api.OnFree = () => { Marshal.FreeHGlobal(path); Marshal.FreeHGlobal(node); };
+        var info = Assert.Single(new HidApiNative(api).Enumerate());
+        Assert.True(info.BusTypePresent);
+        Assert.Equal(busType, info.BusType);
         Assert.Equal(1, api.Freed);
     }
 

@@ -50,7 +50,7 @@ public static class DiagnosticsReport
             $"{c.AppTitle} v{c.Version}  {c.Timestamp}",
             "Runtime: .NET 10 (C#)",
             $".NET {c.DotNetVersion}  {c.Platform}",
-            "Processes: Tray + Settings",
+            "Processes: Single NativeAOT executable; native CPU tray process + on-demand WinUI 3 --settings child",
             "data folder: " + c.DataFolder + (c.Portable ? "  (portable)" : ""),
             "",
         };

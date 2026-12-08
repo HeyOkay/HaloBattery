@@ -13,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = Split-Path $PSScriptRoot -Parent
 $testPin = '17F9F411C424674855A077F9A120A7A434990AF1'
-$own = @('HaloBattery.exe', '_internal/settings-ui/HaloBattery.Settings.exe')
+$own = @('HaloBattery.exe')
 $helperName = 'inno-helper-amd64.exe'
 $verifier = Join-Path $repo 'tools/verify_test_signed_payload.ps1'
 
@@ -56,7 +56,7 @@ function Output([string]$Name, [string]$Value) {
     if ($env:GITHUB_OUTPUT) { "$Name=$Value" >> $env:GITHUB_OUTPUT }
 }
 function Version {
-    $matches = @(Select-String -LiteralPath (Join-Path $repo 'halo_battery.pyw') -Pattern '^VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"$')
+    $matches = @(Select-String -LiteralPath (Join-Path $repo 'Directory.Build.props') -Pattern '<HaloBatteryReleaseVersion>([0-9]+\.[0-9]+\.[0-9]+)</HaloBatteryReleaseVersion>')
     if ($matches.Count -ne 1) { throw 'Expected exactly one numeric application version' }
     return $matches[0].Matches[0].Groups[1].Value
 }
@@ -86,8 +86,7 @@ function Get-PinnedCompilerHelper([string]$Compiler, [string]$Directory) {
     $template = Regular (Join-Path (Split-Path $compilerFile -Parent) 'Setup.e32') $false
     $directory = Fresh $Directory
     $path = Join-Path $directory $helperName
-    $null = & python (Join-Path $repo 'tools/inno_helper.py') extract-template --template $template --output $path
-    if ($LASTEXITCODE) { throw 'Pinned Inno helper extraction failed' }
+    $null = & (Join-Path $repo 'tools/inno_helper.ps1') -Command extract-template -Template $template -Output $path
     $null = Regular $path $false
     return $path
 }
@@ -140,6 +139,7 @@ $context = Context
 if ($Stage -eq 'StageBuild') {
     $output = Fresh $OutputDirectory
     $source = Join-Path $repo 'dist/HaloBattery'
+    $null = & (Join-Path $repo 'scripts/verify_release_artifact.ps1') -PublishDirectory $source
     $inventory = Inventory $source
     New-Item -ItemType Directory -Path (Join-Path $output 'bundle'), (Join-Path $output 'payload') | Out-Null
     Copy-Item -LiteralPath $source -Destination (Join-Path $output 'bundle/HaloBattery') -Recurse
@@ -204,8 +204,7 @@ if ($Stage -eq 'Package') {
     [IO.Compression.ZipFile]::CreateFromDirectory((Regular $app $true), (Join-Path $package $names.zip), [IO.Compression.CompressionLevel]::Optimal, $true)
     foreach ($file in @('signing.json','accepted-tree.json')) { Copy-Item -LiteralPath (Join-Path $bundle $file) -Destination (Join-Path $package $file) }
     if ($context.mode -ceq 'Production') {
-        & python (Join-Path $repo 'tools/release_notes.py') $metadata.version --out (Join-Path $package 'release_notes.md')
-        if ($LASTEXITCODE) { throw 'Release notes validation failed' }
+        & (Join-Path $repo 'tools/release_notes.ps1') -Version $metadata.version -OutputPath (Join-Path $package 'release_notes.md')
     }
     return
 }
@@ -231,6 +230,7 @@ if ($Stage -eq 'Finalize') {
     $extracted = Fresh (Join-Path $WorkDirectory 'extracted')
     [IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $extracted)
     $app = Join-Path $extracted 'HaloBattery'
+    $null = & (Join-Path $repo 'scripts/verify_release_artifact.ps1') -PublishDirectory $app
     Assert-Inventory $app (Join-Path $BundleDirectory 'accepted-tree.json')
     foreach ($relative in $own) { & $verifier -SignaturePath (Join-Path $app $relative) -SigningMode $context.mode -CertificateThumbprint $context.certificate_thumbprint }
     $output = Fresh $OutputDirectory

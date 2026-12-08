@@ -20,6 +20,7 @@ internal sealed partial class ControlSpotlight : IDisposable
     private readonly Action<ControlSpotlight, bool> setActive;
     private readonly Action invalidate;
     private readonly Func<bool> isDark;
+    private readonly Func<bool>? deferGeometry;
     private readonly string visualTag = "HaloBattery.ControlSpotlight:" + Guid.NewGuid().ToString("N");
     private readonly List<(DependencyProperty property, long token)> tokens = new();
     private readonly List<CompositionObject> resources = new();
@@ -42,13 +43,14 @@ internal sealed partial class ControlSpotlight : IDisposable
     internal bool Disposed { get; private set; }
 
     internal ControlSpotlight(Control owner, Func<bool> isCurrentEpoch,
-        Action<ControlSpotlight, bool> setActive, Action invalidate, Func<bool> isDark)
+        Action<ControlSpotlight, bool> setActive, Action invalidate, Func<bool> isDark, Func<bool>? deferGeometry = null)
     {
         Owner = owner ?? throw new ArgumentNullException(nameof(owner));
         this.isCurrentEpoch = isCurrentEpoch ?? throw new ArgumentNullException(nameof(isCurrentEpoch));
         this.setActive = setActive ?? throw new ArgumentNullException(nameof(setActive));
         this.invalidate = invalidate ?? throw new ArgumentNullException(nameof(invalidate));
         this.isDark = isDark ?? throw new ArgumentNullException(nameof(isDark));
+        this.deferGeometry = deferGeometry;
         Owner.Loaded += OnLoaded;
         Owner.Unloaded += OnUnloaded;
         Owner.SizeChanged += OnSizeChanged;
@@ -94,14 +96,14 @@ internal sealed partial class ControlSpotlight : IDisposable
     private void OnSizeChanged(object sender, SizeChangedEventArgs args)
     {
         if (!Current()) return;
-        if (visual is not null) TryUpdateGeometry();
+        if (visual is not null && deferGeometry?.Invoke() != true) TryUpdateGeometry();
         invalidate();
     }
 
     private void OnPropertyChanged(DependencyObject sender, DependencyProperty property)
     {
         if (!Current()) return;
-        if (property == Control.CornerRadiusProperty && visual is not null) TryUpdateGeometry();
+        if (property == Control.CornerRadiusProperty && visual is not null && deferGeometry?.Invoke() != true) TryUpdateGeometry();
         if ((property == UIElement.VisibilityProperty || property == Control.IsEnabledProperty) &&
             (Owner.Visibility != Visibility.Visible || !Owner.IsEnabled)) SetSpotlight(null);
         invalidate();

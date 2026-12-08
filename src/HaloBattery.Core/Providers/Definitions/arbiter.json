@@ -1,0 +1,289 @@
+{
+  "schemaVersion": 1,
+  "name": "arbiter",
+  "sources": [
+    "providers/arbiter.py; Arbiter Studio DriverCore read-only feature report 0 protocol.",
+    "tests/test_device_wdbm_arbiter.py; docs/protocols.md: Arbiter Studio Akitsu."
+  ],
+  "vendorIds": [
+    14142
+  ],
+  "groups": [
+    {
+      "key": "arbiter:000a",
+      "name": "Arbiter Studio Akitsu",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 9,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "page": 65535,
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 10,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "page": 65535,
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "all",
+      "onSilence": "omit",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "receiverZeroOffline": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "preserveOfflineVia": true
+    },
+    {
+      "key": "arbiter:0039",
+      "name": "Arbiter Studio Akitsu 3950",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 56,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "page": 65535,
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 57,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "page": 65535,
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "all",
+      "onSilence": "omit",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "receiverZeroOffline": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "preserveOfflineVia": true
+    },
+    {
+      "key": "arbiter:0067",
+      "name": "Arbiter Studio Akitsu Medium",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 102,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "page": 65535,
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 103,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "page": 65535,
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "all",
+      "onSilence": "omit",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "receiverZeroOffline": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "preserveOfflineVia": true
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "00 00 00 02 02 00 83",
+        "length": 65
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 0,
+      "readLength": 65,
+      "parser": "reply",
+      "attempts": 2,
+      "attemptReadDelaysMs": [
+        100
+      ],
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 9,
+          "checks": [
+            {
+              "offset": 4,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 6,
+              "allowedValues": [
+                131
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                160
+              ]
+            }
+          ],
+          "outcome": "asleep",
+          "charging": {
+            "constant": false
+          },
+          "connected": {
+            "constant": false
+          }
+        },
+        {
+          "minLength": 9,
+          "checks": [
+            {
+              "offset": 4,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 6,
+              "allowedValues": [
+                131
+              ]
+            }
+          ],
+          "validationChecks": [
+            {
+              "offset": 1,
+              "allowedValues": [
+                161,
+                162
+              ]
+            }
+          ],
+          "level": {
+            "offset": 8
+          },
+          "charging": {
+            "offset": 7,
+            "values": [
+              1
+            ]
+          },
+          "stopOnMatch": true
+        },
+        {
+          "minLength": 8,
+          "checks": [
+            {
+              "offset": 3,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 5,
+              "allowedValues": [
+                131
+              ]
+            },
+            {
+              "offset": 0,
+              "allowedValues": [
+                160
+              ]
+            }
+          ],
+          "outcome": "asleep",
+          "charging": {
+            "constant": false
+          },
+          "connected": {
+            "constant": false
+          }
+        },
+        {
+          "minLength": 8,
+          "checks": [
+            {
+              "offset": 3,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 5,
+              "allowedValues": [
+                131
+              ]
+            }
+          ],
+          "validationChecks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                161,
+                162
+              ]
+            }
+          ],
+          "level": {
+            "offset": 7
+          },
+          "charging": {
+            "offset": 6,
+            "values": [
+              1
+            ]
+          },
+          "stopOnMatch": true
+        }
+      ]
+    }
+  ]
+}

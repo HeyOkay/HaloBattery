@@ -114,7 +114,7 @@ icon names and full source hashes. MIT, Apache 2.0, ISC, BSD, CC0 and CC BY gran
 are included where their actual artwork scope and notices are confirmed.
 Attribution-required licenses remain eligible. All 276 collections in the pinned
 Iconify snapshot have an explicit decision in
-`halo/iconify_data/audit_report.json`; 69 remain excluded for unverified,
+`assets/iconify/audit_report.json`; 69 remain excluded for unverified,
 restricted or ambiguous artwork rights, unsupported license obligations. There is no six-collection cap or user bypass switch. There are no independent
 brand, logo, Bluetooth, filename or category exclusions. Copyright-license scope
 exceptions and unverified per-icon grants remain excluded on that basis alone.

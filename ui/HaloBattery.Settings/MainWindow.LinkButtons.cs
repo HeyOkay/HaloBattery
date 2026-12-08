@@ -8,9 +8,9 @@ namespace HaloBattery.Settings;
 
 public sealed partial class MainWindow
 {
-    private const string DiscordCommunityUrl = "https://discord.gg/enmmpnPe95";
+    private const string DiscordCommunityUrl = SettingsLinks.Discord;
     private const string DiscordBrandColor = "#5865F2";
-    private const string KofiUrl = "https://ko-fi.com/halobattery";
+    private const string KofiUrl = SettingsLinks.Kofi;
     private const string KofiBrandColor = "#FF5E5B";
 
     // Qlementine Icons discord-16 and coffee-cup-16, MIT. Preserve the fill
@@ -34,7 +34,10 @@ public sealed partial class MainWindow
         public required string[] Paths { get; init; }
         public required FrameworkElement NormalGlyph { get; init; }
         public required FrameworkElement ColorGlyph { get; init; }
+        public required FrameworkElement Glyph { get; init; }
+        public required string FallbackLabel { get; init; }
         public string? TooltipKey { get; init; }
+        public string? Label { get; set; }
         public bool? Dark { get; set; }
         public string? Language { get; set; }
     }
@@ -52,7 +55,7 @@ public sealed partial class MainWindow
     {
         var panel = new StackPanel { Spacing = nav.Spacing };
         panel.Children.Add(BuildLinkButton(KofiPaths, KofiBrandColor, KofiUrl, "Support on Ko-fi", "settings.support_kofi"));
-        panel.Children.Add(BuildLinkButton(DiscordPaths, DiscordBrandColor, DiscordCommunityUrl, "Join our Discord"));
+        panel.Children.Add(BuildLinkButton(DiscordPaths, DiscordBrandColor, DiscordCommunityUrl, "Join our Discord", "settings.discord"));
         return panel;
     }
 
@@ -76,9 +79,9 @@ public sealed partial class MainWindow
             BorderThickness = new(0), CornerRadius = new(10),
             Background = Brush("#00000000"), Foreground = TextBrush
         };
-        var link = new LinkButton { Button = button, Paths = paths, NormalGlyph = normal, ColorGlyph = color, TooltipKey = tooltipKey };
+        var link = new LinkButton { Button = button, Paths = paths, NormalGlyph = normal, ColorGlyph = color, Glyph = glyph, FallbackLabel = name, TooltipKey = tooltipKey };
         linkButtons.Add(link);
-        ToolTipService.SetToolTip(button, name);
+        SetRailToolTip(button, glyph, name, collapsedOnly: false);
         AutomationProperties.SetName(button, name);
         button.PointerEntered += (_, _) => RefreshLinkHover(link);
         button.PointerExited += (_, _) => RefreshLinkHover(link);
@@ -89,7 +92,7 @@ public sealed partial class MainWindow
         button.Unloaded += (_, _) => SetLinkHighlight(link, false, false);
         button.Click += async (_, _) =>
         {
-            try { await Windows.System.Launcher.LaunchUriAsync(new Uri(url)); }
+            try { await SendUiCommandAsync(url == DiscordCommunityUrl ? "openDiscord" : "openKofi"); }
             catch (Exception error) { System.Diagnostics.Debug.WriteLine(error); }
         };
         RefreshLinkButton(link);
@@ -105,11 +108,14 @@ public sealed partial class MainWindow
     {
         // The label follows the app language; the English name stands in
         // until the backend has sent its catalog.
-        if (link.TooltipKey is { } key && link.Language != State.Language && State.Labels.ContainsKey(key))
+        var label = link.TooltipKey is { } key
+            ? SettingsToolTipPolicy.LocalizedLabel(State.Labels, key, link.FallbackLabel) : link.FallbackLabel;
+        if (link.Language != State.Language || link.Label != label)
         {
             link.Language = State.Language;
-            ToolTipService.SetToolTip(link.Button, T(key));
-            AutomationProperties.SetName(link.Button, T(key));
+            link.Label = label;
+            SetRailToolTip(link.Button, link.Glyph, label, collapsedOnly: false);
+            AutomationProperties.SetName(link.Button, label);
         }
         if (link.Dark == dark) return;
         link.Dark = dark;

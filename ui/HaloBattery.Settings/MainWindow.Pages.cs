@@ -50,6 +50,7 @@ public sealed partial class MainWindow
         if (state.SelectedDeviceKey != old.SelectedDeviceKey || !state.Devices.Any(d => d.Key == selectedDeviceKey))
             selectedDeviceKey = state.SelectedDeviceKey ?? state.Devices.FirstOrDefault()?.Key;
         previewDirty = true;
+        if (pageContentUnloaded) return;
         if (pagesInitializing && !buildingStartupContent && !pagesInitialized) return;
         if (!pagesInitialized)
         {
@@ -92,7 +93,7 @@ public sealed partial class MainWindow
     {
         StopIconCatalog();
         pageBindings.Clear();
-        RefreshGeneralFooter(page);
+        generalExitPage=null;generalExitButton=null;
         previewCard?.DetachAction();
         previewCard = null;
         if (previewPage != page)
@@ -103,6 +104,7 @@ public sealed partial class MainWindow
         previewImage = null;
         previewDirty = true;
         previewGeneration++;
+        previewPending = false; // The retired page no longer owns the next request.
         previewTimer?.Stop();
         var content = PageContent(T("settings." + page));
         pageError = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = true, Message = lastError, IsOpen = lastError.Length > 0, Visibility = lastError.Length > 0 ? Visibility.Visible : Visibility.Collapsed };
@@ -132,6 +134,7 @@ public sealed partial class MainWindow
     {
         var combo = PillComboBox();
         AutomationProperties.SetName(combo, name);
+        SetControlToolTip(combo, name);
         string signature = "";
         pageBindings.Add(() =>
         {
@@ -163,6 +166,7 @@ public sealed partial class MainWindow
         var text = Text("", 13, true);
         var toggle = new SettingToggle(this);
         AutomationProperties.SetName(toggle, label);
+        SetControlToolTip(toggle, label);
         void Changed() { if (!applyingState) changed(toggle.IsChecked == true); }
         toggle.Checked += (_, _) => Changed();
         toggle.Unchecked += (_, _) => Changed();
@@ -202,7 +206,7 @@ public sealed partial class MainWindow
         GlobalChoice(p, "language", "preferences.language", () => Picks(State.Options.Languages), () => State.Language, icon: "languages");
         p.Children.Add(Card(T("preferences.autostart"), "", ToggleControl(T("preferences.autostart"), () => State.Autostart, v => SetGlobal("autostart", v)), "circle-arrow-up"));
         Section(p, T("settings.polling"));
-        GlobalChoice(p, "interval", "preferences.interval", () => Picks(State.Options.Intervals), () => IntCfg("interval", 60), "settings.polling_hint", "refresh-cw");
+        GlobalChoice(p, "interval", "preferences.interval", () => Picks(State.Options.Intervals), () => IntCfg("interval", HaloBattery.Core.Config.ConfigStore.DefaultPollIntervalSeconds), "settings.polling_hint", "refresh-cw");
         BuildUpdates(p);
     }
 
@@ -223,6 +227,7 @@ public sealed partial class MainWindow
             var name = new TextBox { Text = device.Name, MaxLength = 60, Height = 30, MinHeight = 30, Width = 240, MinWidth = 0, FontSize = 13, Padding = new(14, 6, 14, 6), CornerRadius = new(15), BorderThickness = new(0), Background = Brush(dark ? "#303030" : "#ECECEC"), Foreground = TextBrush, VerticalContentAlignment = VerticalAlignment.Center };
             EnableControlSpotlight(name);
             AutomationProperties.SetName(name, T("settings.rename"));
+            SetControlToolTip(name, T("settings.rename"));
             var committed = device.Name;
             void Commit()
             {
@@ -257,7 +262,7 @@ public sealed partial class MainWindow
             var brand = Card(T("menu.controller_logo"), "", ChoiceBox(T("menu.controller_logo"), () => Picks(State.Options.Brands), () => SelectedDevice?.Brand ?? "default", v => ChangeDevice("brand", v)), "palette");
             var color = Card(T("controller.color"), "", ToggleControl(T("controller.color"), () => SelectedDevice?.BrandColor == true, v => ChangeDevice("brand_color", v)), "palette");
             p.Children.Add(brand); p.Children.Add(color);
-            pageBindings.Add(() => { var show = State.Options.Brands.Count > 0 && (SelectedDevice?.Controller == true || SelectedDevice?.Pictogram == "gamepad"); brand.Visibility = color.Visibility = show ? Visibility.Visible : Visibility.Collapsed; });
+            pageBindings.Add(() => { var show = State.Options.Brands.Count > 0 && SelectedDevice?.Controller == true; brand.Visibility = color.Visibility = show ? Visibility.Visible : Visibility.Collapsed; });
             p.Children.Add(Card(T("menu.device_low"), "", ChoiceBox(T("menu.device_low"), () =>
             {
                 var levels = Thresholds(SelectedDevice?.LowOverride);
@@ -311,6 +316,7 @@ public sealed partial class MainWindow
         p.Children.Add(path);
         Section(p, T("settings.providers"));
         var providers = Expander(T("settings.providers"), T("settings.providers_hint"), icon: "wrench");
+        providers.ViewportBoundMotion = true;
         for (int i = 0; i < State.Providers.Count; i++)
         {
             var providerName = State.Providers[i].Name;
@@ -324,11 +330,14 @@ public sealed partial class MainWindow
         p.Children.Add(providers);
     }
 
+    private readonly HaloBattery.Core.Localization.Localizer updateLocalizer = new();
     private void BuildUpdates(StackPanel p)
     {
         Section(p, T("settings.updates"));
         GlobalToggle(p, "update_check", "preferences.updates", icon: "refresh-cw");
-        ActionCard(p, "preferences.check_now", "settings.check", "checkUpdate", icon: "download");
+        GlobalToggle(p, "auto_install_updates", "settings.auto_install_updates", "settings.auto_install_updates_hint", "download");
+        var check = ActionButton("settings.check", "checkUpdate");
+        p.Children.Add(Card(T("preferences.check_now"), "", check, "download"));
         var install = Button("", true);
         install.Click += (_, _) => Bridge.SendCommand("startUpdate", SettingsJson.Object());
         var progress = new ProgressBar { Minimum = 0, Maximum = 100, Height = 4, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -343,11 +352,13 @@ public sealed partial class MainWindow
             update.Visibility = string.IsNullOrEmpty(u.Version) ? Visibility.Collapsed : Visibility.Visible;
             var label = F(u.Progress is not null ? "menu.downloading" : u.InstallOk ? "menu.install_update" : "menu.download", ("version", u.Version), ("progress", u.Progress));
             update.SetTitle(Text(label));
-            install.Content = label; install.IsEnabled = u.Progress is null;
+            check.IsEnabled = u.Status != "checking" && u.Progress is null;
+            install.Content = label; install.IsEnabled = u.Progress is null && u.Status != "checking";
+            SetControlToolTip(install, label);
             progress.Visibility = u.Progress is null ? Visibility.Collapsed : Visibility.Visible;
             progress.Value = Math.Clamp(u.Progress ?? 0, 0, 100);
-            updateStatus.Text = u.Message;
-            updateStatus.Visibility = string.IsNullOrEmpty(u.Message) ? Visibility.Collapsed : Visibility.Visible;
+            updateStatus.Text = SettingsUpdatePresentation.Message(updateLocalizer, State.Language, u.Status, State.Version, u.Version, u.Message);
+            updateStatus.Visibility = string.IsNullOrEmpty(updateStatus.Text) ? Visibility.Collapsed : Visibility.Visible;
         });
     }
 
@@ -380,7 +391,7 @@ public sealed partial class MainWindow
         p.Children.Add(preview);
         pageBindings.Add(() =>
         {
-            if (previewDeviceKey != selectedDeviceKey) { previewDirty = true; previewGeneration++; }
+            if (previewDeviceKey != selectedDeviceKey) { previewDirty = true; previewGeneration++; previewPending = false; }
             previewDeviceKey = selectedDeviceKey;
             if (devicePage && SelectedDevice is { } d)
             {
@@ -418,15 +429,28 @@ public sealed partial class MainWindow
                 ResizePreview();
                 var device = State.Devices.FirstOrDefault(d => d.Key == previewDeviceKey);
                 var animate = BoolCfg("animation") && device is { Charging: true, Online: true };
-                if (!previewPending && (previewDirty || animate) && Bridge.RequestPreview(previewDeviceKey, previewDirty))
-                {
-                    previewPending = true;
-                    previewRequestGeneration = previewGeneration;
-                    previewDirty = false;
-                }
+                if (!previewPending && (previewDirty || animate)) RequestCurrentPreview();
             };
         }
         previewTimer.Start();
+    }
+    private bool RequestCurrentPreview()
+    {
+        if (previewPending) return false;
+        // The unified bridge may reply synchronously. Install ownership BEFORE
+        // asking for a frame, exactly as asynchronous IPC installed it before delivery.
+        var generation = previewGeneration;
+        var transition = previewDirty;
+        previewPending = true;
+        previewRequestGeneration = generation;
+        previewDirty = false;
+        if (Bridge.RequestPreview(previewDeviceKey, transition)) return true;
+        if (previewRequestGeneration == generation && previewGeneration == generation)
+        {
+            previewPending = false;
+            previewDirty = true;
+        }
+        return false;
     }
     private static async Task<BitmapImage> DecodePreviewAsync(string pngBase64)
     {
@@ -454,6 +478,9 @@ public sealed partial class MainWindow
         try
         {
             if (!Current()) return;
+#if HALO_BATTERY_VERIFICATION
+            if (previewDecodeBarrier is { } barrier) await barrier(deviceKey);
+#endif
             var presenter = previewPresenter!;
             var bitmap = await DecodePreviewAsync(pngBase64);
             BitmapImage? background = null;
@@ -470,6 +497,11 @@ public sealed partial class MainWindow
             presenter.Apply(deviceKey, bitmap, background, ring, motion);
         }
         catch (Exception error) { System.Diagnostics.Debug.WriteLine(error); }
-        finally { previewPending = false; startupPreviewReady?.TrySetResult(true); }
+        finally
+        {
+            // An obsolete decode must not unlock a newer device/page request.
+            if (generation == previewRequestGeneration && generation == previewGeneration)
+            { previewPending = false; startupPreviewReady?.TrySetResult(true); }
+        }
     }
 }

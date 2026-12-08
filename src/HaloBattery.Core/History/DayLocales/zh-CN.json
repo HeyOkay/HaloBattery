@@ -1,0 +1,18 @@
+{
+  "day.battery_level": "电量",
+  "day.charging": "充电中",
+  "day.continuous_use": "图表预测假设设备持续使用。",
+  "day.estimate": "预测",
+  "day.full": "已充满",
+  "day.info_body": "实际电池续航时间可能因使用方式而异。",
+  "day.info_title": "预计电池续航时间",
+  "day.no_history": "暂无电量历史",
+  "day.not_enough_data": "数据尚不足",
+  "day.offline": "离线或休眠中",
+  "day.on_battery": "使用电池供电",
+  "day.power_unknown": "电源状态未知",
+  "day.remaining_days": "预计还可使用 {days} 天",
+  "day.remaining_hours": "预计还可使用 {hours} 小时",
+  "day.remaining_less_hour": "预计可用时间不足 1 小时",
+  "day.today": "今天"
+}

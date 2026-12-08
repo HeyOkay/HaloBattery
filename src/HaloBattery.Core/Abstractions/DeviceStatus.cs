@@ -17,5 +17,7 @@ public sealed record DeviceStatus(
     string UiMessage = "",
     IReadOnlyDictionary<string, object?>? UiParams = null)
 {
+    public IReadOnlyDictionary<string, object?> UiParams { get; init; } = UiParams ??
+        System.Collections.ObjectModel.ReadOnlyDictionary<string, object?>.Empty;
     public bool IsCoarseReading => Level is not null && Approx.StartsWith("about ", StringComparison.Ordinal);
 }
