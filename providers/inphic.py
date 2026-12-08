@@ -105,8 +105,9 @@ CABLE_ICON = {0xFA41: 0xFA60}
 # The Inphic IN6 announces the X11 shape under model code 0x41 on its fa60 receiver
 # (manufacturer string "Beken"): its owner's read-only probe of 000a:0000 caught
 # `03 41 40 01 30` = 48 %, every ~4 s, while INPHIC HUB showed 48 % (#691).
+# Keyed by the icon's id: a model code seen on a cable id names the receiver's icon.
 MODEL_NAMES = {(0xFA65, 0x3F): "Delux M900 Pro", (0xFA60, 0x07): "Attack Shark X11",
-               (0xFA60, 0x41): "Inphic IN6", (0xFA41, 0x41): "Inphic IN6"}
+               (0xFA60, 0x41): "Inphic IN6"}
 
 REPORT_ID = 0x03                    # hidapi hands it back first on Windows
 CMD_BATTERY = 0x40
@@ -218,7 +219,7 @@ class InphicProvider(Provider):
         self._chosen: Dict[int, bytes] = {}                        # pid -> collection path
         self._hist: Dict[int, List[str]] = {}                      # pid -> recent frames
         self._swept: Dict[int, float] = {}                         # pid -> last sweep
-        self._model: Dict[int, int] = {}                           # observed valid frame only
+        self._model: Dict[int, int] = {}                           # icon -> model code seen
         self._on_cable: set = set()                                # cable ids present
 
     def _remember(self, pid: int, r, got) -> None:
@@ -258,7 +259,9 @@ class InphicProvider(Provider):
                                      else "  (not a battery frame)"))
                 if got is None:
                     continue
-                self._model[pid] = r[1] if r[0] == REPORT_ID else r[0]
+                # per icon, like the level: the code learned on the cable id names the
+                # receiver's icon too (#691 test build 2: the name reverted otherwise)
+                self._model[CABLE_ICON.get(pid, pid)] = r[1] if r[0] == REPORT_ID else r[0]
                 if got[0] is not None:
                     # a level frame after a charging one: the level is fresh and the
                     # cable is still in (#228 follow-up - the first frame used to end
@@ -287,7 +290,7 @@ class InphicProvider(Provider):
         key = f"inphic:{icon:04x}"           # the switch between receiver and cable
         # the model seen on earlier polls names the header too, as on the icon (#691)
         self._diag.append(f"[Inphic] pid={pid:04x} "
-                          f"'{MODEL_NAMES.get((pid, self._model.get(pid)), name)}' "
+                          f"'{MODEL_NAMES.get((icon, self._model.get(icon)), name)}' "
                           f"product='{(mine[0].get('product_string') or '').strip()}'")
 
         order = candidates(mine)
@@ -343,7 +346,7 @@ class InphicProvider(Provider):
                     self._chosen[pid] = d["path"]
                 break
 
-        name = MODEL_NAMES.get((pid, self._model.get(pid)), name)
+        name = MODEL_NAMES.get((icon, self._model.get(icon)), name)
         if got is not None:
             level, charging = got
             ts = time.time()

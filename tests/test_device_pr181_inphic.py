@@ -311,6 +311,23 @@ class PollTest(unittest.TestCase):
         self.assertEqual([(s.key, s.level, s.charging) for s in out],
                          [("inphic:fa60", 67, False)])
 
+    def test_the_name_stays_while_the_cable_is_in_and_the_receiver_is_silent(self):
+        # #691 test build 2: on the owner's PC the receiver stays listed with the cable in
+        # but goes quiet. From the second poll on, the receiver's kept reading (same
+        # icon) carried the generic receiver name, because the model learned on the
+        # cable was stored under the cable id.
+        rx = receiver_entries(pid=0xFA60, prefix=b"as")
+        cable = self.in6_cable_entries()
+        cols = self.cols(rx + cable, replies=(), answer=AS_STATUS_PATH)
+        names = []
+        for _ in range(3):
+            cols[cable[4]["path"]].replies = [self.IN6_CABLE]
+            self.now[0] += 5
+            out = self.poll(rx + cable, cols)
+            names.append([(s.key, s.name, s.charging) for s in out])
+        self.assertEqual(names, [[("inphic:fa60", "Inphic IN6", True)]] * 3)
+        self.assertIn("[Inphic] pid=fa60 'Inphic IN6'", "\n".join(self.provider.diagnostics()))
+
     def test_the_cable_id_only_takes_the_in6s_model_code(self):
         self.assertIsNone(I.parse_frame(AS_31, I.PIDS[0xFA41][1]))
         cable = self.in6_cable_entries()

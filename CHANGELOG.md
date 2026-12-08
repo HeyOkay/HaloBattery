@@ -214,7 +214,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   receiver family; shown as "Inphic IN6" (#691). On its charging cable the mouse
   leaves the receiver and appears as `1d57:fa41`; that id feeds the same icon, which
   keeps the last level and shows charging. The diagnostics header names the model
-  once its frames have been seen.
+  once its frames have been seen, also when it was learned on the cable. Level and
+  charging confirmed by its owner.
 - A HID collection without an input report (such as `000b:0000` on the Attack Shark
   `1d57:fa60` receiver) no longer fails the whole provider poll with "report size must
   be within the transport 32 KiB limit"; only that read fails, as with hidapi (#647).
