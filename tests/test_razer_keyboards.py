@@ -32,6 +32,9 @@ OPENRAZER_KEYBOARDS = {
     0x02BA: (0x9F, 3),   # BLACKWIDOW_V4_MINI_HYPERSPEED_WIRELESS
     0x02D5: (0x9F, 2),   # BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS
     0x02D7: (0x1F, 3),   # BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED
+    # OpenRazer PR #2700 (open, not in 6820f9d), the same switch cases as 02D5 / 02D7
+    0x02C9: (0x9F, 2),   # BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRELESS
+    0x02CC: (0x1F, 3),   # BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED
 }
 
 
@@ -120,7 +123,7 @@ class KeyboardTableTest(unittest.TestCase):
 
     def test_wireless_and_wired_share_a_name(self):
         for wireless, wired in ((0x0290, 0x0292), (0x0296, 0x0298), (0x0271, 0x0258),
-                                (0x02BA, 0x02B9), (0x02D5, 0x02D7)):
+                                (0x02BA, 0x02B9), (0x02D5, 0x02D7), (0x02C9, 0x02CC)):
             self.assertEqual(R.KNOWN[wireless][0], R.KNOWN[wired][0])
 
 

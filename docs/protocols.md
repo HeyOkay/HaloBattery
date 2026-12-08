@@ -1333,7 +1333,9 @@ The standard Razer commands (class `0x07` id `0x80` for the level, 0-255 shown a
 
 **Connection:** HyperSpeed receiver or USB cable
 
-The same exchange as the DeathStalker V2 Pro TKL above, with the ids and interfaces from OpenRazer's keyboard driver: DeathStalker V2 Pro 1532:0290 (receiver, `0x9F`, interface 2) and 1532:0292 (cable, `0x1F`, interface 3); BlackWidow V3 Mini HyperSpeed 1532:0271 / 0258 and BlackWidow V4 Mini HyperSpeed 1532:02BA / 02B9 (`0x9F` / `0x1F`, both on interface 3); BlackWidow V4 Tenkeyless HyperSpeed 1532:02D5 (receiver, `0x9F`, interface 2) and 1532:02D7 (cable, `0x1F`, interface 3). **Unverified** - only the DeathStalker V2 Pro TKL has been tested on hardware so far
+The same exchange as the DeathStalker V2 Pro TKL above, with the ids and interfaces from OpenRazer's keyboard driver: DeathStalker V2 Pro 1532:0290 (receiver, `0x9F`, interface 2) and 1532:0292 (cable, `0x1F`, interface 3); BlackWidow V3 Mini HyperSpeed 1532:0271 / 0258 and BlackWidow V4 Mini HyperSpeed 1532:02BA / 02B9 (`0x9F` / `0x1F`, both on interface 3); BlackWidow V4 Tenkeyless HyperSpeed 1532:02D5 (receiver, `0x9F`, interface 2) and 1532:02D7 (cable, `0x1F`, interface 3); BlackWidow V4 Low-profile HyperSpeed 1532:02C9 (receiver, `0x9F`, interface 2) and 1532:02CC (cable, `0x1F`, interface 3), from OpenRazer PR #2700 (open; the same switch cases as the V4 Tenkeyless pair). **Unverified** - only the DeathStalker V2 Pro TKL has been tested on hardware so far
+
+With Razer Synapse running, its lighting frames (`0f:03`) replace the device's single reply buffer every few tens of milliseconds, so most read-backs belong to Synapse (#108, #703). Each such packet makes the provider send its request again at once and read it back after 15 ms, up to ten times within the 1 s deadline; whether that catches the keyboard's answer next to Synapse is **unverified** (test build in #703). A collection cached only because Synapse's packets came back on it does not keep a "not responding" answer: on the #703 receiver `0x1F` answered `04` with the keyboard awake, and the cached id showed it asleep until a restart.
 
 ## Controllers
 

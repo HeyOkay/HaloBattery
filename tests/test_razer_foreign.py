@@ -128,7 +128,7 @@ class ForeignRepliesTest(unittest.TestCase):
         self.assertEqual(res, [])
         self.assertTrue(any("another app" in line for line in self.provider.diagnostics()))
 
-    def test_one_collection_one_transaction_id_three_sends(self):
+    def test_one_collection_one_transaction_id_bounded_sends(self):
         mice = self.mice()
         self.poll(mice)
         used = [m for m in mice.values() if m.requests]
@@ -173,6 +173,105 @@ class ForeignRepliesTest(unittest.TestCase):
         self.poll(mice)
         used = [m for m in mice.values() if m.requests]
         self.assertEqual(used[0].requests, [(0x1F, 0x07, 0x80), (0x1F, 0x07, 0x84)])
+
+
+    def test_each_foreign_packet_sends_the_request_again_at_once(self):
+        # #703: Synapse's lighting frames replace the reply within tens of ms, so the
+        # request goes out again after every foreign packet and is read back quickly
+        mice = self.mice()
+        start = self.clock.now
+        self.poll(mice)
+        used = [m for m in mice.values() if m.requests][0]
+        self.assertEqual(len(used.requests), R.SENDS)
+        self.assertLessEqual(used.reads, R.SENDS + 20)     # bounded by the 1 s deadline
+        self.assertLess(self.clock.now - start, 1.5)
+
+    def test_an_answer_on_a_late_resend_is_read_and_logged(self):
+        res = self.poll(self.mice(answer_on=7, raw_level=0xFF))
+        self.assertEqual([(r.level, r.online) for r in res], [(100, True)])
+        self.assertTrue(any("answered after 6 packet(s) for another app" in line
+                            for line in self.provider.diagnostics()))
+
+
+def issue_703_entries():
+    # the BlackWidow V4 Low-profile HyperSpeed receiver (02c9) in the #703 diagnostics
+    shape = [(-1, 0x000C, 1), (-1, 0x0001, 0x80), (0, 0x0001, 6), (1, 0x0001, 0),
+             (1, 0x0001, 6), (1, 0x0001, 2), (1, 0x000C, 1), (1, 0x0001, 0x80),
+             (1, 0x0001, 0), (1, 0x0001, 0), (1, 0x0001, 0), (2, 0x0001, 2),
+             (3, 0x0059, 1), (4, 0x0059, 1)]
+    return [{"product_id": 0x02C9, "interface_number": i, "usage_page": p, "usage": u,
+             "path": b"k%d-%d" % (n, i),
+             "product_string": "Razer BlackWidow V4 Low-profile HyperSpeed",
+             "serial_number": "000000000000"} for n, (i, p, u) in enumerate(shape)]
+
+
+class Keyboard703(BusyMouse):
+    """Answers only its own transaction id; 1f gets 04 (not responding), as in #703."""
+
+    def __init__(self, tid=0x9F, **kw):
+        super().__init__(**kw)
+        self.tid = tid
+        self.busy = False           # True: another app's packets fill the buffer
+
+    def on_request(self, req):
+        self.requests.append((req[1], req[6], req[7]))
+        self.pending = req
+
+    def reply(self):
+        self.reads += 1
+        req, self.pending = self.pending, None
+        if self.busy or req is None:
+            return [0x00] + list(foreign_packet(self.reads))
+        out = bytearray(90)
+        out[1:8] = req[1:8]
+        if req[1] == self.tid:
+            out[0] = R.STATUS_OK
+            out[9] = self.values[req[7]]
+        else:
+            out[0] = R.STATUS_TIMEOUT
+        return [0x00] + list(out)
+
+
+class Issue703Test(unittest.TestCase):
+    def setUp(self):
+        self._saved = (R.hid, R.hidlist, R.time)
+        self.clock = Clock()
+        R.time = types.SimpleNamespace(time=self.clock.time, sleep=self.clock.sleep)
+        self.provider = R.RazerProvider()
+
+    def tearDown(self):
+        R.hid, R.hidlist, R.time = self._saved
+
+    def poll(self, devices):
+        entries = issue_703_entries()
+        R.hid = types.SimpleNamespace(device=FakeBus(devices).device_class())
+        R.hidlist = types.SimpleNamespace(enumerate=lambda vid=0: list(entries))
+        return self.provider.poll()
+
+    def test_the_receiver_is_asked_with_9f_on_interface_2_first(self):
+        kbd = Keyboard703(raw_level=0xFF)
+        res = self.poll({b"k11-2": kbd})
+        self.assertEqual([(r.name, r.level, r.kind) for r in res],
+                         [("Razer BlackWidow V4 Low-profile HyperSpeed", 100, "keyboard")])
+        self.assertEqual([t for t, _c, _i in kbd.requests], [0x9F, 0x9F])
+
+    def test_a_wrong_id_cached_while_busy_does_not_pin_the_keyboard_asleep(self):
+        # 1.18.0 order: another app was busy on the first poll, so 1f was cached from
+        # its packets; when the app went quiet, 1f got 04 and the keyboard showed asleep
+        # until a restart. A timeout from an id that never answered is not kept.
+        kbd = Keyboard703(raw_level=0xFF)
+        gkey = (0x02C9, "000000000000")
+        self.provider._cache[gkey] = R._Cand(b"k11-2", 0x1F)
+        res = self.poll({b"k11-2": kbd})
+        self.assertEqual([(r.level, r.online) for r in res], [(100, True)])
+        self.assertEqual(self.provider._cache[gkey].tid, 0x9F)
+
+    def test_a_proven_id_that_times_out_is_still_asleep(self):
+        kbd = Keyboard703(raw_level=0xFF)
+        self.poll({b"k11-2": kbd})
+        kbd.tid = 0x00                                    # now it answers nothing: 04
+        res = self.poll({b"k11-2": kbd})
+        self.assertEqual([(r.level, r.online) for r in res], [(100, False)])
 
 
 if __name__ == "__main__":

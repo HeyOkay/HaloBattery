@@ -147,6 +147,12 @@ KNOWN = {
     # (0x0277) is not listed - the only source for it is an open OpenRazer pull
     # request (#2739).
     0x027B: ("Razer Pro Type Ultra", 0x9F),
+    # BlackWidow V4 Low-profile HyperSpeed (#703): OpenRazer PR #2700 (open) gives the
+    # receiver 0x9f on report index 2 and the cable 0x1f on report index 3, the same
+    # as the V4 Tenkeyless HyperSpeed pair above. The reporter's receiver answered
+    # 0x1f with 04 (not responding) while the keyboard was awake.
+    0x02C9: ("Razer BlackWidow V4 Low-profile HyperSpeed", 0x9F),
+    0x02CC: ("Razer BlackWidow V4 Low-profile HyperSpeed", 0x1F),
 }
 
 # The keyboards above take the commands on one USB interface: OpenRazer sends them with
@@ -156,6 +162,7 @@ KEYBOARD_INTERFACE = {
     0x0290: 2, 0x0296: 2, 0x02D5: 2,
     0x0292: 3, 0x0298: 3, 0x02D7: 3,
     0x0271: 3, 0x0258: 3, 0x02BA: 3, 0x02B9: 3,
+    0x02C9: 2, 0x02CC: 3,
 }
 
 TRANSACTION_IDS = (0x1F, 0x3F, 0xFF, 0x9F, 0x08)
@@ -207,8 +214,12 @@ STATUS_NOT_SUPPORTED = 0x05
 # requests overwrites the device's reply buffer (issue #108: 13 reads in a row carried
 # "0f:03", OpenRazer's set_custom_frame, with a new transaction id each time).
 STATUS_FOREIGN = 0x100
-# how many times one request is sent while only foreign packets come back
-SENDS = 3
+# how many times one request is sent while only foreign packets come back. Each foreign
+# packet means another app's request replaced ours in the device's single reply buffer,
+# so the request goes out again at once and is read back after FOREIGN_GAP, before the
+# next lighting frame can replace it (Synapse sends one every few tens of ms, #703).
+SENDS = 10
+FOREIGN_GAP = 0.015
 
 # How long a device that stopped answering keeps its last value, greyed out (the
 # translucent icon the README describes for a sleeping mouse), before the icon goes
@@ -315,13 +326,15 @@ class RazerProvider(Provider):
             if time.time() < deadline and (status == STATUS_BUSY or is_foreign):
                 if is_foreign:
                     foreign += 1
-                    # The other app's request may have replaced ours before the device
-                    # read it, and then our answer never comes: ask again, a few times.
-                    if foreign % 4 == 0 and sends < SENDS:
+                    # The other app's request replaced ours: ask again at once and read
+                    # back quickly, while the buffer still holds our answer.
+                    if sends < SENDS:
                         if not self._send(dev, req, tid):
                             return None, None
                         sends += 1
                         self._diag.append(f"    sent tid={tid:02x} again ({sends} of {SENDS})")
+                        time.sleep(FOREIGN_GAP)
+                        continue
                 time.sleep(0.08)
                 continue
             if is_foreign:
@@ -330,6 +343,8 @@ class RazerProvider(Provider):
                                   "(Synapse, Chroma or other RGB software) is using this "
                                   "collection; close it to read the battery")
                 return STATUS_FOREIGN, None
+            if foreign and status == STATUS_OK:
+                self._diag.append(f"    answered after {foreign} packet(s) for another app")
             return status, value
 
     def _read(self, path: bytes, tid: int) -> Tuple[Optional[int], Optional[int], Optional[bool]]:
@@ -524,7 +539,12 @@ class RazerProvider(Provider):
             status, level, charging = self._read(cached.path, cached.tid)
             if status == STATUS_OK:
                 self._good[gkey] = (cached.path, cached.tid)
-            if status in (STATUS_OK, STATUS_TIMEOUT, STATUS_FOREIGN):
+            # A timeout is kept only from the collection and id that answered before. One
+            # cached because another app's packets came back on it may be the wrong id:
+            # the #703 receiver answered 0x1f with 04 once the other app went quiet, and
+            # the cache then showed an awake keyboard as asleep until a restart.
+            proven = self._good.get(gkey) == (cached.path, cached.tid)
+            if status in (STATUS_OK, STATUS_FOREIGN) or (status == STATUS_TIMEOUT and proven):
                 return status, level, charging
             self._cache.pop(gkey, None)
 
