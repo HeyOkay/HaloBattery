@@ -1540,7 +1540,7 @@ reply     .. 04 .. .. .. .. <level> <charging>   on an input report of another
                                  (0x04 first: level 5/4) are accepted too
 ```
 
-Only the battery request is sent. The Redragon id reports the level in tenths. Halo shows a receiver under its own product string when that name is known (`VGN F1`); otherwise as the Fantech Helios Go XD5.
+Only the battery request is sent. The Redragon id reports the level in tenths. Halo shows a receiver under its own product string when that name is known (`VGN F1`); otherwise as the Fantech Helios Go XD5. Because a reply can't be tied to one of two receivers on the same id, the known name is used only when every collection that names itself agrees; with a VGN F1 and another receiver plugged in together, the Fantech name is shown.
 
 **Confirmed on hardware** on a VGN F1 on its 1K receiver by its owner ([#672](https://github.com/HeyOkay/HaloBattery/issues/672)): the level matched VGN Hub, in the same 10 % steps, and the icon showed charging with the cable in (`09 04 00 00 00 02 5f 01 ..` = 95 %, charging). The Fantech and Redragon mice themselves are still untried.
 

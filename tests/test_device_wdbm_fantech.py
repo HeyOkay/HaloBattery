@@ -106,6 +106,23 @@ class PollTest(unittest.TestCase):
         res = self.poll([other], FakeDevice([reply(64)]))
         self.assertEqual([r.name for r in res], ["Fantech Helios Go XD5"])
 
+    def test_a_vgn_and_a_fantech_receiver_together_keep_the_generic_name(self):
+        # PR #711 review: the reply cannot be tied to one of two receivers on the same
+        # id, so a silent VGN F1 must not rename a Fantech mouse's reading
+        vgn = dict(entry(F.DONGLE), product_string="VGN F1", path=b"vgn")
+        fantech = dict(entry(F.DONGLE), product_string="Fantech", path=b"fantech")
+        for order in ([vgn, fantech], [fantech, vgn]):
+            res = self.poll(order, FakeDevice([reply(64)]))
+            self.assertEqual([(r.key, r.name, r.level) for r in res],
+                             [("fantech:fa7c", "Fantech Helios Go XD5", 64)])
+
+    def test_one_vgn_receiver_with_a_nameless_collection_is_still_named(self):
+        # a collection Windows lists without a product string says nothing either way
+        vgn = dict(entry(F.DONGLE), product_string="VGN F1", path=b"vgn-1")
+        blank = dict(entry(F.DONGLE), product_string="", path=b"vgn-2")
+        res = self.poll([blank, vgn], FakeDevice([reply(64)]))
+        self.assertEqual([r.name for r in res], ["VGN F1"])
+
     def test_the_vgn_f1_owners_charging_reply(self):
         # #672 diagnostics: `09 04 00 00 00 02 5f 01 ..` -> 95 %, charging, on the cable
         r = [0x09, 0x04, 0x00, 0x00, 0x00, 0x02, 0x5F, 0x01] + [0x00] * 8
