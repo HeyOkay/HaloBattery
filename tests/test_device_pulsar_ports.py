@@ -21,6 +21,11 @@ class SonixTest(unittest.TestCase):
         self.assertEqual(req[2:5], [0x08, 0x83, 0x01])
         self.assertEqual(req[63:65], [sum(req[1:63]) & 0xFF, (sum(req[1:63]) >> 8) & 0xFF])
 
+    def test_the_1k_dongle_is_named_for_every_mouse_it_ships_with(self):
+        # #668: an Xlite V4 on the 3710:5402 "1K Dongle" showed as "Pulsar X2 V3"
+        name, wired = P.SONIX_PIDS[0x5402]
+        self.assertEqual((name, wired), ("Pulsar mouse (1K Dongle)", False))
+
     def test_new_ids_are_claimed(self):
         for pid in (0x5402, 0x3406, 0x5404):
             self.assertIn(pid, P.SONIX_PIDS)

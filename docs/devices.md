@@ -210,7 +210,7 @@ of them confirmed.
 | [NuPhy WH80](protocols.md#nuphy) | USB cable (19f5:a011) | no |
 | [NuPhy Halo96 V2](protocols.md#nuphy) | 2.4 GHz receiver (19f5:3247) with custom QMK firmware | no |
 | [DARKRIM SHADOW](protocols.md#darkrim-shadow) | USB cable (3654:6901) | no |
-| [Pulsar X2 V3 / X2 V3 eS / Feinmann FO1](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 1K/8K receiver or USB cable (3710:5402/5404/3406) | no |
+| [Pulsar X2 V3 / X2 V3 eS / Feinmann FO1; Xlite V4 (1K Dongle)](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 1K/8K receiver or USB cable (3710:5402/5404/3406) | 1K Dongle: yes (Xlite V4, level and charging, #668); the others no |
 | [Pulsar PRO Dongle / ZYWOO The Chosen X](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 2.4 GHz receiver or USB cable (3710:5405/7401) | no |
 | [ATK Zero](protocols.md#atk-zero-8k-nano-mercury-and-z87) | USB cable or receiver (373b:1154/124f/1155) | no |
 | [ATK 8K Nano / Mercury I / Z87](protocols.md#atk-zero-8k-nano-mercury-and-z87) | Receiver or cable (373b:1178/107c/1012) | no |
