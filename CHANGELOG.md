@@ -182,6 +182,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   checked report lengths that Windows hidapi never fills in. A missing length is now
   read from Windows' own HID parser (a zero-access open, nothing sent to the device),
   and treated as unknown, not zero, when Windows cannot say either.
+- The VGN F1 on its 1K receiver (`25A7:FA7C`) is read by the Fantech reader, which
+  that fix let run: its owner confirmed the level against VGN Hub and charging on the
+  cable. The receiver is now shown as "VGN F1", from its own product string, instead
+  of "Fantech Helios Go XD5"; its key is unchanged, so a rename carries over (#672).
 - GameSir G7 Pro on its dongle as `3537:6701`: Windows' constant "100 of 1000"
   battery report is no longer shown as 10 % (it said 10 % at 89 %, #665).
 - Identify the next pre-release as 1.18.1 and allow its updater to install the

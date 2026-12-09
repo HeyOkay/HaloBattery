@@ -96,6 +96,38 @@ class PollTest(unittest.TestCase):
         self.assertEqual(len(dev.sent[0]), 17)
         self.assertEqual(sum(dev.sent[0]) & 0xFF, 0x55)
 
+    def test_the_vgn_f1_receiver_is_named_from_its_product_string(self):
+        # #672: the VGN F1's 1K receiver lists itself as 'Compx' 'VGN F1'; the key
+        # stays fantech:fa7c, so its owner's rename and history carry over
+        vgn = dict(entry(F.DONGLE), product_string="VGN F1")
+        res = self.poll([vgn], FakeDevice([reply(64)]))
+        self.assertEqual([(r.key, r.name) for r in res], [("fantech:fa7c", "VGN F1")])
+        other = dict(entry(F.DONGLE), product_string="2.4G Wireless Receiver")
+        res = self.poll([other], FakeDevice([reply(64)]))
+        self.assertEqual([r.name for r in res], ["Fantech Helios Go XD5"])
+
+    def test_a_vgn_and_a_fantech_receiver_together_keep_the_generic_name(self):
+        # PR #711 review: the reply cannot be tied to one of two receivers on the same
+        # id, so a silent VGN F1 must not rename a Fantech mouse's reading
+        vgn = dict(entry(F.DONGLE), product_string="VGN F1", path=b"vgn")
+        fantech = dict(entry(F.DONGLE), product_string="Fantech", path=b"fantech")
+        for order in ([vgn, fantech], [fantech, vgn]):
+            res = self.poll(order, FakeDevice([reply(64)]))
+            self.assertEqual([(r.key, r.name, r.level) for r in res],
+                             [("fantech:fa7c", "Fantech Helios Go XD5", 64)])
+
+    def test_one_vgn_receiver_with_a_nameless_collection_is_still_named(self):
+        # a collection Windows lists without a product string says nothing either way
+        vgn = dict(entry(F.DONGLE), product_string="VGN F1", path=b"vgn-1")
+        blank = dict(entry(F.DONGLE), product_string="", path=b"vgn-2")
+        res = self.poll([blank, vgn], FakeDevice([reply(64)]))
+        self.assertEqual([r.name for r in res], ["VGN F1"])
+
+    def test_the_vgn_f1_owners_charging_reply(self):
+        # #672 diagnostics: `09 04 00 00 00 02 5f 01 ..` -> 95 %, charging, on the cable
+        r = [0x09, 0x04, 0x00, 0x00, 0x00, 0x02, 0x5F, 0x01] + [0x00] * 8
+        self.assertEqual(F.parse_reply(r)[:2], (95, True))
+
     def test_wired(self):
         dev = FakeDevice([reply(72)])
         res = self.poll([entry(F.WIRED)], dev)
