@@ -60,12 +60,11 @@ internal sealed partial class UiChildManager : IAsyncDisposable
         TransferForegroundIfRequested(active);
         try { return await active.CallAsync(operation, payload, timeout.Token).ConfigureAwait(false); }
         catch (Exception error) when (operation == "open" && (error is IOException or OperationCanceledException) &&
-            (!IsConnected || error.Message.Contains("UI process is retiring", StringComparison.Ordinal)) && !timeout.IsCancellationRequested)
+            (!active.IsConnected || error.Message.Contains("UI process is retiring", StringComparison.Ordinal)) && !timeout.IsCancellationRequested)
         {
             // Only replay presentation after committed idle retirement. Mutations
             // and QA are never retried, as their first result may already be applied.
-            if (active.IsConnected) await active.DisposeAsync().ConfigureAwait(false);
-            active = await GetOrStartAsync(timeout.Token).ConfigureAwait(false);
+            active = await GetOrStartAsync(timeout.Token, active).ConfigureAwait(false);
             TransferForegroundIfRequested(active);
             return await active.CallAsync(operation, payload, timeout.Token).ConfigureAwait(false);
         }
@@ -88,25 +87,47 @@ internal sealed partial class UiChildManager : IAsyncDisposable
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         return await active.CallAsync(operation, payload, timeout.Token).ConfigureAwait(false);
     }
-    private async Task<IUiChildConnection> GetOrStartAsync(CancellationToken cancel)
+    private async Task<IUiChildConnection> GetOrStartAsync(CancellationToken cancel, IUiChildConnection? retiring = null)
     {
         await launchGate.WaitAsync(cancel).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref stopping) != 0, this);
+            if (retiring is not null && ReferenceEquals(connection, retiring))
+                await ReleaseConnectionAsync(retiring).ConfigureAwait(false);
             if (connection?.IsConnected == true) return connection;
             if (connection is { } previous)
-            {
-                await previous.DisposeAsync().ConfigureAwait(false);
-                LastExitCode = previous.ExitCode; connection = null;
-            }
+                await ReleaseConnectionAsync(previous).ConfigureAwait(false);
             await RetireStartingChildAsync(TimeSpan.FromSeconds(5), cancel).ConfigureAwait(false);
             var active = await connect(cancel).ConfigureAwait(false);
             connection = active; LaunchCount++;
-            active.Exited += code => { LastExitCode = code; ProcessExited?.Invoke(code); };
+            active.Exited += code => _ = ReleaseExitedConnectionAsync(active, code);
             active.ResponseWritten += operation => ResponseWritten?.Invoke(operation);
+            // Exit can precede subscription during a very short startup failure.
+            if (active.ExitCode is { } startupExitCode) _ = ReleaseExitedConnectionAsync(active, startupExitCode);
             return active;
         }
+        finally { launchGate.Release(); }
+    }
+    // Every release runs under launchGate, including an acknowledged retirement
+    // retried by concurrent opens and an idle exit with no subsequent UI request.
+    private async Task ReleaseConnectionAsync(IUiChildConnection active)
+    {
+        await active.DisposeAsync().ConfigureAwait(false);
+        LastExitCode = active.ExitCode;
+        connection = null;
+    }
+    private async Task ReleaseExitedConnectionAsync(IUiChildConnection active, int code)
+    {
+        await launchGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!ReferenceEquals(connection, active) || active.ProcessId.HasValue) return;
+            await ReleaseConnectionAsync(active).ConfigureAwait(false);
+            LastExitCode = code;
+            ProcessExited?.Invoke(code);
+        }
+        catch (Exception error) { TrayTrace.Log("UI exited connection cleanup: " + error); }
         finally { launchGate.Release(); }
     }
     private async Task<IUiChildConnection> ConnectNativeAsync(CancellationToken cancel)
@@ -169,9 +190,8 @@ internal sealed partial class UiChildManager : IAsyncDisposable
         {
             if (connection is { } active)
             {
-                await active.ShutdownAsync().ConfigureAwait(false);
-                LastExitCode = active.ExitCode;
-                await active.DisposeAsync().ConfigureAwait(false); connection = null;
+                if (active.ProcessId.HasValue) await active.ShutdownAsync().ConfigureAwait(false);
+                await ReleaseConnectionAsync(active).ConfigureAwait(false);
             }
             await RetireStartingChildAsync(TimeSpan.FromSeconds(25)).ConfigureAwait(false);
         }

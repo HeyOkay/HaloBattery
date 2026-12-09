@@ -442,7 +442,7 @@ internal sealed partial class UnifiedTrayHost : ITrayPresentation,IDisposable
    // Keep the lifetime window/UI queue alive on cleanup failure; do not turn an
    // async-void Exit error into an unhandled native callback exception.
    Log("Exit cleanup failed "+error);ReportHost("exit-error",error.ToString());
-   exiting=false;UnifiedProgram.ExitRequested=false;bridge?.ResumeCatalogRequests();
+   exiting=false;UnifiedProgram.ExitRequested=false;uiIdlePolicy.ResumeAfterFailedShutdown();bridge?.ResumeCatalogRequests();
   }
  }
  public void Dispose()

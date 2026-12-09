@@ -105,6 +105,105 @@ public sealed class UiChildManagerTests
     }
 
     [Fact]
+    public async Task IdleExitReleasesConnectionWithoutAnotherOpenOrShutdown()
+    {
+        var connection = new Companion();
+        var disposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.Disposal = release.Task;
+        await using var manager = Manager(_ => Task.FromResult<IUiChildConnection>(connection));
+        manager.ProcessExited += _ => disposed.SetResult();
+        await manager.CallAsync("open", new());
+        connection.Exit(0);
+        try
+        {
+            await connection.DisposalStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(1, connection.DisposeAttempts);
+            Assert.False(disposed.Task.IsCompleted);
+            Assert.Null(manager.ProcessId);
+        }
+        finally { release.TrySetResult(); }
+        await disposed.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.False(manager.IsConnected);
+        Assert.Equal(0, manager.LastExitCode);
+        Assert.Equal(0, connection.ShutdownCount);
+        await manager.ShutdownAsync();
+        Assert.Equal(1, connection.DisposeAttempts);
+    }
+
+    [Fact]
+    public async Task ConcurrentRetiringOpensWaitForOneAsynchronousDisposalAndShareReplacement()
+    {
+        var first = new Companion(); var second = new Companion(43); int starts = 0, calls = 0;
+        var bothCalling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var retire = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        first.Disposal = release.Task;
+        await using var manager = Manager(_ => Task.FromResult<IUiChildConnection>(++starts == 1 ? first : second));
+        await manager.CallAsync("open", new());
+        first.Handler = async (_, _) =>
+        {
+            if (Interlocked.Increment(ref calls) == 2) bothCalling.SetResult();
+            await retire.Task;
+            throw new IOException("UI process is retiring");
+        };
+        Task opening = manager.CallAsync("open", new() { ["key"] = "first" });
+        Task latest = manager.CallAsync("open", new() { ["key"] = "latest" });
+        try
+        {
+            await bothCalling.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            retire.SetResult();
+            await first.DisposalStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(1, first.DisposeAttempts);
+            Assert.Equal(1, starts);
+            Assert.False(opening.IsCompleted);
+            Assert.False(latest.IsCompleted);
+        }
+        finally { retire.TrySetResult(); release.TrySetResult(); }
+        await Task.WhenAll(opening, latest).WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(1, first.DisposeAttempts);
+        Assert.Equal(2, starts);
+        Assert.Equal(2, second.Calls.Count);
+        Assert.Contains(second.Calls, call => call.Payload?["key"]?.GetValue<string>() == "latest");
+    }
+
+    [Fact]
+    public async Task StaleExitCannotReleaseOrReportExitForTheReplacement()
+    {
+        var first = new Companion(); var second = new Companion(43); int starts = 0;
+        await using var manager = Manager(_ => Task.FromResult<IUiChildConnection>(++starts == 1 ? first : second));
+        var exits = new List<int>(); manager.ProcessExited += exits.Add;
+        await manager.CallAsync("open", new());
+        first.Handler = (_, _) => throw new IOException("UI process is retiring");
+        await manager.CallAsync("open", new());
+        first.Exit(7); // Delayed notification from the already released generation.
+        Assert.Empty(exits);
+        Assert.Equal(0, manager.LastExitCode);
+        Assert.Equal(43, manager.ProcessId);
+        Assert.True(manager.IsConnected);
+        Assert.Equal(0, second.DisposeAttempts);
+    }
+
+    [Fact]
+    public async Task DisconnectedOldOpenIsReplayedWhenAnotherOpenAlreadyInstalledReplacement()
+    {
+        var first = new Companion(); var second = new Companion(43); int starts = 0;
+        var delayed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var manager = Manager(_ => Task.FromResult<IUiChildConnection>(++starts == 1 ? first : second));
+        await manager.CallAsync("open", new());
+        first.Handler = async (_, _) => { await delayed.Task; throw new EndOfStreamException("idle exit"); };
+        Task oldOpen = manager.CallAsync("open", new() { ["key"] = "delayed" });
+        first.Exit(0);
+        await manager.CallAsync("open", new() { ["key"] = "replacement" });
+        delayed.SetResult();
+        await oldOpen.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(2, starts);
+        Assert.Equal(2, second.Calls.Count);
+        Assert.Equal("delayed", second.Calls[1].Payload!["key"]!.GetValue<string>());
+        Assert.Equal(1, first.DisposeAttempts);
+    }
+
+    [Fact]
     public async Task QuitWaitsForChildCleanupAndRejectsFutureColdStarts()
     {
         var connection = new Companion();
@@ -234,7 +333,9 @@ public sealed class UiChildManagerTests
         internal readonly List<(string Operation, JsonObject? Payload)> Calls = [];
         internal Func<string, JsonObject?, Task<JsonObject?>>? Handler;
         internal Task Cleanup = Task.CompletedTask;
-        internal int ShutdownCount, DisposeCount;
+        internal Task Disposal = Task.CompletedTask;
+        internal readonly TaskCompletionSource DisposalStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int ShutdownCount, DisposeCount, DisposeAttempts;
         public Task<JsonObject?> CallAsync(string operation, JsonObject? payload, CancellationToken cancel)
         {
             cancel.ThrowIfCancellationRequested();
@@ -244,6 +345,13 @@ public sealed class UiChildManagerTests
         internal void Exit(int code) { ExitCode = code; IsConnected = false; Exited?.Invoke(code); }
         internal void ReplyFlushed(string operation) => ResponseWritten?.Invoke(operation);
         public async Task ShutdownAsync() { ShutdownCount++; await Cleanup; Exit(0); }
-        public ValueTask DisposeAsync() { if (disposed) return ValueTask.CompletedTask; disposed = true; DisposeCount++; IsConnected = false; ExitCode ??= 0; return ValueTask.CompletedTask; }
+        public async ValueTask DisposeAsync()
+        {
+            Interlocked.Increment(ref DisposeAttempts);
+            if (disposed) return;
+            DisposeCount++; DisposalStarted.TrySetResult();
+            await Disposal;
+            disposed = true; IsConnected = false; ExitCode ??= 0;
+        }
     }
 }

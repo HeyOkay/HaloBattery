@@ -65,4 +65,49 @@ public sealed class UiIdleLifetimeTests
         Assert.Throws<ArgumentOutOfRangeException>(()=>new UiIdleLifetime(TimeSpan.Zero));
         Assert.Throws<ArgumentOutOfRangeException>(()=>new UiIdleLifetime().SetVisibleSurfaces(-1));
     }
+    [Fact]public async Task EarlyTimerWakeKeepsWaitingWithoutAnotherUiOrIpcEvent()
+    {
+        TimeSpan now=TimeSpan.Zero;var lifetime=new UiIdleLifetime(elapsed:()=>now);
+        var ticket=lifetime.Refresh()!.Value;int wakes=0;
+        now=TimeSpan.FromTicks(1234);
+        bool due=await lifetime.WaitForDeadlineAsync(ticket,CancellationToken.None,(delay,_)=>
+        {
+            Assert.True(delay>=TimeSpan.FromMilliseconds(1));
+            Assert.Equal(Math.Ceiling(delay.TotalMilliseconds),delay.TotalMilliseconds);
+            now=++wakes==1?ticket.DueAt-TimeSpan.FromTicks(1):ticket.DueAt;
+            return Task.CompletedTask;
+        });
+        Assert.True(due);Assert.Equal(2,wakes);Assert.True(lifetime.TryBeginShutdown(ticket));
+    }
+    [Fact]public async Task ReopenDuringEarlyWakeInvalidatesTheWaitingTicket()
+    {
+        TimeSpan now=TimeSpan.Zero;var lifetime=new UiIdleLifetime(elapsed:()=>now);
+        var old=lifetime.Refresh()!.Value;int wakes=0;
+        Assert.False(await lifetime.WaitForDeadlineAsync(old,CancellationToken.None,(_,_)=>
+        {
+            wakes++;now=old.DueAt-TimeSpan.FromTicks(1);lifetime.SetVisibleSurfaces(1);
+            return Task.CompletedTask;
+        }));
+        Assert.Equal(1,wakes);Assert.False(lifetime.TryBeginShutdown(old));
+        lifetime.SetVisibleSurfaces(0);Assert.Equal(now+TimeSpan.FromSeconds(45),lifetime.Refresh()!.Value.DueAt);
+    }
+    [Fact]public async Task CancellationDuringEarlyWakeDoesNotAdmitShutdown()
+    {
+        TimeSpan now=TimeSpan.Zero;var lifetime=new UiIdleLifetime(elapsed:()=>now);
+        var ticket=lifetime.Refresh()!.Value;using var cancel=new CancellationTokenSource();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>lifetime.WaitForDeadlineAsync(ticket,cancel.Token,(_,_)=>
+        {
+            now=ticket.DueAt-TimeSpan.FromTicks(1);cancel.Cancel();return Task.CompletedTask;
+        }));
+        Assert.False(lifetime.TryBeginShutdown(ticket));
+    }
+    [Fact]public void FailedCleanupCanAcceptWorkAndArmAFreshShutdownDeadline()
+    {
+        TimeSpan now=TimeSpan.Zero;var lifetime=new UiIdleLifetime(elapsed:()=>now);
+        var first=lifetime.Refresh()!.Value;now=first.DueAt;Assert.True(lifetime.TryBeginShutdown(first));
+        lifetime.ResumeAfterFailedShutdown();using(var save=lifetime.BeginDurableWork())Assert.Null(lifetime.Refresh());
+        var retry=lifetime.Refresh()!.Value;Assert.NotEqual(first,retry);
+        Assert.Equal(now+TimeSpan.FromSeconds(45),retry.DueAt);
+        Assert.False(lifetime.TryBeginShutdown(first));now=retry.DueAt;Assert.True(lifetime.TryBeginShutdown(retry));
+    }
 }

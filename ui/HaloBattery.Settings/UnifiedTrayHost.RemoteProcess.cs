@@ -146,14 +146,21 @@ internal sealed partial class UnifiedTrayHost
         try
         {
             Log("UI idle deadline armed seconds=45");
-            await Task.Delay(uiIdlePolicy.Remaining(ticket),deadline.Token);
+            if(!await uiIdlePolicy.WaitForDeadlineAsync(ticket,deadline.Token))return;
             if(!ReferenceEquals(uiIdle,deadline)||disposed||exiting||HasVisibleUi||durableUiWork!=0||runtime.WorkPending||settings is {RemoteWorkPending:true})return;
             if(!uiIdlePolicy.TryBeginShutdown(ticket))return;
             Log("UI idle deadline elapsed; retiring WinUI process without quitting tray");
             await ShutdownUiAsync();
         }
         catch(OperationCanceledException){ }
-        finally {if(ReferenceEquals(uiIdle,deadline)){uiIdle=null;deadline.Dispose();}}
+        finally
+        {
+            if(ReferenceEquals(uiIdle,deadline))
+            {
+                uiIdle=null;deadline.Dispose();
+                if(!disposed&&!exiting)ReconsiderUiIdle();
+            }
+        }
     }
     private IDisposable BeginDurableUiWork()
     {

@@ -44,7 +44,10 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
         try
         {
         child = new(runtime.Paths.DataDirectory, options, HandleChildRequestAsync);
-        child.ProcessExited += _ => Dispatch(() => memory.SurfaceClosed("ui"));
+        child.ProcessExited += _ => Dispatch(() =>
+        {
+            if (!child.ProcessId.HasValue) memory.SurfaceClosed("ui");
+        });
         child.ResponseWritten += operation =>
         { if (operation == "quit") Dispatch(() => { if (quitAfterReply) { quitAfterReply = false; Exit(); } }); };
         runtime.SnapshotChanged += PublishSnapshot;
@@ -110,6 +113,9 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
         try
         {
             await child.CallAsync("open", payload, dispatcher.Stopping, nativeInputIntent);
+            // An old child's exit can arrive while this open waits for its
+            // replacement. Restore the live surface after that handoff.
+            if (!disposed && !exiting && child.ProcessId.HasValue) memory.SurfaceOpened("ui");
             if (!disposed && !exiting && generation != 0) presentation.Complete(generation, successful: true);
         }
         catch (Exception error)

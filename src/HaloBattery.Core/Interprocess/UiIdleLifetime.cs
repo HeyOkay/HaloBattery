@@ -57,6 +57,29 @@ public sealed class UiIdleLifetime
     {
         lock(gate){var remaining=expected.DueAt-elapsed();return remaining>TimeSpan.Zero?remaining:TimeSpan.Zero;}
     }
+    public async Task<bool> WaitForDeadlineAsync(UiIdleTicket expected,CancellationToken cancel,
+        Func<TimeSpan,CancellationToken,Task>? delay=null)
+    {
+        delay??=Task.Delay;
+        while(true)
+        {
+            cancel.ThrowIfCancellationRequested();
+            TimeSpan remaining;
+            lock(gate)
+            {
+                if(shutdown||visible!=0||leases!=0||ticket!=expected)return false;
+                remaining=expected.DueAt-elapsed();
+                if(remaining<=TimeSpan.Zero)return true;
+            }
+            // Timer milliseconds and the monotonic deadline have different
+            // granularity. An early callback must keep waiting, not lose retirement.
+            await delay(TimeSpan.FromMilliseconds(Math.Max(1,Math.Ceiling(remaining.TotalMilliseconds))),cancel);
+        }
+    }
+    public void ResumeAfterFailedShutdown()
+    {
+        lock(gate){if(!shutdown)return;shutdown=false;CancelLocked();}
+    }
     private sealed class Lease(UiIdleLifetime owner):IDisposable
     {
         private int released;
