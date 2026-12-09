@@ -7,6 +7,12 @@ taken from ATK's own configurator (hub.atk.pro). The receiver is shared: the VXE
 #291, the ATK X1S and the A9 Plus 2.0 NK have all been seen on this id, so the name in
 PIDS does not claim one model.
 
+Its 8K sibling 373b:11dc, "NK mouse 8K NANO dongle" (#671, shipped with the ATK A9 Pro
+Max 3.0 NK), exposes the same collections. ATK's current web driver (ATK HUB 3.2.35,
+bpcdn.atkgear.com/hub-v3/production/3.2.35/static/filter-SLVo8CnF.js) lists both ids
+side by side in its BITMOUSE receiver filters - productId 4572 and 4630, usage page
+0xff05, usage 1, receiver, isNearlink - so it is read with the same frames.
+
 noosxe/atk-tool pull request #15 (closed for its size, not merged) tested this exact id
 and captured the battery exchange, so the two sources meet on the frame:
 
@@ -54,6 +60,7 @@ USAGE = (0xFF05, 0x0001)
 
 PIDS: Dict[Tuple[int, int], str] = {
     (0x373B, 0x1216): "ATK VXE NK mouse (2.4 GHz)",
+    (0x373B, 0x11DC): "ATK VXE NK mouse (8K receiver)",     # #671, ATK HUB's BITMOUSE list
     (0x373B, 0x1154): "ATK Zero (wired)",
     (0x373B, 0x124F): "ATK Zero (8K receiver)",
     (0x373B, 0x1155): "ATK Zero (2.4 GHz receiver)",
