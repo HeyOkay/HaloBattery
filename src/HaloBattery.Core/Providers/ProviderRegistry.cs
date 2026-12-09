@@ -13,12 +13,13 @@ public sealed record ProviderRegistryOptions
 }
 
 /// <summary>Explicit admitted providers, in the relative order of providers/__init__.py.
-/// Vendor controller readers are helpers owned by ControllerProvider, never separate pollers.
+/// Vendor controller readers are helpers owned by ControllerProvider; FlydigiProvider polls the
+/// FlyDigi one directly only while no XInput slot is connected (#614).
 /// Construction performs no enumeration, polling, file access or reflection scanning.</summary>
 public static class ProviderRegistry
 {
     public static IReadOnlyList<string> AdmittedNames { get; } = Array.AsReadOnly(new[]
-        { "aula", "aula_f108", "crociris", "scyrox", "semico", "zebronics", "evga", "niceboy", "piao", "pressplay", "ninjutso_sprime", "moondrop", "msi", "machenike", "arbiter", "areson", "alienware", "alienware_aw920h", "akg", "endorfy", "evision", "compx", "aula_a7pro", "pslink", "barracuda", "barracuda_x", "audeze", "razer", "wlmouse", "wraith", "mchose", "mchose_k99", "mchose_v9", "mchose_v9pro2", "vgn", "maono", "roccat", "bluetooth", "xinput", "logitech", "logitech_g435_rtk", "logitech_g325", "logitech_centurion", "logitech_g321", "steelseries", "steelseries_elite", "jbl", "jbl", "jbl", "keychron",
+        { "aula", "aula_f108", "crociris", "scyrox", "semico", "zebronics", "evga", "niceboy", "piao", "pressplay", "ninjutso_sprime", "moondrop", "msi", "machenike", "arbiter", "areson", "alienware", "alienware_aw920h", "akg", "endorfy", "evision", "compx", "aula_a7pro", "pslink", "barracuda", "barracuda_x", "audeze", "razer", "wlmouse", "wraith", "mchose", "mchose_k99", "mchose_v9", "mchose_v9pro2", "vgn", "maono", "roccat", "bluetooth", "xinput", "flydigi", "logitech", "logitech_g435_rtk", "logitech_g325", "logitech_centurion", "logitech_g321", "steelseries", "steelseries_elite", "jbl", "jbl", "jbl", "keychron",
           "nuphy", "darkrim", "atk_extra",
           "pulsar", "dareu", "hyperx", "hyperx_alpha2", "hyperx_cloud3", "hyperx_cloud_core", "hyperx_cloud3s", "playstation", "8bitdo", "nintendo", "shield", "asus", "glorious", "gs3075t", "lamzu_sw", "akko_s9", "gwolves", "lofree", "astro", "corsair", "kraken_v4", "cherry", "coolermaster", "royal_kludge", "zowie", "dji", "darmoshark", "darmoshark_telink", "lamzu", "lamzu", "io_aurora", "vaxee", "am_infinity", "blackshark_mtk", "nzxt", "steam", "inphic", "attackshark_r5", "irocks", "turtlebeach", "urx", "waizowl", "skullcandy", "rapoo", "ajazz", "sony_inzone", "sony_h9ii", "atk_nearlink", "fantech", "finalmouse", "fractal", "atk_keyboard", "attackshark_x66", "attackshark_r11", "hyperx_alpha_wireless", "jabra", "hyperx_cloud_flight", "hyperx_ngenuity", "hyperx_haste", "monsgeek", "royuan", "eweadn", "eweadn_ydx", "mchose_kb", "endgame_we", "endgame_4k", "plantronics", "phone_link", "blackshark_v3x", "ninjutso_sora_v3", "redsquare", "atk_n9", "hid_battery" });
 
@@ -71,6 +72,7 @@ public static class ProviderRegistry
         Admit(new RoccatProvider(sharedHid, clock));
         if (options.BluetoothEnabled) Admit(new BluetoothPnpProvider(bluetooth, clock));
         Admit(new ControllerProvider(controllers, sharedHid, clock));
+        Admit(new FlydigiProvider(sharedHid, clock));
         Admit(new LogitechProvider(sharedHid, clock));
         Admit(new LogitechG435RtkProvider(sharedHid, clock));
         Admit(new GenericHidProtocolProvider("logitech_g325", sharedHid, clock));

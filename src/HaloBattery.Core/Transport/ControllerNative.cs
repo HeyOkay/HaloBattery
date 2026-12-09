@@ -100,6 +100,19 @@ internal static partial class XInputNative
         public byte Type, Level;
     }
 
+    /// <summary>providers/xinput.py load_xinput (used by flydigi.py FlydigiProvider): xinput1_4
+    /// (Windows 8+), then xinput1_3, each only when it exports XInputGetBatteryInformation. The
+    /// result is XInputGetState's return code for a slot; null when neither library is present.</summary>
+    internal static Func<int, uint>? LoadGetState()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        if (Has("xinput1_4.dll")) return slot => GetState4((uint)slot, out _);
+        if (Has("xinput1_3.dll")) return slot => GetState3((uint)slot, out _);
+        return null;
+        static bool Has(string name) => NativeLibrary.TryLoad(name, typeof(XInputNative).Assembly, DllImportSearchPath.System32, out nint handle)
+            && NativeLibrary.TryGetExport(handle, "XInputGetState", out _) && NativeLibrary.TryGetExport(handle, "XInputGetBatteryInformation", out _);
+    }
+
     public static XInputReading Read(int slot)
     {
         try
