@@ -60,8 +60,35 @@ public sealed class HidCacheIsolationTests
     }
 
     [Fact]
-    public async Task SameVendorSingleFlightRereadsPresenceThenUsesCommittedClonedResult()
+    public async Task AnotherVendorsDeviceArrivingWhileItsReadIsHeldUpKeepsThisVendorCached()
     {
+        // test_hidlist.PerVendorCacheTest.test_a_held_up_enumeration_does_not_hold_back_the_cached_vendors (#660)
+        using var native = new Native();
+        using var presence = new Presence { Snapshot = new HashSet<string>(StringComparer.Ordinal) { PathB } };
+        var cache = new HidEnumerationCache(native, presence);
+        Assert.Single(cache.Enumerate(VendorB));
+        presence.Snapshot = PresentPaths();               // vendor A's device goes in
+        var a = Start(cache, VendorA);
+        Query? b = null;
+        try
+        {
+            Assert.True(native.EnteredA.Wait(Deadline));   // inside hidapi, waiting
+            b = Start(cache, VendorB);
+            Assert.Single(await b.Work.WaitAsync(Deadline)); // meanwhile: at once, from the cache
+            Assert.False(a.Work.IsCompleted);
+            Assert.Equal(1, cache.CacheHits);
+        }
+        finally { native.ReleaseA.Set(); await Drain(a); await Drain(b); }
+        Assert.Single(await a.Work);
+        Assert.Single(cache.Enumerate(VendorA));          // and its result is cached
+        Assert.Equal(2, native.Calls);
+    }
+
+    [Fact]
+    public async Task SameVendorSameDevicesJoinTheRunningReadAndGetClonedResult()
+    {
+        // hidlist.enumerate (#718): a reader asking for the same devices while that list is
+        // being read waits for the running call instead of starting another.
         using var native = new Native();
         using var presence = new Presence();
         var cache = new HidEnumerationCache(native, presence);
@@ -71,8 +98,9 @@ public sealed class HidCacheIsolationTests
         {
             Assert.True(native.EnteredA.Wait(Deadline));
             second = Start(cache, VendorA);
+            Assert.True(presence.SecondRead.Wait(Deadline)); // The second reader looks at the devices first.
             await AssertBlocked(second);
-            Assert.Equal(1, presence.Calls); // The second fresh read starts after the VID lane.
+            Assert.Equal(2, presence.Calls);
             Assert.Equal(1, native.Calls);
         }
         finally { native.ReleaseA.Set(); await Drain(first); await Drain(second); }
@@ -85,7 +113,85 @@ public sealed class HidCacheIsolationTests
         Assert.Equal(2, presence.Calls);
         Assert.Equal(1, native.Calls);
         Assert.Equal(1, cache.NativeEnumerations);
+        Assert.Equal(0, cache.CacheHits); // Joined, not served from the cache.
+        Assert.Single(cache.Enumerate(VendorA));
         Assert.Equal(1, cache.CacheHits);
+        Assert.Equal(1, native.Calls);
+    }
+
+    [Fact]
+    public async Task AFailedReadReachesTheReaderWaitingOnItAndIsNotCached()
+    {
+        // test_hidlist.PerVendorCacheTest.test_a_failed_refresh_reaches_the_reader_waiting_on_it
+        using var native = new Native { FailFirstA = true };
+        using var presence = new Presence();
+        var cache = new HidEnumerationCache(native, presence);
+        var first = Start(cache, VendorA);
+        Query? second = null;
+        try
+        {
+            Assert.True(native.EnteredA.Wait(Deadline));
+            second = Start(cache, VendorA);
+            Assert.True(presence.SecondRead.Wait(Deadline));
+            await AssertBlocked(second);
+        }
+        finally { native.ReleaseA.Set(); }
+        var one = await Assert.ThrowsAsync<IOException>(async () => { await first.Work.WaitAsync(Deadline); });
+        var two = await Assert.ThrowsAsync<IOException>(async () => { await second!.Work.WaitAsync(Deadline); });
+        Assert.Same(one, two);
+        Assert.Equal(1, native.Calls);
+        Assert.Equal(0, cache.NativeEnumerations);
+        Assert.Single(cache.Enumerate(VendorA)); // Nothing was cached from the failure.
+        Assert.Equal(2, native.Calls);
+    }
+
+    [Fact]
+    public async Task AReaderSeeingOtherDevicesStartsItsOwnReadAndTheNewerListStays()
+    {
+        // test_hidlist.PerVendorCacheTest.test_an_older_refresh_finishing_last_does_not_replace_the_newer_list:
+        // the older read (dongle only) stalls and the cable goes in. A reader that sees other
+        // devices does not join the older read. The native gate serializes the two hidapi calls
+        // here, so the store order is pinned by AnOlderTicketNeverReplacesTheCachedList.
+        var dongle = @"\\?\hid#vid_1234&pid_5502#dongle";
+        var cable = @"\\?\hid#vid_1234&pid_3524#cable";
+        var paths = new HashSet<string>(StringComparer.Ordinal) { dongle };
+        using var stalled = new ManualResetEventSlim();
+        using var olderListed = new ManualResetEventSlim();
+        var native = new Listing(() => paths);
+        var presence = new Snapshot(() => paths);
+        var cache = new HidEnumerationCache(native, presence);
+        int reads = 0;
+        native.AfterList = () => { if (Interlocked.Increment(ref reads) == 1) { olderListed.Set(); stalled.Wait(Deadline); } };
+        var older = Task.Factory.StartNew(() => cache.Enumerate(0x1234), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        Assert.True(olderListed.Wait(Deadline));
+        paths = new HashSet<string>(StringComparer.Ordinal) { dongle, cable };
+        var newer = Task.Factory.StartNew(() => cache.Enumerate(0x1234), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        await Task.Delay(50);
+        stalled.Set(); // The older read returns after the newer one started.
+        Assert.Single(await older.WaitAsync(Deadline));
+        Assert.Equal(2, (await newer.WaitAsync(Deadline)).Count);
+        Assert.Equal(2, native.Calls);
+        Assert.Equal(2, cache.Enumerate(0x1234).Count); // Still the newer list,
+        Assert.Equal(2, native.Calls);                   // served from the cache.
+    }
+
+    [Fact]
+    public void AnOlderTicketNeverReplacesTheCachedList()
+    {
+        // hidlist._store_locked (#718), independent of thread timing.
+        var dongle = @"\\?\hid#vid_1234&pid_5502#dongle";
+        var cable = @"\\?\hid#vid_1234&pid_3524#cable";
+        var paths = new HashSet<string>(StringComparer.Ordinal) { dongle, cable };
+        var native = new Listing(() => paths);
+        var cache = new HidEnumerationCache(native, new Snapshot(() => paths));
+        Assert.Equal(2, cache.Enumerate(0x1234).Count);
+        HidDeviceInfo[] stale = [Info(0x1234) with { ProductId = 9 }, Info(0x1234) with { ProductId = 9 }];
+        cache.Store(0x1234, paths, stale, 0); // An older call storing late is ignored.
+        Assert.All(cache.Enumerate(0x1234), device => Assert.Equal(1, device.ProductId));
+        Assert.Equal(1, native.Calls);
+        cache.Store(0x1234, paths, stale, long.MaxValue);
+        Assert.All(cache.Enumerate(0x1234), device => Assert.Equal(9, device.ProductId));
+        Assert.Equal(1, native.Calls);
     }
 
     [Theory]
@@ -179,6 +285,27 @@ public sealed class HidCacheIsolationTests
         if (query is null) return;
         try { await query.Work.WaitAsync(Deadline); }
         catch (IOException) { } // Expected in the failure case; all barrier releases still run.
+    }
+
+    private sealed class Snapshot(Func<IReadOnlySet<string>> paths) : IHidPresenceSource
+    {
+        public IReadOnlySet<string>? InterfacePaths() => paths();
+    }
+
+    /// <summary>Lists the devices present when the native call started (test_hidlist's fake).</summary>
+    private sealed class Listing(Func<IReadOnlySet<string>> present) : IHidTransport
+    {
+        private int calls;
+        public int Calls => Volatile.Read(ref calls);
+        public Action? AfterList { get; set; }
+        public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
+        {
+            Interlocked.Increment(ref calls);
+            var seen = present().Select(path => new HidDeviceInfo(System.Text.Encoding.UTF8.GetBytes(path), vendorId, 1, null, 0, null, null, 1, 1, 0)).ToArray();
+            AfterList?.Invoke();
+            return seen;
+        }
+        public IHidDevice OpenPath(byte[] path) => throw new InvalidOperationException("No device access is allowed.");
     }
 
     private sealed class Presence : IHidPresenceSource, IDisposable
