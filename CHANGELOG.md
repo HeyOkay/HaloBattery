@@ -8,6 +8,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Razer BlackWidow V4 Low-profile HyperSpeed on its receiver (`1532:02C9`, transaction id
+  `0x9F`, interface 2) and cable (`02CC`, `0x1F`, interface 3), from OpenRazer PR #2700 (#703).
+  The level on the receiver is confirmed by its owner (77 %); charging and the cable are not
+  yet.
 - ASUS ROG Strix Scope RX TKL Wireless (and Deluxe) on its own 2.4 GHz dongle
   (`0B05:1A07`): level and charging from the keyboard's `12 01` power query on the
   dongle's vendor collection, as G-Helper reads it (`AsusKeyboard.cs`,
@@ -172,6 +176,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Pulsar's 1K Dongle (`3710:5402`) is no longer shown as "Pulsar X2 V3": it also ships
   with the Xlite V4, whose owner confirmed the level and charging on it, so it is
   "Pulsar mouse (1K Dongle)" now; a rename carries over (#668).
+- Razer: a transaction id cached only because another app's packets came back on it no
+  longer pins an awake device as asleep once that app goes quiet; a "not responding" answer
+  is kept only from the id that answered before (#703). With Synapse or other RGB software
+  running, each packet for the other app now resends the request at once and reads it back
+  after 15 ms (up to ten times), to catch the answer between lighting frames (#703).
 - Rapoo VT9 Pro uses the cable's battery and charging report when available.
   With a silent cable, the receiver supplies the level and cable presence indicates
   charging. Both receiver collections are checked (#109).
