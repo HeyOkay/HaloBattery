@@ -66,7 +66,7 @@ DisableProgramGroupPage=yes
 DefaultGroupName={#AppName}
 UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\{#AppExe}
-SetupIconFile=..\halo.ico
+SetupIconFile=..\assets\halo.ico
 LicenseFile=..\LICENSE
 #ifdef OutputDirectory
 OutputDir={#OutputDirectory}

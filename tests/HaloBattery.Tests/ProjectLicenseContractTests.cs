@@ -67,6 +67,19 @@ public sealed class ProjectLicenseContractTests
     }
 
     [Fact]
+    public void InstallerUsesTheCanonicalIconAvailableInACleanCheckout()
+    {
+        string installer = Path.Combine(Repo, "installer", "HaloBattery.iss");
+        string directive = Assert.Single(File.ReadAllLines(installer, Encoding.UTF8),
+            line => line.StartsWith("SetupIconFile=", StringComparison.Ordinal));
+        string referenced = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(installer)!,
+            directive["SetupIconFile=".Length..].Replace('\\', Path.DirectorySeparatorChar)));
+        Assert.Equal(Path.Combine(Repo, "assets", "halo.ico"), referenced);
+        Assert.Equal("30daba080fe5b5c5545886217d673062ef18ba0277342ddd02ebf0e618b8c920",
+            Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(referenced))));
+    }
+
+    [Fact]
     public void ProductionAndContractAssembliesEmbedTheSameLicenseWithoutAddingPayloadFiles()
     {
         foreach (string project in new[]
