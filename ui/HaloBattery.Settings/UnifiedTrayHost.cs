@@ -222,7 +222,7 @@ internal sealed partial class UnifiedTrayHost : ITrayPresentation,IDisposable
  {
   var update=runtime.UpdateSnapshot;
   if(string.IsNullOrEmpty(update.Version))return null;
-  string key=update.Progress is not null?"menu.downloading":update.InstallOk?"menu.install_update":"menu.download";
+  string key=HaloBattery.Core.Updates.UpdateItemText.Key(update);
   return localizer.Translate(key,runtime.Config["language"]?.GetValue<string>()??"en",parameters:
    new Dictionary<string,object?>{{"version",update.Version},{"progress",update.Progress}});
  }

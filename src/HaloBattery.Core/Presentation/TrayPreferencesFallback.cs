@@ -66,6 +66,8 @@ public static class TrayPreferencesFallback
             Toggle("status_file", "preferences.status_file", false),
             new("fallback:autostart", T("preferences.autostart")) { IsChecked = autostart, Invoke = () => actions.SetAutostart(!autostart) },
             Toggle("update_check", "preferences.updates", true),
+            // Python App.build_menu (#631): the opt-in sits between update checks and "Check now".
+            Toggle(HaloBattery.Core.Updates.AutoUpdatePolicy.AutoKey, "preferences.auto_updates", false),
             new("fallback:checkUpdate", T("preferences.check_now")) { Invoke = actions.CheckUpdates }
         };
         return result;

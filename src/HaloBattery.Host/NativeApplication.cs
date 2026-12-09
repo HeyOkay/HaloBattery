@@ -67,6 +67,10 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
         catch { nativeMenu?.Dispose(); nativeDay?.Dispose(); runtime.Dispose(); memory.Dispose(); throw; }
     }
     public void BindDispatchOwner(Func<Func<bool>, bool> owner) { /* Native runtime state is owned by the independent main-thread pump. */ }
+    // Python SettingsHost.busy_for_update (#631). Settings lives in the WinUI child, which retires only
+    // after 45 s without visible UI or durable work, so a live child process counts as busy (conservative).
+    public bool BusyForUpdate => disposed || exiting || child.ProcessId.HasValue
+        || nativeDay is { IsVisible: true } || nativeMenu is { IsVisible: true };
     public void Dispatch(Action action) => dispatcher.TryPost(() =>
     {
         if (disposed) return;
@@ -94,6 +98,8 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
         bool nativeInputIntent = false)
     {
         if (disposed || exiting) return;
+        // Python App.open_settings (#631): Settings never opens once the update handoff began.
+        if (kind == "settings" && runtime.UpdateHandoffActive) return;
         memory.SurfaceOpened("ui");
         bool surfaceRequest = kind is not ("notification" or "open-release");
         long generation = surfaceRequest ? presentation.Begin() : 0;
