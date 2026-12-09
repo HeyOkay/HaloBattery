@@ -220,7 +220,9 @@ SET_REPORT_FALLBACK_PIDS = {(0x373B, 0x12A7)}
 
 SONIX_VID = 0x3710
 SONIX_PIDS = {
-    0x5402: ("Pulsar X2 V3 (1K receiver)", False),
+    # the receiver names itself "1K Dongle" and ships with more than one mouse: the
+    # X2 V3 (BatteryHub) and the Xlite V4 (#668, level and charging confirmed)
+    0x5402: ("Pulsar mouse (1K Dongle)", False),
     0x5403: ("Pulsar X2 V3 Mini (8K wireless)", False),
     0x3402: ("Pulsar X2 V3 Mini (wired)", True),
     0x3406: ("Pulsar X2 V3 eS (wired)", True),

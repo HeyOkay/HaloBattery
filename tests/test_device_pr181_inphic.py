@@ -261,6 +261,153 @@ class PollTest(unittest.TestCase):
         self.assertEqual([(s.key, s.name, s.level, s.charging) for s in out],
                          [("inphic:fa60", "Attack Shark X11", 95, False)])
 
+    def test_the_inphic_in6_with_model_0x41_reads(self):
+        # `03 41 40 01 30` = 48 %, caught on the IN6's fa60 receiver ("Beken") in #691
+        frame = [0x03, 0x41, 0x40, 0x01, 0x30]
+        self.assertEqual(I.parse_frame(frame, ATTACK), (48, False))
+        self.assertEqual(I.parse_frame([0x03, 0x41, 0x40, 0x03, 0x30], ATTACK), (None, True))
+        self.assertIsNone(I.parse_frame(frame, INPHIC))   # fa65's list does not take it
+        entries = receiver_entries(pid=0xFA60, prefix=b"as")
+        cols = self.cols(entries, replies=(frame,), answer=AS_STATUS_PATH)
+        out = self.poll(entries, cols)
+        self.assertEqual([(s.key, s.name, s.level, s.charging) for s in out],
+                         [("inphic:fa60", "Inphic IN6", 48, False)])
+
+    # #691: with the charging cable in, the IN6's fa60 receiver leaves the system and
+    # the mouse enumerates as 1d57:fa41, announcing on the same 000a:0000 collection
+    IN6_LEVEL67 = [0x03, 0x41, 0x40, 0x01, 0x43]
+    IN6_CABLE = [0x03, 0x41, 0x40, 0x03, 0x3B]      # its owner's capture on fa41
+
+    def in6_cable_entries(self):
+        return [dict(e, product_string="USB Gaming Mouse")
+                for e in receiver_entries(pid=0xFA41, prefix=b"wd")]
+
+    def test_the_in6_on_its_cable_shows_charging_on_the_receivers_icon(self):
+        cable = self.in6_cable_entries()
+        cols = self.cols(cable, replies=(self.IN6_CABLE,), answer=cable[4]["path"])
+        out = self.poll(cable, cols)
+        # the charging frame's last byte is not a level, as everywhere in the family
+        self.assertEqual([(s.key, s.name, s.level, s.charging, s.online) for s in out],
+                         [("inphic:fa60", "Inphic IN6", None, True, True)])
+        self.assertEqual(self.provider._chosen.get(0xFA41), cable[4]["path"])
+
+    def test_the_receivers_level_stays_while_the_in6_charges_then_clears(self):
+        rx = receiver_entries(pid=0xFA60, prefix=b"as")
+        cable = self.in6_cable_entries()
+        cols = self.cols(rx + cable, replies=(self.IN6_LEVEL67,), answer=AS_STATUS_PATH)
+        out = self.poll(rx, cols)
+        self.assertEqual([(s.key, s.level, s.charging) for s in out],
+                         [("inphic:fa60", 67, False)])
+        # cable in: the receiver is gone, the wired id announces charging
+        cols[cable[4]["path"]].replies = [self.IN6_CABLE]
+        self.now[0] += 30
+        out = self.poll(cable, cols)
+        self.assertEqual([(s.key, s.name, s.level, s.charging, s.online) for s in out],
+                         [("inphic:fa60", "Inphic IN6", 67, True, True)])
+        # cable out: the receiver is back but has not announced yet in this window -
+        # the kept level is shown on battery, not still charging
+        self.now[0] += 30
+        out = self.poll(rx, cols)
+        self.assertEqual([(s.key, s.level, s.charging) for s in out],
+                         [("inphic:fa60", 67, False)])
+
+    def test_the_name_stays_while_the_cable_is_in_and_the_receiver_is_silent(self):
+        # #691 test build 2: on the owner's PC the receiver stays listed with the cable in
+        # but goes quiet. From the second poll on, the receiver's kept reading (same
+        # icon) carried the generic receiver name, because the model learned on the
+        # cable was stored under the cable id.
+        rx = receiver_entries(pid=0xFA60, prefix=b"as")
+        cable = self.in6_cable_entries()
+        cols = self.cols(rx + cable, replies=(), answer=AS_STATUS_PATH)
+        names = []
+        for _ in range(3):
+            cols[cable[4]["path"]].replies = [self.IN6_CABLE]
+            self.now[0] += 5
+            out = self.poll(rx + cable, cols)
+            names.append([(s.key, s.name, s.charging) for s in out])
+        self.assertEqual(names, [[("inphic:fa60", "Inphic IN6", True)]] * 3)
+        self.assertIn("[Inphic] pid=fa60 'Inphic IN6'", "\n".join(self.provider.diagnostics()))
+
+    def test_the_cable_id_only_takes_the_in6s_model_code(self):
+        self.assertIsNone(I.parse_frame(AS_31, I.PIDS[0xFA41][1]))
+        cable = self.in6_cable_entries()
+        cols = self.cols(cable, replies=(AS_31,), answer=cable[4]["path"])
+        self.assertEqual(self.poll(cable, cols), [])
+
+    def test_receiver_and_cable_together_make_one_icon_and_charging_wins(self):
+        rx = receiver_entries(pid=0xFA60, prefix=b"as")
+        cable = self.in6_cable_entries()
+        cols = self.cols(rx + cable, replies=(self.IN6_LEVEL67,), answer=AS_STATUS_PATH)
+        cols[cable[4]["path"]].replies = [self.IN6_CABLE]
+        out = self.poll(rx + cable, cols)
+        self.assertEqual([(s.key, s.level, s.charging) for s in out],
+                         [("inphic:fa60", 67, True)])
+
+    X11_95 = [0x03, 0x55, 0x40, 0x01, 0x5F]
+
+    def test_a_different_fa60_mouse_and_a_wired_in6_stay_two_icons(self):
+        # PR #715 review: an X11 on an fa60 receiver at 95 % and an IN6 charging on its
+        # fa41 cable. The cable must not share the X11's icon, or its charge-only
+        # frame would reuse 95 % and hide the X11.
+        rx = receiver_entries(pid=0xFA60, prefix=b"as")
+        cable = self.in6_cable_entries()
+        cols = self.cols(rx + cable, replies=(self.X11_95,), answer=AS_STATUS_PATH)
+        cols[cable[4]["path"]].replies = [self.IN6_CABLE]
+        want = [("inphic:fa60", "Attack Shark X11 / R1 / X3 Max", 95, False),
+                ("inphic:fa41", "Inphic IN6", None, True)]
+        out = self.poll(rx + cable, cols)
+        self.assertEqual([(s.key, s.name, s.level, s.charging) for s in out], want)
+        # next poll, both announce again: still two icons, no level crosses over
+        cols[AS_STATUS_PATH].replies = [self.X11_95]
+        cols[cable[4]["path"]].replies = [self.IN6_CABLE]
+        self.now[0] += 5
+        out = self.poll(rx + cable, cols)
+        self.assertEqual([(s.key, s.name, s.level, s.charging) for s in out], want)
+
+    def test_an_unplugged_x11_does_not_decide_the_in6s_icon(self):
+        # PR #715 review: an X11 read on an fa60 receiver, then that receiver unplugged
+        # and only the IN6's cable connected. The X11's model must not send the IN6 to
+        # its own fa41 icon, and the X11's kept 95 % must not show for the cable.
+        rx = receiver_entries(pid=0xFA60, prefix=b"as")
+        cable = self.in6_cable_entries()
+        cols = self.cols(rx + cable, replies=(self.X11_95,), answer=AS_STATUS_PATH)
+        out = self.poll(rx, cols)
+        self.assertEqual([(s.key, s.level) for s in out], [("inphic:fa60", 95)])
+        seen = []
+        for replies in ([], [self.IN6_CABLE]):                   # silent first, then charging
+            cols[cable[4]["path"]].replies = list(replies)
+            self.now[0] += 5
+            seen.append([(s.key, s.name, s.level, s.charging)
+                         for s in self.poll(cable, cols)])
+        self.assertEqual(seen, [[], [("inphic:fa60", "Inphic IN6", None, True)]])
+        # the IN6 back on its own receiver keeps the same icon
+        cols[AS_STATUS_PATH].replies = [self.IN6_LEVEL67]
+        self.now[0] += 5
+        out = self.poll(rx, cols)
+        self.assertEqual([(s.key, s.name, s.level, s.charging) for s in out],
+                         [("inphic:fa60", "Inphic IN6", 67, False)])
+
+    def test_a_kept_level_is_not_reused_by_another_models_charging_frame(self):
+        # the level on an icon belongs to the model that sent it: an IN6's 67 % kept
+        # on fa60 is not shown for an X11 that then announces only "charging" there
+        rx = receiver_entries(pid=0xFA60, prefix=b"as")
+        cols = self.cols(rx, replies=(self.IN6_LEVEL67,), answer=AS_STATUS_PATH)
+        self.poll(rx, cols)
+        cols[AS_STATUS_PATH].replies = [[0x03, 0x55, 0x40, 0x03, 0x5F]]
+        self.now[0] += 5
+        out = self.poll(rx, cols)
+        self.assertEqual([(s.key, s.name, s.level, s.charging) for s in out],
+                         [("inphic:fa60", "Attack Shark X11 / R1 / X3 Max", None, True)])
+
+    def test_the_diagnostics_header_names_the_model_once_seen(self):
+        # the reporter noticed the header still said the receiver's generic name (#691)
+        rx = receiver_entries(pid=0xFA60, prefix=b"as")
+        cols = self.cols(rx, replies=(self.IN6_LEVEL67, self.IN6_LEVEL67),
+                         answer=AS_STATUS_PATH)
+        self.poll(rx, cols)
+        self.poll(rx, cols)
+        self.assertIn("[Inphic] pid=fa60 'Inphic IN6'", "\n".join(self.provider.diagnostics()))
+
     def test_both_receivers_present_read_side_by_side(self):
         entries = receiver_entries() + receiver_entries(pid=0xFA60, prefix=b"as")
         cols = self.cols(entries, replies=(LEVEL75,), answer=STATUS_PATH)
