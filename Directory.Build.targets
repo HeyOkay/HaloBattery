@@ -61,6 +61,7 @@
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/nzxt.json" LogicalName="HaloBattery.ProtocolDefinitions.nzxt.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/urx.json" LogicalName="HaloBattery.ProtocolDefinitions.urx.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/vaxee.json" LogicalName="HaloBattery.ProtocolDefinitions.vaxee.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/zebronics.json" LogicalName="HaloBattery.ProtocolDefinitions.zebronics.json" />
   </ItemGroup>
   <Target Name="RequireHaloBatteryReleaseVersion" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(Version)' != '$(HaloBatteryReleaseVersion)' or '$(InformationalVersion)' != '$(HaloBatteryReleaseVersion)'" Text="Use the canonical HaloBatteryReleaseVersion from Directory.Build.props." />

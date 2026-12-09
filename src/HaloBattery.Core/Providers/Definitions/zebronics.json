@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "name": "zebronics",
+  "sources": [
+    "providers/zebronics.py (#576): ZebronicsProvider._pick/_query/poll, parse_level and _strip_id; BatteryHub 1.1.1 src/drivers/zebronics.cpp (GPL-3.0-or-later; protocol reference only). Read-only GET_FEATURE report 06 on the CompX vendor collection ff02:0002; no request is written.",
+    "tests/test_bh_batch2.py ZebronicsTest; docs/protocols.md: Zebronics wireless mouse. Battery-only mouse, so the charger state is unknown."
+  ],
+  "vendorIds": [
+    13652
+  ],
+  "groups": [
+    {
+      "key": "zebronics:3554fc0a",
+      "name": "Zebronics wireless mouse",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 64522,
+          "cable": false,
+          "exchange": "level",
+          "filter": {
+            "page": 65282,
+            "usage": 2,
+            "featureLength": {
+              "min": 8,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "level",
+      "sendKind": "none",
+      "readKind": "getFeature",
+      "reportId": 6,
+      "readLength": 8,
+      "parser": "level",
+      "readErrorPolicy": "abort"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "level",
+      "cases": [
+        {
+          "minLength": 8,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                6
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                2
+              ]
+            }
+          ],
+          "level": {
+            "offset": 5,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          },
+          "chargingKnown": false
+        }
+      ],
+      "stripPrefix": {
+        "prefix": [
+          0,
+          6
+        ],
+        "minLength": 2,
+        "remove": 1
+      }
+    }
+  ]
+}
