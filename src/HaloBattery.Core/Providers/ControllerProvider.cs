@@ -31,7 +31,13 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
     public static int? WgiLevel(WgiReading report)
     {
         int? level = report.StatusNormalized == "notpresent" ? null : CapacityLevel(report.Remaining, report.Full);
-        return report.VendorId == 0x3537 && report.ProductId == 0x1098 && report.StatusNormalized == "discharging" && report.Placeholder ? null : level;
+        if (report.VendorId == 0x3537 && report.ProductId == 0x1098 && report.StatusNormalized == "discharging" && report.Placeholder) return null;
+        // providers/wgi.py (#665, a5ee85eb; fc2dc6fe keeps 109c): GameSir G7 Pro as 3537:6701 reports a
+        // constant Discharging 100 of 1000 with no rate (10 %) whatever the charge. Only that exact
+        // report on that identity is refused; its Xbox mode (3537:109c) report moves and is kept.
+        if (report.VendorId == 0x3537 && report.ProductId == 0x6701 && report.Remaining is int remain && remain == 100
+            && report.Full is int full && full == 1000 && report.Rate is null && report.StatusNormalized == "discharging") return null;
+        return level;
     }
     public static (int Level, bool Charging, string Approx)? Interpret(int type, int grade, int? last)
     {
@@ -112,6 +118,15 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
             bool ultimate3c = own is {VendorId:Eightbitdo3cBatteryReader.Vid,ProductId:Eightbitdo3cBatteryReader.Pid};
             bool gamesir = own?.VendorId == GamesirBatteryReader.Vid && (GamesirBatteryReader.IsSupported(own.ProductId) || (own.ProductId == GamesirBatteryReader.WiredPid && hid is not null && new GamesirBatteryReader(hid).SupportedCollections().Count > 0));
             var eligible = snapshot.Reports.Where(r => r.VendorId is 0x045E or 0x3537 or FlydigiBatteryReader.Vid || (beitong && r.VendorId == BeitongBatteryReader.Vid && r.ProductId == BeitongBatteryReader.Pid)).ToArray();
+            // #596 (providers/xinput.py, 1c030920): a third-party Xbox-protocol pad can report a real
+            // Windows.Gaming.Input percentage under its own vendor id while XInput says "disconnected"
+            // or only "medium". With one slot and one report the pairing is exact; a remain=full=1000
+            // placeholder is still not a measurement.
+            if (eligible.Length == 0 && own is { Level: not null, Placeholder: false })
+            {
+                eligible = [own];
+                diag.Add($"[XInput] slot {slots[0].Slot}: Windows.Gaming.Input report {own.VendorId:x4}:{own.ProductId:x4} accepted for the single controller");
+            }
             WgiReading? rep = slots.Length == 1 && eligible.Length == 1 ? eligible[0] : null;
             if (eligible.Length > 0 && rep is null) diag.Add("[XInput] WGI list order is not slot identity; using per-slot battery grades.");
             ControllerBatteryReading? vendor = null;
