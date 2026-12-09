@@ -78,3 +78,77 @@ class HeldProviderControlTests(HideRenameTestCase):
         controller.set_provider("razer", True)
         self.assertEqual(set(app.cfg["disabled_providers"]), HELD)
         self.assertTrue(all(HELD <= set(saved["disabled_providers"]) for saved in self.saved))
+
+
+class OptInProviderTests(HideRenameTestCase):
+    def test_turning_airpods_off_in_settings_stops_its_listener_at_once(self):
+        # #699 review: not after the 11-minute idle timeout, and nothing it heard survives
+        from providers import airpods
+        from test_airpods import CAPTURE, FakeWatcher
+        FakeWatcher.instances = []
+        provider = airpods.AirPodsProvider(watcher_factory=FakeWatcher, clock=lambda: 1000.0,
+                                           listen_first=0)
+        app = make_app()
+        app.bt_cache, app.hid_results = [], []
+        app.providers = [provider]
+        controller = SettingsController(app)
+        controller.set_provider("airpods", True)
+        provider.poll()
+        watcher = FakeWatcher.instances[0]
+        watcher.on_advert(1, -50, CAPTURE)
+        self.assertEqual(1, len(provider.poll()))
+        controller.set_provider("airpods", False)
+        self.assertTrue(watcher.stopped)
+        watcher.on_advert(1, -50, CAPTURE)            # already on its way when it was stopped
+        watcher.alive = False
+        # a poll the scheduler claimed before the switch, entering poll() only now
+        self.assertEqual([], provider.poll())
+        self.assertEqual(1, len(FakeWatcher.instances))
+        watcher.alive = True
+        controller.set_provider("airpods", True)
+        self.assertEqual([], provider.poll())
+        watcher.alive = False
+        self.assertEqual([], provider.poll())
+        self.assertEqual(2, len(FakeWatcher.instances))
+        self.assertFalse(FakeWatcher.instances[1].stopped)
+
+    def test_each_listener_is_told_its_setting_before_the_next_poll(self):
+        calls = []
+        def fake(name):
+            p = mock.Mock(stop_listening=lambda: calls.append(("stop", name)),
+                          allow_listening=lambda: calls.append(("allow", name)))
+            p.name = name
+            return p
+        app = make_app({"enabled_providers": ["fastpair"]})
+        app.providers = [fake("airpods"), fake("fastpair"), mock.Mock(spec=["name", "poll"])]
+        app.sync_listeners()
+        self.assertEqual([("stop", "airpods"), ("allow", "fastpair")], calls)
+
+    def test_a_provider_enabled_at_startup_listens_from_the_first_poll(self):
+        from providers import airpods
+        from test_airpods import FakeWatcher
+        FakeWatcher.instances = []
+        provider = airpods.AirPodsProvider(watcher_factory=FakeWatcher, clock=lambda: 1000.0,
+                                           listen_first=0)
+        app = make_app({"enabled_providers": ["airpods"]})
+        app.providers = [provider]
+        app.configure_polling()                       # what every poll and refresh goes through
+        provider.poll()
+        self.assertEqual(1, len(FakeWatcher.instances))
+
+    def test_airpods_is_off_until_turned_on_and_off_again(self):
+        app = make_app({"disabled_providers": ["lamzu_sw"]})
+        app.bt_cache, app.hid_results = [], []
+        controller = SettingsController(app)
+        self.assertIn("airpods", app.disabled_providers())
+        controller.set_provider("airpods", True)
+        self.assertNotIn("airpods", app.disabled_providers())
+        self.assertEqual(app.cfg["enabled_providers"], ["airpods"])
+        self.assertEqual(app.cfg["disabled_providers"], ["lamzu_sw"])
+        controller.set_provider("razer", False)
+        self.assertEqual(set(app.cfg["disabled_providers"]), {"lamzu_sw", "razer"})
+        self.assertNotIn("airpods", app.disabled_providers())
+        controller.set_provider("airpods", False)
+        self.assertIn("airpods", app.disabled_providers())
+        self.assertEqual(app.cfg["enabled_providers"], [])
+        self.assertEqual(set(app.cfg["disabled_providers"]), {"lamzu_sw", "razer"})

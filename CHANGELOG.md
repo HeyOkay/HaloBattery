@@ -22,6 +22,15 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - ASUS ROG Pelta headset (`0B05:1B84`): level and charging on its 2.4 GHz receiver,
   with the exchange G-Helper uses (#199, #678). Confirmed by its owner on the dongle:
   53 % and the charging state with the cable in.
+- AirPods (experimental, off until turned on in Settings → Advanced): the earbuds and the
+  case, in 10 % steps, from the proximity-pairing advertisement AirPods broadcast over
+  Bluetooth LE (#40). Windows' own advertisement watcher runs in passive mode inside the
+  app - listen only, no new dependency, nothing sent to the earbuds. Another pair of the
+  same model nearby can be shown instead of yours; weaker signals than -70 dBm are ignored.
+- Google Fast Pair earbuds, e.g. Pixel Buds (experimental, off until turned on in
+  Settings → Advanced): the earbuds and the case from the battery notification in their
+  Fast Pair advertisement, as Google's specification describes it, with the same listener.
+  The advertisement names no model, so the entries are called "Fast Pair earbuds".
 - FlyDigi Vader 5 Pro: standalone HID battery polling when no XInput slot is
   connected, including when the XInput interface is disabled for Steam Input
   (#614). Silent endpoints pause for 15 seconds between attempts; shorter device

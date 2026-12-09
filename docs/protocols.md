@@ -1852,6 +1852,83 @@ Protocol from [ShadowBitBasher/DJI-Mic-Control](https://github.com/ShadowBitBash
 
 ## Bluetooth
 
+### AirPods (experimental)
+
+**Connection:** Bluetooth LE advertisement - listen only, no pairing to the PC needed.
+**Off until turned on:** Settings → Advanced → Compatibility → AirPods (experimental).
+
+AirPods give Windows no battery at all (no HID collection, no Bluetooth battery property), so
+the Windows Bluetooth reader never sees a level for them. They do broadcast Apple's
+"proximity pairing" advertisement - the packet an iPhone reads to show its battery card -
+while the case is open or an earbud is out of it. Halo runs Windows' own
+`BluetoothLEAdvertisementWatcher` in passive mode inside the app (no package, no PowerShell;
+`providers/ble_adverts.py`): no scan request is sent and nothing is connected to. Of Apple's
+manufacturer data (company `0x004C`, the two company-id bytes already removed by Windows) it
+reads the message of type `0x07` and length `0x19`:
+
+| Byte | Meaning |
+|---|---|
+| 2 | `0x01` (paired mode; anything else is ignored) |
+| 3-4 | model id, little endian: `0x2002` AirPods, `0x200F` AirPods 2, `0x2013` AirPods 3, `0x2019` / `0x201B` AirPods 4, `0x200E` AirPods Pro, `0x2014` / `0x2024` AirPods Pro 2, `0x2027` AirPods Pro 3 |
+| 5 | status: bit 5 set = the left earbud is the one broadcasting ("primary"); bits 1 / 3 = primary / other earbud in an ear; bit 2 = both in the case; bit 6 = the broadcasting earbud is in the case |
+| 6 | earbuds: low nibble = primary, high nibble = the other one |
+| 7 | low nibble = case; bit 4 / bit 5 = primary / other earbud charging; bit 6 = case charging |
+
+A level nibble of 0-10 is 0-100 %; `0xF` means not known (the case while both earbuds are in
+ears) and `0xB`-`0xE` are treated the same way. Single-battery models (AirPods Max, Beats
+headphones) and unknown model ids are not read.
+
+Sources, for the layout only: furiousMAC/continuity `messages/proximity_pairing.md`, after
+Celosia and Cunche, "Discontinued Privacy: Personal Data Leaks in Apple Bluetooth-Low-Energy
+Continuity Protocols" (PoPETs 2020); bhemsen/PodBridge `docs/research/continuity-parser.md`,
+which compares AirPodsDesktop, CAPod and librepods field by field and is where the status-bit-5
+swap and the `0xF` rule come from. No code was taken from them.
+
+Shown: one entry with the weaker earbud (the one that runs out first) and one for the case
+while its level is known, both as "about NN %" since the steps are 10 %. With the earbuds back
+in the closed case the advertisements stop; the last reading stays greyed for 30 minutes.
+Advertisements are public, so another pair of the same model nearby looks exactly like yours:
+anything weaker than -70 dBm is ignored, and of several pairs of one model the strongest is
+used, and a case level is only ever shown beside the pair that reported it. That is why the
+reader is experimental and off by default. For the same reason Diagnostics list what was
+decoded and how strong it was, never the sender's Bluetooth address or its raw advertisement:
+the winning pair may be a bystander's.
+
+Listening is off until the app tells the reader it is turned on. Turning it off stops its
+watcher at once and forgets what it heard; anything the stopped watcher still delivers is
+dropped, a poll the scheduler had already claimed starts nothing (the switch is checked under
+the lock that starts a watcher), and turned on again a new watcher starts only after the old
+one has ended. The COM handler Windows calls outlives its watcher, so it passes on only events whose
+sender is the watcher it serves now (compared by COM identity), and a released handler rests
+30 seconds before a new watcher reuses it.
+
+### Google Fast Pair earbuds (experimental)
+
+**Connection:** Bluetooth LE advertisement - listen only, no pairing to the PC needed.
+**Off until turned on:** Settings → Advanced → Compatibility → Fast Pair earbuds (experimental).
+
+Earbuds that support Google Fast Pair (Pixel Buds and many Android earbuds) advertise the
+Fast Pair service, 16-bit UUID `0xFE2C`. Outside pairing mode its service data is "Fast Pair
+Account Data", to which earbuds can add a battery notification - typically while the case is
+open. The same in-app watcher as for AirPods hands over that service data (`providers/fastpair.py`):
+
+| Byte | Meaning |
+|---|---|
+| 0 | version and flags, `0x00` (another version is ignored) |
+| then | fields `0bLLLLTTTT` + L bytes: type 0 / 2 account key filter, 1 salt, 3 / 4 battery values (show / hide UI), 7 / 8 model id and capabilities |
+| battery values | left earbud, right earbud, case; each `0bSVVVVVVV`: S = charging, V = 0-100 %, `0x7F` = unknown |
+
+A bare three-byte service data is the pairing-mode model id and has no battery; one battery
+value is shown as a single headphone. Source: Google's Fast Pair specification
+(developers.google.com/nearby/fast-pair/specifications, "Advertising: When not discoverable"
+and "Battery Notification", CC BY 4.0).
+
+The advertisement does not say whose earbuds they are or which model: the account key filter
+can only be matched with the account key the phone holds, and the model id is sent only in
+pairing mode. The entries are therefore called "Fast Pair earbuds" and "Fast Pair earbuds
+case", and other Fast Pair earbuds nearby can show instead of yours; as with AirPods, signals
+weaker than -70 dBm are ignored and the strongest wins. Levels are whole percent.
+
 ### Bluetooth devices, tested on the 1MORE SonoFlow headset
 
 **Connection:** Bluetooth (on by default, can be turned off in the menu)

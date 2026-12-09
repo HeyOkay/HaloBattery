@@ -70,7 +70,7 @@ _diagnostic_exit = _device_diagnostics.dispatch(sys.argv[1:])
 if _diagnostic_exit is not None:
     raise SystemExit(_diagnostic_exit)
 
-from halo.provider_policy import available_provider_labels, provider_available
+from halo.provider_policy import OPT_IN_PROVIDERS, available_provider_labels, provider_available
 
 APPDATA_DIR = os.environ.get("APPDATA", os.path.expanduser("~"))
 PORTABLE_MARKER = "portable.txt"   # next to the app: keep settings and the log in its folder
@@ -165,7 +165,7 @@ from providers import (AmInfinityProvider, AstroProvider, AsusProvider,  # noqa:
                        EightBitDoProvider, PhoneLinkProvider,
                        GWolvesProvider, HyperXAlpha2Provider, HyperXCloud3Provider, HyperXCloud3SProvider,
                        HyperXCloudCoreProvider, HyperXProvider, IoAuroraProvider, JblProvider,
-                       JblQuantum350Provider, KeychronProvider, AkgProvider, AlienwareAw920hProvider, AulaA7ProProvider, PsLinkProvider, NuphyProvider, DarkrimProvider, AtkExtraProvider, CrocirisProvider, ScyroxProvider, SemicoProvider, ZebronicsProvider, EvgaProvider, NiceboyProvider, PiaoProvider, PressPlayProvider, LamzuProvider, LofreeProvider,
+                       JblQuantum350Provider, KeychronProvider, AkgProvider, AlienwareAw920hProvider, AulaA7ProProvider, PsLinkProvider, NuphyProvider, DarkrimProvider, AtkExtraProvider, CrocirisProvider, ScyroxProvider, SemicoProvider, ZebronicsProvider, EvgaProvider, NiceboyProvider, PiaoProvider, AirPodsProvider, FastPairProvider, PressPlayProvider, LamzuProvider, LofreeProvider,
                        LogitechProvider, LogitechCenturionProvider, LogitechG321Provider, LogitechG325Provider,
                        CompxMiceProvider, EndorfyProvider, EvisionProvider, HyperxHasteProvider,
                        LogitechG435RtkProvider,
@@ -246,6 +246,8 @@ DEFAULTS = {
     # games that use DirectInput stop seeing the controller (#96)
     "playstation_full_mode": False,
     "disabled_providers": [],     # provider names turned off in Preferences > Device types
+    # device types that stay off until turned on in Device types (OPT_IN_PROVIDERS)
+    "enabled_providers": [],
     "time_left": True,      # "about N h of use left" in the tooltip (history.py)
     "percent_in_icon": False,  # the level as a number in the ring, instead of the pictogram
     "custom_icons": {},   # device key -> verified locally cached Iconify asset ID
@@ -291,6 +293,8 @@ PROVIDER_LABELS = {
     "evga": "EVGA X20",
     "niceboy": "Niceboy MW400",
     "piao": "IPI PIAO mice",
+    "airpods": "AirPods (experimental)",
+    "fastpair": "Fast Pair earbuds (experimental)",
     "pressplay": "Press Play ICARUS V2",
     "darmoshark": "Darmoshark N5",
     "darmoshark_telink": "Darmoshark N3 / M3 / M3S (2.4 GHz)",
@@ -389,7 +393,7 @@ def make_providers(jbl_listen_first: float = 0.0) -> list:
     # jbl_listen_first: only --probe passes it, so its single poll waits for a JBL level
     return [RazerProvider(), BlackSharkV3XProvider(), AudezeProvider(), WLmouseProvider(), MchoseProvider(),
             HyperXAlpha2Provider(), HyperXCloud3Provider(), HyperXCloudCoreProvider(), HyperXProvider(),
-            KeychronProvider(), RoccatProvider(), MaonoProvider(), MchoseV9Pro2Provider(), VgnProvider(), AkgProvider(), AlienwareAw920hProvider(), AulaA7ProProvider(), PsLinkProvider(), NuphyProvider(), DarkrimProvider(), AtkExtraProvider(), CrocirisProvider(), ScyroxProvider(), SemicoProvider(), ZebronicsProvider(), EvgaProvider(), NiceboyProvider(), PiaoProvider(), PressPlayProvider(), PulsarProvider(), AresonProvider(), ArbiterProvider(), FantechProvider(), MsiProvider(), WraithProvider(), MachenikeProvider(), MoondropProvider(), NinjutsoSprimeProvider(),
+            KeychronProvider(), RoccatProvider(), MaonoProvider(), MchoseV9Pro2Provider(), VgnProvider(), AkgProvider(), AlienwareAw920hProvider(), AulaA7ProProvider(), PsLinkProvider(), NuphyProvider(), DarkrimProvider(), AtkExtraProvider(), CrocirisProvider(), ScyroxProvider(), SemicoProvider(), ZebronicsProvider(), EvgaProvider(), NiceboyProvider(), PiaoProvider(), AirPodsProvider(), FastPairProvider(), PressPlayProvider(), PulsarProvider(), AresonProvider(), ArbiterProvider(), FantechProvider(), MsiProvider(), WraithProvider(), MachenikeProvider(), MoondropProvider(), NinjutsoSprimeProvider(),
             JblProvider(listen_first=jbl_listen_first), JblHidV3Provider(), CherryProvider(), CoolerMasterProvider(), RoyalKludgeProvider(), ZowieProvider(), FractalProvider(), LogitechProvider(), SteelSeriesProvider(), XInputProvider(),
             FlydigiProvider(), PlayStationProvider(), EightBitDoProvider(), BarracudaProvider(), BarracudaXProvider(), NintendoProvider(),
             AsusProvider(), GWolvesProvider(), AulaProvider(), AulaF108Provider(), LofreeProvider(), AstroProvider(), CorsairProvider(),
@@ -2539,12 +2543,13 @@ class App:
 
     # ---------------- device types
     def disabled_providers(self) -> Set[str]:
-        """Providers turned off in Preferences > Device types. A value that is not a
-        list (a hand-edited settings file) counts as none turned off."""
-        value = self.cfg.get("disabled_providers")
-        if not isinstance(value, list):
-            return set()
-        return {v for v in value if isinstance(v, str)}
+        """Providers turned off in Preferences > Device types, plus the opt-in ones
+        (OPT_IN_PROVIDERS) not turned on there. A value that is not a list (a
+        hand-edited settings file) counts as empty."""
+        def names(key):
+            value = self.cfg.get(key)
+            return {v for v in value if isinstance(v, str)} if isinstance(value, list) else set()
+        return names("disabled_providers") | (OPT_IN_PROVIDERS - names("enabled_providers"))
 
     def toggle_provider(self, name: str) -> None:
         """Turn one device type on or off. Off, its devices are not opened at all, and
@@ -2553,13 +2558,20 @@ class App:
             raise ValueError("provider is not available for normal polling")
         with self.lock:
             off = self.disabled_providers()
-            if name in off:
-                off.discard(name)
+            turning_on = name in off
+            if turning_on:
                 gone = []
             else:
-                off.add(name)
                 gone = [k for k, p in self.key_provider.items() if p == name]
-            self.cfg["disabled_providers"] = sorted(off)
+            if name in OPT_IN_PROVIDERS:
+                on = {v for v in self.cfg.get("enabled_providers") or [] if isinstance(v, str)}
+                on = on | {name} if turning_on else on - {name}
+                self.cfg["enabled_providers"] = sorted(on)
+            else:
+                plain = off - OPT_IN_PROVIDERS
+                plain = plain - {name} if turning_on else plain | {name}
+                self.cfg["disabled_providers"] = sorted(plain)
+            off = self.disabled_providers()
             self.configure_polling()
             save_config(self.cfg)
             stopped = []
@@ -2576,6 +2588,25 @@ class App:
             threading.Thread(target=ic.stop, daemon=True).start()
         self.refresh_menus()
         self.wake.set()
+
+    def sync_listeners(self) -> None:
+        """Tell each type that listens in the background (Bluetooth LE advertisements)
+        whether it is on. Off, it stops at once rather than when its idle timeout notices,
+        and its readings go; a poll already claimed by the scheduler then starts nothing.
+        Runs under self.lock, the lock toggle_provider changes the setting under, so the
+        setting read here and the state given to the provider can never cross. Called from
+        configure_polling (every toggle and refresh) and before every poll."""
+        with self.lock:
+            disabled = self.disabled_providers()
+            for p in getattr(self, "providers", ()):
+                stop = getattr(p, "stop_listening", None)
+                allow = getattr(p, "allow_listening", None)
+                if stop is None or allow is None:
+                    continue
+                try:
+                    stop() if p.name in disabled else allow()
+                except Exception:
+                    log.exception("switching the %s listener", p.name)
 
     # ---------------- time left
     def time_left_text(self, st: DeviceStatus, *, language: Optional[str] = None) -> str:
@@ -2693,6 +2724,7 @@ class App:
                 log.exception("theme")
 
     def configure_polling(self):
+        self.sync_listeners()
         runtime = getattr(self, "_polling_runtime", None)
         if runtime is not None:
             runtime.configure(self.disabled_providers(), bool(self.cfg.get("playstation_full_mode")))
@@ -2797,6 +2829,7 @@ class App:
     # ---------------- polling
     def poll_once(self) -> List[DeviceStatus]:
         runtime = getattr(self, "_polling_runtime", None)
+        self.sync_listeners()
         if runtime is not None:
             runtime.configure(self.disabled_providers(), bool(self.cfg.get("playstation_full_mode")),
                               refresh=not self.quiet())
