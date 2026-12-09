@@ -35,7 +35,14 @@ public sealed class ProviderRegistryTests
             BluetoothEnabled = false,
             DisabledProviders = new HashSet<string> { "xinput", "8bitdo", "phone_link" }
         }, Substitute.For<IHidTransport>());
-        Assert.Equal(new[] { "aula", "aula_f108", "ninjutso_sprime", "moondrop", "msi", "machenike", "arbiter", "areson", "alienware", "barracuda", "barracuda_x", "audeze", "razer", "wlmouse", "wraith", "mchose", "mchose_k99", "mchose_v9", "logitech", "logitech_g435_rtk", "logitech_g325", "logitech_centurion", "steelseries", "steelseries_elite", "jbl", "jbl", "jbl", "keychron", "pulsar", "dareu", "hyperx", "hyperx_alpha2", "hyperx_cloud3", "hyperx_cloud_core", "hyperx_cloud3s", "playstation", "nintendo", "shield", "asus", "glorious", "gs3075t", "lamzu_sw", "akko_s9", "gwolves", "lofree", "astro", "corsair", "kraken_v4", "cherry", "coolermaster", "royal_kludge", "zowie", "dji", "darmoshark", "lamzu", "lamzu", "io_aurora", "vaxee", "am_infinity", "blackshark_mtk", "nzxt", "steam", "inphic", "attackshark_r5", "irocks", "turtlebeach", "urx", "skullcandy", "rapoo", "ajazz", "sony_inzone", "sony_h9ii", "atk_nearlink", "fantech", "finalmouse", "fractal", "atk_keyboard", "attackshark_x66", "attackshark_r11", "hyperx_alpha_wireless", "jabra", "hyperx_cloud_flight", "hyperx_ngenuity", "monsgeek", "royuan", "eweadn", "eweadn_ydx", "mchose_kb", "endgame_we", "endgame_4k", "plantronics", "blackshark_v3x", "ninjutso_sora_v3", "redsquare" }, providers.Select(provider => provider.Name));
+        Assert.Equal(new[] { "aula", "aula_f108", "ninjutso_sprime", "moondrop", "msi", "machenike", "arbiter", "areson", "alienware",
+            "endorfy", "evision", "compx",
+            "barracuda", "barracuda_x", "audeze", "razer", "wlmouse", "wraith", "mchose", "mchose_k99", "mchose_v9", "logitech", "logitech_g435_rtk", "logitech_g325", "logitech_centurion", "steelseries", "steelseries_elite", "jbl", "jbl", "jbl", "keychron", "pulsar", "dareu", "hyperx", "hyperx_alpha2", "hyperx_cloud3", "hyperx_cloud_core", "hyperx_cloud3s", "playstation", "nintendo", "shield", "asus", "glorious", "gs3075t", "lamzu_sw", "akko_s9", "gwolves", "lofree", "astro", "corsair", "kraken_v4", "cherry", "coolermaster", "royal_kludge", "zowie", "dji", "darmoshark",
+            "darmoshark_telink",
+            "lamzu", "lamzu", "io_aurora", "vaxee", "am_infinity", "blackshark_mtk", "nzxt", "steam", "inphic", "attackshark_r5", "irocks", "turtlebeach", "urx", "skullcandy", "rapoo", "ajazz", "sony_inzone", "sony_h9ii", "atk_nearlink", "fantech", "finalmouse", "fractal", "atk_keyboard", "attackshark_x66", "attackshark_r11", "hyperx_alpha_wireless", "jabra", "hyperx_cloud_flight", "hyperx_ngenuity",
+            "hyperx_haste",
+            "monsgeek", "royuan", "eweadn", "eweadn_ydx", "mchose_kb", "endgame_we", "endgame_4k", "plantronics", "blackshark_v3x", "ninjutso_sora_v3", "redsquare",
+            "atk_n9" }, providers.Select(provider => provider.Name));
     }
 
     [Fact]

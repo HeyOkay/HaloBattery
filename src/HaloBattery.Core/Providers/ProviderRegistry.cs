@@ -18,7 +18,14 @@ public sealed record ProviderRegistryOptions
 public static class ProviderRegistry
 {
     public static IReadOnlyList<string> AdmittedNames { get; } = Array.AsReadOnly(new[]
-        { "aula", "aula_f108", "ninjutso_sprime", "moondrop", "msi", "machenike", "arbiter", "areson", "alienware", "barracuda", "barracuda_x", "audeze", "razer", "wlmouse", "wraith", "mchose", "mchose_k99", "mchose_v9", "bluetooth", "xinput", "logitech", "logitech_g435_rtk", "logitech_g325", "logitech_centurion", "steelseries", "steelseries_elite", "jbl", "jbl", "jbl", "keychron", "pulsar", "dareu", "hyperx", "hyperx_alpha2", "hyperx_cloud3", "hyperx_cloud_core", "hyperx_cloud3s", "playstation", "8bitdo", "nintendo", "shield", "asus", "glorious", "gs3075t", "lamzu_sw", "akko_s9", "gwolves", "lofree", "astro", "corsair", "kraken_v4", "cherry", "coolermaster", "royal_kludge", "zowie", "dji", "darmoshark", "lamzu", "lamzu", "io_aurora", "vaxee", "am_infinity", "blackshark_mtk", "nzxt", "steam", "inphic", "attackshark_r5", "irocks", "turtlebeach", "urx", "skullcandy", "rapoo", "ajazz", "sony_inzone", "sony_h9ii", "atk_nearlink", "fantech", "finalmouse", "fractal", "atk_keyboard", "attackshark_x66", "attackshark_r11", "hyperx_alpha_wireless", "jabra", "hyperx_cloud_flight", "hyperx_ngenuity", "monsgeek", "royuan", "eweadn", "eweadn_ydx", "mchose_kb", "endgame_we", "endgame_4k", "plantronics", "phone_link", "blackshark_v3x", "ninjutso_sora_v3", "redsquare" });
+        { "aula", "aula_f108", "ninjutso_sprime", "moondrop", "msi", "machenike", "arbiter", "areson", "alienware",
+          "endorfy", "evision", "compx",
+          "barracuda", "barracuda_x", "audeze", "razer", "wlmouse", "wraith", "mchose", "mchose_k99", "mchose_v9", "bluetooth", "xinput", "logitech", "logitech_g435_rtk", "logitech_g325", "logitech_centurion", "steelseries", "steelseries_elite", "jbl", "jbl", "jbl", "keychron", "pulsar", "dareu", "hyperx", "hyperx_alpha2", "hyperx_cloud3", "hyperx_cloud_core", "hyperx_cloud3s", "playstation", "8bitdo", "nintendo", "shield", "asus", "glorious", "gs3075t", "lamzu_sw", "akko_s9", "gwolves", "lofree", "astro", "corsair", "kraken_v4", "cherry", "coolermaster", "royal_kludge", "zowie", "dji", "darmoshark",
+          "darmoshark_telink",
+          "lamzu", "lamzu", "io_aurora", "vaxee", "am_infinity", "blackshark_mtk", "nzxt", "steam", "inphic", "attackshark_r5", "irocks", "turtlebeach", "urx", "skullcandy", "rapoo", "ajazz", "sony_inzone", "sony_h9ii", "atk_nearlink", "fantech", "finalmouse", "fractal", "atk_keyboard", "attackshark_x66", "attackshark_r11", "hyperx_alpha_wireless", "jabra", "hyperx_cloud_flight", "hyperx_ngenuity",
+          "hyperx_haste",
+          "monsgeek", "royuan", "eweadn", "eweadn_ydx", "mchose_kb", "endgame_we", "endgame_4k", "plantronics", "phone_link", "blackshark_v3x", "ninjutso_sora_v3", "redsquare",
+          "atk_n9" });
 
     public static IReadOnlyList<IDeviceProvider> Create(
         ProviderRegistryOptions? options = null, IHidTransport? hid = null, IClock? clock = null,
@@ -39,6 +46,9 @@ public static class ProviderRegistry
         Admit(new GenericHidProtocolProvider("arbiter", sharedHid, clock));
         Admit(new AresonProvider(sharedHid, clock, nativeWriteErrorsAsNegative: hid is null or HidApiNative));
         Admit(new GenericHidProtocolProvider("alienware", sharedHid, clock));
+        Admit(new EndorfyProvider(sharedHid, clock));
+        Admit(new EvisionProvider(sharedHid, clock));
+        Admit(new CompxMiceProvider(sharedHid, clock));
         Admit(new BarracudaProvider(sharedHid, clock));
         Admit(new BarracudaXProvider(sharedHid, clock));
         Admit(new AudezeProvider(sharedHid, clock, NativeTurtleBeachSessionFactory.FromTransport(hid)));
@@ -92,6 +102,7 @@ public static class ProviderRegistry
         Admit(new ZowieProvider(sharedHid, clock));
         Admit(new DjiProvider(sharedHid, clock, sessions: NativeDjiUsbSessionFactory.FromTransport(hid)));
         Admit(new DarmosharkProvider(sharedHid, clock));
+        Admit(new DarmosharkTelinkProvider(sharedHid, clock));
         Admit(new LamzuAtlantisProvider(sharedHid, clock));
         Admit(new LamzuProvider(sharedHid, clock));
         Admit(new IoAuroraProvider(sharedHid, clock));
@@ -121,6 +132,7 @@ public static class ProviderRegistry
         Admit(new JabraProvider(sharedHid, clock, nativeWriteErrorsAsNegative: hid is null or HidApiNative));
         Admit(new GenericHidProtocolProvider("hyperx_cloud_flight", sharedHid, clock));
         Admit(new GenericHidProtocolProvider("hyperx_ngenuity", sharedHid, clock));
+        Admit(new HyperXHasteProvider(sharedHid, clock));
         Admit(new MonsgeekProvider(sharedHid, clock, nativeWriteErrorsAsNegative: hid is null or HidApiNative));
         Admit(new RoyuanProvider(sharedHid, clock, nativeWriteErrorsAsNegative: hid is null or HidApiNative));
         Admit(new EweadnProvider(sharedHid, clock));
@@ -133,6 +145,7 @@ public static class ProviderRegistry
         Admit(new BlackSharkV3XProvider(sharedHid, clock));
         Admit(new GenericHidProtocolProvider("ninjutso_sora_v3", sharedHid, clock));
         Admit(new GenericHidProtocolProvider("redsquare", sharedHid, clock));
+        Admit(new AtkN9Provider(AtkN9SerialTransport.FromTransport(hid), clock));
         return providers.AsReadOnly();
     }
 }
