@@ -44,7 +44,7 @@ public static class OsWaveOneAdapters
             "bluetooth" => observation.Callable is "mac_of" or "_battery_level" or "kind_from_class" or "norm_addr" or "_is_root" or "_as_bool" or "_as_list" or "_last_known" or "group_devices" or "BluetoothProvider.parse" or "BluetoothProvider.handle",
             "bluetooth_native" => observation.Callable == "connection_key",
             "hidlist" => true,
-            "phone_link" => observation.Callable != "PhoneLinkProvider.poll",
+            "phone_link" => observation.Callable is not ("PhoneLinkProvider.poll" or NegativeCallable),
             _ => false
         };
         public ValueTask InitializeAsync(GoldenScenarioContext context, CancellationToken cancellationToken)
@@ -82,11 +82,13 @@ public static class OsWaveOneAdapters
                     _ => throw new InvalidOperationException("Unsupported provider.")
                 };
             }
-            catch (Exception error) when (error is JsonException or InvalidDataException or FormatException or ArgumentException or InvalidOperationException)
+            catch (Exception error) when (error is JsonException or InvalidDataException or FormatException or ArgumentException or InvalidOperationException or KeyNotFoundException or InvalidCastException)
             {
                 string python = error switch
                 {
                     InvalidDataException or JsonException or FormatException => "ValueError",
+                    KeyNotFoundException => "KeyError",
+                    ArgumentOutOfRangeException when observation.Provider == "phone_link" => "IndexError",
                     InvalidOperationException when observation.Callable == "group_devices" => "AttributeError",
                     _ => "TypeError"
                 };
@@ -131,7 +133,7 @@ public static class OsWaveOneAdapters
                     var identity = PhoneLinkProvider.SelectedIdentity(input.GetProperty("card"), input.GetProperty("metadata"));
                     return identity is null ? null : Tuple(identity.Value.Key, identity.Value.Name);
                 case "battery_from_card":
-                    var reading = PhoneLinkProvider.BatteryFromCard(input.GetProperty("card"));
+                    var reading = PhoneLinkProvider.BatteryFromCard(input.GetProperty("card"), input.TryGetProperty("english", out var english) ? english.GetBoolean() : true);
                     return reading is null ? null : Tuple(reading.Value.Level, reading.Value.Charging);
                 case "_unique_object":
                     return PhoneLinkProvider.UniqueObject(input.GetProperty("pairs").EnumerateArray().Select(pair =>
@@ -144,10 +146,21 @@ public static class OsWaveOneAdapters
                         value = JsonSerializer.SerializeToElement(GoldenValues.DecodeBytes(value).Bytes.Select(number => (int)number).ToArray());
                     PhoneLinkProvider.ValidateShape(value);
                     return null;
+                case "is_english": return PhoneLinkProvider.IsEnglish(input.GetProperty("card"));
+                case "connected_icon": return PhoneLinkProvider.ConnectedIcon(input.GetProperty("card"));
+                case "_linked_entries":
+                    return PhoneLinkProvider.LinkedEntries(input.GetProperty("metadata"))?.Select(entry => Tuple(entry.Wrapper, entry.Inner)).ToArray();
+                case "_level_any_language": return PhoneLinkProvider.LevelAnyLanguage(GoldenValues.Decode(input.GetProperty("text")) as string);
+                case "_level_any_language.<locals>.sign": return PhoneLinkProvider.Sign(input.GetProperty("side").GetString()!);
+                case "_battery_any_language":
+                    var any = PhoneLinkProvider.BatteryAnyLanguage(input.GetProperty("columns"));
+                    return any is null ? null : Tuple(any.Value.Level, any.Value.Charging);
                 default: throw new InvalidOperationException(callable);
             }
         }
     }
+
+    internal const string NegativeCallable = "_level_any_language.<locals>.negative";
 
     // Independent group replay is implemented below: expected values are only assertions.
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations, CancellationToken cancellationToken = default)
@@ -165,6 +178,22 @@ public static class OsWaveOneAdapters
             },
             observation => Key(observation.Expected), distinctRecords: false);
         covered.AddRange(phone);
+        // negative(index) reads the enclosing label, which the nested record does not carry: replay
+        // every _level_any_language label the same Python test passed and compare its nested calls.
+        var negatives = observations.Where(observation => observation.Provider == "phone_link" && observation.Callable == NegativeCallable).ToArray();
+        await GoldenGroups.ReplayAsync(negatives, observation => observation.Test, group =>
+            {
+                var actual = new List<string>();
+                foreach (var source in observations.Where(source => source.Provider == "phone_link" && source.Callable == "_level_any_language" && source.Test == group.Key))
+                    PhoneLinkProvider.LevelAnyLanguage(GoldenValues.Decode(source.Inputs.GetProperty("text")) as string, (name, argument, result) =>
+                    {
+                        if (name == "negative")
+                            actual.Add(Key(new Dictionary<string, object?> { ["input"] = new Dictionary<string, object?> { ["index"] = argument }, ["expected"] = new Dictionary<string, object?> { ["return"] = result } }));
+                    });
+                return actual;
+            },
+            observation => Key(new Dictionary<string, object?> { ["input"] = observation.Inputs, ["expected"] = observation.Expected }), key => key + ".negative", distinctRecords: false);
+        covered.AddRange(negatives);
         var slots = observations.Where(observation => observation.Provider == "bluetooth" && observation.Callable == "group_devices.<locals>.slot").ToArray();
         await GoldenGroups.ReplayAsync(slots, observation => observation.Test, group =>
             {

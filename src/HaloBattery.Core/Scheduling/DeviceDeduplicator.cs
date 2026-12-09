@@ -37,8 +37,52 @@ public static class DeviceDeduplicator
 
     /// <summary>Bluetooth merge, then the standard-HID fallback rule (halo_battery.pyw
     /// App.poll_all: a vendor protocol always wins over the standard-HID fallback).</summary>
-    public static IReadOnlyList<DeviceStatus> Merge(IEnumerable<DeviceStatus> values, ISet<string>? hidDuplicatesLogged, Action<string>? log = null) =>
-        DropHidBatteryDuplicates(MergeBluetooth(values), hidDuplicatesLogged ?? new HashSet<string>(StringComparer.Ordinal), log);
+    public static IReadOnlyList<DeviceStatus> Merge(IEnumerable<DeviceStatus> values, ISet<string>? hidDuplicatesLogged, Action<string>? log = null,
+        ISet<string>? phoneFallbacksLogged = null) =>
+        DropHidBatteryDuplicates(DropPhoneLinkFallbacks(MergeBluetooth(values), phoneFallbacksLogged ?? new HashSet<string>(StringComparer.Ordinal), log),
+            hidDuplicatesLogged ?? new HashSet<string>(StringComparer.Ordinal), log);
+
+    private static bool Live(DeviceStatus status) => status.Online && !status.PollingStale && status.Level is not null;
+
+    /// <summary>Port of drop_phone_link_fallbacks (halo_battery.pyw, f429396b and bcd34784): one phone
+    /// icon when the phone is linked in Phone Link and live over Bluetooth. While Phone Link has a
+    /// level (only its age is unconfirmed) that level stays on the one icon, still marked as last
+    /// reported, and the Bluetooth copy is hidden. With no Phone Link level at all, the Bluetooth
+    /// level is shown as "about NN%" (a phone reports five bars over hands-free) and the grey
+    /// Phone Link entry is hidden. Without a live Bluetooth phone of the same name nothing changes.</summary>
+    public static IReadOnlyList<DeviceStatus> DropPhoneLinkFallbacks(IEnumerable<DeviceStatus> results, ISet<string> logged, Action<string>? log = null)
+    {
+        static bool Same(string a, string b) => a.Length > 0 && b.Length > 0 &&
+            (a == b || (Math.Min(a.Length, b.Length) >= 6 && (a.Contains(b, StringComparison.Ordinal) || b.Contains(a, StringComparison.Ordinal))));
+        DeviceStatus[] all = results.ToArray();
+        DeviceStatus[] phones = all.Where(s => IsBluetooth(s) && s.Kind == "phone" && Live(s)).ToArray();
+        var hidden = new HashSet<string>(StringComparer.Ordinal);
+        var fallback = new HashSet<string>(StringComparer.Ordinal);
+        var output = new List<DeviceStatus>();
+        foreach (var status in all)
+        {
+            if (status.Source != "phone_link" || Live(status)) { output.Add(status); continue; }
+            string family = Family(status.Name);
+            string[] twins = phones.Where(b => Same(family, Family(b.Name))).Select(b => b.Key).ToArray();
+            if (twins.Length == 0) { logged.Remove(status.Key); output.Add(status); continue; }
+            if (status.Level is not null && !status.PollingStale)
+            {
+                hidden.UnionWith(twins);
+                if (logged.Add(status.Key))
+                    log?.Invoke($"[Phone Link] {status.Name} is still connected over Bluetooth, Phone Link's last reported level is shown and the Bluetooth copy is not");
+                output.Add(status);
+            }
+            else
+            {
+                fallback.UnionWith(twins);
+                if (logged.Add(status.Key))
+                    log?.Invoke($"[Phone Link] {status.Name} cannot be read, its Bluetooth reading is shown instead (approximate)");
+            }
+        }
+        return output.Where(s => !hidden.Contains(s.Key)).Select(s => fallback.Contains(s.Key) && s.Approx.Length == 0
+            ? s with { Approx = $"about {s.Level}%", UiMessage = "state.approx", UiParams = new Dictionary<string, object?> { ["level"] = s.Level } }
+            : s).ToArray();
+    }
 
     /// <summary>Port of drop_hid_battery_duplicates (#570): a vendor reading beats the
     /// standard-HID fallback for the same device. The device family name ties a vendor
