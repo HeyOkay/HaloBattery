@@ -88,7 +88,13 @@ public sealed class MsiProvider : IDeviceProvider
         finally { Close(device); }
         return null;
     }
-    public Task<(int Level, bool Charging)?> QueryAsync(HidDeviceInfo info, CancellationToken cancellationToken = default) => Guarded(() => Query(info, VendorMouseQueryCaps.Get(caps, info, new(StringComparer.Ordinal), cancellationToken)?.Output is { } length && length != 0 ? length : 65, cancellationToken), cancellationToken);
+    public Task<(int Level, bool Charging)?> QueryAsync(HidDeviceInfo info, CancellationToken cancellationToken = default) => Guarded(() => Query(info, QueryOutputLength(info, cancellationToken), cancellationToken), cancellationToken);
+    // msi.py _query (#687): out_len = report_length(d, "output_report_byte_length") or 65.
+    private int QueryOutputLength(HidDeviceInfo info, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested(); int? length = HidReportLengthLookup.For(caps).ReportLength(info.Path, HidReportField.Output); token.ThrowIfCancellationRequested();
+        return length is int known && known != 0 ? known : 65;
+    }
     private (int Level, bool Charging)? Query(HidDeviceInfo info, int outputLength, CancellationToken token)
     {
         IHyperXSession? device = null;
@@ -132,16 +138,21 @@ public sealed class MsiProvider : IDeviceProvider
         // Native Enumerate(0DB0) guarantees this ownership. Preserve it even
         // through an injected/misbehaving backend:1462 MSI lighting is unrelated.
         token.ThrowIfCancellationRequested(); infos = infos.Where(d => d.VendorId == VendorId).ToArray();
-        var output = new List<DeviceStatus>(); var seen = new HashSet<string>(StringComparer.Ordinal); var metadata = new Dictionary<string, HidReportLengths?>(StringComparer.Ordinal);
+        var output = new List<DeviceStatus>(); var seen = new HashSet<string>(StringComparer.Ordinal); var lengths = HidReportLengthLookup.For(caps);
         foreach (var (pid, model) in Models)
         {
             if (seen.Contains(model.Key)) continue;
             foreach (var d in infos)
             {
                 if (d.ProductId != pid || d.InterfaceNumber != 1 || d.UsagePage != model.Page || d.Usage != model.Usage) continue;
-                var lengths = VendorMouseQueryCaps.Get(caps, d, metadata, token); (int Level, bool Charging)? got;
-                if (model.Mode == "query") { if ((lengths?.Output ?? 0) < 65 || (lengths?.Input ?? 0) < 65) continue; got = Query(d, lengths!.Output, token); }
-                else { if ((lengths?.Input ?? 0) < 7) continue; got = Passive(d, token); }
+                // msi.py (#687): length_at_least - a length Windows could not tell is not zero.
+                (int Level, bool Charging)? got; token.ThrowIfCancellationRequested();
+                if (model.Mode == "query")
+                {
+                    if (!lengths.LengthAtLeast(d.Path, HidReportField.Output, 65) || !lengths.LengthAtLeast(d.Path, HidReportField.Input, 65)) continue;
+                    got = Query(d, QueryOutputLength(d, token), token);
+                }
+                else { if (!lengths.LengthAtLeast(d.Path, HidReportField.Input, 7)) continue; token.ThrowIfCancellationRequested(); got = Passive(d, token); }
                 if (got is not { } reading) continue; seen.Add(model.Key);
                 output.Add(new(model.Key, model.Name, reading.Level, reading.Charging, reading.Level > 0 || reading.Charging || !model.Cable, Name, Kind: "mouse", Via: model.Cable ? "USB cable" : "2.4 GHz receiver")); break;
             }

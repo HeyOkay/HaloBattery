@@ -73,8 +73,9 @@ public sealed class AresonProvider : IDeviceProvider
         token.ThrowIfCancellationRequested();
         foreach (ushort pid in Pids)
         {
-            var cmd = infos.FirstOrDefault(d => d.ProductId == pid && d.InterfaceNumber == 1 && d.UsagePage == 0xff02 && d.Usage == 2 && (Caps(d.Path, token)?.Feature ?? 0) >= 17);
-            var rep = infos.FirstOrDefault(d => d.ProductId == pid && d.InterfaceNumber == 1 && d.UsagePage == 0xff01 && d.Usage == 0 && (Caps(d.Path, token)?.Input ?? 0) >= 17);
+            // areson.py (#687): length_at_least(d, field, LEN) - a length Windows could not tell is not zero.
+            var cmd = infos.FirstOrDefault(d => d.ProductId == pid && d.InterfaceNumber == 1 && d.UsagePage == 0xff02 && d.Usage == 2 && (Caps(d.Path, token)?.Feature is not int feature || feature >= 17));
+            var rep = infos.FirstOrDefault(d => d.ProductId == pid && d.InterfaceNumber == 1 && d.UsagePage == 0xff01 && d.Usage == 0 && (Caps(d.Path, token)?.Input is not int input || input >= 17));
             if (cmd is null || rep is null) continue;
             var result = await Read(cmd.Path, rep.Path, pid, token).ConfigureAwait(false);
             if (result is not { } got) continue;

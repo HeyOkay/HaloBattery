@@ -27,6 +27,12 @@ public static partial class VendorMouseQueriesAdapters
             return new(Read("input_report_byte_length"),Read("output_report_byte_length"),0);
         }
     }
+    // The answer a source test's mock.patch.object(hidlist, "_query_caps", ...) installs.
+    private sealed class WindowsCaps(HidReportLengths? answer) : IGenericHidReportCaps
+    {
+        public int Calls;
+        public HidReportLengths? Get(byte[] path) { Calls++; return answer; }
+    }
     private sealed class Fixture(string module) : IHidTransport
     {
         public readonly SourceClock Clock=new();
@@ -42,7 +48,7 @@ public static partial class VendorMouseQueriesAdapters
         public double Monotonic() { Clock.Now+=MonotonicStep; return Clock.Now; }
         public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId=0,ushort productId=0)
         {
-            Assert.Equal(0,productId); Assert.Equal(module=="zowie"?0x04a5:0x0db0,vendorId);
+            Assert.Equal(0,productId); Assert.Equal(module switch { "zowie"=>0x04a5, "moondrop"=>0x35d8, _=>0x0db0 },vendorId);
             var rows=Entries.Select(Identity).ToArray();
             // export_golden_vectors.py262-269 records nonempty descriptor-list
             // RETURNS once by structural equality, including helper returns.
@@ -109,6 +115,16 @@ public static partial class VendorMouseQueriesAdapters
         {
             Assert.EndsWith("test_unknown_pid_is_ignored",sourceTest); var z=new Fixture("zowie") { Entries=[Entry(0x04a5,0x1234,"zowie-1234",0xff00,1,null,"ZOWIE")] };
             var row=await Poll(z,new ZowieProvider(z,z.Clock,z.Metadata)); Assert.Empty(z.Steps); return [row];
+        }
+        if(module=="moondrop")
+        {
+            // tests/test_hidapi_report_lengths.py moondrop_entry(): a hidapi 0.15-shaped entry with no
+            // report lengths; the test patches hidlist._query_caps to answer (8, 2, 0) - too short.
+            Assert.EndsWith("test_moondrop_uses_the_windows_lengths_when_available",sourceTest);
+            var entry=JsonSerializer.SerializeToElement(new Dictionary<string,object?> { ["vendor_id"]=0x35d8,["product_id"]=0x0133,["interface_number"]=3,["usage_page"]=0x0c,
+                ["path"]=EncodedBytes(Encoding.ASCII.GetBytes(@"\\?\hid#vid_35d8&col01#moondrop")) });
+            var m=new Fixture("moondrop") { Entries=[entry] }; var caps=new WindowsCaps(new(8,2,0));
+            var row=await Poll(m,new MoondropProvider(m,m.Clock,caps)); Assert.Empty(m.Steps); Assert.Equal(1,caps.Calls); return [row];
         }
         Assert.Equal("msi",module); var e=Entry(0x0db0,0x1fc6,"msi-pro-1fc6",0x00ff,1,1,"MSI");
         var f=new Fixture("msi") { Entries=[e] }; var p=new MsiProvider(f,f.Clock,f.Metadata,f.Monotonic); var rows=new List<Snapshot>();

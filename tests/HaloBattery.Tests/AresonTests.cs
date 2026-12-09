@@ -48,8 +48,18 @@ public sealed class AresonTests
         if (defect == 4) cmd = cmd with { UsagePage = 0xff03 }; if (defect == 5) cmd = cmd with { Usage = 1 };
         if (defect == 6) rep = rep with { UsagePage = 0xff02 }; if (defect == 7) rep = rep with { Usage = 1 };
         var t = new CompxBatchOneTransport([Enum(0x25a7, cmd, rep)]); t.Caps.Set(cmd, feature: defect == 0 ? 16 : 17); t.Caps.Set(rep, input: defect == 1 ? 16 : 17);
-        if (defect == 8) t.Caps.Values[Convert.ToHexString(cmd.Path)] = null;
+        if (defect == 8) t.Caps.Set(cmd, input: 17, output: 17, feature: 0);   // a known absent feature report is refused
         Assert.Empty(await new AresonProvider(t, t.Clock, t.Caps).PollAsync()); t.Complete();
+    }
+    [Theory]
+    [InlineData(true, false)] [InlineData(false, true)] [InlineData(true, true)]
+    public async Task AnUnknownReportLengthIsNotZeroAndTheCollectionsAreStillTried(bool cmdUnknown, bool repUnknown)
+    {
+        // areson.py (#687): length_at_least - only a length Windows reported and that is short refuses.
+        var cmd = Info(); var rep = ReplyInfo(); var t = new CompxBatchOneTransport([Enum(0x25a7, rep, cmd), Open(rep, "rep"), Open(cmd, "cmd"), Feature(), Read(Areson(8, 1)), Close("cmd"), Close("rep")]);
+        if (cmdUnknown) t.Caps.Values[Convert.ToHexString(cmd.Path)] = null; else t.Caps.Set(cmd, feature: 17);
+        if (repUnknown) t.Caps.Values[Convert.ToHexString(rep.Path)] = null; else t.Caps.Set(rep, input: 17);
+        Assert.Equal(80, Assert.Single(await new AresonProvider(t, t.Clock, t.Caps).PollAsync()).Level); t.Complete();
     }
     [Fact]
     public async Task TimeoutListensOnePointEightSecondsPerAttemptAndRetriesOnlyAfterTwoHundredMilliseconds()
