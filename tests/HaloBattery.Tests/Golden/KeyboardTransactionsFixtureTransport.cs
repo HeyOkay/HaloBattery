@@ -68,6 +68,11 @@ public static partial class KeyboardTransactionsAdapters
             Assert.Equal(0, productId);
             var rows = Entries.GetValueOrDefault(vendorId) ?? [];
             ObserveIdentityReturn(rows);
+            // export_golden_vectors.py records every returned list of HID dictionaries, list
+            // comprehensions included: royuan.py poll builds `mine` for each id in PIDS.
+            if (Module == "royuan")
+                foreach (int pid in RoyuanProvider.ProductIds)
+                    ObserveIdentityReturn(rows.Where(e => (int)e["product_id"]! == pid && (int)e["usage_page"]! == 0xffff && (int)e["usage"]! == 2).ToArray());
             var items = rows.Select(e => { var item = Info(JsonSerializer.SerializeToElement(e)); return e.ContainsKey("vendor_id") ? item : item with { VendorId = vendorId }; }).ToArray();
             if (Module == "keychron") nativeRows = items.Select((info, ordinal) => (info, rows[ordinal])).ToArray();
             return items;

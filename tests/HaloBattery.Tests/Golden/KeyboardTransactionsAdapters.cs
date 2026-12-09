@@ -50,7 +50,7 @@ public static partial class KeyboardTransactionsAdapters
                 ("monsgeek", "parse_status") => Monsgeek(MonsgeekProvider.ParseStatus(Input("resp"))),
                 ("royuan", "status_request") => EncodedBytes(RoyuanProvider.StatusRequest(), "list"),
                 ("royuan", "parse_status") => Pair(RoyuanProvider.ParseStatus(Input("reply"))),
-                ("royuan", "RoyuanProvider._status") => VendorWaveOneAdapters.Status(RoyuanProvider.Status(i.GetProperty("level").ValueKind == JsonValueKind.Null ? null : Number("level"), i.GetProperty("online").GetBoolean(), i.GetProperty("charging").GetBoolean(), i.GetProperty("charging_known").GetBoolean())),
+                ("royuan", "RoyuanProvider._status") => VendorWaveOneAdapters.Status(RoyuanProvider.Status(checked((ushort)Number("pid")), i.GetProperty("level").ValueKind == JsonValueKind.Null ? null : Number("level"), i.GetProperty("online").GetBoolean(), i.GetProperty("charging").GetBoolean(), i.GetProperty("charging_known").GetBoolean(), i.GetProperty("note").GetBoolean())),
                 _ => throw new InvalidDataException(r.Identity)
             };
             return ValueTask.FromResult(GoldenResult.Returned(result));

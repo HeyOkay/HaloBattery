@@ -73,6 +73,20 @@ public static partial class KeyboardTransactionsAdapters
                 case "test_a_silent_receiver_is_offline_without_a_level": await Run([RoyuanEntry()], []); break;
                 case "test_a_send_error_does_not_raise": await Run([RoyuanEntry()], [], sendError: true); break;
                 case "test_an_open_error_does_not_raise": await Run([RoyuanEntry()], [], openError: true); break;
+                // test_device_560_royuan.py, 3151:5038 receiver and its 3151:5030 cable
+                case "test_the_5038_receiver_is_read_with_the_same_request": await Run([RoyuanEntry(pid: 0x5038)], [RoyuanReply(80)]); break;
+                case "test_both_receivers_are_read_with_their_own_keys": await Run([RoyuanEntry(pid: 0x5038, path: "a"), RoyuanEntry(path: "b")], [RoyuanReply(80), RoyuanReply(60)]); break;
+                case "test_the_4015_cable_does_not_mark_the_5038_keyboard_as_charging": await Run([RoyuanEntry(pid: 0x4015, path: "cable"), RoyuanEntry(pid: 0x5038, path: "a")], [RoyuanReply(80)]); break;
+                case "test_the_5030_cable_marks_the_5038_keyboard_as_charging_not_the_4011": await Run([RoyuanEntry(pid: 0x5030, path: "cable"), RoyuanEntry(pid: 0x5038, path: "a"), RoyuanEntry(path: "b")], [RoyuanReply(80), RoyuanReply(60)]); break;
+                case "test_the_5038_level_is_not_shown_while_it_charges_on_its_cable": case "test_the_cable_state_renders_as_charging_not_as_a_lost_link":
+                    await Run([RoyuanEntry(pid: 0x5030, path: "cable"), RoyuanEntry(pid: 0x5038, path: "a")], [RoyuanReply(63)]); break;
+                case "test_a_charging_reading_is_never_the_5038_fallback_level":
+                    var epomakerCable = new[] { RoyuanEntry(pid: 0x5030, path: "cable"), RoyuanEntry(pid: 0x5038, path: "a") };
+                    await Run([RoyuanEntry(pid: 0x5038, path: "a")], [RoyuanReply(45)]); await Run(epomakerCable, [RoyuanReply(63)]); await Run(epomakerCable, []); await Run([RoyuanEntry(pid: 0x5038, path: "a")], []); break;
+                case "test_the_4011_level_is_still_shown_on_its_cable": await Run([RoyuanEntry(pid: 0x4015, path: "cable"), RoyuanEntry()], [RoyuanReply(88)]); break;
+                case "test_a_5030_cable_without_its_receiver_shows_nothing": await Run([RoyuanEntry(pid: 0x5030, path: "cable")], []); break;
+                case "test_a_5030_cable_keeps_the_recent_level_when_the_receiver_is_unplugged": await Run([RoyuanEntry(pid: 0x5038, path: "a")], [RoyuanReply(80)]); await Run([RoyuanEntry(pid: 0x5030, path: "cable")], []); break;
+                case "test_a_silent_5038_does_not_show_the_4011_keyboards_level": await Run([RoyuanEntry()], [RoyuanReply(96)]); await Run([RoyuanEntry(pid: 0x5038, path: "a")], []); break;
                 default: throw new InvalidDataException(sourceTest);
             }
         }
