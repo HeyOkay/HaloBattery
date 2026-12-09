@@ -51,10 +51,10 @@ public sealed class BhBatch6Tests
     public async Task RoccatChargingHasNoVoltagePercent()
     {
         Assert.True(RoccatProvider.ParseReply(RoccatReply(4200, true))!.Value.Charging);
-        // Python also sets full=True for this reading; the C# DeviceStatus gains Full with #569.
         var full = await RunRoccat(new BhBatch456Hid([RoccatInfo()], replies: [[], RoccatReply(4200, true)]));
-        Assert.Equal((100, true, true), (full[0].Level!.Value, full[0].Charging, full[0].Online));
+        Assert.Equal((100, true, true, true), (full[0].Level!.Value, full[0].Charging, full[0].Online, full[0].Full));
         var charging = await RunRoccat(new BhBatch456Hid([RoccatInfo()], replies: [[], RoccatReply(4000, true)]));
+        Assert.False(charging[0].Full);
         Assert.Equal(((int?)null, true, true), (charging[0].Level, charging[0].Charging, charging[0].Online));
         Assert.Equal("state.charging_level_unknown", charging[0].UiMessage);
         Assert.Equal("charging (level not reported while charging)", charging[0].Approx);

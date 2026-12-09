@@ -201,11 +201,13 @@ public sealed class WaizowlProvider : IDeviceProvider
         }
 
         string name;
+        bool asleep = false;
         if (paths.TryGetValue(Receiver, out var receiver))
         {
             name = Products[Receiver];
             diagnostics.Add($"[Waizowl] pid={Receiver:x4} iface={receiver.InterfaceNumber}");
             var (awake, level) = Read(receiver.Path, token);
+            asleep = awake == false;
             if (level is { } value)
             {
                 last = value;
@@ -216,9 +218,8 @@ public sealed class WaizowlProvider : IDeviceProvider
             diagnostics.Add(awake != true ? "    no level (mouse asleep or off)" : "    awake but no level answer");
         }
         else name = Products[Wired];
-        // greyed last level (or an empty icon) until the mouse answers again. Python also
-        // marks asleep=True when the receiver said the mouse sleeps (#569); DeviceStatus
-        // carries no asleep field in this tree, so that flag is set by the #569 port.
-        return [new(Key, name, last, false, false, "waizowl", Kind: "mouse", WakeOnInput: true, ChargingKnown: false)];
+        // greyed last level (or an empty icon) until the mouse answers again; asleep when
+        // the receiver said the mouse sleeps (#569)
+        return [new(Key, name, last, false, false, "waizowl", Kind: "mouse", WakeOnInput: true, ChargingKnown: false, Asleep: asleep)];
     }
 }

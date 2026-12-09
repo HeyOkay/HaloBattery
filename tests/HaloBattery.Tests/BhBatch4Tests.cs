@@ -153,7 +153,8 @@ public sealed class BhBatch4Tests
     {
         var found = await RunAula(AulaInfo(), [], Aula(100, 0));
         Assert.Equal((100, false), (found[0].Level!.Value, found[0].Charging));
-        Assert.True(AulaA7ProProvider.IsFull(100, 0));   // Python: found[0].full
+        Assert.True(AulaA7ProProvider.IsFull(100, 0));
+        Assert.True(found[0].Full);   // Python: found[0].full
         Assert.Equal("", found[0].Approx);
         Assert.Equal(("aula:a7pro", "AULA A7Pro", "aula", "headset"), (found[0].Key, found[0].Name, found[0].Source, found[0].Kind));
     }
@@ -166,9 +167,11 @@ public sealed class BhBatch4Tests
         Assert.True(cable[0].Charging);
         Assert.False(battery[0].Charging);
         Assert.False(AulaA7ProProvider.IsFull(80, 0) || AulaA7ProProvider.IsFull(80, 2));
+        Assert.False(cable[0].Full || battery[0].Full);
         var fullOnBattery = await RunAula(AulaInfo(), [], Aula(100, 2));
         Assert.False(fullOnBattery[0].Charging);
         Assert.False(AulaA7ProProvider.IsFull(100, 2));
+        Assert.False(fullOnBattery[0].Full);
     }
 
     [Fact]

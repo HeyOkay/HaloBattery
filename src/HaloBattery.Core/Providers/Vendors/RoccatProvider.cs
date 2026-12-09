@@ -127,8 +127,7 @@ public sealed class RoccatProvider : IDeviceProvider
             var (_, mv, charging) = got.Value;
             if (charging)
             {
-                // Python also sets DeviceStatus.full here; the C# status gains that flag with #569.
-                if (mv >= FullMillivolts) return [new(Key, DeviceName, 100, true, true, "roccat", Kind: "headset")];
+                if (mv >= FullMillivolts) return [new(Key, DeviceName, 100, true, true, "roccat", Kind: "headset", Full: true)];
                 return [new(Key, DeviceName, null, true, true, "roccat", Approx: ChargingApprox, Kind: "headset", UiMessage: ChargingMessage)];
             }
             return [new(Key, DeviceName, PercentFromMillivolts(mv), false, true, "roccat", Kind: "headset")];

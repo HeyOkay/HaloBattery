@@ -57,8 +57,7 @@ public sealed class AulaA7ProProvider : IDeviceProvider
         return (report[2], report[3]);
     }
 
-    /// <summary>Python's DeviceStatus.full for a reading: a full battery on external power.
-    /// Kept here until the C# DeviceStatus carries the #569 full flag.</summary>
+    /// <summary>Python's DeviceStatus.full for a reading: a full battery on external power.</summary>
     public static bool IsFull(int level, int power) => power == 0x00 && level == 100;
 
     private static bool IsIo(Exception error) => error is IOException or ArgumentException or Win32Exception;
@@ -99,7 +98,7 @@ public sealed class AulaA7ProProvider : IDeviceProvider
             // battery on external power is reported as 100 %, not as charging.
             bool charging = externalPower && level < 100;
             diagnostics.Add($"  -> {level}%, {(externalPower ? "external power" : "battery")}");
-            return [new(Key, DeviceName, level, charging, true, "aula", Kind: "headset")];
+            return [new(Key, DeviceName, level, charging, true, "aula", Kind: "headset", Full: IsFull(level, power))];
         }
         finally { gate.Release(); }
     }

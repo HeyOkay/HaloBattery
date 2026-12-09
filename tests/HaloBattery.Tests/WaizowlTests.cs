@@ -195,8 +195,7 @@ public sealed class WaizowlTests
         var provider = Provider(fake, Entries());
         Assert.Equal(80, (await provider.PollAsync())[0].Level);
         var status = (await provider.PollAsync())[0];
-        // Python also sets asleep=True here (#569); this DeviceStatus has no asleep field yet.
-        Assert.Equal(((int?)80, false, false), (status.Level, status.Online, status.ChargingKnown));
+        Assert.Equal(((int?)80, false, false, true), (status.Level, status.Online, status.ChargingKnown, status.Asleep));
         // asleep: the notify request is not sent
         Assert.Equal(new byte[] { 0x01, 0x41, 0x01 }, fake.Sent.Select(item => item.Data[1]));
     }
@@ -205,6 +204,7 @@ public sealed class WaizowlTests
     public async Task SilentReceiverGivesAnEmptyOfflineIcon()
     {
         var status = Assert.Single(await Provider(new FakeReceiver(), Entries()).PollAsync());
+        Assert.False(status.Asleep);   // silence is not a sleep report
         Assert.Null(status.Level);
         Assert.False(status.Online);
     }
