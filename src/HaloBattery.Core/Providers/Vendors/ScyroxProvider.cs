@@ -36,7 +36,8 @@ public sealed class ScyroxProvider : IDeviceProvider
 
     public static byte[] MakeRequest() { var r = new byte[ReportLength]; r[0] = 0x08; r[1] = 0x01; r[63] = 0x09; return r; }
 
-    private static ReadOnlySpan<byte> Frame(ReadOnlySpan<byte> report) =>
+    /// <summary>scyrox._frame: the report without a leading 0x00 before 0x08.</summary>
+    public static ReadOnlySpan<byte> Frame(ReadOnlySpan<byte> report) =>
         report.Length > 1 && report[0] == 0 && report[1] == 0x08 ? report[1..] : report;
 
     /// <summary>True for the profile-stream terminator (or our own request echoed back).</summary>

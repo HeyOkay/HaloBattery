@@ -44,7 +44,8 @@ public sealed class PiaoProvider : IDeviceProvider
         r[1] = (byte)(sum & 0xff); return r;
     }
 
-    private static byte[]? Payload(ReadOnlySpan<byte> report)
+    /// <summary>piao._payload: the report without a leading 0x00, or null when it is no reply frame.</summary>
+    public static byte[]? Payload(ReadOnlySpan<byte> report)
     {
         var b = report;
         if (b.Length > 1 && b[0] == 0 && b[1] == ReportId) b = b[1..];

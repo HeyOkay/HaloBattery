@@ -60,7 +60,7 @@ public sealed class WaizowlProvider : IDeviceProvider
     }
 
     // A full 64-byte reply, or null. No checksum check: see the header comment.
-    private static bool Valid(ReadOnlySpan<byte> reply) => reply.Length >= FrameLength;
+    public static bool Valid(ReadOnlySpan<byte> reply) => reply.Length >= FrameLength;
 
     /// <summary>Battery level from a DRIVER_NOTIFY_DATA reply, or null.</summary>
     public static int? ParseNotify(ReadOnlySpan<byte> reply)
