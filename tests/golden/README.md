@@ -1,6 +1,8 @@
 # Python protocol golden observations
 
-Frozen from Python `origin/main` `3c2a07260ee0946879dbf4851939506ee20ef72f` for migration Phase 0.
+Exported from Python `pre-release` `761a1f2aa51b0c00f17c5337576f8f874a095ee7` (Python 3.11.15).
+The first corpus (28659 observations) was frozen from Python `origin/main`
+`3c2a07260ee0946879dbf4851939506ee20ef72f` for migration Phase 0.
 Regenerate with `python -B tools/export_golden_vectors.py`; verify with
 `python -B tools/export_golden_vectors.py --check` from the repository root.
 Use the existing source-run Python requirements; no additional package is needed.
@@ -14,8 +16,8 @@ word pytest in its diagram, but the exporter runs the repository's unittest suit
 coverage and the complete unextracted/excluded/partially extracted lists with
 rejected callable reasons. All direct providers imports are selected by AST;
 tests without those imports are outside protocol extraction. This covers
-28659 observations from 2919 executed tests,
-including 19365 with bytes and 1150 with HID/USB transcripts.
+33064 observations from 3447 executed tests (2820 of them with observations),
+including 22506 with bytes and 1342 with HID/USB transcripts.
 The matrix in MIGRATION_STATUS.md includes every providers file, including the
 registry and shared helpers. An empty transport transcript does not prove that
 a provider never sends requests on hardware.
@@ -74,7 +76,13 @@ Set-derived list ordering is not frozen into a guessed deterministic order.
 Duplicates within the same fixture/call/input/output are collapsed, so this
 corpus does not assert repetition counts or test timing by itself.
 
-All 28659 observations were recorded while the original Python tests passed.
+All 33064 observations were recorded while the original Python tests passed.
+On Python 3.11 a list comprehension runs in its own frame, so the exporter also
+records the descriptor lists that comprehensions return; adapters account for
+these extra `enumeration` entries (see `Golden/GoldenEnumerations.cs`).
+Observations the C# port cannot replay are listed one per line in
+`tests/HaloBattery.Tests/Fixtures/golden-pending.json`; the suite fails when a
+listed observation replays or an unlisted one does not.
 A passing export is evidence for its recorded
 boundary; complete hardware parity and independent C# replay remain later work.
 `--check` compares every generated JSON byte and the set of JSON filenames;
