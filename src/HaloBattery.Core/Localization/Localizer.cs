@@ -29,9 +29,9 @@ public sealed class Localizer
             result.Add(code, new(code, node["name"]!.GetValue<string>(), node["messages"]!.AsObject(), node["plural_rule"]!.GetValue<string>(), Ids("windows_primary_ids"), Ids("windows_language_ids"), node["plural_forms"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray()));
         }
 
-        if (result.Count != 11 || !result.ContainsKey("en"))
+        if (result.Count != 12 || !result.ContainsKey("en"))
         {
-            throw new InvalidOperationException("The eleven embedded locale catalogs are required.");
+            throw new InvalidOperationException("The twelve embedded locale catalogs are required.");
         }
 
         return result;

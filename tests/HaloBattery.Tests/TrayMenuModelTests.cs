@@ -20,7 +20,7 @@ public sealed class TrayMenuModelTests
     [Fact]
     public void ExactNormalOrderAllElevenLocalesAndNoTrailingEllipses()
     {
-        Assert.Equal(11, localizer.Languages.Count);
+        Assert.Equal(12, localizer.Languages.Count);
         foreach (string language in localizer.Languages.Keys)
         {
             var menu = Build(language: language);

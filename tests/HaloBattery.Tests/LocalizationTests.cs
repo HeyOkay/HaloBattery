@@ -12,7 +12,7 @@ public sealed class LocalizationTests
     [Fact]
     public void AllCatalogsRetainKeysFormsAndNamedPlaceholders()
     {
-        Assert.Equal(11, text.Languages.Count);
+        Assert.Equal(12, text.Languages.Count);
         var english = text.Languages["en"].Messages;
         HashSet<string> Fields(string s) => Regex.Matches(s, @"\{([A-Za-z_][A-Za-z0-9_]*)\}").Select(m => m.Groups[1].Value).ToHashSet();
         foreach (var language in text.Languages.Values)
@@ -140,6 +140,7 @@ public sealed class LocalizationTests
 
     [Theory]
     [InlineData(0x080c, "fr")]
+    [InlineData(0x0c07, "de")]
     [InlineData(0x7c15, "pl")]
     [InlineData(0x0404, "zh-TW")]
     [InlineData(0x0804, "zh-CN")]
