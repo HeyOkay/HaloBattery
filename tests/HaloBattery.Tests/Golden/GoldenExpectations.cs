@@ -47,6 +47,7 @@ public static class GoldenExpectations
         ["HeldStatefulMouse"] = 17,
         ["ReceiverPush"] = 61,
         ["SingleModelReaders"] = 26,
+        ["SmallVendorReaders"] = 57,
     };
 
     /// <summary>Grouped records of single providers inside a family.</summary>

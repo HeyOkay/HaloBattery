@@ -8,6 +8,6 @@ public sealed class ReceiverPushGoldenCoverageTests(ITestOutputHelper output)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task EntireFrozenCorpusIncludingReceiverPushReplaysInBothOrders(bool reverse) =>
+    public async Task EntireMigratedCorpusIncludingReceiverPushReplaysInBothOrders(bool reverse) =>
         await GoldenCoverageHarness.ReplayThroughAsync("ReceiverPush", reverse, output);
 }

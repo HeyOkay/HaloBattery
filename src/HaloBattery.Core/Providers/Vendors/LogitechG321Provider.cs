@@ -65,7 +65,7 @@ public sealed class LogitechG321Provider(IHidTransport transport, IClock? clock 
 
     // True only when Windows reported an input length too small for a reply (#654
     // test 1: an unreported length is unknown, not zero).
-    private bool TooShort(HidDeviceInfo info) => InputLength(info.Path) is { } length && length <= PercentAt;
+    public bool TooShort(HidDeviceInfo info) => InputLength(info.Path) is { } length && length <= PercentAt;
 
     /// <summary>The FF00:0212 collection on interface 3, with room for the reply.</summary>
     public IReadOnlyList<HidDeviceInfo> Candidates(IEnumerable<HidDeviceInfo> infos) =>

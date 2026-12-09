@@ -43,7 +43,8 @@ public sealed class NiceboyProvider : IDeviceProvider
 
     public static byte[] MakeRequest() { var r = new byte[ReportLength]; r[0] = ReportId; r[1] = 0x24; r[2] = 0xfa; r[3] = 0x48; return r; }
 
-    private static ReadOnlySpan<byte> Payload(ReadOnlySpan<byte> report) =>
+    /// <summary>niceboy._payload: the report without a leading 0x00 before report id 5.</summary>
+    public static ReadOnlySpan<byte> Payload(ReadOnlySpan<byte> report) =>
         report.Length > 1 && report[0] == 0 && report[1] == ReportId ? report[1..] : report;
 
     /// <summary>True for a battery reply whose payload is all zero (mouse asleep or off).</summary>

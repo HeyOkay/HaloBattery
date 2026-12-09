@@ -71,6 +71,7 @@ public static class GoldenCoverageHarness
         new("HeldStatefulMouse", [Family("HeldStatefulMouse", HeldStatefulMouseAdapters.Counts, HeldStatefulMouseAdapters.Create, HeldStatefulMouseAdapters.ReplayGroupsAsync)]),
         new("SingleModelReaders", [Family("SingleModelReaders", SingleModelReadersAdapters.Counts, SingleModelReadersAdapters.Create, SingleModelReadersAdapters.ReplayGroupsAsync)]),
         new("ReceiverPush", [Family("ReceiverPush", ReceiverPushAdapters.Counts, ReceiverPushAdapters.Create, ReceiverPushAdapters.ReplayGroupsAsync)]),
+        new("SmallVendorReaders", [Family("SmallVendorReaders", SmallVendorReadersAdapters.Counts, SmallVendorReadersAdapters.Create, SmallVendorReadersAdapters.ReplayGroupsAsync)]),
     ];
 
     public static IReadOnlyList<GoldenFamily> FamiliesThrough(string stage)
