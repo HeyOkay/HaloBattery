@@ -156,7 +156,7 @@ public static partial class LinksRetentionAdapters
     private static string SnapshotKey(Snapshot snapshot) => Key(snapshot.Steps,
         JsonSerializer.SerializeToElement(snapshot.Statuses.Select(VendorWaveOneAdapters.Status).ToArray()),
         snapshot.Enumerations);
-    private static string Key(IEnumerable<WireStep> steps, JsonElement statuses, JsonElement enumerations) => Canonical(enumerations) + "|" + Canonical(JsonSerializer.SerializeToElement(steps.Select(step => new { operation = step.Operation.ToString(), step.Request, step.Response, step.Result, step.Length, step.TimeoutMilliseconds, step.ReportId, step.NonBlocking, failure = (step.Failure as GoldenTransportException)?.PythonExceptionType }))) + "|" + Canonical(statuses);
+    private static string Key(IEnumerable<WireStep> steps, JsonElement statuses, JsonElement enumerations) => Canonical(GoldenEnumerations.Normalize(enumerations)) + "|" + Canonical(JsonSerializer.SerializeToElement(steps.Select(step => new { operation = step.Operation.ToString(), step.Request, step.Response, step.Result, step.Length, step.TimeoutMilliseconds, step.ReportId, step.NonBlocking, failure = (step.Failure as GoldenTransportException)?.PythonExceptionType }))) + "|" + Canonical(statuses);
     private static string DescribeDifference(string scenario, IReadOnlySet<string> expected, IReadOnlySet<string> actual)
     {
         if (expected.SetEquals(actual)) return scenario;
