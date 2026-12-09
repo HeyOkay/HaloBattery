@@ -84,13 +84,16 @@ internal static class PulsarTestWire
     { var r = Packet(17, 8, 0x10, status, 0, 0, length, cid, mid); r[16] = (byte)((0x55 - r[..16].Sum(b => b)) & 255); return r; }
     public static byte[] SonixRequest() { var r = Packet(65, 0, 0, 8, 0x81, 1); r[63] = 0x8a; return r; }
     public static byte[] Sonix(byte level = 73) { var r = Packet(65, 0, 0, 8, 0x81, 1); r[7] = level; return r; }
+    // #575: the 08 83 01 charging query and its reply (tests/test_device_pulsar_ports.py).
+    public static byte[] SonixChargingRequest() { var r = Packet(65, 0, 0, 8, 0x83, 1); r[63] = 0x8c; return r; }
+    public static byte[] SonixCharging(byte value = 1) { var r = Packet(65, 0, 1, 8, 0x83, 1); r[7] = value; return r; }
     public static byte[] BitRequest(bool charge = false) => charge ? Packet(64, 8, 0x85, 0x72, 2, 0, 1, 15, 1) : Packet(64, 8, 0x7d, 0x72, 2, 0, 1, 7, 1);
     public static byte[] BitReply(byte level = 90, byte command = 7, byte sequence = 5, byte status = 0, byte payloadLength = 1) => Packet(64, 8, 0x72, status, sequence, 0, command, payloadLength, level, 0xbc, 0x10);
     public static HidReplayStep Enum(ushort vid, params HidDeviceInfo[] infos) => new(HidReplayOperation.Enumerate) { VendorId = vid, Devices = infos };
     public static HidReplayStep Open(HidDeviceInfo info, string id = "a") => new(HidReplayOperation.OpenPath) { DeviceId = id, Request = info.Path };
     public static HidReplayStep Read(int length = 17, int timeout = 250, byte[]? reply = null, string id = "a") => new(HidReplayOperation.Read) { DeviceId = id, Length = length, TimeoutMilliseconds = timeout, Response = reply ?? [] };
     public static HidReplayStep Write(byte[] request, string id = "a", int? count = null) => new(HidReplayOperation.Write) { DeviceId = id, Request = request, Result = count ?? request.Length };
-    public static HidReplayStep FeatureSend(string id = "a", int count = 65) => new(HidReplayOperation.SendFeatureReport) { DeviceId = id, Request = SonixRequest(), Result = count };
+    public static HidReplayStep FeatureSend(string id = "a", int count = 65, byte[]? request = null) => new(HidReplayOperation.SendFeatureReport) { DeviceId = id, Request = request ?? SonixRequest(), Result = count };
     public static HidReplayStep FeatureRead(byte[]? reply = null, string id = "a") => new(HidReplayOperation.GetFeatureReport) { DeviceId = id, Length = 65, ReportId = 0, Response = reply ?? [] };
     public static HidReplayStep Close(string id = "a") => new(HidReplayOperation.Close) { DeviceId = id };
     public static void Query(List<HidReplayStep> steps, HidDeviceInfo info, byte[]? reply, bool model = false, string id = "a")
@@ -99,9 +102,13 @@ internal static class PulsarTestWire
     { steps.Add(Open(info, id)); steps.Add(Read(64, 30, id: id)); steps.Add(Write(BitRequest(), id)); steps.Add(Read(64, 100, BitReply(level), id)); steps.Add(Write(BitRequest(true), id)); steps.Add(Read(64, 100, BitReply(charging, 15), id)); steps.Add(Close(id)); }
     public static void SonixQuery(List<HidReplayStep> steps, HidDeviceInfo info, byte level = 73, string id = "a")
     { steps.Add(Open(info, id)); steps.Add(FeatureSend(id)); steps.Add(FeatureRead(Sonix(level), id)); steps.Add(Close(id)); }
+    public static void SonixChargingQuery(List<HidReplayStep> steps, HidDeviceInfo info, byte[]? reply, string id = "a")
+    { steps.Add(Open(info, id)); steps.Add(FeatureSend(id, request: SonixChargingRequest())); steps.Add(FeatureRead(reply, id)); steps.Add(Close(id)); }
     public static void Poll(List<HidReplayStep> steps, HidDeviceInfo[] infos, Action<ushort, bool>? queries = null)
     {
         steps.Add(Enum(0x3710, infos.Where(d => d.VendorId == 0x3710).ToArray())); queries?.Invoke(0x3710, true);
+        // #575: the B4 status mailbox enumerates the Pulsar vendor id once more.
+        steps.Add(Enum(0x3710, infos.Where(d => d.VendorId == 0x3710).ToArray()));
         foreach (ushort vid in new ushort[] { 0x3554, 0x35bb, 0x1b1c, 0x373b, 0x3770, 0x3710, 0x33e4 })
         { steps.Add(Enum(vid, infos.Where(d => d.VendorId == vid).ToArray())); queries?.Invoke(vid, false); }
     }

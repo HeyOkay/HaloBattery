@@ -40,16 +40,34 @@ public static partial class PulsarAdapters
                 ("compx", "voltage_mv") => CompXProtocol.VoltageMv(Bytes(input.GetProperty("r"))),
                 ("pulsar_models", "model_name") => PulsarModelNames.ModelName(input.GetProperty("cid").GetInt32(), input.GetProperty("mid").GetInt32()),
                 ("pulsar", "make_model_request") => EncodedBytes(PulsarProvider.MakeModelRequest(), "list"),
-                ("pulsar", "make_sonix_request") => EncodedBytes(PulsarProvider.MakeSonixRequest(), "list"),
+                ("pulsar", "make_sonix_request") => EncodedBytes(input.TryGetProperty("command", out var command) ? PulsarProvider.MakeSonixRequest(TupleBytes(command)) : PulsarProvider.MakeSonixRequest(), "list"),
                 ("pulsar", "parse_model") => Model(PulsarProvider.ParseModel(Bytes(input.GetProperty("r")))),
                 ("pulsar", "parse_sonix_power") => PulsarProvider.ParseSonixPower(Bytes(input.GetProperty("response"))),
-                ("atk_bitmouse", "make_request") => EncodedBytes(BitMouseProtocol.MakeRequest(input.GetProperty("command").GetInt32()), "list"),
+                ("pulsar", "parse_sonix_charging") => PulsarProvider.ParseSonixCharging(Bytes(input.GetProperty("response"))),
+                ("pulsar", "parse_b4") => Power(PulsarProvider.ParseB4(Bytes(input.GetProperty("response")), input.GetProperty("direct").GetBoolean())),
+                ("pulsar", "parse_me5_power") => Power(PulsarProvider.ParseMe5Power(Bytes(input.GetProperty("r")))),
+                ("pulsar", "me5_voltage_level") => PulsarLevels.Me5VoltageLevel(input.GetProperty("mv").GetInt32()),
+                ("pulsar", "me5_display_level") => PulsarLevels.Me5DisplayLevel(input.GetProperty("raw").GetInt32(), input.GetProperty("charging").GetBoolean(), OptionalInt(input, "mv")),
+                ("pulsar", "pulsar_voltage_level") => PulsarLevels.PulsarVoltageLevel(input.GetProperty("mv").GetInt32(), input.TryGetProperty("charging", out var charging) && charging.GetBoolean()),
+                ("pulsar", "pulsar_charge_start") => PulsarLevels.PulsarChargeStart(Anchor(input.GetProperty("anchor")), input.GetProperty("target").GetInt32(), input.GetProperty("now").GetDouble()),
+                ("atk_bitmouse", "make_request") => EncodedBytes(BitMouseProtocol.MakeRequest(input.GetProperty("command").GetInt32(),
+                    input.TryGetProperty("target", out var target) ? target.GetInt32() : 1, OptionalInt(input, "checksum")), "list"),
                 ("atk_bitmouse", "parse_reply") => BitMouseProtocol.ParseReply(Bytes(input.GetProperty("r")), input.GetProperty("command").GetInt32()),
+                ("atk_bitmouse", "parse_zero_reply") => BitMouseProtocol.ParseZeroReply(Bytes(input.GetProperty("r")), input.GetProperty("command").GetInt32()),
                 ("atk_bitmouse", "pick") => Pick(input.GetProperty("infos")),
+                // me5_awake_seconds returns the exporting host's QueryUnbiasedInterruptTime:
+                // no C# run can reproduce that value, so those records stay pending.
                 _ => throw new InvalidDataException(r.Identity)
             };
             return ValueTask.FromResult(GoldenResult.Returned(result));
         }
+    }
+    private static int? OptionalInt(JsonElement input, string name) => input.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null ? value.GetInt32() : null;
+    private static byte[] TupleBytes(JsonElement value) => (value.ValueKind == JsonValueKind.Object ? value.GetProperty("tuple") : value).EnumerateArray().Select(v => checked((byte)v.GetInt32())).ToArray();
+    private static (double When, int Level)? Anchor(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Null) return null;
+        var pair = value.GetProperty("tuple"); return (pair[0].GetDouble(), pair[1].GetInt32());
     }
     private static object? Pick(JsonElement infos)
     {

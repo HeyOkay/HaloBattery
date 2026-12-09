@@ -2,6 +2,8 @@ using System.Text;
 using System.Text.Json;
 using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Providers.Generic;
+using HaloBattery.Core.Providers.Vendors;
+using HaloBattery.Core.Providers.Vendors.Pulsar;
 using HaloBattery.Core.Providers.Vendors.Shared;
 using HaloBattery.Core.Transport;
 
@@ -67,11 +69,33 @@ public static partial class PulsarAdapters
         public readonly List<JsonElement> Enumerations = [];
         public readonly List<Bus> Buses = [];
         public int Opens, Closes;
+        /// <summary>me5_session's patched time.monotonic() and me5_awake_seconds(); null = the clock.</summary>
+        public double? Mono, Awake;
+        // The ids these scenarios plug in, all read through PulsarProvider._pick.
+        private static readonly HashSet<int> PickedPids = [0xf58a, 0xf58c, 0x1273, 0xf5bc, 0xfb2d];
         public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
         {
-            Assert.Equal(0, productId); var rows = Buses.Where(b => b.Vid == vendorId).SelectMany(b => b.Collections).Select(c => c.Info).ToArray();
-            if (rows.Length != 0) { var raw = JsonSerializer.SerializeToElement(rows); if (!Enumerations.Any(old => JsonElement.DeepEquals(old, raw))) Enumerations.Add(raw); }
+            Assert.Equal(0, productId); var buses = Buses.Where(b => b.Vid == vendorId).ToArray();
+            Assert.True(vendorId != 0x3710 || buses.Length == 0, "Sonix/B4 comprehensions are not reconstructed here");
+            // The exporter (Python 3.11) records every call that returns HID dicts, list
+            // comprehensions included: FakeBus.enumerate per bus, use_buses' union, then in
+            // poll() each id's `mine` and _pick's `control`, cable ids first (#694 order).
+            foreach (var bus in buses) Observe(bus.Collections.Select(c => c.Info));
+            var rows = buses.SelectMany(b => b.Collections).Select(c => c.Info).ToArray(); Observe(rows);
+            var pids = PulsarProvider.Pids.TryGetValue(vendorId, out var table) ? table.Keys.ToList() : new List<ushort>();
+            pids.AddRange(BitMouseProtocol.Pids.Keys.Where(id => id.Vid == vendorId).Select(id => id.Pid));
+            foreach (ushort pid in pids.OrderBy(p => !PulsarProvider.ReceiverOf.ContainsKey($"pulsar:{vendorId:x4}{p:x4}")))
+            {
+                var mine = rows.Where(r => (int)r["product_id"]! == pid).ToArray(); if (mine.Length == 0) continue;
+                Assert.Contains((int)pid, PickedPids); Observe(mine);
+                Observe(mine.Where(r => (int)r["usage_page"]! == 0xff02 && (int)r["usage"]! == 2));
+            }
             return rows.Select(row => VendorWaveOneAdapters.Info(JsonSerializer.SerializeToElement(row))).ToArray();
+        }
+        private void Observe(IEnumerable<Dictionary<string, object?>> list)
+        {
+            var rows = list.ToArray(); if (rows.Length == 0) return;
+            var raw = JsonSerializer.SerializeToElement(rows); if (!Enumerations.Any(old => JsonElement.DeepEquals(old, raw))) Enumerations.Add(raw);
         }
         public IHidDevice OpenPath(byte[] path)
         {
