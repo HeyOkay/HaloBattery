@@ -1,5 +1,8 @@
-"""MCHOSE V9 Pro headset (291D:385D) over the 2.4 GHz receiver or the USB cable,
-without M HUB.
+"""MCHOSE V9 Pro and V9 Pro 2 headsets, without M HUB.
+
+The first-generation V9 Pro (291D:385D) uses the BLK 55 65 01 protocol. The
+V9 Pro 2 (3837:6011) uses the newer MC AA-frame protocol on FF07:0222; these
+are separate, strictly allowlisted HID targets and must not share a request.
 
 This is a *different* protocol from the one in ``mchose.py``: that file covers MCHOSE
 mice (the 0x5253 family, the G7 and the 0x3837 mice), which answer the inverted 0x06
@@ -77,9 +80,10 @@ DEFAULT_NAME = "MCHOSE V9 Pro"
 # The one confirmed headset. 0x3837 (the V9 Turbo/Turbo+ and the MCHOSE mice) is not
 # enumerated here on purpose: the mice belong to mchose.py and the 3837 Turbo pair to
 # the open PR #215. See the module docstring.
-V9_VIDS = (0x291D,)
+V9_VIDS = (0x291D, 0x3837)
 V9_PIDS = {
-    0x291D: (0x385D,),            # "MCHOSE V9 PRO", soundcard/dongle mode (C-Media)
+    0x291D: (0x385D,),            # first-generation V9 Pro (BLK protocol)
+    0x3837: (0x6011,),            # V9 Pro 2 headset + 2.4 GHz receiver (MC protocol)
 }
 ALLOWED = frozenset((vid, pid) for vid, pids in V9_PIDS.items() for pid in pids)
 
@@ -93,7 +97,48 @@ READ_TIMEOUT_MS = 500            # the reference's hid_read_timeout budget
 READ_ATTEMPTS = 3
 READ_PAUSE = 0.05
 
-VENDOR_PAGE_MIN = 0xFF00         # collections below this are audio/HID and are left alone
+VENDOR_PAGE_MIN = 0xFF00         # first-generation V9 Pro vendor collections
+V9_PRO2_PID = 0x6011
+V9_PRO2_COLLECTION = (0xFF07, 0x0222)  # exact MC audio control collection
+MC_REPORT = 0x55
+MC_CMD_BATTERY = 0x0B
+# M HUB MC request: report 55 + 63-byte AA frame, checksum disabled (flags=0).
+MC_REQUEST = bytes([0xAA, 0x01, 0x00, 0x01, 0x00, 0x01,
+                    MC_CMD_BATTERY, 0x00]).ljust(63, b"\x00")
+
+
+def parse_mc_status(resp) -> Optional[Tuple[int, bool]]:
+    """Parse V9 Pro 2 MC battery reply as (percentage, charging).
+
+    The MC response carries sleepState in payload byte 0 and battery/charging in
+    payload byte 1 (bit 7 = charging, bits 0..6 = percentage). Refuse malformed
+    frames and out-of-range levels rather than displaying guessed values.
+    """
+    if not resp or len(resp) < 11:
+        return None
+    data = bytes(resp)
+    if data[0] != MC_REPORT or data[1] != 0xAA or data[2] != 0x01:
+        return None
+    if data[5] != 0x00 or data[6] != 0x01 or data[7] != MC_CMD_BATTERY:
+        return None
+    flags, length = data[3], data[4]
+    if length < 3 or len(data) < 8 + length:
+        return None
+    acc = flags ^ length ^ data[5] ^ data[6] ^ data[7]
+    for byte in data[8:8 + length - 1]:
+        acc ^= byte
+    expected = acc if flags == 1 else 0
+    if data[8 + length - 1] != expected:
+        return None
+    payload = data[8:8 + length - 1]
+    if payload[0] == 0:  # headset asleep; no valid battery reading
+        return None
+    packed = payload[1]
+    level = packed & 0x7F
+    if level > 100:
+        return None
+    return level, bool(packed & 0x80)
+
 
 def make_request() -> bytes:
     """The battery request, 64 bytes starting ``55 65 01``."""
@@ -182,6 +227,44 @@ class MchoseV9Provider(Provider):
             except Exception:
                 pass
 
+    def _read_pro2_collection(self, path) -> Optional[Tuple[int, bool]]:
+        """Read the V9 Pro 2 through its documented MC report-0x55 interface."""
+        dev = hid.device()
+        try:
+            dev.open_path(path)
+        except (OSError, IOError) as e:
+            self._diag.append(f"    open: {e}")
+            return None
+        try:
+            request = bytes([MC_REPORT]) + MC_REQUEST
+            for attempt in range(READ_ATTEMPTS):
+                try:
+                    wrote = dev.write(request)
+                except (OSError, IOError, ValueError) as e:
+                    self._diag.append(f"    MC write: {e}")
+                    return None
+                if wrote is None or wrote < 0:
+                    self._diag.append(f"    MC write refused ({wrote})")
+                    return None
+                try:
+                    resp = dev.read(64, READ_TIMEOUT_MS)
+                except (OSError, IOError, ValueError) as e:
+                    self._diag.append(f"    MC read: {e}")
+                    return None
+                if not resp:
+                    continue
+                self._diag.append(f"    MC attempt {attempt + 1}: {hexdump(resp, 16)}")
+                got = parse_mc_status(resp)
+                if got is not None:
+                    return got
+            self._diag.append("    no valid MC 0x0B battery reply")
+            return None
+        finally:
+            try:
+                dev.close()
+            except Exception:
+                pass
+
     def poll(self) -> List[DeviceStatus]:
         self._diag = []
         if hid is None:
@@ -207,7 +290,13 @@ class MchoseV9Provider(Provider):
                                   f"Pro, leaving it alone")
                 continue
             product = (ifaces[0].get("product_string") or "").strip()
-            cols = [d for d in ifaces if (d.get("usage_page") or 0) >= VENDOR_PAGE_MIN]
+            if vid == 0x3837 and pid == V9_PRO2_PID:
+                # V9 Pro 2 is not the older 55 65 protocol. Only the exact
+                # FF07:0222 collection is known to accept its MC battery frame.
+                cols = [d for d in ifaces
+                        if (d.get("usage_page"), d.get("usage")) == V9_PRO2_COLLECTION]
+            else:
+                cols = [d for d in ifaces if (d.get("usage_page") or 0) >= VENDOR_PAGE_MIN]
             if not cols:
                 offered = ", ".join(f"{(d.get('usage_page') or 0):04x}:{(d.get('usage') or 0):04x}"
                                     for d in ifaces)
@@ -219,19 +308,26 @@ class MchoseV9Provider(Provider):
                                   f"iface={d.get('interface_number')} "
                                   f"usage={(d.get('usage_page') or 0):04x}:"
                                   f"{(d.get('usage') or 0):04x}")
-                got = self._read_collection(d["path"])
-                if not got:
-                    continue
-                level, status = got
-                # Measured on the reporter's V9 Pro: 0x02 off the cable
-                # (discharging), 0x00 on the cable at 60% (charging).
-                # Anything else (e.g. never-seen 0x01) counts as not charging
-                # rather than a made-up state - see the module docstring.
-                charging = (status == 0)
-                self._diag.append(f"  -> {KEY} {level}% status=0x{status:02x}"
-                                  + (" (charging)" if charging else ""))
-                name = product or DEFAULT_NAME
-                return [DeviceStatus(KEY, name, level, charging, True,
+                if vid == 0x3837 and pid == V9_PRO2_PID:
+                    got = self._read_pro2_collection(d["path"])
+                    if got is None:
+                        continue
+                    level, charging = got
+                    key, fallback_name = "mchose_v9_pro2", "MCHOSE V9 Pro 2"
+                    self._diag.append(f"  -> {key} {level}%" + (" (charging)" if charging else ""))
+                else:
+                    got = self._read_collection(d["path"])
+                    if not got:
+                        continue
+                    level, status = got
+                    # Measured on the reporter's V9 Pro: 0x02 off cable,
+                    # 0x00 charging. This mapping is specific to 291D:385D.
+                    charging = (status == 0)
+                    key, fallback_name = KEY, DEFAULT_NAME
+                    self._diag.append(f"  -> {key} {level}% status=0x{status:02x}"
+                                      + (" (charging)" if charging else ""))
+                name = product or fallback_name
+                return [DeviceStatus(key, name, level, charging, True,
                                      "mchose_v9", kind="headset")]
         return []
 

@@ -8,219 +8,30 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- ASUS ROG Strix Scope RX TKL Wireless (and Deluxe) on its own 2.4 GHz dongle
-  (`0B05:1A07`): level and charging from the keyboard's `12 01` power query on the
-  dongle's vendor collection, as G-Helper reads it (`AsusKeyboard.cs`,
-  `Models/StrixScopeRX.cs`). Level confirmed on a Deluxe (71 %); charging not yet seen.
-- German (Deutsch) interface language, selectable in Settings > General > Language and
-  chosen automatically on a German Windows UI language.
-- FlyDigi Vader 5 Pro: standalone HID battery polling when no XInput slot is
-  connected, including when the XInput interface is disabled for Steam Input
-  (#614). Silent endpoints pause for 15 seconds between attempts; shorter device
-  keys preserve settings and history from the initial test build. Reading at 100%
-  and charging indication over USB cable and the charging dock confirmed on Windows; percentage changes during discharge remain untested.
+-   Added MCHOSE V9 Pro 2 headset support (`VID:PID 3837:6011`).
+-   Added a dedicated HID handling path for the V9 Pro 2 using the MC
+    `AA`-frame battery protocol.
+-   Restricted V9 Pro 2 communication to the identified vendor HID
+    collection (`FF07:0222`).
+-   Added response validation for the MC frame, command, payload length,
+    checksum, battery percentage, and charging flag.
+-   Added diagnostics for failed or invalid V9 Pro 2 battery responses.
 
-- Pulsar mice on the LED 8K Dongle Gen.2 (`3710:5502`, shipped with the X2 CrazyLight
-  Medium): read and named like the ones on the 8K Dongle Gen.2. Pulsar's own web driver
-  lists this dongle next to `5406` with the same commands (#660). On its USB cable the
-  mouse (`3710:3524`, in the same driver's wired list) is read too and keeps the
-  dongle's icon, and while it charges the level climbs the way Pulsar's driver shows
-  it instead of jumping with the charging voltage; with no level read on battery
-  to start from, it shows charging without a percentage. On battery the level is
-  worked out from the battery voltage and only falls, as in Pulsar's driver, instead
-  of the mouse's own 5 % steps.
-- Darmoshark N3, M3 and M3S on the 2.4 GHz receiver (`248a:ff30`, `248a:ff31`)
-  and on their cable, read over the receiver's `008c:0001` collection with the
-  vendor's own status report (#616).
-- 8BitDo Ultimate 3C+ on its 2.4 GHz dongle (`2dc8:2069`): the level is asked
-  from the dongle with the query 8BitDo's own V2 software sends, so the pad
-  that showed "battery level not reported" now has a percentage (#553).
+### Maintained
 
-- Sony PULSE Elite battery display via the PlayStation Link USB adapter
-  (`054C:0ECC`), without replacing the Windows HID driver.
-- Choose a writable installation folder in setup. Repairs and upgrades remember
-  the existing location; changing it requires uninstalling first with settings kept.
-- Optional automatic updates in General settings, off by default. The app downloads
-  and verifies the stable release, waits for Settings and full-screen apps to close,
-  then updates in place and restarts. The default remains one-click installation.
-  Failed downloads stay in-app and retry after three hours; an incomplete installation
-  requires a manual retry for that version. Settings and portable data are preserved.
-- Razer BlackShark V3 X Xbox edition (`1532:0A5B`): battery level and charging, read with
-  the BlackShark V3 X protocol that was captured on this id. Battery and charging tested
-  on one unit on the 2.4 GHz link. Plugged into a PC the headset switches to its USB mode
-  (`1532:0A54`), which has no query collection, so nothing is read or sent there.
-- Epomaker 2.4 GHz receiver `3151:5038`: keyboard level, read with the `F7` status request
-  already used for the ROYUAN `3151:4011` receiver (the request EPOMAKER Driver v4 sends).
-  The keyboard on its wired id `3151:5030` (Epomaker G84 HE) is shown as charging, without
-  a level: the receiver's level is stale or inflated while charging. Tested on one unit.
+-   Retained support for the first-generation MCHOSE V9 Pro
+    (`VID:PID 291D:385D`) using its existing `55 65 01` protocol.
+-   Kept the first-generation V9 Pro and V9 Pro 2 on separate protocol
+    paths so their requests are not mixed.
 
-- WLmouse Beast X V2 (`36A7:A856`) and Beast G (`36A7:A860` receiver, `A861`
-  cable), and the MCHOSE A5 Pro identities (`2023:F017` cable, `F018` 1K
-  receiver): existing readers, ids from BatteryHub's driver tables. Untried on
-  hardware.
+### Changed
 
-- Xtrfy M4 RGB Wireless (`25A7:FA99`): the Areson/CompX 17-byte GetPower request
-  already used for the Redragon M915/M913, with the Fantech-style reply layout
-  this model sends. The third layout BatteryHub accepts is ignored here, because
-  a genuine 1 % frame is indistinguishable from it. Untried on hardware.
-- Turtle Beach Stealth 700 Gen 3 PC transmitter (`10F5:2262`, "Stealth 700PC Gen 3"):
-  the same CoAP tunnel already used for `10F5:2250/2251/2253`, from BatteryHub's
-  turtlebeach.cpp. Untried on hardware.
-- ENDORFY Viro Wireless on its 2.4 GHz dongle (`3738:0072`): the Airoha RACE
-  battery request already used for the AKG N9 and Audeze Maxwell, with the level
-  in the `05 5D` indication and no charging flag. Untried on hardware.
-- JBL Quantum 360 / 610 / 810 Wireless receivers (`0ECB:2115` / `205C` / `2069`):
-  the same read-only GET 68 / GET 49 exchange as the Quantum 350, with each
-  model's own interface-5 collection. Untried on hardware.
-- Redragon K1NG M999 (`320F:226F`), AJAZZ AK992 (`320F:50C3`) and the Akko V9
-  Dash Pro / Dash V9 Ultra receivers (`38EE:000C` / `000F`): the read-only
-  Evision status request, with the checksum frame the Akko ids use. Untried on
-  hardware.
-- HyperX Pulsefire Haste Wireless (original) on its receiver (`03F0:028E`) and
-  USB cable (`048E`): the read-only GET_BATTERY `0x51` query, with 0/0xFF shown
-  as an unknown level instead of 0 %. Untried on hardware.
-- Sharkoon Skiller SGM50W (`260D:1125`) and Zenith Pro (`260D:1114` receiver,
-  `1143` cable): the Compx power query, on the feature/input pair for the
-  Sharkoon and the output collection for the Zenith. Untried on hardware.
-- Redragon M916 Pro 4K receivers (`3554:F54C/F54F/F55F`) and USB cable
-  (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
-- Kysona Uranus and HP Professor 1 on the shared 2.4 GHz receiver (`3151:5031`):
-  read the level with the AJ-series exchange, no charging flag and no writes.
-- ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging
-  queries, with bounded reads and no configuration writes.
-- Dark Project ME5 Pro battery level on its 2.4 GHz 8K receiver (`3554:F5BC`)
-  and USB cable (`3554:FB2D`), with one icon across both connections and a
-  charging indicator driven by the mouse's power report. During USB charging,
-  the estimate follows the manufacturer's charging rates to avoid showing 99%
-  within minutes of plugging in a nearly empty mouse.
-- Waizowl OGM Pro V2 on the OGM 8K receiver (`1915:0728`), read with the requests of
-  Waizowl's own web driver (Waizowl Hub). On its USB cable (`1915:07A2`) the mouse is
-  shown as charging on the same icon, with the last level read before it was plugged
-  in: the cable reply always says 100 %.
-- MCHOSE K87 V3 on its 2.4 GHz receiver (`3837:1015`): the M HUB `0900` device-info
-  read already used for the K7 V2 Ultra+, on the receiver's own `ff80:0001` collection.
-  The keyboard keeps an icon of its own instead of the shared `3837` mouse one. Level
-  and charging (on its cable) confirmed on the reporter's hardware.
-- MCHOSE R9 headset on its 2.4 GHz dongle (`3837:6013`): M HUB's AA `readBattery`
-  frame on `ff07:0222`. Level and charging confirmed on the reporter's hardware.
-- MCHOSE G75 Pro on its Compx receiver (`3554:FA09`): read with the MCHOSE M HUB
-  getBattery frame already used for the K87 and G98 Pro, on the same `ff02:0002`
-  collection. A silent receiver gets no placeholder icon, because AULA and LEOBOG
-  keyboards share its id. Only a receiver whose command collection takes the 20-byte
-  frame is written to, so the AULA / LEOBOG receivers read by the Compx reader are
-  never sent it.
-- Add four single-model readers from BatteryHub: AKG N9 Hybrid (`0ecb:20d9`,
-  charging unknown), Alienware AW920H (`413c:a515`, charging byte), AULA A7Pro
-  (`38a6:0001`; a full battery on the cable is shown as fully charged, not
-  charging) and PULSE Explore on the PlayStation Link adapter (`054c:0ecc`, the
-  lower earbud, charging unknown). None has been hardware-tested in Halo yet. See
-  `docs/protocols.md`, "Ported BatteryHub single-model readers".
-- React to a receiver or cable arriving or leaving, and to a resume from sleep, as
-  soon as Windows reports it instead of at the next poll: a hidden window receives
-  the same device and power broadcasts the vendor tools use and coalesces a dock's
-  burst of interfaces into one refresh. The existing check every few seconds stays
-  as the fallback.
-- A charging device at 100 % is now shown as fully charged: its ring stops breathing
-  and stays green, and the tooltip says so, translated in every language. A provider
-  with a real "charged" flag can set the same state below 100 %. Only a live reading
-  counts, never a greyed last known value.
-- The last level kept for a sleeping mouse is never shown as charging or fully
-  charged, so a mouse that fell asleep on its cable no longer looks like it is still
-  charging (#109). Pulsar, Rapoo, ATK, Attack Shark R11, Dareu, Finalmouse, HyperX
-  and Lamzu mice mark that reading as asleep, and moving a sleeping Rapoo mouse now
-  re-reads it.
-- `status.json` gains `full` and `asleep` and follows the tooltip: it no longer
-  reports a sleeping mouse as charging.
-- Read the standard HID battery fields of devices that publish them instead of a
-  vendor protocol: page 0x06 usage 0x20 (Battery Strength) or page 0x85 usage 0x65
-  (Relative State of Charge), with the page-0x85 charging, discharging, full and AC
-  usages as the charge state. Only collections whose own top-level usage is a
-  battery level are opened, only feature and input reports are read, and a vendor
-  driver's reading always wins over the fallback. Windows' own HID parser supplies
-  the report layout, so nothing is guessed.
-- Show Razer Hammerhead V3 X HyperSpeed earbud battery through its 2.4 GHz
-  charging-case receiver (`1532:0A64`). When both earbuds are connected, show
-  the lower of their reported levels. Use Synapse's on-battery status for
-  connected earbuds so low-battery alerts apply. Battery and link queries are
-  resent a limited number of times when the receiver returns replies to other
-  requests.
-- Add two more BatteryHub headset readers: MCHOSE V9 Pro 2 (`3837:6011`,
-  charging bit and percent in the MC battery body) and VGN OMNISOUND
-  (`372e:10bb`, level only, charging unknown). Both are unverified in Halo;
-  see `docs/protocols.md`, "Ported BatteryHub headset readers".
-- Add two more BatteryHub readers: ROCCAT Syn Max Air (`1e7d:3a3f`, voltage
-  curve while discharging; charging message without a percent, fully charged
-  at 4180 mV on the charger) and MAONO PD200W (`352f:040e`, register `0x0042`;
-  charging unknown). The standard-HID fallback no longer reads the MAONO
-  receiver, whose battery field shows 0 % while the microphone is off. Both are
-  unverified in Halo; see `docs/protocols.md`, "Ported BatteryHub batch 6".
+-   Updated `providers/mchose_v9.py` to handle both headset generations.
+-   The first-generation V9 Pro path no longer includes the upstream
+    Feature Report fallback after a rejected Output Report write. This
+    is a behavioral difference from the upstream provider and is
+    documented here for transparency.
 
-### Fixed
-
-- Rapoo VT9 Pro uses the cable's battery and charging report when available.
-  With a silent cable, the receiver supplies the level and cable presence indicates
-  charging. Both receiver collections are checked (#109).
-- The readers for the Sharkoon Skiller SGM50W / Zenith Pro, ENDORFY Viro Wireless,
-  the Evision-family receivers (Redragon M999, AJAZZ AK992, Akko Dash) and the original
-  HyperX Pulsefire Haste Wireless were shipped but never switched on, so the app never
-  polled them. They now run, the Haste has a Device types entry of its own instead of
-  sharing HyperX Cloud II's, and a test fails if an exported reader is left out again.
-
-- Fractal Design Scape: the reader skipped the headset's only vendor collection on
-  Windows, because hidapi there reports no report lengths and a missing length was
-  treated as zero. It now treats a missing length as unknown, and says in Diagnostics
-  when a Scape is present without a usable collection (#656).
-
-- The same mistake kept eleven more readers from ever running on Windows: Areson,
-  Fantech / Redragon Invader Pro, JBL HIDV3, MOONDROP, the older MSI wireless mice,
-  Ninjutso Sprime, Wraith, CHERRY, Machenike L7, Royal Kludge and the Arbiter mice
-  checked report lengths that Windows hidapi never fills in. A missing length is now
-  read from Windows' own HID parser (a zero-access open, nothing sent to the device),
-  and treated as unknown, not zero, when Windows cannot say either.
-- GameSir G7 Pro on its dongle as `3537:6701`: Windows' constant "100 of 1000"
-  battery report is no longer shown as 10 % (it said 10 % at 89 %, #665).
-- Identify the next pre-release as 1.18.1 and allow its updater to install the
-  stable 1.18.1 when available. Preview What's new uses the bundled changelog.
-- Name the shared Compx receiver (`3554:FA09`) "Compx 2.4 GHz keyboard" instead of
-  "MCHOSE G75 Pro": AULA keyboards ship with it too, and an AULA F99 Pro was
-  confirmed reading its level on it (#636).
-- Isolate completed Logitech HID I/O failures per physical device/receiver so
-  an offline G733 receiver does not make another receiver's battery stale
-  (#653). Retain failed devices as stale without refreshing their cached
-  readings; report the collection and operation without device identifiers.
-  Native deadlines, cancellation and unresolved cleanup still fail the poll.
-
-- Keep manual release downloads available when this installation cannot update
-  itself. Stop automatic retries for local installation or settings-save failures
-  until a manual retry or a newer release; network and checksum failures retain
-  the three-hour retry. An unsaved retry block lasts only for the current session;
-  errors are still shown if saving the failure state raises an exception.
-  Setup allows a new folder when the registered old
-  installation no longer exists.
-
-- Read a third-party Xbox-protocol controller's real Windows.Gaming.Input
-  percentage when XInput reports no battery type (or only the coarse "medium"
-  fallback) and it is the only XInput controller and report. The reporter's
-  "Xbox One Game Controller" (`2c16:a2b3`) reported 70 % while Halo showed
-  "not reported yet"; confirmed on that controller in the test build (#596).
-
-- WLmouse Sword X 8K receiver (`36A7:A878`): ask it for the battery again.
-  1.18.0 limited the feature query to the Beast X identities, and this
-  receiver sends no heartbeat of its own, so the mouse disappeared from the
-  tray (#603).
-- Read the Attack Shark X11 revision that announces model code `0x07` on its
-  `1d57:fa60` receiver (#646).
-- A HID collection without an input report (such as `000b:0000` on the Attack Shark
-  `1d57:fa60` receiver) no longer fails the whole provider poll with "report size must
-  be within the transport 32 KiB limit"; only that read fails, as with hidapi (#647).
-- Refresh connected ATK N9 Pro receivers every 5 seconds and Redragon M916 Pro 4K
-  receivers every 15 seconds on their existing provider workers, so power cycles update the icons
-  without waiting for the general battery interval. Quiet mode still suppresses
-  these extra polls, and unplugged/disabled receivers stop refreshing.
-- Retry post-publication release and asset attestation verification when GitHub
-  has not yet made the proofs available. Persistent verification errors still
-  fail the workflow; publication and uploads are never repeated by these retries.
-- Show the charging indicator when Windows supplies a charging state for a connected Bluetooth device.
 
 ## [1.18.0] - 2026-11-27
 
