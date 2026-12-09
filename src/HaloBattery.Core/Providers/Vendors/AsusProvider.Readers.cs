@@ -8,8 +8,66 @@ public sealed partial class AsusProvider
     {
         AsusReplyKind.Mouse => HasEcho(response), AsusReplyKind.Pairs => ParsePairs(response).Length != 0,
         AsusReplyKind.OmniMouse => IsOmniMouseReply(response), AsusReplyKind.OmniKeyboard => IsOmniKeyboardReply(response),
+        AsusReplyKind.DirectKeyboard => IsDirectKeyboardReply(response),
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
+    /// <summary>asus.py _pelta_exchange: write CC 12 &lt;command&gt; as a 64-byte output report and
+    /// read past up to three event frames until its echo (or a NAK) comes back.</summary>
+    private byte[]? PeltaExchange(IHidDevice dev, int command, CancellationToken token)
+    {
+        var packet = PeltaRequest(command); int sent;
+        try { sent = Send(dev, packet, false, token); }
+        catch (Exception e) when (IsIo(e)) { Note($"    write {command:x2}: {e.Message}"); return null; }
+        if (sent != packet.Length) { Note($"    write {command:x2} returned {sent} of {packet.Length} bytes"); return null; }
+        for (int i = 0; i < 4; i++)
+        {
+            byte[] r;
+            try { r = Receive(dev, PeltaPacketLength, 300, token); }
+            catch (Exception e) when (IsIo(e)) { Note($"    read {command:x2}: {e.Message}"); return null; }
+            if (r.Length == 0) continue;
+            if (r.Length >= 3 && r[1] == 0x12 && r[2] == command || r.Length >= 2 && r[0] == 0x12 && r[1] == command ||
+                r.Length >= 3 && r[1] == 0xff && r[2] == 0xaa) return r;
+            Note("    event frame skipped: " + Hex(r, 16));
+        }
+        Note($"    no reply to {command:x2}");
+        return null;
+    }
+    /// <summary>asus.py _read_pelta: (level, charging); level null when no battery reply came,
+    /// charging null when its query got no state. Null only when the device cannot be opened.</summary>
+    private (int? Level, bool? Charging)? ReadPelta(byte[] path, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); }
+            catch (Exception e) when (IsIo(e)) { Note("    open: " + e.Message); return null; }
+            // stale reports (button or volume events) are left behind first
+            for (int i = 0; i < PeltaPacketLength; i++)
+            {
+                try { if (Receive(dev, PeltaPacketLength, 1, token).Length == 0) break; }
+                catch (Exception e) when (IsIo(e)) { break; }
+            }
+            int? level = null; bool? charging = null;
+            if (PeltaExchange(dev, PeltaCommandBattery, token) is { } r)
+            {
+                Note("    battery reply: " + Hex(r, 16));
+                level = ParsePeltaReply(r, PeltaCommandBattery);
+                if (level is null) Note("    not a battery reading (NAK, or out of range)");
+            }
+            if (level is not null)
+            {
+                if (PeltaExchange(dev, PeltaCommandCharging, token) is { } c)
+                {
+                    Note("    charging reply: " + Hex(c, 16));
+                    int? state = ParsePeltaReply(c, PeltaCommandCharging);
+                    charging = state is null ? null : state == 1;
+                }
+                if (charging is null) Note("    charging state unknown");
+            }
+            return (level, charging);
+        }
+        finally { Close(dev); }
+    }
     private byte[]? Ask(byte[] path, byte[] request, AsusReplyKind wanted, int length, CancellationToken token)
     {
         int rid = request[0]; IHidDevice? dev = null;

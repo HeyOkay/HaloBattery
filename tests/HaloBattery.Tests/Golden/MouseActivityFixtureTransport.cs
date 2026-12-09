@@ -45,7 +45,17 @@ public static partial class MouseActivityAdapters
         public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
         {
             Assert.Equal(0, productId); Assert.Equal(module == "atk_nearlink" ? 0x373b : module == "akko_s9" ? 0x36eb : 0x1915, vendorId);
-            AddEnumeration(Entries); return Entries.Select(RawInfo).ToArray();
+            AddEnumeration(Entries);
+            if (module == "atk_nearlink")
+                // export_golden_vectors.py records every descriptor-list return; on the exporter's
+                // Python 3.11 the list comprehensions in atk_nearlink.py poll (`mine`) and _pick
+                // (`preferred`, the PIDS usage page with usage 1) are frames of their own.
+                foreach (var (pid, page) in new[] { (0x108c, 0xffb3), (0x108b, 0xffb2) })
+                {
+                    var mine = Entries.Where(e => e.GetProperty("product_id").GetInt32() == pid).ToArray(); AddEnumeration(mine);
+                    if (mine.Length != 0) AddEnumeration(mine.Where(e => e.GetProperty("usage_page").GetInt32() == page && e.GetProperty("usage").GetInt32() == 1).ToArray());
+                }
+            return Entries.Select(RawInfo).ToArray();
         }
         public void AddEnumeration(JsonElement[] entries)
         {

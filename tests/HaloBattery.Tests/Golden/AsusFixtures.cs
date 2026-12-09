@@ -23,7 +23,7 @@ public static partial class AsusAdapters
             if (reset) provider = null;
             fixture.Steps.Clear(); fixture.Calls.Clear(); fixture.CapsQueries.Clear(); fixture.Clock.Delays.Clear(); int before = fixture.Enumerations;
             var statuses = await Provider().PollAsync(); Assert.Equal(before + 1, fixture.Enumerations); Assert.Equal(fixture.Opens - fixture.FailedOpens, fixture.Closes);
-            snapshots.Add(new(fixture.Steps.ToArray(), statuses.ToArray(), JsonSerializer.SerializeToElement(new[] { fixture.Entries }), fixture.Calls.ToArray(), oracle));
+            snapshots.Add(new(fixture.Steps.ToArray(), statuses.ToArray(), EnumerationsOf(fixture.Entries), fixture.Calls.ToArray(), oracle));
             return statuses;
         }
         void Set(params Dictionary<string, object?>[] entries) => fixture.Entries = entries;
@@ -71,6 +71,90 @@ public static partial class AsusAdapters
         {
             Set(Entry(0x1c5a, 0, 0xff01, 1, "tx-mini-miku")); var puck = Mouse("tx-mini-miku"); puck.Captured = [0x12, 7, 0, 0, 0x2e, 2, 0x14, 0xd7, 0xe, 0, 0, 1];
             Assert.Equal(46, Assert.Single(await Poll()).Level); return snapshots;
+        }
+        if (sourceTest.Contains(".PeltaPollTest.", StringComparison.Ordinal))
+        {
+            // test_asus.PeltaPollTest (#199, #678, PR #709 review): a fresh provider per poll.
+            Puck Pelta(string path = "pelta-ff00", int level = 77, int charging = 0, string mode = "answer")
+            { var puck = fixture.Add(path, "pelta", [0xcc, 0x12, 7], 64); puck.Level = level; puck.Charging = charging; puck.Mode = mode; puck.Queue.Enqueue([0xcc, 0x12, 1, 0, 4]); return puck; }
+            DeviceStatus Only(IReadOnlyList<DeviceStatus> statuses)
+            { var status = Assert.Single(statuses); Assert.Equal(("asus:rog-pelta", "ROG Pelta", "headset"), (status.Key, status.Name, status.Kind)); return status; }
+            Set(PeltaEntries());
+            switch (test)
+            {
+                case "test_pelta_reads_level_and_charging":
+                {
+                    var puck = Pelta(level: 77, charging: 1); var status = Only(await Poll());
+                    Assert.Equal((77, true), (status.Level, status.Charging)); Assert.Equal(2, puck.Writes); break;
+                }
+                case "test_pelta_diagnostics_carry_both_replies":
+                {
+                    Pelta(level: 53, charging: 1); await Poll(reset: false); string text = string.Join("\n", provider!.Diagnostics);
+                    Assert.Contains("battery reply: cc 12 07 00 00 05 35", text, StringComparison.Ordinal);
+                    Assert.Contains("charging reply: cc 12 08 00 00 01", text, StringComparison.Ordinal); break;
+                }
+                case "test_pelta_reply_without_report_id_is_read_too": Pelta(mode: "no_id"); Assert.Equal(77, Only(await Poll()).Level); break;
+                case "test_pelta_event_frames_are_skipped": Pelta(level: 64, mode: "junk"); Assert.Equal(64, Only(await Poll()).Level); break;
+                case "test_pelta_nak_and_silence_keep_the_icon_without_a_level":
+                    foreach (string mode in new[] { "nak", "silent" }) { Pelta(mode: mode); Assert.Null(Only(await Poll()).Level); }
+                    break;
+                case "test_pelta_uses_the_ff00_collection_only":
+                {
+                    Set(PeltaEntries(0xff07, "pelta-ff07").Concat(PeltaEntries()).ToArray()); var wrong = Pelta("pelta-ff07"); var pelta = Pelta(level: 90);
+                    Assert.Equal(90, Only(await Poll()).Level); Assert.Equal((0, 1), (wrong.Opens, pelta.Opens)); break;
+                }
+                case "test_pelta_charging_unknown_when_its_query_gets_no_state":
+                    foreach (string mode in new[] { "charge_silent", "charge_nak", "charge_short" })
+                    { Pelta(level: 53, mode: mode); var status = Only(await Poll()); Assert.Equal((53, false, false), (status.Level, status.Charging, status.ChargingKnown)); }
+                    Pelta(level: 53); var known = Only(await Poll()); Assert.Equal((53, false, true), (known.Level, known.Charging, known.ChargingKnown)); break;
+                case "test_pelta_a_silent_collection_does_not_stop_the_search":
+                {
+                    Set(PeltaEntries(path: "pelta-a").Concat(PeltaEntries(path: "pelta-b")).ToArray());
+                    var silent = Pelta("pelta-a", mode: "silent"); var answering = Pelta("pelta-b", 53, 1);
+                    var status = Only(await Poll()); Assert.Equal((53, true), (status.Level, status.Charging)); Assert.Equal((1, 1), (silent.Opens, answering.Opens));
+                    Pelta("pelta-a", mode: "silent"); Pelta("pelta-b", mode: "silent"); Assert.Null(Only(await Poll()).Level); break;
+                }
+                case "test_pelta_without_a_vendor_collection_shows_the_device":
+                    Set(PeltaEntries(0xff07, "pelta-ff07")); Assert.Null(Only(await Poll()).Level); Assert.Empty(fixture.Steps); break;
+                default: throw new InvalidDataException(sourceTest);
+            }
+            return snapshots;
+        }
+        if (sourceTest.StartsWith("test_device_asus_strix_scope_rx_tkl.PollTest.", StringComparison.Ordinal))
+        {
+            // test_device_asus_strix_scope_rx_tkl.PollTest (#693): a fresh provider per poll.
+            Puck Keyboard(string path = "if1-ff00", int level = 64, int charging = 0, string mode = "answer", bool reportId = false)
+            { var puck = fixture.Add(path, "keyboard", [0, 0x12, 1], 65); puck.Level = level; puck.Charging = charging; puck.Mode = mode; puck.ReportId = reportId; puck.Queue.Enqueue([0x70, 1, 2]); return puck; }
+            Puck[] AllPaths() => StrixEntries().Select(entry => Keyboard(PathOf(entry))).ToArray();
+            const string Name = "ROG Strix Scope RX TKL Wireless";
+            Set(StrixEntries());
+            switch (test)
+            {
+                case "test_level_and_charging":
+                    foreach (int charging in new[] { 0, 1 })
+                    {
+                        Keyboard(charging: charging); var status = Assert.Single(await Poll());
+                        Assert.Equal(("asus:rog-strix-scope-rx-tkl-wireless", Name, 64, charging == 1, "keyboard", "asus"), (status.Key, status.Name, status.Level, status.Charging, status.Kind, status.Source));
+                    }
+                    break;
+                case "test_the_request_is_the_g_helper_power_query": { var kb = Keyboard(); await Poll(); Assert.Equal(1, kb.Writes); break; }
+                case "test_only_the_vendor_collection_is_opened":
+                    var all = AllPaths(); await Poll(); Assert.Equal([0, 1, 0, 0, 0, 0], all.Select(puck => puck.Opens)); break;
+                case "test_report_id_in_front": Keyboard(level: 100, reportId: true); Assert.Equal(100, Assert.Single(await Poll()).Level); break;
+                case "test_short_report_is_skipped": Keyboard(level: 42, mode: "short"); Assert.Equal(42, Assert.Single(await Poll()).Level); break;
+                case "test_no_reading_gives_no_icon":
+                    foreach (string mode in new[] { "error", "asleep", "zeros", "silent", "gone" })
+                    { var puck = Keyboard(mode: mode); Assert.Empty(await Poll()); Assert.InRange(puck.Writes, 0, 3); }
+                    break;
+                case "test_zero_and_out_of_range":
+                    foreach (int charging in new[] { 0, 1 })
+                    { Keyboard(level: 0, charging: charging); var status = Assert.Single(await Poll()); Assert.Equal((0, charging == 1), (status.Level, status.Charging)); }
+                    Keyboard(level: 101); Assert.Empty(await Poll()); break;
+                case "test_cable_id_is_not_opened":
+                    Set(StrixEntries(0x1a05)); var pucks = AllPaths(); Assert.Empty(await Poll()); Assert.All(pucks, puck => Assert.Equal(0, puck.Opens)); break;
+                default: throw new InvalidDataException(sourceTest);
+            }
+            return snapshots;
         }
         if (sourceTest.Contains(".SpeedNovaPollTest.", StringComparison.Ordinal))
         {

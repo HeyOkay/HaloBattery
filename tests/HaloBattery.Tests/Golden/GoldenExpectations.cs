@@ -29,7 +29,7 @@ public static class GoldenExpectations
         ["LinksRetention"] = 124,
         ["Corsair"] = 44,
         ["Mchose"] = 192,
-        ["Asus"] = 484,
+        ["Asus"] = 604,
         ["SteelSeries"] = 70,
         ["TurtleBeach"] = 29,
         ["Pulsar"] = 77,

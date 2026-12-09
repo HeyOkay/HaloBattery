@@ -9,12 +9,25 @@ namespace HaloBattery.Core.Providers.Vendors;
 // Named sources INPHIC HUB160 passive40 pushes; blak0p attack-shark-linux X6/R1;
 // measured X11163/X3Max228/R1567/Delux407. NEVER write/output/feature/mode requests.
 public sealed record InphicSnapshot(IReadOnlyDictionary<ushort, (int? Level, double When)> Last, IReadOnlyDictionary<ushort, bool> Charging,
-    IReadOnlyDictionary<ushort, byte[]> Chosen, IReadOnlyDictionary<ushort, string[]> History, IReadOnlyDictionary<ushort, double> Swept, IReadOnlyDictionary<ushort, int> Model);
+    IReadOnlyDictionary<ushort, byte[]> Chosen, IReadOnlyDictionary<ushort, string[]> History, IReadOnlyDictionary<ushort, double> Swept, IReadOnlyDictionary<ushort, int> Model,
+    IReadOnlyDictionary<ushort, int> Owner, IReadOnlyDictionary<ushort, ushort> CableIcon, IReadOnlySet<ushort> OnCable);
 public sealed class InphicProvider : IDeviceProvider
 {
+    // 0x07: an Attack Shark X11 revision on fa60; 0x41: the Inphic IN6 on fa60 and on its
+    // charging cable fa41 (#691; Python 9d357b89 aeaa9405 0572a8f2 1fa5683b 5bb55e9e ee4ead0f).
     public static IReadOnlyDictionary<ushort, (string Name, int[] Models)> Pids { get; } = new Dictionary<ushort, (string, int[])>
-    { [0xfa65] = ("Inphic In9 Pro", [0x95, 0x90, 0x93, 0x99, 0x3f]), [0xfa60] = ("Attack Shark X11 / R1 / X3 Max", [0x55, 0x10, 0x4e]) };
-    public static IReadOnlyDictionary<(ushort Pid, int Model), string> ModelNames { get; } = new Dictionary<(ushort, int), string> { [(0xfa65, 0x3f)] = "Delux M900 Pro" };
+    {
+        [0xfa65] = ("Inphic In9 Pro", [0x95, 0x90, 0x93, 0x99, 0x3f]), [0xfa60] = ("Attack Shark X11 / R1 / X3 Max", [0x55, 0x10, 0x4e, 0x07, 0x41]),
+        [0xfa41] = ("Inphic IN6", [0x41])
+    };
+    /// <summary>inphic.py CABLE_ICON: cable id -> (receiver id, the model code both must carry).</summary>
+    public static IReadOnlyDictionary<ushort, (ushort Receiver, int Model)> CableIcons { get; } = new Dictionary<ushort, (ushort, int)> { [0xfa41] = (0xfa60, 0x41) };
+    /// <summary>inphic.py ONE_CODE_PER_MOUSE: receivers whose model code names the mouse.</summary>
+    private static bool OneCodePerMouse(ushort icon) => CableIcons.Values.Any(cable => cable.Receiver == icon);
+    public static IReadOnlyDictionary<(ushort Pid, int Model), string> ModelNames { get; } = new Dictionary<(ushort, int), string>
+    {
+        [(0xfa65, 0x3f)] = "Delux M900 Pro", [(0xfa60, 0x07)] = "Attack Shark X11", [(0xfa60, 0x41)] = "Inphic IN6", [(0xfa41, 0x41)] = "Inphic IN6"
+    };
     private readonly IHidTransport transport;
     private readonly IClock clock;
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -25,15 +38,21 @@ public sealed class InphicProvider : IDeviceProvider
     private readonly Dictionary<ushort, List<string>> history = [];
     private readonly Dictionary<ushort, double> swept = [];
     private readonly Dictionary<ushort, int> model = [];
+    private readonly Dictionary<ushort, int> owner = [];          // icon -> model shown
+    private readonly Dictionary<ushort, ushort> cableIcon = [];   // cable id -> icon used
+    private readonly HashSet<ushort> onCable = [];                // cable ids present
     public string Name => "inphic";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public InphicProvider(IHidTransport transport, IClock? clock = null) { this.transport = transport; this.clock = clock ?? new SystemClock(); }
-    public InphicSnapshot SnapshotState() => new(new Dictionary<ushort, (int?, double)>(last), new Dictionary<ushort, bool>(charging), chosen.ToDictionary(p => p.Key, p => p.Value.ToArray()), history.ToDictionary(p => p.Key, p => p.Value.ToArray()), new Dictionary<ushort, double>(swept), new Dictionary<ushort, int>(model));
+    public InphicSnapshot SnapshotState() => new(new Dictionary<ushort, (int?, double)>(last), new Dictionary<ushort, bool>(charging), chosen.ToDictionary(p => p.Key, p => p.Value.ToArray()), history.ToDictionary(p => p.Key, p => p.Value.ToArray()), new Dictionary<ushort, double>(swept), new Dictionary<ushort, int>(model),
+        new Dictionary<ushort, int>(owner), new Dictionary<ushort, ushort>(cableIcon), new HashSet<ushort>(onCable));
     private void Restore(InphicSnapshot before)
     {
         last.Clear(); foreach (var p in before.Last) last[p.Key] = p.Value; charging.Clear(); foreach (var p in before.Charging) charging[p.Key] = p.Value;
         chosen.Clear(); foreach (var p in before.Chosen) chosen[p.Key] = p.Value.ToArray(); history.Clear(); foreach (var p in before.History) history[p.Key] = new(p.Value);
         swept.Clear(); foreach (var p in before.Swept) swept[p.Key] = p.Value; model.Clear(); foreach (var p in before.Model) model[p.Key] = p.Value;
+        owner.Clear(); foreach (var p in before.Owner) owner[p.Key] = p.Value; cableIcon.Clear(); foreach (var p in before.CableIcon) cableIcon[p.Key] = p.Value;
+        onCable.Clear(); onCable.UnionWith(before.OnCable);
     }
     public static (int? Level, bool Charging)? ParseFrame(ReadOnlySpan<byte> frame, IReadOnlyCollection<int> models)
     {
@@ -90,11 +109,23 @@ public sealed class InphicProvider : IDeviceProvider
         catch (Exception e) when (IsIo(e)) { diagnostics.Add("    read error: " + e.Message); return null; }
         finally { if (dev is not null) try { dev.Dispose(); } catch { } }
     }
+    /// <summary>inphic.py _icon: a cable id joins its receiver's icon only while the receiver's
+    /// frames are its own model, or it has sent none (PR #715 review).</summary>
+    private ushort Icon(ushort pid)
+    {
+        if (!CableIcons.TryGetValue(pid, out var cable)) return pid;
+        return !model.TryGetValue(cable.Receiver, out int code) || code == cable.Model ? cable.Receiver : pid;
+    }
     private DeviceStatus? PollPid(ushort pid, string name, int[] models, IReadOnlyList<HidDeviceInfo> mine, CancellationToken token)
     {
-        string key = $"inphic:{pid:x4}"; diagnostics.Add($"[Inphic] pid={pid:x4} '{name}' product='{(mine[0].Product ?? "").Trim()}'");
+        ushort icon = Icon(pid);              // state is per icon, so the level survives
+        if (CableIcons.ContainsKey(pid)) cableIcon[pid] = icon;   // the switch between receiver and cable
+        string key = $"inphic:{icon:x4}";
+        // the model of the icon's reading names the header too, as on the icon (#691)
+        int? shown = owner.TryGetValue(icon, out int shownOwner) ? shownOwner : model.TryGetValue(pid, out int shownModel) ? shownModel : null;
+        diagnostics.Add($"[Inphic] pid={pid:x4} '{NameOf(icon, shown, name)}' product='{(mine[0].Product ?? "").Trim()}'");
         var order = Candidates(mine).ToArray(); chosen.TryGetValue(pid, out var knownPath); bool known = knownPath is not null && order.Any(d => d.Path.AsSpan().SequenceEqual(knownPath));
-        bool haveLast = last.TryGetValue(pid, out var old); token.ThrowIfCancellationRequested(); double now = clock.UnixSeconds; token.ThrowIfCancellationRequested();
+        bool haveLast = last.TryGetValue(icon, out var old); token.ThrowIfCancellationRequested(); double now = clock.UnixSeconds; token.ThrowIfCancellationRequested();
         double? sinceHeard = haveLast ? now - old.When : null; double sinceSweep = now - swept.GetValueOrDefault(pid);
         bool sweep = knownPath is null ? sinceSweep >= 60 : !known ? sinceSweep >= 600 : sinceHeard is double silenceAge && silenceAge >= 600 && sinceSweep >= 600;
         if (sweep) swept[pid] = now;
@@ -110,22 +141,53 @@ public sealed class InphicProvider : IDeviceProvider
             got = Listen(d, attempts, models, pid, token); token.ThrowIfCancellationRequested(); if (got is null) continue;
             if (knownPath is null || !knownPath.AsSpan().SequenceEqual(d.Path)) chosen[pid] = d.Path.ToArray(); break;
         }
-        if (model.TryGetValue(pid, out int seenModel) && ModelNames.TryGetValue((pid, seenModel), out string? observedName)) name = observedName;
         if (got is { } reading)
         {
-            double stamp = clock.UnixSeconds; token.ThrowIfCancellationRequested(); last[pid] = (reading.Level ?? (haveLast ? old.Level : null), stamp); charging[pid] = reading.Charging;
-            return new(key, name, last[pid].Level, reading.Charging, true, Name, Kind: "mouse");
+            double stamp = clock.UnixSeconds; token.ThrowIfCancellationRequested();
+            int? seen = model.TryGetValue(pid, out int code) ? code : null;
+            int? shownBefore = owner.TryGetValue(icon, out int ownerCode) ? ownerCode : null;
+            if (reading.Level is not null) last[icon] = (reading.Level, stamp);
+            // a frame with no level: heartbeat, unless the kept level is another model's (PR #715 review)
+            else if (haveLast && (shownBefore == seen || !OneCodePerMouse(icon))) last[icon] = (old.Level, stamp);
+            else last[icon] = (null, stamp);
+            if (seen is int current) owner[icon] = current; else owner.Remove(icon);
+            charging[icon] = reading.Charging;
+            return new(key, NameOf(icon, seen, name), last[icon].Level, reading.Charging, true, Name, Kind: "mouse");
         }
-        if (haveLast) { double age = clock.UnixSeconds - old.When; token.ThrowIfCancellationRequested(); if (age < 300) return new(key, name, old.Level, charging.GetValueOrDefault(pid), age < 90, Name, Kind: "mouse"); }
+        // No frame in the window: the last level stays lit for a while, then greys out, then goes.
+        int? kept = owner.TryGetValue(icon, out int keptOwner) ? keptOwner : null;
+        name = NameOf(icon, kept, name);
+        if (CableIcons.TryGetValue(pid, out var cableOf) && icon != pid && kept is int other && other != cableOf.Model)
+            return null;     // the receiver's icon holds another model's reading: not ours
+        if (haveLast) { double age = clock.UnixSeconds - old.When; token.ThrowIfCancellationRequested(); if (age < 300) return new(key, name, old.Level, charging.GetValueOrDefault(icon), age < 90, Name, Kind: "mouse"); }
         return null;
     }
+    private static string NameOf(ushort icon, int? code, string fallback) => code is int value && ModelNames.TryGetValue((icon, value), out string? named) ? named : fallback;
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => Poll(cancellationToken), cancellationToken);
     private IReadOnlyList<DeviceStatus> Poll(CancellationToken token)
     {
         token.ThrowIfCancellationRequested(); diagnostics.Clear(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(0x1d57); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
-        token.ThrowIfCancellationRequested(); var output = new List<DeviceStatus>();
-        foreach (var item in Pids) { var mine = infos.Where(d => d.ProductId == item.Key).ToArray(); if (mine.Length == 0) continue; var value = PollPid(item.Key, item.Value.Name, item.Value.Models, mine, token); if (value is not null) output.Add(value); }
+        token.ThrowIfCancellationRequested();
+        var present = infos.Select(d => d.ProductId).ToHashSet();
+        foreach (var cable in CableIcons)
+            // the cable came out: the mouse is back on battery until its receiver announces again
+            if (onCable.Contains(cable.Key) && !present.Contains(cable.Key)) charging[cableIcon.GetValueOrDefault(cable.Key, cable.Value.Receiver)] = false;
+        onCable.Clear(); onCable.UnionWith(CableIcons.Keys.Where(present.Contains));
+        foreach (var cable in CableIcons.Values)
+            // the model belongs to the receiver's current connection (PR #715 review)
+            if (!present.Contains(cable.Receiver)) model.Remove(cable.Receiver);
+        var byKey = new Dictionary<string, DeviceStatus>(StringComparer.Ordinal); var order = new List<string>();
+        foreach (var item in Pids)
+        {
+            var mine = infos.Where(d => d.ProductId == item.Key).ToArray(); if (mine.Length == 0) continue;
+            if (PollPid(item.Key, item.Value.Name, item.Value.Models, mine, token) is not { } status) continue;
+            // receiver and cable on one icon: a live reading beats a kept one, and of two live
+            // ones the charging one wins - the cable is in
+            if (!byKey.TryGetValue(status.Key, out var seen)) { order.Add(status.Key); byKey[status.Key] = status; }
+            else if ((status.Online, status.Charging).CompareTo((seen.Online, seen.Charging)) > 0) byKey[status.Key] = status;
+        }
+        var output = order.Select(key => byKey[key]).ToList();
         if (history.Count != 0) { diagnostics.Add("  recent frames (newest last):"); foreach (ushort pid in history.Keys.Order()) { diagnostics.Add($"    pid={pid:x4}"); foreach (string line in history[pid]) diagnostics.Add("      " + line); } }
         token.ThrowIfCancellationRequested(); return output;
     }
