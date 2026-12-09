@@ -4,6 +4,13 @@ namespace HaloBattery.Core.Providers.Vendors;
 
 public sealed partial class PulsarProvider
 {
+    // #604, dongkid/g49-web-control at da76cef7822741421a7612f1db4bbdb18d199dfd:
+    // js/protocol.js lines 48-79, 581-603 and js/mouse-api.js lines 164-185.
+    // Same report-8 command 04 and checksum. WebHID filters FF04, but on Windows
+    // only FF02:0002 carries report 8 (17-byte input/output); FF04 is feature-only.
+    public static IReadOnlySet<ushort> Redragon4kPids { get; } = new HashSet<ushort> { 0xf54c, 0xf54f, 0xf55f, 0xf54e };
+    public const double RedragonRefresh = 15.0;   // seconds; receiver power-cycle refresh
+    private static bool IsRedragon4k(ushort vid, ushort pid) => vid == 0x3554 && Redragon4kPids.Contains(pid);
     public static byte[] MakeModelRequest()
     { var frame = new byte[17]; frame[0] = 8; frame[1] = 0x10; frame[16] = (byte)CompXProtocol.Checksum(frame.AsSpan(0, 16)); return frame; }
     public static (int Cid, int Mid)? ParseModel(ReadOnlySpan<byte> r)

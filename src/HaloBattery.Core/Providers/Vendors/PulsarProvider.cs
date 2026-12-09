@@ -10,7 +10,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 public sealed record PulsarCachedReading(string Name, int Level, bool Charging, double When, string Kind);
 public sealed record PulsarSnapshotState(IReadOnlyDictionary<string, PulsarCachedReading> Last, IReadOnlyDictionary<string, string> Models,
     IReadOnlyDictionary<string, string> Aliases, IReadOnlySet<string> ViaCable, IReadOnlyDictionary<string, int?> Caps);
-public sealed partial class PulsarProvider : IDeviceProvider
+public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalProvider
 {
     private readonly IHidTransport transport;
     private readonly IClock clock;
@@ -24,6 +24,8 @@ public sealed partial class PulsarProvider : IDeviceProvider
     private Dictionary<string, string> aliases = new(StringComparer.Ordinal);
     private readonly HashSet<string> viaCable = new(StringComparer.Ordinal);
     public string Name => "pulsar";
+    /// <summary>#604: 15 s while a Redragon M916 Pro 4K receiver is enumerated, else null.</summary>
+    public double? RefreshInterval { get; private set; }
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public IReadOnlyDictionary<string, string> LegacyKeyAliases => new Dictionary<string, string>(aliases, StringComparer.Ordinal);
     public PulsarProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null,
@@ -98,7 +100,7 @@ public sealed partial class PulsarProvider : IDeviceProvider
     }
     private async Task<IReadOnlyList<DeviceStatus>> PollCore(CancellationToken token)
     {
-        token.ThrowIfCancellationRequested(); diagnostics.Clear(); var output = (await PollSonix(token).ConfigureAwait(false)).ToList();
+        token.ThrowIfCancellationRequested(); diagnostics.Clear(); RefreshInterval = null; var output = (await PollSonix(token).ConfigureAwait(false)).ToList();
         double now = clock.UnixSeconds; var found = new HashSet<string>(StringComparer.Ordinal); var present = new HashSet<string>(StringComparer.Ordinal); var currentAliases = new Dictionary<string, string>(StringComparer.Ordinal);
         var protocols = Pids.ToDictionary(v => v.Key, v => v.Value.ToDictionary(p => p.Key, p => p.Value));
         foreach (var item in BitMouseProtocol.Pids)
@@ -112,15 +114,27 @@ public sealed partial class PulsarProvider : IDeviceProvider
             foreach (var product in vendor.Value)
             {
                 ushort vid = vendor.Key, pid = product.Key; var mine = infos.Where(d => d.ProductId == pid).ToArray(); if (mine.Length == 0) continue;
+                bool redragon4k = IsRedragon4k(vid, pid);
+                // The refresh re-reads every receiver this provider covers,
+                // so it is slower than the ATK N9 Pro's single serial port.
+                if (redragon4k) RefreshInterval = RedragonRefresh;
                 string key = $"pulsar:{vid:x4}{pid:x4}"; present.Add(key); bool isBitMouse = BitMouseProtocol.Pids.ContainsKey((vid, pid));
-                var d = isBitMouse ? BitMouseProtocol.Pick(mine) : PickCore(mine, token);
+                // #604: only the CompX report-8 collection, never the feature-only FF04 one.
+                var d = redragon4k ? mine.FirstOrDefault(x => x.UsagePage == 0xff02 && x.Usage == 2 && compx.OutputLength(x.Path, token) is null or >= CompXProtocol.PayloadLength)
+                    : isBitMouse ? BitMouseProtocol.Pick(mine) : PickCore(mine, token);
                 if (d is null) { Note($"[Pulsar] pid={vid:x4}:{pid:x4}: no collection to read among {mine.Length}"); continue; }
                 string name = product.Value;
                 if (vid == 0x3554 && pid == 0xf5d5 && (d.Product ?? "").ToUpperInvariant().Contains("TSG", StringComparison.Ordinal)) name = "Taidu TSG808";
                 Note($"[Pulsar] pid={vid:x4}:{pid:x4} '{name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4} output={LengthText(compx.OutputLength(d.Path, token))}");
                 byte[]? reply = null; (int Level, bool Charging)? parsed;
                 if (isBitMouse) parsed = await bitmouse.ReadPowerAsync(d.Path, diagnostics, token).ConfigureAwait(false);
-                else { reply = await Query(d.Path, null, PulsarQueryKind.Power, token).ConfigureAwait(false); parsed = CompXProtocol.ParsePower(reply); }
+                else
+                {
+                    reply = await Query(d.Path, null, PulsarQueryKind.Power, token).ConfigureAwait(false); parsed = CompXProtocol.ParsePower(reply);
+                    // Same-target source accepts only a boolean charging flag and
+                    // refuses level 0 (mouse-api.js readBattery: level < 1).
+                    if (redragon4k && parsed is { } redragon && (reply![7] is not (0 or 1) || redragon.Level < 1)) parsed = null;
+                }
                 token.ThrowIfCancellationRequested();
                 if (parsed is not { } reading) { if (reply is null || reply.Length == 0) Note("    no reply (asleep, or the mouse is idle)"); continue; }
                 if (CompXProtocol.VoltageMv(reply) is int mv && mv != 0) Note($"  {mv} mV");
