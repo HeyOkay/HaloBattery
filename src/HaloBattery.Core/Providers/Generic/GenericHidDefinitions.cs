@@ -11,7 +11,9 @@ public static class GenericHidDefinitions
         "am_infinity", "arbiter", "gwolves", "machenike", "ninjutso_sora_v3",
         "ninjutso_sprime", "redsquare", "royal_kludge",
         "alienware", "astro", "attackshark_r5", "aula", "coolermaster", "gs3075t", "hyperx_alpha2", "logitech_g325",
-        "hyperx_alpha_wireless", "hyperx_cloud_flight", "hyperx_ngenuity", "jbl_hidv3", "jbl_quantum350", "nzxt", "urx", "vaxee"
+        "hyperx_alpha_wireless", "hyperx_cloud_flight", "hyperx_ngenuity", "jbl_hidv3", "jbl_quantum350", "nzxt", "urx", "vaxee",
+        "zebronics",
+        "pressplay"
     });
     private static readonly IReadOnlyDictionary<string, Lazy<HidProtocolDefinition>> Definitions =
         new Dictionary<string, Lazy<HidProtocolDefinition>>(StringComparer.Ordinal)
@@ -39,7 +41,9 @@ public static class GenericHidDefinitions
             ["jbl_quantum350"] = new(() => Load("jbl_quantum350")),
             ["nzxt"] = new(() => Load("nzxt")),
             ["urx"] = new(() => Load("urx")),
-            ["vaxee"] = new(() => Load("vaxee"))
+            ["vaxee"] = new(() => Load("vaxee")),
+            ["zebronics"] = new(() => Load("zebronics")),
+            ["pressplay"] = new(() => Load("pressplay"))
         };
 
     public static HidProtocolDefinition Get(string name) => Definitions.TryGetValue(name, out var item)
