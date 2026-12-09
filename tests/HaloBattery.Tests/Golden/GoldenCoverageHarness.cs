@@ -69,6 +69,7 @@ public static class GoldenCoverageHarness
         new("MouseActivity", [Family("MouseActivity", MouseActivityAdapters.Counts, MouseActivityAdapters.Create, MouseActivityAdapters.ReplayGroupsAsync)]),
         new("VendorMouseQueries", [Family("VendorMouseQueries", VendorMouseQueriesAdapters.Counts, VendorMouseQueriesAdapters.Create, VendorMouseQueriesAdapters.ReplayGroupsAsync)]),
         new("HeldStatefulMouse", [Family("HeldStatefulMouse", HeldStatefulMouseAdapters.Counts, HeldStatefulMouseAdapters.Create, HeldStatefulMouseAdapters.ReplayGroupsAsync)]),
+        new("SingleModelReaders", [Family("SingleModelReaders", SingleModelReadersAdapters.Counts, SingleModelReadersAdapters.Create, SingleModelReadersAdapters.ReplayGroupsAsync)]),
         new("ReceiverPush", [Family("ReceiverPush", ReceiverPushAdapters.Counts, ReceiverPushAdapters.Create, ReceiverPushAdapters.ReplayGroupsAsync)]),
     ];
 
