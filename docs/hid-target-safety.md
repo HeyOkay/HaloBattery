@@ -34,6 +34,9 @@ battery/charging parsers unless the named source establishes a different frame.
   `FFFF:0000` ([#529](https://github.com/HeyOkay/HaloBattery/pull/529)). Native
   feature length 65 avoids invalid short reads; feature-only paths skip input
   reads and always close. Legacy HIDAPI retains its known 65/64-byte variants.
+- Waizowl: OGM 8K receiver `1915:0728` and the OGM Pro V2 cable `1915:07A2`,
+  `FF0A:0001` only (the `Validate` of Waizowl Hub's modules 1832 and 1954), with
+  the hub's read requests alone. Other `1915` products are not targets.
 - Keychron: current sourced receiver collections, Ultra-Link multi-device
   identities and conservative aliases from [#522](https://github.com/HeyOkay/HaloBattery/pull/522)
   supersede the older proposed rewrite and remain unchanged.
@@ -83,3 +86,10 @@ semantics from [#378](https://github.com/HeyOkay/HaloBattery/issues/378) are ret
 The corrected shared request is source-verified and offline-tested,
 **not yet owner-retested on K87 or G98 Pro hardware**. No additional identities
 are inferred from a product name.
+
+The G75 Pro's Compx receiver `3554:FA09` receives the same frame on the same
+interface-1 `FF02:0002` collection only. It answered on the owner's G75 Pro
+(47 %, valid checksum). It is only written to when Windows reports a 20-byte
+output report on that collection; the AULA F75 / LEOBOG Hi75C Pro receivers share
+the id but take the 17-byte Compx frame there, so they are never sent this command.
+Other Compx receivers (`FA0A`, mouse dongles) are not targets of this provider.
