@@ -267,6 +267,14 @@ public class RazerProvider : IDeviceProvider, IDisposable
             string name = recognized ? model.Name : (ifaces[0].Product is { Length: > 0 } product ? product : $"Razer {pid:x4}").Trim();
             string key = $"razer:{pid:x4}:{group.Serial}", kind = keyboardInterfaces.ContainsKey(pid) ? "keyboard" : "";
             diagnostics.Add($"[Razer] {name} pid={pid:x4}, interfaces: {ifaces.Count}");
+            if (pid == HammerheadV3XProtocol.ProductId)
+            {
+                // The Hammerhead receiver is read with its own verified HID format (#579).
+                // Like Synapse's formatEarbudsBatteryData, connected earbuds count as on battery.
+                if (await HammerheadV3XProtocol.PollLevelAsync(transport, clock, ifaces, diagnostics, token).ConfigureAwait(false) is { } earbuds)
+                    output.Add(new(key, HammerheadV3XProtocol.DeviceName, earbuds, false, true, "razer", Kind: "headset"));
+                continue;
+            }
             if (pid == 0x052e) { diagnostics.Add("  skipped: 2020 charging cable; battery is read from receiver 0528"); continue; }
             if (pid is 0x0565 or 0x056e) { diagnostics.Add("  skipped: read by the blackshark_mtk provider (MediaTek report 2)"); continue; }
             if (pid == 0x0536) { diagnostics.Add("  skipped: Barracuda X (2022) on its cable; battery is read from receiver 0552"); continue; }
