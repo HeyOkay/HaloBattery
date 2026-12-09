@@ -116,7 +116,7 @@ public static partial class ReceiverPushAdapters
             {
                 "test_the_collection_that_takes_the_write_is_remembered" or "test_silence_keeps_the_last_level_greyed_out" or "test_silence_after_the_keep_window_falls_back_to_no_link"=>rows.Count==1?1:2,
                 "test_silence_on_the_first_poll_shows_a_greyed_no_link_icon" or "test_the_cable_answers_while_the_wireless_link_is_down" or "test_the_cable_alone_shows_the_mouse_while_it_charges"=>2,
-                "test_other_pids_are_ignored" or "test_no_receiver_gives_nothing" or "test_kysona_is_not_opened_even_with_valid_vendor_collections" or "test_the_fifth_collection_is_reached_on_the_8k_receiver" or "test_the_aj159_pros_8k_receiver_is_read" or "test_the_kysona_uranus_is_read_on_the_same_family" or "test_the_captured_reply_shows_70_with_charging_unknown" or "test_only_status_report_05_is_requested"=>3,
+                "test_other_pids_are_ignored" or "test_no_receiver_gives_nothing" or "test_the_fifth_collection_is_reached_on_the_8k_receiver" or "test_the_aj159_pros_8k_receiver_is_read" or "test_the_kysona_uranus_is_read_on_the_same_family" or "test_the_captured_reply_shows_70_with_charging_unknown" or "test_only_status_report_05_is_requested"=>3,
                 _=>1
             };
             Assert.Equal(sourceCount,enumCalls.Length);
@@ -143,11 +143,6 @@ public static partial class ReceiverPushAdapters
             case "test_the_output_length_probe_puts_the_answering_channel_first":await One();Assert.Single(f.NativeCalls);break;
             case "test_other_pids_are_ignored":f.Entries=ReceiverEntries(0x5c30);await One();Assert.Empty(f.Steps);break;
             case "test_no_receiver_gives_nothing":f.Entries=[];await One();Assert.Empty(f.Steps);break;
-            case "test_kysona_is_not_opened_even_with_valid_vendor_collections":
-                f.AltOnly=true;
-                // The policy source has no product_string key.
-                f.Entries=[Json("{\"product_id\":20529,\"usage_page\":65535,\"usage\":2,\"path\":{\"hex\":\"68 65 6c 64\",\"length\":4,\"python_type\":\"bytes\"},\"interface_number\":2}")];
-                await One();Assert.Empty(f.Steps);break;
             case "test_the_fifth_collection_is_reached_on_the_8k_receiver":
                 f.Entries=new[]{(1,1,6),(1,12,1),(1,1,128),(1,0xffff,1),(2,0xffff,2)}.Select(s=>Entry(0x402d,$"k8-{s.Item1}-{s.Item2:x4}-{s.Item3:x2}",s.Item2,s.Item3,s.Item1,"AJAZZ 2.4G 8K")).ToArray();
                 ConfigureCollections(f,f.Entries,[],"unused",new byte[]{5,0,0,75,1,1,1,2});await One(experimental:true);Assert.Single(f.NativeCalls);Assert.Equal(new ushort[]{0x249a,0x248a,0x3151},f.EnumerationCalls);Assert.Equal(2,p.SnapshotState().Alt.Count);break;
@@ -159,11 +154,6 @@ public static partial class ReceiverPushAdapters
                 bool patchedPolicy=kysona||name=="test_the_aj159_pros_8k_receiver_is_read";
                 await One(experimental:patchedPolicy);Assert.Equal(new ushort[]{0x249a,0x248a,0x3151},f.EnumerationCalls);
                 if(patchedPolicy)Assert.Equal(2,p.SnapshotState().Alt.Count);
-                if(kysona)
-                {
-                    // Diagnostic data must never enable ordinary release polling.
-                    f.ResetTrace();Assert.Empty(await p.PollAsync());Assert.Empty(f.Steps);
-                }
                 break;
             default:throw new InvalidDataException(sourceTest);
         }

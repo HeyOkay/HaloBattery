@@ -66,6 +66,14 @@ public static partial class ReceiverPushAdapters
             if(FailEnumeration)throw new GoldenTransportException("OSError");
             CurrentEntries=module=="ajazz"?(AltOnly?(vendorId==0x3151?Entries:[]):vendorId==0x248a?WiredEntries:Entries):Entries;
             AddEnumeration(CurrentEntries);
+            // ajazz.py _poll_alt: every enabled 3151 target (AJ159 402D and, since fa5ca055 #615, 5031)
+            // returns its `mine` list and, when it has one, its ffff:0002 `control` list.
+            if(module=="ajazz"&&vendorId==0x3151)
+                foreach(int pid in new[]{0x402d,0x5031})
+                {
+                    var mine=CurrentEntries.Where(e=>e.TryGetProperty("product_id",out var p)&&p.GetInt32()==pid).ToArray();AddEnumeration(mine);
+                    if(mine.Length>0)AddEnumeration(mine.Where(e=>e.TryGetProperty("usage_page",out var page)&&page.ValueKind==JsonValueKind.Number&&page.GetInt32()==0xffff&&e.TryGetProperty("usage",out var usage)&&usage.ValueKind==JsonValueKind.Number&&usage.GetInt32()==2).ToArray());
+                }
             // Source AJAZZ fake returns descriptors without vendor_id; the
             // native Enumerate(vid) contract supplies only that queried VID.
             // Keep the original raw descriptor snapshot unchanged.

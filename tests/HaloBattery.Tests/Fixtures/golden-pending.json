@@ -2,8 +2,6 @@
   "schema_version": 1,
   "about": "Golden observations the C# port cannot replay yet (provider not ported, or Python behaviour changed). One entry per line, sorted by provider, callable, test, sha256 (SHA-256 of the record's raw JSON in tests/golden/<provider>.json). The harness skips these but fails when one replays: delete a provider's lines when you port it.",
   "pending": [
-    {"provider": "ajazz", "callable": "AjazzProvider.poll", "test": "test_device_pr246_ajazz.PollTest.test_the_fifth_collection_is_reached_on_the_8k_receiver", "sha256": "90c1ac969ee453a7fdf31581dc35360ef17e4606b638e33cbd80dfb84cb00c78"},
-    {"provider": "ajazz", "callable": "AjazzProvider.poll", "test": "test_device_pr246_ajazz.PollTest.test_the_kysona_uranus_is_read_on_the_same_family", "sha256": "19877ff6e52c208ddadec3734284588695d948635927999c0316aaca2d58bdd8"},
     {"provider": "akg", "callable": "find_level", "test": "test_bh_batch4.AkgTest.test_find_level_respects_valid_window", "sha256": "90b1ee08a0c463c7d7ae927c4f05c8f284703eff4f00e1cb3c4fe4dc93aba85c"},
     {"provider": "akg", "callable": "find_level", "test": "test_bh_batch4.AkgTest.test_find_level_respects_valid_window", "sha256": "9bc9b4be5a981626a7352a39f879d4b793383650fc0b7a9f456ee19af6cde626"},
     {"provider": "akg", "callable": "find_level", "test": "test_bh_batch4.AkgTest.test_poll", "sha256": "bb23308cff629c30e2c374df0fcc01626406dcc4f6f97694c29eb85f9ea62503"},
