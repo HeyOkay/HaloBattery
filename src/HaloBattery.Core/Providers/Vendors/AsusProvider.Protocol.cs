@@ -155,6 +155,57 @@ public sealed partial class AsusProvider
         int level = r[index]; bool charging = r[9] != 0;
         return level > 100 || level == 0 && !charging ? null : (level, charging, "");
     }
+    // ROG keyboards on their own 2.4 GHz dongle (#693; providers/asus.py DIRECT_KEYBOARDS,
+    // b3d4c0af/c92ae8ee/38317fc0). G-Helper app/Peripherals/Keyboard/AsusKeyboard.cs
+    // ReadBattery/ParseBattery and Models/StrixScopeRX.cs (StrixScopeRXTKLWireless 0B05:1A07):
+    // request 00 12 01 in a 65-byte packet on the FF00:0001 collection; level at byte 5 and
+    // charging (== 1) at byte 8 after the 12 01 echo. The cable id 1A05 has no battery.
+    public static IReadOnlyDictionary<ushort, string> DirectKeyboards { get; } = new Dictionary<ushort, string>
+    {
+        [0x1a07] = "ROG Strix Scope RX TKL Wireless"
+    };
+    public const ushort DirectKeyboardPage = 0xff00;
+    public static byte[] DirectKeyboardRequest() => Pad([0, 0x12, 1], 65);
+    public static bool IsDirectKeyboardReply(ReadOnlySpan<byte> r) => Offset(r, (0x12, 1)) is int m && r.Length > m + 8;
+    /// <summary>asus.py parse_direct_keyboard: any 0..100 level, 0 included (38317fc0); charging only when the byte is 1 (c92ae8ee).</summary>
+    public static (int Level, bool Charging, string Approx)? ParseDirectKeyboard(ReadOnlySpan<byte> r)
+    {
+        if (!IsDirectKeyboardReply(r)) return null;
+        int m = Offset(r, (0x12, 1))!.Value, level = r[m + 5]; bool charging = r[m + 8] == 1;
+        return level > 100 ? null : (level, charging, "");
+    }
+
+    // The ROG Pelta headset (0B05:1B84, #199/#678; providers/asus.py PELTA_*, bff6dda4,
+    // 4024c789, 8ddcdb19). G-Helper app/Peripherals/Headset/AsusHeadset.cs and Pelta.cs:
+    // output report CC 12 07 (level) / CC 12 08 (charging), 64 bytes, replies from the input
+    // queue; FF AA in bytes 1-2 or 5-6 is a firmware NAK.
+    public const ushort PeltaProductId = 0x1b84;
+    public const string PeltaName = "ROG Pelta";
+    public const int PeltaCommandBattery = 0x07, PeltaCommandCharging = 0x08, PeltaPacketLength = 64;
+    public static byte[] PeltaRequest(int command) => Pad([0xcc, 0x12, checked((byte)command)], PeltaPacketLength);
+    /// <summary>asus.py parse_pelta_reply: the level (command 07) or 1/0 charging (command 08); null when not a reply, a NAK or no state.</summary>
+    public static int? ParsePeltaReply(ReadOnlySpan<byte> r, int command, Action<int, int?>? observeAt = null)
+    {
+        if (r.IsEmpty) return null;
+        int skip;
+        if (r.Length >= 3 && r[1] == 0x12 && r[2] == command) skip = 0;
+        else if (r.Length >= 2 && r[0] == 0x12 && r[1] == command) skip = 1;
+        else return null;
+        var data = r.ToArray();
+        int? At(int n) { int i = n - skip; int? value = i >= 0 && i < data.Length ? data[i] : null; observeAt?.Invoke(n, value); return value; }
+        // Python builds each tuple before comparing it: both bytes of a pair are read.
+        int? b1 = At(1), b2 = At(2);
+        if (b1 == 0xff && b2 == 0xaa) return null;
+        int? b5 = At(5), b6 = At(6);
+        if (b5 == 0xff && b6 == 0xaa) return null;
+        if (command == PeltaCommandBattery)
+        {
+            int? level = At(6);
+            return level is null or < 0 or > 100 ? null : level;
+        }
+        int? state = At(5);
+        return state is null ? null : state == 1 ? 1 : 0;
+    }
     public static string Instance(byte[] path) => Instance(Encoding.UTF8.GetString(path));
     public static string Instance(string path)
     {

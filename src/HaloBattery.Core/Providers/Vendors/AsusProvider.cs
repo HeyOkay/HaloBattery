@@ -5,7 +5,7 @@ using HaloBattery.Core.Transport;
 
 namespace HaloBattery.Core.Providers.Vendors;
 
-public enum AsusReplyKind { Mouse, Pairs, OmniMouse, OmniKeyboard }
+public enum AsusReplyKind { Mouse, Pairs, OmniMouse, OmniKeyboard, DirectKeyboard }
 public sealed record AsusObservationHooks
 {
     public Action<byte[], byte[]>? Body { get; init; }
@@ -117,6 +117,17 @@ public sealed partial class AsusProvider : IDeviceProvider
                 Keep(model.Name, "mouse", got);
             }
         }
+        // ROG keyboards on their own dongle (#693): only the FF00:0001 vendor collection.
+        foreach (var d in infos)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!DirectKeyboards.TryGetValue(d.ProductId, out var keyboard) || d.UsagePage != DirectKeyboardPage || d.Usage != 1) continue;
+            Note($"[ASUS] {keyboard} pid={d.ProductId:x4} if={d.InterfaceNumber} usage={d.UsagePage:x4}:{d.Usage:x4}");
+            var reading = Parsed(Ask(d.Path, [0, 0x12, 1], AsusReplyKind.DirectKeyboard, 65, token), r => ParseDirectKeyboard(r));
+            if (reading is not { } got) continue;
+            Note($"  -> {got.Level}%{(got.Charging ? " charging" : "")}");
+            Keep(keyboard, "keyboard", got);
+        }
         var speedNova = PollSpeedNovaKeyboard(infos, token);
         foreach (var d in infos)
         {
@@ -177,6 +188,23 @@ public sealed partial class AsusProvider : IDeviceProvider
             bool? charging = chosen.ProductId == 0x18d7 ? true : got.Charging;
             Note($"  -> {got.Level}%{(charging == true ? " charging" : "")}{(charging is null ? " (charging unknown)" : "")}");
             output.Add(new("asus:" + name.ToLowerInvariant().Replace(' ', '-'), name, got.Level, charging ?? false, true, Name, Kind: "headset", ChargingKnown: charging.HasValue));
+        }
+        // The ROG Pelta headset (#199): its own collection rule (usage page FF00); it keeps its
+        // icon without a level when no collection answers. A silent collection does not stop
+        // the search (8ddcdb19, PR #709 review).
+        var pelta = infos.Where(i => i.ProductId == PeltaProductId).ToArray();
+        if (pelta.Length != 0)
+        {
+            int? level = null; bool? charging = null;
+            var candidates = pelta.Where(i => i.UsagePage == 0xff00).ToArray();
+            if (candidates.Length == 0) Note($"[ASUS] {PeltaName} pid={PeltaProductId:x4}: no 0xFF00 vendor collection");
+            foreach (var d in candidates)
+            {
+                token.ThrowIfCancellationRequested();
+                Note($"[ASUS] {PeltaName} pid={PeltaProductId:x4} usage={d.UsagePage:x4}:{d.Usage:x4}");
+                if (ReadPelta(d.Path, token) is { Level: not null } got) { level = got.Level; charging = got.Charging; break; }
+            }
+            output.Add(new("asus:rog-pelta", PeltaName, level, charging ?? false, true, Name, Kind: "headset", ChargingKnown: charging.HasValue));
         }
         token.ThrowIfCancellationRequested(); return output;
     }
