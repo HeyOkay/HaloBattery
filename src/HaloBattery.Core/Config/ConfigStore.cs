@@ -41,6 +41,7 @@ public sealed partial class ConfigStore
     private static readonly HashSet<string> Languages = [
         "en",
         "fr",
+        "de",
         "es",
         "pt",
         "pl",

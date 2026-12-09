@@ -1,0 +1,18 @@
+{
+  "day.battery_level": "Akkustand",
+  "day.charging": "Lädt",
+  "day.continuous_use": "Die Schätzung im Diagramm geht von durchgehender Nutzung aus.",
+  "day.estimate": "Schätzung",
+  "day.full": "Vollständig geladen",
+  "day.info_body": "Die tatsächliche Akkulaufzeit kann je nach Nutzung abweichen.",
+  "day.info_title": "Geschätzte Akkulaufzeit",
+  "day.no_history": "Noch kein Akkuverlauf",
+  "day.not_enough_data": "Noch nicht genug Daten",
+  "day.offline": "Getrennt oder im Ruhezustand",
+  "day.on_battery": "Akkubetrieb",
+  "day.power_unknown": "Stromversorgung unbekannt",
+  "day.remaining_days": "Noch etwa {days} T. Nutzung",
+  "day.remaining_hours": "Noch etwa {hours} Std. Nutzung",
+  "day.remaining_less_hour": "Weniger als 1 Std. Restnutzung",
+  "day.today": "Heute"
+}

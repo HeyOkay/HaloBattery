@@ -43,7 +43,7 @@ Support project via &nbsp;<a href="https://ko-fi.com/halobattery"><picture><sour
 - **Read the device directly.** Halo Battery checks a 2.4 GHz receiver, a USB cable or Windows Bluetooth. You can close the vendor’s software.
 - **Set up each device.** Choose when each device needs attention. By default, alerts wait while a full-screen game is open.
 
-The app supports 11 interface languages. It uses the Windows display language on first launch. You can change it in Settings.
+The app supports 12 interface languages. It uses the Windows display language on first launch. You can change it in Settings.
 
 ## Device settings
 

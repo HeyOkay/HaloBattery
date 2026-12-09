@@ -348,6 +348,7 @@ public sealed class ConfigTests : IDisposable
     [Theory]
     [InlineData(0x0409, "en")]
     [InlineData(0x040c, "fr")]
+    [InlineData(0x0407, "de")]
     [InlineData(0x0416, "pt")]
     [InlineData(0x0415, "pl")]
     [InlineData(0x040a, "es")]
@@ -359,7 +360,7 @@ public sealed class ConfigTests : IDisposable
     [InlineData(0x0c04, "zh-TW")]
     [InlineData(0x0804, "zh-CN")]
     [InlineData(0x1004, "zh-CN")]
-    [InlineData(0x0407, "en")]
+    [InlineData(0x0410, "en")]
     [InlineData(0, "en")]
     public void WindowsUiLanguageMappingUsesInjectedLangIdWithoutNativeCalls(int id, string expected) => Assert.Equal(expected, ConfigStore.DetectSystemLanguage(() => id));
     [Fact]

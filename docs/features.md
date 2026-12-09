@@ -11,8 +11,8 @@
 - **Display scaling**: tray artwork is rendered at the taskbar's physical icon size and refreshed when its DPI changes, keeping the thin ring and pictograms sharp.
 - **Colour**: follows the taskbar (white on a dark bar, black on a light one). With [MyDockFinder](https://store.steampowered.com/app/1787090/MyDockFinder/) running it follows its top menu bar instead. With a transparent taskbar (e.g. TranslucentTB) pick **Icon colour → White** or **Black**.
 - **Amber**: close to the alert threshold. **Red**: at or below it.
-- **Green**: charging. A known battery level breathes in brightness; an unknown level uses a rotating green arc over a steady neutral ring. Turning animation off in Settings leaves the arc still.
-- **Translucent**: the mouse is asleep and keeps its last level for 5 minutes. A device that is switched off leaves the tray and comes back when it is switched on.
+- **Green**: charging. A known battery level breathes in brightness until the device is fully charged, then the ring stays steady green; an unknown level uses a rotating green arc over a steady neutral ring. Turning animation off in Settings leaves the arc still.
+- **Translucent**: the mouse is asleep and keeps its last level for 5 minutes. That kept level is never shown as charging or fully charged. A device that is switched off leaves the tray and comes back when it is switched on.
 
 The low battery notification fires once, and again only after the device has been charged.
 
@@ -124,7 +124,7 @@ panel state are restored before the window is shown. Closing Settings releases i
 the saved page and scroll position while the app splash covers loading.
 Window preferences are stored natively in `settings-window.json` inside the
 active installed or portable profile. Settings remain available when no devices are
-connected. The interface supports eleven languages: English, Spanish, French, Polish,
+connected. The interface supports twelve languages: English, Spanish, French, German, Polish,
 Portuguese, Japanese, Kazakh, Ukrainian, Russian, Simplified Chinese and Traditional Chinese.
 
 Scrolling beyond the top or bottom of a settings page fills a small neutral
@@ -165,15 +165,45 @@ back, while the ring fades, slides and scales through native Composition animati
   some games may stop seeing the controller until it is turned off and on.
   The optional `%APPDATA%\HaloBattery\status.json` is written after every poll
   for Rainmeter, Stream Deck and scripts. It includes device `name`, `level`,
-  `charging`, `online`, `kind`, `seconds_left` and tooltip `text`, plus `running`
-  and `updated_unix`. Turning the option off deletes the file.
+  `charging`, `full`, `asleep`, `online`, `kind`, `seconds_left` and tooltip
+  `text`, plus `running` and `updated_unix`. These follow the tooltip: a sleeping
+  mouse's kept level is never `charging` or `full`. Turning the option off
+  deletes the file.
 - **About**: version, diagnostics, the data folder, the website, the Discord
   community, the GitHub page, issue reporting, and authors and licenses for the
   interface fonts, Lucide glyphs and downloaded icons.
 
 ## Updates
 
-The app checks for a new release once a day (or at once with **Settings → General → Check for updates now**) and adds **Update to vX.Y.Z** to the menu when there is one. One click downloads it, checks it, closes the app, replaces the program files and starts the new version, which then shows what is new in a small window. Settings, the battery history and `portable.txt` are kept. From version 1.14.0 or older, or when the app sits in a folder it cannot write to (e.g. Program Files), update by hand: tray menu → **Exit**, then replace the folder; **Start with Windows** follows the new copy. If you used the old single-file `HaloBattery.exe`, delete it.
+The app checks for a new stable release once a day (or at once with **Settings >
+General > Check for updates now**) and adds **Update to vX.Y.Z** to the menu when
+there is one. By default, one click downloads it, verifies the release checksum,
+closes the app, replaces the program files in the same folder and starts the new
+version. Settings, battery history and `portable.txt` are kept. Download or
+installation failures are shown in the app, where the same button can retry.
+
+**Automatically download and install updates** in General settings is off by
+default. When enabled together with update checks, installation waits until
+Settings is closed and no full-screen app is active. Conditions are checked again
+after downloading; turning the option off cancels the automatic handoff. Network
+or download failures wait three hours before another automatic attempt. If a
+replacement fails and the old version starts again, that version needs a manual
+retry rather than repeatedly restarting. A later release can update normally.
+Local installation or settings-save failures also stop automatic retries for
+that version until a manual retry or a newer release. If the failure state cannot
+be saved, this block lasts only for the current session; restarting may retry.
+After fixing folder permissions or repairing an installation with leftover
+update backups, use the manual update action to try again. If in-app installation
+is still unavailable, **Download** opens the release page for a setup repair.
+Program files are replaced transactionally; errors during replacement or starting
+the new process restore the previous files. This does not detect a later crash in
+the newly started application.
+
+Source runs open the release page instead. A built copy in a folder it cannot
+write to, or awaiting recovery, reports the problem in the app; its manual
+**Download** action opens the release page. From version 1.14.0 or older, update by
+hand: tray menu > **Exit**, then replace the folder; **Start with Windows** follows
+the new copy. If you used the old single-file `HaloBattery.exe`, delete it.
 
 Before replacing files, the updater saves `.halobattery-update.json` beside the
 executable. Startup removes only that transaction’s `.old` backups after it
@@ -199,6 +229,14 @@ Windows SmartScreen may warn about an unrecognized app on first launch, because 
 
 To keep the settings, the log and the battery history next to the app instead of in `%APPDATA%\HaloBattery` (for a USB stick or a folder you sync), create an empty file named `portable.txt` in the app's folder, next to `HaloBattery.exe` (or `halo_battery.pyw` when running from source), and restart the app. The folder must be writable: if it is not (e.g. inside `C:\Program Files`), the app keeps using `%APPDATA%\HaloBattery`. Settings are not moved over by themselves: copy `config.json` from `%APPDATA%\HaloBattery` to keep them. **Start with Windows** still adds an entry to the registry of the current user.
 
+Setup shows the installation folder and remembers a previous custom location.
+Choose a folder writable by your Windows account; administrator permission is
+not required. Updates and repairs use that same folder. To relocate a registered
+installation, uninstall it while keeping its settings, then install in the new
+folder. If the remembered installation folder no longer contains the application
+or its uninstaller, setup permits a new destination without registry editing.
+The in-app updater always follows the running executable's directory.
+
 Setup and uninstall close only the app and Settings from the selected install
 folder. Uninstall preserves settings, history, custom icons and other user files
 stored beside the executable. Deleting `%APPDATA%\HaloBattery` remains an
@@ -214,7 +252,7 @@ folder recursively, which would also remove portable user data.
 1. Install [Python 3.10+](https://www.python.org/downloads/) with **Add python.exe to PATH** checked.
 2. Download or clone this repository somewhere permanent, e.g. `C:\Tools\HaloBattery`.
 3. Install .NET SDK 10.0.404 for the native settings window. From the repository
-   root, run `python -m pip install -r requirements.txt`,
+   root, run `python -m pip install -r requirements/requirements.txt`,
    `python tools/make_icon.py halo.ico`, then `./scripts/build_settings.ps1`
    in PowerShell. Keep its `.build/settings-ui` output in place.
 4. Run `scripts\install_and_run.bat`, then right-click the tray icon → **Settings… → General → Start with Windows**.
