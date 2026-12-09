@@ -32,7 +32,7 @@ public sealed class SettingsBindingContractTests
         Assert.Equal(loc.Translate("choice.off", language), SettingsParityCatalog.Thresholds(loc, language, 0).Single(c => Equals(c.Value, 0)).Label);
         Assert.Contains(SettingsParityCatalog.IconThemes(loc, language, "topbar"), c => Equals(c.Value, "topbar"));
         var families = SettingsParityCatalog.Families(loc, language, ["jbl", "lamzu"]);
-        Assert.Equal(92, families.Count);
+        Assert.Equal(95, families.Count);
         Assert.False(families.Single(f => f.Name == "jbl").Enabled);
         Assert.False(families.Single(f => f.Name == "lamzu").Enabled);
         Assert.DoesNotContain(families, f => f.Name is "bluetooth" or "lamzu_sw" or "endgame_4k");
