@@ -8,11 +8,16 @@ namespace HaloBattery.Core.Providers.Vendors;
 
 // Immutable providers/areson.py and test_device_wdbm_areson.py: Redragon
 // Areson/CompX GetPower, report8 feature on FF02:2, report9 input on FF01:0.
-// ONLY25A7:FA07/FA08. FA7B/FA7C are the separate Fantech protocol/scale.
+// ONLY 25A7:FA07/FA08 and the Xtrfy M4 RGB Wireless FA99 (Python ceae4fa9, from
+// BatteryHub 1.1.2 src/drivers/areson.cpp). FA7B/FA7C are the separate Fantech protocol/scale.
 public sealed class AresonProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x25a7;
-    public static IReadOnlyList<ushort> Pids { get; } = new ushort[] { 0xfa07, 0xfa08 };
+    public static IReadOnlyList<ushort> Pids { get; } = new ushort[] { 0xfa07, 0xfa08, 0xfa99 };
+    /// <summary>areson.py FLEXIBLE_PIDS: ids whose Fantech-style reply layouts are accepted.</summary>
+    public static bool IsFlexible(ushort pid) => pid == 0xfa99;
+    /// <summary>areson.py NAMES, falling back to the generic NAME.</summary>
+    public static string ModelName(ushort pid) => pid == 0xfa99 ? "Xtrfy M4 RGB Wireless" : "Redragon wireless mouse";
     private readonly IHidTransport transport;
     private readonly IClock clock;
     private readonly bool nativeWriteErrorsAsNegative;
@@ -26,10 +31,27 @@ public sealed class AresonProvider : IDeviceProvider
     { this.transport = transport; this.clock = clock ?? new SystemClock(); compx = new(caps); this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative; }
     public IReadOnlyDictionary<string, HidReportLengths?> SnapshotCaps() => new Dictionary<string, HidReportLengths?>(caps, StringComparer.Ordinal);
     public static byte[] BuildRequest() => CompXProtocol.MakeRequest();
-    public static (int Level, bool Charging)? ParseReply(ReadOnlySpan<byte> r)
+    public static (int Level, bool Charging)? ParseReply(ReadOnlySpan<byte> r, bool flexible = false,
+        Action<byte[], (int Level, bool Charging)?>? flexibleProbe = null, Action<int, int, (int Level, bool Charging)?>? plausibleProbe = null)
     {
-        if (r.Length < 17 || r[0] != 9 || r[1] != 4 || r[2] != 0 || r[6] > 10 || r[16] != CompXProtocol.Checksum(r[..16])) return null;
-        return (r[6] * 10, r[7] != 0);
+        if (r.Length < 17 || r[16] != CompXProtocol.Checksum(r[..16])) return null;
+        if (r[0] == 9 && r[1] == 4 && r[2] == 0) return r[6] > 10 ? null : (r[6] * 10, r[7] != 0);
+        if (!flexible) return null;
+        byte[] b = r[..17].ToArray(); var result = Flexible(b, plausibleProbe); flexibleProbe?.Invoke(b, result); return result;
+    }
+    /// <summary>areson.py _flexible: the Xtrfy M4's Fantech-style frame. The 0x04 command leads
+    /// at byte 0 (level 5, charging 6) or byte 1 (level 6, charging 7). BatteryHub's third layout
+    /// (level 4/5) is deliberately refused: a real 1 % frame at byte 5 looks identical.</summary>
+    public static (int Level, bool Charging)? Flexible(ReadOnlySpan<byte> b, Action<int, int, (int Level, bool Charging)?>? plausibleProbe = null)
+    {
+        (int, bool)? Plausible(ReadOnlySpan<byte> frame, int levelAt, int chargeAt)
+        {
+            (int, bool)? value = frame.Length <= chargeAt || frame[levelAt] is < 1 or > 100 || frame[chargeAt] > 1 ? null : (frame[levelAt], frame[chargeAt] != 0);
+            plausibleProbe?.Invoke(levelAt, chargeAt, value); return value;
+        }
+        if (b.Length > 0 && b[0] == 4) return Plausible(b, 5, 6);
+        if (b.Length > 1 && b[1] == 4) return Plausible(b, 6, 7);
+        return null;
     }
     private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
     private HidReportLengths? Caps(byte[] path, CancellationToken token)
@@ -42,7 +64,7 @@ public sealed class AresonProvider : IDeviceProvider
         finally { gate.Release(); }
     }
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => Poll(cancellationToken), cancellationToken);
-    public Task<(int Level, bool Charging)?> ReadAsync(byte[] cmdPath, byte[] repPath, CancellationToken cancellationToken = default) => Guarded(() => Read(cmdPath, repPath, cancellationToken), cancellationToken);
+    public Task<(int Level, bool Charging)?> ReadAsync(byte[] cmdPath, byte[] repPath, CancellationToken cancellationToken = default, ushort pid = 0) => Guarded(() => Read(cmdPath, repPath, pid, cancellationToken), cancellationToken);
     private async Task<IReadOnlyList<DeviceStatus>> Poll(CancellationToken token)
     {
         token.ThrowIfCancellationRequested(); diagnostics.Clear(); IReadOnlyList<HidDeviceInfo> infos;
@@ -54,14 +76,14 @@ public sealed class AresonProvider : IDeviceProvider
             var cmd = infos.FirstOrDefault(d => d.ProductId == pid && d.InterfaceNumber == 1 && d.UsagePage == 0xff02 && d.Usage == 2 && (Caps(d.Path, token)?.Feature ?? 0) >= 17);
             var rep = infos.FirstOrDefault(d => d.ProductId == pid && d.InterfaceNumber == 1 && d.UsagePage == 0xff01 && d.Usage == 0 && (Caps(d.Path, token)?.Input ?? 0) >= 17);
             if (cmd is null || rep is null) continue;
-            var result = await Read(cmd.Path, rep.Path, token).ConfigureAwait(false);
+            var result = await Read(cmd.Path, rep.Path, pid, token).ConfigureAwait(false);
             if (result is not { } got) continue;
             diagnostics.Add($"  -> {got.Level}% charging={got.Charging}");
-            return [new($"areson:{pid:x4}", "Redragon wireless mouse", got.Level, got.Charging, true, Name, Kind: "mouse", Via: "2.4 GHz receiver")];
+            return [new($"areson:{pid:x4}", ModelName(pid), got.Level, got.Charging, true, Name, Kind: "mouse", Via: "2.4 GHz receiver")];
         }
         return [];
     }
-    private async Task<(int Level, bool Charging)?> Read(byte[] cmdPath, byte[] repPath, CancellationToken token)
+    private async Task<(int Level, bool Charging)?> Read(byte[] cmdPath, byte[] repPath, ushort pid, CancellationToken token)
     {
         IHidDevice? cmd = null, rep = null;
         try
@@ -83,7 +105,7 @@ public sealed class AresonProvider : IDeviceProvider
                 {
                     token.ThrowIfCancellationRequested(); var frame = rep.Read(64, 250); token.ThrowIfCancellationRequested(); if (frame.Length == 0) continue;
                     diagnostics.Add("  " + string.Join(" ", frame.Take(16).Select(b => b.ToString("x2"))));
-                    if (ParseReply(frame) is { } result) return result;
+                    if (ParseReply(frame, IsFlexible(pid)) is { } result) return result;
                 }
             }
         }
