@@ -181,6 +181,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
   is kept only from the id that answered before (#703). With Synapse or other RGB software
   running, each packet for the other app now resends the request at once and reads it back
   after 15 ms (up to ten times), to catch the answer between lighting frames (#703).
+- Plugging a device in no longer freezes the other devices' icons for a few seconds (#660).
+  On Windows, building a HID device list opens every device, and one Windows is still setting
+  up can hold that for 8-30 s; every reader re-read its list on any device change, so all of
+  them waited. A reader's list is now read again only when its own vendor's devices change (or a
+  Bluetooth LE device whose path names no vendor), and the cached lists are served while another
+  list is still being read. The newly plugged device itself still appears once Windows is done.
 - Rapoo VT9 Pro uses the cable's battery and charging report when available.
   With a silent cable, the receiver supplies the level and cable presence indicates
   charging. Both receiver collections are checked (#109).
