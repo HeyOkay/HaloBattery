@@ -22,7 +22,7 @@ public static partial class VendorReceiverSelectorsAdapters
         public string Name => "vendor-receiver-selectors-source-helpers";
         public bool Supports(GoldenObservation r) => Counts.ContainsKey(r.Provider) && !Grouped(r);
         public ValueTask InitializeAsync(GoldenScenarioContext context, CancellationToken token)
-        { token.ThrowIfCancellationRequested(); Assert.Empty(context.Observation.Record.GetProperty("transport").EnumerateArray()); if (context.Observation.Callable != "candidates") Assert.Empty(context.Observation.Record.GetProperty("enumeration").EnumerateArray()); return ValueTask.CompletedTask; }
+        { token.ThrowIfCancellationRequested(); Assert.Empty(context.Observation.Record.GetProperty("transport").EnumerateArray()); if (context.Observation.Callable is not ("candidates" or "vt9pro_candidates")) Assert.Empty(context.Observation.Record.GetProperty("enumeration").EnumerateArray()); return ValueTask.CompletedTask; }
         public ValueTask<GoldenResult> InvokeAsync(GoldenScenarioContext context, CancellationToken token)
         {
             token.ThrowIfCancellationRequested(); var r = context.Observation; var i = r.Inputs;
@@ -40,6 +40,7 @@ public static partial class VendorReceiverSelectorsAdapters
                 ("inphic", "candidates.<locals>.rank") => Tuple(InphicProvider.CandidateRank(Info(i.GetProperty("d"))).Rank),
                 ("rapoo", "candidates.<locals>.rank") => Rank(RapooProvider.CandidateRank(Info(i.GetProperty("d")))),
                 ("inphic" or "rapoo", "candidates") => Selected(r),
+                ("rapoo", "vt9pro_candidates") => Selected(r),
                 ("rapoo", "parse_report") => Pair(RapooProvider.ParseReport(Input("r"))),
                 ("rapoo", "parse_bd") => Pair(RapooProvider.ParseBd(Input("r"))),
                 ("rapoo", "parse_vt9pro") => Pair(RapooProvider.ParseVt9Pro(Input("r"))),
@@ -55,7 +56,14 @@ public static partial class VendorReceiverSelectorsAdapters
     private static object Selected(GoldenObservation r)
     {
         var raw = r.Inputs.GetProperty("ifaces").EnumerateArray().Select(e => e.Clone()).ToArray(); var infos = raw.Select(Info).ToArray();
-        var selected = r.Provider == "inphic" ? InphicProvider.Candidates(infos) : RapooProvider.Candidates(infos);
+        IReadOnlyList<HaloBattery.Core.Transport.HidDeviceInfo> selected;
+        if (r.Callable == "vt9pro_candidates")
+        {
+            // rapoo.py vt9pro_candidates reads d.get("vendor_id", RAPOO_VID): a row without one is Rapoo's.
+            infos = infos.Select((info, n) => raw[n].TryGetProperty("vendor_id", out _) ? info : info with { VendorId = 0x24ae }).ToArray();
+            selected = RapooProvider.Vt9ProCandidates(infos, checked((ushort)r.Inputs.GetProperty("pid").GetInt32()));
+        }
+        else selected = r.Provider == "inphic" ? InphicProvider.Candidates(infos) : RapooProvider.Candidates(infos);
         var result = selected.Select(info => raw[Array.FindIndex(infos, candidate => ReferenceEquals(candidate, info))]).ToArray();
         var identity = result.Select(e => e.EnumerateObject().Where(p => IdentityFields.Contains(p.Name)).ToDictionary(p => p.Name, p => p.Value)).ToArray();
         var enumeration = JsonSerializer.SerializeToElement(result.Length == 0 ? Array.Empty<object>() : new object[] { identity });

@@ -40,17 +40,33 @@ public static partial class VendorReceiverSelectorsAdapters
             Assert.Equal(0, productId); Assert.Equal(Module switch { "dareu" => 0x260d, "irocks" => 0x14a5, "inphic" => 0x1d57, _ => 0x24ae }, vendorId); ObserveIdentityReturn(Entries);
             nativeRows = Entries.Select(e => { var info = Info(JsonSerializer.SerializeToElement(e)); if (!e.ContainsKey("vendor_id")) info = info with { VendorId = vendorId }; return (Info: info, Row: e); }).ToArray(); return nativeRows.Select(e => e.Info).ToArray();
         }
-        public void CaptureCandidateReturns()
+        public void CaptureCandidateReturns(InphicSnapshot? inphicBefore = null)
         {
             if (Module is not ("inphic" or "rapoo")) return;
-            var pids = Module == "inphic" ? new[] { 0xfa65, 0xfa60 } : new[] { 0x1413, 0x4613, 0x1924, 0x4824, 0x14a9, 0x185a };
+            var pids = Module == "inphic" ? new[] { 0xfa65, 0xfa60, 0xfa41 } : new[] { 0x1413, 0x4613, 0x1924, 0x4824, 0x14a9, 0x185a, 0x418a };
             foreach (int pid in pids)
             {
+                if (Module == "rapoo" && pid is 0x185a or 0x418a)
+                {
+                    // rapoo.py vt9pro_candidates (#109) returns its own descriptor list.
+                    ObserveIdentityReturn(RapooProvider.Vt9ProCandidates(nativeRows.Select(p => p.Info).ToArray(), (ushort)pid)
+                        .Select(info => Assert.Single(nativeRows, p => ReferenceEquals(p.Info, info)).Row).ToArray());
+                    continue;
+                }
                 var mine = nativeRows.Where(p => p.Info.ProductId == pid).ToArray();
-                if (Module == "rapoo" && pid == 0x185a) mine = mine.Where(p => p.Info.VendorId == 0x24ae && p.Info.InterfaceNumber == 1 && p.Info.UsagePage == 0xff00 && p.Info.Usage is 2 or 14).ToArray();
                 if (mine.Length == 0) continue;
+                // export_golden_vectors.py records every descriptor-list return; on the exporter's
+                // Python 3.11 poll's `mine = [d for d in infos ...]` comprehension is one.
+                ObserveIdentityReturn(mine.Select(p => p.Row).ToArray());
                 var candidates = Module == "inphic" ? InphicProvider.Candidates(mine.Select(p => p.Info).ToArray()) : RapooProvider.Candidates(mine.Select(p => p.Info).ToArray());
                 ObserveIdentityReturn(candidates.Select(info => Assert.Single(mine, p => ReferenceEquals(p.Info, info)).Row).ToArray());
+                // inphic.py _poll_pid back-off branch (no collection learned, sweep not due):
+                // `budget = [d for d in order if (usage_page, usage) == STATUS_USAGE][:1]`
+                // is a comprehension frame too; its full list is the recorded return.
+                if (Module == "inphic" && inphicBefore is not null && !inphicBefore.Chosen.ContainsKey((ushort)pid)
+                    && Clock.Now - inphicBefore.Swept.GetValueOrDefault((ushort)pid) < 60)
+                    ObserveIdentityReturn(candidates.Where(info => info.UsagePage == 0x000a && info.Usage == 0)
+                        .Select(info => Assert.Single(mine, p => ReferenceEquals(p.Info, info)).Row).ToArray());
             }
         }
         public IHidDevice OpenPath(byte[] path)
