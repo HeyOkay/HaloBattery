@@ -325,6 +325,9 @@ public sealed partial class TrayApplication : IDisposable
             {
                 bool quiet = pollingSettings.QuietFullscreen && icons.QueryFullscreenState();
                 bool refresh = Interlocked.Exchange(ref refreshRequested, 0) != 0;
+                // #604: a game going full screen stops the receiver refresh polls at once,
+                // not at the next scheduled poll (halo_battery.pyw configure(refresh=...)).
+                polling.SetRefreshEnabled(!quiet);
                 if (!quiet || refresh || uptime.Elapsed.TotalSeconds - lastQuietPoll >= 300)
                 {
                     _ = PumpOnceAsync(); // Per-slot leases bound concurrency; one slow provider never delays admission for peers.
