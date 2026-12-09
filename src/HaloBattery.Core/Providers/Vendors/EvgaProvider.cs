@@ -39,7 +39,8 @@ public sealed class EvgaProvider : IDeviceProvider
 
     private static bool IsStatus(byte value) => value is StatusNotReady or StatusOk or StatusRejected or StatusAsleep;
 
-    private static byte[]? ReplyPayload(ReadOnlySpan<byte> report)
+    /// <summary>_reply_payload: the reply with its leading report ID 0, or null for any other report.</summary>
+    public static byte[]? ReplyPayload(ReadOnlySpan<byte> report)
     {
         if (report.Length >= 9 && report[0] == 0 && IsStatus(report[1])) return report.ToArray();
         if (report.Length >= 8 && IsStatus(report[0]) && report[1] == 0) return [0, .. report];
