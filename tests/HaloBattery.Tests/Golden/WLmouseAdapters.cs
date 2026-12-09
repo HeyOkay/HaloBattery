@@ -16,13 +16,13 @@ public static class WLmouseAdapters
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(Grouped).ToArray();
-        foreach (var group in records.GroupBy(record => record.Test))
-        {
-            var actual = new HashSet<string>(StringComparer.Ordinal);
-            await RunSourceScenarioAsync(group.Key.Split('.').Last(), (steps, statuses) => actual.Add(Key(steps, JsonSerializer.SerializeToElement(statuses.Select(VendorWaveOneAdapters.Status).ToArray()))));
-            var expected = group.Select(record => Key(RecordedSteps(record), record.Expected.GetProperty("return"))).ToHashSet(StringComparer.Ordinal);
-            Assert.Equal(expected.Order(StringComparer.Ordinal), actual.Order(StringComparer.Ordinal));
-        }
+        await GoldenGroups.ReplayAsync(records, record => record.Test, async group =>
+            {
+                var actual = new HashSet<string>(StringComparer.Ordinal);
+                await RunSourceScenarioAsync(group.Key.Split('.').Last(), (steps, statuses) => actual.Add(Key(steps, JsonSerializer.SerializeToElement(statuses.Select(VendorWaveOneAdapters.Status).ToArray()))));
+                return actual;
+            },
+            record => Key(RecordedSteps(record), record.Expected.GetProperty("return")), distinctRecords: false);
         return records;
     }
 

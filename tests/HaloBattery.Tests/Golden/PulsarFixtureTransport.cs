@@ -22,7 +22,8 @@ public static partial class PulsarAdapters
         public Action<byte[]>? Observe;
         public HidReportLengths? Get(byte[] path) { Queries++; Observe?.Invoke(path.ToArray()); return null; }
     }
-    private static void ReplayCaps(IReadOnlyList<GoldenObservation> records)
+    private static string CapsKey(GoldenObservation r) => r.Test + "|" + StateKey(r.Callable, r.Inputs, r.Expected.GetProperty("return"));
+    private static IEnumerable<string> ReplayCaps(IReadOnlyList<GoldenObservation> records)
     {
         var actual = new HashSet<string>(StringComparer.Ordinal); string context = "";
         var caps = new NoMetadata { Observe = path => actual.Add(context + "|" + StateKey("_query_output_length", JsonSerializer.SerializeToElement(new { path = EncodedBytes(path) }), JsonSerializer.SerializeToElement<int?>(null))) };
@@ -36,9 +37,8 @@ public static partial class PulsarAdapters
             actual.Add(context + "|" + StateKey(call.Callable, call.Inputs, JsonSerializer.SerializeToElement(length)));
             int before = caps.Queries; Assert.Equal(length, protocol.OutputLength(path)); Assert.Equal(before, caps.Queries); // cached None is cached too
         }
-        var expected = records.Select(r => r.Test + "|" + StateKey(r.Callable, r.Inputs, r.Expected.GetProperty("return"))).ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(records.Count, expected.Count); Assert.True(expected.SetEquals(actual), Difference("CompX source metadata cache", expected, actual));
         Assert.Equal(2, caps.Queries); Assert.Equal(2, protocol.SnapshotCaps().Count); Assert.All(protocol.SnapshotCaps().Values, Assert.Null);
+        return actual; // compared with CapsKey of every record by GoldenGroups
     }
     private sealed class Collection(Dictionary<string, object?> info, IEnumerable<byte[]> replies)
     {

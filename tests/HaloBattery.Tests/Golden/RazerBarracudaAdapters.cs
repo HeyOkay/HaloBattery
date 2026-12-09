@@ -22,125 +22,122 @@ public static class RazerBarracudaAdapters
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(Grouped).ToArray();
-        foreach (var group in records.GroupBy(record => (record.Provider, record.Test)))
-        {
-            var actual = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-            void Add(string callable, IEnumerable<HidReplayStep> steps, object? result)
+        await GoldenGroups.ReplayAsync(records, record => (record.Provider, record.Test), async group =>
             {
-                if (!actual.TryGetValue(callable, out var set)) actual[callable] = set = new(StringComparer.Ordinal);
-                set.Add(Key(steps, JsonSerializer.SerializeToElement(result)));
-            }
-            var test = group.Key.Test.Split('.').Last();
-            if (group.Key.Provider == "barracuda")
-            {
-                var fixture = new Fixture(false);
-                (string State, int? Level, bool Charging) wanted;
-                bool poll = false;
-                switch (test)
+                var actual = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+                void Add(string callable, IEnumerable<HidReplayStep> steps, object? result)
                 {
-                    case "test_headset_on": fixture.Answers = new() { [0x21] = 77, [0x2a] = 1 }; wanted = ("ok", 77, true); break;
-                    case "test_failed_write_is_retried_for_remote_mode":
-                        fixture.Answers = new() { [0x21] = 50, [0x2a] = 0 }; fixture.WriteResults = new([-1]); wanted = ("ok", 50, false); break;
-                    case "test_failed_query_write_stops_that_query": fixture.WriteResults = new([64, -1]); wanted = ("offline", null, false); break;
-                    case "test_receiver_that_rejects_every_write_sends_no_queries": fixture.WriteResults = new([-1, -1, -1]); wanted = ("offline", null, false); break;
-                    case "test_headset_off_skips_the_charging_query":
-                    case "test_headset_off_costs_one_query_of_reads": wanted = ("offline", null, false); break;
-                    case "test_headset_off_shows_the_offline_icon": poll = true; wanted = ("offline", null, false); break;
-                    default: throw new InvalidDataException("Unreconstructed Barracuda scenario: " + test);
+                    if (!actual.TryGetValue(callable, out var set)) actual[callable] = set = new(StringComparer.Ordinal);
+                    set.Add(Key(steps, JsonSerializer.SerializeToElement(result)));
                 }
-                var provider = new BarracudaProvider(fixture, fixture.Clock);
-                (string State, int? Level, bool Charging) reading;
-                if (poll)
+                var test = group.Key.Test.Split('.').Last();
+                if (group.Key.Provider == "barracuda")
                 {
-                    var statuses = await provider.PollAsync();
-                    var status = Assert.Single(statuses); Assert.Null(status.Level); Assert.False(status.Online); Assert.False(status.Charging);
-                    Assert.Equal("barracuda:053a", status.Key); Assert.Equal("Razer Barracuda Pro (2.4 GHz)", status.Name); Assert.Equal("headset", status.Kind);
-                    Add("BarracudaProvider.poll", fixture.Steps, statuses.Select(VendorWaveOneAdapters.Status).ToArray());
-                    // The nested read_battery observation has its own return
-                    // boundary. Execute that boundary too, rather than infer
-                    // its state string from the poll's offline presentation.
-                    var nested = new Fixture(false);
-                    reading = await new BarracudaProvider(nested, nested.Clock).ReadBatteryAsync(ProInfo().Path);
-                    Assert.Equal(1, nested.Opens); Assert.Equal(1, nested.Closes);
-                    Assert.Equal(Key(fixture.Steps.Where(step => step.Operation != HidReplayOperation.Enumerate), JsonSerializer.SerializeToElement<object?>(null)), Key(nested.Steps, JsonSerializer.SerializeToElement<object?>(null)));
-                }
-                else reading = await provider.ReadBatteryAsync(ProInfo().Path);
-                Assert.Equal(wanted, reading);
-                Assert.Equal(1, fixture.Opens); Assert.Equal(1, fixture.Closes);
-                Add("read_battery", fixture.Steps.Where(step => step.Operation != HidReplayOperation.Enumerate), new Dictionary<string, object?> { ["tuple"] = new object?[] { reading.State, reading.Level, reading.Charging } });
-                var remotes = fixture.Sent.Where(frame => frame[7] == 2).Select(frame => (int)frame[9]).ToArray();
-                if (test == "test_receiver_that_rejects_every_write_sends_no_queries")
-                {
-                    Assert.Equal([1, 1, 1], remotes); Assert.DoesNotContain(fixture.Sent, frame => frame[7] == 3);
-                    Assert.Contains(provider.Diagnostics, line => line.Contains("receiver does not accept commands", StringComparison.Ordinal));
+                    var fixture = new Fixture(false);
+                    (string State, int? Level, bool Charging) wanted;
+                    bool poll = false;
+                    switch (test)
+                    {
+                        case "test_headset_on": fixture.Answers = new() { [0x21] = 77, [0x2a] = 1 }; wanted = ("ok", 77, true); break;
+                        case "test_failed_write_is_retried_for_remote_mode":
+                            fixture.Answers = new() { [0x21] = 50, [0x2a] = 0 }; fixture.WriteResults = new([-1]); wanted = ("ok", 50, false); break;
+                        case "test_failed_query_write_stops_that_query": fixture.WriteResults = new([64, -1]); wanted = ("offline", null, false); break;
+                        case "test_receiver_that_rejects_every_write_sends_no_queries": fixture.WriteResults = new([-1, -1, -1]); wanted = ("offline", null, false); break;
+                        case "test_headset_off_skips_the_charging_query":
+                        case "test_headset_off_costs_one_query_of_reads": wanted = ("offline", null, false); break;
+                        case "test_headset_off_shows_the_offline_icon": poll = true; wanted = ("offline", null, false); break;
+                        default: throw new InvalidDataException("Unreconstructed Barracuda scenario: " + test);
+                    }
+                    var provider = new BarracudaProvider(fixture, fixture.Clock);
+                    (string State, int? Level, bool Charging) reading;
+                    if (poll)
+                    {
+                        var statuses = await provider.PollAsync();
+                        var status = Assert.Single(statuses); Assert.Null(status.Level); Assert.False(status.Online); Assert.False(status.Charging);
+                        Assert.Equal("barracuda:053a", status.Key); Assert.Equal("Razer Barracuda Pro (2.4 GHz)", status.Name); Assert.Equal("headset", status.Kind);
+                        Add("BarracudaProvider.poll", fixture.Steps, statuses.Select(VendorWaveOneAdapters.Status).ToArray());
+                        // The nested read_battery observation has its own return
+                        // boundary. Execute that boundary too, rather than infer
+                        // its state string from the poll's offline presentation.
+                        var nested = new Fixture(false);
+                        reading = await new BarracudaProvider(nested, nested.Clock).ReadBatteryAsync(ProInfo().Path);
+                        Assert.Equal(1, nested.Opens); Assert.Equal(1, nested.Closes);
+                        Assert.Equal(Key(fixture.Steps.Where(step => step.Operation != HidReplayOperation.Enumerate), JsonSerializer.SerializeToElement<object?>(null)), Key(nested.Steps, JsonSerializer.SerializeToElement<object?>(null)));
+                    }
+                    else reading = await provider.ReadBatteryAsync(ProInfo().Path);
+                    Assert.Equal(wanted, reading);
+                    Assert.Equal(1, fixture.Opens); Assert.Equal(1, fixture.Closes);
+                    Add("read_battery", fixture.Steps.Where(step => step.Operation != HidReplayOperation.Enumerate), new Dictionary<string, object?> { ["tuple"] = new object?[] { reading.State, reading.Level, reading.Charging } });
+                    var remotes = fixture.Sent.Where(frame => frame[7] == 2).Select(frame => (int)frame[9]).ToArray();
+                    if (test == "test_receiver_that_rejects_every_write_sends_no_queries")
+                    {
+                        Assert.Equal([1, 1, 1], remotes); Assert.DoesNotContain(fixture.Sent, frame => frame[7] == 3);
+                        Assert.Contains(provider.Diagnostics, line => line.Contains("receiver does not accept commands", StringComparison.Ordinal));
+                    }
+                    else
+                    {
+                        Assert.Equal(test == "test_failed_write_is_retried_for_remote_mode" ? [1, 1, 0] : new[] { 1, 0 }, remotes);
+                        if (test == "test_failed_write_is_retried_for_remote_mode") { Assert.Equal(.15, fixture.Clock.Delays[0]); Assert.Contains(provider.Diagnostics, line => line.Contains("write", StringComparison.Ordinal)); }
+                        if (reading.State == "offline") Assert.DoesNotContain(fixture.Sent, frame => frame[7] == 3 && frame[8] == 0x2a);
+                    }
+                    if (test is "test_headset_off_costs_one_query_of_reads" or "test_headset_off_skips_the_charging_query")
+                    {
+                        Assert.Equal(30, fixture.Reads); Assert.Equal(4, fixture.Sent.Count(frame => frame[7] == 3 && frame[8] == 0x21));
+                        Assert.Contains(provider.Diagnostics, line => line.Contains("no battery reply", StringComparison.Ordinal));
+                    }
+                    if (test == "test_failed_query_write_stops_that_query") Assert.Single(fixture.Sent, frame => frame[7] == 3 && frame[8] == 0x21);
                 }
                 else
                 {
-                    Assert.Equal(test == "test_failed_write_is_retried_for_remote_mode" ? [1, 1, 0] : new[] { 1, 0 }, remotes);
-                    if (test == "test_failed_write_is_retried_for_remote_mode") { Assert.Equal(.15, fixture.Clock.Delays[0]); Assert.Contains(provider.Diagnostics, line => line.Contains("write", StringComparison.Ordinal)); }
-                    if (reading.State == "offline") Assert.DoesNotContain(fixture.Sent, frame => frame[7] == 3 && frame[8] == 0x2a);
+                    var fixture = new Fixture(true);
+                    var sequence = new BarracudaXSequence();
+                    var provider = new BarracudaXProvider(fixture, fixture.Clock, sequence);
+                    int sequenceCount;
+                    switch (test)
+                    {
+                        case "test_the_headset_is_read_and_the_level_comes_from_the_voltage":
+                        case "test_charging_is_reported_from_the_samples":
+                            var charging = test == "test_charging_is_reported_from_the_samples";
+                            fixture.Script(charging ? [4130, 4100, 4140, 4105, 4135, 4102, 4138] : Enumerable.Repeat(3975, 7).ToArray());
+                            var statuses = await provider.PollAsync();
+                            var status = Assert.Single(statuses); Assert.Equal(charging ? 92 : 72, status.Level); Assert.Equal(charging, status.Charging); Assert.True(status.Online);
+                            Assert.Equal("barracuda-x:0552", status.Key); Assert.Equal("Razer Barracuda X (2022)", status.Name); Assert.Equal("headset", status.Kind);
+                            Assert.Equal(new byte[] { 1, 0x40 }, fixture.Sent[0]); Assert.Equal(10, fixture.Sent.Count);
+                            Assert.Equal(new byte[] { 1, 0x80, 7, 0x50, 0x41, 0x0e, 9, 2, 0xe1, 0 }, fixture.Sent[^1]);
+                            Assert.Equal(6, fixture.Clock.Delays.Count); Assert.All(fixture.Clock.Delays, delay => Assert.Equal(.35, delay));
+                            Add("BarracudaXProvider.poll", fixture.Steps, statuses.Select(VendorWaveOneAdapters.Status).ToArray());
+                            sequenceCount = 9;
+                            break;
+                        case "test_no_answer_is_an_unknown_reading":
+                            var absent = await provider.PollAsync(); Assert.Null(Assert.Single(absent).Level); Assert.False(absent[0].Online);
+                            Assert.Single(fixture.Sent); Assert.Equal(7, fixture.Reads);
+                            Add("BarracudaXProvider.poll", fixture.Steps, absent.Select(VendorWaveOneAdapters.Status).ToArray()); sequenceCount = 0;
+                            break;
+                        case "test_no_dongle_reports_nothing":
+                            fixture.Entries = []; var empty = await provider.PollAsync(); Assert.Empty(empty); Assert.Equal(0, fixture.Opens);
+                            Add("BarracudaXProvider.poll", fixture.Steps, empty.Select(VendorWaveOneAdapters.Status).ToArray()); sequenceCount = 0;
+                            break;
+                        case "test_lost_ack_uses_only_existing_exact_macronix_frames":
+                            fixture.Clock.Now = 0; fixture.Replies.Enqueue([1, 0x40, 1, 1]); fixture.AcknowledgeLocal = true;
+                            var result = await provider.AskAsync(XInfo()); Assert.Null(result);
+                            Assert.Equal(3, fixture.Sent.Count);
+                            Assert.Equal(new byte[] { 1, 0x40 }, fixture.Sent[0]);
+                            Assert.Equal(new byte[] { 1, 0x80, 7, 0x50, 0x41, 0x0e, 1, 2, 0xe1, 1 }, fixture.Sent[1]);
+                            Assert.Equal(new byte[] { 1, 0x80, 7, 0x50, 0x41, 0x0e, 2, 2, 0xe1, 0 }, fixture.Sent[2]);
+                            Add("BarracudaXProvider._ask", fixture.Steps, null); sequenceCount = 2;
+                            break;
+                        default: throw new InvalidDataException("Unreconstructed Barracuda X scenario: " + test);
+                    }
+                    Assert.Equal(fixture.Opens, fixture.Closes);
+                    // Reset to the source fixture's _sequence=0, execute the entire
+                    // 1..N sequence independently, then compare deduplicated values.
+                    var sourceSequence = new BarracudaXSequence();
+                    for (var index = 0; index < sequenceCount; index++) Add("next_sequence", [], sourceSequence.Next());
                 }
-                if (test is "test_headset_off_costs_one_query_of_reads" or "test_headset_off_skips_the_charging_query")
-                {
-                    Assert.Equal(30, fixture.Reads); Assert.Equal(4, fixture.Sent.Count(frame => frame[7] == 3 && frame[8] == 0x21));
-                    Assert.Contains(provider.Diagnostics, line => line.Contains("no battery reply", StringComparison.Ordinal));
-                }
-                if (test == "test_failed_query_write_stops_that_query") Assert.Single(fixture.Sent, frame => frame[7] == 3 && frame[8] == 0x21);
-            }
-            else
-            {
-                var fixture = new Fixture(true);
-                var sequence = new BarracudaXSequence();
-                var provider = new BarracudaXProvider(fixture, fixture.Clock, sequence);
-                int sequenceCount;
-                switch (test)
-                {
-                    case "test_the_headset_is_read_and_the_level_comes_from_the_voltage":
-                    case "test_charging_is_reported_from_the_samples":
-                        var charging = test == "test_charging_is_reported_from_the_samples";
-                        fixture.Script(charging ? [4130, 4100, 4140, 4105, 4135, 4102, 4138] : Enumerable.Repeat(3975, 7).ToArray());
-                        var statuses = await provider.PollAsync();
-                        var status = Assert.Single(statuses); Assert.Equal(charging ? 92 : 72, status.Level); Assert.Equal(charging, status.Charging); Assert.True(status.Online);
-                        Assert.Equal("barracuda-x:0552", status.Key); Assert.Equal("Razer Barracuda X (2022)", status.Name); Assert.Equal("headset", status.Kind);
-                        Assert.Equal(new byte[] { 1, 0x40 }, fixture.Sent[0]); Assert.Equal(10, fixture.Sent.Count);
-                        Assert.Equal(new byte[] { 1, 0x80, 7, 0x50, 0x41, 0x0e, 9, 2, 0xe1, 0 }, fixture.Sent[^1]);
-                        Assert.Equal(6, fixture.Clock.Delays.Count); Assert.All(fixture.Clock.Delays, delay => Assert.Equal(.35, delay));
-                        Add("BarracudaXProvider.poll", fixture.Steps, statuses.Select(VendorWaveOneAdapters.Status).ToArray());
-                        sequenceCount = 9;
-                        break;
-                    case "test_no_answer_is_an_unknown_reading":
-                        var absent = await provider.PollAsync(); Assert.Null(Assert.Single(absent).Level); Assert.False(absent[0].Online);
-                        Assert.Single(fixture.Sent); Assert.Equal(7, fixture.Reads);
-                        Add("BarracudaXProvider.poll", fixture.Steps, absent.Select(VendorWaveOneAdapters.Status).ToArray()); sequenceCount = 0;
-                        break;
-                    case "test_no_dongle_reports_nothing":
-                        fixture.Entries = []; var empty = await provider.PollAsync(); Assert.Empty(empty); Assert.Equal(0, fixture.Opens);
-                        Add("BarracudaXProvider.poll", fixture.Steps, empty.Select(VendorWaveOneAdapters.Status).ToArray()); sequenceCount = 0;
-                        break;
-                    case "test_lost_ack_uses_only_existing_exact_macronix_frames":
-                        fixture.Clock.Now = 0; fixture.Replies.Enqueue([1, 0x40, 1, 1]); fixture.AcknowledgeLocal = true;
-                        var result = await provider.AskAsync(XInfo()); Assert.Null(result);
-                        Assert.Equal(3, fixture.Sent.Count);
-                        Assert.Equal(new byte[] { 1, 0x40 }, fixture.Sent[0]);
-                        Assert.Equal(new byte[] { 1, 0x80, 7, 0x50, 0x41, 0x0e, 1, 2, 0xe1, 1 }, fixture.Sent[1]);
-                        Assert.Equal(new byte[] { 1, 0x80, 7, 0x50, 0x41, 0x0e, 2, 2, 0xe1, 0 }, fixture.Sent[2]);
-                        Add("BarracudaXProvider._ask", fixture.Steps, null); sequenceCount = 2;
-                        break;
-                    default: throw new InvalidDataException("Unreconstructed Barracuda X scenario: " + test);
-                }
-                Assert.Equal(fixture.Opens, fixture.Closes);
-                // Reset to the source fixture's _sequence=0, execute the entire
-                // 1..N sequence independently, then compare deduplicated values.
-                var sourceSequence = new BarracudaXSequence();
-                for (var index = 0; index < sequenceCount; index++) Add("next_sequence", [], sourceSequence.Next());
-            }
-            foreach (var callable in group.GroupBy(record => record.Callable))
-            {
-                var expected = callable.Select(record => Key(RecordedSteps(record), record.Expected.GetProperty("return"))).ToHashSet(StringComparer.Ordinal);
-                Assert.True(actual.TryGetValue(callable.Key, out var values), "No actual result for " + callable.Key);
-                Assert.Equal(expected.Order(StringComparer.Ordinal), values!.Order(StringComparer.Ordinal));
-            }
-        }
+                // Compared per recorded callable; a callable no record of this test has is not an observation.
+                return actual.Where(pair => group.Any(record => record.Callable == pair.Key)).SelectMany(pair => pair.Value.Select(value => pair.Key + "|" + value));
+            },
+            record => record.Callable + "|" + Key(RecordedSteps(record), record.Expected.GetProperty("return")), key => key.Provider + "." + key.Test, distinctRecords: false);
         return records;
     }
 

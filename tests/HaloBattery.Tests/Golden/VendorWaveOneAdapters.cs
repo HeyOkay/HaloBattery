@@ -19,33 +19,35 @@ public static class VendorWaveOneAdapters
         var records = observations.Where(IsUnreadableWindowGroup).ToArray();
         if (records.Length == 0) return [];
         Assert.Equal(2, records.Length);
-        var template = records[0];
-        foreach (var record in records)
-        {
-            // Same source inputs and I/O; only the unrecorded clock differs.
-            Assert.True(JsonElement.DeepEquals(template.Inputs, record.Inputs));
-            Assert.True(JsonElement.DeepEquals(template.Record.GetProperty("transport"), record.Record.GetProperty("transport")));
-            Assert.True(JsonElement.DeepEquals(template.Record.GetProperty("enumeration"), record.Record.GetProperty("enumeration")));
-        }
-        var clock = new ReplayClock();
-        var bus = new SwitchingTransport(new MockHidTransport([]), clock, 0);
-        var provider = new PlayStationProvider(bus, clock);
-        var actuals = new Dictionary<string, JsonElement>();
-        async Task PollFixture()
-        {
-            var replay = new MockHidTransport(Steps(template, true));
-            bus.Inner = replay;
-            var actual = JsonSerializer.SerializeToElement((await provider.PollAsync()).Select(Status).ToArray());
-            replay.AssertComplete();
-            actuals[Canonical(actual)] = actual;
-        }
-        // Original Python fixture: initial, +90, +60, five polls spaced 3s.
-        // Compute and dedupe actual full results before looking at expectations.
-        await PollFixture(); clock.Now += 90; await PollFixture(); clock.Now += 60;
-        for (var index = 0; index < 5; index++) { await PollFixture(); clock.Now += 3; }
-        var actualSet = actuals.Keys.Order(StringComparer.Ordinal).ToArray();
-        var expectedSet = records.Select(record => Canonical(record.Expected.GetProperty("return"))).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(expectedSet, actualSet);
+        await GoldenGroups.ReplayAsync(records, _ => "playstation unreadable window", async _ =>
+            {
+                var template = records[0];
+                foreach (var record in records)
+                {
+                    // Same source inputs and I/O; only the unrecorded clock differs.
+                    Assert.True(JsonElement.DeepEquals(template.Inputs, record.Inputs));
+                    Assert.True(JsonElement.DeepEquals(template.Record.GetProperty("transport"), record.Record.GetProperty("transport")));
+                    Assert.True(JsonElement.DeepEquals(template.Record.GetProperty("enumeration"), record.Record.GetProperty("enumeration")));
+                }
+                var clock = new ReplayClock();
+                var bus = new SwitchingTransport(new MockHidTransport([]), clock, 0);
+                var provider = new PlayStationProvider(bus, clock);
+                var actuals = new HashSet<string>(StringComparer.Ordinal);
+                async Task PollFixture()
+                {
+                    var replay = new MockHidTransport(Steps(template, true));
+                    bus.Inner = replay;
+                    var actual = JsonSerializer.SerializeToElement((await provider.PollAsync()).Select(Status).ToArray());
+                    replay.AssertComplete();
+                    actuals.Add(Canonical(actual));
+                }
+                // Original Python fixture: initial, +90, +60, five polls spaced 3s.
+                // Compute and dedupe actual full results before looking at expectations.
+                await PollFixture(); clock.Now += 90; await PollFixture(); clock.Now += 60;
+                for (var index = 0; index < 5; index++) { await PollFixture(); clock.Now += 3; }
+                return actuals;
+            },
+            record => Canonical(record.Expected.GetProperty("return")), distinctRecords: false);
         return records;
     }
     private static bool IsUnreadableWindowGroup(GoldenObservation observation) => observation.Provider == "playstation" && observation.Callable == "PlayStationProvider.poll" && observation.Test == UnreadableWindowFixture;
@@ -232,8 +234,8 @@ public static class VendorWaveOneAdapters
             ["key"] = status.Key, ["name"] = status.Name, ["level"] = status.Level, ["charging"] = status.Charging,
             ["online"] = status.Online, ["source"] = status.Source, ["approx"] = status.Approx, ["kind"] = status.Kind,
             ["via"] = status.Via, ["wake_on_input"] = status.WakeOnInput, ["charging_known"] = status.ChargingKnown,
-            ["polling_paused"] = status.PollingPaused, ["polling_stale"] = status.PollingStale, ["ui_message"] = status.UiMessage,
-            ["ui_params"] = status.UiParams ?? new Dictionary<string, object?>()
+            ["polling_paused"] = status.PollingPaused, ["polling_stale"] = status.PollingStale, ["full"] = status.Full, ["asleep"] = status.Asleep,
+            ["ui_message"] = status.UiMessage, ["ui_params"] = status.UiParams ?? new Dictionary<string, object?>()
         }
     };
     private static object? Request(PlayStationProvider.IdentityRequest? request) => request is null ? null : new Dictionary<string, object?> { ["tuple"] = new object[] { request.ReportId, request.Maximum, request.Minimum } };

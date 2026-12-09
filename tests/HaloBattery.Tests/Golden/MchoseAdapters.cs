@@ -9,8 +9,7 @@ namespace HaloBattery.Tests.Golden;
 /// <summary>Source-authored frames and stateful call sequences execute Core; expected results only assert.</summary>
 public static partial class MchoseAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal)
-    { ["mchose"] = 482, ["mchose_k99"] = 20, ["mchose_kb"] = 66, ["mchose_v9"] = 43, ["atk_activity"] = 61 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("mchose", "mchose_k99", "mchose_kb", "mchose_v9", "atk_activity");
     private static bool Grouped(GoldenObservation observation) => Counts.ContainsKey(observation.Provider) &&
         (observation.Callable.EndsWith(".poll", StringComparison.Ordinal) || observation.Callable == "MchoseProvider._smooth_g7" ||
             observation.Provider == "atk_activity" && observation.Callable != "KeyboardActivity.normalize");
@@ -18,24 +17,16 @@ public static partial class MchoseAdapters
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(Grouped).ToArray();
-        foreach (var group in records.GroupBy(record => (record.Provider, record.Test)))
-        {
-            HashSet<string> expected, actualKeys;
-            if (group.First().Callable.EndsWith(".poll", StringComparison.Ordinal))
+        static bool Poll(GoldenObservation record) => record.Callable.EndsWith(".poll", StringComparison.Ordinal);
+        await GoldenGroups.ReplayAsync(records, record => (record.Provider, record.Test), async group =>
             {
-                var actual = await RunPollSourceScenarioAsync(group.Key.Provider, group.Key.Test);
-                expected = group.Select(RecordedPollKey).ToHashSet(StringComparer.Ordinal);
-                actualKeys = actual.Where(snapshot => snapshot.HasGoldenOracle).Select(SnapshotKey).ToHashSet(StringComparer.Ordinal);
-            }
-            else
-            {
+                if (Poll(group.First()))
+                    return (await RunPollSourceScenarioAsync(group.Key.Provider, group.Key.Test)).Where(snapshot => snapshot.HasGoldenOracle).Select(SnapshotKey);
                 var actual = group.Key.Provider == "atk_activity" ? RunActivitySourceScenario(group.Key.Test) : RunSmoothSourceScenario(group.Key.Test);
-                expected = group.Select(record => StateKey(record.Callable, record.Inputs, record.Expected.GetProperty("return"))).ToHashSet(StringComparer.Ordinal);
-                actualKeys = actual.Where(snapshot => snapshot.HasGoldenOracle).Select(snapshot => StateKey(snapshot.Callable, snapshot.Inputs, snapshot.Result)).ToHashSet(StringComparer.Ordinal);
-            }
-            Assert.Equal(group.Count(), expected.Count);
-            Assert.True(expected.SetEquals(actualKeys), DescribeDifference(group.Key.Provider + "." + group.Key.Test, expected, actualKeys));
-        }
+                return actual.Where(snapshot => snapshot.HasGoldenOracle).Select(snapshot => StateKey(snapshot.Callable, snapshot.Inputs, snapshot.Result));
+            },
+            record => Poll(record) ? RecordedPollKey(record) : StateKey(record.Callable, record.Inputs, record.Expected.GetProperty("return")),
+            key => key.Provider + "." + key.Test);
         return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter

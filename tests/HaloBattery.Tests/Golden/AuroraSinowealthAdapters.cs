@@ -9,26 +9,17 @@ namespace HaloBattery.Tests.Golden;
 // transport are consumed only by RecordedKey, after production has executed.
 public static partial class AuroraSinowealthAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal)
-    { ["lamzu"] = 8, ["lamzu_sw"] = 160, ["io_aurora"] = 291, ["glorious"] = 226 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("lamzu", "lamzu_sw", "io_aurora", "glorious");
     private static bool Grouped(GoldenObservation r) => Counts.ContainsKey(r.Provider) && r.Callable.Contains('.');
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
-        var records = observations.Where(Grouped).ToArray(); var failures = new List<string>();
-        foreach (var group in records.GroupBy(r => (r.Provider, r.Test)))
-        {
-            try
-            {
-                var snapshots = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test);
-                var expected = group.Select(RecordedKey).ToHashSet(StringComparer.Ordinal);
-                var actual = snapshots.Select(SnapshotKey).ToHashSet(StringComparer.Ordinal);
-                Assert.Equal(group.Count(), expected.Count);
-                Assert.True(expected.SetEquals(actual), Difference(group.Key.Test, expected, actual));
-            }
-            catch (Exception e) { failures.Add(group.Key.Test + ": " + e.GetType().Name + ": " + e.Message[..Math.Min(1400, e.Message.Length)]); }
-        }
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures)); return records;
+        var records = observations.Where(Grouped).ToArray();
+        // One named source scenario per test; golden-pending.json observations must still fail.
+        await GoldenGroups.ReplayAsync(records, r => (r.Provider, r.Test),
+            async group => (await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test)).Select(SnapshotKey),
+            RecordedKey, key => key.Test);
+        return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter
     {

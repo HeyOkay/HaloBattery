@@ -15,82 +15,82 @@ public static class LogitechG435Adapters
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(record => record.Provider == "logitech_g435_rtk" && record.Callable == "LogitechG435RtkProvider.poll").ToArray();
-        foreach (var group in records.GroupBy(record => record.Test))
-        {
-            var fixture = new Fixture();
-            var provider = new LogitechG435RtkProvider(fixture, fixture.Clock);
-            var actual = new HashSet<string>(StringComparer.Ordinal);
-            async Task<DeviceStatus?> Poll(params byte[][] replies)
+        await GoldenGroups.ReplayAsync(records, record => record.Test, async group =>
             {
-                fixture.Replies = new(replies);
-                fixture.Steps.Clear();
-                var statuses = await provider.PollAsync();
-                Assert.Equal(fixture.SuccessfulOpens, fixture.Closes);
-                actual.Add(ObservationKey(fixture.Steps, JsonSerializer.SerializeToElement(statuses.Select(VendorWaveOneAdapters.Status).ToArray())));
-                return statuses.SingleOrDefault();
-            }
-            var test = group.Key.Split('.').Last();
-            switch (test)
-            {
-                case "test_a_reading_becomes_an_approximate_level":
-                    var status = (await Poll([], Good))!;
-                    Assert.Equal("logitech:0acb", status.Key); Assert.Equal(56, status.Level);
-                    Assert.Equal("about 56%", status.Approx); Assert.True(status.Online);
-                    Assert.False(status.Charging); Assert.False(status.ChargingKnown); Assert.Equal("headset", status.Kind);
-                    break;
-                case "test_a_silent_headset_is_offline_and_keeps_the_last_level":
-                    await Poll([], Good); fixture.Clock.Now += 901;
-                    var silent = (await Poll([], []))!;
-                    Assert.Equal(56, silent.Level); Assert.False(silent.Online);
-                    break;
-                case "test_without_a_previous_level_a_silent_headset_has_none":
-                    fixture.Clock.Now += 901;
-                    var empty = (await Poll([], []))!;
-                    Assert.Null(empty.Level); Assert.False(empty.Online);
-                    break;
-                case "test_the_cache_avoids_a_second_bootloader_session":
-                    await Poll([], Good); var opens = fixture.OpenAttempts;
-                    fixture.Clock.Now += 60; await Poll([], Good);
-                    Assert.Equal(opens, fixture.OpenAttempts);
-                    break;
-                case "test_the_cache_expires_after_fifteen_minutes":
-                    await Poll([], Good); var before = fixture.OpenAttempts;
-                    fixture.Clock.Now += 899; await Poll([], Good); Assert.Equal(before, fixture.OpenAttempts);
-                    fixture.Clock.Now += 2; await Poll([], Good); Assert.Equal(before + 1, fixture.OpenAttempts);
-                    break;
-                case "test_a_changed_receiver_path_drops_the_cache":
-                    await Poll([], Good); var previous = fixture.OpenAttempts;
-                    fixture.Entries = [Info("receiver-2")]; fixture.Clock.Now += 10;
-                    await Poll([], Good); Assert.Equal(previous + 1, fixture.OpenAttempts);
-                    break;
-                case "test_a_missing_receiver_returns_nothing_and_forgets_the_level":
-                    await Poll([], Good); fixture.Entries = []; Assert.Null(await Poll());
-                    fixture.Entries = [Info("receiver-1", "G435")]; fixture.Clock.Now += 5;
-                    Assert.Equal(56, (await Poll([], Good))!.Level); Assert.Equal(2, fixture.OpenAttempts);
-                    break;
-                case "test_bootloader_is_exited_and_remote_mode_is_left":
-                    await Poll([], Good); AssertRestored(fixture);
-                    break;
-                case "test_a_failed_read_still_leaves_remote_mode_and_bootloader":
-                    await Poll([], Garbage); AssertRestored(fixture);
-                    break;
-                case "test_a_failed_open_does_not_arm_the_cache":
-                    fixture.FailOpen = true;
-                    var failed = (await Poll([], Good))!; Assert.Null(failed.Level); Assert.False(failed.Online);
-                    fixture.FailOpen = false; fixture.Clock.Now += 60;
-                    Assert.Equal(56, (await Poll([], Good))!.Level); Assert.Equal(2, fixture.OpenAttempts);
-                    break;
-                case "test_exit_bootloader_is_retried_when_the_first_write_fails":
-                    fixture.ExitFailures = 1; await Poll([], Good);
-                    Assert.Equal(2, fixture.ExitAttempts);
-                    Assert.Single(fixture.Sent, frame => frame[1] == 8);
-                    break;
-                default: throw new InvalidDataException("G435 poll scenario not explicitly reconstructed: " + test);
-            }
-            // Expected is consulted only after every source step/assertion ran.
-            var expected = group.Select(record => ObservationKey(RecordedSteps(record), record.Expected.GetProperty("return"))).ToHashSet(StringComparer.Ordinal);
-            Assert.Equal(expected.Order(StringComparer.Ordinal), actual.Order(StringComparer.Ordinal));
-        }
+                var fixture = new Fixture();
+                var provider = new LogitechG435RtkProvider(fixture, fixture.Clock);
+                var actual = new HashSet<string>(StringComparer.Ordinal);
+                async Task<DeviceStatus?> Poll(params byte[][] replies)
+                {
+                    fixture.Replies = new(replies);
+                    fixture.Steps.Clear();
+                    var statuses = await provider.PollAsync();
+                    Assert.Equal(fixture.SuccessfulOpens, fixture.Closes);
+                    actual.Add(ObservationKey(fixture.Steps, JsonSerializer.SerializeToElement(statuses.Select(VendorWaveOneAdapters.Status).ToArray())));
+                    return statuses.SingleOrDefault();
+                }
+                var test = group.Key.Split('.').Last();
+                switch (test)
+                {
+                    case "test_a_reading_becomes_an_approximate_level":
+                        var status = (await Poll([], Good))!;
+                        Assert.Equal("logitech:0acb", status.Key); Assert.Equal(56, status.Level);
+                        Assert.Equal("about 56%", status.Approx); Assert.True(status.Online);
+                        Assert.False(status.Charging); Assert.False(status.ChargingKnown); Assert.Equal("headset", status.Kind);
+                        break;
+                    case "test_a_silent_headset_is_offline_and_keeps_the_last_level":
+                        await Poll([], Good); fixture.Clock.Now += 901;
+                        var silent = (await Poll([], []))!;
+                        Assert.Equal(56, silent.Level); Assert.False(silent.Online);
+                        break;
+                    case "test_without_a_previous_level_a_silent_headset_has_none":
+                        fixture.Clock.Now += 901;
+                        var empty = (await Poll([], []))!;
+                        Assert.Null(empty.Level); Assert.False(empty.Online);
+                        break;
+                    case "test_the_cache_avoids_a_second_bootloader_session":
+                        await Poll([], Good); var opens = fixture.OpenAttempts;
+                        fixture.Clock.Now += 60; await Poll([], Good);
+                        Assert.Equal(opens, fixture.OpenAttempts);
+                        break;
+                    case "test_the_cache_expires_after_fifteen_minutes":
+                        await Poll([], Good); var before = fixture.OpenAttempts;
+                        fixture.Clock.Now += 899; await Poll([], Good); Assert.Equal(before, fixture.OpenAttempts);
+                        fixture.Clock.Now += 2; await Poll([], Good); Assert.Equal(before + 1, fixture.OpenAttempts);
+                        break;
+                    case "test_a_changed_receiver_path_drops_the_cache":
+                        await Poll([], Good); var previous = fixture.OpenAttempts;
+                        fixture.Entries = [Info("receiver-2")]; fixture.Clock.Now += 10;
+                        await Poll([], Good); Assert.Equal(previous + 1, fixture.OpenAttempts);
+                        break;
+                    case "test_a_missing_receiver_returns_nothing_and_forgets_the_level":
+                        await Poll([], Good); fixture.Entries = []; Assert.Null(await Poll());
+                        fixture.Entries = [Info("receiver-1", "G435")]; fixture.Clock.Now += 5;
+                        Assert.Equal(56, (await Poll([], Good))!.Level); Assert.Equal(2, fixture.OpenAttempts);
+                        break;
+                    case "test_bootloader_is_exited_and_remote_mode_is_left":
+                        await Poll([], Good); AssertRestored(fixture);
+                        break;
+                    case "test_a_failed_read_still_leaves_remote_mode_and_bootloader":
+                        await Poll([], Garbage); AssertRestored(fixture);
+                        break;
+                    case "test_a_failed_open_does_not_arm_the_cache":
+                        fixture.FailOpen = true;
+                        var failed = (await Poll([], Good))!; Assert.Null(failed.Level); Assert.False(failed.Online);
+                        fixture.FailOpen = false; fixture.Clock.Now += 60;
+                        Assert.Equal(56, (await Poll([], Good))!.Level); Assert.Equal(2, fixture.OpenAttempts);
+                        break;
+                    case "test_exit_bootloader_is_retried_when_the_first_write_fails":
+                        fixture.ExitFailures = 1; await Poll([], Good);
+                        Assert.Equal(2, fixture.ExitAttempts);
+                        Assert.Single(fixture.Sent, frame => frame[1] == 8);
+                        break;
+                    default: throw new InvalidDataException("G435 poll scenario not explicitly reconstructed: " + test);
+                }
+                // Expected is consulted only after every source step/assertion ran.
+                return actual;
+            },
+            record => ObservationKey(RecordedSteps(record), record.Expected.GetProperty("return")), distinctRecords: false);
         return records;
     }
 

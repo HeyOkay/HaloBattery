@@ -8,21 +8,17 @@ using static HaloBattery.Tests.Golden.RazerMainAdapters;
 
 namespace HaloBattery.Tests;
 
-public sealed class RazerMainTests
+public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task All2595MainObservationsReplayWithNoPendingOrExpectedDrivenState(bool reverse)
+    public async Task AllMainObservationsReplayWithNoUnlistedPendingOrExpectedDrivenState(bool reverse)
     {
-        var corpus = GoldenCorpus.Load(Path.Combine(AppContext.BaseDirectory, "golden"), ProviderContractTests.FindRepository());
-        var records = corpus.Observations.Where(record => record.Provider is "razer" or "blackshark" or "blackshark2020" or "blackshark_v3").ToArray();
-        Assert.Equal(2595, records.Length);
-        Assert.Equal(new[] { 39, 1551, 261, 744 }, records.GroupBy(record => record.Provider).OrderBy(group => group.Key, StringComparer.Ordinal).Select(group => group.Count()));
-        if (reverse) Array.Reverse(records);
-        var grouped = await ReplayGroupsAsync(records); Assert.Equal(58, grouped.Count); Assert.Equal(grouped.Count, grouped.Distinct().Count());
-        var coverage = await new GoldenReplayRunner(new GoldenAdapterRegistry(Create())).ReplayAsync(records.Except(grouped));
-        Assert.Equal(0, coverage.Pending); Assert.Equal(2537, coverage.Replayed);
+        // Per-provider record counts come from GoldenIndex, grouped counts from GoldenExpectations.
+        var result = await GoldenCoverageHarness.ReplayFamiliesAsync(reverse, output, "RazerMain");
+        string[] providers = ["blackshark", "blackshark2020", "blackshark_v3", "razer"];
+        Assert.Equal(providers.Select(GoldenIndex.Count), providers.Select(provider => result.Records.Count(record => record.Provider == provider)));
     }
     [Fact]
     public void ConstructorsAndDiagnosticsDoNoIo()

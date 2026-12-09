@@ -14,53 +14,54 @@ public static class RazerMtkV3XKrakenAdapters
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(record => Owns(record) && record.Callable.EndsWith(".poll", StringComparison.Ordinal)).ToArray();
-        foreach (var group in records.GroupBy(record => (record.Provider, record.Test)))
-        {
-            // These seven frozen boundary records each have exactly one source
-            // invocation; multi-poll caches are independently covered by tests.
-            Assert.Single(group);
-            var record = group.Single();
-            var fixture = new Fixture();
-            var name = record.Test.Split('.').Last();
-            switch ((record.Provider, name))
+        await GoldenGroups.ReplayAsync(records, record => (record.Provider, record.Test), async group =>
             {
-                case ("blackshark_mtk", "test_an_impossible_percent_is_refused"):
-                    fixture.Entries = [MtkInfo(0x0565)]; fixture.Battery = 250; break;
-                case ("kraken_v4", "test_an_impossible_percent_is_refused"):
-                    fixture.Entries = [MtkInfo(0x056c, true)]; fixture.Battery = 250; break;
-                case ("blackshark_mtk", "test_no_device_reports_nothing"):
-                case ("kraken_v4", "test_no_device_reports_nothing"):
-                case ("blackshark_v3x", "test_no_receiver_is_harmless"):
-                    fixture.Entries = []; break;
-                case ("blackshark_v3x", "test_no_ff82_collection_means_nothing_is_sent"):
-                    fixture.Entries = [V3Info(0x057d, "ff90", 0xff90),
-                        V3Info(0x057d, "rx-000c", 12), V3Info(0x057d, "rx-000b", 11),
-                        V3Info(0x057c, "cable-000c", 12), V3Info(0x057c, "cable-000b", 11)]; break;
-                case ("blackshark_v3x", "test_ff82_on_another_interface_is_not_written"):
-                    fixture.Entries = [V3Info(0x057d, "ff82") with { InterfaceNumber = 1 }]; break;
-                default: throw new InvalidDataException("Unreconstructed Razer source scenario: " + record.Identity);
-            }
-            var provider = Provider(record.Provider, fixture);
-            var statuses = await provider.PollAsync();
-            if (record.Provider == "blackshark_v3x" && fixture.Entries.Length != 0)
-            {
-                var status = Assert.Single(statuses); Assert.Null(status.Level); Assert.False(status.Online); Assert.False(status.ChargingKnown);
-                Assert.Equal(0, fixture.Opens);
-            }
-            else Assert.Empty(statuses);
-            Assert.Equal(fixture.Opens, fixture.Closes);
-            var actual = JsonSerializer.SerializeToElement(statuses.Select(VendorWaveOneAdapters.Status).ToArray());
-            // The whole named source assertion completes before expectations are consulted.
-            var enumeration = record.Record.GetProperty("enumeration");
-            // The extractor omitted empty enumeration returns. The named no-
-            // device source fixtures still perform enumerate(1532), returning [].
-            if (fixture.Entries.Length == 0) Assert.Empty(enumeration.EnumerateArray()); else Assert.Single(enumeration.EnumerateArray());
-            var enumerated = enumeration.GetArrayLength() == 0 ? [] : enumeration[0].EnumerateArray().Select(VendorWaveOneAdapters.Info).ToArray();
-            var expectedSteps = new HidReplayStep[] { new(HidReplayOperation.Enumerate) { VendorId = 0x1532, Devices = enumerated } }
-                .Concat(GoldenHidTranscript.Normalize(record.Record.GetProperty("transport"), new("path", "data", "size", "timeout_ms", "rid", "nonblocking")));
-            Assert.Equal(Key(expectedSteps), Key(fixture.Steps));
-            Assert.True(JsonElement.DeepEquals(record.Expected.GetProperty("return"), actual), record.Identity);
-        }
+                // These seven frozen boundary records each have exactly one source
+                // invocation; multi-poll caches are independently covered by tests.
+                Assert.Single(group);
+                var record = group.Single();
+                var fixture = new Fixture();
+                var name = record.Test.Split('.').Last();
+                switch ((record.Provider, name))
+                {
+                    case ("blackshark_mtk", "test_an_impossible_percent_is_refused"):
+                        fixture.Entries = [MtkInfo(0x0565)]; fixture.Battery = 250; break;
+                    case ("kraken_v4", "test_an_impossible_percent_is_refused"):
+                        fixture.Entries = [MtkInfo(0x056c, true)]; fixture.Battery = 250; break;
+                    case ("blackshark_mtk", "test_no_device_reports_nothing"):
+                    case ("kraken_v4", "test_no_device_reports_nothing"):
+                    case ("blackshark_v3x", "test_no_receiver_is_harmless"):
+                        fixture.Entries = []; break;
+                    case ("blackshark_v3x", "test_no_ff82_collection_means_nothing_is_sent"):
+                        fixture.Entries = [V3Info(0x057d, "ff90", 0xff90),
+                            V3Info(0x057d, "rx-000c", 12), V3Info(0x057d, "rx-000b", 11),
+                            V3Info(0x057c, "cable-000c", 12), V3Info(0x057c, "cable-000b", 11)]; break;
+                    case ("blackshark_v3x", "test_ff82_on_another_interface_is_not_written"):
+                        fixture.Entries = [V3Info(0x057d, "ff82") with { InterfaceNumber = 1 }]; break;
+                    default: throw new InvalidDataException("Unreconstructed Razer source scenario: " + record.Identity);
+                }
+                var provider = Provider(record.Provider, fixture);
+                var statuses = await provider.PollAsync();
+                if (record.Provider == "blackshark_v3x" && fixture.Entries.Length != 0)
+                {
+                    var status = Assert.Single(statuses); Assert.Null(status.Level); Assert.False(status.Online); Assert.False(status.ChargingKnown);
+                    Assert.Equal(0, fixture.Opens);
+                }
+                else Assert.Empty(statuses);
+                Assert.Equal(fixture.Opens, fixture.Closes);
+                var actual = JsonSerializer.SerializeToElement(statuses.Select(VendorWaveOneAdapters.Status).ToArray());
+                // The whole named source assertion completes before expectations are consulted.
+                var enumeration = record.Record.GetProperty("enumeration");
+                // The extractor omitted empty enumeration returns. The named no-
+                // device source fixtures still perform enumerate(1532), returning [].
+                if (fixture.Entries.Length == 0) Assert.Empty(enumeration.EnumerateArray()); else Assert.Single(enumeration.EnumerateArray());
+                var enumerated = enumeration.GetArrayLength() == 0 ? [] : enumeration[0].EnumerateArray().Select(VendorWaveOneAdapters.Info).ToArray();
+                var expectedSteps = new HidReplayStep[] { new(HidReplayOperation.Enumerate) { VendorId = 0x1532, Devices = enumerated } }
+                    .Concat(GoldenHidTranscript.Normalize(record.Record.GetProperty("transport"), new("path", "data", "size", "timeout_ms", "rid", "nonblocking")));
+                Assert.Equal(Key(expectedSteps), Key(fixture.Steps));
+                return [GoldenGroups.Canonical(actual)];
+            },
+            record => GoldenGroups.Canonical(record.Expected.GetProperty("return")), key => key.Provider + "." + key.Test);
         return records;
     }
     internal static IDeviceProvider Provider(string provider, Fixture fixture) => provider switch

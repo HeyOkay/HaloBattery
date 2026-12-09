@@ -6,24 +6,19 @@ namespace HaloBattery.Tests.Golden;
 
 public static partial class TurtleBeachAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["turtlebeach"] = 1045 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("turtlebeach");
     private static bool Grouped(GoldenObservation observation) => observation.Provider == "turtlebeach" && observation.Callable.StartsWith("TurtleBeachProvider.", StringComparison.Ordinal);
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
-        var records = observations.Where(Grouped).ToArray(); var failures = new List<string>();
-        foreach (var group in records.GroupBy(record => record.Test))
-        {
-            try
+        var records = observations.Where(Grouped).ToArray();
+        await GoldenGroups.ReplayAsync(records, record => record.Test, async group =>
             {
                 var actual = await RunSourceScenarioAsync(group.Key);
-                var expected = group.Select(record => record.Callable == "TurtleBeachProvider.poll" ? RecordedPollKey(record) : StateKey(record.Callable, record.Inputs, record.Expected.GetProperty("return"))).ToHashSet(StringComparer.Ordinal);
-                var keys = actual.Polls.Where(snapshot => snapshot.HasGoldenOracle).Select(SnapshotKey).Concat(actual.Calls.Select(CallKey)).ToHashSet(StringComparer.Ordinal);
-                Assert.Equal(group.Count(), expected.Count); Assert.True(expected.SetEquals(keys), DescribeDifference(group.Key, expected, keys));
-            }
-            catch (Exception error) { string message = error.Message; failures.Add($"{group.Key}: {error.GetType().Name}: {message[..Math.Min(900, message.Length)]}"); }
-        }
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures)); return records;
+                return actual.Polls.Where(snapshot => snapshot.HasGoldenOracle).Select(SnapshotKey).Concat(actual.Calls.Select(CallKey));
+            },
+            record => record.Callable == "TurtleBeachProvider.poll" ? RecordedPollKey(record) : StateKey(record.Callable, record.Inputs, record.Expected.GetProperty("return")));
+        return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter
     {

@@ -7,7 +7,7 @@ namespace HaloBattery.Tests.Golden;
 /// <summary>Pure inputs execute Core; named source fixtures supply missing closures and all mutable device state.</summary>
 public static partial class AsusAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["asus"] = 1013 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("asus");
     private static bool FrameGroup(GoldenObservation observation) => observation.Callable is "_headset_frame" or "_headset_frame.<locals>.at";
     private static bool PollGroup(GoldenObservation observation) => observation.Callable is "AsusProvider.poll" or "AsusProvider._ask.<locals>.body" or "AsusProvider.poll.<locals>.keep";
     private static bool Grouped(GoldenObservation observation) => observation.Provider == "asus" && (FrameGroup(observation) || PollGroup(observation));
@@ -15,45 +15,27 @@ public static partial class AsusAdapters
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(Grouped).ToArray();
-        var failures = new List<string>();
-        foreach (var group in records.GroupBy(record => (Frame: FrameGroup(record), record.Test)))
-        {
-            try
+        await GoldenGroups.ReplayAsync(records, record => (Frame: FrameGroup(record), record.Test), async group =>
             {
-                HashSet<string> expected, actual;
                 if (group.Key.Frame)
                 {
                     // The enclosing pure helper's full input is present in the corpus.
                     // Execute that input, observing the real local At evaluations; never
                     // infer its missing frame closure from the nested expected bytes.
-                    var snapshots = new List<CallSnapshot>();
+                    var calls = new List<CallSnapshot>();
                     foreach (var frame in group.Where(record => record.Callable == "_headset_frame"))
                     {
                         var input = frame.Inputs;
                         var result = AsusProvider.HeadsetFrame(Bytes(input.GetProperty("r")), input.GetProperty("header").GetInt32(), (n, value) =>
-                            snapshots.Add(Call("_headset_frame.<locals>.at", new { n }, value)));
-                        snapshots.Add(new("_headset_frame", input.Clone(), JsonSerializer.SerializeToElement(Frame(result))));
+                            calls.Add(Call("_headset_frame.<locals>.at", new { n }, value)));
+                        calls.Add(new("_headset_frame", input.Clone(), JsonSerializer.SerializeToElement(Frame(result))));
                     }
-                    expected = group.Select(RecordedCallKey).ToHashSet(StringComparer.Ordinal);
-                    actual = snapshots.Select(CallKey).ToHashSet(StringComparer.Ordinal);
+                    return calls.Select(CallKey);
                 }
-                else
-                {
-                    var snapshots = await RunSourceScenarioAsync(group.Key.Test);
-                    expected = group.Select(record => record.Callable == "AsusProvider.poll" ? RecordedPollKey(record) : RecordedCallKey(record)).ToHashSet(StringComparer.Ordinal);
-                    actual = snapshots.Where(snapshot => snapshot.HasGoldenOracle).Select(SnapshotKey)
-                        .Concat(snapshots.SelectMany(snapshot => snapshot.Calls).Select(CallKey)).ToHashSet(StringComparer.Ordinal);
-                }
-                Assert.Equal(group.Count(), expected.Count);
-                Assert.True(expected.SetEquals(actual), DescribeDifference(group.Key.Test, expected, actual));
-            }
-            catch (Exception error)
-            {
-                string message = error.Message;
-                failures.Add($"{group.Key.Test}: {error.GetType().Name}: {message[..Math.Min(900, message.Length)]}");
-            }
-        }
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+                var snapshots = await RunSourceScenarioAsync(group.Key.Test);
+                return snapshots.Where(snapshot => snapshot.HasGoldenOracle).Select(SnapshotKey).Concat(snapshots.SelectMany(snapshot => snapshot.Calls).Select(CallKey));
+            },
+            record => FrameGroup(record) || record.Callable != "AsusProvider.poll" ? RecordedCallKey(record) : RecordedPollKey(record), key => key.Test);
         return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter

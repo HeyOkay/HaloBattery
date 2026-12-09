@@ -5,24 +5,17 @@ namespace HaloBattery.Tests.Golden;
 
 public static partial class VendorReceiverSelectorsAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["dareu"] = 21, ["inphic"] = 254, ["irocks"] = 89, ["rapoo"] = 367 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("dareu", "inphic", "irocks", "rapoo");
     private static bool Grouped(GoldenObservation r) => Counts.ContainsKey(r.Provider) && r.Callable.EndsWith(".poll", StringComparison.Ordinal);
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
-        var records = observations.Where(Grouped).ToArray(); var failures = new List<string>();
-        foreach (var group in records.GroupBy(r => (r.Provider, r.Test)))
-        {
-            try
-            {
-                var snapshots = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test);
-                var expected = group.Select(RecordedPollKey).ToHashSet(StringComparer.Ordinal);
-                var actual = snapshots.Where(s => s.HasGoldenOracle).Select(SnapshotKey).ToHashSet(StringComparer.Ordinal);
-                Assert.Equal(group.Count(), expected.Count); Assert.True(expected.SetEquals(actual), Difference(group.Key.Test, expected, actual));
-            }
-            catch (Exception error) { failures.Add(group.Key.Test + ": " + error.GetType().Name + ": " + error.Message[..Math.Min(1100, error.Message.Length)]); }
-        }
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures)); return records;
+        var records = observations.Where(Grouped).ToArray();
+        // One named source scenario per test; golden-pending.json observations must still fail.
+        await GoldenGroups.ReplayAsync(records, r => (r.Provider, r.Test),
+            async group => (await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test)).Where(s => s.HasGoldenOracle).Select(SnapshotKey),
+            RecordedPollKey, key => key.Test);
+        return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter
     {

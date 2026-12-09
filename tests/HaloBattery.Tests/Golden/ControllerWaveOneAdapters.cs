@@ -15,12 +15,16 @@ public static class ControllerWaveOneAdapters
     {
         var records = observations.Where(o => o.Provider == "xinput" && o.Callable == "XInputProvider.connected_slots").ToArray();
         if (records.Length == 0) return [];
-        Assert.All(records,o => { Assert.Equal("test_xinput_identity.ControllerIdentityTests.test_signature_disconnect_invalidates_old_wgi_before_slot_reuse",o.Test); Assert.Empty(o.Inputs.EnumerateObject()); Assert.Empty(o.Record.GetProperty("transport").EnumerateArray()); Assert.Empty(o.Record.GetProperty("enumeration").EnumerateArray()); });
-        var actual = (await ConnectionFixtureAsync()).Select(values => JsonSerializer.SerializeToElement(Set(values.Cast<object>()))).ToArray();
-        Assert.Equal(actual.Length,records.Length);
         // Full named fixture comparison is independent of the corpus's lost call order.
         // Expected results participate only in assertions after both real phases ran.
-        foreach (var value in actual) Assert.Single(records,o => JsonElement.DeepEquals(value,o.Expected.GetProperty("return")));
+        await GoldenGroups.ReplayAsync(records, o => o.Test, async group =>
+            {
+                Assert.All(group,o => { Assert.Equal("test_xinput_identity.ControllerIdentityTests.test_signature_disconnect_invalidates_old_wgi_before_slot_reuse",o.Test); Assert.Empty(o.Inputs.EnumerateObject()); Assert.Empty(o.Record.GetProperty("transport").EnumerateArray()); Assert.Empty(o.Record.GetProperty("enumeration").EnumerateArray()); });
+                var actual = (await ConnectionFixtureAsync()).Select(values => GoldenGroups.Canonical(Set(values.Cast<object>()))).ToArray();
+                Assert.Equal(actual.Length, group.Count());
+                return actual;
+            },
+            o => GoldenGroups.Canonical(o.Expected.GetProperty("return")));
         return records;
     }
     private sealed class Adapter(string provider) : IGoldenScenarioAdapter

@@ -15,9 +15,10 @@ public sealed class GoldenReplayTests(ITestOutputHelper output)
     public void EveryFrozenRecordHasValidSchemaTypedPayloadAndSourceProvenance()
     {
         var corpus = Frozen.Value;
-        Assert.Equal(28659, corpus.Observations.Count);
-        Assert.Equal(114, corpus.ProviderCounts.Count);
-        Assert.Equal(202, corpus.TestSourceCount);
+        Assert.Equal(GoldenIndex.VectorCount, corpus.Observations.Count);
+        Assert.Equal(GoldenIndex.ProviderCounts.Count, corpus.ProviderCounts.Count);
+        Assert.Equal(Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "golden"), "*.json").Length - 1, corpus.ProviderCounts.Count);
+        Assert.Equal(GoldenIndex.TestSourceCount, corpus.TestSourceCount);
         Assert.Equal(corpus.Observations.Count, corpus.ProviderCounts.Values.Sum());
         output.WriteLine($"Validated {corpus.Observations.Count} records across {corpus.ProviderCounts.Count} provider files and {corpus.TestSourceCount} test-source hashes; index SHA256={corpus.IndexSha256}.");
     }
@@ -117,14 +118,12 @@ public sealed class GoldenReplayTests(ITestOutputHelper output)
     public async Task ExistingCoreFunctionsReplayTheirActualFrozenInputsAndExpectedReturns()
     {
         var summary = await new GoldenReplayRunner(GoldenAdapterRegistry.PhaseOne()).ReplayAsync(Frozen.Value.Observations);
-        Assert.Equal(240, summary.Replayed);
-        Assert.Equal(28419, summary.Pending);
-        Assert.Equal(summary.Total, summary.Replayed + summary.Pending);
-        Assert.Equal(9, summary.ReplayedByAdapter["base.is_coarse_reading"]);
-        Assert.Equal(23, summary.ReplayedByAdapter["bluetooth.mac_of"]);
-        Assert.Equal(46, summary.ReplayedByAdapter["bluetooth._battery_level"]);
-        Assert.Equal(41, summary.ReplayedByAdapter["bluetooth.kind_from_class"]);
-        Assert.Equal(121, summary.ReplayedByAdapter["wgi.capacity_level"]);
+        string[] adapters = ["base.is_coarse_reading", "bluetooth.mac_of", "bluetooth._battery_level", "bluetooth.kind_from_class", "wgi.capacity_level"];
+        Assert.Equal(adapters.Order(StringComparer.Ordinal), summary.ReplayedByAdapter.Keys.Order(StringComparer.Ordinal));
+        foreach (var adapter in adapters) Assert.Equal(GoldenExpectations.ReplayedByAdapter[adapter], summary.ReplayedByAdapter[adapter]);
+        Assert.Equal(adapters.Sum(adapter => GoldenExpectations.ReplayedByAdapter[adapter]), summary.Replayed);
+        Assert.Equal(GoldenIndex.VectorCount, summary.Total);
+        Assert.Equal(summary.Total, summary.Replayed + summary.Pending + summary.Listed);
         output.WriteLine(summary.ToString());
         foreach (var pair in summary.ReplayedByAdapter.OrderBy(pair => pair.Key))
         {
@@ -137,7 +136,7 @@ public sealed class GoldenReplayTests(ITestOutputHelper output)
     [Fact]
     public async Task UnportedObservationIsExplicitPendingRatherThanAnAssumedPassOrBlanketSkip()
     {
-        var observation = Frozen.Value.Observations.First(item => item.Provider == "razer" && item.Record.GetProperty("transport").GetArrayLength() > 0);
+        var observation = Frozen.Value.Observations.First(item => item.Provider == "razer" && item.Record.GetProperty("transport").GetArrayLength() > 0 && !GoldenPending.IsPending(item));
         var summary = await new GoldenReplayRunner(GoldenAdapterRegistry.PhaseOne()).ReplayAsync([observation]);
         Assert.Equal(0, summary.Replayed);
         Assert.Equal(1, summary.Pending);

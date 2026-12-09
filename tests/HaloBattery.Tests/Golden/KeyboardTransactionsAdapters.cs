@@ -5,27 +5,21 @@ namespace HaloBattery.Tests.Golden;
 
 public static partial class KeyboardTransactionsAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["keychron"] = 178, ["cherry"] = 14, ["lofree"] = 192, ["monsgeek"] = 48, ["royuan"] = 49 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("keychron", "cherry", "lofree", "monsgeek", "royuan");
     private static bool Grouped(GoldenObservation r) => Counts.ContainsKey(r.Provider) && (r.Callable.EndsWith(".poll", StringComparison.Ordinal) || r.Callable == "KeychronProvider.legacy_key_aliases");
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
-        var records = observations.Where(Grouped).ToArray(); var failures = new List<string>();
-        foreach (var group in records.GroupBy(r => (r.Provider, r.Test)))
-        {
-            try
+        var records = observations.Where(Grouped).ToArray();
+        await GoldenGroups.ReplayAsync(records, r => (r.Provider, r.Test), async group =>
             {
                 foreach (var alias in group.Where(r => r.Callable == "KeychronProvider.legacy_key_aliases"))
                 { Assert.Empty(alias.Inputs.EnumerateObject()); Assert.Empty(alias.Record.GetProperty("transport").EnumerateArray()); Assert.Empty(alias.Record.GetProperty("enumeration").EnumerateArray()); }
                 var scenario = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test);
-                var expected = group.Select(r => r.Callable.EndsWith(".poll", StringComparison.Ordinal) ? "poll|" + RecordedPollKey(r) : "aliases|" + Canonical(r.Expected.GetProperty("return"))).ToHashSet(StringComparer.Ordinal);
-                var actual = scenario.Polls.Select(s => "poll|" + SnapshotKey(s)).Concat(scenario.Aliases.Select(a => "aliases|" + Canonical(a))).ToHashSet(StringComparer.Ordinal);
-                Assert.Equal(group.Count(), expected.Count);
-                Assert.True(expected.SetEquals(actual), Difference(group.Key.Test, expected, actual));
-            }
-            catch (Exception error) { failures.Add(group.Key.Test + ": " + error.GetType().Name + ": " + error.Message[..Math.Min(900, error.Message.Length)]); }
-        }
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures)); return records;
+                return scenario.Polls.Select(s => "poll|" + SnapshotKey(s)).Concat(scenario.Aliases.Select(a => "aliases|" + Canonical(a)));
+            },
+            r => r.Callable.EndsWith(".poll", StringComparison.Ordinal) ? "poll|" + RecordedPollKey(r) : "aliases|" + Canonical(r.Expected.GetProperty("return")), key => key.Test);
+        return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter
     {

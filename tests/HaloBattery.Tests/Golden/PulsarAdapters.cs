@@ -7,27 +7,21 @@ namespace HaloBattery.Tests.Golden;
 
 public static partial class PulsarAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal)
-    { ["pulsar"] = 83, ["pulsar_models"] = 19, ["compx"] = 724, ["atk_bitmouse"] = 47 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("pulsar", "pulsar_models", "compx", "atk_bitmouse");
     private static bool Caps(GoldenObservation r) => r.Provider == "compx" && r.Callable is "output_length" or "_query_output_length";
     private static bool Grouped(GoldenObservation r) => Caps(r) || r.Provider == "pulsar" && r.Callable.StartsWith("PulsarProvider.", StringComparison.Ordinal);
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
-        var records = observations.Where(Grouped).ToArray(); var failures = new List<string>();
-        try { ReplayCaps(records.Where(Caps).ToArray()); } catch (Exception error) { failures.Add("CompX source metadata cache: " + error.Message[..Math.Min(900, error.Message.Length)]); }
-        foreach (var group in records.Where(r => !Caps(r)).GroupBy(r => r.Test))
-        {
-            try
+        var records = observations.Where(Grouped).ToArray();
+        await GoldenGroups.ReplayAsync(records.Where(Caps), _ => "CompX source metadata cache", group => ReplayCaps(group.ToArray()), CapsKey);
+        await GoldenGroups.ReplayAsync(records.Where(r => !Caps(r)), r => r.Test, async group =>
             {
                 var actual = await RunSourceScenarioAsync(group.Key);
-                var expected = group.Select(r => r.Callable == "PulsarProvider.poll" ? RecordedPollKey(r) : StateKey(r.Callable, r.Inputs, r.Expected.GetProperty("return"))).ToHashSet(StringComparer.Ordinal);
-                var keys = actual.Polls.Where(s => s.HasGoldenOracle).Select(SnapshotKey).Concat(actual.Calls.Select(CallKey)).ToHashSet(StringComparer.Ordinal);
-                Assert.Equal(group.Count(), expected.Count); Assert.True(expected.SetEquals(keys), Difference(group.Key, expected, keys));
-            }
-            catch (Exception error) { failures.Add(group.Key + ": " + error.GetType().Name + ": " + error.Message[..Math.Min(900, error.Message.Length)]); }
-        }
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures)); return records;
+                return actual.Polls.Where(s => s.HasGoldenOracle).Select(SnapshotKey).Concat(actual.Calls.Select(CallKey));
+            },
+            r => r.Callable == "PulsarProvider.poll" ? RecordedPollKey(r) : StateKey(r.Callable, r.Inputs, r.Expected.GetProperty("return")));
+        return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter
     {

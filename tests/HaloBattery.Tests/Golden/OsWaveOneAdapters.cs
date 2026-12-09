@@ -19,6 +19,7 @@ public static class OsWaveOneAdapters
             ["approx"] = status.Approx, ["kind"] = status.Kind, ["via"] = status.Via,
             ["wake_on_input"] = status.WakeOnInput, ["charging_known"] = status.ChargingKnown,
             ["polling_paused"] = status.PollingPaused, ["polling_stale"] = status.PollingStale,
+            ["full"] = status.Full, ["asleep"] = status.Asleep,
             ["ui_message"] = status.UiMessage, ["ui_params"] = status.UiParams ?? new Dictionary<string, object?>()
         }
     };
@@ -152,51 +153,47 @@ public static class OsWaveOneAdapters
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations, CancellationToken cancellationToken = default)
     {
         var covered = new List<GoldenObservation>();
-        foreach (var group in observations.Where(observation => observation.Provider == "phone_link" && observation.Callable == "PhoneLinkProvider.poll").GroupBy(observation => observation.Test))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (group.Any(observation => observation.Inputs.EnumerateObject().Any() || observation.Record.GetProperty("transport").GetArrayLength() != 0 || observation.Record.GetProperty("enumeration").GetArrayLength() != 0))
-                throw new InvalidOperationException("Phone Link source fixture needs a new explicit input/I/O reconstruction.");
-            var outcomes = await PhoneLinkWaveOneFixtures.ReplayAsync(group.Key);
-            CompareGroup(group, outcomes.Select(value => new Dictionary<string, object?> { ["return"] = Statuses(value) }));
-            covered.AddRange(group);
-        }
-        foreach (var group in observations.Where(observation => observation.Provider == "bluetooth" && observation.Callable == "group_devices.<locals>.slot").GroupBy(observation => observation.Test))
-        {
-            var actual = new List<object?>();
-            foreach (var source in observations.Where(source => source.Provider == "bluetooth" && source.Callable == "group_devices" && source.Test == group.Key))
+        string Key(object? value) => Canonical(JsonSerializer.SerializeToElement(value));
+        var phone = observations.Where(observation => observation.Provider == "phone_link" && observation.Callable == "PhoneLinkProvider.poll").ToArray();
+        await GoldenGroups.ReplayAsync(phone, observation => observation.Test, async group =>
             {
-                try
+                cancellationToken.ThrowIfCancellationRequested();
+                if (group.Any(observation => observation.Inputs.EnumerateObject().Any() || observation.Record.GetProperty("transport").GetArrayLength() != 0 || observation.Record.GetProperty("enumeration").GetArrayLength() != 0))
+                    throw new InvalidOperationException("Phone Link source fixture needs a new explicit input/I/O reconstruction.");
+                var outcomes = await PhoneLinkWaveOneFixtures.ReplayAsync(group.Key);
+                return outcomes.Select(value => Key(new Dictionary<string, object?> { ["return"] = Statuses(value) }));
+            },
+            observation => Key(observation.Expected), distinctRecords: false);
+        covered.AddRange(phone);
+        var slots = observations.Where(observation => observation.Provider == "bluetooth" && observation.Callable == "group_devices.<locals>.slot").ToArray();
+        await GoldenGroups.ReplayAsync(slots, observation => observation.Test, group =>
+            {
+                var actual = new List<string>();
+                foreach (var source in observations.Where(source => source.Provider == "bluetooth" && source.Callable == "group_devices" && source.Test == group.Key))
                 {
-                    BluetoothPnpProvider.GroupDevices(source.Inputs.GetProperty("data"), Levels(source.Inputs), (mac, state) =>
-                        actual.Add(new Dictionary<string, object?> { ["input"] = new Dictionary<string, object?> { ["mac"] = mac }, ["expected"] = new Dictionary<string, object?> { ["return"] = state } }));
+                    try
+                    {
+                        BluetoothPnpProvider.GroupDevices(source.Inputs.GetProperty("data"), Levels(source.Inputs), (mac, state) =>
+                            actual.Add(Key(new Dictionary<string, object?> { ["input"] = new Dictionary<string, object?> { ["mac"] = mac }, ["expected"] = new Dictionary<string, object?> { ["return"] = state } })));
+                    }
+                    catch (Exception error) when (error is ArgumentException or InvalidOperationException or FormatException) { }
                 }
-                catch (Exception error) when (error is ArgumentException or InvalidOperationException or FormatException) { }
-            }
-            var expected = group.Select(observation => new Dictionary<string, object?> { ["input"] = observation.Inputs, ["expected"] = observation.Expected });
-            CompareSets(group.Key + ".slot", expected, actual);
-            covered.AddRange(group);
-        }
-        foreach (var test in observations.Where(observation => observation.Provider == "bluetooth" && observation.Callable is "BluetoothProvider.merge" or "BluetoothProvider.expire_phone_graces" or "BluetoothProvider.next_phone_grace_deadline").GroupBy(observation => observation.Test))
-        {
-            var actual = BluetoothStateWaveOneFixtures.Replay(test.Key);
-            foreach (var group in test.GroupBy(observation => observation.Callable))
-            {
-                CompareSets(group.First().Identity,
-                    group.Select(observation => new Dictionary<string, object?> { ["input"] = observation.Inputs, ["expected"] = observation.Expected }), actual[group.Key]);
-                covered.AddRange(group);
-            }
-        }
-        foreach (var test in observations.Where(observation => observation.Provider == "bluetooth" && observation.Callable is "NativeBluetoothWatcher._run" or "NativeBluetoothWatcher.failed").GroupBy(observation => observation.Test))
-        {
-            var actual = await BluetoothWatcherWaveOneFixtures.ReplayAsync(test.Key);
-            foreach (var group in test.GroupBy(observation => observation.Callable))
-            {
-                CompareSets(group.First().Identity,
-                    group.Select(observation => new { input = observation.Inputs, expected = observation.Expected, transport = observation.Record.GetProperty("transport") }), actual[group.Key]);
-                covered.AddRange(group);
-            }
-        }
+                return actual;
+            },
+            observation => Key(new Dictionary<string, object?> { ["input"] = observation.Inputs, ["expected"] = observation.Expected }), key => key + ".slot", distinctRecords: false);
+        covered.AddRange(slots);
+        var merges = observations.Where(observation => observation.Provider == "bluetooth" && observation.Callable is "BluetoothProvider.merge" or "BluetoothProvider.expire_phone_graces" or "BluetoothProvider.next_phone_grace_deadline").ToArray();
+        await GoldenGroups.ReplayAsync(merges, observation => observation.Test, group =>
+                BluetoothStateWaveOneFixtures.Replay(group.Key).Where(pair => group.Any(observation => observation.Callable == pair.Key))
+                    .SelectMany(pair => pair.Value.Select(value => pair.Key + "|" + Key(value))),
+            observation => observation.Callable + "|" + Key(new Dictionary<string, object?> { ["input"] = observation.Inputs, ["expected"] = observation.Expected }), distinctRecords: false);
+        covered.AddRange(merges);
+        var watchers = observations.Where(observation => observation.Provider == "bluetooth" && observation.Callable is "NativeBluetoothWatcher._run" or "NativeBluetoothWatcher.failed").ToArray();
+        await GoldenGroups.ReplayAsync(watchers, observation => observation.Test, async group =>
+                (await BluetoothWatcherWaveOneFixtures.ReplayAsync(group.Key)).Where(pair => group.Any(observation => observation.Callable == pair.Key))
+                    .SelectMany(pair => pair.Value.Select(value => pair.Key + "|" + Key(value))),
+            observation => observation.Callable + "|" + Key(new { input = observation.Inputs, expected = observation.Expected, transport = observation.Record.GetProperty("transport") }), distinctRecords: false);
+        covered.AddRange(watchers);
         return covered;
     }
     internal static void CompareGroup(IEnumerable<GoldenObservation> observations, IEnumerable<object?> outcomes) => CompareSets(observations.First().Identity, observations.Select(observation => (object?)observation.Expected), outcomes);

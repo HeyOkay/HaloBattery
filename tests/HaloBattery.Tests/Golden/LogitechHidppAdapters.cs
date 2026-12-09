@@ -14,33 +14,33 @@ public static class LogitechHidppAdapters
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(Group).ToArray();
-        foreach (var record in records)
-        {
-            Assert.Empty(record.Record.GetProperty("enumeration").EnumerateArray());
-            Assert.Empty(record.Record.GetProperty("transport").EnumerateArray());
-        }
-        foreach (var group in records.GroupBy(record => record.Test))
-        {
-            // Python ConsumerTests loops all short payloads; corpus deduplication collapses
-            // them. Execute every source payload, then compare the computed distinct set.
-            var actuals = new HashSet<string>(StringComparer.Ordinal);
-            foreach (byte[]? payload in new byte[]?[] { null, [], [6], [6, 0], [6, 0, 0] })
+        await GoldenGroups.ReplayAsync(records, record => record.Test, async group =>
             {
-                using var channel = new FixtureChannel(payload);
-                object actual;
-                if (group.First().Callable == "_Channel.feature_index") { channel.FeatureFixture = true; actual = await channel.FeatureIndexAsync(1, 0x1001); }
-                else
+                foreach (var record in group)
                 {
-                    if (payload is { Length: >= 3 }) continue;
-                    channel.Length = payload is null ? null : payload.Length == 0 ? [] : payload.Length == 1 ? [5] : [5, 0];
-                    channel.Kind = [3]; channel.Info = null;
-                    actual = Tuple(await channel.IdentityAsync(1));
+                    Assert.Empty(record.Record.GetProperty("enumeration").EnumerateArray());
+                    Assert.Empty(record.Record.GetProperty("transport").EnumerateArray());
                 }
-                actuals.Add(Canonical(JsonSerializer.SerializeToElement(actual)));
-            }
-            var expected = group.Select(record => Canonical(record.Expected.GetProperty("return"))).Order(StringComparer.Ordinal).ToArray();
-            Assert.Equal(expected, actuals.Order(StringComparer.Ordinal));
-        }
+                // Python ConsumerTests loops all short payloads; corpus deduplication collapses
+                // them. Execute every source payload, then compare the computed distinct set.
+                var actuals = new HashSet<string>(StringComparer.Ordinal);
+                foreach (byte[]? payload in new byte[]?[] { null, [], [6], [6, 0], [6, 0, 0] })
+                {
+                    using var channel = new FixtureChannel(payload);
+                    object actual;
+                    if (group.First().Callable == "_Channel.feature_index") { channel.FeatureFixture = true; actual = await channel.FeatureIndexAsync(1, 0x1001); }
+                    else
+                    {
+                        if (payload is { Length: >= 3 }) continue;
+                        channel.Length = payload is null ? null : payload.Length == 0 ? [] : payload.Length == 1 ? [5] : [5, 0];
+                        channel.Kind = [3]; channel.Info = null;
+                        actual = Tuple(await channel.IdentityAsync(1));
+                    }
+                    actuals.Add(Canonical(JsonSerializer.SerializeToElement(actual)));
+                }
+                return actuals;
+            },
+            record => Canonical(record.Expected.GetProperty("return")));
         return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter

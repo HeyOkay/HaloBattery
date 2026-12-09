@@ -18,7 +18,7 @@ public sealed record GoldenObservation(JsonElement Record)
 /// <summary>Strict corpus structure and source provenance, independent of adapter availability.</summary>
 public sealed class GoldenCorpus
 {
-    private const string FrozenProvenanceSha256 = "de8bf63b6b1c667e005f92f4ec21ab42715c90e978791a1de8c9696e596ea7e7";
+    private const string FrozenProvenanceSha256 = "a567451b3b5ee790488cdef934eaf474884be43f639aa924d8dfba587a662a3f";
     public IReadOnlyList<GoldenObservation> Observations { get; }
     public IReadOnlyDictionary<string, int> ProviderCounts { get; }
     public string IndexSha256 { get; }

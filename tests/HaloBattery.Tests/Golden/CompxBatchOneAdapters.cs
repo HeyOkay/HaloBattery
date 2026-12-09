@@ -5,18 +5,15 @@ namespace HaloBattery.Tests.Golden;
 
 public static partial class CompxBatchOneAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["areson"] = 8, ["fantech"] = 21, ["attackshark_r11"] = 28 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("areson", "fantech", "attackshark_r11");
     private static bool Closure(GoldenObservation r) => r.Provider == "fantech" && r.Callable.StartsWith("parse_reply", StringComparison.Ordinal);
     private static bool Grouped(GoldenObservation r) => Counts.ContainsKey(r.Provider) && (r.Callable.EndsWith(".poll", StringComparison.Ordinal) || Closure(r));
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
-        var records = observations.Where(Grouped).ToArray(); var failures = new List<string>();
-        foreach (var group in records.GroupBy(r => (r.Provider, r.Test)))
-        {
-            try
+        var records = observations.Where(Grouped).ToArray();
+        await GoldenGroups.ReplayAsync(records, r => (r.Provider, r.Test), async group =>
             {
-                HashSet<string> expected, actual;
                 if (group.Key.Provider == "fantech")
                 {
                     var calls = new List<CallSnapshot>();
@@ -28,19 +25,13 @@ public static partial class CompxBatchOneAdapters
                             calls.Add(Call("parse_reply.<locals>.plausible", new { power, charge }, Fantech(reading))));
                         calls.Add(new("parse_reply", r.Inputs.Clone(), JsonSerializer.SerializeToElement(Fantech(result))));
                     }
-                    expected = group.Select(r => StateKey(r.Callable, r.Inputs, r.Expected.GetProperty("return"))).ToHashSet(StringComparer.Ordinal);
-                    actual = calls.Select(c => StateKey(c.Callable, c.Inputs, c.Result)).ToHashSet(StringComparer.Ordinal);
+                    return calls.Select(c => StateKey(c.Callable, c.Inputs, c.Result));
                 }
-                else
-                {
-                    var snapshots = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test);
-                    expected = group.Select(RecordedPollKey).ToHashSet(StringComparer.Ordinal); actual = snapshots.Where(s => s.HasGoldenOracle).Select(SnapshotKey).ToHashSet(StringComparer.Ordinal);
-                }
-                Assert.Equal(group.Count(), expected.Count); Assert.True(expected.SetEquals(actual), Difference(group.Key.Test, expected, actual));
-            }
-            catch (Exception error) { failures.Add(group.Key.Test + ": " + error.GetType().Name + ": " + error.Message[..Math.Min(900, error.Message.Length)]); }
-        }
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures)); return records;
+                var snapshots = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test);
+                return snapshots.Where(s => s.HasGoldenOracle).Select(SnapshotKey);
+            },
+            r => r.Provider == "fantech" ? StateKey(r.Callable, r.Inputs, r.Expected.GetProperty("return")) : RecordedPollKey(r), key => key.Test);
+        return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter
     {

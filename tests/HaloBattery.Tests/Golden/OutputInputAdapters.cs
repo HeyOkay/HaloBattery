@@ -9,33 +9,27 @@ namespace HaloBattery.Tests.Golden;
 /// <summary>Source fixtures supply state and I/O; golden outputs and transcripts are assertions only.</summary>
 public static partial class OutputInputAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal)
-    {
-        ["alienware"] = 65, ["astro"] = 35, ["attackshark_r5"] = 107, ["aula"] = 69,
-        ["coolermaster"] = 18, ["gs3075t"] = 34, ["hyperx_alpha2"] = 20, ["logitech_g325"] = 37
-    };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("alienware", "astro", "attackshark_r5", "aula", "coolermaster", "gs3075t", "hyperx_alpha2", "logitech_g325");
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     private static bool Grouped(GoldenObservation observation) => Counts.ContainsKey(observation.Provider) && observation.Callable.EndsWith(".poll", StringComparison.Ordinal);
 
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(Grouped).ToArray();
-        foreach (var group in records.GroupBy(record => (record.Provider, record.Test)))
-        {
-            // Reconstruct and execute every source poll before consulting either oracle.
-            var actual = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test.Split('.').Last());
-            foreach (var snapshot in actual)
+        await GoldenGroups.ReplayAsync(records, record => (record.Provider, record.Test), async group =>
             {
-                if (snapshot.Entries.GetArrayLength() == 0)
-                    Assert.All(group, record => Assert.Empty(record.Record.GetProperty("enumeration").EnumerateArray()));
-                else
-                    Assert.Contains(group.SelectMany(record => record.Record.GetProperty("enumeration").EnumerateArray()), recorded => JsonElement.DeepEquals(snapshot.Entries, recorded));
-            }
-            var expected = group.Select(RecordedKey).ToHashSet(StringComparer.Ordinal);
-            Assert.Equal(group.Count(), expected.Count);
-            var actualKeys = actual.Select(SnapshotKey).ToHashSet(StringComparer.Ordinal);
-            Assert.True(expected.SetEquals(actualKeys), DescribeDifference(group.Key.Provider + "." + group.Key.Test, expected, actualKeys));
-        }
+                // Reconstruct and execute every source poll before consulting either oracle.
+                var actual = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test.Split('.').Last());
+                foreach (var snapshot in actual)
+                {
+                    if (snapshot.Entries.GetArrayLength() == 0)
+                        Assert.All(group, record => Assert.Empty(record.Record.GetProperty("enumeration").EnumerateArray()));
+                    else
+                        Assert.Contains(group.SelectMany(record => record.Record.GetProperty("enumeration").EnumerateArray()), recorded => JsonElement.DeepEquals(snapshot.Entries, recorded));
+                }
+                return actual.Select(SnapshotKey);
+            },
+            RecordedKey, key => key.Provider + "." + key.Test);
         return records;
     }
 

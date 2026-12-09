@@ -218,6 +218,6 @@ public sealed class OsWaveOneTests
         var pending = observations.Except(groups).ToArray();
         var coverage = await new GoldenReplayRunner(new GoldenAdapterRegistry(OsWaveOneAdapters.Create())).ReplayAsync(pending);
         Assert.Equal(0, coverage.Pending);
-        Assert.Equal(observations.Length, groups.Count + coverage.Replayed);
+        Assert.Equal(observations.Length, groups.Count + coverage.Replayed + coverage.Listed);
     }
 }

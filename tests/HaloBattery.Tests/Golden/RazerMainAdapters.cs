@@ -17,18 +17,14 @@ public static class RazerMainAdapters
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(record => Modules.Contains(record.Provider) && Grouped(record)).ToArray();
-        foreach (var group in records.GroupBy(record => (record.Provider, record.Callable, record.Test)))
-        {
-            var actual = group.Key.Callable switch
+        await GoldenGroups.ReplayAsync(records, record => (record.Provider, record.Callable, record.Test), async group => group.Key.Callable switch
             {
                 "RazerProvider.poll" => await PollScenario(group.Key.Test),
                 "RazerProvider._poll_pa" => await PaScenario(group.Key.Test),
                 "read_battery" => await PaReadScenario(group.Key.Test),
                 _ => throw new InvalidDataException(group.Key.ToString())
-            };
-            var expected = group.Select(record => RecordedKey(record)).ToHashSet(StringComparer.Ordinal);
-            Assert.True(expected.SetEquals(actual), group.Key + "\nMISSING\n" + string.Join("\n", expected.Except(actual)) + "\nEXTRA\n" + string.Join("\n", actual.Except(expected)));
-        }
+            },
+            record => RecordedKey(record), distinctRecords: false);
         return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter

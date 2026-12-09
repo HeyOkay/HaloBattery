@@ -5,22 +5,17 @@ using static HaloBattery.Tests.Golden.RazerMtkV3XKrakenAdapters;
 
 namespace HaloBattery.Tests;
 
-public sealed class RazerMtkV3XKrakenTests
+public sealed class RazerMtkV3XKrakenTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task All284FrozenObservationsReplayWithIndependentNamedFixtures(bool reverse)
+    public async Task AllFrozenObservationsReplayWithIndependentNamedFixtures(bool reverse)
     {
-        var corpus = GoldenCorpus.Load(Path.Combine(AppContext.BaseDirectory, "golden"), ProviderContractTests.FindRepository());
-        var records = corpus.Observations.Where(Owns).ToArray();
-        Assert.Equal(284, records.Length); Assert.Equal(50, records.Count(record => record.Provider == "blackshark_mtk"));
-        Assert.Equal(160, records.Count(record => record.Provider == "blackshark_v3x")); Assert.Equal(74, records.Count(record => record.Provider == "kraken_v4"));
-        if (reverse) Array.Reverse(records);
-        var grouped = await ReplayGroupsAsync(records); Assert.Equal(7, grouped.Count);
-        Assert.Equal(grouped.Count, grouped.Distinct().Count()); Assert.All(grouped, record => Assert.Contains(record, records));
-        var coverage = await new GoldenReplayRunner(new GoldenAdapterRegistry(Create())).ReplayAsync(records.Except(grouped));
-        Assert.Equal(0, coverage.Pending); Assert.Equal(277, coverage.Replayed); Assert.Equal(284, grouped.Count + coverage.Replayed);
+        // Per-provider record counts come from GoldenIndex, grouped counts from GoldenExpectations.
+        var result = await GoldenCoverageHarness.ReplayFamiliesAsync(reverse, output, "RazerMtkV3XKraken");
+        Assert.All(result.Records, record => Assert.True(Owns(record)));
+        Assert.Equal(GoldenIndex.Count("blackshark_mtk") + GoldenIndex.Count("blackshark_v3x") + GoldenIndex.Count("kraken_v4"), result.Records.Count);
     }
 
     [Theory]
