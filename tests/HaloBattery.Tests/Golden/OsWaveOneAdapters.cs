@@ -113,14 +113,14 @@ public static class OsWaveOneAdapters
                 _ => throw new InvalidOperationException(callable)
             };
         }
-        private static object Hid(string callable, JsonElement input, GoldenScenarioContext context) => callable switch
+        private static object? Hid(string callable, JsonElement input, GoldenScenarioContext context) => callable switch
         {
             "_path_vids" => Set(HidEnumerationCache.PathVendors(input.GetProperty("path").GetString()!).Order().Cast<object?>()),
             "paths_for" => HidEnumerationCache.PathsFor(Paths(input.GetProperty("paths")), (ushort)input.GetProperty("vid").GetInt32()),
             "vendor_present" => HidEnumerationCache.VendorPresent(Paths(input.GetProperty("paths")), (ushort)input.GetProperty("vid").GetInt32()),
             "enumerate" => ((HidEnumerationCache)context.State["cache"]!).Enumerate((ushort)input.GetProperty("vid").GetInt32()).Select(device =>
                 new Dictionary<string, object?> { ["path"] = Encoding.UTF8.GetString(device.Path), ["product_id"] = device.ProductId }).ToArray(),
-            _ => throw new InvalidOperationException(callable)
+            _ => HidListGolden.TryInvoke(callable, context.Observation, out var result) ? result : throw new InvalidOperationException(callable)
         };
         private static object? Phone(string callable, JsonElement input)
         {
@@ -194,6 +194,7 @@ public static class OsWaveOneAdapters
                     .SelectMany(pair => pair.Value.Select(value => pair.Key + "|" + Key(value))),
             observation => observation.Callable + "|" + Key(new { input = observation.Inputs, expected = observation.Expected, transport = observation.Record.GetProperty("transport") }), distinctRecords: false);
         covered.AddRange(watchers);
+        covered.AddRange(await HidListGolden.ReplayGroupsAsync(observations));
         return covered;
     }
     internal static void CompareGroup(IEnumerable<GoldenObservation> observations, IEnumerable<object?> outcomes) => CompareSets(observations.First().Identity, observations.Select(observation => (object?)observation.Expected), outcomes);

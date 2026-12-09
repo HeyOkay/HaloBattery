@@ -213,6 +213,21 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
         var status = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync()); Assert.Equal((64, true, "Logitech G535", "headset"), (status.Level, status.Charging, status.Name, status.Kind));
         Assert.Equal(useAlternative ? 2 : 1, bus.Writes.Count); Assert.All(bus.Writes, item => Assert.Equal(new byte[] { 0x11, 255, 5, 0x0d }, item.Data[..4])); Assert.Equal(bus.Opened.Count, bus.Closed);
     }
+    [Fact]
+    public async Task G535AlternateCollectionThatDoesNotOpenFailsTheReceiver()
+    {
+        // providers/logitech.py _Channel.read_headset_register (#653): the failed open is recorded and
+        // the write to the collection that did not open fails, after the consumer collection's write.
+        var bus = new Bus(); bus.AddLong(0x0ac4, "consumer", 0xc, 1); bus.AddLong(0x0ac4, "alt", 0xff43, 0x202);
+        bus.Models["consumer"][255] = new Model { HeadsetOnly = true, HeadsetReply = [0xf, 0x4c, 3] };
+        bus.Failures["alt"] = "open";
+        var provider = new LogitechProvider(bus, bus.Clock);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(new[] { "consumer" }, bus.Writes.Select(item => item.Path));
+        Assert.Contains(provider.Diagnostics, line => line.Contains("open_path collection=alternate Win32Exception errno=87"));
+        Assert.Contains(provider.Diagnostics, line => line.Contains("write collection=alternate ArgumentException errno=None"));
+        Assert.Equal(bus.Opened.Count, bus.Closed);
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -229,9 +244,12 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
     {
         var bus = Receiver(); bus.Models["long"][1] = G502(); bus.FailRead = true;
         Assert.Empty(await new LogitechProvider(bus, bus.Clock).PollAsync()); Assert.Equal(2, bus.Closed);
-        bus.FailRead = false; bus.FailShortOpen = true;
-        Assert.Equal(76, Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync()).Level);
+        // #653: a short collection that does not open now fails this receiver's reading.
+        bus.FailRead = false; bus.FailShortOpen = true; var provider = new LogitechProvider(bus, bus.Clock);
+        Assert.Empty(await provider.PollAsync());
         Assert.Equal(3, bus.Closed);
+        Assert.Contains(provider.Diagnostics, line => line.Contains("open_path collection=short IOException errno=None"));
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("gone"));
         bus.FailLongOpen = true; Assert.Empty(await new LogitechProvider(bus, bus.Clock).PollAsync()); Assert.Equal(3, bus.Closed);
     }
     [Fact]
@@ -240,6 +258,148 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
         var bus = Receiver(); bus.Models["long"][1] = new Model { Silent = true };
         using var cancel = new CancellationTokenSource(); bus.Clock.OnDelay = cancel.Cancel;
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new LogitechProvider(bus, bus.Clock).PollAsync(cancel.Token)); Assert.Equal(2, bus.Closed);
+    }
+
+    // tests/test_logitech_isolation.py LogitechIsolationTests (#653): a G733 headset and a PRO X3
+    // receiver; an I/O failure on one physical receiver leaves the other's reading fresh.
+    private static Bus Isolation(out Model headset, out Model mouse)
+    {
+        var bus = new Bus();
+        bus.AddCollections(0x0ab5, "g-short", 0xff00, 1, "g-long", 0xff43, 0x202);
+        bus.AddCollections(0xc54f, "x-short", 0xff43, 0x301, "x-long", 0xff43, 0x302, "USB Receiver");
+        headset = Battery(0x1f20, [0x0f, 0x7b, 1]); bus.Models["g-long"][255] = headset;
+        mouse = Battery(0x1000, [41, 0, 0]); bus.Models["x-long"][1] = mouse;
+        return bus;
+    }
+    private const string HeadsetKey = "logitech:0ab5:255", MouseKey = "logitech:c54f:1";
+    private static void AssertIsolated(IReadOnlyList<DeviceStatus> statuses, string failed, string live, int level)
+    {
+        var values = statuses.ToDictionary(status => status.Key);
+        Assert.Equal(2, values.Count);
+        Assert.True(values[failed].PollingStale); Assert.False(values[failed].Online); Assert.False(values[failed].ChargingKnown); Assert.False(values[failed].Charging);
+        Assert.Equal(level, values[live].Level); Assert.True(values[live].Online); Assert.False(values[live].PollingStale);
+    }
+    [Fact]
+    public async Task G733Errno87DoesNotDiscardProX3AndRecovers()
+    {
+        var bus = Isolation(out _, out var mouse); var provider = new LogitechProvider(bus, bus.Clock);
+        Assert.All(await provider.PollAsync(), status => Assert.True(status.Online));
+        bus.Failures["g-long"] = "write"; mouse.Features[0x1000] = (6, new() { [0] = [42, 0, 0] });
+        AssertIsolated(await provider.PollAsync(), HeadsetKey, MouseKey, 42);
+        string diagnostics = string.Join("\n", provider.Diagnostics);
+        Assert.Contains("pid=0ab5", diagnostics); Assert.Contains("write collection=long", diagnostics); Assert.Contains("errno=87", diagnostics);
+        Assert.Contains("device readings discarded; cached values are stale", diagnostics);
+        Assert.DoesNotContain("private-path-and-serial", diagnostics); Assert.DoesNotContain("g-long", diagnostics);
+        Assert.Equal(bus.Opened.Count, bus.Closed);
+        bus.Failures.Clear();
+        var recovered = await provider.PollAsync();
+        Assert.Equal(2, recovered.Count); Assert.All(recovered, status => Assert.True(status.Online && !status.PollingStale));
+    }
+    [Fact]
+    public async Task ReverseIsolationPreservesHeadset()
+    {
+        var bus = Isolation(out _, out _); var provider = new LogitechProvider(bus, bus.Clock);
+        var headset = (await provider.PollAsync()).Single(status => status.Key == HeadsetKey);
+        bus.Failures["x-long"] = "write";
+        AssertIsolated(await provider.PollAsync(), MouseKey, HeadsetKey, headset.Level!.Value);
+    }
+    [Theory]
+    [InlineData("g-long", "open", true)]
+    [InlineData("g-short", "open", true)]
+    [InlineData("g-long", "read", true)]
+    [InlineData("g-long", "close", true)]
+    [InlineData("x-short", "read", false)]
+    public async Task OpenShortReadAndCloseFailuresAreContained(string path, string operation, bool headsetFails)
+    {
+        var bus = Isolation(out _, out _); var provider = new LogitechProvider(bus, bus.Clock);
+        var first = (await provider.PollAsync()).ToDictionary(status => status.Key);
+        bus.Failures[path] = operation;
+        var statuses = await provider.PollAsync();
+        if (headsetFails) AssertIsolated(statuses, HeadsetKey, MouseKey, 41);
+        else AssertIsolated(statuses, MouseKey, HeadsetKey, first[HeadsetKey].Level!.Value);
+        Assert.Contains(provider.Diagnostics, line => line.Contains($"{(operation == "open" ? "open_path" : operation)} collection={(path.EndsWith("short", StringComparison.Ordinal) ? "short" : "long")} Win32Exception errno=87"));
+    }
+    [Fact]
+    public async Task OfflineReplyIsNotATransportFailure()
+    {
+        var bus = Isolation(out var headset, out _); var provider = new LogitechProvider(bus, bus.Clock);
+        await provider.PollAsync();
+        headset.Error = 9;
+        var values = (await provider.PollAsync()).ToDictionary(status => status.Key);
+        Assert.False(values[HeadsetKey].Online); Assert.False(values[HeadsetKey].PollingStale);
+        Assert.True(values[MouseKey].Online);
+    }
+    [Fact]
+    public async Task FailureBeforeFirstReadDoesNotInventHeadset()
+    {
+        var bus = Isolation(out _, out _); bus.Failures["g-long"] = "write";
+        var status = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync());
+        Assert.Equal(MouseKey, status.Key); Assert.True(status.Online);
+    }
+    [Fact]
+    public async Task EnumerationFailureIsGlobal()
+    {
+        var bus = Isolation(out _, out _); var provider = new LogitechProvider(bus, bus.Clock);
+        await provider.PollAsync();
+        bus.EnumerationError = new IOException("enumeration failed");
+        await Assert.ThrowsAsync<IOException>(() => provider.PollAsync());
+        Assert.Contains("[Logitech] enumeration failed", provider.Diagnostics);
+    }
+    [Fact]
+    public async Task TimeoutIsGlobal()
+    {
+        var bus = Isolation(out _, out _); var provider = new LogitechProvider(bus, bus.Clock);
+        await provider.PollAsync();
+        bus.Failures["g-long"] = "timeout";
+        await Assert.ThrowsAsync<TimeoutException>(() => provider.PollAsync());
+        Assert.Equal(bus.Opened.Count, bus.Closed);
+    }
+    [Fact]
+    public async Task FailedCacheExpiresWithoutRefreshingTimestamp()
+    {
+        var bus = Isolation(out _, out _); var provider = new LogitechProvider(bus, bus.Clock);
+        await provider.PollAsync();
+        bus.Failures["g-long"] = "write";
+        bus.Clock.Now += 200;
+        Assert.Contains(await provider.PollAsync(), status => status.Key == HeadsetKey && status.PollingStale);
+        bus.Clock.Now += LogitechProvider.AsleepKeep - 200 + 1;
+        Assert.DoesNotContain(await provider.PollAsync(), status => status.Key == HeadsetKey);
+    }
+    [Fact]
+    public async Task TwoReceiversWithSamePidAreIndependent()
+    {
+        var bus = Isolation(out _, out _);
+        bus.AddCollections(0x0ab5, "hid#model#other&0000", 0xff00, 1, "hid#model#other&0001", 0xff43, 0x202);
+        bus.Models["hid#model#other&0001"][255] = Battery(0x1000, [55, 0, 0]);
+        var provider = new LogitechProvider(bus, bus.Clock);
+        Assert.Equal(3, (await provider.PollAsync()).Count);
+        bus.Failures["g-long"] = "write";
+        var statuses = await provider.PollAsync();
+        var other = Assert.Single(statuses, status => status.Level == 55);
+        Assert.True(other.Online); Assert.False(other.PollingStale);
+        Assert.Equal(2, statuses.Count(status => status.Online && !status.PollingStale));
+        Assert.Single(statuses, status => status.PollingStale);
+    }
+    [Fact]
+    public async Task CloseFailureRollsBackSlotKeyAndDischargeCache()
+    {
+        var bus = Isolation(out var headset, out _); var provider = new LogitechProvider(bus, bus.Clock);
+        var before = (await provider.PollAsync()).Single(status => status.Key == HeadsetKey);
+        // A unit id moves the headset to another key, which drops the old key's kept
+        // reading; a failed close must not commit that.
+        headset.Features[3] = (2, new() { [0] = [1, 1, 2, 3, 4] });
+        bus.Failures["g-long"] = "close";
+        var failed = Assert.Single(await provider.PollAsync(), status => status.Kind == "headset");
+        Assert.Equal(HeadsetKey, failed.Key); Assert.True(failed.PollingStale); Assert.Equal(before.Level, failed.Level);
+
+        bus = Isolation(out headset, out _); provider = new LogitechProvider(bus, bus.Clock);
+        before = (await provider.PollAsync()).Single(status => status.Key == HeadsetKey);
+        headset.Features[0x1f20] = (6, new() { [0] = [0x10, 0, 1] }); // a higher discharge level, not committed
+        bus.Failures["g-long"] = "close";
+        Assert.True((await provider.PollAsync()).Single(status => status.Key == HeadsetKey).PollingStale);
+        bus.Failures.Clear(); headset.Features[0x1f20] = (6, new() { [0] = [0x10, 0x6a, 3] });
+        var charging = (await provider.PollAsync()).Single(status => status.Key == HeadsetKey);
+        Assert.Equal((before.Level, true, "state.charging_was"), (charging.Level, charging.Charging, charging.UiMessage));
     }
 
     [Fact]
@@ -322,11 +482,27 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
             Models[lp] = []; owners[sh] = lp; shorts[lp] = sh;
         }
         public void AddLong(int pid, string path, int page, int usage) { Infos.Add(Info(pid, page, usage, path)); Models[path] = []; }
-        public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0) { Assert.Equal(0x046d, vendorId); Assert.Equal(0, productId); Enumerations++; return Infos.ToArray(); }
+        // tests/test_logitech_isolation.py: a short and a long collection with their own usages.
+        public void AddCollections(int pid, string shortPath, int shortPage, int shortUsage, string longPath, int longPage, int longUsage, string product = "")
+        {
+            Infos.Add(Info(pid, shortPage, shortUsage, shortPath, product)); Infos.Add(Info(pid, longPage, longUsage, longPath, product));
+            Models[longPath] = []; owners[shortPath] = longPath; shorts[longPath] = shortPath;
+        }
+        // path -> "open" / "write" / "read" / "close" / "timeout": that operation fails like a native error 87.
+        public readonly Dictionary<string, string> Failures = [];
+        public Exception? EnumerationError;
+        private void Fail(string path, string operation)
+        {
+            if (!Failures.TryGetValue(path, out var failure)) return;
+            if (failure == "timeout" && operation == "write") throw new TimeoutException("deadline");
+            if (failure == operation) throw new System.ComponentModel.Win32Exception(87, "private-path-and-serial");
+        }
+        public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0) { Assert.Equal(0x046d, vendorId); Assert.Equal(0, productId); Enumerations++; if (EnumerationError is not null) throw EnumerationError; return Infos.ToArray(); }
         public IHidDevice OpenPath(byte[] path)
         {
             string text = Encoding.ASCII.GetString(path); string key = aliases.GetValueOrDefault(text, text);
             if (FailLongOpen || FailShortOpen && owners.ContainsKey(key)) throw new IOException("gone");
+            Fail(key, "open");
             Opened.Add(key); return new Handle(this, key);
         }
         public void Queue(string path, byte[] frame) { if (!queues.TryGetValue(path, out var queue)) queues[path] = queue = new(); queue.Enqueue(frame); }
@@ -382,10 +558,10 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
         private sealed class Handle(Bus bus, string path) : IHidDevice
         {
             private bool disposed;
-            public int Write(ReadOnlySpan<byte> report) => bus.Write(path, report.ToArray());
-            public byte[] Read(int length, int timeoutMilliseconds) { Assert.Equal(64, length); Assert.Equal(0, timeoutMilliseconds); if (bus.FailRead) throw new IOException("disappeared"); return bus.queues.TryGetValue(path, out var queue) && queue.TryDequeue(out var result) ? result : []; }
+            public int Write(ReadOnlySpan<byte> report) { bus.Fail(path, "write"); return bus.Write(path, report.ToArray()); }
+            public byte[] Read(int length, int timeoutMilliseconds) { Assert.Equal(64, length); Assert.Equal(0, timeoutMilliseconds); if (bus.FailRead) throw new IOException("disappeared"); bus.Fail(path, "read"); return bus.queues.TryGetValue(path, out var queue) && queue.TryDequeue(out var result) ? result : []; }
             public void SetNonBlocking(bool nonBlocking) => Assert.True(nonBlocking);
-            public void Dispose() { Assert.False(disposed); disposed = true; bus.Closed++; }
+            public void Dispose() { Assert.False(disposed); disposed = true; bus.Closed++; bus.Fail(path, "close"); }
             public int SendFeatureReport(ReadOnlySpan<byte> report) => throw new InvalidOperationException("Never send features");
             public byte[] GetFeatureReport(byte reportId, int length) => throw new InvalidOperationException("Never get features");
             public byte[]? GetReportDescriptor(int maximumLength = 4096) => throw new InvalidOperationException();
