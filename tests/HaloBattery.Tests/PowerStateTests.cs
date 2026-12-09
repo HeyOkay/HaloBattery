@@ -14,7 +14,7 @@ namespace HaloBattery.Tests;
 /// </summary>
 public sealed class PowerStateTests
 {
-    private static readonly Localizer Text = PythonLocaleAdditions.Localizer();
+    private static readonly Localizer Text = new();
 
     private static DeviceStatus Status(int level = 100, bool charging = true, bool full = false, bool chargingKnown = true) =>
         new("pulsar:3554fb50", "VGN Dragonfly F1 SE", level, charging, true, "pulsar", Full: full, ChargingKnown: chargingKnown);
@@ -82,7 +82,7 @@ public sealed class PowerStateTests
     public void EveryLanguageSaysFullyChargedInItsOwnWords()
     {
         string english = Text.DeviceState(Status().WithPowerState(), language: "en");
-        Assert.Equal(11, Text.Languages.Count);
+        Assert.Equal(12, Text.Languages.Count);
         foreach (var (code, language) in Text.Languages)
         {
             Assert.True(language.Messages.ContainsKey("state.fully_charged"), code);
