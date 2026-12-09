@@ -18,9 +18,9 @@ public sealed record ProviderRegistryOptions
 public static class ProviderRegistry
 {
     public static IReadOnlyList<string> AdmittedNames { get; } = Array.AsReadOnly(new[]
-        { "aula", "aula_f108", "crociris", "scyrox", "semico", "zebronics", "evga", "niceboy", "piao", "pressplay", "ninjutso_sprime", "moondrop", "msi", "machenike", "arbiter", "areson", "alienware", "alienware_aw920h", "akg", "aula_a7pro", "pslink", "barracuda", "barracuda_x", "audeze", "razer", "wlmouse", "wraith", "mchose", "mchose_k99", "mchose_v9", "mchose_v9pro2", "vgn", "maono", "roccat", "bluetooth", "xinput", "logitech", "logitech_g435_rtk", "logitech_g325", "logitech_centurion", "steelseries", "steelseries_elite", "jbl", "jbl", "jbl", "keychron",
+        { "aula", "aula_f108", "crociris", "scyrox", "semico", "zebronics", "evga", "niceboy", "piao", "pressplay", "ninjutso_sprime", "moondrop", "msi", "machenike", "arbiter", "areson", "alienware", "alienware_aw920h", "akg", "aula_a7pro", "pslink", "barracuda", "barracuda_x", "audeze", "razer", "wlmouse", "wraith", "mchose", "mchose_k99", "mchose_v9", "mchose_v9pro2", "vgn", "maono", "roccat", "bluetooth", "xinput", "logitech", "logitech_g435_rtk", "logitech_g325", "logitech_centurion", "logitech_g321", "steelseries", "steelseries_elite", "jbl", "jbl", "jbl", "keychron",
           "nuphy", "darkrim", "atk_extra",
-          "pulsar", "dareu", "hyperx", "hyperx_alpha2", "hyperx_cloud3", "hyperx_cloud_core", "hyperx_cloud3s", "playstation", "8bitdo", "nintendo", "shield", "asus", "glorious", "gs3075t", "lamzu_sw", "akko_s9", "gwolves", "lofree", "astro", "corsair", "kraken_v4", "cherry", "coolermaster", "royal_kludge", "zowie", "dji", "darmoshark", "lamzu", "lamzu", "io_aurora", "vaxee", "am_infinity", "blackshark_mtk", "nzxt", "steam", "inphic", "attackshark_r5", "irocks", "turtlebeach", "urx", "skullcandy", "rapoo", "ajazz", "sony_inzone", "sony_h9ii", "atk_nearlink", "fantech", "finalmouse", "fractal", "atk_keyboard", "attackshark_x66", "attackshark_r11", "hyperx_alpha_wireless", "jabra", "hyperx_cloud_flight", "hyperx_ngenuity", "monsgeek", "royuan", "eweadn", "eweadn_ydx", "mchose_kb", "endgame_we", "endgame_4k", "plantronics", "phone_link", "blackshark_v3x", "ninjutso_sora_v3", "redsquare" });
+          "pulsar", "dareu", "hyperx", "hyperx_alpha2", "hyperx_cloud3", "hyperx_cloud_core", "hyperx_cloud3s", "playstation", "8bitdo", "nintendo", "shield", "asus", "glorious", "gs3075t", "lamzu_sw", "akko_s9", "gwolves", "lofree", "astro", "corsair", "kraken_v4", "cherry", "coolermaster", "royal_kludge", "zowie", "dji", "darmoshark", "lamzu", "lamzu", "io_aurora", "vaxee", "am_infinity", "blackshark_mtk", "nzxt", "steam", "inphic", "attackshark_r5", "irocks", "turtlebeach", "urx", "waizowl", "skullcandy", "rapoo", "ajazz", "sony_inzone", "sony_h9ii", "atk_nearlink", "fantech", "finalmouse", "fractal", "atk_keyboard", "attackshark_x66", "attackshark_r11", "hyperx_alpha_wireless", "jabra", "hyperx_cloud_flight", "hyperx_ngenuity", "monsgeek", "royuan", "eweadn", "eweadn_ydx", "mchose_kb", "endgame_we", "endgame_4k", "plantronics", "phone_link", "blackshark_v3x", "ninjutso_sora_v3", "redsquare", "hid_battery" });
 
     public static IReadOnlyList<IDeviceProvider> Create(
         ProviderRegistryOptions? options = null, IHidTransport? hid = null, IClock? clock = null,
@@ -72,6 +72,7 @@ public static class ProviderRegistry
         Admit(new LogitechG435RtkProvider(sharedHid, clock));
         Admit(new GenericHidProtocolProvider("logitech_g325", sharedHid, clock));
         Admit(new LogitechCenturionProvider(sharedHid, clock));
+        Admit(new LogitechG321Provider(sharedHid, clock));
         Admit(new SteelSeriesProvider(sharedHid, clock, nativeWriteErrorsAsNegative: hid is null or HidApiNative));
         Admit(new SteelSeriesEliteProvider(sharedHid, clock));
         // Python --probe explicitly listens for ten seconds; ordinary Watch starts immediately.
@@ -126,6 +127,7 @@ public static class ProviderRegistry
         Admit(new IRocksProvider(sharedHid, clock, nativeWriteErrorsAsNegative: hid is null or HidApiNative));
         Admit(new TurtleBeachProvider(sharedHid, clock, sessions: NativeTurtleBeachSessionFactory.FromTransport(hid)));
         Admit(new GenericHidProtocolProvider("urx", sharedHid, clock));
+        Admit(new WaizowlProvider(sharedHid, clock, nativeWriteErrorsAsNegative: hid is null or HidApiNative));
         Admit(new SkullcandyProvider(sharedHid, clock, sessions: NativeSkullcandySessionFactory.FromTransport(hid)));
         Admit(new RapooProvider(sharedHid, clock));
         Admit(new AjazzProvider(sharedHid, clock));
@@ -154,6 +156,8 @@ public static class ProviderRegistry
         Admit(new BlackSharkV3XProvider(sharedHid, clock));
         Admit(new GenericHidProtocolProvider("ninjutso_sora_v3", sharedHid, clock));
         Admit(new GenericHidProtocolProvider("redsquare", sharedHid, clock));
+        // last (halo_battery.pyw make_providers): the fallback for devices no vendor driver above can read
+        Admit(new HidBatteryProvider(sharedHid));
         return providers.AsReadOnly();
     }
 }

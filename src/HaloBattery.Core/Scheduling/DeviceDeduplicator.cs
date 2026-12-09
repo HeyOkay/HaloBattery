@@ -33,7 +33,42 @@ public static class DeviceDeduplicator
         return string.Join(' ', text.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(word => !TransportWords.Contains(word)));
     }
 
-    public static IReadOnlyList<DeviceStatus> Merge(IEnumerable<DeviceStatus> values)
+    public static IReadOnlyList<DeviceStatus> Merge(IEnumerable<DeviceStatus> values) => Merge(values, null);
+
+    /// <summary>Bluetooth merge, then the standard-HID fallback rule (halo_battery.pyw
+    /// App.poll_all: a vendor protocol always wins over the standard-HID fallback).</summary>
+    public static IReadOnlyList<DeviceStatus> Merge(IEnumerable<DeviceStatus> values, ISet<string>? hidDuplicatesLogged, Action<string>? log = null) =>
+        DropHidBatteryDuplicates(MergeBluetooth(values), hidDuplicatesLogged ?? new HashSet<string>(StringComparer.Ordinal), log);
+
+    /// <summary>Port of drop_hid_battery_duplicates (#570): a vendor reading beats the
+    /// standard-HID fallback for the same device. The device family name ties a vendor
+    /// reading of another collection to the fallback copy, exactly as for Bluetooth
+    /// copies; a fallback reading stays when no vendor provider reports the device.
+    /// Each dropped key is logged once until it is shown again.</summary>
+    public static IReadOnlyList<DeviceStatus> DropHidBatteryDuplicates(IEnumerable<DeviceStatus> results, ISet<string> logged, Action<string>? log = null)
+    {
+        DeviceStatus[] all = results.ToArray();
+        string[] vendors = all.Where(s => s.Source != "hid_battery" && s.Level is not null).Select(s => Family(s.Name)).ToArray();
+        var kept = new List<DeviceStatus>();
+        foreach (var status in all)
+        {
+            if (status.Source == "hid_battery")
+            {
+                // both sides need enough of a name to be a device, not a fragment
+                if (Duplicate(Family(status.Name), vendors))
+                {
+                    if (logged.Add(status.Key))
+                        log?.Invoke($"[HID] {status.Name} is read by its own driver, the standard-HID copy is not shown");
+                    continue;
+                }
+                logged.Remove(status.Key);
+            }
+            kept.Add(status);
+        }
+        return kept;
+    }
+
+    private static IReadOnlyList<DeviceStatus> MergeBluetooth(IEnumerable<DeviceStatus> values)
     {
         DeviceStatus[] all = values.ToArray();
         DeviceStatus[] bt = all.Where(IsBluetooth).ToArray();
