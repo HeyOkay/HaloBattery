@@ -261,6 +261,25 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                     parsed = BitMouseProtocol.ZeroPids.Contains(pid)
                         ? await bitmouse.ReadZeroPowerAsync(d.Path, pid == BitMouseProtocol.ZeroCable, diagnostics, token).ConfigureAwait(false)
                         : await bitmouse.ReadPowerAsync(d.Path, diagnostics, token).ConfigureAwait(false);
+                else if (SetReportPids.Contains((vid, pid)))
+                {
+                    // providers/pulsar.py (#571): WriteFile is refused, so only HID SET_REPORT.
+                    Note("    sent with HID SET_REPORT (WriteFile is refused)");
+                    reply = CompXProtocol.SetOutputQuery(transport, d.Path, token: token);
+                    if (reply is null) Note("    SET_REPORT was refused or the dongle did not answer");
+                    parsed = CompXProtocol.ParsePower(reply);
+                }
+                else if (SetReportFallbackPids.Contains((vid, pid)))
+                {
+                    // providers/pulsar.py (#571): the cable id tries the normal write first.
+                    reply = await Query(d.Path, null, PulsarQueryKind.Power, token).ConfigureAwait(false);
+                    if (reply is null)
+                    {
+                        Note("    no interrupt-OUT reply; trying HID SET_REPORT");
+                        reply = CompXProtocol.SetOutputQuery(transport, d.Path, token: token);
+                    }
+                    parsed = CompXProtocol.ParsePower(reply);
+                }
                 else
                 {
                     reply = await Query(d.Path, null, me5 ? PulsarQueryKind.Me5Power : PulsarQueryKind.Power, token).ConfigureAwait(false); parsed = CompXProtocol.ParsePower(reply);

@@ -35,9 +35,12 @@ public struct HidDeviceInfoNative
     public nint Next;
 }
 
-public sealed class HidApiNative(IHidApi? native = null) : IHidTransport
+public sealed class HidApiNative(IHidApi? native = null, IHidSetReportApi? setReport = null) : IHidTransport
 {
     private readonly IHidApi api = native ?? new PInvokeHidApi();
+    // compx.set_output_query returns None off Windows; an injected boundary always runs.
+    private readonly IHidSetReportApi? setReportApi = setReport ?? (OperatingSystem.IsWindows() ? new PInvokeHidSetReportApi() : null);
+    public IHidOutputReportChannel? OpenOutputReportChannel(byte[] path) => setReportApi is null ? null : HidOutputReportNative.Open(setReportApi, path);
     public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
     {
         nint head = api.Enumerate(vendorId, productId);
