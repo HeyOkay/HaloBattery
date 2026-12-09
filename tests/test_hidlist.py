@@ -18,6 +18,7 @@ import threading
 import time
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -186,18 +187,38 @@ class PerVendorCacheTest(unittest.TestCase):
         self.assertEqual(6, len(hidlist.enumerate(0x3710)))       # still the newer list,
         self.assertEqual([], self.calls)                          # served from the cache
 
+    def watch_joins(self):
+        """An Event that is set once a reader actually waits on a running refresh."""
+        joined = threading.Event()
+
+        class Done(threading.Event):
+            def wait(self, timeout=None):
+                joined.set()
+                return super().wait(timeout)
+
+        class Refresh(hidlist._Refresh):
+            def __init__(self, *a, **k):
+                super().__init__(*a, **k)
+                self.done = Done()
+
+        patcher = mock.patch.object(hidlist, "_Refresh", Refresh)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return joined
+
     def test_two_misses_for_the_same_devices_share_one_enumeration(self):
         # PR #718 review: a second reader asking while the same list is being read waits
         # for that call instead of starting another slow one
         gate = threading.Event()
         self.block_next = [gate]
+        joined = self.watch_joins()
         results = []
         readers = [threading.Thread(target=lambda: results.append(hidlist.enumerate(0x3710)),
                                     daemon=True) for _ in range(2)]
         readers[0].start()
         self.wait_for_calls(0x3710, 1)
         readers[1].start()
-        time.sleep(0.05)
+        self.assertTrue(joined.wait(5))                           # the follower is waiting
         self.assertEqual(1, self.calls.count(0x3710))
         gate.set()
         for t in readers:
@@ -215,6 +236,7 @@ class PerVendorCacheTest(unittest.TestCase):
             gate.wait(5)
             raise boom
         hidlist.hid = types.SimpleNamespace(enumerate=enum)
+        joined = self.watch_joins()
         errors = []
 
         def read():
@@ -226,7 +248,7 @@ class PerVendorCacheTest(unittest.TestCase):
         readers[0].start()
         self.wait_for_calls(0x3710, 1)
         readers[1].start()
-        time.sleep(0.05)
+        self.assertTrue(joined.wait(5))                           # the follower is waiting
         gate.set()
         for t in readers:
             t.join(5)
