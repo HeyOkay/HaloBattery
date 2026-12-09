@@ -25,7 +25,9 @@ public sealed class FractalTests
         var a = Fractal(); var c = Fractal("c", true); var t = new KeyboardTransactionsTransport([Enum(0x36bc, a, c), Open(a), Write(FractalRequest(0x11, 48)), Read(64, 250, FractalReply(0x11)), Write(FractalRequest(0xf1, 48)), Read(64, 250, FractalReply(level: 67)), Close()]); t.Caps.Set(a, 24, 48); t.Caps.Set(c, 64, 64); var r = Assert.Single(await new FractalProvider(t, t.Clock, t.Caps).PollAsync()); Assert.Equal("2.4 GHz dongle", r.Via); Assert.Equal(67, r.Level); Assert.Single(t.Caps.Calls); t.Complete();
     }
     [Theory]
-    [InlineData(23, 64)] [InlineData(64, 3)] [InlineData(0, 0)]
+    // Python 158408f1 (#656): 0/0 used to be "never opens"; a 0 length is now unknown (see
+    // FractalReportLengthTests), so only a REPORTED short length, alone or beside an unknown one, skips.
+    [InlineData(23, 64)] [InlineData(64, 3)] [InlineData(8, 0)] [InlineData(0, 3)]
     public async Task UndersizedInputOrOutputNeverOpens(int input, int output)
     {
         var a = Fractal(); var t = new KeyboardTransactionsTransport([Enum(0x36bc, a)]); t.Caps.Set(a, input, output); Assert.Empty(await new FractalProvider(t, t.Clock, t.Caps).PollAsync()); t.Complete();

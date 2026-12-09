@@ -55,6 +55,8 @@ public static partial class MouseActivityAdapters
                     var mine = Entries.Where(e => e.GetProperty("product_id").GetInt32() == pid).ToArray(); AddEnumeration(mine);
                     if (mine.Length != 0) AddEnumeration(mine.Where(e => e.GetProperty("usage_page").GetInt32() == page && e.GetProperty("usage").GetInt32() == 1).ToArray());
                 }
+            // akko_s9.py poll: the `mine` (1087) and `cable` (0087) list comprehensions are returns too
+            if (module == "akko_s9") foreach (int pid in new[] { 0x1087, 0x0087 }) AddEnumeration(Entries.Where(e => e.GetProperty("product_id").GetInt32() == pid).ToArray());
             return Entries.Select(RawInfo).ToArray();
         }
         public void AddEnumeration(JsonElement[] entries)

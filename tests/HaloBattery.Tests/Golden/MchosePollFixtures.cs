@@ -22,11 +22,17 @@ public static partial class MchoseAdapters
             IReadOnlyList<DeviceStatus> statuses = module switch
             {
                 "mchose" => await (main ??= new MchoseProvider(fixture, fixture.Clock, () => fixture.Clock.Now, readerOverrides: fixture.ReaderOverrides)).PollAsync(),
-                "mchose_kb" => await (keyboard ??= new MchoseKbProvider(fixture, fixture.Clock)).PollAsync(),
+                "mchose_kb" => await (keyboard ??= new MchoseKbProvider(fixture, fixture.Clock, fixture)).PollAsync(),
                 "mchose_v9" => await (v9 ??= new MchoseV9Provider(fixture, fixture.Clock)).PollAsync(),
                 _ => throw new InvalidDataException(module)
             };
             Assert.Equal(fixture.Opens - fixture.FailedOpens, fixture.Closes);
+            if (module == "mchose") ObserveMchoseSelections(fixture);
+            // mchose_v9.py poll: `cols` (vendor pages >= 0xFF00) of an allowed V9 Pro group
+            if (module == "mchose_v9")
+                foreach (var group in fixture.Entries.Where(e => (int)e["vendor_id"]! == 0x291d).GroupBy(e => ((int)e["vendor_id"]!, (int)e["product_id"]!)).Where(g => g.Key == (0x291d, 0x385d)))
+                    if (group.Where(e => (int)e["usage_page"]! >= 0xff00).ToArray() is { Length: > 0 } cols && JsonSerializer.SerializeToElement(cols) is var value && !fixture.Enumerations.Any(old => JsonElement.DeepEquals(old, value)))
+                        fixture.Enumerations.Add(value);
             snapshots.Add(new(fixture.Steps.ToArray(), statuses.ToArray(), JsonSerializer.SerializeToElement(fixture.Enumerations)));
             return statuses;
         }
@@ -39,12 +45,20 @@ public static partial class MchoseAdapters
 
         if (sourceTest.StartsWith("test_mchose.PollTest.", StringComparison.Ordinal))
         {
-            Set(A5Entries(test == "test_another_2023_pid_is_left_alone" ? 0xf017 : 0xf013));
+            Set(A5Entries(test == "test_another_2023_pid_is_left_alone" ? 0xf014 : 0xf013));
             var first = fixture.Add("a5-1-ffff-01", "a5"); var second = fixture.Add("a5-2-ffff-00", "a5");
             first.Answer = second.Answer = false;
             switch (test)
             {
                 case "test_the_receiver_is_read_on_the_ffff_collection": first.Answer = true; first.Charging = true; break;
+                case "test_the_a5_pro_identities_are_read":
+                    foreach (int pid in new[] { 0xf017, 0xf018 })
+                    {
+                        MainReset(); Set(A5Entries(pid)); first = fixture.Add("a5-1-ffff-01", "a5"); second = fixture.Add("a5-2-ffff-00", "a5");
+                        second.Answer = false; first.Level = 64; first.Charging = true;
+                        var read = Assert.Single(await Poll()); Assert.Equal((64, true), (read.Level, read.Charging));
+                    }
+                    return snapshots;
                 case "test_invalid_percentage_does_not_replace_or_refresh_last_good_value":
                     first.Answer = true; Assert.Equal(58, Assert.Single(await Poll()).Level);
                     var before = main!.SnapshotState().Last.ToArray(); first.Level = second.Level = 255; first.Charging = second.Charging = true; fixture.Clock.Now++;
@@ -168,6 +182,14 @@ public static partial class MchoseAdapters
                     {
                         keyboard = null; var puck = fixture.Add("kb-1-ff02-02", "kb"); puck.WriteOutcome = JsonSerializer.SerializeToElement(sent); var status = Assert.Single(await Poll()); Assert.Null(status.Level); Assert.False(status.Online); Assert.Equal(0, puck.Reads);
                     }
+                    return snapshots;
+                case "test_an_aula_fa09_collection_is_never_written_to":
+                    foreach (int? length in new int?[] { 17, null, 0, 64 })
+                    { keyboard = null; fixture.KbOutputLength = length; Set(KeyboardEntries(0x3554, 0xfa09)); Assert.Empty(await Poll()); Assert.Empty(fixture.Steps); }
+                    return snapshots;
+                case "test_other_compx_receivers_are_left_alone":
+                    foreach (var (vid, pid) in new[] { (0x3554, 0xfa0a), (0x3554, 0xf508), (0x41e4, 0xfa09) })
+                    { keyboard = null; Set(KeyboardEntries(vid, pid)); Assert.Empty(await Poll()); Assert.Empty(fixture.Steps); }
                     return snapshots;
                 default: throw new InvalidDataException(sourceTest);
             }

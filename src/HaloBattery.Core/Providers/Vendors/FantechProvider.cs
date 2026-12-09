@@ -9,7 +9,8 @@ namespace HaloBattery.Core.Providers.Vendors;
 // Immutable providers/fantech.py and test_device_wdbm_fantech.py; Fantech OemDrv /
 // jarjut/xd5-go-web, dongle collection layout confirmed in libratbag issue1893.
 // Feature command08/04 only. Legacy shifted replies are source-supported and
-// their checksum is metadata, not a mandatory acceptance gate.
+// their checksum is metadata, not a mandatory acceptance gate. A null report-length
+// lookup is "unknown", never zero (Python 831e1aee / 8155812b).
 public sealed class FantechProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x25a7;
@@ -27,6 +28,32 @@ public sealed class FantechProvider : IDeviceProvider
     { this.transport = transport; this.clock = clock ?? new SystemClock(); compx = new(caps); this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative; }
     public IReadOnlyDictionary<string, HidReportLengths?> SnapshotCaps() => new Dictionary<string, HidReportLengths?>(caps, StringComparer.Ordinal);
     public static byte[] BuildRequest() => CompXProtocol.MakeRequest();
+    /// <summary>fantech.py PRODUCT_NAMES: Windows product string to shown name, for other
+    /// brands' mice on this receiver. The VGN F1's 1K receiver names itself "VGN F1" and its
+    /// owner confirmed the level and charging through this reader (f5fa29c8, #672).</summary>
+    public static IReadOnlyDictionary<string, string> ProductNames { get; } = new Dictionary<string, string>(StringComparer.Ordinal) { ["VGN F1"] = "VGN F1" };
+    /// <summary>fantech.py own_name: a reply cannot be tied to one of two receivers on the same
+    /// id, so a name is taken only when every collection with a product string carries the same
+    /// one; blank strings say nothing either way (b025d1e6, PR #711 review).</summary>
+    public static string? OwnName(IEnumerable<HidDeviceInfo> entries)
+    {
+        var strings = entries.Select(d => (d.Product ?? "").Trim()).Where(s => s.Length != 0).Distinct(StringComparer.Ordinal).ToArray();
+        return strings.Length == 1 && ProductNames.TryGetValue(strings[0], out var name) ? name : null;
+    }
+    /// <summary>fantech.py command_candidates (8155812b, review on #687): collections with a known
+    /// feature report of at least 17 bytes first, then - only on a vendor usage page - those whose
+    /// length is unknown (null). A known length of 0 is never tried.</summary>
+    public static IReadOnlyList<HidDeviceInfo> CommandCandidates(IEnumerable<HidDeviceInfo> entries, Func<HidDeviceInfo, int?> featureLength)
+    {
+        var known = new List<HidDeviceInfo>(); var unknown = new List<HidDeviceInfo>();
+        foreach (var d in entries)
+        {
+            int? length = featureLength(d);
+            if (length is null) { if (d.UsagePage >= 0xff00) unknown.Add(d); }
+            else if (length >= 17) known.Add(d);
+        }
+        return [.. known, .. unknown];
+    }
     public static (int Level, bool Charging, bool ChecksumOk)? ParseReply(ReadOnlySpan<byte> r, bool tenths = false,
         Action<int, int, (int Level, bool Charging, bool ChecksumOk)?>? plausibleObserver = null)
     {
@@ -68,9 +95,12 @@ public sealed class FantechProvider : IDeviceProvider
         foreach (ushort pid in Pids)
         {
             var entries = infos.Where(d => d.ProductId == pid).ToArray();
-            var cmd = entries.FirstOrDefault(d => (Caps(d.Path, token)?.Feature ?? 0) >= 17); if (cmd is null) continue;
-            var result = Read(cmd, entries, pid == 0xfa7e, token); if (result is not { } got) continue;
-            string name = pid == 0xfa7e ? "Redragon Invader Pro" : "Fantech Helios Go XD5";
+            (int Level, bool Charging, bool ChecksumOk)? result = null;
+            // Each candidate is tried in turn: a failing first one no longer stops the right one.
+            foreach (var cmd in CommandCandidates(entries, d => Caps(d.Path, token)?.Feature))
+                if ((result = Read(cmd, entries, pid == 0xfa7e, token)) is not null) break;
+            if (result is not { } got) continue;
+            string name = OwnName(entries) ?? (pid == 0xfa7e ? "Redragon Invader Pro" : "Fantech Helios Go XD5");
             diagnostics.Add($"  -> {got.Level}% charging={got.Charging}");
             return Task.FromResult<IReadOnlyList<DeviceStatus>>([new($"fantech:{pid:x4}", name, got.Level, got.Charging, true, Name, Kind: "mouse", Via: pid == 0xfa7b ? "USB cable" : "2.4 GHz receiver")]);
         }

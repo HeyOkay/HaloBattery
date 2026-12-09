@@ -33,7 +33,7 @@ public static class GoldenExpectations
         ["SteelSeries"] = 70,
         ["TurtleBeach"] = 29,
         ["Pulsar"] = 77,
-        ["CompxBatchOne"] = 55,
+        ["CompxBatchOne"] = 61,
         ["HyperXBatchTwo"] = 53,
         ["KeyboardTransactions"] = 87,
         ["KeyboardReceivers"] = 201,

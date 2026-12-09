@@ -29,7 +29,7 @@ public static partial class AuroraSinowealthAdapters
         {
             token.ThrowIfCancellationRequested(); var r = context.Observation;
             Assert.Empty(r.Record.GetProperty("transport").EnumerateArray());
-            if (r.Callable != "pick") Assert.Empty(r.Record.GetProperty("enumeration").EnumerateArray());
+            if (r.Callable is not ("pick" or "candidate")) Assert.Empty(r.Record.GetProperty("enumeration").EnumerateArray());
             return ValueTask.CompletedTask;
         }
         public async ValueTask<GoldenResult> InvokeAsync(GoldenScenarioContext context, CancellationToken token)
@@ -48,7 +48,10 @@ public static partial class AuroraSinowealthAdapters
                         try { result = Original(LamzuSwProvider.SelectEndpoint(infos)); }
                         catch (ArgumentException) { return GoldenResult.Raised("_DiagnosticError"); }
                         break;
-                    case "candidate": result = Original(IoAuroraProvider.Candidate(infos, Pid(i))); break;
+                    case "candidate":
+                        result = Original(IoAuroraProvider.Candidate(infos, Pid(i)));
+                        var controls = new List<JsonElement[]>(); AddDistinct(controls, IoControl(raw, Pid(i)));
+                        Assert.Equal(Canonical(r.Record.GetProperty("enumeration")), Canonical(JsonSerializer.SerializeToElement(controls))); break;
                     case "pick":
                         var f = new Fixture("glorious") { Entries = raw, CapturePick = false, Caps = new(0,0,65) }; f.Enumerations.Add(raw);
                         var selected = new GloriousProvider(f, f.Clock, f.Metadata).Pick(infos, token);

@@ -40,6 +40,8 @@ public static partial class MchoseAdapters
             cancellationToken.ThrowIfCancellationRequested(); var observation = context.Observation; var input = observation.Inputs;
             byte[] Report(string parameter) => NativeBytes(input.GetProperty(parameter));
             int Number(string parameter) => input.GetProperty(parameter).GetInt32();
+            // mchose.py mc_payload / parse_mc_info k87_trailer (#618): absent = False
+            bool K87Trailer() => input.TryGetProperty("k87_trailer", out var flag) && flag.GetBoolean();
             object? result = (observation.Provider, observation.Callable) switch
             {
                 ("mchose", "_invert") => EncodedBytes(MchoseProvider.Invert(Report("data"))),
@@ -47,8 +49,8 @@ public static partial class MchoseAdapters
                 ("mchose", "make_mc_request") => EncodedBytes(MchoseProvider.MakeMcRequest()),
                 ("mchose", "make_a5_request") => EncodedBytes(MchoseProvider.MakeA5Request(), "list"),
                 ("mchose", "_mc_xor") => MchoseProvider.McXor(Report("data")),
-                ("mchose", "mc_payload") => OptionalBytes(MchoseProvider.McPayload(Report("resp"))),
-                ("mchose", "parse_mc_info") => Pair(MchoseProvider.ParseMcInfo(Report("resp"))),
+                ("mchose", "mc_payload") => OptionalBytes(MchoseProvider.McPayload(Report("resp"), K87Trailer())),
+                ("mchose", "parse_mc_info") => Pair(MchoseProvider.ParseMcInfo(Report("resp"), K87Trailer())),
                 ("mchose", "parse_a5") => Pair(MchoseProvider.ParseA5(Report("resp"))),
                 ("mchose", "parse_status") => Status(MchoseProvider.ParseStatus(Report("resp"))),
                 ("mchose", "audio_checksum_ok") => MchoseProvider.AudioChecksumOk(Report("frame")),
@@ -61,6 +63,7 @@ public static partial class MchoseAdapters
                 ("mchose_k99", "parse_reply") => K99(MchoseK99Provider.ParseReply(Report("r"))),
                 ("mchose_kb", "parse_reply") => Keyboard(MchoseKbProvider.ParseReply(Report("resp"))),
                 ("mchose_kb", "parse_charging") => MchoseKbProvider.ParseCharging(Number("flags")),
+                ("mchose_kb", "MchoseKbProvider._key") => MchoseKbProvider.Key(Number("vid"), Number("pid")),
                 ("mchose_v9", "make_request") => EncodedBytes(MchoseV9Provider.MakeRequest()),
                 ("mchose_v9", "parse_status") => Keyboard(MchoseV9Provider.ParseStatus(Report("resp"))),
                 ("atk_activity", "KeyboardActivity.normalize") => Normalize(input.GetProperty("path")),

@@ -24,6 +24,9 @@ public sealed class FractalProvider : IDeviceProvider
     { this.transport = transport; this.clock = clock ?? new SystemClock(); this.caps = caps ?? new GenericWindowsReportCaps(); this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative; }
     private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
     public static byte[]? ParseState(ReadOnlySpan<byte> r, int deviceType) => r.Length >= 24 && r[0] == 2 && r[1] == deviceType && r[2] == 0x21 ? r.ToArray() : null;
+    /// <summary>fractal.py _too_short (158408f1, #656): true only when Windows REPORTED a length
+    /// below <paramref name="minimum"/>; a missing (null) or 0 length is unknown, not zero.</summary>
+    public static bool TooShort(int? length, int minimum) => length is > 0 && length < minimum;
     public static byte[] MakeRequest(int deviceType, int outputLength = 64)
     { var r = new byte[Math.Max(3, outputLength)]; r[0] = 2; r[1] = checked((byte)deviceType); r[2] = 0x21; return r; }
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
@@ -71,18 +74,26 @@ public sealed class FractalProvider : IDeviceProvider
         diagnostics.Clear(); token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(VendorId); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested(); bool eligible = false;
+        var seen = infos.Where(d => Pids.Contains(d.ProductId)).ToArray();
         foreach (var d in infos)
         {
             if (!Pids.Contains(d.ProductId) || d.UsagePage != 0xff00 || d.Usage != 1) continue;
             HidReportLengths? lengths;
             try { token.ThrowIfCancellationRequested(); lengths = caps.Get(d.Path); token.ThrowIfCancellationRequested(); } catch (Exception e) when (e is not OperationCanceledException) { lengths = null; }
-            token.ThrowIfCancellationRequested(); if (lengths is null || lengths.Output < 4 || lengths.Input < 24) continue;
-            eligible = true; bool cable = d.ProductId == CablePid; var got = Read(d.Path, cable, lengths.Output == 0 ? 64 : lengths.Output, token); token.ThrowIfCancellationRequested();
+            // Python 158408f1 (#656): an unknown (missing or 0) length is not zero; only a REPORTED short one skips
+            token.ThrowIfCancellationRequested(); if (TooShort(lengths?.Output, 4) || TooShort(lengths?.Input, 24)) continue;
+            eligible = true; bool cable = d.ProductId == CablePid; var got = Read(d.Path, cable, lengths is { Output: > 0 } known ? known.Output : 64, token); token.ThrowIfCancellationRequested();
             if (got is not { } reading) continue;
             diagnostics.Add($"  -> {reading.Level}% charging={reading.Charging}");
             return [new(DeviceKey, DeviceName, reading.Level, reading.Charging, true, Name, Kind: "headset", Via: cable ? "USB cable" : "2.4 GHz dongle")];
         }
-        if (!eligible) return [];
+        if (!eligible)
+        {
+            // say why, instead of a silent empty poll
+            if (seen.Length != 0)
+                diagnostics.Add($"[Fractal] {VendorId:x4} present but no usable ff00:0001 collection: " + string.Join(", ", seen.Select(d => $"{d.ProductId:x4} if={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}")));
+            return [];
+        }
         diagnostics.Add("  no answer (headset off or out of range)"); return [new(DeviceKey, DeviceName, Online: false, Source: Name, Kind: "headset")];
     }
 }

@@ -76,6 +76,11 @@ internal static class MchoseTestWire
     public static HidReplayStep Mode(string id = "device") => new(HidReplayOperation.SetNonBlocking) { DeviceId = id, NonBlocking = true };
     public static HidReplayStep Close(string id = "device") => new(HidReplayOperation.Close) { DeviceId = id };
     public static List<HidReplayStep> Start(ushort vid, HidDeviceInfo info) => [Enumerate(vid, info), Open(info), Mode()];
+    // mchose_kb.py enumerates its sorted VENDORS: the shared Compx id 3554 first, then 41E4 (#612)
+    public static List<HidReplayStep> KbEnumerate(params HidDeviceInfo[] infos) => [Enumerate(0x3554), Enumerate(0x41e4, infos)];
+    public static List<HidReplayStep> KbStart(HidDeviceInfo info) => [.. KbEnumerate(info), Open(info), Mode()];
+    // three attempts, each read until the 0.15 s deadline (two 100 ms reads that return nothing)
+    public static IEnumerable<HidReplayStep> KbSilent() => Enumerable.Range(0, 3).SelectMany(_ => new[] { Send(KbRequest()), Read(20, 100), Read(20, 100) });
     public static byte[] KbRequest() => Convert.FromHexString("134a01000000000000000000000000000000005e");
     public static byte[] GlwRequest() => Packet(65, 0, 0x55, 5, 0, 56, 56, 0, 0, 0);
 }

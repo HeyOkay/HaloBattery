@@ -39,7 +39,9 @@ public static partial class PulsarAdapters
             actual.Add(context + "|" + StateKey(call.Callable, call.Inputs, JsonSerializer.SerializeToElement(length)));
             int before = caps.Queries; Assert.Equal(length, protocol.OutputLength(path)); Assert.Equal(before, caps.Queries); // cached None is cached too
         }
-        Assert.Equal(2, caps.Queries); Assert.Equal(2, protocol.SnapshotCaps().Count); Assert.All(protocol.SnapshotCaps().Values, Assert.Null);
+        // one Windows lookup per distinct collection path (the module cache outlives each test)
+        int paths = records.Where(r => r.Callable == "output_length").Select(r => Convert.ToHexString(Bytes(r.Inputs.GetProperty("path")))).Distinct(StringComparer.Ordinal).Count();
+        Assert.Equal(paths, caps.Queries); Assert.Equal(paths, protocol.SnapshotCaps().Count); Assert.All(protocol.SnapshotCaps().Values, Assert.Null);
         return actual; // compared with CapsKey of every record by GoldenGroups
     }
     private sealed class Collection(Dictionary<string, object?> info, IEnumerable<byte[]> replies)

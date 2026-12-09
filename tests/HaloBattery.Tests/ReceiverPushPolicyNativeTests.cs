@@ -26,10 +26,25 @@ public sealed class ReceiverPushPolicyNativeTests
     public async Task ImmediatePostOpenCancellationRetiresOwnedHandleBeforeAnyProtocolIo(int family)
     {var a=family switch{0=>Ew(),1=>Ydx(),2=>Aj(),_=>Alt()};var t=new ReceiverPushTransport([Open(a),Close()]);using var c=new CancellationTokenSource();t.AfterOpen=c.Cancel;await Assert.ThrowsAnyAsync<OperationCanceledException>(async()=>{if(family==0)await new EweadnProvider(t,t.Clock).ReadInfoAsync(a.Path,c.Token);else if(family==1)await new EweadnYdxProvider(t,t.Clock,monotonicSeconds:()=>0).ReadAsync([a,Ydx(collection:4)],1.5,cancellationToken:c.Token);else if(family==2)await new AjazzProvider(t,t.Clock,t.Caps).AskAsync(a,c.Token);else await new AjazzProvider(t,t.Clock,t.Caps).DiagnoseAj159Async(a,c.Token);});t.Complete();}
 
+    [Fact]
+    public async Task TheKysona5031ReceiverIsEnabledAfterThe615ConfirmationAndNamedAfterItsDongle()
+    {
+        // Python fa5ca055 (#615) replaced test_kysona_is_not_opened_even_with_valid_vendor_collections:
+        // an HP Professor 1 on 3151:5031 answered the same read-only AJ-series exchange.
+        Assert.Contains(((ushort)0x3151, (ushort)0x5031), AjazzProvider.EnabledAltTargets);
+        var a = Info(0x3151, 0x5031, "alt", product: " 2.4G Wireless Mouse "); var s = new List<HidReplayStep> { Enum(0x249a), Enum(0x248a), Enum(0x3151, a) }; SeriesAsk(s, a, SeriesReply(75));
+        var t = new ReceiverPushTransport(s); var r = Assert.Single(await new AjazzProvider(t, t.Clock, t.Caps).PollAsync());
+        Assert.Equal(("ajazz:5031", "2.4G Wireless Mouse", (int?)75, "mouse", false), (r.Key, r.Name, r.Level, r.Kind, r.ChargingKnown)); t.Complete();
+    }
+
     [Theory]
-    [InlineData(null)] [InlineData("1")] [InlineData("true")] [InlineData("all")]
-    public async Task OrdinaryKysonaHoldCannotBeEnabledThroughEnvironment(string? enabled)
-    {string[] names=["HALO_PROBE","HALOBATTERY_EXPERIMENTAL_HID","HALOBATTERY_KYSONA_EXPERIMENTAL"];var saved=names.Select(Environment.GetEnvironmentVariable).ToArray();try{foreach(string name in names)Environment.SetEnvironmentVariable(name,enabled);var a=Alt(pid:0x5031);var t=new ReceiverPushTransport([Enum(0x249a),Enum(0x248a),Enum(0x3151,a)]);var p=new AjazzProvider(t,t.Clock,t.Caps);Assert.Empty(await p.PollAsync());Assert.DoesNotContain(((ushort)0x3151,(ushort)0x5031),AjazzProvider.EnabledAltTargets);t.Complete();}finally{for(int n=0;n<names.Length;n++)Environment.SetEnvironmentVariable(names[n],saved[n]);}}
+    [InlineData(null)] [InlineData("")] [InlineData("   ")]
+    public void ANamelessKysonaReceiverIsAGenericWirelessMouseAndTheAj159KeepsItsName(string? product)
+    {
+        Assert.Equal("2.4G wireless mouse", AjazzProvider.AltLabel(0x5031, "Kysona Uranus", [Info(0x3151, 0x5031, product: product)]));
+        Assert.Equal("2.4G wireless mouse", AjazzProvider.AltLabel(0x5031, "Kysona Uranus", []));
+        Assert.Equal("AJAZZ AJ159 PRO", AjazzProvider.AltLabel(0x402d, "AJAZZ AJ159 PRO", [Info(0x3151, 0x402d, product: "Other")]));
+    }
 
     [Theory]
     [InlineData(0x3151,0x5031,false)] [InlineData(0x3152,0x402d,true)] [InlineData(0x3151,0xffff,true)]
@@ -37,8 +52,10 @@ public sealed class ReceiverPushPolicyNativeTests
     {var t=new ReceiverPushTransport([]);var targets=new HashSet<(ushort,ushort)>{((ushort)vid,(ushort)pid)};await Assert.ThrowsAnyAsync<ArgumentException>(()=>new AjazzProvider(t,t.Clock,t.Caps).PollExperimentalAltAsync(targets,ack));t.Complete();}
 
     [Fact]
-    public async Task ExplicitKysonaDiagnosticUsesSourceOuterFlowAndNeverEnablesItsOrdinaryCachedPath()
-    {var a=Alt(pid:0x5031);var s=new List<HidReplayStep>{Enum(0x249a),Enum(0x248a),Enum(0x3151,a)};SeriesAsk(s,a,SeriesReply());s.Add(Enum(0x249a));s.Add(Enum(0x248a));s.Add(Enum(0x3151,a));var t=new ReceiverPushTransport(s);var p=new AjazzProvider(t,t.Clock,t.Caps);var experimental=await p.PollExperimentalAltAsync(new HashSet<(ushort,ushort)>{(0x3151,0x5031)},true);Assert.Equal("ajazz:5031",Assert.Single(experimental).Key);Assert.NotNull(p.SnapshotState().Alt[0x5031].Last);Assert.Empty(await p.PollAsync());Assert.DoesNotContain(((ushort)0x3151,(ushort)0x5031),AjazzProvider.EnabledAltTargets);t.Complete();}
+    public async Task ExplicitKysonaDiagnosticUsesSourceOuterFlowAndTheOrdinaryPathNowReadsItToo()
+    {var a=Alt(pid:0x5031);var s=new List<HidReplayStep>{Enum(0x249a),Enum(0x248a),Enum(0x3151,a)};SeriesAsk(s,a,SeriesReply());s.Add(Enum(0x249a));s.Add(Enum(0x248a));s.Add(Enum(0x3151,a));SeriesAsk(s,a,SeriesReply(64));var t=new ReceiverPushTransport(s);var p=new AjazzProvider(t,t.Clock,t.Caps);var experimental=await p.PollExperimentalAltAsync(new HashSet<(ushort,ushort)>{(0x3151,0x5031)},true);Assert.Equal("ajazz:5031",Assert.Single(experimental).Key);Assert.NotNull(p.SnapshotState().Alt[0x5031].Last);
+     // #615 (Python fa5ca055): the ordinary poll reads the 5031 receiver as well
+     var ordinary=Assert.Single(await p.PollAsync());Assert.Equal(("ajazz:5031",(int?)64,"2.4G wireless mouse"),(ordinary.Key,ordinary.Level,ordinary.Name));Assert.Contains(((ushort)0x3151,(ushort)0x5031),AjazzProvider.EnabledAltTargets);t.Complete();}
 
     [Theory]
     [InlineData(false)] [InlineData(true)]

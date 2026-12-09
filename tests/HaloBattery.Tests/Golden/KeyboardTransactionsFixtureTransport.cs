@@ -42,17 +42,34 @@ public static partial class KeyboardTransactionsAdapters
         {
             Assert.Equal("keychron", Module);
             // export_golden_vectors.py263-270 observes EVERY Python return of a
-            // nonempty list of HID dictionaries, including Keychron._picks.
+            // nonempty list of HID dictionaries, including Keychron._picks and the
+            // list comprehensions of keychron.py poll: `mine` for each id in PIDS,
+            // followed by _picks(mine) when `mine` is not empty.
             // Re-evaluate the actual pure production selector on the ORIGINAL
             // source lists, never on a golden enumeration/Expected output.
-            foreach (ushort pid in new ushort[] { 0xd028, 0xd048, 0xd026 })
+            foreach (ushort pid in KeychronProvider.Pids.Keys)
             {
                 var mine = nativeRows.Where(p => p.Info.ProductId == pid).ToArray();
                 if (mine.Length == 0) continue;
+                ObserveIdentityReturn(mine.Select(p => p.Row).ToArray());
                 var selected = provider.Picks(mine.Select(p => p.Info).ToArray());
                 var rows = selected.Select(info => Assert.Single(mine, p => ReferenceEquals(p.Info, info)).Row).ToArray();
                 ObserveIdentityReturn(rows);
             }
+        }
+        // keychron.py _special: its list comprehensions run before the PIDS loop, in this order.
+        private void ObserveKeychronSpecial(Dictionary<string, object?>[] rows)
+        {
+            static int? Int(Dictionary<string, object?> e, string key) => e.GetValueOrDefault(key) is int value ? value : null;
+            bool Raw(Dictionary<string, object?> e) => Int(e, "usage_page") == KeychronProvider.RawUsagePage && Int(e, "usage") == KeychronProvider.RawUsage;
+            ObserveIdentityReturn(rows.Where(e => Int(e, "product_id") == KeychronProvider.FourK && Int(e, "usage_page") == 0xff0a && Int(e, "usage") == 1).ToArray());
+            foreach (ushort pid in KeychronProvider.LegacyPids)
+            {
+                ObserveIdentityReturn(rows.Where(e => Int(e, "product_id") == pid && (Int(e, "usage_page") ?? 0) == 0x8c).ToArray());
+                ObserveIdentityReturn(rows.Where(e => Int(e, "product_id") == pid && Raw(e)).ToArray());
+            }
+            ObserveIdentityReturn(rows.Where(e => Int(e, "product_id") == 0xd028 && Raw(e) && (e.GetValueOrDefault("product_string") as string ?? "").Contains("keychron", StringComparison.OrdinalIgnoreCase)).ToArray());
+            foreach (ushort pid in KeychronProvider.KeyboardPids) ObserveIdentityReturn(rows.Where(e => Int(e, "product_id") == pid && Raw(e)).ToArray());
         }
         public HidReportLengths? Get(byte[] path)
         {
@@ -68,6 +85,27 @@ public static partial class KeyboardTransactionsAdapters
             Assert.Equal(0, productId);
             var rows = Entries.GetValueOrDefault(vendorId) ?? [];
             ObserveIdentityReturn(rows);
+            if (Module == "keychron") ObserveKeychronSpecial(rows);
+            // export_golden_vectors.py records every returned list of HID dictionaries, list
+            // comprehensions included: royuan.py poll builds `mine` for each id in PIDS.
+            if (Module == "royuan")
+                foreach (int pid in RoyuanProvider.ProductIds)
+                    ObserveIdentityReturn(rows.Where(e => (int)e["product_id"]! == pid && (int)e["usage_page"]! == 0xffff && (int)e["usage"]! == 2).ToArray());
+            // lofree.py _poll_flow `mine`, then _flow_pick `control` (only when `mine` is not
+            // empty), and _aula_mice `cols`.
+            if (Module == "lofree")
+            {
+                foreach (var (flowVid, flowPid) in LofreeProvider.FlowReceivers.Where(id => id.Vid == vendorId))
+                {
+                    var mine = rows.Where(e => Equals(e["product_id"], (int)flowPid)).ToArray(); ObserveIdentityReturn(mine);
+                    if (mine.Length > 0)
+                        ObserveIdentityReturn(mine.Where(e => Equals(e.GetValueOrDefault("vendor_id"), (int)flowVid) && Equals(e["product_id"], (int)flowPid)
+                            && e.GetValueOrDefault("product_string") is string product && product.Trim().Equals(LofreeProvider.FlowProduct, StringComparison.OrdinalIgnoreCase)
+                            && Equals(e["usage_page"], 0xff02) && Equals(e["usage"], 2)).ToArray());
+                }
+                if (vendorId == 0x320f)
+                    ObserveIdentityReturn(rows.Where(e => e["product_id"] is int pid && LofreeProvider.AulaPids.ContainsKey((ushort)pid) && Equals(e["usage_page"], 0xff1c) && Equals(e["usage"], 0x92)).ToArray());
+            }
             var items = rows.Select(e => { var item = Info(JsonSerializer.SerializeToElement(e)); return e.ContainsKey("vendor_id") ? item : item with { VendorId = vendorId }; }).ToArray();
             if (Module == "keychron") nativeRows = items.Select((info, ordinal) => (info, rows[ordinal])).ToArray();
             return items;

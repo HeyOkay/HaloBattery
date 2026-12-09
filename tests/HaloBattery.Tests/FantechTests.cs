@@ -47,10 +47,50 @@ public sealed class FantechTests
         Assert.Empty(await new FantechProvider(t, t.Clock, t.Caps).PollAsync()); Assert.Empty(t.Caps.Calls); t.Complete();
     }
     [Fact]
-    public async Task UnknownFeatureLengthDoesNotEnableAnyCommand()
+    public async Task UnknownFeatureLengthOnAGenericPageDoesNotEnableAnyCommand()
     {
-        var cmd = Info(0xfa7c); var t = new CompxBatchOneTransport([Enum(0x25a7, cmd)]);
+        // Python 8155812b (#687 review) changed this: an unknown length is now tried, but only
+        // on a vendor usage page; a generic page with no known length is still never written.
+        var cmd = Info(0xfa7c, page: 0x0001); var t = new CompxBatchOneTransport([Enum(0x25a7, cmd)]);
         Assert.Empty(await new FantechProvider(t, t.Clock, t.Caps).PollAsync()); t.Complete();
+    }
+    [Fact]
+    public void CommandCandidatesPutVerifiedLengthsBeforeUnknownVendorCollectionsAndNeverAKnownZero()
+    {
+        // test_device_wdbm_fantech.CommandCollectionTests
+        var unknown = Info(0xfa7c, "a", 0xff02); var verified = Info(0xfa7c, "b", 0xff02);
+        Assert.Equal(new[] { verified, unknown }, FantechProvider.CommandCandidates([unknown, verified], d => d == verified ? 17 : null));
+        var generic = Info(0xfa7c, "a", 0x0001); var vendor = Info(0xfa7c, "b", 0xff02); var none = Info(0xfa7c, "c", 0xff02); var shortOne = Info(0xfa7c, "d", 0xff02);
+        Assert.Equal(new[] { vendor }, FantechProvider.CommandCandidates([generic, vendor, none, shortOne], d => d == none ? 0 : d == shortOne ? 16 : null));
+        Assert.Empty(FantechProvider.CommandCandidates([], _ => 17));
+    }
+    [Fact]
+    public async Task AFailingFirstCandidateDoesNotStopTheNext()
+    {
+        var first = Info(0xfa7c, "a", 0xff02); var second = Info(0xfa7c, "b", 0xff02);
+        // the verified first collection refuses the request; the second, whose length is
+        // unknown but which is on a vendor page, is tried next and answers on its feature report
+        var steps = new List<HidReplayStep> { Enum(0x25a7, first, second), Open(first, "first"), Feature("first", result: -1), Close("first"),
+            Open(second, "cmd"), Feature(), FeatureRead(Fantech(64)), Close("cmd") };
+        var t = new CompxBatchOneTransport(steps); t.Caps.Set(first, feature: 17); t.Clock.TimeProbeStepMilliseconds = 250;
+        var r = await new FantechProvider(t, t.Clock, t.Caps).PollAsync(); t.Complete();
+        Assert.Equal(new[] { ("fantech:fa7c", (int?)64) }, r.Select(s => (s.Key, s.Level)));
+    }
+    [Theory]
+    [InlineData("VGN F1", "VGN F1")] [InlineData("2.4G Wireless Receiver", "Fantech Helios Go XD5")] [InlineData("  VGN F1  ", "VGN F1")]
+    public async Task TheVgnF1ReceiverIsNamedFromItsProductString(string product, string expected)
+    {
+        var cmd = Info(0xfa7c) with { Product = product }; var t = new CompxBatchOneTransport([Enum(0x25a7, cmd), Open(cmd, "cmd"), Feature(), Read(Fantech(64), "cmd"), Close("cmd")]);
+        t.Caps.Set(cmd, input: 6, feature: 17);
+        var r = Assert.Single(await new FantechProvider(t, t.Clock, t.Caps).PollAsync()); Assert.Equal(("fantech:fa7c", expected), (r.Key, r.Name)); t.Complete();
+    }
+    [Fact]
+    public void AVgnAndAFantechReceiverTogetherKeepTheGenericNameButABlankStringSaysNothing()
+    {
+        var vgn = Info(0xfa7c, "vgn") with { Product = "VGN F1" }; var fantech = Info(0xfa7c, "fantech") with { Product = "Fantech" };
+        Assert.Null(FantechProvider.OwnName([vgn, fantech])); Assert.Null(FantechProvider.OwnName([fantech, vgn]));
+        Assert.Equal("VGN F1", FantechProvider.OwnName([Info(0xfa7c, "blank") with { Product = "" }, Info(0xfa7c, "null") with { Product = null }, vgn]));
+        Assert.Null(FantechProvider.OwnName([])); Assert.Null(FantechProvider.OwnName([fantech]));
     }
     [Fact]
     public async Task CommandUsedAsReaderIsOpenedAndClosedOnlyOnceAndGoodFirstInputStopsOtherReads()

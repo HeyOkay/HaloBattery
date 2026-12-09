@@ -7,7 +7,11 @@ public sealed record MchoseProviderState(
     IReadOnlyDictionary<string, int> Models,
     IReadOnlyDictionary<string, string> Kinds,
     IReadOnlyList<int> G7Samples, double? G7SeenAt, double? G7SampleAt,
-    int G7Startup80, double? G780At, (int Level, double When)? G7Low);
+    int G7Startup80, double? G780At, (int Level, double When)? G7Low)
+{
+    /// <summary>mchose.py _wake_keys: keys whose greyed icon a keypress refreshes (K87 V3).</summary>
+    public IReadOnlyCollection<string> WakeKeys { get; init; } = [];
+}
 
 // Typed source-fixture seam. Production supplies no overrides. An override may
 // model an unplug/error directly, as the immutable Python tests patch readers;
@@ -24,6 +28,7 @@ public sealed partial class MchoseProvider
     private readonly Dictionary<string, string> names = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> models = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> kinds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> wakeKeys = new(StringComparer.Ordinal);
     private readonly Queue<int> g7Samples = new(5);
     private double? g7SeenAt, g7SampleAt, g780At;
     private int g7Startup80;
@@ -31,13 +36,14 @@ public sealed partial class MchoseProvider
     public MchoseProviderState SnapshotState() => new(
         new Dictionary<string, MchoseCachedReading>(last), new Dictionary<string, string>(names),
         new Dictionary<string, int>(models), new Dictionary<string, string>(kinds),
-        g7Samples.ToArray(), g7SeenAt, g7SampleAt, g7Startup80, g780At, g7Low);
+        g7Samples.ToArray(), g7SeenAt, g7SampleAt, g7Startup80, g780At, g7Low) { WakeKeys = wakeKeys.ToArray() };
     private void RestoreState(MchoseProviderState state)
     {
         last.Clear(); foreach (var row in state.Last) last[row.Key] = row.Value;
         names.Clear(); foreach (var row in state.Names) names[row.Key] = row.Value;
         models.Clear(); foreach (var row in state.Models) models[row.Key] = row.Value;
         kinds.Clear(); foreach (var row in state.Kinds) kinds[row.Key] = row.Value;
+        wakeKeys.Clear(); wakeKeys.UnionWith(state.WakeKeys);
         g7Samples.Clear(); foreach (int value in state.G7Samples) g7Samples.Enqueue(value);
         g7SeenAt = state.G7SeenAt; g7SampleAt = state.G7SampleAt; g7Startup80 = state.G7Startup80; g780At = state.G780At; g7Low = state.G7Low;
     }
