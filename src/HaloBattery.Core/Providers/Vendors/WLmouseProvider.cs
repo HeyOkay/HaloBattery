@@ -12,7 +12,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 // https://github.com/incconutwo/mouse-battery-tray/blob/main/devices.py#L80-L175
 // Owner capture 2026-11-22: 36a7:a881 interface 2 ffff:0000,
 // 00 a1 00 02 02 00 83 01 60 00 00 00 = 96%, charging.
-// Only the four sourced PIDs on ffff:0000 receive this feature query.
+// Only the sourced PIDs (KnownName) on ffff:0000 receive this feature query.
 public sealed class WLmouseProvider : IDeviceProvider
 {
     private readonly IHidTransport transport;
@@ -45,14 +45,20 @@ public sealed class WLmouseProvider : IDeviceProvider
         0xa887 => "WLmouse Beast X",
         0xa868 => "WLmouse Beast X Mini Pro",
         0xa880 or 0xa881 => "WLmouse Beast X Max",
+        // #603: 8K receiver, 1.17 diagnostics (providers/wlmouse.py KNOWN).
+        0xa878 => "WLmouse Sword X 8K",
+        // #638: BatteryHub wlmouse.cpp table (providers/wlmouse.py KNOWN).
+        0xa856 => "WLmouse Beast X V2",
+        0xa860 or 0xa861 => "WLmouse Beast G",
         _ => null
     };
 
     public static bool IsFeatureCollection(ushort pid, int? usagePage, int? usage) =>
         KnownName(pid) is not null && usagePage == 0xffff && usage == 0;
 
+    // providers/wlmouse.py RECEIVERS (a mouse on the cable has its own PID).
     public static bool IsReceiver(ushort pid, IReadOnlyList<HidDeviceInfo> ifaces) =>
-        (ifaces.Count != 0 && (ifaces[0].Product ?? "").Contains("RECEIVER", StringComparison.OrdinalIgnoreCase)) || pid is 0xa887 or 0xa868 or 0xa880;
+        (ifaces.Count != 0 && (ifaces[0].Product ?? "").Contains("RECEIVER", StringComparison.OrdinalIgnoreCase)) || pid is 0xa887 or 0xa868 or 0xa880 or 0xa878 or 0xa856 or 0xa860;
 
     public static byte[] BuildQuery()
     {
