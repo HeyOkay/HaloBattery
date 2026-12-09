@@ -263,7 +263,7 @@ public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
         fixture.Features.Enqueue(OldFrame("ff 01 00 fe 12 04 1f 08 05 05 03 09 10 88 50")); Assert.Empty(await provider.PollAsync());
         var unknown = OldFrame("ff 0f 05 fe 12 04 1f 08 05 03 05 44 0e c0 50"); fixture.Features.Enqueue(unknown);
         var recovered = (await provider.PollAsync()).Single(); Assert.Equal(80, recovered.Level); Assert.Equal("80%, charging state unknown", recovered.Approx);
-        Assert.True(recovered.ChargingKnown); // Exact Python presentation, not an inferred fix.
+        Assert.False(recovered.ChargingKnown); // e83f41d7: charging_known is "the charging state came back".
         Assert.Equal(fixture.Opens, fixture.Closes);
     }
     [Fact]

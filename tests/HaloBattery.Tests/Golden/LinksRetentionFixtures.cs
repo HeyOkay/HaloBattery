@@ -160,6 +160,19 @@ public static partial class LinksRetentionAdapters
                 Quantum((0x68, [new IOException("unplugged")])); Reading(await Poll(), "jbl:206b", null, online: false); break;
             case ("jbl_quantum350", "test_no_answer_then_retry"):
                 Quantum((0x68, [new byte[] { 0x68, 1 }, new byte[] { 0x68, 1 }]), (0x49, [Array.Empty<byte>(), new byte[] { 0x49, 42 }])); Reading(await Poll(), "jbl:206b", 42); break;
+            // 652f8e25: the 360 / 610 / 810 on interface 5 (same path and feature length as entry()).
+            case ("jbl_quantum350", "test_the_360_uses_interface_5_generic_desktop"):
+                Quantum((0x68, [new byte[] { 0x68, 1 }]), (0x49, [new byte[] { 0x49, 46 }])); Set(Q350Entry(0x2115, 5, 1, 1));
+                Assert.Equal("JBL Quantum 360 Wireless", Reading(await Poll(), "jbl:2115", 46).Name); break;
+            case ("jbl_quantum350", "test_the_610_and_810_accept_any_collection_on_interface_5"):
+                foreach (var (pid, model) in new[] { (0x205c, "JBL Quantum 610 Wireless"), (0x2069, "JBL Quantum 810 Wireless") })
+                {
+                    Quantum((0x68, [new byte[] { 0x68, 1 }]), (0x49, [new byte[] { 0x49, 62 }])); Set(Q350Entry(pid, 5, 0xff13, 1));
+                    Assert.Equal(model, Reading(await Poll(), $"jbl:{pid:x4}", 62).Name);
+                }
+                break;
+            case ("jbl_quantum350", "test_a_610_collection_on_another_interface_is_not_opened"):
+                Quantum((0x68, [new byte[] { 0x68, 1 }]), (0x49, [new byte[] { 0x49, 62 }])); Set(Q350Entry(0x205c, 3, 0xff13, 1)); NoIo(await Poll()); break;
 
             // test_nzxt.py: separate pre/post queues persist across handles; source sleep is a no-op.
             case ("nzxt", "test_the_captured_mouse_is_read_and_the_request_is_sent"):

@@ -58,6 +58,10 @@ public static partial class TurtleBeachAdapters
                     await Poll(false); Assert.InRange(fixture.InputReports.Count, 10, 12); break;
                 case "test_the_two_asks_are_his_frames_byte_for_byte":
                     await Poll(false); Assert.Equal(new[] { Convert.ToHexString(CoapEnable()), Convert.ToHexString(CoapAsk()) }, fixture.ActualWrites.Select(packet => Convert.ToHexString(packet)).ToArray()); break;
+                case "test_the_pc_transmitter_2262_reads_the_same_way":
+                    // 86c6c7b8: 10F5:2262 takes the same two CoAP writes as 2251.
+                    fixture.Entries = Ifaces(0x2262, product: CoapProduct); await Poll(false);
+                    Assert.Equal(new[] { Convert.ToHexString(CoapEnable()), Convert.ToHexString(CoapAsk()) }, fixture.ActualWrites.Select(packet => Convert.ToHexString(packet)).ToArray()); break;
                 default: throw new InvalidDataException(sourceTest);
             }
             return new(polls, fixture.Calls.ToArray());

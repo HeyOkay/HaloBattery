@@ -3,6 +3,7 @@
   "name": "jbl_quantum350",
   "sources": [
     "providers/jbl_quantum350.py: feature_byte, JblQuantum350Provider._pick/_get/_read/poll; krisgfx9/Wireless-Device-Battery-Monitor JBL driver numbered GET_FEATURE 68/49.",
+    "providers/jbl_quantum350.py MODELS (652f8e25): 360 (2115) on interface 5 0001:0001, 610 (205c) and 810 (2069) on any interface-5 collection; BatteryHub 1.1.2 src/drivers/jbl.cpp kHidv1Models.",
     "tests/test_device_454_jbl_quantum350.py; docs/protocols.md: JBL Quantum 350 Wireless."
   ],
   "vendorIds": [
@@ -20,6 +21,128 @@
             "page": 1,
             "usage": 0,
             "interface": 3,
+            "featureLength": {
+              "min": 2,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "kind": "headset",
+      "selection": "first",
+      "onSilence": "offline",
+      "offlineChargingKnown": false,
+      "statusProvider": "jbl",
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "retry",
+            "onReadFailure": "retry",
+            "onDisconnected": "noReading"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "retry",
+            "onReadFailure": "retry"
+          }
+        ],
+        "attempts": 2
+      }
+    },
+    {
+      "key": "jbl:2115",
+      "name": "JBL Quantum 360 Wireless",
+      "bindings": [
+        {
+          "pid": 8469,
+          "exchange": "link",
+          "filter": {
+            "page": 1,
+            "usage": 1,
+            "interface": 5,
+            "featureLength": {
+              "min": 2,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "kind": "headset",
+      "selection": "first",
+      "onSilence": "offline",
+      "offlineChargingKnown": false,
+      "statusProvider": "jbl",
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "retry",
+            "onReadFailure": "retry",
+            "onDisconnected": "noReading"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "retry",
+            "onReadFailure": "retry"
+          }
+        ],
+        "attempts": 2
+      }
+    },
+    {
+      "key": "jbl:205c",
+      "name": "JBL Quantum 610 Wireless",
+      "bindings": [
+        {
+          "pid": 8284,
+          "exchange": "link",
+          "filter": {
+            "interface": 5,
+            "featureLength": {
+              "min": 2,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "kind": "headset",
+      "selection": "first",
+      "onSilence": "offline",
+      "offlineChargingKnown": false,
+      "statusProvider": "jbl",
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "retry",
+            "onReadFailure": "retry",
+            "onDisconnected": "noReading"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "retry",
+            "onReadFailure": "retry"
+          }
+        ],
+        "attempts": 2
+      }
+    },
+    {
+      "key": "jbl:2069",
+      "name": "JBL Quantum 810 Wireless",
+      "bindings": [
+        {
+          "pid": 8297,
+          "exchange": "link",
+          "filter": {
+            "interface": 5,
             "featureLength": {
               "min": 2,
               "allowUnknown": true

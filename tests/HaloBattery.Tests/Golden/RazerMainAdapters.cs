@@ -96,7 +96,8 @@ public static class RazerMainAdapters
     private static string RecordedKey(GoldenObservation record)
     {
         var steps = new List<HidReplayStep>();
-        foreach (var enumeration in record.Record.GetProperty("enumeration").EnumerateArray())
+        // Comprehension lists are not enumerate calls (GoldenEnumerations); the transcript never has them.
+        foreach (var enumeration in GoldenEnumerations.Recorded(record).EnumerateArray())
             steps.Add(new(HidReplayOperation.Enumerate) { VendorId = 0x1532, Devices = enumeration.EnumerateArray().Select(Info).ToArray() });
         // All grouped transcripts use these exact fixture argument names. V3's
         // `n` and generic's `size` need separate explicit bindings.
@@ -138,21 +139,31 @@ public static class RazerMainAdapters
         public byte? TimeoutTid;
         public byte[]? Pending, Request;
         public List<byte[]> Requests = [];
+        // test_razer_foreign.Keyboard703: another id gets 04 with the request header echoed.
+        public byte WrongTidStatus = 5;
+        // test_razer_foreign.WindowMouse: answers the commands in Answers, but another app's
+        // packet replaces the answer Window seconds after the request went out (PR #716 review).
+        public double? Window;
+        public HashSet<byte> Answers = [0x80, 0x84];
+        public Clock? WindowClock;
+        private double sentAt;
         public void Send(byte[] request)
         {
             Request = request; Requests.Add(request);
+            if (Window is not null) { Pending = Answers.Contains(request[7]) ? request : null; sentAt = WindowClock!.Now; return; }
             int count = Requests.Count(frame => frame[6] == request[6] && frame[7] == request[7]);
             Pending = !Foreign || AnswerOn != 0 && count >= AnswerOn ? request : null;
         }
         public byte[] Reply()
         {
+            if (Window is { } window && Pending is not null && WindowClock!.Now - sentAt > window) Pending = null;
             Reads++;
             if (Asleep || Request![1] == TimeoutTid) { var asleep = new byte[91]; asleep[1] = 4; return asleep; }
             var frame = new byte[91];
             if (Foreign && Pending is null) { frame[1] = 2; frame[2] = (byte)(Reads * 7 % 0x20); frame[6] = 8; frame[7] = 0x0f; frame[8] = 3; return frame; }
             var request = Pending!; Pending = null;
             Array.Copy(request, 1, frame, 2, 7);
-            frame[1] = (byte)(request[1] == Tid ? 2 : 5);
+            frame[1] = request[1] == Tid ? (byte)2 : WrongTidStatus;
             if (frame[1] == 2) frame[10] = request[7] == 0x80 ? Raw : Charging;
             return frame;
         }
@@ -271,11 +282,48 @@ public static class RazerMainAdapters
             fixture.Steps.Clear(); var statuses = await provider.PollAsync();
             actual.Add(Key(fixture.Steps, statuses.Select(VendorWaveOneAdapters.Status).ToArray())); return statuses;
         }
-        if (identity.StartsWith("test_razer_foreign.", StringComparison.Ordinal))
+        if (identity.StartsWith("test_razer_foreign.Issue703Test.", StringComparison.Ordinal))
+        {
+            // test_razer_foreign.Issue703Test: the BlackWidow V4 Low-profile receiver (02c9) from the
+            // #703 diagnostics; only k11-2 (interface 2) answers, 9f with OK and any other id with 04.
+            (int Iface, ushort Page, ushort Usage)[] shapes = [(-1, 12, 1), (-1, 1, 0x80), (0, 1, 6), (1, 1, 0), (1, 1, 6), (1, 1, 2), (1, 12, 1), (1, 1, 0x80), (1, 1, 0), (1, 1, 0), (1, 1, 0), (2, 1, 2), (3, 0x59, 1), (4, 0x59, 1)];
+            fixture.Entries = shapes.Select((shape, index) => Entry(0x02c9, $"k{index}-{shape.Iface}", "Razer BlackWidow V4 Low-profile HyperSpeed", shape.Iface, shape.Page, shape.Usage)).ToArray();
+            var keyboard = new Mouse(0x9f, test == "test_the_owners_reply_reads_77_not_charging" ? (byte)0xc5 : (byte)0xff) { WrongTidStatus = 4 };
+            fixture.Mice = new() { ["k11-2"] = keyboard };
+            switch (test)
+            {
+                case "test_the_receiver_is_asked_with_9f_on_interface_2_first":
+                    var read = (await Poll()).Single(); Assert.Equal(("Razer BlackWidow V4 Low-profile HyperSpeed", 100, "keyboard"), (read.Name, read.Level, read.Kind));
+                    Assert.Equal(new byte[] { 0x9f, 0x9f }, keyboard.Requests.Select(request => request[1]).ToArray()); break;
+                case "test_a_wrong_id_cached_while_busy_does_not_pin_the_keyboard_asleep":
+                    provider.SeedCache(0x02c9, "000000000000", "k11-2", 0x1f);
+                    var awake = (await Poll()).Single(); Assert.Equal((100, true), (awake.Level, awake.Online)); Assert.Equal(0x9f, provider.CachedTid(0x02c9, "000000000000")); break;
+                case "test_the_owners_reply_reads_77_not_charging":
+                    var owner = (await Poll()).Single(); Assert.Equal((77, false, true), (owner.Level, owner.Charging, owner.Online)); break;
+                case "test_a_proven_id_that_times_out_is_still_asleep":
+                    await Poll(); keyboard.Tid = 0;
+                    // The first failure logs through logging's real clock; the exporter rejects poll 2.
+                    var asleep = (await provider.PollAsync()).Single(); Assert.Equal((100, false), (asleep.Level, asleep.Online)); break;
+                default: throw new InvalidDataException(identity);
+            }
+        }
+        else if (identity.StartsWith("test_razer_foreign.", StringComparison.Ordinal))
         {
             fixture.Entries = ForeignEntries();
-            fixture.Mice = fixture.Entries.ToDictionary(info => Encoding.UTF8.GetString(info.Path), _ => new Mouse() { Foreign = true, AnswerOn = test == "test_an_answer_to_a_repeated_request_is_read" ? 2 : test == "test_a_normal_mouse_is_asked_once" || test == "test_last_level_stays_greyed_while_another_app_holds_the_mouse" ? 1 : 0 });
+            int answerOn = test switch
+            {
+                "test_an_answer_to_a_repeated_request_is_read" => 2, "test_an_answer_on_a_late_resend_is_read_and_logged" => 7,
+                "test_a_normal_mouse_is_asked_once" or "test_last_level_stays_greyed_while_another_app_holds_the_mouse" => 1, _ => 0
+            };
+            fixture.Mice = fixture.Entries.ToDictionary(info => Encoding.UTF8.GetString(info.Path), _ => new Mouse() { Foreign = true, AnswerOn = answerOn });
             if (test == "test_an_answer_to_a_repeated_request_is_read") foreach (var mouse in fixture.Mice.Values) { mouse.Raw = 0x80; mouse.Charging = 1; }
+            if (test == "test_an_answer_on_a_late_resend_is_read_and_logged") foreach (var mouse in fixture.Mice.Values) mouse.Raw = 0xff;
+            if (test is "test_the_fast_read_back_beats_a_reply_that_expires_in_40_ms" or "test_charging_stays_unknown_when_only_the_level_gets_through")
+                foreach (var mouse in fixture.Mice.Values)
+                {
+                    mouse.Window = 0.04; mouse.WindowClock = fixture.Clock; mouse.Raw = 0xc5;
+                    if (test.StartsWith("test_the_fast", StringComparison.Ordinal)) mouse.Charging = 1; else mouse.Answers = [0x80];
+                }
             switch (test)
             {
                 case "test_a_second_busy_poll_costs_one_request_round_not_two":
@@ -283,7 +331,7 @@ public static class RazerMainAdapters
                     // export_golden_vectors.Recorder.profile invalidates that
                     // first context. The same failure on poll 2 does not log.
                     Assert.Empty(await provider.PollAsync()); double start = fixture.Clock.Now; Assert.Empty(await Poll()); Assert.True(fixture.Clock.Now - start < 1.5);
-                    Assert.Equal(6, fixture.Mice.Values.Sum(mouse => mouse.Requests.Count));
+                    Assert.Equal(2 * RazerProvider.Sends, fixture.Mice.Values.Sum(mouse => mouse.Requests.Count));
                     break;
                 case "test_last_level_stays_greyed_while_another_app_holds_the_mouse":
                     Assert.Equal(71, (await Poll()).Single().Level);
@@ -297,6 +345,17 @@ public static class RazerMainAdapters
                     Assert.Equal(71, (await Poll()).Single().Level); Assert.Equal(2, fixture.Mice.Values.Sum(mouse => mouse.Requests.Count)); break;
                 case "test_an_answer_to_a_repeated_request_is_read":
                     var read = (await Poll()).Single(); Assert.Equal(50, read.Level); Assert.True(read.Charging); Assert.True(read.Online); break;
+                case "test_an_answer_on_a_late_resend_is_read_and_logged":
+                    var late = (await Poll()).Single(); Assert.Equal((100, true), (late.Level, late.Online));
+                    Assert.Contains(provider.Diagnostics, line => line.Contains("answered after 6 packet(s) for another app", StringComparison.Ordinal)); break;
+                case "test_the_fast_read_back_beats_a_reply_that_expires_in_40_ms":
+                    var fast = (await Poll()).Single(); Assert.Equal((77, true, true, true), (fast.Level, fast.Charging, fast.ChargingKnown, fast.Online));
+                    Assert.Contains(provider.Diagnostics, line => line.Contains("answered after 1 packet(s) for another app", StringComparison.Ordinal)); break;
+                case "test_charging_stays_unknown_when_only_the_level_gets_through":
+                    var unknown = (await Poll()).Single(); Assert.Equal((77, false, false, true), (unknown.Level, unknown.Charging, unknown.ChargingKnown, unknown.Online));
+                    foreach (var mouse in fixture.Mice.Values) mouse.Answers = [];
+                    // Poll 2's first failure logs through logging's real clock; the exporter rejects it.
+                    var kept = (await provider.PollAsync()).Single(); Assert.Equal((77, false, false), (kept.Level, kept.ChargingKnown, kept.Online)); break;
                 default: throw new InvalidDataException(identity);
             }
         }
@@ -345,6 +404,11 @@ public static class RazerMainAdapters
             case "test_the_057c_cable_and_057d_receiver_are_not_polled_by_the_razer_reader":
                 fixture.Entries = [Entry(0x057c, "cable-ff90", "BlackShark V3 X USB", 0, 0xff90, 1, ""), Entry(0x057c, "cable-ff82", "BlackShark V3 X USB", 0, 0xff82, 1, ""), Entry(0x057d, "ff90", "BlackShark V3 X", 0, 0xff90, 1, ""), Entry(0x057d, "ff82", "BlackShark V3 X", 0, 0xff82, 1, ""), Entry(0x057d, "rx-000c", "BlackShark V3 X", 0, 12, 1, ""), Entry(0x057d, "rx-000b", "BlackShark V3 X", 0, 11, 1, ""), Entry(0x057c, "cable-000c", "BlackShark V3 X USB", 0, 12, 1, ""), Entry(0x057c, "cable-000b", "BlackShark V3 X USB", 0, 11, 1, "")];
                 Assert.Empty(await Poll()); Assert.Equal(0, fixture.Opens); break;
+            case "test_does_not_open_other_collections":
+                // test_hammerhead_v3x: only the consumer and another vendor collection; the
+                // Hammerhead's ff82:0001 command collection is missing, so nothing is opened.
+                fixture.Entries = [Entry(0x0a64, "consumer", null, 0, 12, 1, "test"), Entry(0x0a64, "other vendor", null, 0, 0xff90, 1, "test")];
+                Assert.Empty(await Poll()); Assert.Equal(0, fixture.Opens); break;
             default: throw new InvalidDataException(identity);
         }
         return actual;
@@ -365,6 +429,8 @@ public static class RazerMainAdapters
             return Task.FromResult(OldResults.Dequeue());
         }
         public void SeedHeld() { paCache[new(0x0550, "serial")] = new(Encoding.UTF8.GetBytes("old-pa"), 0); last["razer:0550:serial"] = (60, true, 1); }
+        public void SeedCache(ushort pid, string serial, string path, byte tid) => cache[new(pid, serial)] = new(Encoding.UTF8.GetBytes(path), tid);
+        public byte CachedTid(ushort pid, string serial) => cache[new(pid, serial)].Tid;
         public bool HasHeldCache => paCache.ContainsKey(new(0x0550, "serial"));
     }
     private sealed class StubPa(Fixture fixture) : BlacksharkProtocol(fixture, fixture.Clock)

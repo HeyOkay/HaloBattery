@@ -115,14 +115,15 @@ public sealed class RazerMtkV3XKrakenTests(Xunit.Abstractions.ITestOutputHelper 
     }
 
     [Fact]
-    public async Task V3xCacheHasNoTimeExpiryAndOfflineNameIsReceiverName()
+    public async Task V3xCacheHasNoTimeExpiryAndASilentCableKeepsItsCableName()
     {
         var fixture = Setup("blackshark_v3x", 0x057c); var provider = Provider("blackshark_v3x", fixture);
         Assert.EndsWith(" (USB cable)", Assert.Single(await provider.PollAsync()).Name);
         var entries = fixture.Entries; fixture.Entries = []; Assert.Empty(await provider.PollAsync()); fixture.Entries = entries;
         fixture.Clock.Now += 100000; fixture.Battery = null;
         var result = Assert.Single(await provider.PollAsync()); Assert.Equal(47, result.Level); Assert.False(result.Online); Assert.False(result.ChargingKnown);
-        Assert.Equal("Razer BlackShark V3 X HyperSpeed", result.Name);
+        // df370a60 (#624 review): the no-reply fallback is named after what is plugged in.
+        Assert.Equal("Razer BlackShark V3 X HyperSpeed (USB cable)", result.Name);
     }
 
     [Theory]
@@ -235,7 +236,9 @@ public sealed class RazerMtkV3XKrakenTests(Xunit.Abstractions.ITestOutputHelper 
     [Fact]
     public void V3xDoesNotAdmitV3OrV3ProAndChecksEveryReplyIdentityField()
     {
-        Assert.Empty(BlackSharkV3XProvider.Candidates([V3Info(0x057a), V3Info(0x0577), V3Info(0x0a5b)]));
+        Assert.Empty(BlackSharkV3XProvider.Candidates([V3Info(0x057a), V3Info(0x0577)]));
+        // 22e18f40: the Xbox edition 0A5B is read with the same protocol, after the 057C cable.
+        Assert.Equal(new ushort[] { 0x057c, 0x0a5b, 0x057d }, BlackSharkV3XProvider.Candidates([V3Info(0x0a5b), V3Info(0x057c), V3Info(0x057d)]).Select(info => info.ProductId));
         Assert.False(BlackSharkV3XProvider.IsCommandCollection(V3Info() with { InterfaceNumber = 1 }));
         Assert.False(BlackSharkV3XProvider.IsCommandCollection(V3Info() with { Usage = 2 }));
         foreach (var (offset, value) in new[] { (0, 2), (1, 1), (2, 4), (6, 1), (6, 53), (7, 8), (8, 0x81) })
@@ -275,6 +278,56 @@ public sealed class RazerMtkV3XKrakenTests(Xunit.Abstractions.ITestOutputHelper 
         }
         Assert.Throws<IndexOutOfRangeException>(() => BlackSharkMtkProvider.ReplyChecksumOk(new byte[61]));
         Assert.Throws<IndexOutOfRangeException>(() => KrakenV4Provider.ReplyChecksumOk(new byte[61]));
+    }
+
+    // tests/test_device_280_blackshark_v3x.py (22e18f40, d1d25187, df370a60): the Xbox edition 0A5B.
+    [Fact]
+    public async Task V3xXboxEdition0a5bIsReadAndNamed()
+    {
+        var fixture = new Fixture { Entries = [V3Info(0x0a5b, "xbox-ff82")], FeatureReplies = new([V3Reply(75), V3Reply(0, 0x84)]) };
+        var status = Assert.Single(await Provider("blackshark_v3x", fixture).PollAsync());
+        Assert.Equal(("blackshark_v3x:0a5b", "Razer BlackShark V3 X Xbox", (int?)75, false, true, true), (status.Key, status.Name, status.Level, status.Charging, status.ChargingKnown, status.Online));
+        Assert.Equal(new[] { "xbox-ff82" }, fixture.Steps.Where(step => step.Operation == HidReplayOperation.OpenPath).Select(step => System.Text.Encoding.ASCII.GetString(step.Request!)));
+        Assert.Equal(fixture.Opens, fixture.Closes);
+    }
+
+    [Fact]
+    public async Task V3xXboxEditionIsASeparateHeadsetFromThePcEdition()
+    {
+        var fixture = new Fixture { Entries = [V3Info(0x057d, "ff82"), V3Info(0x0a5b, "xbox-ff82")], FeatureReplies = new([V3Reply(77), V3Reply(0, 0x84), V3Reply(75), V3Reply(0, 0x84)]) };
+        var statuses = await Provider("blackshark_v3x", fixture).PollAsync();
+        Assert.Equal(new[] { ("blackshark_v3x:057d", (int?)77), ("blackshark_v3x:0a5b", (int?)75) }, statuses.Select(status => (status.Key, status.Level)));
+        Assert.Equal(new[] { "ff82", "xbox-ff82" }, fixture.Steps.Where(step => step.Operation == HidReplayOperation.OpenPath).Select(step => System.Text.Encoding.ASCII.GetString(step.Request!)));
+    }
+
+    [Fact]
+    public async Task V3xASilentXboxReceiverDoesNotShowThePcHeadsetsLevel()
+    {
+        var fixture = new Fixture { Entries = [V3Info(0x057d, "ff82")] }; var provider = Provider("blackshark_v3x", fixture);
+        Assert.Equal(47, Assert.Single(await provider.PollAsync()).Level);
+        fixture.Entries = [V3Info(0x0a5b, "xbox-ff82")]; fixture.FeatureReplies = new();
+        var silent = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("blackshark_v3x:0a5b", "Razer BlackShark V3 X Xbox", (int?)null, false, false), (silent.Key, silent.Name, silent.Level, silent.Online, silent.ChargingKnown));
+    }
+
+    [Theory]
+    [InlineData(0, 0)] [InlineData(100, 100)] [InlineData(101, null)] [InlineData(255, null)]
+    public async Task V3xXboxLevelBoundsAreKeptAndOutOfRangeIsRefused(int raw, int? expected)
+    {
+        var fixture = new Fixture { Entries = [V3Info(0x0a5b, "xbox-ff82")], Battery = raw };
+        var status = Assert.Single(await Provider("blackshark_v3x", fixture).PollAsync());
+        Assert.Equal((expected, expected is not null), (status.Level, status.Online)); Assert.Equal("blackshark_v3x:0a5b", status.Key);
+        Assert.Equal(fixture.Opens, fixture.Closes);
+    }
+
+    [Fact]
+    public async Task V3xXboxShortRepliesAndAVanishingDeviceGiveNoLevel()
+    {
+        var shortReply = new Fixture { Entries = [V3Info(0x0a5b, "xbox-ff82")], FeatureReplies = new([new byte[10], V3Reply(75)[..63]]) };
+        var truncated = Assert.Single(await Provider("blackshark_v3x", shortReply).PollAsync()); Assert.Null(truncated.Level); Assert.False(truncated.Online);
+        var gone = new Fixture { Entries = [V3Info(0x0a5b, "xbox-ff82")], FailRead = true };
+        var vanished = Assert.Single(await Provider("blackshark_v3x", gone).PollAsync());
+        Assert.Equal(("blackshark_v3x:0a5b", (int?)null, false), (vanished.Key, vanished.Level, vanished.Online)); Assert.Equal(gone.Opens, gone.Closes);
     }
 
     private static Fixture Setup(string name, int pid) => new() { Entries = [name == "blackshark_v3x" ? V3Info((ushort)pid) : MtkInfo((ushort)pid, name == "kraken_v4")] };
