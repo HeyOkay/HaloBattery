@@ -169,13 +169,13 @@ public sealed class NativeTrayHostTests
     {
         using var host = new NativeTrayHost(testShell: new Shell());
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
-        var blocked = Task.Run(() => host.QueryFullscreenState(() => { entered.Set(); release.Wait(); return true; }));
+        var blocked = StartBlockingCaller(() => host.QueryFullscreenState(() => { entered.Set(); release.Wait(); return true; }));
         var observed = new List<int>();
         Task<bool>[] pending = [];
         try
         {
             Assert.True(entered.Wait(TimeSpan.FromSeconds(4)));
-            pending = Enumerable.Range(0, 8).Select(id => Task.Run(() => host.QueryFullscreenState(() => { observed.Add(id); return true; }))).ToArray();
+            pending = Enumerable.Range(0, 8).Select(id => StartBlockingCaller(() => host.QueryFullscreenState(() => { observed.Add(id); return true; }))).ToArray();
             Assert.True(SpinWait.SpinUntil(() => host.PendingCommandCount == 8, TimeSpan.FromSeconds(5)));
         }
         finally { release.Set(); }
@@ -191,16 +191,17 @@ public sealed class NativeTrayHostTests
     {
         using var host = new NativeTrayHost(testShell: new Shell());
         using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
-        var blocked = Task.Run(() => host.QueryFullscreenState(() => { entered.Set(); release.Wait(); return true; }));
+        var blocked = StartBlockingCaller(() => host.QueryFullscreenState(() => { entered.Set(); release.Wait(); return true; }));
         int accepted = 0, late = 0;
         Task<bool>[] pending = [];
         Task? shutdown = null;
         try
         {
             Assert.True(entered.Wait(TimeSpan.FromSeconds(4)));
-            pending = Enumerable.Range(0, 8).Select(_ => Task.Run(() => host.QueryFullscreenState(() => { accepted++; return true; }))).ToArray();
+            pending = Enumerable.Range(0, 8).Select(_ => StartBlockingCaller(() => host.QueryFullscreenState(() => { accepted++; return true; }))).ToArray();
             Assert.True(SpinWait.SpinUntil(() => host.PendingCommandCount == 8, TimeSpan.FromSeconds(5)));
-            shutdown = Task.Run(host.Dispose);
+            shutdown = Task.Factory.StartNew(host.Dispose, CancellationToken.None,
+                TaskCreationOptions.LongRunning, TaskScheduler.Default);
             Assert.True(SpinWait.SpinUntil(() => host.PendingCommandCount == 9, TimeSpan.FromSeconds(5)));
             Assert.False(host.QueryFullscreenState(() => { late++; return true; }));
         }
@@ -212,6 +213,12 @@ public sealed class NativeTrayHostTests
         Assert.Equal(8, accepted); Assert.Equal(0, late); Assert.Equal(0, host.PendingCommandCount);
         host.Dispose();
     }
+
+    // These callers intentionally block until the owner is released. Dedicated workers
+    // keep the queue/admission barriers independent of ThreadPool worker injection.
+    private static Task<T> StartBlockingCaller<T>(Func<T> operation) =>
+        Task.Factory.StartNew(operation, CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
     [Fact]
     public void OwnerPostedQuitIsConsumedByPeekAndRetiresTheWindow()
