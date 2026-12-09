@@ -56,6 +56,7 @@ public sealed class PollingCoordinator : IDisposable
     private readonly Slot[] _slots;
     private readonly TimeProvider _time;
     private readonly HashSet<string> _fresh = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _hidDuplicatesLogged = new(StringComparer.Ordinal); // standard-HID copies already reported
     private bool _suspended, _disposed;
     private long _epoch;
     private long _revision;
@@ -107,7 +108,7 @@ public sealed class PollingCoordinator : IDisposable
         {
             // Prepare/Validate own these records and dictionaries; status changes replace
             // slot arrays. Keep one private merge until an input changes, bounded by slots.
-            _mergedStatuses = DeviceDeduplicator.Merge(_slots.SelectMany(slot => slot.Statuses));
+            _mergedStatuses = DeviceDeduplicator.Merge(_slots.SelectMany(slot => slot.Statuses), _hidDuplicatesLogged);
             // Merge preserves the owned records. Track the actual winning provider,
             // never infer it from DeviceStatus.Source (which may name a shared protocol).
             // Runtime applies duplicate keys in order, so the final occurrence owns it.
