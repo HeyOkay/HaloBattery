@@ -39,6 +39,13 @@ public static partial class KeyboardTransactionsAdapters
                 ("keychron", "_identity") => KeychronProvider.Identity(Info(i.GetProperty("info"))),
                 ("keychron", "is_battery_collection") => KeychronProvider.IsBatteryCollection(Info(i.GetProperty("d"))),
                 ("keychron", "output_fallback_allowed") => KeychronProvider.OutputFallbackAllowed(Info(i.GetProperty("d"))),
+                // keychron.py #575 parsers (test_keychron_ports.py)
+                ("keychron", "_strip_id") => EncodedBytes(KeychronProvider.StripId(Input("report"))),
+                ("keychron", "make_4k_request") => EncodedBytes(KeychronProvider.Make4kRequest(checked((byte)Number("cmd")), checked((byte)Number("sub"))), "list"),
+                ("keychron", "parse_4k") => Pair(KeychronProvider.Parse4k(Input("reply"))),
+                ("keychron", "parse_legacy") => KeychronProvider.ParseLegacy(Input("reply")) is { } legacy ? Tuple(legacy.MousePid, legacy.Level, legacy.Charging) : null,
+                ("keychron", "parse_raw_keyboard") => Pair(KeychronProvider.ParseRawKeyboard(Input("reply"), Number("pid"))),
+                ("keychron", "KeychronProvider._slot_pid") => KeychronProvider.SlotPid(Input("reply"), i.GetProperty("wanted").GetProperty("set").EnumerateArray().Select(v => v.GetInt32()).ToHashSet()),
                 ("cherry", "build_query") => EncodedBytes(CherryProvider.BuildQuery()),
                 ("cherry", "parse_reply") => Pair(CherryProvider.ParseReply(Input("r"))),
                 ("lofree", "frame") => EncodedBytes(LofreeProvider.Frame(Number("b2")), "list"),
