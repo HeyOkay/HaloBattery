@@ -14,6 +14,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   `Models/StrixScopeRX.cs`). Level confirmed on a Deluxe (71 %); charging not yet seen.
 - German (Deutsch) interface language, selectable in Settings > General > Language and
   chosen automatically on a German Windows UI language.
+- ASUS ROG Pelta headset (`0B05:1B84`): level and charging on its 2.4 GHz receiver,
+  with the exchange G-Helper uses (#199, #678). Confirmed by its owner on the dongle:
+  53 % and the charging state with the cable in.
 - FlyDigi Vader 5 Pro: standalone HID battery polling when no XInput slot is
   connected, including when the XInput interface is disabled for Steam Input
   (#614). Silent endpoints pause for 15 seconds between attempts; shorter device
