@@ -11,7 +11,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - ASUS ROG Strix Scope RX TKL Wireless (and Deluxe) on its own 2.4 GHz dongle
   (`0B05:1A07`): level and charging from the keyboard's `12 01` power query on the
   dongle's vendor collection, as G-Helper reads it (`AsusKeyboard.cs`,
-  `Models/StrixScopeRX.cs`). Level confirmed on a Deluxe (71 %); charging not yet seen.
+  `Models/StrixScopeRX.cs`). Level and charging confirmed on a Deluxe (71 %; 68 %
+  charging on its cable while on the dongle) (#693).
 - German (Deutsch) interface language, selectable in Settings > General > Language and
   chosen automatically on a German Windows UI language.
 - ASUS ROG Pelta headset (`0B05:1B84`): level and charging on its 2.4 GHz receiver,

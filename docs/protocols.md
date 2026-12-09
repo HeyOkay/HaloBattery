@@ -419,6 +419,8 @@ asleep    ff aa, or 12 01 with ff aa where the level goes: no reading
 
 Only `12 01` is sent; G-Helper's other keyboard commands change settings. The cable id `1A05` has no battery in G-Helper and is not opened.
 
+**Confirmed on hardware** on a Deluxe by its owner ([#693](https://github.com/HeyOkay/HaloBattery/issues/693)): `12 01 00 00 00 47 04 01 00 0a 47 81` read 71 %, not charging; on a wall charger through its USB cable, still on the dongle, `12 01 00 00 00 44 04 01 01 0a 44 61` read 68 % with the charging byte at 1, and the icon showed charging.
+
 ### ASUS ROG OMNI receiver (mice and keyboards)
 
 **Connection:** ROG OMNI receiver (0B05:1ACE), vendor collections on interface 2

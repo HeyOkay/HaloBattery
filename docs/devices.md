@@ -22,7 +22,7 @@
 | [ASUS ROG Azoth X](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver (0B05:1ACE) | yes (level confirmed by reporter) |
 | [ASUS ROG Pelta](protocols.md#asus-rog-pelta) | 2.4 GHz receiver (`0B05:1B84`) | yes: level (53 %) and charging on the dongle (#678) |
 | [ASUS TUF Gaming H3 Wireless](protocols.md#asus-tuf-gaming-h3-wireless) | 2.4 GHz dongle (0B05:1963) | yes (level and charging) |
-| [ASUS ROG Strix Scope RX TKL Wireless (Deluxe)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | 2.4 GHz dongle (0B05:1A07) | yes (level confirmed by reporter on a Deluxe; charging untried) |
+| [ASUS ROG Strix Scope RX TKL Wireless (Deluxe)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | 2.4 GHz dongle (0B05:1A07) | yes (level and charging confirmed by reporter on a Deluxe, #693) |
 | [ASUS ROG Raikiri II](protocols.md#asus-rog-raikiri-ii) | 2.4 GHz receiver, vendor collection (0B05:1C92) | yes (level and charging confirmed by reporter) |
 | [ATK N9 Pro](protocols.md#atk-n9-pro) | 2.4 GHz receiver (`373B:11CB`), serial port | yes: level matches ATK's app, and charging is shown over the dongle while the headset is plugged in (#621) |
 | [ATK V75X](protocols.md#atk-v75x) | 2.4 GHz receiver and USB cable | author-confirmed battery and charging on both |
