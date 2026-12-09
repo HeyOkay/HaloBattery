@@ -39,7 +39,28 @@ public static partial class CompxBatchOneAdapters
             // Fixed exporter IDENTITY_FIELDS omit native report caps. Metadata is
             // supplied independently through Get(), never invented from HID Info.
             if (Entries.Length == 0) return JsonSerializer.SerializeToElement(Array.Empty<object>());
-            return JsonSerializer.SerializeToElement(new[] { Entries.Select(e => e.Where(field => field.Key is not ("feature_report_byte_length" or "input_report_byte_length")).ToDictionary(field => field.Key, field => field.Value)).ToArray() });
+            Dictionary<string, object?> Identity(Dictionary<string, object?> e) => e.Where(field => field.Key is not ("feature_report_byte_length" or "input_report_byte_length")).ToDictionary(field => field.Key, field => field.Value);
+            var lists = new List<Dictionary<string, object?>[]> { Entries.Select(Identity).ToArray() };
+            if (!areson)
+            {
+                // export_golden_vectors.py records every descriptor-list return; on the exporter's
+                // Python 3.11 attackshark_r11.py poll's `infos` comprehension (PID FB44) and
+                // _pick's `control` comprehension (compx.CONTROL_USAGE FF02:0002) are frames too.
+                // `sized` only narrows `control` by report length and adds no list here.
+                var infos = Entries.Where(e => (int)e["product_id"]! == 0xfb44).ToArray();
+                if (infos.Length != 0)
+                {
+                    lists.Add(infos.Select(Identity).ToArray());
+                    lists.Add(infos.Where(e => (int)e["usage_page"]! == 0xff02 && (int)e["usage"]! == 2).Select(Identity).ToArray());
+                }
+            }
+            var recorded = new List<JsonElement>();
+            foreach (var list in lists.Where(list => list.Length != 0))
+            {
+                var element = JsonSerializer.SerializeToElement(list);
+                if (!recorded.Any(previous => JsonElement.DeepEquals(previous, element))) recorded.Add(element);
+            }
+            return JsonSerializer.SerializeToElement(recorded);
         }
         public IHidDevice OpenPath(byte[] path)
         {
