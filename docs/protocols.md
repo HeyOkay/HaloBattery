@@ -1694,6 +1694,24 @@ Only the reference's `hid_write` output-report transport is used. A refused
 write, including "Incorrect function", ends the read without a feature-report
 retry. The former retry was based on another HyperX protocol; neither the
 reference nor PR #248's discussion/reviews establishes it on this target.
+### MCHOSE V9 Pro 2
+
+**Target:** receiver `3837:6011`, exact vendor collection `FF07:0222`. The V9 Pro 2
+is a different headset generation and does not use the first-generation V9 Pro
+`291D:385D` `55 65 01` request. Its battery query uses output report `55` and
+the MC frame `AA 01 00 01 00 01 0B 00` (63-byte payload, zero padding). The
+reply carries sleep state in payload byte 0 and battery/charging in byte 1
+(bit 7 = charging; bits 0-6 = percentage). The parser validates the MC header,
+command, frame length, checksum and percentage range. Only `FF07:0222` is opened
+and written to; audio and other HID collections are left untouched.
+
+Protocol reference: [mchosectl](https://github.com/emanoelqueiroz/mchosectl) documents
+V9 Pro 2 as `3837:6011` and its MC battery command;
+[Wireless Device Battery Monitor](https://github.com/maoleng/Wireless-Device-Battery-Monitor)
+independently records the same receiver ID and report `55` / command `0B`.
+This integration is protocol-sourced but has not been physically tested on the
+user's headset.
+
 ## Guarded integrations from pending device pull requests
 
 These are local integrations into the current native transport. The upstream
