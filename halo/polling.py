@@ -29,6 +29,12 @@ _CONFLICTS = frozenset((frozenset(("razer", "barracuda")),
 _TIMEOUTS = {"logitech": 45.0, "xinput": 35.0, "razer": 25.0,
              "turtlebeach": 30.0, "jbl": 15.0, "dji": 15.0, "discovery": 10.0}
 _CIRCUIT_COOLDOWN = 60.0
+# A provider whose calls were only turned away at admission (another call held the
+# transport slot, e.g. a full enumeration while Windows sets up a device) touched no
+# device: retry it soon and leave the breaker alone, for up to a minute of refusals
+# in a row; after that the normal backoff and breaker apply again (#660).
+_REFUSAL_RETRY = 5.0
+_REFUSAL_LIMIT = 12
 _MAX_PROVIDER_STATUSES = 256
 # Admission bound, not a reserved allocation: allow Phone Link alongside
 # additional composed providers while keeping the two existing workers.
@@ -62,10 +68,15 @@ class _Slot:
     failures: int = 0
     retry_at: float = 0.0
     circuit: bool = False
+    refusals: int = 0
     recovering: bool = False
     pending: bool = False
     refresh_interval: float | None = None
     refresh_due: float = 0.0
+
+
+class _Refused(OSError):
+    """Every transport call of the poll was turned away before any device I/O."""
 
 
 class PollingRuntime:
@@ -163,6 +174,7 @@ class PollingRuntime:
                 if slot.name not in self._disabled:
                     if force:
                         slot.failures, slot.retry_at, slot.circuit = 0, 0.0, False
+                        slot.refusals = 0
                     self._queue_locked(owner, "poll")
             self._condition.notify_all()
         self.pump()
@@ -328,16 +340,23 @@ class PollingRuntime:
         if changed:
             self._condition.notify_all()
 
-    def _fail_locked(self, slot, reason, now):
+    def _fail_locked(self, slot, reason, now, refused=False):
         if slot.expired:
             return
         slot.expired = True
-        log.warning("Provider %s: %s", slot.owner, str(reason)[:1024])
-        slot.failures += 1
-        slot.retry_at = now + min(60.0, 5.0 * 2 ** min(slot.failures - 1, 4))
-        slot.circuit = slot.name != "discovery" and slot.failures >= 3
-        if slot.circuit:
-            slot.retry_at = now + _CIRCUIT_COOLDOWN
+        refused = refused and slot.refusals < _REFUSAL_LIMIT
+        if refused:
+            slot.refusals += 1
+            log.warning("Provider %s: %s; turned away before any device I/O, retrying in %d s",
+                        slot.owner, str(reason)[:1024], _REFUSAL_RETRY)
+            slot.retry_at = max(slot.retry_at, now + _REFUSAL_RETRY)
+        else:
+            log.warning("Provider %s: %s", slot.owner, str(reason)[:1024])
+            slot.failures += 1
+            slot.retry_at = now + min(60.0, 5.0 * 2 ** min(slot.failures - 1, 4))
+            slot.circuit = slot.name != "discovery" and slot.failures >= 3
+            if slot.circuit:
+                slot.retry_at = now + _CIRCUIT_COOLDOWN
         slot.lines = ["I/O unavailable: " + str(reason)[:1024]]
         slot.pending = False
         slot.aliases.clear()
@@ -456,6 +475,11 @@ class PollingRuntime:
             # successful battery reading or terminate a fixed provider worker.
             return {}, "Legacy device-key metadata unavailable; reading retained"
 
+    @staticmethod
+    def _refused(scope):
+        return (scope is not None and getattr(scope, "refused", False) is True
+                and getattr(scope, "failed", False) and not getattr(scope, "cancelled", False))
+
     def _execute(self, slot, kind, fullmode):
         with self._scope(slot.owner) as scope:
             if kind == "discovery":
@@ -467,7 +491,12 @@ class PollingRuntime:
             else:
                 if slot.name == "playstation":
                     slot.provider.switch_bluetooth = fullmode
-                value = self._statuses(slot.provider.poll())
+                try:
+                    value = self._statuses(slot.provider.poll())
+                except Exception as exc:
+                    if self._refused(scope):
+                        raise _Refused(str(exc)[:1024]) from exc
+                    raise
             if scope is not None:
                 unsafe = getattr(scope, "unsafe", False) or getattr(scope, "cancelled", False)
                 failed = getattr(scope, "failed", False)
@@ -481,7 +510,10 @@ class PollingRuntime:
                             and all(s.online and not s.polling_stale for s in value)
                             and any(s.level is not None for s in value))
                 if unsafe or (failed and (not fallback or not self._idle(slot.owner))):
-                    raise OSError(str(getattr(scope, "error", "transport unavailable"))[:1024])
+                    message = str(getattr(scope, "error", "transport unavailable"))[:1024]
+                    if self._refused(scope):
+                        raise _Refused(message)
+                    raise OSError(message)
             lines, pending = [], False
             if kind == "poll":
                 try:
@@ -503,6 +535,7 @@ class PollingRuntime:
             slot, kind, epoch, fullmode = job
             value = None
             lines, pending, error, aliases = [], False, None, {}
+            refused = False
             refresh_interval = None
             try:
                 value, lines, pending = self._execute(slot, kind, fullmode)
@@ -516,6 +549,7 @@ class PollingRuntime:
                         pass
             except BaseException as exc:
                 error = self._error(exc)
+                refused = kind == "poll" and isinstance(exc, _Refused)
             if kind == "poll" and error is None:
                 with self._condition:
                     # Do not even request metadata from a cancelled, disabled,
@@ -535,10 +569,11 @@ class PollingRuntime:
                     self._fail_locked(slot, "provider deadline expired", now)
                 accepted = not self._closed and epoch == slot.epoch and slot.name not in self._disabled
                 if accepted and error is not None:
-                    self._fail_locked(slot, error, now)
+                    self._fail_locked(slot, error, now, refused)
                 elif accepted and not slot.expired:
                     recovered = (kind == "poll" and slot.recovering)
                     observed = {s.key for s in value if self._observed(s)} if recovered else None
+                    slot.refusals = 0
                     if not recovered or observed:
                         slot.failures, slot.retry_at, slot.circuit = 0, 0.0, False
                     else:
