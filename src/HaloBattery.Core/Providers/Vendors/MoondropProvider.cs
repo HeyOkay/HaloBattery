@@ -65,11 +65,15 @@ public sealed class MoondropProvider : IDeviceProvider
         diagnostics.Clear(); token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(VendorId); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested(); var found = infos.Where(d => d.ProductId == ProductId && d.InterfaceNumber == 3 && d.UsagePage == 0xc).ToArray(); if (found.Length == 0) return [];
-        var metadata = new Dictionary<string, HidReportLengths?>(StringComparer.Ordinal);
+        var lengths = HidReportLengthLookup.For(caps);
         foreach (var d in found)
         {
-            var lengths = VendorMouseQueryCaps.Get(caps, d, metadata, token); if ((lengths?.Output ?? 0) < 4 || (lengths?.Input ?? 0) < 10) continue;
-            if (Read(d.Path, lengths!.Output, token) is not { } reading) continue;
+            // moondrop.py (#687): length_at_least - a length Windows could not tell is not zero.
+            token.ThrowIfCancellationRequested();
+            if (!lengths.LengthAtLeast(d.Path, HidReportField.Output, 4) || !lengths.LengthAtLeast(d.Path, HidReportField.Input, 10)) continue;
+            token.ThrowIfCancellationRequested();
+            int outputLength = lengths.ReportLength(d.Path, HidReportField.Output) is int known && known != 0 ? known : 64;   // report_length(...) or 64
+            if (Read(d.Path, outputLength, token) is not { } reading) continue;
             token.ThrowIfCancellationRequested(); if (!reading.Link) return [new(Key, ModelName, null, false, false, Name, Kind: "headset", Via: "2.4 GHz receiver")];
             if (reading.Level is int level) diagnostics.Add($"  -> {level}%");
             return [new(Key, ModelName, reading.Level, false, true, Name, Kind: "headset", Via: "2.4 GHz receiver")];

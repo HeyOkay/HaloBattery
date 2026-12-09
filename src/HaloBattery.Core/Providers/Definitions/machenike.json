@@ -24,9 +24,11 @@
             "page": 140,
             "usage": 1,
             "inputLength": {
+              "allowUnknown": true,
               "exact": 33
             },
             "outputLength": {
+              "allowUnknown": true,
               "exact": 33
             }
           }
@@ -41,9 +43,11 @@
             "page": 140,
             "usage": 1,
             "inputLength": {
+              "allowUnknown": true,
               "exact": 33
             },
             "outputLength": {
+              "allowUnknown": true,
               "exact": 33
             }
           }

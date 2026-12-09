@@ -71,10 +71,10 @@ public sealed class CherryProvider : IDeviceProvider
         foreach (var d in infos)
         {
             if (!Pids.Contains(d.ProductId) || d.UsagePage != 0xff1c || d.Usage != 0x92) continue;
-            HidReportLengths? lengths;
-            try { token.ThrowIfCancellationRequested(); lengths = caps.Get(d.Path); token.ThrowIfCancellationRequested(); }
-            catch (Exception e) when (e is not OperationCanceledException) { lengths = null; }
-            token.ThrowIfCancellationRequested(); if (lengths is null || lengths.Input != 64 || lengths.Output != 64) continue;
+            // cherry.py (#687): length_is - only a known length other than LEN (64) refuses the collection.
+            token.ThrowIfCancellationRequested(); var lengths = HidReportLengthLookup.For(caps);
+            bool matches = lengths.LengthIs(d.Path, HidReportField.Input, 64) && lengths.LengthIs(d.Path, HidReportField.Output, 64);
+            token.ThrowIfCancellationRequested(); if (!matches) continue;
             eligible = true; var got = await Query(d.Path, d.ProductId, token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); if (got is not { } reading) continue;
             last = reading; diagnostics.Add($"  -> {reading.Level}% charging={reading.Charging}");
             return [new(DeviceKey, DeviceName, reading.Level, reading.Charging, true, Name, Kind: "keyboard", Via: d.ProductId == 0x00e3 ? "USB cable" : "2.4 GHz receiver")];

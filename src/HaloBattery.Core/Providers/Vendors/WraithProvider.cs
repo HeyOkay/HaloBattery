@@ -88,15 +88,16 @@ public sealed class WraithProvider : IDeviceProvider
         }
         token.ThrowIfCancellationRequested(); return null;
     }
-    public Task<(int Level, bool Charging)?> ReadStatusAsync(IReadOnlyList<HidDeviceInfo> entries, IReadOnlyList<HidDeviceInfo> colls, bool cable, CancellationToken cancellationToken = default) => Guarded(() => ReadStatus(entries, colls, cable, new(StringComparer.Ordinal), cancellationToken), cancellationToken);
-    private async Task<(int Level, bool Charging)?> ReadStatus(IReadOnlyList<HidDeviceInfo> entries, IReadOnlyList<HidDeviceInfo> colls, bool cable, Dictionary<string, HidReportLengths?> metadata, CancellationToken token)
+    public Task<(int Level, bool Charging)?> ReadStatusAsync(IReadOnlyList<HidDeviceInfo> entries, IReadOnlyList<HidDeviceInfo> colls, bool cable, CancellationToken cancellationToken = default) => Guarded(() => ReadStatus(entries, colls, cable, cancellationToken), cancellationToken);
+    private async Task<(int Level, bool Charging)?> ReadStatus(IReadOnlyList<HidDeviceInfo> entries, IReadOnlyList<HidDeviceInfo> colls, bool cable, CancellationToken token)
     {
-        var readers = new List<IHyperXSession>(); IHyperXSession? command = null;
+        var readers = new List<IHyperXSession>(); IHyperXSession? command = null; var lengths = HidReportLengthLookup.For(caps);
         try
         {
             foreach (var d in entries)
             {
-                if (d.UsagePage != 0xff05 || (VendorMouseQueryCaps.Get(caps, d, metadata, token)?.Input ?? 0) < 2) continue;
+                // wraith.py (#687): length_at_least - a length Windows could not tell is not zero.
+                if (d.UsagePage != 0xff05 || !LongEnough(lengths, d, HidReportField.Input, 2, token)) continue;
                 try { token.ThrowIfCancellationRequested(); readers.Add(sessions.Open(d.Path)); token.ThrowIfCancellationRequested(); } catch (IOException) { }
             }
             token.ThrowIfCancellationRequested(); command = sessions.Open(colls[^1].Path); token.ThrowIfCancellationRequested();
@@ -113,17 +114,20 @@ public sealed class WraithProvider : IDeviceProvider
         finally { foreach (var reader in readers) Close(reader); Close(command); }
     }
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => Poll(cancellationToken), cancellationToken);
+    private static bool LongEnough(HidReportLengthLookup lengths, HidDeviceInfo d, HidReportField field, int minimum, CancellationToken token)
+    { token.ThrowIfCancellationRequested(); bool result = lengths.LengthAtLeast(d.Path, field, minimum); token.ThrowIfCancellationRequested(); return result; }
     private async Task<IReadOnlyList<DeviceStatus>> Poll(CancellationToken token)
     {
         diagnostics.Clear(); token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(VendorId); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
-        token.ThrowIfCancellationRequested(); var output = new List<DeviceStatus>(); var metadata = new Dictionary<string, HidReportLengths?>(StringComparer.Ordinal);
+        token.ThrowIfCancellationRequested(); var output = new List<DeviceStatus>(); var lengths = HidReportLengthLookup.For(caps);
         foreach (ushort pid in Pids)
         {
             var entries = infos.Where(d => d.ProductId == pid).ToArray();
-            var colls = entries.Where(d => d.UsagePage == 0xff05 && (VendorMouseQueryCaps.Get(caps, d, metadata, token)?.Feature ?? 0) >= 9).ToArray();
+            // wraith.py (#687): length_at_least(d, "feature_report_byte_length", 9).
+            var colls = entries.Where(d => d.UsagePage == 0xff05 && LongEnough(lengths, d, HidReportField.Feature, 9, token)).ToArray();
             if (colls.Length == 0 || Probe(colls, token) is not int model) continue;
-            models[pid] = model; var got = await ReadStatus(entries, colls, pid == Cable, metadata, token).ConfigureAwait(false);
+            models[pid] = model; var got = await ReadStatus(entries, colls, pid == Cable, token).ConfigureAwait(false);
             output.Add(new($"wraithw1:{pid:x4}", ModelName(model), got?.Level, got?.Charging ?? false, got is not null, Name, Kind: "mouse", Via: pid == Cable ? "USB cable" : "2.4 GHz receiver"));
         }
         token.ThrowIfCancellationRequested(); return output;

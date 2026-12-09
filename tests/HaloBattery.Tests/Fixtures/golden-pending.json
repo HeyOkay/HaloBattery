@@ -4,7 +4,6 @@
   "pending": [
     {"provider": "compx", "callable": "set_output_query", "test": "test_pulsar.SetOutputQueryCancelTests.test_a_timed_out_read_is_waited_for_before_its_buffers_are_released", "sha256": "576feeda1b2c2010da0506645ed1b661bb6896040cbbff5b7dc3c146a2407f56"},
     {"provider": "compx", "callable": "set_output_query", "test": "test_pulsar.SetOutputQueryCancelTests.test_the_power_reply_is_returned_after_other_reports", "sha256": "91f5c95d3b21fb825af70f513d464f497de99ecb1643bcb47b408785e0c22c74"},
-    {"provider": "moondrop", "callable": "MoondropProvider.poll", "test": "test_hidapi_report_lengths.ReadersWithoutLengthsTests.test_moondrop_uses_the_windows_lengths_when_available", "sha256": "c4915af425de5d4c51158245090ffeb346638789cd31f664cb4a622e58142b9c"},
     {"provider": "pulsar", "callable": "me5_awake_seconds", "test": "test_device_pr350_pulsar.PulsarTest.test_every_claimed_id_answers_the_same_request", "sha256": "11eaf4fff7f7cfa1cf7090ca9a9bcee7713d83ae7ff3d83008415782cc683731"},
     {"provider": "pulsar", "callable": "me5_awake_seconds", "test": "test_device_pr350_pulsar.PulsarTest.test_every_claimed_id_answers_the_same_request", "sha256": "8c9fc9864230dfaff570ad4454fb2c0ecdeb07a059447b7536d13ba792d8cdde"},
     {"provider": "pulsar", "callable": "me5_awake_seconds", "test": "test_pulsar.PulsarTest.test_every_claimed_id_answers_the_same_request", "sha256": "31a4881ef2b52c392fca03e6f91e38a9045acaf8f1c52b788d0c76ad955c6b7e"},

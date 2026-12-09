@@ -328,9 +328,20 @@ public sealed class LinksRetentionTransportTests
     }
 
     [Fact]
-    public async Task JblHidV3MissingFeatureCapsCannotOpenDataHandle()
+    public async Task JblHidV3UnknownFeatureCapsStillQueryWithTheRequestLength()
     {
-        var hid = Substitute.For<IHidTransport>(); var caps = Substitute.For<IGenericHidReportCaps>();
+        // jbl_hidv3.py (#687): length_at_least(d, "feature_report_byte_length", len(REQUEST)) lets an
+        // unknown length through, and report_length(...) or len(REQUEST) sends the 11-byte request.
+        var a = Info(0x0ecb, 0x2125, 0xff12, 1, path: "a");
+        var caps = Substitute.For<IGenericHidReportCaps>(); caps.Get(Arg.Any<byte[]>()).Returns((HidReportLengths?)null);
+        var steps = new List<HidReplayStep> { Enumerate(0x0ecb, a), Open(a, "a"), Send(true, JblRequest(11), "a"), Read(64, 250, JblReply(64), "a"), Close("a") };
+        var test = new Replay(steps); Assert.Equal(64, Assert.Single(await test.Provider("jbl_hidv3", caps).PollAsync()).Level); test.Complete();
+    }
+
+    [Fact]
+    public async Task JblHidV3KnownShortFeatureCapsCannotOpenDataHandle()
+    {
+        var hid = Substitute.For<IHidTransport>(); var caps = Substitute.For<IGenericHidReportCaps>(); caps.Get(Arg.Any<byte[]>()).Returns(new HidReportLengths(64, 0, 10));
         hid.Enumerate(0x0ecb, 0).Returns([Info(0x0ecb, 0x2125, 0xff12, 1)]);
         Assert.Empty(await new GenericHidProtocolProvider("jbl_hidv3", hid, reportCaps: caps).PollAsync()); Assert.Single(hid.ReceivedCalls());
     }
