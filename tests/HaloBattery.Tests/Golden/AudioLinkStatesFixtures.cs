@@ -68,6 +68,12 @@ public static partial class AudioLinkStatesAdapters
                 default: throw new InvalidDataException(sourceTest);
             }
         }
+        else if (test == "test_a_reported_short_collection_is_skipped_and_explained")
+        {
+            // Python 158408f1 (#656): a REPORTED short length still skips, and the poll says why
+            f.Entries = FractalEntries(); f.Entries[0]["input_report_byte_length"] = 8; await Poll(); Assert.Empty(f.Written);
+            Assert.Contains("no usable ff00:0001 collection", Assert.Single(((FractalProvider)provider).Diagnostics), StringComparison.Ordinal);
+        }
         else
         {
             f.Entries = FractalEntries(); f.Entries[0]["usage"] = 2; Assert.Equal("test_wrong_collection_is_not_opened", test); await Poll(); Assert.Empty(f.Written);

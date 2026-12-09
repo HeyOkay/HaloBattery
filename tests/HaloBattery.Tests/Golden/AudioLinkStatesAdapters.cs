@@ -38,6 +38,7 @@ public static partial class AudioLinkStatesAdapters
                 ("audeze", "is_vendor_interface") => AudezeProvider.IsVendorInterface(VendorWaveOneAdapters.Info(i.GetProperty("d"))),
                 ("audeze", "no_headset_linked") => AudezeProvider.NoHeadsetLinked(i.GetProperty("ifaces").EnumerateArray().Select(VendorWaveOneAdapters.Info).ToArray()),
                 ("fractal", "parse_state") => EncodedNullable(FractalProvider.ParseState(Input("r"), Number("device_type"))),
+                ("fractal", "_too_short") => FractalProvider.TooShort(i.GetProperty("d").TryGetProperty(i.GetProperty("field").GetString()!, out var length) && length.ValueKind == JsonValueKind.Number ? length.GetInt32() : null, Number("minimum")),
                 ("jbl", "parse_level") => JblProvider.ParseLevel(Input("r")),
                 ("jabra", "make_request") => EncodedBytes(JabraProvider.MakeRequest(Number("seq"), SourceJabraClass(r), Number("op")), "list"),
                 ("jabra", "reply_payload") => EncodedNullable(JabraProvider.ReplyPayload(Input("r"), Number("seq"), SourceJabraClass(r), Number("op")), "bytes"),
