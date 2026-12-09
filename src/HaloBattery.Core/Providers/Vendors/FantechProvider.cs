@@ -74,6 +74,9 @@ public sealed class FantechProvider : IDeviceProvider
         observer?.Invoke(power, charge, result); return result;
     }
     private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
+    // hidlist.length_at_least (fantech.py:151/154, 831e1aee #687): false only when the length is known and short.
+    // A failed Windows lookup (null) is unknown and is tried; a Windows answer of 0 is a known "no input report".
+    private static bool InputAtLeast(HidReportLengths? lengths, int minimum) => lengths is null || lengths.Input >= minimum;
     private HidReportLengths? Caps(byte[] path, CancellationToken token)
     { string key = Convert.ToHexString(path); token.ThrowIfCancellationRequested(); if (!caps.TryGetValue(key, out var value)) { value = compx.QueryReportLengths(path, token); token.ThrowIfCancellationRequested(); caps[key] = value; } return value; }
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
@@ -112,10 +115,10 @@ public sealed class FantechProvider : IDeviceProvider
         try
         {
             token.ThrowIfCancellationRequested(); cmd = transport.OpenPath(cmdEntry.Path); token.ThrowIfCancellationRequested();
-            if ((Caps(cmdEntry.Path, token)?.Input ?? 0) >= 6) readers.Add(cmd);
+            if (InputAtLeast(Caps(cmdEntry.Path, token), 6)) readers.Add(cmd);
             foreach (var d in entries)
             {
-                if (ReferenceEquals(d, cmdEntry) || (Caps(d.Path, token)?.Input ?? 0) < 6) continue;
+                if (ReferenceEquals(d, cmdEntry) || !InputAtLeast(Caps(d.Path, token), 6)) continue;
                 IHidDevice? reader = null;
                 try
                 {

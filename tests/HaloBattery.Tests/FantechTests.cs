@@ -69,9 +69,10 @@ public sealed class FantechTests
     {
         var first = Info(0xfa7c, "a", 0xff02); var second = Info(0xfa7c, "b", 0xff02);
         // the verified first collection refuses the request; the second, whose length is
-        // unknown but which is on a vendor page, is tried next and answers on its feature report
-        var steps = new List<HidReplayStep> { Enum(0x25a7, first, second), Open(first, "first"), Feature("first", result: -1), Close("first"),
-            Open(second, "cmd"), Feature(), FeatureRead(Fantech(64)), Close("cmd") };
+        // unknown but which is on a vendor page, is tried next and answers on its feature report.
+        // Since 831e1aee (#687) its unknown input length also makes it an input reader on both tries.
+        var steps = new List<HidReplayStep> { Enum(0x25a7, first, second), Open(first, "first"), Open(second, "rep"), Feature("first", result: -1), Close("rep"), Close("first"),
+            Open(second, "cmd"), Feature(), Read(id: "cmd"), FeatureRead(Fantech(64)), Close("cmd") };
         var t = new CompxBatchOneTransport(steps); t.Caps.Set(first, feature: 17); t.Clock.TimeProbeStepMilliseconds = 250;
         var r = await new FantechProvider(t, t.Clock, t.Caps).PollAsync(); t.Complete();
         Assert.Equal(new[] { ("fantech:fa7c", (int?)64) }, r.Select(s => (s.Key, s.Level)));
@@ -136,6 +137,15 @@ public sealed class FantechTests
         var cmd = Info(0xfa7c); var rep = Info(0xfa7c, "rep");
         var t = new CompxBatchOneTransport([Open(cmd, "cmd"), Open(rep, "rep"), Feature(), Read(Fantech(50), "rep"), Close("rep"), Close("cmd")]);
         t.Caps.Set(cmd, feature: 17); t.Caps.Set(rep, input: 6);
+        Assert.Equal((50, false, true), await new FantechProvider(t, t.Clock, t.Caps).ReadAsync(cmd, [cmd, rep], false)); t.Complete();
+    }
+    [Fact]
+    public async Task AnUnknownInputLengthIsStillReadButAKnownZeroIsNot()
+    {
+        // 831e1aee (#687): hidlist.length_at_least - a failed Windows lookup is unknown, not zero
+        var cmd = Info(0xfa7c); var rep = Info(0xfa7c, "rep");
+        var t = new CompxBatchOneTransport([Open(cmd, "cmd"), Open(rep, "rep"), Feature(), Read(Fantech(50), "rep"), Close("rep"), Close("cmd")]);
+        t.Caps.Set(cmd, feature: 17);   // rep: no caps answer at all
         Assert.Equal((50, false, true), await new FantechProvider(t, t.Clock, t.Caps).ReadAsync(cmd, [cmd, rep], false)); t.Complete();
     }
     [Theory]
