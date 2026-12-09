@@ -29,7 +29,7 @@ public static partial class MchoseAdapters
         public string WriteMode = "ok";
         public JsonElement? WriteOutcome;
     }
-    private sealed class Fixture(string name) : IHidTransport
+    private sealed class Fixture(string name) : IHidTransport, HaloBattery.Core.Providers.Generic.IGenericHidReportCaps
     {
         public string Name = name;
         public SourceClock Clock = new();
@@ -38,6 +38,9 @@ public static partial class MchoseAdapters
         public List<WireStep> Steps = [];
         public List<JsonElement> Enumerations = [];
         public int Opens, FailedOpens, Closes;
+        // test_device_pr352_mchose_kb.py setUp: output_length = REPORT_SIZE (the G75 Pro's 20 bytes)
+        public int? KbOutputLength = 20;
+        public HidReportLengths? Get(byte[] path) { Assert.Equal("mchose_kb", Name); return KbOutputLength is int length ? new(0, length, 0) : null; }
         public Puck Add(string path, string kind, params byte[][] replies) { var puck = new Puck(kind, replies); pucks[path] = puck; return puck; }
         public Puck At(string path) => pucks[path];
         private readonly Dictionary<string, Puck> pucks = new(StringComparer.Ordinal);
@@ -45,7 +48,8 @@ public static partial class MchoseAdapters
         {
             Assert.Equal(0, productId);
             if (Name == "mchose") Assert.Contains(vendorId, new ushort[] { 0x5253, 0x3837, 0xa8a5, 0x2023 });
-            else Assert.Equal(Name == "mchose_kb" ? 0x41e4 : 0x291d, vendorId);
+            else if (Name == "mchose_kb") Assert.Contains(vendorId, new ushort[] { 0x3554, 0x41e4 });
+            else Assert.Equal(0x291d, vendorId);
             var entries = Entries.Where(entry => (int)entry["vendor_id"]! == vendorId).ToArray();
             if (entries.Length != 0)
             {
@@ -121,6 +125,38 @@ public static partial class MchoseAdapters
         }
     }
     private static byte[] Pad(byte[] bytes, int length) { var result = new byte[length]; bytes.CopyTo(result, 0); return result; }
+    /// <summary>
+    /// export_golden_vectors.py records every returned nonempty list of HID dictionaries, list
+    /// comprehensions included. mchose.py poll builds `cols` for each (vid, pid) group after
+    /// all four enumerations, then narrows it with one more comprehension per family; the
+    /// observations are added in that order (first occurrence wins, as in the exporter).
+    /// </summary>
+    private static void ObserveMchoseSelections(Fixture fixture)
+    {
+        static int Int(Dictionary<string, object?> e, string key) => e.GetValueOrDefault(key) is int value ? value : 0;
+        void Observe(IEnumerable<Dictionary<string, object?>> rows)
+        {
+            var list = rows.ToArray(); if (list.Length == 0) return;
+            var value = JsonSerializer.SerializeToElement(list);
+            if (!fixture.Enumerations.Any(old => JsonElement.DeepEquals(old, value))) fixture.Enumerations.Add(value);
+        }
+        var infos = MchoseProvider.VendorIds.SelectMany(vid => fixture.Entries.Where(e => Int(e, "vendor_id") == vid)).ToArray();
+        foreach (var group in infos.GroupBy(e => (Vid: Int(e, "vendor_id"), Pid: Int(e, "product_id"))))
+        {
+            var (vid, pid) = group.Key;
+            // mchose.py NEW_MOUSE_TARGETS, MC_TARGETS (1018, K87 V3 1015), HEADSET_PIDS (with R9 6013), A5_PIDS
+            bool newMouse = pid is 0x100b or 0x100a or 0x4018, mc = pid is 0x1018 or 0x1015, headset = pid is 0x6008 or 0x600a or 0x6045 or 0x6013;
+            if (vid == 0x3837 && pid == 0x6044 || vid == 0x3837 && !newMouse && !mc && !headset || vid == 0xa8a5 && pid != 0x2255
+                || vid == 0x2023 && pid is not (0xf013 or 0xf015 or 0xf017 or 0xf018 or 0xf019)) continue;
+            var cols = group.Where(e => Int(e, "usage_page") >= 0xff00).ToArray(); Observe(cols);
+            if (vid == 0xa8a5) Observe(cols.Where(e => Int(e, "usage_page") == 0xff01));
+            else if (vid == 0x2023) Observe(cols.Where(e => Int(e, "usage_page") == 0xffff));
+            else if (pid == 0x6045) Observe(cols.Where(e => Int(e, "usage_page") == 0xff90 && Int(e, "usage") == 1));
+            else if (pid == 0x6013) Observe(cols.Where(e => Int(e, "usage_page") == 0xff07 && Int(e, "usage") == 0x0222));
+            else if (headset) { }
+            else if (vid == 0x3837) Observe(cols.Where(e => Int(e, "interface_number") == 2 && Int(e, "usage_page") == (pid == 0x1015 ? 0xff80 : 0xff01) && Int(e, "usage") == 1));
+        }
+    }
     private static Dictionary<string, object?> Entry(int vid, int pid, string path, int iface, int page, int usage, string product) => new()
     { ["vendor_id"] = vid, ["product_id"] = pid, ["path"] = EncodedBytes(Encoding.ASCII.GetBytes(path)), ["interface_number"] = iface, ["usage_page"] = page, ["usage"] = usage, ["product_string"] = product };
     private static string PathOf(Dictionary<string, object?> entry) => Encoding.ASCII.GetString(Bytes(JsonSerializer.SerializeToElement(entry["path"])));
@@ -137,8 +173,8 @@ public static partial class MchoseAdapters
         .Select(page => Entry(0x3837, cable ? 0x6044 : 0x6045, $"{(cable ? "x9c" : "x9")}-{page:x4}", 0, page, 1, cable ? "MCHOSE X9 HEADSET" : "MCHOSE X9")).ToArray();
     private static byte[] AudioReply(int level = 100, bool charging = false, int sleep = 1) => Pad([0x55, 0xaa, 1, 0, 3, 0, 1, 0xb, checked((byte)sleep), (byte)(level | (charging ? 0x80 : 0)), 0], 64);
     private static byte[] Status55Reply(int level = 100, int state = 2) => Pad([0x55, 0x65, checked((byte)level), checked((byte)state)], 64);
-    private static Dictionary<string, object?>[] KeyboardEntries(int vid = 0x41e4) => new[] { (0, 1, 6), (1, 1, 6), (1, 0xff02, 2), (1, 12, 1), (1, 0xff04, 2) }
-        .Select(s => Entry(vid, 0x2001, $"kb-{s.Item1}-{s.Item2:x4}-{s.Item3:x2}", s.Item1, s.Item2, s.Item3, "MCHOSE 2.4G Wireless")).ToArray();
+    private static Dictionary<string, object?>[] KeyboardEntries(int vid = 0x41e4, int pid = 0x2001) => new[] { (0, 1, 6), (1, 1, 6), (1, 0xff02, 2), (1, 12, 1), (1, 0xff04, 2) }
+        .Select(s => Entry(vid, pid, $"kb-{s.Item1}-{s.Item2:x4}-{s.Item3:x2}", s.Item1, s.Item2, s.Item3, "MCHOSE 2.4G Wireless")).ToArray();
     private static Dictionary<string, object?> V9Entry(string path = "v9", int page = 0xff00, int pid = 0x385d, string product = "") => Entry(0x291d, pid, path, 0, page, 1, product);
     private static byte[] V9Reply(int status = 0) => Pad([0x55, 0x65, 46, checked((byte)status)], 64);
 }

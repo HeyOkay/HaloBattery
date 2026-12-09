@@ -31,16 +31,19 @@ public sealed partial class MchoseProvider
     }
     public static int McXor(ReadOnlySpan<byte> data) { int value = 0; foreach (byte item in data) value ^= item; return value; }
     public static byte[] MakeMcRequest() { var r = new byte[64]; new byte[] { 0x4d, 1, 1, 0, 0, 9, 0, 0, 8 }.CopyTo(r, 0); return r; }
-    public static byte[]? McPayload(ReadOnlySpan<byte> r)
+    public static byte[]? McPayload(ReadOnlySpan<byte> r, bool k87Trailer = false)
     {
         if (r.Length is < 10 or > 64 || r[0] != 0x4d || r[1] != 1 || r[2] != 1 || r[4] != 0 || r[5] != 9) return null;
         int end = 8 + r[3]; if (r[3] == 0 || end >= r.Length || r[end] != McXor(r[2..end])) return null;
-        foreach (byte tail in r[(end + 1)..]) if (tail != 0) return null;
+        // mchose.py mc_payload (#618, review on #688): after the checksum the mice send only
+        // zeros; on the K87 V3 path exactly `00 00 <checksum>` (then zeros) is accepted too.
+        var tail = r[(end + 1)..].TrimEnd((byte)0);
+        if (tail.Length != 0 && !(k87Trailer && tail.Length == 3 && tail[0] == 0 && tail[1] == 0 && tail[2] == r[end])) return null;
         return r[8..end].ToArray();
     }
-    public static (int Level, bool Charging)? ParseMcInfo(ReadOnlySpan<byte> r)
+    public static (int Level, bool Charging)? ParseMcInfo(ReadOnlySpan<byte> r, bool k87Trailer = false)
     {
-        byte[]? p = McPayload(r);
+        byte[]? p = McPayload(r, k87Trailer);
         return p is { Length: >= 13 } && p[0] == 0x37 && p[1] == 0x38 && p[11] is 0 or 1 && p[12] is > 0 and <= 100 ? (p[12], p[11] == 1) : null;
     }
     public static byte[] G7Request() { var r = new byte[65]; new byte[] { 0, 0x55, 0x30, 0xa5, 0x0b, 0x2e, 1, 1, 1 }.CopyTo(r, 0); return r; }
@@ -72,8 +75,18 @@ public sealed partial class MchoseProvider
         if (r[3] == 26) return (null, false);
         return r[3] is 2 or 3 or 4 && r[2] <= 100 ? (r[2], r[3] == 3) : null;
     }
-    private static bool IsHeadset(int pid) => pid is 0x6008 or 0x600a or 0x6045;
+    // mchose.py HEADSET_PIDS / HEADSET_PAIR: R9 (3837:6013, #618) joins the V9 pair and the X9.
+    private static bool IsHeadset(int pid) => pid is 0x6008 or 0x600a or 0x6045 or R9Pid;
     private static bool IsNewMouse(int pid) => pid is 0x100b or 0x100a or 0x4018;
-    private static bool IsA5(int pid) => pid is 0xf013 or 0xf015 or 0xf019;
-    public static string DeviceKey(int vid, int pid) => vid == 0x5253 ? "mchose" : IsHeadset(pid) ? $"mchose:{vid:x4}:{(pid == 0x600a ? 0x6008 : pid):x4}" : $"mchose:{vid:x4}";
+    // mchose.py A5_PIDS: A5 Pro (wired) F017 and A5 Pro Max (1K receiver) F018 (1759c059).
+    private static bool IsA5(int pid) => pid is 0xf013 or 0xf015 or 0xf017 or 0xf018 or 0xf019;
+    // mchose.py MC_TARGETS / MC_KINDS: the K87 V3 keyboard receiver (3837:1015, #618) answers
+    // the same no-data 0900 read on interface 2 ff80:0001; every other MC target is a mouse.
+    public const int K87Pid = 0x1015, R9Pid = 0x6013;
+    private static bool IsMcTarget(int pid) => pid is 0x1018 or K87Pid;
+    private static bool IsMcKeyboard(int pid) => pid == K87Pid;
+    private static int McTargetPage(int pid) => pid == K87Pid ? 0xff80 : 0xff01;
+    public static string DeviceKey(int vid, int pid) => vid == 0x5253 ? "mchose"
+        : IsHeadset(pid) ? $"mchose:{vid:x4}:{(pid == 0x600a ? 0x6008 : pid):x4}"
+        : IsMcKeyboard(pid) ? $"mchose:{vid:x4}:{pid:x4}" : $"mchose:{vid:x4}";
 }
