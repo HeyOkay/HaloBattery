@@ -27,13 +27,19 @@ public class RazerProvider : IDeviceProvider, IDisposable
     protected readonly Dictionary<Group, Candidate> good = [];
     protected readonly Dictionary<Group, Candidate> paCache = [];
     protected readonly Dictionary<string, double> dead = [];
-    protected readonly Dictionary<string, (int Level, bool Charging, double When)> last = [];
+    protected readonly Dictionary<string, (int Level, bool? Charging, double When)> last = [];
     private readonly Dictionary<string, string> failing = [];
     private readonly Dictionary<string, BlacksharkV3Protocol.Session> v3 = [];
     private int disposed;
     public const ushort VendorId = 0x1532;
     public const int StatusOk = 2, StatusBusy = 1, StatusTimeout = 4, StatusForeign = 0x100;
     public const double AsleepKeepSeconds = 300;
+    // How many times one request is sent while only foreign packets come back, and how soon
+    // it is read back: each foreign packet means another app's request replaced ours in the
+    // device's single reply buffer, so ask again at once and read back before the next
+    // lighting frame replaces it (Synapse sends one every few tens of ms, #703, a55613a1).
+    public const int Sends = 10;
+    public const double ForeignGapSeconds = 0.015;
     private static readonly byte[] TransactionIds = [0x1f, 0x3f, 0xff, 0x9f, 8];
     private static readonly string[] WirelessWords = ["hyperspeed", "wireless", "receiver", "dongle", "dock", "blackshark", "barracuda", "nari"];
     private static readonly IReadOnlyDictionary<ushort, (string Name, byte Tid)> known = new ReadOnlyDictionary<ushort, (string Name, byte Tid)>(new Dictionary<ushort, (string Name, byte Tid)>
@@ -127,12 +133,18 @@ public class RazerProvider : IDeviceProvider, IDisposable
         [0x025a] = ("Razer BlackWidow V3 Pro", 0x3f),
         [0x025c] = ("Razer BlackWidow V3 Pro", 0x9f),
         [0x027b] = ("Razer Pro Type Ultra", 0x9f),
+        // BlackWidow V4 Low-profile HyperSpeed (#703, a55613a1): OpenRazer PR #2700 gives the
+        // receiver 0x9f on report index 2 and the cable 0x1f on report index 3, as the V4
+        // Tenkeyless pair. The reporter's receiver answered 0x1f with 04 while awake.
+        [0x02c9] = ("Razer BlackWidow V4 Low-profile HyperSpeed", 0x9f),
+        [0x02cc] = ("Razer BlackWidow V4 Low-profile HyperSpeed", 0x1f),
     });
     private static readonly IReadOnlyDictionary<ushort, int> keyboardInterfaces = new ReadOnlyDictionary<ushort, int>(new Dictionary<ushort, int>
     {
         [0x0290] = 2, [0x0296] = 2, [0x02d5] = 2,
         [0x0292] = 3, [0x0298] = 3, [0x02d7] = 3,
-        [0x0271] = 3, [0x0258] = 3, [0x02ba] = 3, [0x02b9] = 3
+        [0x0271] = 3, [0x0258] = 3, [0x02ba] = 3, [0x02b9] = 3,
+        [0x02c9] = 2, [0x02cc] = 3
     });
     public static IReadOnlyDictionary<ushort, (string Name, byte Tid)> Known => known;
     public static IReadOnlyDictionary<ushort, int> KeyboardInterfaces => keyboardInterfaces;
@@ -189,14 +201,22 @@ public class RazerProvider : IDeviceProvider, IDisposable
             bool isForeign = status == StatusOk && value is null;
             if (clock.UnixSeconds < deadline && (status == StatusBusy || isForeign))
             {
-                if (isForeign && ++foreign % 4 == 0 && sends < 3)
+                if (isForeign)
                 {
-                    if (!Send(device, request, tid)) return (null, null);
-                    sends++; diagnostics.Add($"    sent tid={tid:x2} again ({sends} of 3)");
+                    foreign++;
+                    // The other app's request replaced ours: ask again at once and read back
+                    // quickly, while the buffer still holds our answer (a55613a1).
+                    if (sends < Sends)
+                    {
+                        if (!Send(device, request, tid)) return (null, null);
+                        sends++; diagnostics.Add($"    sent tid={tid:x2} again ({sends} of {Sends})");
+                        await clock.DelayAsync(TimeSpan.FromSeconds(ForeignGapSeconds), token).ConfigureAwait(false); continue;
+                    }
                 }
                 await clock.DelayAsync(TimeSpan.FromSeconds(.08), token).ConfigureAwait(false); continue;
             }
             if (isForeign) { diagnostics.Add("    every reply was for another command: another app (Synapse, Chroma or other RGB software) is using this collection; close it to read the battery"); return (StatusForeign, null); }
+            if (foreign > 0 && status == StatusOk) diagnostics.Add($"    answered after {foreign} packet(s) for another app");
             return (status, value);
         }
     }
@@ -212,7 +232,12 @@ public class RazerProvider : IDeviceProvider, IDisposable
             if (status != StatusOk || raw is null) return new(status, null, null);
             int level = (int)Math.Round(raw.Value / 255.0 * 100, MidpointRounding.ToEven);
             var (chargeStatus, chargeRaw) = await QueryAsync(device, tid, 7, 0x84, token).ConfigureAwait(false);
-            return new(status, level, chargeStatus == StatusOk && chargeRaw is not null && chargeRaw != 0);
+            // Charging only from a state the charging command returned: with another app on
+            // the collection the level can get through while this reply is overwritten, and
+            // that is "unknown", not "not charging" (e83f41d7, PR #716 review).
+            bool? charging = chargeStatus == StatusOk && chargeRaw is not null ? chargeRaw != 0 : null;
+            if (charging is null) diagnostics.Add("    charging: no state came back; shown as unknown");
+            return new(status, level, charging);
         }
         finally { try { device.Dispose(); } catch (Exception error) when (error is not OperationCanceledException) { } }
     }
@@ -304,15 +329,16 @@ public class RazerProvider : IDeviceProvider, IDisposable
                 string reason = reading is null ? "no reply" : reading.Value.Status == StatusForeign ? "only replies for another app" : $"status {reading.Value.Status:x2}";
                 failing[key] = reason;
                 if (!headset && last.TryGetValue(key, out var previous) && clock.UnixSeconds - previous.When < AsleepKeepSeconds)
-                    output.Add(new(key, name, previous.Level, previous.Charging, false, "razer", Kind: kind));
+                    output.Add(new(key, name, previous.Level, previous.Charging == true, false, "razer", Kind: kind, ChargingKnown: previous.Charging is not null));
                 continue;
             }
             failing.Remove(key);
-            if (value.Level is { } level) last[key] = (level, value.Charging == true, clock.UnixSeconds);
+            // The kept reading carries charging as read: null stays unknown (e83f41d7, 632cf486).
+            if (value.Level is { } level) last[key] = (level, value.Charging, clock.UnixSeconds);
             string approx = "";
             if (pid == 0x0528 && value.Level is null) approx = "battery level unknown" + (value.Charging == true ? ", charging" : "");
             if (pid == 0x0528 && value.Charging is null) approx = (approx.Length > 0 ? approx : $"{value.Level}%") + ", charging state unknown";
-            output.Add(new(key, name, value.Level, value.Charging == true, true, "razer", approx, kind));
+            output.Add(new(key, name, value.Level, value.Charging == true, true, "razer", approx, kind, ChargingKnown: value.Charging is not null));
         }
         return output;
     }
@@ -323,7 +349,12 @@ public class RazerProvider : IDeviceProvider, IDisposable
         {
             var value = await ReadAsync(cached.Path, cached.Tid, token).ConfigureAwait(false);
             if (value.Status == StatusOk) good[group] = cached;
-            if (value.Status is StatusOk or StatusTimeout or StatusForeign) return value;
+            // A timeout is kept only from the collection and id that answered before. One cached
+            // because another app's packets came back on it may be the wrong id: the #703
+            // receiver answered 0x1f with 04 once the other app went quiet, and the cache then
+            // showed an awake keyboard as asleep until a restart (a55613a1).
+            bool provenCache = good.TryGetValue(group, out var answered) && Same(answered.Path, cached.Path) && answered.Tid == cached.Tid;
+            if (value.Status is StatusOk or StatusForeign || value.Status == StatusTimeout && provenCache) return value;
             cache.Remove(group);
         }
         var tids = new List<byte>(); if (preferred is { } pref) tids.Add(pref); tids.AddRange(TransactionIds.Where(tid => !tids.Contains(tid)));
