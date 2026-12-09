@@ -162,6 +162,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Pulsar's 1K Dongle (`3710:5402`) is no longer shown as "Pulsar X2 V3": it also ships
+  with the Xlite V4, whose owner confirmed the level and charging on it, so it is
+  "Pulsar mouse (1K Dongle)" now; a rename carries over (#668).
 - Rapoo VT9 Pro uses the cable's battery and charging report when available.
   With a silent cable, the receiver supplies the level and cable presence indicates
   charging. Both receiver collections are checked (#109).

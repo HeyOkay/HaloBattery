@@ -2607,6 +2607,11 @@ parser does not round. Source: BatteryHub `docs/darkrim.md`.
   `08 83 01`, whose packet byte 6 is 1 on the cable. The 1K dongle documents
   that charging query; on the other dongles a missing answer leaves the
   charging state unknown rather than claiming "not charging".
+  **Confirmed on hardware** on the 1K dongle (`3710:5402`, product string
+  "1K Dongle") with a Pulsar Xlite V4 by its owner
+  ([#668](https://github.com/HeyOkay/HaloBattery/issues/668)): the level was
+  right and the icon showed charging on the cable. The dongle ships with more
+  than one mouse, so it is shown as "Pulsar mouse (1K Dongle)".
 - **B4 mailbox, `3710:5405` PRO Dongle/ZYWOO and `7401` wired ZYWOO.**
   65-byte Generic Desktop collection; write `b4`, read
   `b4 <percent> .. 84/85 40 <charging>` (marker 86 is also accepted on the
