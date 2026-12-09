@@ -2187,7 +2187,6 @@
     {"provider": "semico", "callable": "parse_status", "test": "test_bh_batch2.SemicoTest.test_parse", "sha256": "94c87638bc5d1068ff068663bbc10cc5e4181a59e65bfa49698cde4b8e8f0031"},
     {"provider": "semico", "callable": "parse_status", "test": "test_bh_batch2.SemicoTest.test_parse", "sha256": "d47618c53fb6c688fadd3b6d874dedcac5ce92323914bcd675f2f82e5326b2f2"},
     {"provider": "semico", "callable": "parse_status", "test": "test_bh_batch2.SemicoTest.test_poll", "sha256": "5de91175d8dc0f86bd81027ce4272ee3d1d467258accf880465cf38cf5181dfc"},
-    {"provider": "turtlebeach", "callable": "TurtleBeachProvider._read_coap.<locals>.drain", "test": "test_device_pr194_turtlebeach.CoapTests.test_the_pc_transmitter_2262_reads_the_same_way", "sha256": "872916cd995004b0acc253f693417977aa20fc18f68af9132a6da3b73343c32c"},
     {"provider": "vgn", "callable": "VgnProvider.poll", "test": "test_bh_batch5.VgnTest.test_garbage_and_refused_write", "sha256": "68f4c84a8c8266d776cd067e0a3699652cebb5603cceb26175fdc52f27067c85"},
     {"provider": "vgn", "callable": "VgnProvider.poll", "test": "test_bh_batch5.VgnTest.test_garbage_and_refused_write", "sha256": "b5ee426cfd60febe421d6b51f6812a5d55b5283a9913bad3c14da30d217a8533"},
     {"provider": "vgn", "callable": "VgnProvider.poll", "test": "test_bh_batch5.VgnTest.test_garbage_and_refused_write", "sha256": "bc514206b341f118c174da01da927c0bc408cef4c7a3f990dc6111e1c7670174"},

@@ -18,11 +18,12 @@ public sealed class TurtleBeachTests
         Assert.Empty(native.ReceivedCalls()); Assert.Empty(sessions.ReceivedCalls()); Assert.Equal(0, cache.NativeEnumerations); Assert.Equal(1, cache.AbsentSkips);
     }
     [Fact]
-    public void IdentityAllowlistsRemainEightKnownSevenEnabledAndOnlyThreeCoapTargets()
+    public void IdentityAllowlistsRemainNineKnownEightEnabledAndOnlyFourCoapTargets()
     {
-        Assert.Equal(new ushort[] { 0x229b, 0x229e, 0x2285, 0x2250, 0x2251, 0x2253, 0x225e, 0x2232 }, TurtleBeachProvider.Known.Keys);
-        Assert.Equal(new ushort[] { 0x2250, 0x2251, 0x2253, 0x225e, 0x2285, 0x229b, 0x229e }, TurtleBeachProvider.EnabledPids.Order());
-        Assert.Equal(new ushort[] { 0x2250, 0x2251, 0x2253 }, TurtleBeachProvider.CoapPids.Order());
+        // 86c6c7b8 added the Stealth 700 Gen 3 PC transmitter 2262 to all three lists.
+        Assert.Equal(new ushort[] { 0x229b, 0x229e, 0x2285, 0x2250, 0x2251, 0x2253, 0x2262, 0x225e, 0x2232 }, TurtleBeachProvider.Known.Keys);
+        Assert.Equal(new ushort[] { 0x2250, 0x2251, 0x2253, 0x225e, 0x2262, 0x2285, 0x229b, 0x229e }, TurtleBeachProvider.EnabledPids.Order());
+        Assert.Equal(new ushort[] { 0x2250, 0x2251, 0x2253, 0x2262 }, TurtleBeachProvider.CoapPids.Order());
         Assert.Equal(new ushort[] { 0x2232 }, TurtleBeachProvider.CoapFallbackPids);
         Assert.Equal(new ushort[] { 0x2232, 0x225e }, TurtleBeachProvider.DualPids.Order());
     }
