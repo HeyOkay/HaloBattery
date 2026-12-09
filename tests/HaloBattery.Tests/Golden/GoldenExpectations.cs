@@ -14,7 +14,7 @@ public static class GoldenExpectations
     /// </summary>
     public static IReadOnlyDictionary<string, int> GroupedRecords { get; } = new Dictionary<string, int>(StringComparer.Ordinal)
     {
-        ["ControllerWaveOne"] = 2,
+        ["ControllerWaveOne"] = 48,
         ["OsWaveOne"] = 224,
         ["VendorWaveOne"] = 2,
         ["LogitechHidpp"] = 3,
