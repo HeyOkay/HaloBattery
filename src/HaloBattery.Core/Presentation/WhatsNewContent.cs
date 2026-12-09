@@ -56,7 +56,7 @@ public static class WhatsNewContent
     }
 
     // The host commits this cloned Settings snapshot BEFORE showing the window.
-    public static WhatsNewStartupPlan Plan(bool configExisted, JsonObject config, string currentVersion, string channel = "stable")
+    public static WhatsNewStartupPlan Plan(bool configExisted, JsonObject config, string currentVersion, string channel = "stable", double? now = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         if (!TryVersion(currentVersion, out var current)) throw new ArgumentException("Invalid current version.", nameof(currentVersion));
@@ -73,6 +73,10 @@ public static class WhatsNewContent
             (wanted > current || wanted == current && channel == "pre-release");
         settings.Remove("update_from"); settings.Remove("update_target");
         if (failed) settings.Remove("whats_new_notes");
+        // Python run_after_update (#631): a replacement that left the old version running blocks
+        // automatic retries of that target; a completed attempt clears any automatic backoff.
+        if (failed) AutoUpdatePolicy.Defer(settings, target, now ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d, permanent: true);
+        else if (attempted) settings.Remove(AutoUpdatePolicy.FailureKey);
         bool save = previous != currentVersion || previousChannel != channel || attempted;
         if (save)
         {

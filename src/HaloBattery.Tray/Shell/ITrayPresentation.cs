@@ -12,4 +12,10 @@ public interface ITrayPresentation
     void ShowContextMenu(TrayDeviceView device, TrayAnchor anchor);
     void Notify(BatteryNotification notification);
     void Exit();
+    /// <summary>
+    /// Python SettingsHost.busy_for_update (#631): true while Settings or another UI surface would be
+    /// interrupted by an automatic update restart. Read on the dispatch thread. Unknown presentations
+    /// report busy, so they never authorize an automatic restart.
+    /// </summary>
+    bool BusyForUpdate => true;
 }

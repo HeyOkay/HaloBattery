@@ -61,10 +61,22 @@ public sealed class UpdateParityTests : IDisposable
     [Fact]
     public void AutoInstallIsTypedExplicitOptInAndRoundTrips()
     {
-        var defaults=ConfigStore.CreateDefaults();Assert.False(defaults["auto_install_updates"]!.GetValue<bool>());
-        Assert.True(ConfigStore.IsValidSetting("auto_install_updates",JsonValue.Create(true)));Assert.False(ConfigStore.IsValidSetting("auto_install_updates",JsonValue.Create("true")));
-        string path=Path.Combine(root,"config.json");var store=new ConfigStore(path);Assert.True(store.Save(defaults));Assert.False(store.Load()["auto_install_updates"]!.GetValue<bool>());
-        defaults["auto_install_updates"]=true;Assert.True(store.Save(defaults));Assert.True(store.Load()["auto_install_updates"]!.GetValue<bool>());
+        // Python #631 key name "update_auto" (halo_battery.pyw DEFAULTS), default off, typed boolean.
+        var defaults=ConfigStore.CreateDefaults();Assert.False(defaults["update_auto"]!.GetValue<bool>());Assert.False(defaults.ContainsKey("auto_install_updates"));
+        Assert.True(ConfigStore.IsValidSetting("update_auto",JsonValue.Create(true)));Assert.False(ConfigStore.IsValidSetting("update_auto",JsonValue.Create("true")));Assert.False(ConfigStore.IsValidSetting("update_auto",JsonValue.Create(1)));
+        string path=Path.Combine(root,"config.json");var store=new ConfigStore(path);Assert.True(store.Save(defaults));Assert.False(store.Load()["update_auto"]!.GetValue<bool>());
+        defaults["update_auto"]=true;Assert.True(store.Save(defaults));Assert.True(store.Load()["update_auto"]!.GetValue<bool>());
+    }
+    [Theory]
+    [InlineData("{\"auto_install_updates\":true}",true)]
+    [InlineData("{\"auto_install_updates\":false}",false)]
+    [InlineData("{\"auto_install_updates\":\"true\"}",false)]
+    [InlineData("{\"auto_install_updates\":true,\"update_auto\":false}",false)]
+    public void UnreleasedCSharpOptInKeyMigratesToThePythonName(string json,bool enabled)
+    {
+        string path=Path.Combine(root,"config.json");File.WriteAllText(path,json);
+        var loaded=new ConfigStore(path).Load();
+        Assert.Equal(enabled,loaded["update_auto"]!.GetValue<bool>());Assert.False(loaded.ContainsKey("auto_install_updates"));
     }
     [Fact]
     public async Task CurrentGitHub118DoesNotOfferOrInstallOver20()
@@ -88,14 +100,17 @@ public sealed class UpdateParityTests : IDisposable
         byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"),("HaloBattery/hidapi.dll","library"));var http=Http(zip);using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller();
         installer.OnLaunch=request=>{Assert.Equal(0,owner.Exits);Assert.Contains(owner.Commits,c=>c.Kind=="install");Assert.True(File.Exists(Path.Combine(request.PayloadDirectory,"HaloBattery.exe")));};
         using var service=new ApplicationUpdateService(Context(),owner.Callbacks,new(true,true),client,installer);
-        var state=await service.CheckAsync();Assert.Equal("installing",state.Status);Assert.Equal(100,state.Progress);Assert.Equal(1,installer.Launches);Assert.Equal(1,owner.Exits);
+        await service.CheckAsync();await service.AutomaticAttempt;var state=service.Snapshot;Assert.Equal("installing",state.Status);Assert.Equal(100,state.Progress);Assert.Equal(1,installer.Launches);Assert.Equal(1,owner.Exits);
         var intent=Assert.Single(owner.Commits,c=>c.Kind=="install");Assert.Equal("2.0.0",intent.Changes["update_from"]!.GetValue<string>());Assert.Equal("2.1.0",intent.Changes["update_target"]!.GetValue<string>());Assert.Equal("2.1.0",intent.Changes["whats_new_notes"]!["version"]!.GetValue<string>());
     }
     [Fact]
     public async Task DurableIntentFailurePreventsRunnerAndExit()
     {
         byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip);using var client=http.Client;var owner=new Owner{RejectKind="install"};var installer=new FakeInstaller();using var service=new ApplicationUpdateService(Context(),owner.Callbacks,http:client,installer:installer);
-        await service.CheckAsync();Assert.False(await service.StartUpdateAsync());Assert.Equal(0,installer.Launches);Assert.Equal(0,owner.Exits);Assert.Equal("error",service.Snapshot.Status);Assert.Contains(owner.Notices,n=>n.Kind=="notification.update_failed");Assert.Single(owner.Opened);
+        // Python #631: the failure is reported in-app, never by opening the release page; #634: a local
+        // save failure after the verified download blocks automatic retries of this target.
+        await service.CheckAsync();Assert.False(await service.StartUpdateAsync());Assert.Equal(0,installer.Launches);Assert.Equal(0,owner.Exits);Assert.Equal("failed",service.Snapshot.Status);Assert.Contains(owner.Notices,n=>n.Kind=="notification.update_failed");Assert.Empty(owner.Opened);
+        var failure=Assert.Single(owner.Commits,c=>c.Kind=="auto-failure").Changes[AutoUpdatePolicy.FailureKey]!;Assert.True(failure["blocked"]!.GetValue<bool>());Assert.Equal("2.1.0",failure["version"]!.GetValue<string>());
     }
     [Fact]
     public async Task RunnerFailureClearsPendingIntentAndNeverRequestsExit()

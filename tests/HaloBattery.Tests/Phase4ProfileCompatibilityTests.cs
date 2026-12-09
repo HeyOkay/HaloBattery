@@ -61,11 +61,11 @@ public sealed class Phase4ProfileCompatibilityTests : IDisposable
     public void Complete118ConfigRoundTripsAllKnownMapsUpdaterAndUnknownExtensionFields()
     {
         var expected = JsonNode.Parse(Config118)!.AsObject();
-        Assert.False(expected.ContainsKey("auto_install_updates")); // The1.18 fixture remains unchanged.
-        expected["auto_install_updates"] = false; // Exactly one explicit opt-in default added by v2.
+        Assert.False(expected.ContainsKey("update_auto")); // The1.18 fixture remains unchanged.
+        expected["update_auto"] = false; // Exactly one explicit opt-in default added since 1.18 (Python #631).
         var loaded = Load118();
         Assert.Equal(23, ConfigStore.CreateDefaults().Count);
-        Assert.False(ConfigStore.CreateDefaults()["auto_install_updates"]!.GetValue<bool>());
+        Assert.False(ConfigStore.CreateDefaults()["update_auto"]!.GetValue<bool>());
         foreach (var key in ConfigStore.CreateDefaults().Select(p => p.Key))
             Assert.True(JsonNode.DeepEquals(expected[key], loaded[key]), key);
         Assert.Equal(expected.Count, loaded.Count);

@@ -11,7 +11,8 @@ public sealed record SettingsCatalogFamily(string Name, string Label, bool Enabl
 /// two source release-held families are not user-admissible. No provider is constructed here.</summary>
 public static class SettingsParityCatalog
 {
- public const string AutoInstallKey="auto_install_updates";
+ // Python's setting name (#631, halo_battery.pyw DEFAULTS "update_auto"); see AutoUpdatePolicy.
+ public const string AutoInstallKey=HaloBattery.Core.Updates.AutoUpdatePolicy.AutoKey;
  public static IReadOnlyList<string> PictogramIds {get;}=Array.AsReadOnly(new[]{"", "mouse", "keyboard", "microphone", "speaker", "webcam", "health", "smart_home", "watch", "display", "tracker", "phone", "headset", "gamepad", "bluetooth"});
  public static IReadOnlyList<string> FamilyNames {get;}=Array.AsReadOnly(new[]{"endgame_we", "8bitdo", "ajazz", "akko_s9", "alienware", "am_infinity", "arbiter", "areson", "astro", "asus", "atk_keyboard", "atk_nearlink", "audeze", "aula", "aula_f108", "barracuda", "barracuda_x", "blackshark_mtk", "blackshark_v3x", "cherry", "corsair", "coolermaster", "crociris", "dji", "akg", "alienware_aw920h", "aula_a7pro", "maono", "pslink", "evga", "niceboy", "piao", "pressplay", "darmoshark", "darmoshark_telink", "dareu", "eweadn", "eweadn_ydx", "fantech", "finalmouse", "flydigi", "fractal", "glorious", "gs3075t", "gwolves", "hid_battery", "hyperx", "hyperx_haste", "compx", "endorfy", "evision", "hyperx_alpha2", "hyperx_alpha_wireless", "hyperx_cloud3", "hyperx_cloud_core", "hyperx_cloud3s", "hyperx_cloud_flight", "hyperx_ngenuity", "inphic", "attackshark_r5", "io_aurora", "irocks", "kraken_v4", "jabra", "jbl", "keychron", "nuphy", "darkrim", "atk_extra", "lamzu", "machenike", "mchose_k99", "moondrop", "ninjutso_sprime", "roccat", "scyrox", "semico", "zebronics", "royal_kludge", "urx", "waizowl", "lofree", "logitech", "logitech_g321", "logitech_g325", "logitech_centurion", "logitech_g435_rtk", "mchose", "attackshark_x66", "attackshark_r11", "mchose_kb", "mchose_v9", "mchose_v9pro2", "vgn", "monsgeek", "royuan", "msi", "nintendo", "ninjutso_sora_v3", "nzxt", "plantronics", "phone_link", "playstation", "pulsar", "rapoo", "redsquare", "razer", "shield", "skullcandy", "sony_inzone", "atk_n9", "sony_h9ii", "steam", "steelseries", "steelseries_elite", "turtlebeach", "vaxee", "wlmouse", "wraith", "xinput", "zowie"});
  public static bool IsFamily(string name)=>FamilyNames.Contains(name,StringComparer.Ordinal);
@@ -39,11 +40,5 @@ public static class SettingsParityCatalog
   var off=disabled as IReadOnlySet<string>??disabled.ToHashSet(StringComparer.Ordinal);
   return FamilyNames.Select(name=>new SettingsCatalogFamily(name,loc.Translate("provider."+name,language),!off.Contains(name))).OrderBy(x=>x.Label,StringComparer.OrdinalIgnoreCase).ToArray();
  }
- public static Dictionary<string,string> Labels(Localizer loc,string language)
- {
-  var result=loc.LabelTemplates(language);bool ru=language=="ru";
-  result["settings.auto_install_updates"]=ru?"Автоматически скачивать и устанавливать обновления":"Automatically download and install updates";
-  result["settings.auto_install_updates_hint"]=ru?"Доступные обновления скачиваются и устанавливаются автоматически. HaloBattery перезапустится.":"Available updates are downloaded and installed automatically. HaloBattery will restart.";
-  return result;
- }
+ public static Dictionary<string,string> Labels(Localizer loc,string language)=>loc.LabelTemplates(language);
 }
