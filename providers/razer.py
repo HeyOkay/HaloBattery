@@ -147,6 +147,12 @@ KNOWN = {
     # (0x0277) is not listed - the only source for it is an open OpenRazer pull
     # request (#2739).
     0x027B: ("Razer Pro Type Ultra", 0x9F),
+    # BlackWidow V4 Low-profile HyperSpeed (#703): OpenRazer PR #2700 (open) gives the
+    # receiver 0x9f on report index 2 and the cable 0x1f on report index 3, the same
+    # as the V4 Tenkeyless HyperSpeed pair above. The reporter's receiver answered
+    # 0x1f with 04 (not responding) while the keyboard was awake.
+    0x02C9: ("Razer BlackWidow V4 Low-profile HyperSpeed", 0x9F),
+    0x02CC: ("Razer BlackWidow V4 Low-profile HyperSpeed", 0x1F),
 }
 
 # The keyboards above take the commands on one USB interface: OpenRazer sends them with
@@ -156,6 +162,7 @@ KEYBOARD_INTERFACE = {
     0x0290: 2, 0x0296: 2, 0x02D5: 2,
     0x0292: 3, 0x0298: 3, 0x02D7: 3,
     0x0271: 3, 0x0258: 3, 0x02BA: 3, 0x02B9: 3,
+    0x02C9: 2, 0x02CC: 3,
 }
 
 TRANSACTION_IDS = (0x1F, 0x3F, 0xFF, 0x9F, 0x08)
@@ -207,8 +214,12 @@ STATUS_NOT_SUPPORTED = 0x05
 # requests overwrites the device's reply buffer (issue #108: 13 reads in a row carried
 # "0f:03", OpenRazer's set_custom_frame, with a new transaction id each time).
 STATUS_FOREIGN = 0x100
-# how many times one request is sent while only foreign packets come back
-SENDS = 3
+# how many times one request is sent while only foreign packets come back. Each foreign
+# packet means another app's request replaced ours in the device's single reply buffer,
+# so the request goes out again at once and is read back after FOREIGN_GAP, before the
+# next lighting frame can replace it (Synapse sends one every few tens of ms, #703).
+SENDS = 10
+FOREIGN_GAP = 0.015
 
 # How long a device that stopped answering keeps its last value, greyed out (the
 # translucent icon the README describes for a sleeping mouse), before the icon goes
@@ -267,7 +278,8 @@ class RazerProvider(Provider):
         self._dead: Dict[bytes, float] = {}   # interfaces known not to respond
         self._diag: List[str] = []
         self._failing: Dict[str, str] = {}    # key -> reason of the ongoing failure
-        self._last: Dict[str, Tuple[int, bool, float]] = {}   # last good level per device
+        # last good level per device; charging None = unknown (PR #716 review)
+        self._last: Dict[str, Tuple[int, Optional[bool], float]] = {}
         self._v3: Dict[bytes, blackshark_v3.Session] = {}     # collections kept open
 
     # ---- low level -------------------------------------------------------
@@ -315,13 +327,15 @@ class RazerProvider(Provider):
             if time.time() < deadline and (status == STATUS_BUSY or is_foreign):
                 if is_foreign:
                     foreign += 1
-                    # The other app's request may have replaced ours before the device
-                    # read it, and then our answer never comes: ask again, a few times.
-                    if foreign % 4 == 0 and sends < SENDS:
+                    # The other app's request replaced ours: ask again at once and read
+                    # back quickly, while the buffer still holds our answer.
+                    if sends < SENDS:
                         if not self._send(dev, req, tid):
                             return None, None
                         sends += 1
                         self._diag.append(f"    sent tid={tid:02x} again ({sends} of {SENDS})")
+                        time.sleep(FOREIGN_GAP)
+                        continue
                 time.sleep(0.08)
                 continue
             if is_foreign:
@@ -330,6 +344,8 @@ class RazerProvider(Provider):
                                   "(Synapse, Chroma or other RGB software) is using this "
                                   "collection; close it to read the battery")
                 return STATUS_FOREIGN, None
+            if foreign and status == STATUS_OK:
+                self._diag.append(f"    answered after {foreign} packet(s) for another app")
             return status, value
 
     def _read(self, path: bytes, tid: int) -> Tuple[Optional[int], Optional[int], Optional[bool]]:
@@ -346,7 +362,12 @@ class RazerProvider(Provider):
                 return status, None, None
             level = round(raw / 255 * 100)
             cst, craw = self._query(dev, tid, 0x07, 0x84)
-            charging = bool(craw) if cst == STATUS_OK and craw is not None else False
+            # charging only from a state the charging command returned: with another
+            # app on the collection the level can get through while this reply is
+            # overwritten, and that is "unknown", not "not charging" (PR #716 review)
+            charging = bool(craw) if cst == STATUS_OK and craw is not None else None
+            if charging is None:
+                self._diag.append("    charging: no state came back; shown as unknown")
             return status, level, charging
         finally:
             try:
@@ -499,14 +520,15 @@ class RazerProvider(Provider):
                 # sleeping one, so they keep exactly the behaviour they had before.
                 last = self._last.get(key)
                 if not is_headset and last and time.time() - last[2] < ASLEEP_KEEP:
-                    out.append(DeviceStatus(key, name, last[0], last[1], False, "razer", kind=kind))
+                    out.append(DeviceStatus(key, name, last[0], bool(last[1]), False, "razer",
+                                            kind=kind, charging_known=last[1] is not None))
                 continue
             elif self._failing.pop(key, None) is not None:
                 log.info("[Razer] %s: answering again", name)
             status, level, charging = st
             if status == STATUS_OK:
                 if level is not None:
-                    self._last[key] = (level, bool(charging), time.time())
+                    self._last[key] = (level, charging, time.time())
                 approx = ""
                 if pid == blackshark2020.PID and level is None:
                     approx = "battery level unknown"
@@ -515,7 +537,8 @@ class RazerProvider(Provider):
                 if pid == blackshark2020.PID and charging is None:
                     approx = (approx or f"{level}%") + ", charging state unknown"
                 out.append(DeviceStatus(key, name, level, bool(charging), True, "razer",
-                                        approx=approx, kind=kind))
+                                        approx=approx, kind=kind,
+                                        charging_known=charging is not None))
         return out
 
     def _poll_group(self, gkey, ifaces, pref_tid):
@@ -524,7 +547,12 @@ class RazerProvider(Provider):
             status, level, charging = self._read(cached.path, cached.tid)
             if status == STATUS_OK:
                 self._good[gkey] = (cached.path, cached.tid)
-            if status in (STATUS_OK, STATUS_TIMEOUT, STATUS_FOREIGN):
+            # A timeout is kept only from the collection and id that answered before. One
+            # cached because another app's packets came back on it may be the wrong id:
+            # the #703 receiver answered 0x1f with 04 once the other app went quiet, and
+            # the cache then showed an awake keyboard as asleep until a restart.
+            proven = self._good.get(gkey) == (cached.path, cached.tid)
+            if status in (STATUS_OK, STATUS_FOREIGN) or (status == STATUS_TIMEOUT and proven):
                 return status, level, charging
             self._cache.pop(gkey, None)
 
