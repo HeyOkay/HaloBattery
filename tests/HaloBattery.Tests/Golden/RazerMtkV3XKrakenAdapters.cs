@@ -99,6 +99,10 @@ public static class RazerMtkV3XKrakenAdapters
                 "parse_reply" => BlackSharkV3XProvider.ParseReply(Bytes(input.GetProperty("data")), N("command")),
                 "is_command_collection" => BlackSharkV3XProvider.IsCommandCollection(VendorWaveOneAdapters.Info(input.GetProperty("d"))),
                 "candidates" => Select(input.GetProperty("infos"), true),
+                // d1d25187 / 22e18f40: the headset identity helpers.
+                "group" => (int)BlackSharkV3XProvider.Group(N("pid")),
+                "key_for" => BlackSharkV3XProvider.KeyFor(N("pid")),
+                "display_name" => BlackSharkV3XProvider.DisplayName(N("pid")),
                 _ => throw new InvalidDataException(record.Identity)
             };
             else actual = record.Callable switch
@@ -113,12 +117,13 @@ public static class RazerMtkV3XKrakenAdapters
             {
                 // export_golden_vectors.py traces every nonempty returned list
                 // of device dictionaries as enumeration, including candidates'
-                // own pure return. Validate that observation against actual
+                // own pure return and (Python 3.11 frames) its comprehension
+                // filters of the input. Validate that observation against actual
                 // computation; it is not transport I/O or fixture input.
                 var enumerations = record.Record.GetProperty("enumeration");
                 var computed = JsonSerializer.SerializeToElement(actual);
                 if (computed.GetArrayLength() == 0) Assert.Empty(enumerations.EnumerateArray());
-                else { Assert.Single(enumerations.EnumerateArray()); Assert.True(JsonElement.DeepEquals(enumerations[0], computed), record.Identity); }
+                else Assert.True(enumerations.EnumerateArray().Any(list => JsonElement.DeepEquals(list, computed)), record.Identity);
             }
             return ValueTask.FromResult(GoldenResult.Returned(actual));
             }

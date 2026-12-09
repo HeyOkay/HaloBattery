@@ -146,7 +146,9 @@ public class RazerProvider : IDeviceProvider, IDisposable
         this.pa = pa ?? new BlacksharkProtocol(transport, this.clock);
         this.old = old ?? new Blackshark2020Protocol(transport, clock);
     }
-    public static bool MaybeWireless(ushort pid, string name) => pid is not (0x057c or 0x057d) &&
+    // BLACKSHARK_V3X_PIDS: blackshark_v3x.py's own ids, plus the Xbox edition 0A5B (22e18f40) and
+    // its USB cable 0A54, which has no ff82 collection, so nothing is sent to it (80728c32).
+    public static bool MaybeWireless(ushort pid, string name) => pid is not (0x057c or 0x057d or 0x0a5b or 0x0a54) &&
         (known.ContainsKey(pid) || BlacksharkProtocol.IsPrimaryPid(pid) || WirelessWords.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase)));
     public static byte[] BuildRequest(byte transaction, byte commandClass, byte command, byte size = 2)
     {
