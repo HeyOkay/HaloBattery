@@ -172,6 +172,12 @@ class ParseTest(unittest.TestCase):
         r = [0x12, 0x01, 0x00, 0x00, 0x00, 0x47, 0x04, 0x01, 0x00, 0x0A, 0x47, 0x81] + [0] * 52
         self.assertEqual(A.parse_direct_keyboard(r), (71, False, ""))
 
+    def test_the_reporters_keyboard_charging(self):
+        # #693: on a wall charger through its cable, still on the dongle:
+        # `12 01 00 00 00 44 04 01 01 0a 44 61` -> 68 %, charging
+        r = [0x12, 0x01, 0x00, 0x00, 0x00, 0x44, 0x04, 0x01, 0x01, 0x0A, 0x44, 0x61] + [0] * 52
+        self.assertEqual(A.parse_direct_keyboard(r), (68, True, ""))
+
     def test_charging_only_when_the_byte_is_1(self):
         # G-Helper reads charging as response[9] == 1 (byte 8 here, without report id 0)
         self.assertEqual(A.parse_direct_keyboard(reply(77, 2)), (77, False, ""))

@@ -56,6 +56,18 @@ status shapes, so both live here behind the model bytes proven on the units:
   captured and tested by RichBrokie in PR #567; the
   dongle's config ACK (`03 10 50 ...`) and DPI-button (`03 10 10 ...`)
   reports are excluded by the `0x40` command check.
+
+The Inphic IN6 (model 0x41 on fa60) is the one member seen leaving its receiver on
+the charging cable: with the cable in, fa60 drops out of the system and the mouse
+enumerates as 1d57:fa41 ("USB Gaming Mouse", also "Beken"), announcing the same
+frame on the same 000a:0000 collection - `03 41 40 03 3b` while charging, caught by
+its owner in #691. Both ids feed one icon, so the level read on the receiver stays
+on screen while the cable is in, marked charging; as everywhere in this family a
+charging frame's last byte is not taken as a level, following the vendor app.
+fa60 also carries other models, so the cable joins the receiver's icon only while the
+receiver's frames are the IN6's own model (or it has sent none); next to another
+mouse on fa60 it keeps an icon of its own (PR #715 review). A kept level belongs to
+the model that sent it and is never reused for another model's charging frame.
 """
 from __future__ import annotations
 
@@ -82,15 +94,30 @@ VID = 0x1D57
 # (#228), the X11 shape under a model code of its own.
 PIDS = {
     0xFA65: ("Inphic In9 Pro", (0x95, 0x90, 0x93, 0x99, 0x3F)),
-    0xFA60: ("Attack Shark X11 / R1 / X3 Max", (0x55, 0x10, 0x4E, 0x07)),
+    0xFA60: ("Attack Shark X11 / R1 / X3 Max", (0x55, 0x10, 0x4E, 0x07, 0x41)),
+    0xFA41: ("Inphic IN6", (0x41,)),
 }
+# A mouse that leaves its receiver for a wired id while it charges: the wired id
+# feeds the receiver's icon, so one mouse keeps one icon (#691, as in rapoo.py) -
+# cable id -> (receiver id, the model code both must carry). Cables are polled after
+# the receivers (PIDS order), so the receiver's model is known first.
+CABLE_ICON = {0xFA41: (0xFA60, 0x41)}
+# Receivers whose model code names the mouse (one code per model, in every frame):
+# there a kept level is reused only for the model that sent it. The fa65 family
+# changes its code with the frame type (0x95 level, 0x93 charging), so not there.
+ONE_CODE_PER_MOUSE = {receiver for receiver, _ in CABLE_ICON.values()}
 # PR #407, pinned 675198a6b37bb221, Delux M900 Pro receiver capture:
 # 1D57:FA65, input 03 3F 40 01 4A = 74%. This adds a passive observed
 # model, not a request or a claim about its FA60 sibling.
 # An Attack Shark X11 revision announces the X11 shape under model code 0x07
 # on the fa60 receiver (manufacturer string "LXDDZ"): a read-only probe of
 # 000a:0000 caught `03 07 40 01 5f` = 95 %, repeating while the mouse is awake.
-MODEL_NAMES = {(0xFA65, 0x3F): "Delux M900 Pro", (0xFA60, 0x07): "Attack Shark X11"}
+# The Inphic IN6 announces the X11 shape under model code 0x41 on its fa60 receiver
+# (manufacturer string "Beken"): its owner's read-only probe of 000a:0000 caught
+# `03 41 40 01 30` = 48 %, every ~4 s, while INPHIC HUB showed 48 % (#691).
+# Keyed by the icon's id and the model whose reading the icon shows.
+MODEL_NAMES = {(0xFA65, 0x3F): "Delux M900 Pro", (0xFA60, 0x07): "Attack Shark X11",
+               (0xFA60, 0x41): "Inphic IN6", (0xFA41, 0x41): "Inphic IN6"}
 
 REPORT_ID = 0x03                    # hidapi hands it back first on Windows
 CMD_BATTERY = 0x40
@@ -202,7 +229,10 @@ class InphicProvider(Provider):
         self._chosen: Dict[int, bytes] = {}                        # pid -> collection path
         self._hist: Dict[int, List[str]] = {}                      # pid -> recent frames
         self._swept: Dict[int, float] = {}                         # pid -> last sweep
-        self._model: Dict[int, int] = {}                           # observed valid frame only
+        self._model: Dict[int, int] = {}                           # pid -> model code seen
+        self._owner: Dict[int, Optional[int]] = {}                 # icon -> model shown
+        self._cable_icon: Dict[int, int] = {}                      # cable id -> icon used
+        self._on_cable: set = set()                                # cable ids present
 
     def _remember(self, pid: int, r, got) -> None:
         """Keep the last few frames per receiver for the diagnostics file (#228).
@@ -264,16 +294,31 @@ class InphicProvider(Provider):
             except Exception:
                 pass
 
+    def _icon(self, pid: int) -> int:
+        """The icon a transport feeds. A cable id joins its receiver's icon only
+        while the receiver's frames are its own model, or it has sent none - fa60
+        also carries other mice (PR #715 review)."""
+        if pid not in CABLE_ICON:
+            return pid
+        receiver, code = CABLE_ICON[pid]
+        return receiver if self._model.get(receiver) in (None, code) else pid
+
     def _poll_pid(self, pid: int, name: str, models: Tuple[int, ...],
                   mine: List[dict]) -> Optional[DeviceStatus]:
-        key = f"inphic:{pid:04x}"
-        self._diag.append(f"[Inphic] pid={pid:04x} '{name}' "
+        icon = self._icon(pid)               # state is per icon, so the level survives
+        if pid in CABLE_ICON:                # the switch between receiver and cable
+            self._cable_icon[pid] = icon
+        key = f"inphic:{icon:04x}"
+        # the model of the icon's reading names the header too, as on the icon (#691)
+        shown = self._owner.get(icon, self._model.get(pid))
+        self._diag.append(f"[Inphic] pid={pid:04x} "
+                          f"'{MODEL_NAMES.get((icon, shown), name)}' "
                           f"product='{(mine[0].get('product_string') or '').strip()}'")
 
         order = candidates(mine)
         chosen = self._chosen.get(pid)
         known = chosen is not None and any(d["path"] == chosen for d in order)
-        last = self._last.get(pid)
+        last = self._last.get(icon)
         now = time.time()
         since_heard = now - last[1] if last else None
         since_sweep = now - self._swept.get(pid, 0.0)
@@ -323,27 +368,36 @@ class InphicProvider(Provider):
                     self._chosen[pid] = d["path"]
                 break
 
-        name = MODEL_NAMES.get((pid, self._model.get(pid)), name)
         if got is not None:
             level, charging = got
             ts = time.time()
+            model = self._model.get(pid)
             if level is not None:
-                self._last[pid] = (level, ts)
-            elif last is not None:
-                self._last[pid] = (last[0], ts)       # a frame with no level: heartbeat
+                self._last[icon] = (level, ts)
+            elif last is not None and (self._owner.get(icon) == model
+                                       or icon not in ONE_CODE_PER_MOUSE):
+                self._last[icon] = (last[0], ts)      # a frame with no level: heartbeat
             else:
-                self._last[pid] = (None, ts)          # charging before any level was seen
-            self._charging[pid] = charging
-            return DeviceStatus(key, name, self._last[pid][0], charging, True,
+                # charging before any level was seen, or the kept level is another
+                # model's (PR #715 review): no level rather than a borrowed one
+                self._last[icon] = (None, ts)
+            self._owner[icon] = model
+            self._charging[icon] = charging
+            name = MODEL_NAMES.get((icon, model), name)
+            return DeviceStatus(key, name, self._last[icon][0], charging, True,
                                 "inphic", kind="mouse")
 
         # No frame in the window. The pushes come every couple of seconds, so a
         # single miss says nothing yet: the last level stays lit for a while,
         # then greys out, then the icon is hidden until the next frame.
+        name = MODEL_NAMES.get((icon, self._owner.get(icon)), name)
+        if pid in CABLE_ICON and icon != pid and \
+                self._owner.get(icon) not in (None, CABLE_ICON[pid][1]):
+            return None     # the receiver's icon holds another model's reading: not ours
         if last is not None:
             age = time.time() - last[1]
             if age < ASLEEP_KEEP:
-                return DeviceStatus(key, name, last[0], self._charging.get(pid, False),
+                return DeviceStatus(key, name, last[0], self._charging.get(icon, False),
                                     age < ONLINE_FRESH, "inphic", kind="mouse")
         return None
 
@@ -356,14 +410,32 @@ class InphicProvider(Provider):
         except Exception as e:  # pragma: no cover
             log.warning("hid.enumerate(inphic): %s", e)
             return []
-        out = []
+        present = {d.get("product_id") for d in infos}
+        for pid, (receiver, _) in CABLE_ICON.items():
+            if pid in self._on_cable and pid not in present:
+                # the cable came out: the mouse is back on battery, whatever the last
+                # frame said, until its receiver announces again
+                self._charging[self._cable_icon.get(pid, receiver)] = False
+        self._on_cable = {pid for pid in CABLE_ICON if pid in present}
+        for receiver, _ in CABLE_ICON.values():
+            if receiver not in present:
+                # the model belongs to the receiver's current connection: an unplugged
+                # X11's code must not decide which icon a wired IN6 uses (PR #715 review)
+                self._model.pop(receiver, None)
+        by_key: Dict[str, DeviceStatus] = {}
         for pid, (name, models) in PIDS.items():
             mine = [d for d in infos if d.get("product_id") == pid]
             if not mine:
                 continue
             st = self._poll_pid(pid, name, models, mine)
-            if st is not None:
-                out.append(st)
+            if st is None:
+                continue
+            seen = by_key.get(st.key)
+            # receiver and cable on one icon: a live reading beats a kept one, and
+            # of two live ones the charging one wins - the cable is in
+            if seen is None or (st.online, st.charging) > (seen.online, seen.charging):
+                by_key[st.key] = st
+        out = list(by_key.values())
         if self._hist:
             self._diag.append("  recent frames (newest last):")
             for pid in sorted(self._hist):

@@ -10,7 +10,7 @@ NEW = ["AulaProvider", "MchoseV9Provider", "DareuProvider", "ShieldProvider", "L
        "SonyInzoneProvider", "AtkNearlinkProvider", "FinalmouseProvider", "AtkKeyboardProvider",
        "HyperXAlphaWirelessProvider", "JabraProvider", "HyperXCloudFlightProvider", "MonsGeekProvider", "IoAuroraProvider",
        "EweadnProvider", "MchoseKbProvider", "NinjutsoSoraV3Provider", "MchoseK99Provider", "JblHidV3Provider", "CoolerMasterProvider", "RoyalKludgeProvider", "CherryProvider", "ZowieProvider", "FractalProvider", "JblQuantum350Provider",
-       "AkkoS9Provider", "WaizowlProvider"]
+       "AkkoS9Provider", "WaizowlProvider", "LogitechG321Provider"]
 
 
 class RegistrationTests(unittest.TestCase):
