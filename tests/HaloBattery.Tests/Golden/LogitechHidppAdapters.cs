@@ -155,7 +155,7 @@ public static class LogitechHidppAdapters
             Assert.Equal(Bytes(step.GetProperty("arguments").GetProperty("values").GetProperty("frame")), report.ToArray());
             Assert.Equal(report[2] == 0x81, shortHandle);
             headset = report[2] == 5; readIndex = 0;
-            return report.Length; // Python WireDevice.write returns None; transport requires a count.
+            return report.Length; // Python WireDevice.write returns len(frame) (27ac568d).
         }
         public byte[] Read(int length, int timeout, bool shortHandle)
         {
