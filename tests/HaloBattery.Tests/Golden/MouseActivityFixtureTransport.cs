@@ -45,7 +45,10 @@ public static partial class MouseActivityAdapters
         public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
         {
             Assert.Equal(0, productId); Assert.Equal(module == "atk_nearlink" ? 0x373b : module == "akko_s9" ? 0x36eb : 0x1915, vendorId);
-            AddEnumeration(Entries); return Entries.Select(RawInfo).ToArray();
+            AddEnumeration(Entries);
+            // akko_s9.py poll: the `mine` (1087) and `cable` (0087) list comprehensions are returns too
+            if (module == "akko_s9") foreach (int pid in new[] { 0x1087, 0x0087 }) AddEnumeration(Entries.Where(e => e.GetProperty("product_id").GetInt32() == pid).ToArray());
+            return Entries.Select(RawInfo).ToArray();
         }
         public void AddEnumeration(JsonElement[] entries)
         {
