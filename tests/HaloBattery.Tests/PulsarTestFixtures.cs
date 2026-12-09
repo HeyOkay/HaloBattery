@@ -52,6 +52,7 @@ internal sealed class PulsarTestTransport(IEnumerable<HidReplayStep> script) : I
     public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
     { var result = Checked(() => inner.Enumerate(vendorId, productId)); AfterEnumerate?.Invoke(vendorId); return result; }
     public IHidDevice OpenPath(byte[] path) { var d = new Device(Checked(() => inner.OpenPath(path)), this); AfterOpen?.Invoke(); return d; }
+    public IHidOutputReportChannel? OpenOutputReportChannel(byte[] path) => Checked(() => inner.OpenOutputReportChannel(path));
     public void Complete() { Assert.Empty(mismatches); inner.AssertComplete(); }
     private sealed class Device(IHidDevice inner, PulsarTestTransport owner) : IHidDevice
     {
@@ -96,6 +97,16 @@ internal static class PulsarTestWire
     public static HidReplayStep FeatureSend(string id = "a", int count = 65, byte[]? request = null) => new(HidReplayOperation.SendFeatureReport) { DeviceId = id, Request = request ?? SonixRequest(), Result = count };
     public static HidReplayStep FeatureRead(byte[]? reply = null, string id = "a") => new(HidReplayOperation.GetFeatureReport) { DeviceId = id, Length = 65, ReportId = 0, Response = reply ?? [] };
     public static HidReplayStep Close(string id = "a") => new(HidReplayOperation.Close) { DeviceId = id };
+    // #571: compx.set_output_query - open the channel, SET_REPORT the power frame, then
+    // read 17-byte reports: the first waits 700 ms, later ones 60 ms.
+    public static HidReplayStep OpenChannel(HidDeviceInfo info, string id = "s", int? result = null) => new(HidReplayOperation.OpenOutputReportChannel) { DeviceId = id, Request = info.Path, Result = result };
+    public static HidReplayStep SetReport(string id = "s", bool accepted = true) => new(HidReplayOperation.SetOutputReport) { DeviceId = id, Request = PowerRequest(), Result = accepted ? 1 : 0 };
+    public static void SetReportQuery(List<HidReplayStep> steps, HidDeviceInfo info, params byte[][] replies)
+    {
+        const string id = "s"; steps.Add(OpenChannel(info, id)); steps.Add(SetReport(id));
+        for (int i = 0; i < replies.Length; i++) steps.Add(Read(timeout: i == 0 ? 700 : 60, reply: replies[i], id: id));
+        steps.Add(Close(id));
+    }
     public static void Query(List<HidReplayStep> steps, HidDeviceInfo info, byte[]? reply, bool model = false, string id = "a")
     { steps.Add(Open(info, id)); steps.Add(Read(timeout: 30, id: id)); steps.Add(Write(model ? ModelRequest() : PowerRequest(), id)); steps.Add(Read(reply: reply, id: id)); steps.Add(Close(id)); }
     public static void BitQuery(List<HidReplayStep> steps, HidDeviceInfo info, byte level = 90, byte charging = 0, string id = "a")

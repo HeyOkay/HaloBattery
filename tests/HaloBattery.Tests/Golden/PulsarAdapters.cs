@@ -38,6 +38,7 @@ public static partial class PulsarAdapters
                 ("compx", "make_request") => EncodedBytes(CompXProtocol.MakeRequest(), "list"),
                 ("compx", "parse_power") => Power(CompXProtocol.ParsePower(Bytes(input.GetProperty("r")))),
                 ("compx", "voltage_mv") => CompXProtocol.VoltageMv(Bytes(input.GetProperty("r"))),
+                ("compx", "set_output_query") => SetOutputQuery(r),
                 ("pulsar_models", "model_name") => PulsarModelNames.ModelName(input.GetProperty("cid").GetInt32(), input.GetProperty("mid").GetInt32()),
                 ("pulsar", "make_model_request") => EncodedBytes(PulsarProvider.MakeModelRequest(), "list"),
                 ("pulsar", "make_sonix_request") => EncodedBytes(input.TryGetProperty("command", out var command) ? PulsarProvider.MakeSonixRequest(TupleBytes(command)) : PulsarProvider.MakeSonixRequest(), "list"),
@@ -63,6 +64,25 @@ public static partial class PulsarAdapters
         }
     }
     private static int? OptionalInt(JsonElement input, string name) => input.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null ? value.GetInt32() : null;
+    /// <summary>compx.set_output_query against tests/test_pulsar.py SetOutputQueryCancelTests'
+    /// fake kernel32/hid.dll, through the production HidApiNative SET_REPORT channel.</summary>
+    private static object? SetOutputQuery(GoldenObservation r)
+    {
+        byte[][] answers = r.Test switch
+        {
+            "test_pulsar.SetOutputQueryCancelTests.test_a_timed_out_read_is_waited_for_before_its_buffers_are_released" => [],
+            "test_pulsar.SetOutputQueryCancelTests.test_the_power_reply_is_returned_after_other_reports" => [SetReportMouseReport(), SetReportPowerReply()],
+            _ => throw new InvalidDataException("Unsourced set_output_query context: " + r.Test)
+        };
+        var api = new FakeHidSetReportApi(answers);
+        byte[]? reply = CompXProtocol.SetOutputQuery(new HaloBattery.Core.Transport.HidApiNative(null, api), Bytes(r.Inputs.GetProperty("path")), r.Inputs.GetProperty("timeout_ms").GetInt32());
+        return reply is null ? null : EncodedBytes(reply);
+    }
+    // test_the_power_reply_is_returned_after_other_reports: a mouse movement report, then
+    // make_request() with level 64 and the power flag set, its checksum recomputed.
+    internal static byte[] SetReportMouseReport() => [0x01, 0x00, 0x05, 0x00, .. new byte[13]];
+    internal static byte[] SetReportPowerReply()
+    { var power = CompXProtocol.MakeRequest(); power[6] = 64; power[7] = 1; power[16] = (byte)CompXProtocol.Checksum(power.AsSpan(0, 16)); return power; }
     private static byte[] TupleBytes(JsonElement value) => (value.ValueKind == JsonValueKind.Object ? value.GetProperty("tuple") : value).EnumerateArray().Select(v => checked((byte)v.GetInt32())).ToArray();
     private static (double When, int Level)? Anchor(JsonElement value)
     {

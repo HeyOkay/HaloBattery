@@ -4,7 +4,8 @@ namespace HaloBattery.Core.Providers.Vendors.Shared;
 
 // providers/compx.py: report8/17-byte CompX frame; python-pulsar-mouse-tool,
 // OpenMouse drivers/atk and mouse.xyz get_Crc(). Caps uses ONLY the accepted
-// desired-access-zero reader. This helper is not a provider and owns no HID IO.
+// desired-access-zero reader. This helper is not a provider; its only HID IO is
+// SetOutputQuery (compx.set_output_query), on the transport it is handed.
 // Cache includes unknown/null; paths are exact bytes, not normalized strings.
 public sealed class CompXProtocol(IGenericHidReportCaps? caps = null)
 {
@@ -56,5 +57,36 @@ public sealed class CompXProtocol(IGenericHidReportCaps? caps = null)
         try { result = reportCaps.Get(path); }
         catch (Exception e) when (e is not OperationCanceledException) { result = null; }
         token.ThrowIfCancellationRequested(); return result;
+    }
+
+    // providers/compx.py set_output_query (#571/#574): the same MakeRequest() frame sent as
+    // HID SET_REPORT for dongles that refuse the interrupt-OUT write (ATK 373B:1278), the
+    // reply read on the same handle. The interrupt-IN side also carries mouse movement, so
+    // up to twelve reports are read until one carries the power command (the reference
+    // tool tries twelve times): the first waits timeoutMs, later ones 60 ms.
+    public const int SetReportTimeoutMs = 700, SetReportAttempts = 12, SetReportLaterTimeoutMs = 60;
+
+    /// <summary>compx.set_output_query: the power reply, or null when the transport has no
+    /// SET_REPORT path, the open or the SET_REPORT is refused, or nothing answers.</summary>
+    public static byte[]? SetOutputQuery(HaloBattery.Core.Transport.IHidTransport transport, byte[] path, int timeoutMs = SetReportTimeoutMs, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(transport); token.ThrowIfCancellationRequested();
+        HaloBattery.Core.Transport.IHidOutputReportChannel? channel;
+        try { channel = transport.OpenOutputReportChannel(path); }
+        catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException) { return null; }
+        if (channel is null) return null;
+        try
+        {
+            if (!channel.SetOutputReport(MakeRequest())) return null;
+            for (int attempt = 0; attempt < SetReportAttempts; attempt++)
+            {
+                token.ThrowIfCancellationRequested();
+                byte[] data = channel.Read(PayloadLength, attempt == 0 ? timeoutMs : SetReportLaterTimeoutMs);
+                if (data.Length >= 2 && data[0] == Header && data[1] == PowerCommand) return data;
+            }
+            return null;
+        }
+        catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException) { return null; }
+        finally { try { channel.Dispose(); } catch (Exception e) when (e is not OutOfMemoryException) { } }
     }
 }

@@ -13,7 +13,11 @@ public enum HidReplayOperation
     SetNonBlocking,
     GetReportDescriptor,
     GetReportLengths,
-    Close
+    Close,
+    // compx.set_output_query (#571): the SET_REPORT channel; its reads are Read steps and
+    // its close a Close step on the same DeviceId.
+    OpenOutputReportChannel,
+    SetOutputReport
 }
 
 /// <summary>Normalized steps supplied by an explicit fixture adapter, never guessed from provider names.</summary>
@@ -77,6 +81,24 @@ public sealed class MockHidTransport : IHidTransport
         }
     }
 
+    /// <summary>A step with Result 0 scripts a transport without the SET_REPORT path (null).</summary>
+    public IHidOutputReportChannel? OpenOutputReportChannel(byte[] path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        lock (gate)
+        {
+            var step = Take(HidReplayOperation.OpenOutputReportChannel, expected => Same(expected.Request, path) && !opened.Contains(expected.DeviceId));
+            ThrowFailure(step);
+            if (step.Result == 0)
+            {
+                return null;
+            }
+
+            opened.Add(step.DeviceId);
+            return new Device(this, step.DeviceId);
+        }
+    }
+
     public void AssertComplete()
     {
         lock (gate)
@@ -130,7 +152,7 @@ public sealed class MockHidTransport : IHidTransport
         }
     }
 
-    private sealed class Device(MockHidTransport transport, string id) : IHidDevice
+    private sealed class Device(MockHidTransport transport, string id) : IHidDevice, IHidOutputReportChannel
     {
         private bool disposed;
         private HidReplayStep Step(HidReplayOperation operation, Func<HidReplayStep, bool>? matches = null)
@@ -141,6 +163,7 @@ public sealed class MockHidTransport : IHidTransport
 
         public int Write(ReadOnlySpan<byte> report) => WriteReport(HidReplayOperation.Write, report);
         public int SendFeatureReport(ReadOnlySpan<byte> report) => WriteReport(HidReplayOperation.SendFeatureReport, report);
+        public bool SetOutputReport(ReadOnlySpan<byte> report) => WriteReport(HidReplayOperation.SetOutputReport, report) != 0;
         private int WriteReport(HidReplayOperation operation, ReadOnlySpan<byte> report)
         {
             ValidateLength(report.Length);
