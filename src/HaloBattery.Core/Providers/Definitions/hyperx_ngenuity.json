@@ -35,6 +35,7 @@
       "preserveOfflineChargingKnown": true,
       "wakeOnInput": true,
       "wakeOnlyOffline": true,
+      "markRetainedAsleep": true,
       "clearOnNoIdentity": true,
       "sequence": {
         "steps": [
@@ -80,6 +81,7 @@
       "preserveOfflineChargingKnown": true,
       "wakeOnInput": true,
       "wakeOnlyOffline": true,
+      "markRetainedAsleep": true,
       "clearOnNoIdentity": true,
       "sequence": {
         "steps": [

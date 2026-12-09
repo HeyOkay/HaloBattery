@@ -146,7 +146,12 @@ public sealed partial class PulsarProvider : IDeviceProvider
                 charging = false;
             }
             if (present.Contains(key))
-            { Note($"[Pulsar] {name} did not answer; keeping {cached.Level}%{(charging ? " (charging)" : "")} greyed (its receiver is still plugged in)"); output.Add(new(key, name, cached.Level, charging, false, Name, Kind: cached.Kind, WakeOnInput: true)); }
+            {
+                // Source: providers/pulsar.py (#569). A mouse the receiver can no longer hear is
+                // asleep, so its kept reading never keeps the charging flag (#109).
+                Note($"[Pulsar] {name} did not answer; keeping {cached.Level}%{(charging ? " (was charging)" : "")} greyed (its receiver is still plugged in; asleep, not charging)");
+                output.Add(new(key, name, cached.Level, false, false, Name, Kind: cached.Kind, WakeOnInput: true, Asleep: true));
+            }
             else { last.Remove(key); viaCable.Remove(key); models.Remove(key); }
         }
         token.ThrowIfCancellationRequested(); return output;

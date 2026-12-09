@@ -328,6 +328,12 @@ public sealed class NativeTrayHostTests
         foreach(uint message in new[]{0x0218u,0x0219u})
             SendMessageW(host.WindowHandle,message,0,0);
         Assert.Empty(messages);
+        // halo/device_events.py (#569): device-tree and resume broadcasts reach the debounce; suspend
+        // and DBT_CONFIGCHANGED stay native. (User32 does not deliver a hand-made DBT_DEVICEARRIVAL
+        // without its DEV_BROADCAST_HDR; DeviceEventsTests covers that classification.)
+        SendMessageW(host.WindowHandle,0x0219,7,0);SendMessageW(host.WindowHandle,0x0218,0x12,0);SendMessageW(host.WindowHandle,0x0218,7,0);
+        SendMessageW(host.WindowHandle,0x0218,4,0);SendMessageW(host.WindowHandle,0x0219,1,0);
+        Assert.Equal(new[]{0x0219u,0x0218u,0x0218u},messages);messages.Clear();
         foreach(uint message in new[]{0x001Au,0x007Eu})
             SendMessageW(host.WindowHandle,message,0,0);
         nint rectangle=Marshal.AllocHGlobal(16);

@@ -184,7 +184,8 @@ public static class GoldenValues
         var fields = decoded.Fields;
         string Text(string key) => (string)fields[key]!;
         bool Flag(string key) => (bool)fields[key]!;
-        return new(Text("key"), Text("name"), (int? )fields["level"], Flag("charging"), Flag("online"), Text("source"), Text("approx"), Text("kind"), Text("via"), Flag("wake_on_input"), Flag("charging_known"), Flag("polling_paused"), Flag("polling_stale"), Text("ui_message"), (IReadOnlyDictionary<string, object?>)fields["ui_params"]!);
+        bool Optional(string key) => fields.ContainsKey(key) && Flag(key);
+        return new(Text("key"), Text("name"), (int? )fields["level"], Flag("charging"), Flag("online"), Text("source"), Text("approx"), Text("kind"), Text("via"), Flag("wake_on_input"), Flag("charging_known"), Flag("polling_paused"), Flag("polling_stale"), Optional("full"), Optional("asleep"), Text("ui_message"), (IReadOnlyDictionary<string, object?>)fields["ui_params"]!);
     }
 
     public static void RequireKeys(JsonElement value, params string[] keys)

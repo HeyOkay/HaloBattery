@@ -339,7 +339,8 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
         output.Add(new(group.Key, use && group.CacheName ? saved!.DisplayName ?? group.Name : rememberedNames.GetValueOrDefault(group.Key) ?? group.Name,
             use ? saved!.Level : null, use && group.PreserveOfflineCharging && saved!.Charging,
             false, group.StatusProvider ?? Name, Kind: group.Kind, WakeOnInput: group.WakeOnInput && (!group.WakeOnlyWithLevel || use),
-            ChargingKnown: use && group.PreserveOfflineChargingKnown ? saved!.ChargingKnown : group.OfflineChargingKnown ?? true));
+            ChargingKnown: use && group.PreserveOfflineChargingKnown ? saved!.ChargingKnown : group.OfflineChargingKnown ?? true,
+            Asleep: use && group.MarkRetainedAsleep));
     }
 
     private async Task<CandidateResult> ReadCandidate(Candidate candidate, CancellationToken token)

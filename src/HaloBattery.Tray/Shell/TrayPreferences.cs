@@ -36,8 +36,10 @@ internal sealed class TrayPreferences(JsonObject config)
         return new(status.Level, status.Charging, status.Online || status.PollingPaused || retainedPhone, pixels, kind, light,
             Low(status), Flag("filled_icons"), percentage, !percentage && (!Flag("badges", true) || kind == "none"),
             Text("ring_style") == "classic", ForceActive: status.PollingPaused,
-            AnimationPhase: Flag("animation", true) && status.Charging && status.Online ? phase : 0,
-            Brand: brand, BrandColor: brand != "default" && Boolean(Map("controller_colors", status.Key)));
+            // A fully charged device keeps its green ring but stops breathing (#569).
+            AnimationPhase: Flag("animation", true) && status.Charging && status.Online && !status.Full ? phase : 0,
+            Brand: brand, BrandColor: brand != "default" && Boolean(Map("controller_colors", status.Key)),
+            FullyCharged: status.Full);
     }
     public IReadOnlySet<string> Disabled => (config["disabled_providers"] as JsonArray)?
         .OfType<JsonValue>().Select(v => v.TryGetValue<string>(out string? text) ? text : null)

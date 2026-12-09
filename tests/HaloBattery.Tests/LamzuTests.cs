@@ -42,7 +42,7 @@ public sealed class LamzuTests
     [Theory]
     [InlineData(299999,true)] [InlineData(300000,false)]
     public async Task MayaSilentPresentCacheUsesStrictThreeHundredSecondBoundary(long age,bool retained)
-    { var a=Maya();var s=new List<HidReplayStep>{Enum(0x373e,a)};MayaQuery(s,a,AuroraReply(81));s.Add(Enum(0x373e,a));MayaQuery(s,a,null);var t=new AuroraMouseTransport(s);var p=new LamzuProvider(t,t.Clock);await p.PollAsync();t.Clock.Milliseconds+=age-500;var r=await p.PollAsync();if(retained){var v=Assert.Single(r);Assert.Equal(81,v.Level);Assert.False(v.Online);}else Assert.Empty(r);t.Complete(); }
+    { var a=Maya();var s=new List<HidReplayStep>{Enum(0x373e,a)};MayaQuery(s,a,AuroraReply(81));s.Add(Enum(0x373e,a));MayaQuery(s,a,null);var t=new AuroraMouseTransport(s);var p=new LamzuProvider(t,t.Clock);await p.PollAsync();t.Clock.Milliseconds+=age-500;var r=await p.PollAsync();if(retained){var v=Assert.Single(r);Assert.Equal(81,v.Level);Assert.False(v.Online);Assert.True(v.Asleep);}else Assert.Empty(r);t.Complete(); }
 
     [Fact]
     public async Task UnknownMayaPidAndWrongCollectionNeverOpen()
@@ -91,7 +91,7 @@ public sealed class LamzuTests
     [Theory]
     [InlineData(299999,true)] [InlineData(300000,false)]
     public async Task ThornPresentSilentCacheUsesPollStartTimeAndStrictAge(long age,bool retained)
-    {var a=Thorn();var s=new List<HidReplayStep>{Enum(0x3554,a)};ThornQuery(s,a,CompxReply(73,1));s.Add(Enum(0x3554,a));ThornQuery(s,a,null);var t=new AuroraMouseTransport(s);var p=new LamzuAtlantisProvider(t,t.Clock,t.Caps);await p.PollAsync();t.Clock.Milliseconds=age;var r=await p.PollAsync();if(retained){var v=Assert.Single(r);Assert.Equal(73,v.Level);Assert.True(v.Charging);Assert.False(v.Online);Assert.True(v.WakeOnInput);}else Assert.Empty(r);t.Complete();}
+    {var a=Thorn();var s=new List<HidReplayStep>{Enum(0x3554,a)};ThornQuery(s,a,CompxReply(73,1));s.Add(Enum(0x3554,a));ThornQuery(s,a,null);var t=new AuroraMouseTransport(s);var p=new LamzuAtlantisProvider(t,t.Clock,t.Caps);await p.PollAsync();t.Clock.Milliseconds=age;var r=await p.PollAsync();if(retained){var v=Assert.Single(r);Assert.Equal(73,v.Level);Assert.True(v.Charging);Assert.False(v.Online);Assert.True(v.Asleep);Assert.True(v.WakeOnInput);}else Assert.Empty(r);t.Complete();}
 
     [Fact]
     public async Task ThornRemovalDropsLastWhereMayaSourceRetainsItWithoutDisplayingAbsentDevice()

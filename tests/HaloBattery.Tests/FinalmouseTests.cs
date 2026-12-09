@@ -55,7 +55,7 @@ public sealed class FinalmouseTests
     [Theory]
     [InlineData(299999,true)] [InlineData(300000,false)]
     public async Task FrozenSourceClockRetainsSilentPresentLevelOnlyStrictlyBeforeThreeHundredSeconds(long age,bool retained)
-    {var a=Ulx();var s=new List<HidReplayStep>{Enum(0x361d,a)};UlxRead(s,a,80,1);s.Add(Enum(0x361d,a));s.Add(Open(a));UlxAsk(s,36,[0]);s.Add(Close());var t=new HeldStatefulMouseTransport(s);t.AdvanceReadTime=false;var p=new FinalmouseProvider(t,t.Clock);await p.PollAsync();t.Clock.Milliseconds=age;var values=await p.PollAsync();if(retained){var r=Assert.Single(values);Assert.Equal(80,r.Level);Assert.True(r.Charging);Assert.False(r.Online);Assert.True(r.WakeOnInput);}else Assert.Empty(values);t.Complete();}
+    {var a=Ulx();var s=new List<HidReplayStep>{Enum(0x361d,a)};UlxRead(s,a,80,1);s.Add(Enum(0x361d,a));s.Add(Open(a));UlxAsk(s,36,[0]);s.Add(Close());var t=new HeldStatefulMouseTransport(s);t.AdvanceReadTime=false;var p=new FinalmouseProvider(t,t.Clock);await p.PollAsync();t.Clock.Milliseconds=age;var values=await p.PollAsync();if(retained){var r=Assert.Single(values);Assert.Equal(80,r.Level);Assert.True(r.Charging);Assert.False(r.Online);Assert.True(r.Asleep);Assert.True(r.WakeOnInput);}else Assert.Empty(values);t.Complete();}
 
     [Fact]
     public async Task CableFirmwarePidAndNonVendorPagesNeverOpenOrSendAnything()

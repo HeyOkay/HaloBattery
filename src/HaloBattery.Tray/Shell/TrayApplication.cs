@@ -156,7 +156,7 @@ public sealed partial class TrayApplication : IDisposable
     {
         var device = Devices.FirstOrDefault(d => d.Key == key) ?? Devices.FirstOrDefault()
             ?? new DeviceStatus(PlaceholderKey, Tr("menu.no_devices"), Online:false);
-        return preferences.RenderOptions(device,size,lightTaskbar,0);
+        return preferences.RenderOptions(device.WithPowerState(),size,lightTaskbar,0);
     }
 
 
@@ -365,8 +365,10 @@ public sealed partial class TrayApplication : IDisposable
             if (reportedErrors.Add(error)) { if (reportedErrors.Count > 128) reportedErrors.Clear(); Log(error); }
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var freshStatuses = new List<DeviceStatus>();
-        foreach (var status in snapshot.Statuses)
+        foreach (var reported in snapshot.Statuses)
         {
+            // with_power_state (#569): full at a live charging 100 %, never charging while asleep.
+            var status = reported.WithPowerState();
             if (!StatusEnabled(status, snapshot)) continue;
             if(snapshot.FreshKeys.Contains(status.Key))dayHistory.Observe(status,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d);
             if (preferences.Hidden(status.Key)) continue;
@@ -414,9 +416,11 @@ public sealed partial class TrayApplication : IDisposable
                 string left = Flag("time_left", true) && TrayTooltipCache.UsesEta(status) && history.SecondsLeft(status.Key, status.Level) is double seconds ? localizer.FormatLeft(seconds, Language) : "";
                 string tooltip = status.Key == PlaceholderKey ? Tr("menu.no_devices") : tooltipCache.Get(localizer,status,DisplayName(status),left,Language);
                 var desired = (renderOptions, tooltip);
-                if(selectedAsset is not null && renderOptions.Charging && renderOptions.Online && Flag("animation",true))activeCustom.Add((selectedAsset,renderOptions));
+                // icon_render_state (#569): a fully charged device shows a steady ring.
+                bool animate = renderOptions.Charging && renderOptions.Online && !status.Full && Flag("animation", true);
+                if(selectedAsset is not null && animate)activeCustom.Add((selectedAsset,renderOptions));
                 if (!force && rendered.TryGetValue(status.Key, out var previous) && previous == desired && renderedSelections.GetValueOrDefault(status.Key)==(selectedAsset??"")) continue;
-                if (renderOptions.Charging && renderOptions.Online && Flag("animation", true))
+                if (animate)
                 {
                     Interlocked.Increment(ref Diagnostics.TrayRuntimeMetrics.AnimationStatePublications);
                     var state = renderOptions;
@@ -451,7 +455,11 @@ public sealed partial class TrayApplication : IDisposable
     private void OnMessage(uint message, nuint wParam, nint lParam, int nativeMessageTime)
     {
         if(disposed)return;
-        if (message == 0x0219 && wParam == 7) { lifecycle.DeviceChanged(); return; }
+        switch (DeviceEvents.Classify(message, wParam))
+        {
+            case DeviceEvents.Device: lifecycle.DeviceChanged(); return;
+            case DeviceEvents.Resume: lifecycle.Resumed(); return;
+        }
         if (message == 0x0016 && wParam != 0) { presentation.Exit(); return; }
         if (lifecyclePolicy.Message(message) == TrayLifecycleAction.ExplorerRestarted)
         {

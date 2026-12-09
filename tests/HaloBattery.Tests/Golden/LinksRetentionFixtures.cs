@@ -113,7 +113,7 @@ public static partial class LinksRetentionAdapters
                 Ngen(); Assert.Empty(await Poll()); break;
             case ("hyperx_ngenuity", "test_a_sleeping_mouse_keeps_its_reading_greyed"):
                 var sleepingNgen = Ngen(0xd97, NgenuityLink(), NgenuityBattery(55)); Reading(await Poll(), "hyperx_ngenuity:0d97", 55);
-                sleepingNgen.Responses.Clear(); Assert.True(Reading(await Poll(), "hyperx_ngenuity:0d97", 55, online: false).WakeOnInput); break;
+                sleepingNgen.Responses.Clear(); { var kept = Reading(await Poll(), "hyperx_ngenuity:0d97", 55, online: false); Assert.True(kept.WakeOnInput); Assert.True(kept.Asleep); } break;
             case ("hyperx_ngenuity", "test_the_other_pid_is_claimed_too"):
                 Ngen(0xf98, NgenuityLink(), NgenuityBattery(33)); Reading(await Poll(), "hyperx_ngenuity:0f98", 33); break;
 

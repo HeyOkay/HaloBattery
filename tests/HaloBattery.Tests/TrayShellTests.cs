@@ -178,7 +178,7 @@ public sealed class TrayShellTests
     public void DebouncedDeviceWatcherSignalsAreNotDelayedOrReinterpretedAsNativeBroadcasts()
     {
         var policy = new TrayLifecycle(0);
-        // The independently tested ModernLifecycleEvents coalesces 350 ms of events;
+        // The independently tested ModernLifecycleEvents coalesces 1.2 s of events;
         // this boundary consumes its completed signal without adding a second delay.
         Assert.Equal(TrayLifecycleAction.DevicesChanged, policy.Signal(HaloBattery.Tray.Lifecycle.LifecycleSignal.DevicesChanged));
         Assert.Equal(TrayLifecycleAction.None, policy.Signal((HaloBattery.Tray.Lifecycle.LifecycleSignal)999));

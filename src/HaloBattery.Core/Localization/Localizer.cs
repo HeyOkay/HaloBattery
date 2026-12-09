@@ -306,7 +306,11 @@ public sealed class Localizer
         }
 
         var text = Render("state.level");
-        if (s.Charging)
+        if (s.Full)
+        {
+            text = Render("state.fully_charged", text);
+        }
+        else if (s.Charging)
         {
             text = Render("state.charging", text);
         }

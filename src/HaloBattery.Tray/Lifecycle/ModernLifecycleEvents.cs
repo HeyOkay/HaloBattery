@@ -14,8 +14,14 @@ public sealed class ModernLifecycleEvents : IDisposable
     private IDisposable? subscriptions;
     private ITimer? debounce;
     private long deviceGeneration;
+    private string pendingReason = "";
     private bool disposed, started;
     public event Action<Exception>? Error;
+    /// <summary>The reason ("device" or "resume") and time of the last coalesced device event (#569).</summary>
+    public string LastDeviceEventReason { get { lock (gate) return lastReason; } }
+    public DateTimeOffset? LastDeviceEventAt { get { lock (gate) return lastAt; } }
+    private string lastReason = "";
+    private DateTimeOffset? lastAt;
     public ModernLifecycleEvents(Action<LifecycleSignal> sink, TimeProvider? timeProvider = null)
         : this(sink, timeProvider, callback => new NativeLifecycleSubscriptions(callback)) { }
     internal ModernLifecycleEvents(Action<LifecycleSignal> sink, TimeProvider? timeProvider,
@@ -46,13 +52,26 @@ public sealed class ModernLifecycleEvents : IDisposable
     private void PlatformSignal(LifecycleSignal signal)
     {
         if (signal == LifecycleSignal.DevicesChanged) DeviceChanged();
-        else Publish(signal);
+        else
+        {
+            Publish(signal);
+            if (signal == LifecycleSignal.Resume) Resumed();
+        }
     }
-    public void DeviceChanged()
+    /// <summary>A device interface arrived or left: one refresh 1.2 s after the last event.</summary>
+    public void DeviceChanged() => Signal(DeviceEvents.Device);
+    /// <summary>The PC resumed: one refresh 3 s later, when the devices answer again.</summary>
+    public void Resumed() => Signal(DeviceEvents.Resume);
+    // Port of halo/device_events.py DeviceEventWatcher._signal/_fire (#569). A dock's burst of
+    // interfaces is coalesced into one DevicesChanged; a resume wins over the device messages it
+    // produces, and a pending device message is replaced rather than queued: one poll sees both.
+    private void Signal(string reason)
     {
         lock (gate)
         {
             if (disposed) return;
+            if (reason == DeviceEvents.Resume || pendingReason != DeviceEvents.Resume) pendingReason = reason;
+            TimeSpan delay = pendingReason == DeviceEvents.Resume ? DeviceEvents.ResumeDelay : DeviceEvents.DeviceDelay;
             debounce?.Dispose(); long version = ++deviceGeneration;
             debounce = time.CreateTimer(_ =>
             {
@@ -60,9 +79,10 @@ public sealed class ModernLifecycleEvents : IDisposable
                 {
                     if (disposed || version != deviceGeneration) return;
                     debounce?.Dispose(); debounce = null;
+                    lastReason = pendingReason; lastAt = time.GetUtcNow(); pendingReason = "";
                 }
                 Publish(LifecycleSignal.DevicesChanged);
-            }, null, TimeSpan.FromMilliseconds(350), Timeout.InfiniteTimeSpan);
+            }, null, delay, Timeout.InfiniteTimeSpan);
         }
     }
     private void Publish(LifecycleSignal signal)

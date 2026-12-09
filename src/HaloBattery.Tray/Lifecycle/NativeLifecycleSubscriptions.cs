@@ -8,7 +8,7 @@ namespace HaloBattery.Tray.Lifecycle;
 internal sealed class NativeLifecycleSubscriptions : IDisposable
 {
     private readonly Action<LifecycleSignal> sink;
-    private CfgMgrHidNotifications? devices;
+    private CfgMgrDeviceNotifications? devices;
     private int disposed;
 
     internal NativeLifecycleSubscriptions(Action<LifecycleSignal> sink)
@@ -18,7 +18,7 @@ internal sealed class NativeLifecycleSubscriptions : IDisposable
         {
             SystemEvents.UserPreferenceChanged += PreferencesChanged;
             SystemEvents.PowerModeChanged += PowerChanged;
-            devices = new CfgMgrHidNotifications(() => Publish(LifecycleSignal.DevicesChanged));
+            devices = new CfgMgrDeviceNotifications(DeviceEvents.Interfaces, () => Publish(LifecycleSignal.DevicesChanged));
             // DeviceWatcher previously delivered initial membership as Added events.
             Publish(LifecycleSignal.DevicesChanged);
         }
@@ -48,8 +48,10 @@ internal sealed class NativeLifecycleSubscriptions : IDisposable
 // 1274-1306 CM_NOTIFY_FILTER,1312-1333 CM_NOTIFY_ACTION,1368-1381 callback,
 // 4657-4669 registration/unregistration. CM_NOTIFY_FILTER's largest union member
 // is WCHAR[200], following four DWORDs:416 bytes. GUID_DEVINTERFACE_HID is the
-// SDK shared/hidclass.h interface class. No request is sent to any device.
-internal sealed unsafe partial class CfgMgrHidNotifications : IDisposable
+// SDK shared/hidclass.h interface class; halo/device_events.py (#569) also listens
+// for GUID_DEVINTERFACE_USB_DEVICE (usbiodef.h) and GUID_BTHPORT_DEVICE_INTERFACE
+// (bthdef.h). No request is sent to any device.
+internal sealed unsafe partial class CfgMgrDeviceNotifications : IDisposable
 {
     [StructLayout(LayoutKind.Explicit, Size = 416)]
     private struct Filter
@@ -61,21 +63,28 @@ internal sealed unsafe partial class CfgMgrHidNotifications : IDisposable
 
     private readonly Action changed;
     private GCHandle context;
-    private nint registration;
+    private readonly List<nint> registrations = [];
     private int disposed, queued;
 
-    internal CfgMgrHidNotifications(Action changed)
+    internal CfgMgrDeviceNotifications(IReadOnlyList<Guid> interfaces, Action changed)
     {
         this.changed = changed;
         context = GCHandle.Alloc(this);
-        var filter = new Filter { Size = (uint)sizeof(Filter), Type = 0,
-            ClassGuid = new Guid("4d1e55b2-f16f-11cf-88cb-001111000030") };
-        try
+        uint failure = 0;
+        foreach (var classGuid in interfaces)
         {
-            uint result = CM_Register_Notification(&filter, GCHandle.ToIntPtr(context), &Callback, out registration);
-            if (result != 0) throw new IOException("CM_Register_Notification failed: " + result);
+            // Like DeviceEventWatcher: each interface class is optional; the watcher
+            // runs while at least one registration was accepted.
+            var filter = new Filter { Size = (uint)sizeof(Filter), Type = 0, ClassGuid = classGuid };
+            uint result = CM_Register_Notification(&filter, GCHandle.ToIntPtr(context), &Callback, out nint registration);
+            if (result == 0) registrations.Add(registration);
+            else failure = result;
         }
-        catch { context.Free(); throw; }
+        if (registrations.Count == 0)
+        {
+            context.Free();
+            throw new IOException("CM_Register_Notification failed: " + failure);
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
@@ -83,7 +92,7 @@ internal sealed unsafe partial class CfgMgrHidNotifications : IDisposable
     {
         try
         {
-            if (GCHandle.FromIntPtr(context).Target is CfgMgrHidNotifications owner && action <= 1)
+            if (GCHandle.FromIntPtr(context).Target is CfgMgrDeviceNotifications owner && action <= 1)
             {
                 // Never execute consumer code in a cfgmgr32 callback: consumers may
                 // dispose the owner, and unregister must not wait on its own callback.
@@ -105,14 +114,19 @@ internal sealed unsafe partial class CfgMgrHidNotifications : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref disposed, 1) != 0) return;
-        uint result = CM_Unregister_Notification(registration);
-        if (result != 0)
+        uint failure = 0;
+        foreach (nint registration in registrations)
+        {
+            uint result = CM_Unregister_Notification(registration);
+            if (result != 0) failure = result;
+        }
+        registrations.Clear();
+        if (failure != 0)
         {
             // A failed unregister is not permission to free a live callback context.
             // Keep the rooted inert owner rather than expose a native use-after-free.
-            throw new IOException("CM_Unregister_Notification failed: " + result);
+            throw new IOException("CM_Unregister_Notification failed: " + failure);
         }
-        registration = 0;
         context.Free();
     }
 

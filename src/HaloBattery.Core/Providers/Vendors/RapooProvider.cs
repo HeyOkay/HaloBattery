@@ -106,7 +106,10 @@ public sealed class RapooProvider : IDeviceProvider
         foreach (var item in last)
         {
             if (found.ContainsKey(item.Key) || now - item.Value.When >= 300) continue;
-            var label = meta.GetValueOrDefault(item.Key, (Name: "Rapoo device", Kind: "mouse")); output.Add(new(item.Key, label.Name, item.Value.Level, item.Value.Charging, false, Name, Kind: label.Kind));
+            var label = meta.GetValueOrDefault(item.Key, (Name: "Rapoo device", Kind: "mouse"));
+            // A mouse that stopped answering is asleep or off, not on a charger: its last
+            // reading keeps the level, never the charging flag (#109; providers/rapoo.py #569).
+            output.Add(new(item.Key, label.Name, item.Value.Level, false, false, Name, Kind: label.Kind, WakeOnInput: true, Asleep: true));
         }
         token.ThrowIfCancellationRequested(); return output;
     }

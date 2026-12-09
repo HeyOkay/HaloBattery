@@ -113,7 +113,7 @@ public sealed class PulsarTests
         Poll(steps, [a], (vid, sonix) => { if (vid == 0x3554 && !sonix) Query(steps, a, Power(30)); }); Poll(steps, []);
         var t = new PulsarTestTransport(steps); var p = t.Provider(); var wired = Assert.Single(await p.PollAsync()); Assert.Equal("pulsar:3554f58a", wired.Key); Assert.Equal(60, wired.Level); Assert.True(wired.Charging);
         Assert.Equal("pulsar:3554f58a", p.LegacyKeyAliases[$"pulsar:{cableVid:x4}{cablePid:x4}"]);
-        t.Clock.WallOffset += 86400 * 100; var grey = Assert.Single(await p.PollAsync()); Assert.Equal(60, grey.Level); Assert.False(grey.Online); Assert.True(grey.WakeOnInput); Assert.False(grey.Charging);
+        t.Clock.WallOffset += 86400 * 100; var grey = Assert.Single(await p.PollAsync()); Assert.Equal(60, grey.Level); Assert.False(grey.Online); Assert.True(grey.WakeOnInput); Assert.False(grey.Charging); Assert.True(grey.Asleep);
         Assert.Equal("VXE R1 Pro / R1 Pro Max (2.4 GHz)", grey.Name); Assert.Empty(p.LegacyKeyAliases);
         Assert.True(p.SnapshotState().Last[grey.Key].Charging); Assert.Contains(grey.Key, p.SnapshotState().ViaCable);
         Assert.Equal(30, Assert.Single(await p.PollAsync()).Level); Assert.Empty(p.SnapshotState().ViaCable);
@@ -126,7 +126,7 @@ public sealed class PulsarTests
         Poll(steps, [a, unknown], (vid, sonix) => { if (vid == 0x3554 && !sonix) Query(steps, a, Power(80)); });
         Poll(steps, [a, unknown], (vid, sonix) => { if (vid == 0x3554 && !sonix) Query(steps, a, null); });
         var t = new PulsarTestTransport(steps); var p = t.Provider(); Assert.Equal("keyboard", Assert.Single(await p.PollAsync()).Kind);
-        t.Clock.WallOffset += 1e9; var grey = Assert.Single(await p.PollAsync()); Assert.Equal("keyboard", grey.Kind); Assert.False(grey.Online); Assert.True(grey.WakeOnInput); t.Complete();
+        t.Clock.WallOffset += 1e9; var grey = Assert.Single(await p.PollAsync()); Assert.Equal("keyboard", grey.Kind); Assert.False(grey.Online); Assert.True(grey.WakeOnInput); Assert.True(grey.Asleep); t.Complete();
     }
     [Fact]
     public async Task NearLinkReceiverUsesOnlyBitChannelAndNeverCompXFramesOrVoltageTail()

@@ -91,7 +91,8 @@ public sealed class SettingsPreviewRenderer : IDisposable
             ? new(232, 17, 35, 255) : o.Level <= Math.Max(o.LowThreshold, 10) + 10
             ? new(255, 185, 0, 255) : foreground;
         // Metadata uses the same pulse even for an unknown-level charging frame.
-        if (o.Charging && o.Online)
+        // A fully charged device keeps a steady green ring (#569).
+        if (o.Charging && o.Online && !o.FullyCharged)
             color = color with { A = (byte)(color.A * IconRenderer.BreathLevel(Phase(o.AnimationPhase))) };
         return color;
     }

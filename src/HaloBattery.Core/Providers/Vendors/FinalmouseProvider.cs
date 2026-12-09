@@ -97,7 +97,7 @@ public sealed class FinalmouseProvider : IDeviceProvider
             if (reading.Level is int level)
             { last[key] = (level, reading.Charging, clock.UnixSeconds); result.Add(new(key, model, level, reading.Charging, true, Name, Kind: "mouse")); continue; }
             if (reading.Linked == false) diagnostics.Add("  the mouse is not connected to the dongle (off or asleep)");
-            if (last.TryGetValue(key, out var old) && clock.UnixSeconds - old.When < 300) result.Add(new(key, model, old.Level, old.Charging, false, Name, Kind: "mouse", WakeOnInput: true));
+            if (last.TryGetValue(key, out var old) && clock.UnixSeconds - old.When < 300) result.Add(new(key, model, old.Level, old.Charging, false, Name, Kind: "mouse", WakeOnInput: true, Asleep: true));
         }
         token.ThrowIfCancellationRequested(); return result;
     }

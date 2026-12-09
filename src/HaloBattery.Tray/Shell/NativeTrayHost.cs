@@ -308,9 +308,11 @@ internal sealed unsafe class NativeTrayHost : IDisposable
                 return;
             }
         }
-        else if (message == 0x0219 && wParam == 7) // DBT_DEVNODES_CHANGED supplements cfgmgr32 HID membership.
+        else if (Lifecycle.DeviceEvents.Classify(message, wParam) is not null)
         {
-            // Forward only the device-tree invalidation, to the existing debounce.
+            // Device arrival/removal/DBT_DEVNODES_CHANGED and resume broadcasts supplement
+            // cfgmgr32 interface membership (halo/device_events.py, #569). Forward only
+            // these, to the existing debounce.
         }
         else if (message is 0x0218 or 0x0219)
         {

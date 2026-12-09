@@ -28,8 +28,9 @@ public sealed partial class TrayApplication
         {
             var snapshot = polling.Snapshot;
             var result = new Dictionary<string, DeviceStatus>(StringComparer.Ordinal);
+            // Settings shows the tray's power states (with_power_state, #569).
             foreach (var status in snapshot.Statuses)
-                if (StatusEnabled(status, snapshot)) result[status.Key] = status;
+                if (StatusEnabled(status, snapshot)) result[status.Key] = status.WithPowerState();
             foreach (var status in statuses.Values)
                 if (status.Key != PlaceholderKey && StatusEnabled(status, snapshot)) result.TryAdd(status.Key, status);
             if (config["hidden"] is JsonObject hidden)

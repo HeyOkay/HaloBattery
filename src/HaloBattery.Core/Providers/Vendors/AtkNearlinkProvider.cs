@@ -115,7 +115,7 @@ public sealed class AtkNearlinkProvider : IDeviceProvider
             if (present.Contains(key))
             {
                 diagnostics.Add($"[ATK Nearlink] {old.Name} did not answer; keeping {old.Level}%{(old.Charging ? " (charging)" : "")} greyed (its receiver is still plugged in)");
-                output.Add(new(key, old.Name, old.Level, old.Charging, false, Name, Kind: "mouse", WakeOnInput: true));
+                output.Add(new(key, old.Name, old.Level, old.Charging, false, Name, Kind: "mouse", WakeOnInput: true, Asleep: true));
             }
             else last.Remove(key);
         }
