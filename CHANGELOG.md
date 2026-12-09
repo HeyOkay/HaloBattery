@@ -6,6 +6,33 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+-   Added MCHOSE V9 Pro 2 headset support (`VID:PID 3837:6011`).
+-   Added a dedicated HID handling path for the V9 Pro 2 using the MC
+    `AA`-frame battery protocol.
+-   Restricted V9 Pro 2 communication to the identified vendor HID
+    collection (`FF07:0222`).
+-   Added response validation for the MC frame, command, payload length,
+    checksum, battery percentage, and charging flag.
+-   Added diagnostics for failed or invalid V9 Pro 2 battery responses.
+
+### Maintained
+
+-   Retained support for the first-generation MCHOSE V9 Pro
+    (`VID:PID 291D:385D`) using its existing `55 65 01` protocol.
+-   Kept the first-generation V9 Pro and V9 Pro 2 on separate protocol
+    paths so their requests are not mixed.
+
+### Changed
+
+-   Updated `providers/mchose_v9.py` to handle both headset generations.
+-   The first-generation V9 Pro path no longer includes the upstream
+    Feature Report fallback after a rejected Output Report write. This
+    is a behavioral difference from the upstream provider and is
+    documented here for transparency.
+
+
 ## [1.18.0] - 2026-11-27
 
 ### Added
