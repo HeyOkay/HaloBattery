@@ -1,0 +1,201 @@
+using System.Text.RegularExpressions;
+
+namespace HaloBattery.Tests;
+
+public sealed class WorkflowContextContractTests
+{
+    private static string WorkflowDirectory => Path.Combine(ProviderContractTests.FindRepository(), ".github", "workflows");
+
+    [Fact]
+    public void EveryWorkflowUsesOnlyAvailableEnvIfAndPermissionContexts()
+    {
+        string[] files = Directory.GetFiles(WorkflowDirectory, "*.yml");
+        Assert.Equal(5, files.Length);
+        foreach (string file in files)
+            Assert.True(Problems(File.ReadAllText(file)).Count == 0,
+                $"{Path.GetFileName(file)}: {string.Join("; ", Problems(File.ReadAllText(file)))}");
+    }
+
+    [Theory]
+    [InlineData("env:\n  BAD: ${{ runner.temp }}\n")]
+    [InlineData("jobs:\n  build:\n    env:\n      BAD: ${{ runner.temp }}\n")]
+    [InlineData("'jobs':\n  'build':\n    'env':\n      BAD: ${{ runner.temp }}\n")]
+    [InlineData("env: { BAD: '${{ runner.temp }}' }\n")]
+    [InlineData("jobs:\n  build:\n    env:\n      BAD: >-\n        ${{ runner.temp }}\n")]
+    [InlineData("env:\n  BAD: |\n    ${{ RuNnEr.temp }}\n")]
+    [InlineData("shared: &shared\n  BAD: ${{ runner.temp }}\nenv: *shared\n")]
+    [InlineData("jobs: { build: { env: { BAD: '${{ runner.temp }}' } } }\n")]
+    public void RunnerInWorkflowOrJobEnvCannotEscapeTheGuard(string yaml) => Assert.NotEmpty(Problems(yaml));
+
+    [Theory]
+    [InlineData("jobs:\n  build:\n    steps:\n      - name: Example\n        env:\n          ALLOWED: ${{ runner.temp }}\n        run: echo ok\n")]
+    [InlineData("jobs:\n  build:\n    steps:\n      - run: |\n          echo 'env:'\n          echo 'runner.temp is script text'\n")]
+    [InlineData("on:\n  push:\n    paths:\n      - 'tools/update_download_badges.ps1'\n      - '.github/workflows/download-badges.yml'\njobs:\n  build:\n    steps:\n      - run: echo ok\n")]
+    public void StepEnvAndScriptTextDoNotGetMistakenForWorkflowOrJobEnv(string yaml) => Assert.Empty(Problems(yaml));
+
+    [Theory]
+    [InlineData("env:\n  BAD: ${{ env.OTHER }}\n")]
+    [InlineData("jobs:\n  build:\n    if: runner.os == 'Windows'\n")]
+    [InlineData("jobs:\n  build:\n    steps:\n      - if: secrets.TOKEN != ''\n        run: echo ok\n")]
+    [InlineData("permissions:\n  contents: ${{ inputs.permission }}\n")]
+    public void OtherUnavailableContextsAndDynamicPermissionsAreRejected(string yaml) => Assert.NotEmpty(Problems(yaml));
+
+    [Theory]
+    [InlineData("tests.yml", "tests", "halobattery-validation")]
+    [InlineData("unsigned-release.yml", "build", null)]
+    [InlineData("release.yml", "build", "halobattery-release-validation")]
+    [InlineData("release.yml", "signing_build", "halobattery-release-validation")]
+    [InlineData("prerelease.yml", "build", "halobattery-prerelease-validation")]
+    public void FirstStepExportsTheOriginalPathsBeforeCheckoutSetupAndRepositoryScripts(string file, string jobName, string? buildRoot)
+    {
+        Block workflow = Parse(File.ReadAllText(Path.Combine(WorkflowDirectory, file)));
+        Block job = workflow.Child("jobs")!.Child(jobName)!;
+        Block first = job.Child("steps")!.Children.First();
+        Assert.Equal("pwsh", first.Child("shell")?.Value ?? job.Child("defaults")?.Child("run")?.Child("shell")?.Value);
+        Assert.Null(first.Child("uses"));
+        string script = first.Child("run")!.Value;
+        Assert.Contains("\"DOTNET_INSTALL_DIR=$(Join-Path $env:RUNNER_TEMP 'dotnet-10')\" >> $env:GITHUB_ENV", script);
+        Assert.Contains("\"NUGET_PACKAGES=$(Join-Path $env:RUNNER_TEMP 'nuget/packages')\" >> $env:GITHUB_ENV", script);
+        if (buildRoot is not null)
+            Assert.Contains($"\"HALOBATTERY_BUILD_ROOT=$(Join-Path $env:RUNNER_TEMP '{buildRoot}')\" >> $env:GITHUB_ENV", script);
+        else
+        {
+            Assert.DoesNotContain("HALOBATTERY_BUILD_ROOT=", script);
+            Assert.True(script.IndexOf("$env:CONFIRM_UNSIGNED -cne 'UNSIGNED-RELEASE'", StringComparison.Ordinal) <
+                script.IndexOf("DOTNET_INSTALL_DIR=", StringComparison.Ordinal));
+            Assert.True(script.IndexOf("$env:GITHUB_SHA -cnotmatch", StringComparison.Ordinal) <
+                script.IndexOf("DOTNET_INSTALL_DIR=", StringComparison.Ordinal));
+        }
+        Assert.DoesNotContain("./scripts/", script);
+        Assert.DoesNotContain("dotnet ", script);
+    }
+
+    // Parse the block-mapping/sequence structure used by these workflows, not
+    // regex indentation ranges that could mistake PowerShell/YAML in run: for
+    // workflow keys. Full YAML syntax is independently validated by the build
+    // audit. Unsupported flow jobs/env and aliases fail closed in this guard.
+    private sealed class Block(string key, int indent, int line, string value)
+    {
+        public string Key { get; } = key;
+        public int Indent { get; } = indent;
+        public int Line { get; } = line;
+        public string Value { get; set; } = value;
+        public List<Block> Children { get; } = [];
+        public Block? Child(string name) => Children.SingleOrDefault(n => n.Key == name);
+        public IEnumerable<Block> Descendants() => Children.SelectMany(n => new[] { n }.Concat(n.Descendants()));
+    }
+
+    private static Block Parse(string yaml)
+    {
+        var root = new Block("$root", -1, 0, "");
+        var stack = new Stack<Block>();
+        stack.Push(root);
+        Block? scalar = null;
+        string[] lines = yaml.Replace("\r\n", "\n").Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i], trimmed = line.TrimStart(' ');
+            if (string.IsNullOrWhiteSpace(line) || trimmed.StartsWith('#')) continue;
+            int indent = line.Length - trimmed.Length;
+            if (scalar is not null && indent > scalar.Indent)
+            {
+                scalar.Value += trimmed + "\n";
+                continue;
+            }
+            scalar = null;
+            if (trimmed is "---" or "...") throw new FormatException("Multiple YAML documents are not workflow mappings.");
+            while (stack.Peek().Indent >= indent) stack.Pop();
+            bool sequence = trimmed.StartsWith("- ", StringComparison.Ordinal);
+            if (sequence)
+            {
+                var item = new Block("$item", indent, i + 1, "");
+                stack.Peek().Children.Add(item);
+                stack.Push(item);
+                trimmed = trimmed[2..];
+                indent += 2;
+            }
+            Match match = Regex.Match(trimmed, "^(?<key>[A-Za-z0-9_.-]+|\"[^\"]+\"|'[^']+'|<<):(?:\\s+(?<value>.*)|$)");
+            if (!match.Success)
+            {
+                if (!sequence) throw new FormatException($"Unsupported workflow mapping at line {i + 1}.");
+                stack.Peek().Value = trimmed;
+                continue;
+            }
+            string key = match.Groups["key"].Value.Trim('\'', '"');
+            string value = match.Groups["value"].Value;
+            var block = new Block(key, indent, i + 1, value);
+            if (stack.Peek().Children.Any(n => n.Key == key)) throw new FormatException($"Duplicate workflow key at line {i + 1}.");
+            stack.Peek().Children.Add(block);
+            stack.Push(block);
+            if (Regex.IsMatch(value, @"^[|>][0-9+-]*(?:\s+#.*)?$"))
+            {
+                block.Value = "";
+                scalar = block;
+            }
+        }
+        return root;
+    }
+
+    private static IReadOnlyList<string> Problems(string yaml)
+    {
+        var errors = new List<string>();
+        Block root;
+        try { root = Parse(yaml); }
+        catch (FormatException error) { return [error.Message]; }
+        void CheckValue(Block node, string path, string allowed, bool condition = false)
+        {
+            string[] expressions = condition && !node.Value.Contains("${{", StringComparison.Ordinal)
+                ? [node.Value]
+                : Regex.Matches(node.Value, @"\$\{\{([\s\S]*?)\}\}").Select(m => m.Groups[1].Value).ToArray();
+            foreach (string expression in expressions)
+            {
+                string code = Regex.Replace(expression, @"'(?:[^']|'')*'", "''");
+                foreach (Match reference in Regex.Matches(code, @"(?<![\w.\]])\b([A-Za-z_][A-Za-z0-9_]*)\s*(?=[.\[])", RegexOptions.IgnoreCase))
+                    if (!allowed.Split(' ').Contains(reference.Groups[1].Value, StringComparer.OrdinalIgnoreCase))
+                        errors.Add($"{path}:{node.Line}: unavailable context {reference.Groups[1].Value}");
+                if (condition && path.EndsWith(".if", StringComparison.Ordinal) && !path.Contains(".steps.", StringComparison.Ordinal) &&
+                    Regex.IsMatch(code, @"\bhashFiles\s*\(", RegexOptions.IgnoreCase))
+                    errors.Add($"{path}:{node.Line}: hashFiles is unavailable before a runner starts");
+            }
+        }
+        void CheckEnv(Block? env, string path, string allowed, bool prohibitRunner)
+        {
+            if (env is null) return;
+            if (env.Value.Length != 0 || env.Children.Any(n => n.Key == "<<"))
+                errors.Add($"{path}:{env.Line}: use an explicit block mapping, not flow/alias/merge env");
+            foreach (Block node in new[] { env }.Concat(env.Descendants()))
+            {
+                if (prohibitRunner && Regex.IsMatch(node.Value, @"\brunner\s*\.", RegexOptions.IgnoreCase))
+                    errors.Add($"{path}:{node.Line}: runner is unavailable before a runner starts");
+                CheckValue(node, path, allowed);
+            }
+        }
+        void CheckPermissions(Block? permissions, string path)
+        {
+            if (permissions is null) return;
+            if (permissions.Value.Length != 0 && permissions.Value is not ("read-all" or "write-all" or "{}"))
+                errors.Add($"{path}:{permissions.Line}: permission scope must be literal");
+            foreach (Block node in permissions.Descendants())
+                if (node.Value.Trim('\'', '"') is not ("read" or "write" or "none"))
+                    errors.Add($"{path}:{node.Line}: permission levels must be literal");
+        }
+        CheckEnv(root.Child("env"), "env", "github secrets inputs vars", true);
+        CheckPermissions(root.Child("permissions"), "permissions");
+        Block? jobs = root.Child("jobs");
+        if (jobs?.Value.Length > 0) errors.Add("jobs must be an explicit block mapping for context validation");
+        foreach (Block job in jobs?.Children ?? [])
+        {
+            string path = "jobs." + job.Key;
+            CheckEnv(job.Child("env"), path + ".env", "github needs strategy matrix vars secrets inputs", true);
+            CheckPermissions(job.Child("permissions"), path + ".permissions");
+            if (job.Child("if") is { } jobIf) CheckValue(jobIf, path + ".if", "github needs vars inputs", true);
+            foreach (Block step in job.Child("steps")?.Children ?? [])
+            {
+                CheckEnv(step.Child("env"), path + ".steps.env", "github needs strategy matrix job runner env vars secrets steps inputs", false);
+                if (step.Child("if") is { } stepIf)
+                    CheckValue(stepIf, path + ".steps.if", "github needs strategy matrix job runner env vars steps inputs", true);
+            }
+        }
+        return errors;
+    }
+}

@@ -21,12 +21,14 @@ permissions:
 jobs:
   tests:
     runs-on: windows-latest
-    env:
-      HALOBATTERY_BUILD_ROOT: ${{ runner.temp }}/halobattery-validation
-      DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet-10
-      NUGET_PACKAGES: ${{ runner.temp }}/nuget/packages
     timeout-minutes: 45
     steps:
+      - name: Initialize runner environment
+        shell: pwsh
+        run: |
+          "DOTNET_INSTALL_DIR=$(Join-Path $env:RUNNER_TEMP 'dotnet-10')" >> $env:GITHUB_ENV
+          "NUGET_PACKAGES=$(Join-Path $env:RUNNER_TEMP 'nuget/packages')" >> $env:GITHUB_ENV
+          "HALOBATTERY_BUILD_ROOT=$(Join-Path $env:RUNNER_TEMP 'halobattery-validation')" >> $env:GITHUB_ENV
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

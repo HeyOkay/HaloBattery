@@ -42,9 +42,6 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-    env:
-      DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet-10
-      NUGET_PACKAGES: ${{ runner.temp }}/nuget/packages
     defaults:
       run:
         shell: pwsh
@@ -61,6 +58,8 @@ jobs:
           if ($env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:CONFIRM_UNSIGNED -cne 'UNSIGNED-RELEASE') { throw 'Explicit UNSIGNED-RELEASE confirmation is required.' }
           if ($env:RELEASE_TAG -cne 'v2.0.0') { throw 'Only the canonical v2.0.0 tag is accepted.' }
           if ($env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid source commit.' }
+          "DOTNET_INSTALL_DIR=$(Join-Path $env:RUNNER_TEMP 'dotnet-10')" >> $env:GITHUB_ENV
+          "NUGET_PACKAGES=$(Join-Path $env:RUNNER_TEMP 'nuget/packages')" >> $env:GITHUB_ENV
       - name: Checkout the exact dispatched source without stored credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
