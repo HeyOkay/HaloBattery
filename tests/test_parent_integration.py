@@ -10,7 +10,7 @@ NEW = ["AulaProvider", "MchoseV9Provider", "DareuProvider", "ShieldProvider", "L
        "SonyInzoneProvider", "AtkNearlinkProvider", "FinalmouseProvider", "AtkKeyboardProvider",
        "HyperXAlphaWirelessProvider", "JabraProvider", "HyperXCloudFlightProvider", "MonsGeekProvider", "IoAuroraProvider",
        "EweadnProvider", "MchoseKbProvider", "NinjutsoSoraV3Provider", "MchoseK99Provider", "JblHidV3Provider", "CoolerMasterProvider", "RoyalKludgeProvider", "CherryProvider", "ZowieProvider", "FractalProvider", "JblQuantum350Provider",
-       "AkkoS9Provider"]
+       "AkkoS9Provider", "WaizowlProvider"]
 
 
 class RegistrationTests(unittest.TestCase):
@@ -20,6 +20,24 @@ class RegistrationTests(unittest.TestCase):
         for name in NEW + ["LamzuProvider"]:
             self.assertIn(name, classes)
             self.assertTrue(hasattr(providers, name))
+
+    def test_every_exported_provider_class_is_polled(self):
+        # #654: G321, Compx mice, ENDORFY, Evision and the original Haste were
+        # exported from providers/ but never added to make_providers(), so they
+        # never ran. Bluetooth is created by the app itself, not polled here.
+        exported = {name for name in dir(providers)
+                    if name.endswith("Provider") and name != "Provider"
+                    and isinstance(getattr(providers, name), type)
+                    and issubclass(getattr(providers, name), providers.base.Provider)}
+        polled = {type(p).__name__ for p in hb.make_providers()}
+        self.assertEqual(exported - polled - {"BluetoothProvider"}, set())
+
+    def test_only_brand_families_share_a_provider_name(self):
+        # one Device types toggle per name: JBL and LAMZU group their readers on
+        # purpose; anything else sharing a name is switched off by the wrong box
+        names = [p.name for p in hb.make_providers()]
+        shared = {n for n in names if names.count(n) > 1}
+        self.assertEqual(shared, {"jbl", "lamzu"})
 
     def test_every_provider_name_has_a_label(self):
         names = {p.name for p in hb.make_providers()}

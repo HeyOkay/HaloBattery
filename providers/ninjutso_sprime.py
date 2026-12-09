@@ -21,6 +21,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import length_at_least
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x1915
@@ -92,7 +93,7 @@ class NinjutsoSprimeProvider(Provider):
             if key in seen:
                 continue
             if ((d.get("usage_page"), d.get("usage")) != (PAGE, USAGE)
-                    or (d.get("feature_report_byte_length") or 0) < FEATURE_LEN):
+                    or not length_at_least(d, "feature_report_byte_length", FEATURE_LEN)):
                 continue
             got = self._read(d["path"], cable, key == "sprime:pm1")
             if got is None:

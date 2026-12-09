@@ -238,6 +238,57 @@ class PulsarTest(unittest.TestCase):
         self.assertIn("[Pulsar] pid=3554:f58a 'VXE R1 Pro / R1 Pro Max (2.4 GHz)'", diag)
         self.assertIn("3900 mV", diag)
 
+    def test_dark_project_me5_pro_8k_receiver(self):
+        # Independent hardware capture: ferloom/Wireless-Device-Battery-Monitor PR #703.
+        captured = bytes.fromhex("08 04 00 00 00 02 1e 00 0e 88 00 00 00 00 00 00 93")
+        echo = bytes.fromhex("08 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 49")
+        bus = self.one_receiver(vid=0x3554, pid=0xF5BC, lengths={(0xFF02, 2): 17},
+                                replies=[echo, reply(70, 2, 3900), captured])
+        provider = P.PulsarProvider()
+        [device] = provider.poll()
+        self.assertEqual(("pulsar:3554f5bc", "Dark Project ME5 Pro (8K receiver)",
+                          "mouse", 30, False),
+                         (device.key, device.name, device.kind, device.level, device.charging))
+        self.assertIn("3720 mV", "\n".join(provider.diagnostics()))
+        self.assertEqual([(0xFF02, 0x0002)], bus.written())
+
+    def test_dark_project_me5_accepts_a_real_empty_battery(self):
+        self.one_receiver(pid=0xF5BC, lengths={(0xFF02, 2): 17}, replies=[reply(0, 0, 3500)])
+        [device] = P.PulsarProvider().poll()
+        self.assertEqual((0, False, True), (device.level, device.charging, device.online))
+
+    def test_me5_uses_voltage_while_charging(self):
+        wired = bytes.fromhex("08 04 00 00 00 02 5f 01 10 69 00 00 00 00 00 00 6e")
+        self.one_receiver(pid=0xFB2D, replies=[wired])
+        provider = P.PulsarProvider()
+        [device] = provider.poll()
+        self.assertEqual((99, True), (device.level, device.charging))
+        self.assertIn("HID 95%, 4201 mV, displayed 99%", "\n".join(provider.diagnostics()))
+
+    def test_me5_voltage_boundaries(self):
+        for raw, charging, mv, expected in (
+            (10, False, None, 10), (45, False, 0, 45), (70, True, 65535, 70),
+            (40, False, 2499, 40), (40, False, 4501, 40),
+            # on battery the firmware percentage is shown as it is
+            (5, False, 3000, 5), (30, False, 3720, 30), (94, False, 4020, 94),
+            (95, False, 4110, 95), (100, False, 4200, 100),
+            # charging below 95: the voltage rises with the charger, so it is not used
+            (40, True, 4000, 40), (94, True, 4110, 94),
+            # charging at the firmware's 95 ceiling: the voltage refines it
+            (95, True, 3900, 95), (95, True, 4088, 96), (95, True, 4201, 99),
+            (100, True, 0, 99), (100, True, 4109, 99), (100, True, 4110, 100),
+        ):
+            with self.subTest(raw=raw, charging=charging, mv=mv):
+                self.assertEqual(expected, P.me5_display_level(raw, charging, mv))
+
+    def test_dark_project_me5_uses_only_its_control_collection(self):
+        for iface, page, size in ((1, 0xFF06, 17), (2, 0xFF02, 17), (1, 0xFF02, 49)):
+            with self.subTest(iface=iface, page=page, size=size):
+                bus = self.one_receiver(pid=0xF5BC, shape=[(iface, page, 2)],
+                                        lengths={(page, 2): size})
+                self.assertEqual([], P.PulsarProvider().poll())
+                self.assertEqual([], bus.written())
+
     def test_the_atk_fire_x_8k_receiver_is_read(self):
         # #247: 373b:101b 'ATK Mouse 8K Dongle' lists the same eight collections as
         # the R1 Pro Max receiver, ff02:0002 among them
@@ -251,6 +302,45 @@ class PulsarTest(unittest.TestCase):
         self.assertFalse(d.charging)
         self.assertEqual("mouse", d.kind)
         self.assertEqual([(0xFF02, 0x0002)], bus.written())
+
+    def test_the_atk_f1_v3_8k_receiver_is_read_with_set_report(self):
+        # #571: 373b:1278 'Compx Wireless mouse 8k dongle-L'. The firmware refuses
+        # WriteFile on the vendor collection, so the query goes out with HID
+        # SET_REPORT and the reply is read from the same handle.
+        bus = self.one_receiver(vid=0x373B, pid=0x1278)
+        sent = []
+
+        def fake_set_output(path):
+            sent.append(path)
+            return reply(73, 1, 4120)
+
+        with mock.patch.object(P, "set_output_query", fake_set_output):
+            provider = P.PulsarProvider()
+            found = provider.poll()
+        self.assertEqual(1, len(found))
+        d = found[0]
+        self.assertEqual("pulsar:373b1278", d.key)
+        self.assertEqual("ATK F1 V3 Ultimate+ (2.4 GHz)", d.name)
+        self.assertEqual(73, d.level)
+        self.assertTrue(d.charging)
+        self.assertEqual("mouse", d.kind)
+        self.assertEqual([], bus.written())          # no interrupt-OUT write
+        self.assertEqual(1, len(sent))
+        self.assertIn("HID SET_REPORT", "\n".join(provider.diagnostics()))
+
+    def test_the_atk_f1_v3_on_its_cable_falls_back_to_set_report(self):
+        # #571 second report: 373b:12a7 is the same mouse on its USB cable.
+        # Nothing answers the interrupt-OUT write here, so SET_REPORT is tried.
+        bus = self.one_receiver(vid=0x373B, pid=0x12A7)
+        with mock.patch.object(P, "set_output_query", lambda path: reply(77, 1, 4050)):
+            provider = P.PulsarProvider()
+            found = provider.poll()
+        self.assertEqual(1, len(found))
+        d = found[0]
+        self.assertEqual("pulsar:373b12a7", d.key)
+        self.assertEqual("ATK F1 V3 Ultimate+ (wired)", d.name)
+        self.assertEqual((77, True), (d.level, d.charging))
+        self.assertIn("trying HID SET_REPORT", "\n".join(provider.diagnostics()))
 
     def test_the_teevolution_terra_pro_is_read_as_a_keyboard(self):
         # #300: 3554:f523 'Compx' 'RapidSync' - the dongle's product string does not
@@ -353,12 +443,7 @@ class PulsarTest(unittest.TestCase):
                          provider.legacy_key_aliases())
         self.assertEqual([(0xFF02, 0x0002)], bus.written())
 
-    def test_the_cable_and_the_receiver_are_one_icon(self):
-        # one R1 Pro Max: read on its receiver, then put on its cable (the receiver
-        # goes quiet but stays plugged in), then unplugged from the cable again
-        dongle = FakeBus(0x3554, 0xF58A, [reply(25, 0, 3658)])
-        buses = [dongle]
-
+    def use_buses(self, buses):
         class Both:
             def enumerate(self, vid):
                 return [d for b in buses for d in b.enumerate(vid)]
@@ -383,6 +468,145 @@ class PulsarTest(unittest.TestCase):
         P.output_length = lambda path: None
         P.hidlist = Both()
         P.hid = types.SimpleNamespace(device=device)
+
+    def me5_session(self):
+        buses = []
+        self.use_buses(buses)
+        provider = P.PulsarProvider()
+
+        def poll(seconds, *, receiver=None, cable=None, awake_seconds=None):
+            if awake_seconds is None:
+                awake_seconds = seconds
+            buses.clear()
+            if receiver is not None:
+                buses.append(FakeBus(0x3554, 0xF5BC, [receiver]))
+            if cable is not None:
+                buses.append(FakeBus(0x3554, 0xFB2D, [cable]))
+            with mock.patch.object(P.time, "time", return_value=1700000000 + seconds), \
+                 mock.patch.object(P.time, "monotonic", return_value=1000 + seconds), \
+                 mock.patch.object(P, "me5_awake_seconds", return_value=700 + awake_seconds):
+                devices = provider.poll()
+            if not buses:
+                self.assertEqual([], devices)
+                return None
+            [device] = devices
+            self.assertTrue(device.online)
+            self.assertEqual("pulsar:3554f5bc", device.key)
+            return device.level, device.charging
+
+        return poll
+
+    def test_me5_charge_advances_only_after_a_tick_and_with_a_sufficient_gap(self):
+        poll = self.me5_session()
+        self.assertEqual((5, False), poll(0, receiver=reply(5, 0, 3390)))
+        # 3540 mV maps to a target of 16. It is eleven points ahead of 5,
+        # but only ten points ahead of 6, so the second tick must hold.
+        charging = reply(15, 1, 3540)
+        self.assertEqual((5, True), poll(1, cable=charging))
+        self.assertEqual((5, True), poll(10.9, cable=charging))
+        self.assertEqual((6, True), poll(11, cable=charging))
+        self.assertEqual((6, True), poll(21, cable=charging))
+
+    def test_me5_high_charge_uses_five_minute_ticks_until_full_is_confirmed(self):
+        poll = self.me5_session()
+        self.assertEqual((84, False), poll(0, receiver=reply(84, 0, 4030)))
+        charging = reply(95, 1, 4201)
+        self.assertEqual((84, True), poll(1, cable=charging))
+        self.assertEqual((85, True), poll(11, cable=charging))
+        self.assertEqual((86, True), poll(21, cable=charging))
+        for seconds in range(51, 321, 30):
+            self.assertEqual((86, True), poll(seconds, cable=charging))
+        self.assertEqual((86, True), poll(320.9, cable=charging))
+        self.assertEqual((87, True), poll(321, cable=charging))
+        self.assertEqual((100, True), poll(322, cable=reply(100, 1, 4110)))
+
+    def test_me5_replug_starts_from_last_wireless_poll(self):
+        poll = self.me5_session()
+        self.assertEqual((5, False), poll(0, receiver=reply(5, 0, 3400)))
+        charging = reply(15, 1, 3850)
+        self.assertEqual((5, True), poll(1, cable=charging))
+        self.assertEqual((6, True), poll(11, receiver=reply(30, 0, 3720), cable=charging))
+        self.assertEqual((23, False), poll(12, receiver=reply(23, 0, 3660)))
+        self.assertEqual((23, True), poll(13, receiver=reply(30, 0, 3720), cable=charging))
+
+    def test_me5_already_charging_at_startup_uses_single_report_estimate(self):
+        poll = self.me5_session()
+        self.assertEqual((15, True), poll(0, cable=reply(15, 1, 3850)))
+
+    def test_me5_stale_wireless_level_is_not_used_to_seed_a_charge(self):
+        poll = self.me5_session()
+        self.assertEqual((5, False), poll(0, receiver=reply(5, 0, 3400)))
+        self.assertEqual((80, True), poll(601, cable=reply(80, 1, 4030)))
+
+    def test_me5_remembers_recent_level_when_receiver_is_removed_before_usb(self):
+        poll = self.me5_session()
+        self.assertEqual((15, False), poll(0, receiver=reply(15, 0, 3540)))
+        self.assertIsNone(poll(5))
+        self.assertEqual((15, True), poll(20, cable=reply(95, 1, 4164)))
+
+    def test_me5_sleep_does_not_advance_charge_until_ten_seconds_awake(self):
+        poll = self.me5_session()
+        charging = reply(95, 1, 4200)
+        poll(0, receiver=reply(5, 0, 3400))
+        self.assertEqual((5, True), poll(1, cable=charging))
+        self.assertEqual((5, True), poll(3601, cable=charging, awake_seconds=1))
+        self.assertEqual((5, True), poll(3610, cable=charging, awake_seconds=10))
+        self.assertEqual((6, True), poll(3611, cable=charging, awake_seconds=11))
+
+    def test_me5_reports_full_on_first_poll_after_sleep(self):
+        poll = self.me5_session()
+        self.assertEqual((60, False), poll(0, receiver=reply(60, 0, 3960)))
+        self.assertEqual((60, True), poll(1, cable=reply(95, 1, 4200)))
+        full = reply(100, 1, 4197)
+        self.assertEqual((100, True), poll(7201, cable=full, awake_seconds=1))
+
+    def test_me5_awake_five_minute_polls_account_for_elapsed_ticks(self):
+        poll = self.me5_session()
+        charging = reply(75, 1, 4000)  # target 75, so the fast rise holds at 65
+        self.assertEqual((5, False), poll(0, receiver=reply(5, 0, 3400)))
+        self.assertEqual((5, True), poll(1, cable=charging))
+        self.assertEqual((35, True), poll(302, cable=charging))  # 30 ten-second ticks
+        self.assertEqual((65, True), poll(603, cable=charging))  # another 30 ticks
+        self.assertEqual((65, True), poll(904, cable=charging))
+
+    def test_me5_cable_and_receiver_share_one_icon(self):
+        # USB capture on the owner's ME5 Pro: 95%, charging, 4088 mV.
+        wired = bytes.fromhex("08 04 00 00 00 02 5f 01 0f f8 00 00 00 00 00 00 e0")
+        key = "pulsar:3554f5bc"
+        receiver = FakeBus(0x3554, 0xF5BC, [reply(25, 0, 3658)])
+        cable = FakeBus(0x3554, 0xFB2D, [wired])
+        buses = [receiver, cable]
+        self.use_buses(buses)
+        provider = P.PulsarProvider()
+        [d] = provider.poll()
+        self.assertEqual((key, "Dark Project ME5 Pro (wired)", 96, True, True),
+                         (d.key, d.name, d.level, d.charging, d.online))
+        self.assertIn("HID 95%, 4088 mV, displayed 96%", "\n".join(provider.diagnostics()))
+        self.assertEqual([(0xFF02, 2)], cable.written())
+
+        buses[:] = [cable]  # a silent cable poll keeps the last sample offline
+        [d] = provider.poll()
+        self.assertEqual((key, 96, False, False), (d.key, d.level, d.charging, d.online))
+        buses[:] = [receiver]  # cable unplugged, receiver still asleep
+        [d] = provider.poll()
+        self.assertEqual((key, "Dark Project ME5 Pro (8K receiver)", 96, False, False),
+                         (d.key, d.name, d.level, d.charging, d.online))
+        buses[:] = [receiver, cable]  # replugged, but charging has not been reported again
+        [d] = provider.poll()
+        self.assertEqual((key, "Dark Project ME5 Pro (8K receiver)", 96, False, False),
+                         (d.key, d.name, d.level, d.charging, d.online))
+        buses[:] = [FakeBus(0x3554, 0xF5BC, [reply(94, 0, 4020)])]
+        [d] = provider.poll()   # on battery the firmware percentage is shown as it is
+        self.assertEqual((key, 94, False, True), (d.key, d.level, d.charging, d.online))
+        buses.clear()
+        self.assertEqual([], provider.poll())
+
+    def test_the_cable_and_the_receiver_are_one_icon(self):
+        # one R1 Pro Max: read on its receiver, then put on its cable (the receiver
+        # goes quiet but stays plugged in), then unplugged from the cable again
+        dongle = FakeBus(0x3554, 0xF58A, [reply(25, 0, 3658)])
+        buses = [dongle]
+        self.use_buses(buses)
         provider = P.PulsarProvider()
         [d] = provider.poll()
         self.assertEqual(("pulsar:3554f58a", 25, True), (d.key, d.level, d.online))
@@ -517,6 +741,14 @@ class PulsarTest(unittest.TestCase):
                     P.output_length = lambda path: None
                     P.hidlist = types.SimpleNamespace(enumerate=bus.enumerate)
                     P.hid = types.SimpleNamespace(device=bus.device_class())
+                    if (vid, pid) in P.SET_REPORT_PIDS:
+                        # This dongle refuses WriteFile; the separate test above
+                        # checks the SET_REPORT path, here only the level matters.
+                        with mock.patch.object(P, "set_output_query", lambda path: reply(33)):
+                            found = P.PulsarProvider().poll()
+                        self.assertEqual(1, len(found), "no reading for %04x:%04x" % (vid, pid))
+                        self.assertEqual(33, found[0].level)
+                        continue
                     found = P.PulsarProvider().poll()
                     self.assertEqual(1, len(found), "no reading for %04x:%04x" % (vid, pid))
                     self.assertEqual(33, found[0].level)
@@ -635,7 +867,10 @@ class PulsarTest(unittest.TestCase):
             kept = provider.poll()          # idle now: the receiver goes quiet
         self.assertEqual(1, len(kept), "the reading stays while the mouse is enumerated")
         self.assertFalse(kept[0].online, "a held reading is greyed out")
-        self.assertEqual((64, True), (kept[0].level, kept[0].charging))
+        # the last reading came from the cable (charging); a mouse the receiver can
+        # no longer hear is asleep, so the flag must not stay on (#109 lesson)
+        self.assertEqual((64, False), (kept[0].level, kept[0].charging))
+        self.assertTrue(kept[0].asleep, "a held reading is a sleeping device, not a charger")
         self.assertEqual("pulsar:3554f58a", kept[0].key)
         self.assertTrue(kept[0].wake_on_input, "the kept reading can be woken by input")
 
@@ -671,6 +906,76 @@ class PulsarTest(unittest.TestCase):
         diag = "\n".join(provider.diagnostics())
         self.assertIn("did not answer", diag)
         self.assertIn("greyed", diag)
+
+
+class SetOutputQueryCancelTests(unittest.TestCase):
+    """compx.set_output_query against a fake kernel32/hid.dll (#571)."""
+
+    def run_query(self, answers):
+        from providers import compx
+        calls = []
+
+        class Fn:
+            def __init__(self, name, result):
+                self.name, self.result = name, result
+
+            def __call__(self, *args):
+                calls.append((self.name, args))
+                return self.result(*args) if callable(self.result) else self.result
+
+        reads = iter(answers)
+        last = {"error": 0}
+
+        def read_file(handle, out, size, read, ov):
+            answer = next(reads, None)
+            if answer is None:
+                last["error"] = compx._ERROR_IO_PENDING
+                return False
+            for i, b in enumerate(answer):
+                out[i] = b
+            read._obj.value = len(answer)
+            return True
+
+        k32 = types.SimpleNamespace(
+            CreateFileW=Fn("CreateFileW", 0x100), ReadFile=Fn("ReadFile", read_file),
+            CreateEventW=Fn("CreateEventW", 0x200),
+            WaitForSingleObject=Fn("WaitForSingleObject", 0x102),   # WAIT_TIMEOUT
+            GetOverlappedResult=Fn("GetOverlappedResult", False),
+            CancelIoEx=Fn("CancelIoEx", True), CloseHandle=Fn("CloseHandle", True))
+        hidd = types.SimpleNamespace(HidD_SetOutputReport=Fn("HidD_SetOutputReport", True))
+
+        def win_dll(name, **kw):
+            return k32 if "kernel32" in name else hidd
+
+        with mock.patch.object(compx.sys, "platform", "win32"), \
+                mock.patch.object(compx.ctypes, "WinDLL", win_dll), \
+                mock.patch.object(compx.ctypes, "get_last_error", lambda: last["error"]):
+            got = compx.set_output_query(b"\\\\?\\hid#fake", timeout_ms=1)
+        return got, [(name, args) for name, args in calls]
+
+    def test_a_timed_out_read_is_waited_for_before_its_buffers_are_released(self):
+        got, calls = self.run_query([])
+        self.assertIsNone(got)
+        names = [n for n, _ in calls]
+        self.assertEqual(12, names.count("CancelIoEx"))
+        for i, name in enumerate(names):
+            if name != "CancelIoEx":
+                continue
+            nxt = calls[i + 1]
+            self.assertEqual("GetOverlappedResult", nxt[0],
+                             "the cancelled read must be completed before CloseHandle(event)")
+            self.assertIs(True, nxt[1][3], "and waited for (bWait=True)")
+
+    def test_the_power_reply_is_returned_after_other_reports(self):
+        from providers import compx
+        mouse = bytes([0x01, 0x00, 0x05, 0x00]) + bytes(13)
+        power = compx.make_request()
+        power[6], power[7] = 64, 1
+        power[16] = compx.checksum(power[:16])
+        got, calls = self.run_query([mouse, bytes(power)])
+        self.assertEqual(bytes(power), got)
+        self.assertEqual((64, True), compx.parse_power(got))
+        self.assertEqual(1, sum(1 for n, _ in calls if n == "HidD_SetOutputReport"))
 
 
 if __name__ == "__main__":

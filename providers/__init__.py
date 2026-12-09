@@ -1,6 +1,14 @@
 from .base import DeviceStatus, Provider  # noqa: F401
 from .aula import AulaProvider  # noqa: F401
 from .aula_f108 import AulaF108Provider  # noqa: F401
+from .crociris import CrocirisProvider  # noqa: F401
+from .scyrox import ScyroxProvider  # noqa: F401
+from .semico import SemicoProvider  # noqa: F401
+from .zebronics import ZebronicsProvider  # noqa: F401
+from .evga import EvgaProvider  # noqa: F401
+from .niceboy import NiceboyProvider  # noqa: F401
+from .piao import PiaoProvider  # noqa: F401
+from .pressplay import PressPlayProvider  # noqa: F401
 from .ninjutso_sprime import NinjutsoSprimeProvider  # noqa: F401
 from .moondrop import MoondropProvider  # noqa: F401
 from .msi import MsiProvider  # noqa: F401
@@ -8,6 +16,13 @@ from .machenike import MachenikeProvider  # noqa: F401
 from .arbiter import ArbiterProvider  # noqa: F401
 from .areson import AresonProvider  # noqa: F401
 from .alienware import AlienwareProvider  # noqa: F401
+from .alienware_aw920h import AlienwareAw920hProvider  # noqa: F401
+from .akg import AkgProvider  # noqa: F401
+from .endorfy import EndorfyProvider  # noqa: F401
+from .evision import EvisionProvider  # noqa: F401
+from .compx_mice import CompxMiceProvider  # noqa: F401
+from .aula_a7pro import AulaA7ProProvider  # noqa: F401
+from .pslink import PsLinkProvider  # noqa: F401
 from .barracuda import BarracudaProvider  # noqa: F401
 from .barracuda_x import BarracudaXProvider  # noqa: F401
 from .audeze import AudezeProvider  # noqa: F401
@@ -17,8 +32,13 @@ from .wraith import WraithProvider  # noqa: F401
 from .mchose import MchoseProvider  # noqa: F401
 from .mchose_k99 import MchoseK99Provider  # noqa: F401
 from .mchose_v9 import MchoseV9Provider  # noqa: F401
+from .mchose_v9pro2 import MchoseV9Pro2Provider  # noqa: F401
+from .vgn import VgnProvider  # noqa: F401
+from .maono import MaonoProvider  # noqa: F401
+from .roccat import RoccatProvider  # noqa: F401
 from .bluetooth import BluetoothProvider  # noqa: F401
 from .xinput import XInputProvider  # noqa: F401
+from .flydigi import FlydigiProvider  # noqa: F401
 from .logitech import LogitechProvider  # noqa: F401
 from .logitech_g435_rtk import LogitechG435RtkProvider  # noqa: F401
 from .logitech_g325 import LogitechG325Provider  # noqa: F401
@@ -28,7 +48,11 @@ from .steelseries_elite import SteelSeriesEliteProvider  # noqa: F401
 from .jbl import JblProvider  # noqa: F401
 from .jbl_hidv3 import JblHidV3Provider  # noqa: F401
 from .jbl_quantum350 import JblQuantum350Provider  # noqa: F401
+from .hid_battery import HidBatteryProvider  # noqa: F401
 from .keychron import KeychronProvider  # noqa: F401
+from .nuphy import NuphyProvider  # noqa: F401
+from .darkrim import DarkrimProvider  # noqa: F401
+from .atk_extra import AtkExtraProvider  # noqa: F401
 from .pulsar import PulsarProvider  # noqa: F401
 from .dareu import DareuProvider  # noqa: F401
 from .hyperx import HyperXProvider  # noqa: F401
@@ -56,6 +80,7 @@ from .royal_kludge import RoyalKludgeProvider  # noqa: F401
 from .zowie import ZowieProvider  # noqa: F401
 from .dji import DjiProvider  # noqa: F401
 from .darmoshark import DarmosharkProvider  # noqa: F401
+from .darmoshark_telink import DarmosharkTelinkProvider  # noqa: F401
 from .lamzu import LamzuAtlantisProvider, LamzuProvider  # noqa: F401
 from .io_aurora import IoAuroraProvider  # noqa: F401
 from .vaxee import VaxeeProvider  # noqa: F401
@@ -68,6 +93,7 @@ from .attackshark_r5 import AttackSharkR5Provider  # noqa: F401
 from .irocks import IRocksProvider  # noqa: F401
 from .turtlebeach import TurtleBeachProvider  # noqa: F401
 from .urx import UrxProvider  # noqa: F401
+from .waizowl import WaizowlProvider  # noqa: F401
 from .skullcandy import SkullcandyProvider  # noqa: F401
 from .rapoo import RapooProvider  # noqa: F401
 from .ajazz import AjazzProvider  # noqa: F401
@@ -84,6 +110,7 @@ from .hyperx_alpha_wireless import HyperXAlphaWirelessProvider  # noqa: F401
 from .jabra import JabraProvider  # noqa: F401
 from .hyperx_cloud_flight import HyperXCloudFlightProvider  # noqa: F401
 from .hyperx_ngenuity import HyperXNgenuityProvider  # noqa: F401
+from .hyperx_haste import HyperxHasteProvider  # noqa: F401
 from .monsgeek import MonsGeekProvider  # noqa: F401
 from .royuan import RoyuanProvider  # noqa: F401
 from .eweadn import EweadnProvider  # noqa: F401
@@ -96,3 +123,4 @@ from .phone_link import PhoneLinkProvider  # noqa: F401
 from .blackshark_v3x import BlackSharkV3XProvider  # noqa: F401
 from .ninjutso_sora_v3 import NinjutsoSoraV3Provider  # noqa: F401
 from .redsquare import RedSquareProvider  # noqa: F401
+from .atk_n9 import AtkN9Provider  # noqa: F401

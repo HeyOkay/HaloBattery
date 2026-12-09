@@ -1,4 +1,4 @@
-"""WLmouse mice (Beast X, Beast X Max, Beast X Mini Pro; 8K and 1K receivers).
+"""WLmouse mice (Beast X, Beast X V2, Beast X Max, Beast X Mini Pro, Beast G; 8K and 1K receivers).
 
 Protocol (reverse-engineered by @len0c, see incconutwo/mouse-battery-tray, MIT):
   * request: feature report id 0, payload 00 00 02 02 00 83 ...
@@ -38,10 +38,14 @@ KNOWN = {
     0xA868: "WLmouse Beast X Mini Pro",
     0xA880: "WLmouse Beast X Max",          # 8K receiver, confirmed on hardware
     0xA881: "WLmouse Beast X Max",          # USB cable, owner capture above
+    0xA878: "WLmouse Sword X 8K",           # 8K receiver, 1.17 diagnostics in #603
+    0xA856: "WLmouse Beast X V2",           # 8K receiver (BatteryHub wlmouse.cpp)
+    0xA860: "WLmouse Beast G",              # 8K receiver
+    0xA861: "WLmouse Beast G",              # USB cable
 }
 
 # receiver PIDs (a mouse on the cable shows up in Windows with its own PID)
-RECEIVERS = {0xA887, 0xA868, 0xA880}
+RECEIVERS = {0xA887, 0xA868, 0xA880, 0xA878, 0xA856, 0xA860}
 
 QUERY = [0x00, 0x00, 0x02, 0x02, 0x00, 0x83]
 

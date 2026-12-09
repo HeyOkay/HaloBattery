@@ -17,6 +17,43 @@ class InstallerSafetyTests(unittest.TestCase):
         self.assertEqual(self.contract["deletions"],
                          [("filesandordirs", r"{app}\_internal"), ("dirifempty", "{app}")])
 
+    def test_directory_page_is_visible_and_previous_custom_path_is_reused(self):
+        for directive in ("DisableDirPage=no", "UsePreviousAppDir=yes",
+                          "PrivilegesRequired=lowest"):
+            self.assertIn(directive, self.source.split("[Tasks]", 1)[0])
+
+    def test_relocation_guard_covers_interactive_and_silent_installs(self):
+        guard = self.source.split("function InstallDirectoryError()", 1)[1].split(
+            "function NextButtonClick", 1)[0]
+        self.assertIn("RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', Previous)", guard)
+        self.assertIn("'Inno Setup: App Path', Previous", guard)
+        self.assertIn("ExistingInstallDirectoryError(Previous, ExpandConstant('{app}'))", guard)
+        paths = self.source.split("function ExistingInstallDirectoryError(", 1)[1].split(
+            "function InstallDirectoryError()", 1)[0]
+        self.assertIn("RemoveBackslashUnlessRoot(ExpandFileName(Previous))", paths)
+        self.assertIn("uninstall first and keep your settings", paths)
+        self.assertIn("FileExists(AddBackslash(Previous) + '{#AppExe}')", paths)
+        self.assertIn("FileExists(AddBackslash(Previous) + 'unins000.exe')", paths)
+        click = self.source.split("function NextButtonClick", 1)[1].split(
+            "function InstallerTempFile", 1)[0]
+        self.assertIn("if CurPageID <> wpSelectDir then", click)
+        self.assertIn("ErrorText := InstallDirectoryError();", click)
+        prepare = self.source.split("function PrepareToInstall", 1)[1].split(
+            "function InitializeUninstall", 1)[0]
+        # Silent installs skip page events: validate before stopping the old app.
+        self.assertLess(prepare.index("InstallDirectoryError()"), prepare.index("CloseApp()"))
+        self.assertLess(prepare.index("WritableInstallDirectoryError()"), prepare.index("CloseApp()"))
+        self.assertEqual(prepare.count("if Result <> '' then\n    Exit;"), 2)
+
+    def test_writable_probe_cannot_overwrite_existing_user_files(self):
+        probe = self.source.split("function WritableInstallDirectoryError()", 1)[1].split(
+            "{ Native handle types", 1)[0]
+        self.assertIn("if not ForceDirectories(Directory) then\n    Exit;", probe)
+        self.assertIn("InstallerTempFile(Directory, 'hbu', 0, Probe) = 0", probe)
+        self.assertIn("if not DeleteFile(Probe) then\n    Exit;", probe)
+        self.assertNotIn("SaveStringToFile", probe)
+        self.assertIn("external 'GetTempFileNameW@kernel32.dll stdcall'", self.source)
+
     def test_only_main_and_packaged_settings_are_termination_targets(self):
         self.assertEqual(self.contract["templates"],
                          [r"{app}\{#AppExe}", r"{app}\_internal\settings-ui\HaloBattery.Settings.exe"])

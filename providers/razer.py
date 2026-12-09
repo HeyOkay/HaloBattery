@@ -22,7 +22,8 @@ from typing import Dict, List, Optional, Tuple
 
 import hid
 
-from . import blackshark, blackshark2020, blackshark_mtk, blackshark_v3, hidlist
+# The Hammerhead receiver is read with its own verified HID format.
+from . import blackshark, blackshark2020, blackshark_mtk, blackshark_v3, hammerhead_v3x, hidlist
 from .base import DeviceStatus, Provider, hexdump, log
 
 RAZER_VID = 0x1532
@@ -170,7 +171,9 @@ WIRELESS_WORDS = ("hyperspeed", "wireless", "receiver", "dongle", "dock",
 # "BlackShark V3 X USB") speak their own 0x07/08 protocol in blackshark_v3x.py;
 # the standard Razer frames get "read error" on every channel, and on the cable
 # every PA write was refused on all four collections, every poll (#280).
-BLACKSHARK_V3X_PIDS = {0x057D, 0x057C}
+# The Xbox edition is 0a5b; on its USB cable it enumerates as 0a54 ("BlackShark V3 X Xbox
+# USB") with only the 000c, 000b and ff90 collections (no ff82), so nothing is sent to it.
+BLACKSHARK_V3X_PIDS = {0x057D, 0x057C, 0x0A5B, 0x0A54}
 
 
 # 1532:0536 is the Barracuda X (2022) on its USB cable, not a receiver. Its ff00:0001
@@ -412,6 +415,13 @@ class RazerProvider(Provider):
             kind = "keyboard" if pid in KEYBOARD_INTERFACE else ""
             diag_from = len(self._diag)
             self._diag.append(f"[Razer] {name} pid={pid:04x}, interfaces: {len(ifaces)}")
+            if pid == hammerhead_v3x.PID:
+                # Like Synapse's formatEarbudsBatteryData, connected earbuds count as on battery.
+                level = hammerhead_v3x.poll_level(ifaces, self._diag)
+                if level is not None:
+                    out.append(DeviceStatus(key, hammerhead_v3x.NAME, level, source=self.name,
+                                            kind="headset"))
+                continue
             if pid == blackshark2020.CABLE_PID:
                 self._diag.append("  skipped: 2020 charging cable; battery is read from receiver 0528")
                 continue

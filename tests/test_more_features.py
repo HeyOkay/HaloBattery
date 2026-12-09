@@ -305,6 +305,31 @@ class UserReturnTests(HideRenameTestCase):
             app.wait_next(sig=None)
         self.assertGreater(len(waits), 25, "quiet mode must not start polling on input")
 
+    def refresh_wait(self, refresh_interval):
+        app = make_app({"interval": 600})
+        app.providers = [types.SimpleNamespace(name="atk_n9", refresh_interval=refresh_interval)]
+        calls = []
+        app._polling_runtime = types.SimpleNamespace(
+            pending=lambda: False, pump=lambda: None,
+            configure=lambda disabled, fullmode=False, **kw: calls.append(kw))
+        states = iter([False])                      # not full screen when the wait starts
+        p = mock.patch.object(hb, "fullscreen_app_running", lambda: next(states, True))
+        p.start()
+        self.addCleanup(p.stop)
+        clock = iter(range(0, 100000, 3))
+        self.loop(app, iter([1000] * 1000), stop_after=20)
+        with mock.patch.object(hb.time, "time", lambda: next(clock)):
+            app.wait_next(sig=None)
+        return calls
+
+    def test_a_game_starting_mid_wait_stops_receiver_refresh(self):
+        # #604: the five-second receiver refresh must not run through a game
+        # until the next scheduled poll, which can be up to an hour away.
+        self.assertEqual([{"refresh": False}], self.refresh_wait(5.0))
+
+    def test_no_refresh_provider_means_no_extra_configure(self):
+        self.assertEqual([], self.refresh_wait(None))
+
     def test_touchpad_activity_re_reads_a_greyed_device_too(self):
         # the mouse can fall asleep while the hand is on the touchpad, so when the
         # hand comes back the input never paused for the gate above to see (#87)
@@ -364,6 +389,19 @@ class StatusFileTests(HideRenameTestCase):
                           dev["low_alert_at"], dev["text"]),
                          ("Work mouse", 67, False, True, "mouse", 30, "Work mouse: 67%"))
         self.assertIsNone(dev["seconds_left"])
+
+    def test_full_and_asleep_match_the_tooltip(self):
+        app = make_app({"status_file": True})
+        kept = DeviceStatus(KEY + ":2", "Spare", 64, True, False, "razer", kind="mouse",
+                            wake_on_input=True, asleep=True)
+        app.write_status([mouse(100, charging=True), kept])
+        devs = {d["name"]: d for d in self.read()["devices"]}
+        full, spare = devs["Viper"], devs["Spare"]
+        self.assertEqual((True, True, False), (full["charging"], full["full"], full["asleep"]))
+        self.assertEqual("Viper: 100%, fully charged", full["text"])
+        self.assertEqual((False, False, True, False),
+                         (spare["charging"], spare["full"], spare["asleep"], spare["online"]))
+        self.assertEqual("Spare: 64% (last known value, device asleep)", spare["text"])
 
     def test_not_written_when_off(self):
         app = make_app()

@@ -19,6 +19,7 @@ except ImportError:              # pragma: no cover
     hid = None
 
 from . import hidlist
+from .hidlist import length_at_least
 from .base import DeviceStatus, Provider, hexdump, log
 
 VID = 0x093A
@@ -72,7 +73,7 @@ class WraithProvider(Provider):
         for pid in PIDS:
             entries = [d for d in infos if d.get("product_id") == pid]
             colls = [d for d in entries if d.get("usage_page") == PAGE
-                     and (d.get("feature_report_byte_length") or 0) >= 9]
+                     and length_at_least(d, "feature_report_byte_length", 9)]
             if not colls:
                 continue
             model = self._probe(colls)
@@ -115,7 +116,7 @@ class WraithProvider(Provider):
         # Keep every FF05 input collection open for the pushed 09 status.
         readers = []
         for d in entries:
-            if d.get("usage_page") != PAGE or (d.get("input_report_byte_length") or 0) < 2:
+            if d.get("usage_page") != PAGE or not length_at_least(d, "input_report_byte_length", 2):
                 continue
             try:
                 dev = hid.device()  # type: ignore[union-attr]

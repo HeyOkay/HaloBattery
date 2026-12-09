@@ -45,7 +45,7 @@ APP_NAME = "HaloBattery"
 # caches the initial tooltip; do not reuse the unbranded prototype's label.
 TRAY_APP_TIP = "HaloBattery - wireless device batteries"
 APP_TITLE = "Halo Battery"
-VERSION = "1.18.0"
+VERSION = "1.18.1"
 PRETEND_VERSION = ""             # --pretend-version 1.0.0: test the updater with a built copy
 LEGACY_NAME = "BatteryTray"      # the app's previous name (settings and autostart are migrated)
 
@@ -154,31 +154,34 @@ except ImportError:
 import pystray  # noqa: E402
 from pystray import Menu, MenuItem as Item  # noqa: E402
 
-from halo import app_icon, build_info, flyout, history, icons, tray_history, updates, whatsnew, winevents  # noqa: E402
+from halo import app_icon, build_info, device_events, flyout, history, icons, tray_history, updates, whatsnew, winevents  # noqa: E402
 from halo import i18n, tray_dpi  # noqa: E402
 
 from providers import hidlist  # noqa: E402
 from providers.base import is_coarse_reading  # noqa: E402
 from providers import (AmInfinityProvider, AstroProvider, AsusProvider,  # noqa: E402
                        AudezeProvider, BarracudaProvider, BarracudaXProvider, BlackSharkMtkProvider, BluetoothProvider, CorsairProvider,
-                       DeviceStatus, DjiProvider, DarmosharkProvider,
+                       DeviceStatus, DjiProvider, DarmosharkProvider, DarmosharkTelinkProvider,
                        EightBitDoProvider, PhoneLinkProvider,
                        GWolvesProvider, HyperXAlpha2Provider, HyperXCloud3Provider, HyperXCloud3SProvider,
                        HyperXCloudCoreProvider, HyperXProvider, IoAuroraProvider, JblProvider,
-                       JblQuantum350Provider, KeychronProvider, LamzuProvider, LofreeProvider,
+                       JblQuantum350Provider, KeychronProvider, AkgProvider, AlienwareAw920hProvider, AulaA7ProProvider, PsLinkProvider, NuphyProvider, DarkrimProvider, AtkExtraProvider, CrocirisProvider, ScyroxProvider, SemicoProvider, ZebronicsProvider, EvgaProvider, NiceboyProvider, PiaoProvider, PressPlayProvider, LamzuProvider, LofreeProvider,
                        LogitechProvider, LogitechCenturionProvider, LogitechG325Provider,
+                       CompxMiceProvider, EndorfyProvider, EvisionProvider, HyperxHasteProvider,
                        LogitechG435RtkProvider,
                        MchoseProvider, NintendoProvider, NzxtProvider, PlayStationProvider, PulsarProvider,
                        RazerProvider, SteelSeriesEliteProvider, SteelSeriesProvider,
-                       VaxeeProvider, WLmouseProvider, XInputProvider, SteamProvider, EndgameWEProvider,
+                       VaxeeProvider, WLmouseProvider, XInputProvider, FlydigiProvider, SteamProvider, EndgameWEProvider,
                        AjazzProvider, AtkKeyboardProvider, AtkNearlinkProvider, AttackSharkX66Provider, AttackSharkR11Provider, AulaProvider, AulaF108Provider, DareuProvider,
                        EweadnProvider, EweadnYdxProvider, FinalmouseProvider, HyperXAlphaWirelessProvider, HyperXCloudFlightProvider,
-                       InphicProvider, JabraProvider, LamzuAtlantisProvider, MchoseKbProvider, MchoseV9Provider, MonsGeekProvider, RoyuanProvider, RapooProvider, ShieldProvider, SkullcandyProvider, SonyInzoneProvider, TurtleBeachProvider, Endgame4kProvider, PlantronicsProvider, HyperXNgenuityProvider, IRocksProvider, AlienwareProvider, GloriousProvider, Gs3075tProvider, LamzuSinowealthProvider, UrxProvider, KrakenV4Provider, BlackSharkV3XProvider, NinjutsoSoraV3Provider, AkkoS9Provider,
+                       InphicProvider, JabraProvider, LamzuAtlantisProvider, MchoseKbProvider, MchoseV9Provider, MonsGeekProvider, RoyuanProvider, RapooProvider, ShieldProvider, SkullcandyProvider, SonyInzoneProvider, AtkN9Provider, TurtleBeachProvider, Endgame4kProvider, PlantronicsProvider, HyperXNgenuityProvider, IRocksProvider, AlienwareProvider, GloriousProvider, Gs3075tProvider, LamzuSinowealthProvider, UrxProvider, WaizowlProvider, KrakenV4Provider, BlackSharkV3XProvider, NinjutsoSoraV3Provider, AkkoS9Provider,
                        RedSquareProvider,
                        MchoseK99Provider,
                        CherryProvider, CoolerMasterProvider, JblHidV3Provider, RoyalKludgeProvider, ZowieProvider, FractalProvider,
                        AresonProvider, FantechProvider, MsiProvider, WraithProvider, ArbiterProvider, MachenikeProvider, MoondropProvider, NinjutsoSprimeProvider,
-                       AttackSharkR5Provider, SonyH9IIProvider)
+                       AttackSharkR5Provider, SonyH9IIProvider, HidBatteryProvider,
+                       MchoseV9Pro2Provider, VgnProvider,
+                       RoccatProvider, MaonoProvider)
 from providers.bluetooth import BluetoothWatcher  # noqa: E402
 from providers.jbl import PROBE_LISTEN_S as JBL_PROBE_LISTEN_S  # noqa: E402
 from providers.bluetooth import NativeBluetoothWatcher  # noqa: E402
@@ -235,6 +238,7 @@ DEFAULTS = {
     # "windows" / "topbar" force one automatic source (config file only)
     "icon_theme": "auto",
     "update_check": True,   # once a day: is there a newer release on GitHub?
+    "update_auto": False,   # explicit opt-in to download, install and restart
     # the Windows 11 style menu (flyout.py); false = the classic Windows menu (config file only)
     "fluent_menu": True,
     # PlayStation controllers over Bluetooth: switch them to the full report to read the
@@ -277,18 +281,35 @@ PROVIDER_LABELS = {
     "cherry": "CHERRY MX 3.0S Wireless",
     "corsair": "Corsair headsets",
     "coolermaster": "Cooler Master mice",
+    "crociris": "CROCIRIS X7 mice",
     "dji": "DJI Mic Mini 2",
+    "akg": "AKG N9 Hybrid",
+    "alienware_aw920h": "Alienware AW920H",
+    "aula_a7pro": "AULA A7Pro",
+    "maono": "MAONO PD200W",
+    "pslink": "PULSE Explore / PULSE Elite",
+    "evga": "EVGA X20",
+    "niceboy": "Niceboy MW400",
+    "piao": "IPI PIAO mice",
+    "pressplay": "Press Play ICARUS V2",
     "darmoshark": "Darmoshark N5",
+    "darmoshark_telink": "Darmoshark N3 / M3 / M3S (2.4 GHz)",
     "dareu": "DAREU mice",
     "eweadn": "EWEADN / 前行者 mice",
     "eweadn_ydx": "EWEADN X23 Pro",
     "fantech": "Fantech Helios Go XD5",
     "finalmouse": "Finalmouse UltralightX",
+    "flydigi": "FlyDigi Vader 5 Pro (HID)",
     "fractal": "Fractal Scape",
     "glorious": "Glorious Model O Wireless",
     "gs3075t": "GANSS GS3075T keyboards",
     "gwolves": "G-Wolves mice",
+    "hid_battery": "Other standard-HID devices",
     "hyperx": "HyperX Cloud II Wireless",
+    "hyperx_haste": "HyperX Pulsefire Haste Wireless",
+    "compx": "Compx receivers (Sharkoon, Zenith)",
+    "endorfy": "ENDORFY Viro Wireless",
+    "evision": "Evision receivers",
     "hyperx_alpha2": "HyperX Cloud Alpha 2",
     "hyperx_alpha_wireless": "HyperX Cloud Alpha Wireless",
     "hyperx_cloud3": "HyperX Cloud III Wireless, Cloud II Core Wireless",
@@ -304,14 +325,22 @@ PROVIDER_LABELS = {
     "jabra": "Jabra headsets (Link 380 / 390 dongle)",
     "jbl": "JBL Quantum",
     "keychron": "Keychron",
+    "nuphy": "NuPhy keyboards",
+    "darkrim": "DARKRIM SHADOW",
+    "atk_extra": "ATK headsets, Z87 and 8K Nano",
     "lamzu": "LAMZU mice",
     "lamzu_sw": "Lamzu Tachi (8K receiver)",
     "machenike": "Machenike L7",
     "mchose_k99": "MCHOSE K99 V3",
     "moondrop": "MOONDROP GM01 Pro",
     "ninjutso_sprime": "Ninjutso / Sprime mice",
+    "roccat": "ROCCAT Syn Max Air",
+    "scyrox": "Scyrox V12M",
+    "semico": "Semico keyboards",
+    "zebronics": "Zebronics wireless mouse",
     "royal_kludge": "Royal Kludge MG6 Pro",
     "urx": "URX Core75",
+    "waizowl": "Waizowl mice",
     "lofree": "Lofree keyboards, AULA V9 mice",
     "logitech": "Logitech",
     "logitech_g325": "Logitech G325 LIGHTSPEED",
@@ -322,6 +351,8 @@ PROVIDER_LABELS = {
     "attackshark_r11": "Attack Shark R11 Ultra",
     "mchose_kb": "MCHOSE keyboards",
     "mchose_v9": "MCHOSE V9 Pro",
+    "mchose_v9pro2": "MCHOSE V9 Pro 2",
+    "vgn": "VGN OMNISOUND",
     "monsgeek": "MonsGeek keyboards",
     "royuan": "ROYUAN keyboards",
     "msi": "MSI wireless devices",
@@ -339,6 +370,7 @@ PROVIDER_LABELS = {
     "shield": "NVIDIA SHIELD controllers",
     "skullcandy": "Skullcandy headsets",
     "sony_inzone": "Sony INZONE H9 / H5",
+    "atk_n9": "ATK N9 Pro headset",
     "sony_h9ii": "Sony INZONE H9 II",
     "steam": "Steam Controller (2025)",
     "steelseries": "SteelSeries",
@@ -356,9 +388,9 @@ def make_providers(jbl_listen_first: float = 0.0) -> list:
     # jbl_listen_first: only --probe passes it, so its single poll waits for a JBL level
     return [RazerProvider(), BlackSharkV3XProvider(), AudezeProvider(), WLmouseProvider(), MchoseProvider(),
             HyperXAlpha2Provider(), HyperXCloud3Provider(), HyperXCloudCoreProvider(), HyperXProvider(),
-            KeychronProvider(), PulsarProvider(), AresonProvider(), ArbiterProvider(), FantechProvider(), MsiProvider(), WraithProvider(), MachenikeProvider(), MoondropProvider(), NinjutsoSprimeProvider(),
+            KeychronProvider(), RoccatProvider(), MaonoProvider(), MchoseV9Pro2Provider(), VgnProvider(), AkgProvider(), AlienwareAw920hProvider(), AulaA7ProProvider(), PsLinkProvider(), NuphyProvider(), DarkrimProvider(), AtkExtraProvider(), CrocirisProvider(), ScyroxProvider(), SemicoProvider(), ZebronicsProvider(), EvgaProvider(), NiceboyProvider(), PiaoProvider(), PressPlayProvider(), PulsarProvider(), AresonProvider(), ArbiterProvider(), FantechProvider(), MsiProvider(), WraithProvider(), MachenikeProvider(), MoondropProvider(), NinjutsoSprimeProvider(),
             JblProvider(listen_first=jbl_listen_first), JblHidV3Provider(), CherryProvider(), CoolerMasterProvider(), RoyalKludgeProvider(), ZowieProvider(), FractalProvider(), LogitechProvider(), SteelSeriesProvider(), XInputProvider(),
-            PlayStationProvider(), EightBitDoProvider(), BarracudaProvider(), BarracudaXProvider(), NintendoProvider(),
+            FlydigiProvider(), PlayStationProvider(), EightBitDoProvider(), BarracudaProvider(), BarracudaXProvider(), NintendoProvider(),
             AsusProvider(), GWolvesProvider(), AulaProvider(), AulaF108Provider(), LofreeProvider(), AstroProvider(), CorsairProvider(),
             LamzuProvider(), IoAuroraProvider(), VaxeeProvider(), AmInfinityProvider(),
             SteelSeriesEliteProvider(), LogitechCenturionProvider(), LogitechG435RtkProvider(), HyperXCloud3SProvider(), NzxtProvider(),
@@ -367,10 +399,14 @@ def make_providers(jbl_listen_first: float = 0.0) -> list:
             InphicProvider(), AttackSharkR5Provider(), TurtleBeachProvider(), SkullcandyProvider(), RapooProvider(), AjazzProvider(),
             BlackSharkMtkProvider(),
             IRocksProvider(),
-            SonyInzoneProvider(), SonyH9IIProvider(), AtkNearlinkProvider(), FinalmouseProvider(), AtkKeyboardProvider(), AttackSharkX66Provider(),
+            SonyInzoneProvider(), AtkN9Provider(), SonyH9IIProvider(), AtkNearlinkProvider(), FinalmouseProvider(), AtkKeyboardProvider(), AttackSharkX66Provider(),
             AttackSharkR11Provider(),
             HyperXAlphaWirelessProvider(), JabraProvider(), HyperXCloudFlightProvider(), MonsGeekProvider(), RoyuanProvider(),
-            EweadnProvider(), EweadnYdxProvider(), MchoseKbProvider(), Endgame4kProvider(), PlantronicsProvider(), HyperXNgenuityProvider(), AlienwareProvider(), DjiProvider(), DarmosharkProvider(), GloriousProvider(), Gs3075tProvider(), LamzuSinowealthProvider(), UrxProvider(), MchoseK99Provider(), RedSquareProvider(), KrakenV4Provider(), NinjutsoSoraV3Provider(), AkkoS9Provider(), LogitechG325Provider(), JblQuantum350Provider()]
+            EweadnProvider(), EweadnYdxProvider(), MchoseKbProvider(), Endgame4kProvider(), PlantronicsProvider(), HyperXNgenuityProvider(), AlienwareProvider(), DjiProvider(), DarmosharkProvider(), DarmosharkTelinkProvider(), GloriousProvider(), Gs3075tProvider(), LamzuSinowealthProvider(), UrxProvider(), WaizowlProvider(), MchoseK99Provider(), RedSquareProvider(), KrakenV4Provider(), NinjutsoSoraV3Provider(), AkkoS9Provider(), LogitechG325Provider(), JblQuantum350Provider(),
+            # registered late (#654 follow-up): exported since 1.18.1 but never polled
+            CompxMiceProvider(), EndorfyProvider(), EvisionProvider(), HyperxHasteProvider(),
+            # last: it is the fallback for devices no vendor driver above can read
+            HidBatteryProvider()]
 
 
 # ---------------------------------------------------------------- config
@@ -552,7 +588,9 @@ def update_text(latest: str, install: bool = True, *, language: str = "en") -> s
 
 
 def update_item_text(latest: str, install: bool, progress: Optional[int] = None,
-                     *, language: str = "en") -> str:
+                     *, language: str = "en", status: str = "") -> str:
+    if status in ("waiting", "installing"):
+        return i18n.translate("settings.update_" + status, language=language)
     if progress is not None:
         return i18n.translate("menu.downloading", language=language, version=latest, progress=progress)
     key = "menu.install_update" if install else "menu.download"
@@ -1254,6 +1292,108 @@ def drop_bluetooth_duplicates(results: List[DeviceStatus],
     return kept
 
 
+def _live(st: DeviceStatus) -> bool:
+    return st.online and not st.polling_stale and st.level is not None
+
+
+def drop_phone_link_fallbacks(results: List[DeviceStatus],
+                              logged: Set[str]) -> List[DeviceStatus]:
+    """One phone icon when the phone is linked in Phone Link and paired over Bluetooth.
+
+    While Phone Link has a current reading, drop_bluetooth_duplicates() already hides
+    the Bluetooth copy. Phone Link only rewrites its card when something changes, so
+    a phone that is not charging and holds its level can go minutes without a new
+    card; its reading then turns into "last reported" and the Bluetooth copy came
+    back beside it as a second phone. Windows' Bluetooth battery level of a phone is
+    often far older still (it is only updated when the phone sends one).
+
+    So while the same phone is live on Bluetooth:
+      * Phone Link has a level (only its age is unconfirmed): that level stays on the
+        one phone icon, still marked "last reported by Phone Link", and the Bluetooth
+        copy is hidden. A Bluetooth connection only shows the phone is there, not that
+        Phone Link's cached percentage is current, so the marker is kept.
+      * Phone Link has no level at all (closed, signed out, a card it cannot read):
+        the Bluetooth level is shown and the grey Phone Link entry is hidden. It is
+        shown as "about NN%": a phone reports its battery over Bluetooth hands-free
+        in five bars only (Windows turns them into 20% steps) and only when a bar
+        changes, so it is never an exact, current percentage.
+    Without a live Bluetooth phone of the same name nothing changes.
+    """
+    def same(a: str, b: str) -> bool:
+        return bool(a) and bool(b) and (
+            a == b or (min(len(a), len(b)) >= 6 and (a in b or b in a)))
+
+    bt_phones = [st for st in results
+                 if (st.key.startswith("bt:") or st.source == "bluetooth")
+                 and st.kind == "phone" and _live(st)]
+    hidden_bt: Set[str] = set()
+    fallback_bt: Set[str] = set()
+    out: List[DeviceStatus] = []
+    for st in results:
+        if st.source != "phone_link" or _live(st):
+            out.append(st)
+            continue
+        fam = device_family(st.name)
+        twins = [b for b in bt_phones if same(fam, device_family(b.name))]
+        if not twins:
+            logged.discard(st.key)
+            out.append(st)
+            continue
+        if st.level is not None and not st.polling_stale:
+            hidden_bt.update(b.key for b in twins)
+            if st.key not in logged:
+                logged.add(st.key)
+                log.info("[Phone Link] %s is still connected over Bluetooth, Phone Link's "
+                         "last reported level is shown and the Bluetooth copy is not", st.name)
+            out.append(st)
+        else:
+            fallback_bt.update(b.key for b in twins)
+            if st.key not in logged:
+                logged.add(st.key)
+                log.info("[Phone Link] %s cannot be read, its Bluetooth reading is "
+                         "shown instead (approximate)", st.name)
+    kept: List[DeviceStatus] = []
+    for st in out:
+        if st.key in hidden_bt:
+            continue
+        if st.key in fallback_bt and not st.approx:
+            st = replace(st, approx="about %d%%" % st.level, ui_message="state.approx",
+                         ui_params={"level": st.level})
+        kept.append(st)
+    return kept
+
+
+def drop_hid_battery_duplicates(results: List[DeviceStatus],
+                                logged: Set[str]) -> List[DeviceStatus]:
+    """A vendor reading beats the standard-HID fallback for the same device.
+
+    The fallback reads collections whose own top-level usage is a battery level. A
+    vendor driver can read the same physical device through a different collection,
+    which would otherwise put two icons in the tray; the device family name ties
+    them together, exactly as it does for Bluetooth copies. A fallback reading stays
+    when no vendor provider reports the device at all, which is the case it exists for.
+    """
+    vendors = [device_family(st.name) for st in results
+               if st.source != "hid_battery" and st.level is not None]
+    kept: List[DeviceStatus] = []
+    for st in results:
+        if st.source == "hid_battery":
+            fam = device_family(st.name)
+            # both sides need enough of a name to be a device, not a fragment
+            duplicate = bool(fam) and any(
+                fam == v or (min(len(fam), len(v)) >= 6 and (fam in v or v in fam))
+                for v in vendors)
+            if duplicate:
+                if st.key not in logged:
+                    logged.add(st.key)
+                    log.info("[HID] %s is read by its own driver, the standard-HID "
+                             "copy is not shown", st.name)
+                continue
+            logged.discard(st.key)
+        kept.append(st)
+    return kept
+
+
 try:                             # Win32 only; harmless to define elsewhere
     import ctypes as _ctypes
 
@@ -1301,6 +1441,28 @@ def phone_link_last_reported(st: DeviceStatus) -> bool:
             and type(st.level) is int and 0 <= st.level <= 100)
 
 
+def with_power_state(st: DeviceStatus) -> DeviceStatus:
+    """Mark a charging device at 100 % as full, and an asleep reading as not charging.
+
+    Providers with a real "charged" flag may set `full` themselves (and at a lower
+    level); every other protocol only has a charging bit, so 100 % on the charger is
+    the point where the icon should stop breathing and the tooltip says "fully charged".
+    Only a live reading gets there: a greyed one is a last known value.
+
+    A reading kept for an asleep device is its last level, not a charger report
+    (#109), so it keeps neither a charging nor a full flag. A device that is switched
+    off on its cable is not asleep and keeps the charging its provider reports.
+    """
+    if st.asleep and not st.online:
+        if st.charging or st.full:
+            return replace(st, charging=False, full=False)
+        return st
+    if (st.charging and not st.full and st.online and st.level is not None
+            and st.level >= 100 and st.charging_known):
+        return replace(st, full=True)
+    return st
+
+
 def device_state(st: DeviceStatus, left: str = "", *, language: str = "en") -> str:
     """The part of describe() after the name: "85%, charging", "no link ..."."""
     if phone_link_last_reported(st):
@@ -1330,7 +1492,9 @@ def device_state(st: DeviceStatus, left: str = "", *, language: str = "en") -> s
         state = i18n.translate("state.no_link", language=language)
     else:
         state = i18n.translate("state.level", language=language, level=st.level)
-        if st.charging:
+        if st.full:
+            state = i18n.translate("state.fully_charged", language=language, state=state)
+        elif st.charging:
             state = i18n.translate("state.charging", language=language, state=state)
         elif not st.charging_known:
             state = i18n.translate("state.charging_unknown", language=language, state=state)
@@ -1617,6 +1781,9 @@ class App:
         self.light_taskbar = False
         self.theme_evt = threading.Event()   # "re-check the icon colour now"
         self.win_events: Optional[winevents.WindowEventWatcher] = None
+        self.device_events: Optional[device_events.DeviceEventWatcher] = None
+        self.device_event_at = 0.0            # monotonic time of the last arrival, removal or resume
+        self.device_event_reason = ""
         self.light_taskbar = self.compute_light()
         self.tray_size = tray_dpi.tray_pixels()
         self.providers = make_providers()
@@ -1631,6 +1798,7 @@ class App:
         self.placeholder: Optional[pystray.Icon] = None
         self.lock = threading.RLock()
         self._bt_dup_logged: Set[str] = set()   # Bluetooth copies already reported
+        self._hid_dup_logged: Set[str] = set()  # standard-HID copies already reported
         self.wake = WakeEvent()
         self.stop_evt = threading.Event()
         self.diag_requested = threading.Event()
@@ -1658,6 +1826,8 @@ class App:
         self.update_wake = threading.Event()  # "check for updates now"
         self.update_manual = False            # the check was asked for from the menu
         self.update_progress: Optional[int] = None   # percent while the update downloads
+        self.update_status = ""
+        self.update_error = ""
         self.update_lock = threading.Lock()   # one check or install at a time
         self.install_ok, self.install_why = updates.can_install(
             bool(getattr(sys, "frozen", False)), BASE_DIR)
@@ -1739,7 +1909,7 @@ class App:
     def icon_render_state(self, st: DeviceStatus, *, size: Optional[int] = None) -> tuple:
         """The shared tray/Settings render contract; size is physical pixels."""
         badge = self.pictogram(st) if self.cfg["badges"] else ""
-        animate = self.cfg["animation"] and st.charging and st.online
+        animate = self.cfg["animation"] and st.charging and st.online and not st.full
         # Exact and coarse ("about NN%") levels show the number; the tooltip and
         # status file keep the "about" wording. Any other approx text marks a
         # level the device did not report as a number (a wired pad's placeholder
@@ -1768,14 +1938,15 @@ class App:
     def open_settings(self, device_key: Optional[str] = None, *, page: Optional[str] = None) -> None:
         from halo.settings_host import SettingsHost
         with self.lock:
-            if self.stopping():
+            if self.stopping() or getattr(self, "_update_handoff", False):
                 return
             if getattr(self, "_settings_host", None) is None:
                 self._settings_host = SettingsHost(
                     self.settings, on_failure=self._settings_unavailable,
                     on_ready=self._settings_available)
-            settings_host = self._settings_host
-        settings_host.open(device_key, page=page)
+            # Host.open only admits/queues asynchronous work. Serialize that
+            # admission with automatic-update handoff, including a new host.
+            self._settings_host.open(device_key, page=page)
 
     def _settings_unavailable(self, reason: str) -> None:
         """Offer basic tray preferences without blocking the transport workers."""
@@ -1910,7 +2081,8 @@ class App:
             Item(label("settings.open_app"), lambda i, it: self.open_settings(page="general"), default=True),
             Item(label("menu.refresh"), lambda i, it: self.request_refresh()),
             Item(lambda it: clean(update_item_text(self.update.version, getattr(self, "install_ok", False),
-                                            getattr(self, "update_progress", None), language=self.cfg["language"]))
+                                            getattr(self, "update_progress", None), language=self.cfg["language"],
+                                            status=getattr(self, "update_status", "")))
                  if self.update else label("menu.download_update"),
                  lambda i, it: self.start_update(), visible=lambda it: self.update is not None),
             Item(label("menu.preferences"),
@@ -1985,6 +2157,8 @@ class App:
                     else:
                         self.update = None
                         self.refresh_menus()
+                if key == "update_auto":
+                    self.update_wake.set()
                 if key == "status_file" and not self.cfg[key]:
                     remove_status_file()        # no stale levels left behind for other apps
                 self.wake.set()
@@ -2023,7 +2197,8 @@ class App:
                 return tr("menu.download_update")
             return update_item_text(self.update.version, getattr(self, "install_ok", False),
                                     getattr(self, "update_progress", None),
-                                    language=self.cfg.get("language", "en"))
+                                    language=self.cfg.get("language", "en"),
+                                    status=getattr(self, "update_status", ""))
 
         def renamed(_item):
             return bool(owner and owner.status and owner.status.key in self._settings_map("names"))
@@ -2147,6 +2322,8 @@ class App:
                  checked=lambda it: autostart_enabled()),
             Item(tr("preferences.updates"), toggle("update_check"),
                  checked=lambda it: self.cfg.get("update_check", True)),
+            Item(tr("preferences.auto_updates"), toggle("update_auto"),
+                 checked=lambda it: self.cfg.get("update_auto", False)),
             Item(tr("preferences.check_now"), lambda i, it: self.check_update_now()),
         )
 
@@ -2620,7 +2797,8 @@ class App:
     def poll_once(self) -> List[DeviceStatus]:
         runtime = getattr(self, "_polling_runtime", None)
         if runtime is not None:
-            runtime.configure(self.disabled_providers(), bool(self.cfg.get("playstation_full_mode")))
+            runtime.configure(self.disabled_providers(), bool(self.cfg.get("playstation_full_mode")),
+                              refresh=not self.quiet())
             runtime.request_poll()
             return self.consume_polling()
         results: List[DeviceStatus] = []
@@ -2725,7 +2903,15 @@ class App:
             bt = list(self.bt_cache)
             results = dedupe_controllers(results, bt) + bt
             results = drop_bluetooth_duplicates(results, self._bt_dup_logged)
-        return results
+            phone_logged = getattr(self, "_phone_fallback_logged", None)
+            if phone_logged is None:
+                phone_logged = self._phone_fallback_logged = set()
+            results = drop_phone_link_fallbacks(results, phone_logged)
+        # A vendor protocol always wins over the standard-HID fallback.
+        logged = getattr(self, "_hid_dup_logged", None)
+        if logged is None:                 # apps built in tests skip __init__
+            logged = self._hid_dup_logged = set()
+        return drop_hid_battery_duplicates(results, logged)
 
     def show_bluetooth(self):
         """New Bluetooth results between two polls: merge them with the last poll's
@@ -2857,6 +3043,7 @@ class App:
         hidden = self._settings_map("hidden")
         now = time.time()
         for st in results:
+            st = with_power_state(st)
             # "Hide this device" runs in a menu thread: with the lock, a device is
             # either hidden before this check or has its icon removed after the update
             with self.lock:
@@ -3023,13 +3210,14 @@ class App:
         if st.level is None or not st.charging_known:
             return  # Still connected: wait for confirmation, never alert on this sample.
         prev = self.full_state.get(st.key)
-        if st.level >= 100 and prev == "charging" and self.cfg.get("full_alert", True):
+        is_full = st.full or st.level >= 100
+        if is_full and prev == "charging" and self.cfg.get("full_alert", True):
             try:
                 self.notify(ic.icon, st.key, fully_charged_text(self.display_name(st)),
                             "Fully charged", kind="full", params={"name": self.display_name(st)})
             except Exception as e:
                 log.warning("notify: %s", e)
-        if st.level >= 100:
+        if is_full:
             self.full_state[st.key] = "full"
         elif not st.charging:
             self.full_state[st.key] = "idle"
@@ -3178,6 +3366,13 @@ class App:
                 if tick < maintenance_at:
                     continue
                 maintenance_at = tick + 2.5
+                if (not quiet and any(getattr(p, "refresh_interval", None) for p in self.providers)
+                        and self.quiet()):
+                    # A game went full screen mid-wait: stop receiver refresh polls now,
+                    # not at the next scheduled poll (up to the whole interval away).
+                    quiet = True
+                    runtime.configure(self.disabled_providers(), bool(self.cfg.get("playstation_full_mode")),
+                                      refresh=False)
             now = self.change_signature()
             if now != sig:
                 time.sleep(1.0)          # give Windows time to finish setting up the device
@@ -3251,6 +3446,7 @@ class App:
         for st in results:
             if st.key in hidden:
                 continue
+            st = with_power_state(st)  # the same charging and full states as the tooltip
             secs = None if st.approx else self.history.seconds_left(st.key, st.level)
             if st.charging or not st.online or not st.charging_known:
                 secs = None
@@ -3259,8 +3455,10 @@ class App:
                 "name": self.display_name(st),
                 "level": st.level,
                 "charging": st.charging,
+                "full": st.full,
                 "charging_known": st.charging_known,
                 "online": st.online,
+                "asleep": st.asleep,
                 "polling_stale": st.polling_stale,
                 "kind": self.pictogram(st),
                 "approx": st.approx or None,
@@ -3372,7 +3570,8 @@ class App:
             if manual or (self.cfg.get("update_check", True)
                           and time.time() - last >= updates.CHECK_EVERY):
                 self.check_update(manual)
-            self.update_wake.wait(3600)
+            self.maybe_auto_update()
+            self.update_wake.wait(30 if self.cfg.get("update_auto") is True and self.update else 3600)
 
     def check_update_now(self) -> None:
         """Menu: "Check for updates now", whether or not the daily check is on."""
@@ -3413,56 +3612,158 @@ class App:
         save_config(self.cfg)
 
     # ---------------- installing an update
-    def start_update(self) -> None:
-        """Menu: "Update to vX.Y.Z". The built app downloads and installs it; from
-        source, or in a folder it cannot write to, the release page opens instead."""
-        if not self.install_ok:
-            log.info("update: opening the release page (%s)", self.install_why)
-            self.open_update()
-            return
-        if self.update_progress is not None:
-            return                                   # already downloading
-        self.update_progress = 0
-        threading.Thread(target=self.install_update, daemon=True).start()
+    def update_message_text(self) -> str:
+        status = getattr(self, "update_status", "")
+        if status == "waiting":
+            return self.tr("settings.update_waiting_hint")
+        if status == "installing":
+            return self.tr("settings.update_installing")
+        if status in ("failed", "unavailable"):
+            return self.tr("notification.update_failed", error=getattr(self, "update_error", ""))
+        return ""
 
-    def install_update(self) -> None:
+    def _automatic_update_ready(self) -> bool:
+        if self.stopping() or fullscreen_app_running():
+            return False
+        host = getattr(self, "_settings_host", None)
+        return host is None or not host.busy_for_update()
+
+    def maybe_auto_update(self) -> bool:
         rel = self.update
+        if rel is None or not updates.auto_update_due(self.cfg, rel.version, time.time()):
+            return False
+        return self.start_update(automatic=True)
+
+    def start_update(self, *, automatic: bool = False) -> bool:
+        """Install in-app when possible; otherwise a manual click opens the release."""
+        with self.lock:
+            if self.stopping() or getattr(self, "update_progress", None) is not None:
+                return False
+        if automatic and (not getattr(sys, "frozen", False) or self.update is None or
+                not updates.auto_update_due(self.cfg, self.update.version, time.time()) or
+                not self._automatic_update_ready()):
+            return False
+        if getattr(sys, "frozen", False):
+            self.install_ok, self.install_why = updates.can_install(True, BASE_DIR)
+        if not self.install_ok:
+            if automatic:
+                with self.lock:
+                    if self.update is not None and updates.parse_version(self.update.version) is not None:
+                        updates.defer_auto_update(self.cfg, self.update.version, time.time(), permanent=True)
+                        save_config(self.cfg)
+                return False
+            if getattr(sys, "frozen", False):
+                self.update_status, self.update_error = "unavailable", self.install_why
+                self.refresh_menus()
+            self.open_update()
+            return False
+        with self.lock:
+            if self.stopping() or getattr(self, "update_progress", None) is not None:
+                return False
+            if not automatic:
+                self.cfg.pop("update_auto_failure", None)
+            self.update_status, self.update_error, self.update_progress = "downloading", "", 0
+        threading.Thread(target=lambda: self.install_update(automatic=automatic), daemon=True).start()
+        return True
+
+    def _wait_automatic_update(self, version: str) -> bool:
+        while not self.stopping() and updates.auto_update_due(self.cfg, version, time.time()):
+            if self._automatic_update_ready():
+                return True
+            self.update_status = "waiting"
+            event = getattr(self, "stop_evt", None)
+            if event is None or event.wait(30):
+                return False
+        return False
+
+    def install_update(self, *, automatic: bool = False) -> None:
+        rel = self.update
+        handed_off = False
+        permanent_failure = False
         try:
             with self.update_lock:
+                if self.stopping():
+                    return
                 if rel is None or not rel.zip_url:   # only the version is known (the last check)
                     rel = updates.fetch_latest(VERSION)
                     if not updates.is_update_available(
                             rel.version, VERSION, current_prerelease=BUILD_CHANNEL == build_info.PRE_RELEASE):
                         raise ValueError(f"v{VERSION} is already the latest version")
                     self.update = rel
+                if automatic and not self._wait_automatic_update(rel.version):
+                    return
+                if getattr(sys, "frozen", False):
+                    self.install_ok, self.install_why = updates.can_install(True, BASE_DIR)
+                    if not self.install_ok:
+                        permanent_failure = True
+                        raise OSError(self.install_why)
+                self.update_status = "downloading"
                 self.notify_update("notification.update_downloading", version=rel.version)
                 staging = updates.staging_dir()
                 new_app = updates.download(rel, staging, VERSION, progress=self._update_progress)
-                with self.lock:
-                    self.cfg.update(update_from=VERSION, update_target=rel.version, update_staging=staging,
-                                    whats_new_notes={"version": rel.version, "notes": rel.notes,
-                                                     "url": rel.url, "date": rel.published})
-                    save_config(self.cfg)
-                log.info("update: v%s downloaded, restarting to install it", rel.version)
+                # Once the verified download is complete, failures concern the
+                # local installation. Re-downloading cannot repair that state.
+                permanent_failure = True
+                self.update_progress = 100
+                if self.stopping() or (automatic and not self._wait_automatic_update(rel.version)):
+                    return
                 runner = updates.prepare_runner(BASE_DIR, staging)
                 creation_time = updates.current_process_creation_time()
-                updates.start_detached(
-                    updates.finish_command(runner, new_app, BASE_DIR, os.getpid(),
-                                           expected_creation_time=creation_time), cwd=runner)
+                while True:
+                    if automatic and not self._wait_automatic_update(rel.version):
+                        return
+                    with self.lock:
+                        if self.stopping():
+                            return
+                        # Settings edits/opening share this admission lock: an
+                        # earlier readiness observation cannot authorize restart.
+                        if automatic:
+                            if not updates.auto_update_due(self.cfg, rel.version, time.time()):
+                                return
+                            if not self._automatic_update_ready():
+                                continue
+                        if getattr(sys, "frozen", False):
+                            self.install_ok, self.install_why = updates.can_install(True, BASE_DIR)
+                            if not self.install_ok:
+                                raise OSError(self.install_why)
+                        self.cfg.update(update_from=VERSION, update_target=rel.version, update_staging=staging,
+                                        whats_new_notes={"version": rel.version, "notes": rel.notes,
+                                                         "url": rel.url, "date": rel.published})
+                        if save_config(self.cfg) is not True:
+                            raise OSError("could not save the update state")
+                        self.update_status = "installing"
+                        self._update_handoff = True
+                        updates.start_detached(
+                            updates.finish_command(runner, new_app, BASE_DIR, os.getpid(),
+                                                   expected_creation_time=creation_time), cwd=runner)
+                        handed_off = True
+                        break
+                log.info("update: v%s downloaded, restarting to install it", rel.version)
         except Exception as e:
             log.warning("update failed: %s", e)
             # The runner did not start, so this is already reported here. Do not
             # report a second failed attempt at the next application startup.
             with self.lock:
+                self._update_handoff = False
                 if self.cfg.pop("update_target", None) is not None:
                     self.cfg.pop("update_from", None)
                     self.cfg.pop("whats_new_notes", None)
+                if rel is not None and updates.parse_version(rel.version) is not None:
+                    updates.defer_auto_update(self.cfg, rel.version, time.time(), permanent=permanent_failure)
+                try:
                     save_config(self.cfg)
+                except Exception as save_error:
+                    # Failure reporting must survive an unexpected persistence
+                    # exception too. The retry policy still applies in memory.
+                    log.warning("save update failure state: %s", save_error)
+            self.update_status, self.update_error = "failed", str(e)
             self.update_progress = None
             self.refresh_menus()
             self.notify_update("notification.update_failed", error=str(e))
-            self.open_update()
             return
+        finally:
+            if not handed_off and getattr(self, "update_status", "") != "failed":
+                self.update_progress, self.update_status = None, ""
         self.quit()                                  # the runner waits for this exit
 
     def _update_progress(self, pct: int) -> None:
@@ -3490,9 +3791,12 @@ class App:
                 target, VERSION, current_prerelease=BUILD_CHANNEL == build_info.PRE_RELEASE)
             if failed:
                 self.cfg.pop("whats_new_notes", None)
+                updates.defer_auto_update(self.cfg, target, time.time(), permanent=True)
                 self._pending_update_failure = dict(target=target, version=VERSION)
                 log.warning("update: v%s was requested, but v%s is still running", target, VERSION)
             if prev != VERSION or prev_channel != BUILD_CHANNEL or had_attempt:
+                if had_attempt and not failed:
+                    self.cfg.pop("update_auto_failure", None)
                 self.cfg["last_version"] = VERSION
                 self.cfg["last_channel"] = BUILD_CHANNEL
                 save_config(self.cfg)
@@ -3599,7 +3903,7 @@ class App:
                     cleanup.append(("ATK", provider.close))
                 elif isinstance(provider, MchoseK99Provider):
                     cleanup.append(("MCHOSE K99", provider.close))
-            for name in ("win_events", "bt_watch"):
+            for name in ("win_events", "device_events", "bt_watch"):
                 target = getattr(self, name, None)
                 if target is not None:
                     cleanup.append((name, target.stop))
@@ -3664,6 +3968,17 @@ class App:
             return
         log.info("tray history: shell preference not ready; migration deferred")
 
+    def _on_device_change(self, reason: str) -> None:
+        """A receiver arrived or left, a Bluetooth link came up, or the PC resumed.
+
+        Runs on the watcher's timer thread. A full poll is what makes a cable,
+        a dongle or a dock visible on screen at once instead of at the next
+        interval; the signature check in wait_next() stays as the fallback.
+        """
+        self.device_event_at = time.monotonic()
+        self.device_event_reason = reason
+        self.wake.set()
+
     def run(self):
         log.info("start v%s", VERSION)
         try:
@@ -3677,6 +3992,8 @@ class App:
                 self.start_native_transport()
             worker = threading.Thread(target=self.loop, daemon=True)
             worker.start()
+            self.device_events = device_events.DeviceEventWatcher(self._on_device_change)
+            log.info("device events: %s", "on" if self.device_events.start() else "unavailable")
             threading.Thread(target=self.theme_loop, daemon=True).start()
             threading.Thread(target=self.anim_loop, daemon=True).start()
             threading.Thread(target=self.bt_loop, daemon=True).start()

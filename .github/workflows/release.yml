@@ -274,9 +274,25 @@ jobs:
             -F draft=false --jq '.draft')" == false ]]
           # These commands prove that the external immutable-release policy
           # actually protected this publication and its three release assets.
-          gh release verify "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"
+          # GitHub release attestations may appear after publication. Retry
+          # read-only verification only; never repeat publication or uploads.
+          verify_with_retry() {
+            local attempt
+            for attempt in {1..12}; do
+              if "$@"; then
+                return 0
+              fi
+              if [[ "$attempt" -lt 12 ]]; then
+                echo "Waiting for GitHub verification (attempt $attempt/12)."
+                sleep 5
+              fi
+            done
+            echo "GitHub verification failed after 12 attempts." >&2
+            return 1
+          }
+          verify_with_retry gh release verify "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"
           for asset in "$ZIP" "$SETUP" release-assets/SHA256SUMS.txt; do
-            gh release verify-asset "$RELEASE_TAG" "$asset" --repo "$GITHUB_REPOSITORY"
+            verify_with_retry gh release verify-asset "$RELEASE_TAG" "$asset" --repo "$GITHUB_REPOSITORY"
           done
   signing_build:
     if: (github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && (inputs.signpath_test || inputs.signpath_release))
@@ -395,7 +411,7 @@ jobs:
           if ($env:CERTIFICATE_THUMBPRINT -cnotmatch '^[A-F0-9]{40}$') { throw 'Invalid reviewed certificate pin' }
       - name: Submit the exact payload artifact to test-signing
         id: sign
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b
         with:
           api-token: ${{ secrets.SIGNPATH_TEST_API_TOKEN }}
           organization-id: c54d1cb1-9c0a-478b-8eb8-036eb7084713
@@ -457,7 +473,7 @@ jobs:
           if ($env:CERTIFICATE_THUMBPRINT -cnotmatch '^[A-F0-9]{40}$') { throw 'Invalid reviewed certificate pin' }
       - name: Submit the exact payload artifact to release-signing
         id: sign
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b
         with:
           api-token: ${{ secrets.SIGNPATH_RELEASE_API_TOKEN }}
           organization-id: c54d1cb1-9c0a-478b-8eb8-036eb7084713
@@ -604,7 +620,7 @@ jobs:
           if ($env:CERTIFICATE_THUMBPRINT -cnotmatch '^[A-F0-9]{40}$') { throw 'Invalid reviewed certificate pin' }
       - name: Submit the exact internal artifact to test-signing
         id: sign
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b
         with:
           api-token: ${{ secrets.SIGNPATH_TEST_API_TOKEN }}
           organization-id: c54d1cb1-9c0a-478b-8eb8-036eb7084713
@@ -665,7 +681,7 @@ jobs:
           if ($env:CERTIFICATE_THUMBPRINT -cnotmatch '^[A-F0-9]{40}$') { throw 'Invalid reviewed certificate pin' }
       - name: Submit the exact internal artifact to release-signing
         id: sign
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b
         with:
           api-token: ${{ secrets.SIGNPATH_RELEASE_API_TOKEN }}
           organization-id: c54d1cb1-9c0a-478b-8eb8-036eb7084713
@@ -821,7 +837,7 @@ jobs:
           if ($env:CERTIFICATE_THUMBPRINT -cnotmatch '^[A-F0-9]{40}$') { throw 'Invalid reviewed certificate pin' }
       - name: Submit the exact installer artifact to test-signing
         id: sign
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b
         with:
           api-token: ${{ secrets.SIGNPATH_TEST_API_TOKEN }}
           organization-id: c54d1cb1-9c0a-478b-8eb8-036eb7084713
@@ -883,7 +899,7 @@ jobs:
           if ($env:CERTIFICATE_THUMBPRINT -cnotmatch '^[A-F0-9]{40}$') { throw 'Invalid reviewed certificate pin' }
       - name: Submit the exact installer artifact to release-signing
         id: sign
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b
         with:
           api-token: ${{ secrets.SIGNPATH_RELEASE_API_TOKEN }}
           organization-id: c54d1cb1-9c0a-478b-8eb8-036eb7084713

@@ -60,6 +60,27 @@ class PollTest(unittest.TestCase):
         J.hidlist = types.SimpleNamespace(enumerate=lambda vid=0: list(infos))
         return self.provider.poll()
 
+    def test_the_360_uses_interface_5_generic_desktop(self):
+        dev = FakeDevice({0x68: [[0x68, 1]], 0x49: [[0x49, 46]]})
+        res = self.poll([entry(pid=0x2115, iface=5, page=0x0001, usage=0x0001)], dev)
+        self.assertEqual([(r.key, r.name, r.level) for r in res],
+                         [("jbl:2115", "JBL Quantum 360 Wireless", 46)])
+
+    def test_the_610_and_810_accept_any_collection_on_interface_5(self):
+        for pid, name, page, usage in ((0x205C, "JBL Quantum 610 Wireless", 0xFF13, 1),
+                                       (0x2069, "JBL Quantum 810 Wireless", 0xFF13, 1)):
+            with self.subTest(pid=pid):
+                dev = FakeDevice({0x68: [[0x68, 1]], 0x49: [[0x49, 62]]})
+                res = self.poll([entry(pid=pid, iface=5, page=page, usage=usage)], dev)
+                self.assertEqual([(r.key, r.name, r.level) for r in res],
+                                 [(f"jbl:{pid:04x}", name, 62)])
+
+    def test_a_610_collection_on_another_interface_is_not_opened(self):
+        dev = FakeDevice({0x68: [[0x68, 1]], 0x49: [[0x49, 62]]})
+        res = self.poll([entry(pid=0x205C, iface=3, page=0xFF13, usage=1)], dev)
+        self.assertEqual(res, [])
+        self.assertEqual(dev.calls, [])
+
     def test_reads_link_then_level(self):
         dev = FakeDevice({0x68: [[0x68, 1]], 0x49: [[0x49, 55]]})
         res = self.poll([entry()], dev)

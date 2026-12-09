@@ -73,7 +73,8 @@ class PreviewAppTests(unittest.TestCase):
         app = self.app()
         app.update = updates.Release(hb.VERSION, "https://example.invalid/stable")
         rel = updates.Release(hb.VERSION, "https://example.invalid/stable", zip_url="https://example.invalid/a.zip")
-        with mock.patch.object(updates, "fetch_latest", return_value=rel), \
+        with mock.patch.object(hb, "save_config", return_value=True), \
+                mock.patch.object(updates, "fetch_latest", return_value=rel), \
                 mock.patch.object(updates, "staging_dir", return_value="fake-stage"), \
                 mock.patch.object(updates, "download", return_value="fake-app") as download, \
                 mock.patch.object(updates, "prepare_runner", return_value="fake-runner"), \

@@ -53,6 +53,11 @@ class ScopeStatus:
     error: str = ""
     cancelled: bool = False
     unsafe: bool = False
+    error_code: int | None = None
+
+
+class _DeviceScopeStatus(ScopeStatus):
+    """Explicit opt-in to contain retired device errors, never unsafe work."""
 
 
 @dataclass(frozen=True)
@@ -265,7 +270,47 @@ class TransportRuntime:
         scope = getattr(self._local, "scope", None)
         if scope:
             scope[1].failed, scope[1].error = True, str(exc)
+            code = getattr(exc, "errno", None)
+            scope[1].error_code = code if type(code) is int else None
             scope[1].unsafe |= unsafe or isinstance(exc, TimeoutError)
+
+    @contextmanager
+    def device_scope(self):
+        """Isolate a physical device inside the existing provider lease.
+
+        The caller must discard this device's readings when marker.failed is
+        set. Exceptions escaping the scope and all unsafe/cancelled work still
+        poison the parent. No owner, scheduler limit or device lock changes.
+        """
+        parent = getattr(self._local, "scope", None)
+        if parent is None:
+            yield None
+            return
+        owner, outer = parent
+        marker = _DeviceScopeStatus()
+        escaped = True
+        with self._lock:
+            marker.cancelled, marker.unsafe = outer.cancelled, outer.unsafe
+            self._scope_markers.setdefault(owner, []).append(marker)
+        self._local.scope = (owner, marker)
+        try:
+            yield marker
+            escaped = False
+        finally:
+            # Retirement, including queued handle cleanup, is required before
+            # a failed device can be separated from the provider's result.
+            if marker.failed and not self.transport_idle(owner):
+                marker.unsafe = True
+            with self._lock:
+                if escaped or marker.unsafe or marker.cancelled:
+                    outer.failed |= marker.failed
+                    outer.unsafe |= marker.unsafe
+                    outer.cancelled |= marker.cancelled
+                    if marker.error:
+                        outer.error = marker.error
+                        outer.error_code = marker.error_code
+                self._scope_markers[owner].remove(marker)
+            self._local.scope = parent
 
     def _sweep(self, *, exclude_key=None):
         # Serialize snapshots with admission/forget: a forgotten key can start
@@ -456,6 +501,7 @@ class TransportRuntime:
                 self._enumeration_lock.release()
         hid_module.device = self.device
         hid_module.enumerate = enumerate_devices
+        hid_module.device_scope = self.device_scope
         self._installed = hid_module, original_device, original_enumerate
         return self
 
@@ -733,6 +779,13 @@ class HidDevice:
     def read(self, max_length, timeout_ms=0):
         self._require_open()
         _length(max_length)
+        if not self._caps.input:
+            # A collection without an input report (e.g. 000b:0000 on the
+            # 1d57:fa60 receiver) has nothing to read. Fail this read only, like
+            # hidapi does, instead of raising ValueError, which fails the
+            # provider's whole poll.
+            self._last_error = "collection has no input report"
+            raise OSError(self._last_error)
         # Binding uses hid_read for <=0; a positive explicit timeout overrides
         # nonblocking mode. Native input buffer always uses the collection caps.
         delay = timeout_ms / 1000 if timeout_ms > 0 else (0 if self._nonblocking else None)
