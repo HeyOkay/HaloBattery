@@ -335,7 +335,7 @@ public sealed partial class MainWindow
     {
         Section(p, T("settings.updates"));
         GlobalToggle(p, "update_check", "preferences.updates", icon: "refresh-cw");
-        GlobalToggle(p, "auto_install_updates", "settings.auto_install_updates", "settings.auto_install_updates_hint", "download");
+        GlobalToggle(p, HaloBattery.Core.Updates.AutoUpdatePolicy.AutoKey, "preferences.auto_updates", "preferences.auto_updates_hint", "download");
         var check = ActionButton("settings.check", "checkUpdate");
         p.Children.Add(Card(T("preferences.check_now"), "", check, "download"));
         var install = Button("", true);
@@ -350,12 +350,16 @@ public sealed partial class MainWindow
         {
             var u = State.Update;
             update.Visibility = string.IsNullOrEmpty(u.Version) ? Visibility.Collapsed : Visibility.Visible;
-            var label = F(u.Progress is not null ? "menu.downloading" : u.InstallOk ? "menu.install_update" : "menu.download", ("version", u.Version), ("progress", u.Progress));
+            // Python MainWindow.Pages (#631): waiting/installing labels; the bar shows only while downloading.
+            var downloading = u.Status == "downloading" || (string.IsNullOrEmpty(u.Status) && u.Progress is not null);
+            var label = u.Status is "waiting" or "installing"
+                ? T("settings.update_" + u.Status)
+                : F(downloading ? "menu.downloading" : u.InstallOk ? "menu.install_update" : "menu.download", ("version", u.Version), ("progress", u.Progress));
             update.SetTitle(Text(label));
             check.IsEnabled = u.Status != "checking" && u.Progress is null;
             install.Content = label; install.IsEnabled = u.Progress is null && u.Status != "checking";
             SetControlToolTip(install, label);
-            progress.Visibility = u.Progress is null ? Visibility.Collapsed : Visibility.Visible;
+            progress.Visibility = downloading ? Visibility.Visible : Visibility.Collapsed;
             progress.Value = Math.Clamp(u.Progress ?? 0, 0, 100);
             updateStatus.Text = SettingsUpdatePresentation.Message(updateLocalizer, State.Language, u.Status, State.Version, u.Version, u.Message);
             updateStatus.Visibility = string.IsNullOrEmpty(updateStatus.Text) ? Visibility.Collapsed : Visibility.Visible;
