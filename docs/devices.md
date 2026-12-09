@@ -20,8 +20,9 @@
 | [ASUS ROG Harpe II Ace / Harpe II Extreme](protocols.md#asus-rog-harpe-ii-ace--harpe-ii-extreme) | 2.4 GHz receiver or USB cable | Harpe II Ace on its receiver |
 | [ASUS ROG Azoth 96 HE](hid-target-safety.md#asus-shared-speednova-receiver) | Shared SPEEDNOVA receiver, paired `1C12` | Level and charging confirmed in #238 test build; no new hardware retest |
 | [ASUS ROG Azoth X](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver (0B05:1ACE) | yes (level confirmed by reporter) |
+| [ASUS ROG Pelta](protocols.md#asus-rog-pelta) | 2.4 GHz receiver (`0B05:1B84`) | yes: level (53 %) and charging on the dongle (#678) |
 | [ASUS TUF Gaming H3 Wireless](protocols.md#asus-tuf-gaming-h3-wireless) | 2.4 GHz dongle (0B05:1963) | yes (level and charging) |
-| [ASUS ROG Strix Scope RX TKL Wireless (Deluxe)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | 2.4 GHz dongle (0B05:1A07) | yes (level confirmed by reporter on a Deluxe; charging untried) |
+| [ASUS ROG Strix Scope RX TKL Wireless (Deluxe)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | 2.4 GHz dongle (0B05:1A07) | yes (level and charging confirmed by reporter on a Deluxe, #693) |
 | [ASUS ROG Raikiri II](protocols.md#asus-rog-raikiri-ii) | 2.4 GHz receiver, vendor collection (0B05:1C92) | yes (level and charging confirmed by reporter) |
 | [ATK N9 Pro](protocols.md#atk-n9-pro) | 2.4 GHz receiver (`373B:11CB`), serial port | yes: level matches ATK's app, and charging is shown over the dongle while the headset is plugged in (#621) |
 | [ATK V75X](protocols.md#atk-v75x) | 2.4 GHz receiver and USB cable | author-confirmed battery and charging on both |
@@ -55,17 +56,17 @@
 | [DJI Mic Mini 2](protocols.md#dji-mic-mini-2) | USB receiver, interface 6 with WinUSB | yes |
 | [G-Wolves HSK Pro ACE and the other models with a receiver of their own](protocols.md#g-wolves-hsk-pro-ace-and-the-other-models-with-a-receiver-of-their-own) | The model's own receiver or USB cable | no |
 | [G-Wolves WARG, HTS Plus (Pro), HTXU, Lycan, Fenrir Pro / Asym, HTX Mini](protocols.md#g-wolves-warg-hts-plus-pro-htxu-lycan-fenrir-pro--asym-htx-mini) | 8K receiver or USB cable | no |
-| [Fantech Helios Go XD5; Redragon Invader Pro](protocols.md#fantech-helios-go-xd5-redragon-invader-pro) | 2.4 GHz receiver or USB cable | unverified |
+| [Fantech Helios Go XD5; Redragon Invader Pro; VGN F1 (1K receiver)](protocols.md#fantech-helios-go-xd5-redragon-invader-pro) | 2.4 GHz receiver (`25A7:FA7C`) or USB cable (`25A7:FA7B`) | VGN F1: yes (level and charging, #672); Fantech and Redragon unverified |
 | [Fractal Design Scape](protocols.md#fractal-design-scape) | 2.4 GHz dongle or USB-C cable | unverified |
 | [GANSS GS3075T](protocols.md#ganss-gs3075t) | 2.4 GHz receiver (0C45:FEFE) | yes (level and charging) |
-| [FlyDigi Vader 5 Pro](protocols.md#flydigi-vader-5-pro) | Vendor HID `37D7:2401`, `FFA0:0001`; no connected XInput slots | yes (100% reading; cable/dock charging) |
+| [FlyDigi Vader 5 Pro](protocols.md#flydigi-vader-5-pro) | Vendor HID `37D7:2401`, `FFA0:0001`; no connected XInput slots | yes (100% and 80% readings, 20% steps; cable/dock charging) |
 | [GameSir G7 Pro; FlyDigi Vader Pro (tested by users)](protocols.md#gamesir-g7-pro-flydigi-vader-pro) | 2.4 GHz receiver (shows up as an Xbox controller) | yes |
 | [GameSir G7 Pro 8K (Aimlabs and other editions)](protocols.md#gamesir-g7-pro-8k) | 2.4 GHz dongle, USB cable or charging dock (shows up as an Xbox 360 controller); one controller in both XInput and Windows.Gaming.Input | yes (Aimlabs edition) |
 | [GameSir Cyclone 2](protocols.md#gamesir-g7-pro-8k) | 2.4 GHz receiver (`3537:100b`) or charging identity (`3537:0575`); both show up as an Xbox 360 controller | receiver and charging confirmed by reporter (86 %, matching GameSir Connect) |
 | [Glorious Model O / O- / D / D- Wireless](protocols.md#glorious-model-o-o--d-and-d--wireless) | 2.4 GHz receiver | Model O: level and charging (reporter, #281); O-: confirmed by its owner; D/D- untried |
 | [BEITONG KP40D](protocols.md#beitong-kp40d) | 2.4 GHz receiver (`20bc:515c`); one controller in both XInput and Windows.Gaming.Input, one matching receiver | yes |
 | [Hitscan Hyperlight](protocols.md#hitscan-hyperlight) | 2.4 GHz receiver or USB cable | no |
-| [Inphic In9 Pro, Attack Shark X11 / R1 / X3 Max](protocols.md#inphic-and-attack-shark-mice-1d57-receivers) | 2.4 GHz receiver (`1d57:fa65`, `1d57:fa60`) | yes, including R1 charging |
+| [Inphic In9 Pro and IN6, Attack Shark X11 / R1 / X3 Max](protocols.md#inphic-and-attack-shark-mice-1d57-receivers) | 2.4 GHz receiver (`1d57:fa65`, `1d57:fa60`); the IN6 also on its charging cable (`1d57:fa41`) | yes, including R1 charging; IN6 level and charging on the cable (#691) |
 | [HyperX Cloud Alpha 2](protocols.md#hyperx-cloud-alpha-2) | 2.4 GHz station | yes |
 | [HyperX Cloud Core Wireless](protocols.md#hyperx-cloud-core-wireless) | 2.4 GHz dongle or USB-C | likely |
 | [HyperX Cloud II Core Wireless](protocols.md#hyperx-cloud-ii-core-wireless) | 2.4 GHz dongle or USB cable | yes |
@@ -88,6 +89,7 @@
 | [ROYUAN 2.4 GHz keyboards and Epomaker G84 HE](protocols.md#royuan-24-ghz-keyboards-31514011) | 2.4 GHz receiver (3151:4011, reported on an Epomaker TH80 ISO; 3151:5038, tested on one Epomaker G84 HE); USB cable for charging (3151:4015, 3151:5030) | yes (level and wired-mode charging confirmed by reporter, #560; 3151:5038 level and wired-mode detection on one unit; on 3151:5038 the level is the receiver's cached byte: stale while the keyboard sleeps and inflated by about 17 points while a charger is connected, so charging from a charger without a PC is not detected and the level is not shown on the PC cable); receiver charging remains unknown |
 | [Logitech (more HID++ 2.0 devices, older HID++ 1.0 keyboards and mice, G-series headsets)](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | Lightspeed, Unifying or Bolt receiver | likely |
 | [Logitech G PRO X 2 LIGHTSPEED](protocols.md#logitech-g-pro-x-2-lightspeed) | 2.4 GHz receiver | yes |
+| [Logitech G321 LIGHTSPEED](protocols.md#logitech-g321-lightspeed) | 2.4 GHz receiver (046D:0B39) | yes: level on the dongle, also with the cable in (#654); no charging flag on this receiver; Bluetooth level works through Windows |
 | [Logitech PRO X 3 LIGHTSPEED](protocols.md#logitech-g-pro-x-2-lightspeed) | 2.4 GHz receiver; disabled in 1.17.0 | no; protocol investigation pending |
 | [Logitech G502 LIGHTSPEED, G502 X PLUS](protocols.md#logitech-g502-lightspeed-g502-x-plus) | Lightspeed receiver | yes |
 | [Logitech G PRO X3 SUPERSTRIKE (mouse)](protocols.md#logitech-g-pro-x3-superstrike) | LIGHTSPEED receiver (`046d:c54f`); USB cable (`046d:c0a9`) | author-confirmed: wireless battery, charging, power-off/reconnect; wired battery and charging, on the previous build and again on the merged one (#504 follow-up); low-battery alert untested |
@@ -131,6 +133,7 @@
 | [Razer DeathAdder V4 Pro](protocols.md#razer-deathadder-v4-pro) | 2.4 GHz receiver | yes |
 | [Razer DeathStalker V2 Pro TKL](protocols.md#razer-deathstalker-v2-pro-tkl) | HyperSpeed receiver or USB cable | yes |
 | [Razer DeathStalker V2 Pro, BlackWidow V3 Mini, V4 Mini and V4 Tenkeyless HyperSpeed](protocols.md#razer-deathstalker-v2-pro-blackwidow-v3-mini-v4-mini-and-v4-tenkeyless-hyperspeed) | HyperSpeed receiver or USB cable | no |
+| [Razer BlackWidow V4 Low-profile HyperSpeed](protocols.md#razer-deathstalker-v2-pro-blackwidow-v3-mini-v4-mini-and-v4-tenkeyless-hyperspeed) | HyperSpeed receiver (1532:02C9) or USB cable (1532:02CC) | level on the receiver confirmed (#703); charging and the cable not yet |
 | [Razer Hammerhead V3 X HyperSpeed](protocols.md#razer-hammerhead-v3-x-hyperspeed) | 2.4 GHz charging-case receiver (`1532:0A64`) | yes (earbud battery level); charging and docked-in-case behaviour: no |
 | [Razer Kraken V4](protocols.md#razer-kraken-v4) | 2.4 GHz receiver (1532:056C) or USB-C cable (1532:056B) | yes (reporter confirmed) |
 | [Razer Pro Click V2 Vertical Edition](protocols.md#razer-wireless-mice-other-openrazer-models) | 2.4 GHz receiver or USB cable | yes |
@@ -212,10 +215,11 @@ of them confirmed.
 | [NuPhy WH80](protocols.md#nuphy) | USB cable (19f5:a011) | no |
 | [NuPhy Halo96 V2](protocols.md#nuphy) | 2.4 GHz receiver (19f5:3247) with custom QMK firmware | no |
 | [DARKRIM SHADOW](protocols.md#darkrim-shadow) | USB cable (3654:6901) | no |
-| [Pulsar X2 V3 / X2 V3 eS / Feinmann FO1](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 1K/8K receiver or USB cable (3710:5402/5404/3406) | no |
+| [Pulsar X2 V3 / X2 V3 eS / Feinmann FO1; Xlite V4 (1K Dongle)](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 1K/8K receiver or USB cable (3710:5402/5404/3406) | 1K Dongle: yes (Xlite V4, level and charging, #668); the others no |
 | [Pulsar PRO Dongle / ZYWOO The Chosen X](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 2.4 GHz receiver or USB cable (3710:5405/7401) | no |
 | [ATK Zero](protocols.md#atk-zero-8k-nano-mercury-and-z87) | USB cable or receiver (373b:1154/124f/1155) | no |
 | [ATK 8K Nano / Mercury I / Z87](protocols.md#atk-zero-8k-nano-mercury-and-z87) | Receiver or cable (373b:1178/107c/1012) | no |
+| [ATK NK 8K NANO dongle (A9 Pro Max 3.0 NK)](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 8K receiver (373b:11dc) | yes (level and charging, #671) |
 | [Keychron 4K Link mice](protocols.md#keychron-additions) | 4K receiver (3434:d038) | no |
 | [Keychron 1K Link mice](protocols.md#keychron-additions) | 1K receiver (3434:d030/d031) | no |
 | [Keychron Link-KM mouse](protocols.md#keychron-additions) | 2.4 GHz receiver (3434:d029) | no |

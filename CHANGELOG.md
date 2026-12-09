@@ -8,12 +8,20 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Razer BlackWidow V4 Low-profile HyperSpeed on its receiver (`1532:02C9`, transaction id
+  `0x9F`, interface 2) and cable (`02CC`, `0x1F`, interface 3), from OpenRazer PR #2700 (#703).
+  The level on the receiver is confirmed by its owner (77 %); charging and the cable are not
+  yet.
 - ASUS ROG Strix Scope RX TKL Wireless (and Deluxe) on its own 2.4 GHz dongle
   (`0B05:1A07`): level and charging from the keyboard's `12 01` power query on the
   dongle's vendor collection, as G-Helper reads it (`AsusKeyboard.cs`,
-  `Models/StrixScopeRX.cs`). Level confirmed on a Deluxe (71 %); charging not yet seen.
+  `Models/StrixScopeRX.cs`). Level and charging confirmed on a Deluxe (71 %; 68 %
+  charging on its cable while on the dongle) (#693).
 - German (Deutsch) interface language, selectable in Settings > General > Language and
   chosen automatically on a German Windows UI language.
+- ASUS ROG Pelta headset (`0B05:1B84`): level and charging on its 2.4 GHz receiver,
+  with the exchange G-Helper uses (#199, #678). Confirmed by its owner on the dongle:
+  53 % and the charging state with the cable in.
 - AirPods (experimental, off until turned on in Settings → Advanced): the earbuds and the
   case, in 10 % steps, from the proximity-pairing advertisement AirPods broadcast over
   Bluetooth LE (#40). Windows' own advertisement watcher runs in passive mode inside the
@@ -27,7 +35,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   connected, including when the XInput interface is disabled for Steam Input
   (#614). Silent endpoints pause for 15 seconds between attempts; shorter device
   keys preserve settings and history from the initial test build. Reading at 100%
-  and charging indication over USB cable and the charging dock confirmed on Windows; percentage changes during discharge remain untested.
+  and charging indication over USB cable and the charging dock confirmed on Windows, and
+  the level falling on battery (80%); the pad reports its level in 20% steps.
 
 - Pulsar mice on the LED 8K Dongle Gen.2 (`3710:5502`, shipped with the X2 CrazyLight
   Medium): read and named like the ones on the 8K Dongle Gen.2. Pulsar's own web driver
@@ -45,6 +54,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   from the dongle with the query 8BitDo's own V2 software sends, so the pad
   that showed "battery level not reported" now has a percentage (#553).
 
+- ATK's NK 8K NANO dongle (`373b:11dc`, shipped with the A9 Pro Max 3.0 NK): read
+  like the NK NANO dongle `373b:1216`, which ATK's own web driver lists next to it
+  with the same commands. Confirmed by its owner: the level within 1-2 points of
+  ATK HUB, and charging on the cable (#671).
 - Sony PULSE Elite battery display via the PlayStation Link USB adapter
   (`054C:0ECC`), without replacing the Windows HID driver.
 - Choose a writable installation folder in setup. Repairs and upgrades remember
@@ -95,6 +108,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - Kysona Uranus and HP Professor 1 on the shared 2.4 GHz receiver (`3151:5031`):
   read the level with the AJ-series exchange, no charging flag and no writes.
+- Logitech G321 LIGHTSPEED headset on its 2.4 GHz receiver (`046D:0B39`): read the
+  level with the vendor's `24 2B` feature report (G321 Studio). No charging flag.
+  Confirmed by its owner on the dongle, also with the cable in (#654).
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging
   queries, with bounded reads and no configuration writes.
 - Dark Project ME5 Pro battery level on its 2.4 GHz 8K receiver (`3554:F5BC`)
@@ -166,6 +182,20 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Pulsar's 1K Dongle (`3710:5402`) is no longer shown as "Pulsar X2 V3": it also ships
+  with the Xlite V4, whose owner confirmed the level and charging on it, so it is
+  "Pulsar mouse (1K Dongle)" now; a rename carries over (#668).
+- Razer: a transaction id cached only because another app's packets came back on it no
+  longer pins an awake device as asleep once that app goes quiet; a "not responding" answer
+  is kept only from the id that answered before (#703). With Synapse or other RGB software
+  running, each packet for the other app now resends the request at once and reads it back
+  after 15 ms (up to ten times), to catch the answer between lighting frames (#703).
+- Plugging a device in no longer freezes the other devices' icons for a few seconds (#660).
+  On Windows, building a HID device list opens every device, and one Windows is still setting
+  up can hold that for 8-30 s; every reader re-read its list on any device change, so all of
+  them waited. A reader's list is now read again only when its own vendor's devices change (or a
+  Bluetooth LE device whose path names no vendor), and the cached lists are served while another
+  list is still being read. The newly plugged device itself still appears once Windows is done.
 - Rapoo VT9 Pro uses the cable's battery and charging report when available.
   With a silent cable, the receiver supplies the level and cable presence indicates
   charging. Both receiver collections are checked (#109).
@@ -186,6 +216,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   checked report lengths that Windows hidapi never fills in. A missing length is now
   read from Windows' own HID parser (a zero-access open, nothing sent to the device),
   and treated as unknown, not zero, when Windows cannot say either.
+- The VGN F1 on its 1K receiver (`25A7:FA7C`) is read by the Fantech reader, which
+  that fix let run: its owner confirmed the level against VGN Hub and charging on the
+  cable. The receiver is now shown as "VGN F1", from its own product string, instead
+  of "Fantech Helios Go XD5"; its key is unchanged, so a rename carries over (#672).
 - GameSir G7 Pro on its dongle as `3537:6701`: Windows' constant "100 of 1000"
   battery report is no longer shown as 10 % (it said 10 % at 89 %, #665).
 - Identify the next pre-release as 1.18.1 and allow its updater to install the
@@ -219,6 +253,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
   tray (#603).
 - Read the Attack Shark X11 revision that announces model code `0x07` on its
   `1d57:fa60` receiver (#646).
+- Read the Inphic IN6, which announces model code `0x41` on the same `1d57:fa60`
+  receiver family; shown as "Inphic IN6" (#691). On its charging cable the mouse
+  leaves the receiver and appears as `1d57:fa41`; that id feeds the same icon, which
+  keeps the last level and shows charging. The diagnostics header names the model
+  once its frames have been seen, also when it was learned on the cable. Level and
+  charging confirmed by its owner.
 - A HID collection without an input report (such as `000b:0000` on the Attack Shark
   `1d57:fa60` receiver) no longer fails the whole provider poll with "report size must
   be within the transport 32 KiB limit"; only that read fails, as with hidapi (#647).

@@ -166,7 +166,7 @@ from providers import (AmInfinityProvider, AstroProvider, AsusProvider,  # noqa:
                        GWolvesProvider, HyperXAlpha2Provider, HyperXCloud3Provider, HyperXCloud3SProvider,
                        HyperXCloudCoreProvider, HyperXProvider, IoAuroraProvider, JblProvider,
                        JblQuantum350Provider, KeychronProvider, AkgProvider, AlienwareAw920hProvider, AulaA7ProProvider, PsLinkProvider, NuphyProvider, DarkrimProvider, AtkExtraProvider, CrocirisProvider, ScyroxProvider, SemicoProvider, ZebronicsProvider, EvgaProvider, NiceboyProvider, PiaoProvider, AirPodsProvider, FastPairProvider, PressPlayProvider, LamzuProvider, LofreeProvider,
-                       LogitechProvider, LogitechCenturionProvider, LogitechG325Provider,
+                       LogitechProvider, LogitechCenturionProvider, LogitechG321Provider, LogitechG325Provider,
                        CompxMiceProvider, EndorfyProvider, EvisionProvider, HyperxHasteProvider,
                        LogitechG435RtkProvider,
                        MchoseProvider, NintendoProvider, NzxtProvider, PlayStationProvider, PulsarProvider,
@@ -347,6 +347,7 @@ PROVIDER_LABELS = {
     "waizowl": "Waizowl mice",
     "lofree": "Lofree keyboards, AULA V9 mice",
     "logitech": "Logitech",
+    "logitech_g321": "Logitech G321 LIGHTSPEED",
     "logitech_g325": "Logitech G325 LIGHTSPEED",
     "logitech_centurion": "Logitech G PRO X 2 LIGHTSPEED",
     "logitech_g435_rtk": "Logitech G435 LIGHTSPEED (046D:0ACB)",
@@ -406,7 +407,7 @@ def make_providers(jbl_listen_first: float = 0.0) -> list:
             SonyInzoneProvider(), AtkN9Provider(), SonyH9IIProvider(), AtkNearlinkProvider(), FinalmouseProvider(), AtkKeyboardProvider(), AttackSharkX66Provider(),
             AttackSharkR11Provider(),
             HyperXAlphaWirelessProvider(), JabraProvider(), HyperXCloudFlightProvider(), MonsGeekProvider(), RoyuanProvider(),
-            EweadnProvider(), EweadnYdxProvider(), MchoseKbProvider(), Endgame4kProvider(), PlantronicsProvider(), HyperXNgenuityProvider(), AlienwareProvider(), DjiProvider(), DarmosharkProvider(), DarmosharkTelinkProvider(), GloriousProvider(), Gs3075tProvider(), LamzuSinowealthProvider(), UrxProvider(), WaizowlProvider(), MchoseK99Provider(), RedSquareProvider(), KrakenV4Provider(), NinjutsoSoraV3Provider(), AkkoS9Provider(), LogitechG325Provider(), JblQuantum350Provider(),
+            EweadnProvider(), EweadnYdxProvider(), MchoseKbProvider(), Endgame4kProvider(), PlantronicsProvider(), HyperXNgenuityProvider(), AlienwareProvider(), DjiProvider(), DarmosharkProvider(), DarmosharkTelinkProvider(), GloriousProvider(), Gs3075tProvider(), LamzuSinowealthProvider(), UrxProvider(), WaizowlProvider(), MchoseK99Provider(), RedSquareProvider(), KrakenV4Provider(), NinjutsoSoraV3Provider(), AkkoS9Provider(), LogitechG321Provider(), LogitechG325Provider(), JblQuantum350Provider(),
             # registered late (#654 follow-up): exported since 1.18.1 but never polled
             CompxMiceProvider(), EndorfyProvider(), EvisionProvider(), HyperxHasteProvider(),
             # last: it is the fallback for devices no vendor driver above can read

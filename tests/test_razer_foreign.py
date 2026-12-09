@@ -68,6 +68,27 @@ class BusyMouse:
         return [0x00] + list(out)
 
 
+class WindowMouse(BusyMouse):
+    """Answers every request, but another app's packet replaces the answer `window`
+    seconds after the request went out - Synapse's lighting traffic on a clock, not
+    by send count (PR #716 review). answers: the command ids it answers at all."""
+
+    def __init__(self, clock, window=0.04, answers=(0x80, 0x84), **kw):
+        super().__init__(answer_on=1, **kw)
+        self.clock, self.window, self.answers = clock, window, answers
+        self.sent_at = None
+
+    def on_request(self, req):
+        self.requests.append((req[1], req[6], req[7]))
+        self.pending = req if req[7] in self.answers else None
+        self.sent_at = self.clock.now
+
+    def reply(self):
+        if self.pending is not None and self.clock.now - self.sent_at > self.window:
+            self.pending = None                       # overwritten by the other app
+        return super().reply()
+
+
 class FakeBus:
     def __init__(self, mice):
         self.mice = mice
@@ -128,7 +149,7 @@ class ForeignRepliesTest(unittest.TestCase):
         self.assertEqual(res, [])
         self.assertTrue(any("another app" in line for line in self.provider.diagnostics()))
 
-    def test_one_collection_one_transaction_id_three_sends(self):
+    def test_one_collection_one_transaction_id_bounded_sends(self):
         mice = self.mice()
         self.poll(mice)
         used = [m for m in mice.values() if m.requests]
@@ -173,6 +194,139 @@ class ForeignRepliesTest(unittest.TestCase):
         self.poll(mice)
         used = [m for m in mice.values() if m.requests]
         self.assertEqual(used[0].requests, [(0x1F, 0x07, 0x80), (0x1F, 0x07, 0x84)])
+
+
+    def test_each_foreign_packet_sends_the_request_again_at_once(self):
+        # #703: Synapse's lighting frames replace the reply within tens of ms, so the
+        # request goes out again after every foreign packet and is read back quickly
+        mice = self.mice()
+        start = self.clock.now
+        self.poll(mice)
+        used = [m for m in mice.values() if m.requests][0]
+        self.assertEqual(len(used.requests), R.SENDS)
+        self.assertLessEqual(used.reads, R.SENDS + 20)     # bounded by the 1 s deadline
+        self.assertLess(self.clock.now - start, 1.5)
+
+    def test_the_fast_read_back_beats_a_reply_that_expires_in_40_ms(self):
+        # PR #716 review: the answer survives 40 ms after each request. The first read
+        # (60 ms) always misses it; only the 15 ms read-back after a resend catches it -
+        # an 80 ms gap would miss it every time.
+        mice = {e["path"]: WindowMouse(self.clock, raw_level=0xC5, charging=1)
+                for e in issue_108_entries()}
+        res = self.poll(mice)
+        self.assertEqual([(r.level, r.charging, r.charging_known, r.online) for r in res],
+                         [(77, True, True, True)])
+        self.assertTrue(any("answered after 1 packet(s) for another app" in line
+                            for line in self.provider.diagnostics()))
+
+    def test_charging_stays_unknown_when_only_the_level_gets_through(self):
+        # PR #716 review: the level reply got through, the charging one was always
+        # overwritten - that is "charging unknown", not a known "not charging"
+        mice = {e["path"]: WindowMouse(self.clock, answers=(0x80,), raw_level=0xC5)
+                for e in issue_108_entries()}
+        res = self.poll(mice)
+        self.assertEqual([(r.level, r.charging, r.charging_known, r.online) for r in res],
+                         [(77, False, False, True)])
+        # and the greyed reading kept from it says unknown too
+        for m in mice.values():
+            m.answers = ()
+        res = self.poll(mice)
+        self.assertEqual([(r.level, r.charging_known, r.online) for r in res],
+                         [(77, False, False)])
+
+    def test_an_answer_on_a_late_resend_is_read_and_logged(self):
+        res = self.poll(self.mice(answer_on=7, raw_level=0xFF))
+        self.assertEqual([(r.level, r.online) for r in res], [(100, True)])
+        self.assertTrue(any("answered after 6 packet(s) for another app" in line
+                            for line in self.provider.diagnostics()))
+
+
+def issue_703_entries():
+    # the BlackWidow V4 Low-profile HyperSpeed receiver (02c9) in the #703 diagnostics
+    shape = [(-1, 0x000C, 1), (-1, 0x0001, 0x80), (0, 0x0001, 6), (1, 0x0001, 0),
+             (1, 0x0001, 6), (1, 0x0001, 2), (1, 0x000C, 1), (1, 0x0001, 0x80),
+             (1, 0x0001, 0), (1, 0x0001, 0), (1, 0x0001, 0), (2, 0x0001, 2),
+             (3, 0x0059, 1), (4, 0x0059, 1)]
+    return [{"product_id": 0x02C9, "interface_number": i, "usage_page": p, "usage": u,
+             "path": b"k%d-%d" % (n, i),
+             "product_string": "Razer BlackWidow V4 Low-profile HyperSpeed",
+             "serial_number": "000000000000"} for n, (i, p, u) in enumerate(shape)]
+
+
+class Keyboard703(BusyMouse):
+    """Answers only its own transaction id; 1f gets 04 (not responding), as in #703."""
+
+    def __init__(self, tid=0x9F, **kw):
+        super().__init__(**kw)
+        self.tid = tid
+        self.busy = False           # True: another app's packets fill the buffer
+
+    def on_request(self, req):
+        self.requests.append((req[1], req[6], req[7]))
+        self.pending = req
+
+    def reply(self):
+        self.reads += 1
+        req, self.pending = self.pending, None
+        if self.busy or req is None:
+            return [0x00] + list(foreign_packet(self.reads))
+        out = bytearray(90)
+        out[1:8] = req[1:8]
+        if req[1] == self.tid:
+            out[0] = R.STATUS_OK
+            out[9] = self.values[req[7]]
+        else:
+            out[0] = R.STATUS_TIMEOUT
+        return [0x00] + list(out)
+
+
+class Issue703Test(unittest.TestCase):
+    def setUp(self):
+        self._saved = (R.hid, R.hidlist, R.time)
+        self.clock = Clock()
+        R.time = types.SimpleNamespace(time=self.clock.time, sleep=self.clock.sleep)
+        self.provider = R.RazerProvider()
+
+    def tearDown(self):
+        R.hid, R.hidlist, R.time = self._saved
+
+    def poll(self, devices):
+        entries = issue_703_entries()
+        R.hid = types.SimpleNamespace(device=FakeBus(devices).device_class())
+        R.hidlist = types.SimpleNamespace(enumerate=lambda vid=0: list(entries))
+        return self.provider.poll()
+
+    def test_the_receiver_is_asked_with_9f_on_interface_2_first(self):
+        kbd = Keyboard703(raw_level=0xFF)
+        res = self.poll({b"k11-2": kbd})
+        self.assertEqual([(r.name, r.level, r.kind) for r in res],
+                         [("Razer BlackWidow V4 Low-profile HyperSpeed", 100, "keyboard")])
+        self.assertEqual([t for t, _c, _i in kbd.requests], [0x9F, 0x9F])
+
+    def test_a_wrong_id_cached_while_busy_does_not_pin_the_keyboard_asleep(self):
+        # 1.18.0 order: another app was busy on the first poll, so 1f was cached from
+        # its packets; when the app went quiet, 1f got 04 and the keyboard showed asleep
+        # until a restart. A timeout from an id that never answered is not kept.
+        kbd = Keyboard703(raw_level=0xFF)
+        gkey = (0x02C9, "000000000000")
+        self.provider._cache[gkey] = R._Cand(b"k11-2", 0x1F)
+        res = self.poll({b"k11-2": kbd})
+        self.assertEqual([(r.level, r.online) for r in res], [(100, True)])
+        self.assertEqual(self.provider._cache[gkey].tid, 0x9F)
+
+    def test_the_owners_reply_reads_77_not_charging(self):
+        # razer703-test1 on the owner's receiver: `02 9f 00 00 00 02 07 80 00 c5` and
+        # `.. 07 84 00 00` - 0xC5 = 197/255 = 77 %, on battery
+        kbd = Keyboard703(raw_level=0xC5, charging=0)
+        res = self.poll({b"k11-2": kbd})
+        self.assertEqual([(r.level, r.charging, r.online) for r in res], [(77, False, True)])
+
+    def test_a_proven_id_that_times_out_is_still_asleep(self):
+        kbd = Keyboard703(raw_level=0xFF)
+        self.poll({b"k11-2": kbd})
+        kbd.tid = 0x00                                    # now it answers nothing: 04
+        res = self.poll({b"k11-2": kbd})
+        self.assertEqual([(r.level, r.online) for r in res], [(100, False)])
 
 
 if __name__ == "__main__":

@@ -45,6 +45,7 @@ from .logitech import LogitechProvider  # noqa: F401
 from .logitech_g435_rtk import LogitechG435RtkProvider  # noqa: F401
 from .logitech_g325 import LogitechG325Provider  # noqa: F401
 from .logitech_centurion import LogitechCenturionProvider  # noqa: F401
+from .logitech_g321 import LogitechG321Provider  # noqa: F401
 from .steelseries import SteelSeriesProvider  # noqa: F401
 from .steelseries_elite import SteelSeriesEliteProvider  # noqa: F401
 from .jbl import JblProvider  # noqa: F401
