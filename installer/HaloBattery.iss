@@ -4,8 +4,10 @@
 ;   iscc /DAppVersion=2.0.0 /DSourceDir=D:\publish installer\HaloBattery.iss
 ; No Python or external .NET runtime is installed or required.
 ;
-; Per-user install, no admin prompt: the app goes to %LOCALAPPDATA%\Programs\HaloBattery.
-; That folder stays writable, so the in-app updater can keep replacing the files.
+; Per-user install, no admin prompt: the user chooses a writable app folder
+; (default %LOCALAPPDATA%\Programs\HaloBattery). Repairs and upgrades reuse it;
+; relocation requires uninstalling first. The folder must stay writable, so the
+; in-app updater can keep replacing the files.
 ; Registry: the uninstall entry (Settings > Apps) under HKCU, and the optional
 ; "Start with Windows" value under HKCU\...\Run - the same value the app's own
 ; menu toggle writes. Uninstall removes both (the Run value only if it points at this
@@ -61,6 +63,7 @@ UsePreviousUserInfo=no
 #else
 DefaultDirName={localappdata}\Programs\HaloBattery
 DisableDirPage=no
+UsePreviousAppDir=yes
 #endif
 DisableProgramGroupPage=yes
 DefaultGroupName={#AppName}
@@ -186,6 +189,77 @@ begin
     Result := MsgBox('Halo Battery ' + Installed + ' is installed, which is newer than {#AppVersion}.' + #13#10 +
                      'Replace it with the older version? Your settings are kept.',
                      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+end;
+
+{ Do not move a registered install: its old uninstall log, shortcuts and running
+  copy would otherwise be left behind. Also enforce this for silent /DIR runs.
+  Ported from HeyOkay/HaloBattery 7e2fd0b2 (#631) and 449a85f8 (#634). }
+function ExistingInstallDirectoryError(Previous, Selected: String): String;
+begin
+  Result := '';
+  { A stale registry entry must not strand users on a deleted/disconnected path.
+    Keep the guard for a repairable install with only its uninstaller left. }
+  if Previous = '' then
+    Exit;
+  if not FileExists(AddBackslash(Previous) + '{#AppExe}') and
+     not FileExists(AddBackslash(Previous) + 'unins000.exe') then
+    Exit;
+  if CompareText(RemoveBackslashUnlessRoot(ExpandFileName(Selected)),
+                 RemoveBackslashUnlessRoot(ExpandFileName(Previous))) <> 0 then
+    Result := 'Halo Battery is already installed in ' + Previous + '.' + #13#10 +
+      'Use that folder to update or repair. To change folders, uninstall first and keep your settings.';
+end;
+
+function InstallDirectoryError(): String;
+var
+  Previous: String;
+begin
+  Result := '';
+#ifdef IsolatedVerification
+  { The verification build must not inspect a real installed location. }
+  Exit;
+#endif
+  Previous := '';
+  RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', Previous);
+  if Previous = '' then
+    RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: App Path', Previous);
+  Result := ExistingInstallDirectoryError(Previous, ExpandConstant('{app}'));
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  ErrorText: String;
+begin
+  Result := True;
+  if CurPageID <> wpSelectDir then
+    Exit;
+  ErrorText := InstallDirectoryError();
+  Result := ErrorText = '';
+  if not Result then
+    MsgBox(ErrorText, mbError, MB_OK);
+end;
+
+{ Unique zero-length probe: never overwrite an existing user file.
+  https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-gettempfilenamew }
+function InstallerTempFile(Path, Prefix: String; Unique: Cardinal; FileName: String): Cardinal;
+  external 'GetTempFileNameW@kernel32.dll stdcall';
+
+function WritableInstallDirectoryError(): String;
+var
+  Probe, Directory: String;
+begin
+  Directory := ExpandConstant('{app}');
+  Result := 'Choose a folder you can write to without administrator permission. ' +
+    'Halo Battery needs this access for in-app updates.';
+  if not ForceDirectories(Directory) then
+    Exit;
+  Probe := StringOfChar(#0, 260);
+  if InstallerTempFile(Directory, 'hbu', 0, Probe) = 0 then
+    Exit;
+  SetLength(Probe, Pos(#0, Probe) - 1);
+  if not DeleteFile(Probe) then
+    Exit;
+  Result := '';
 end;
 
 { Native handle types follow the installer bitness, including 32-bit setup on
@@ -553,6 +627,13 @@ begin
     Result := 'Refusing a linked, drive-root or unexpected application directory.';
     Exit;
   end;
+  { Silent installs skip page events: validate the folder before stopping the old app (#631). }
+  Result := InstallDirectoryError();
+  if Result <> '' then
+    Exit;
+  Result := WritableInstallDirectoryError();
+  if Result <> '' then
+    Exit;
   Result := CloseApp();
   if (Result = '') and not SafeLegacyCleanup() then
     Result := 'Refusing to remove linked or unreadable legacy application files.';

@@ -15,7 +15,7 @@ public sealed class InstallerPackagingContractTests
         Assert.Contains("PrivilegesRequired=lowest", text);
         Assert.Contains("ArchitecturesAllowed=x64compatible", text);
         Assert.Contains("ArchitecturesInstallIn64BitMode=x64compatible", text);
-        Assert.Contains("#else\nDefaultDirName={localappdata}\\Programs\\HaloBattery\nDisableDirPage=no\n#endif", text);
+        Assert.Contains("#else\nDefaultDirName={localappdata}\\Programs\\HaloBattery\nDisableDirPage=no\nUsePreviousAppDir=yes\n#endif", text);
         Assert.Contains("OutputBaseFilename=HaloBattery-{#AppVersion}-setup", text);
         Assert.Contains("Pass SourceDir pointing to the validated single-EXE NativeAOT publication.", text);
         Assert.DoesNotContain("#define SourceDir", text);
