@@ -95,6 +95,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   (`3554:F54E`): read CompX battery and charging on the FF02 report-8 collection.
 - Kysona Uranus and HP Professor 1 on the shared 2.4 GHz receiver (`3151:5031`):
   read the level with the AJ-series exchange, no charging flag and no writes.
+- Logitech G321 LIGHTSPEED headset on its 2.4 GHz receiver (`046D:0B39`): read the
+  level with the vendor's `24 2B` feature report (G321 Studio). No charging flag.
+  Confirmed by its owner on the dongle, also with the cable in (#654).
 - ATK N9 Pro receiver (`373B:11CB`): serial link, battery percentage and charging
   queries, with bounded reads and no configuration writes.
 - Dark Project ME5 Pro battery level on its 2.4 GHz 8K receiver (`3554:F5BC`)

@@ -183,6 +183,40 @@ The reply's status bit 15 rejects an error; the feature id must match; an empty 
 
 The receiver exposes one vendor collection, `ff13:0001` (interface 5 on a real unit), and the headset pushes its own reports there; there is no request to send. The battery arrives as report 0x08 with the level in byte 1 - the pattern plugato/JBL_Baterry_Monitor confirmed on this USB id - and report 0x2f is the microphone mute state. The headset can stay quiet for long stretches, so the last level heard is kept and shown greyed out until something arrives. **Confirmed on a real unit**: the provider finds the receiver, matches its collection and shows the level as soon as the headset reports. That report is an event - on the unit tested it arrives when the headset is plugged into its charger (a capture read 95% at the moment JBL's own app said 95%), and pressing the buttons or the volume rocker does not produce it - so the last level heard is kept and shown greyed out until the next one. The receiver also pushes a power report (0x09 - byte 1 is `0x00` when the headset is switched off and `0x01` when it is on, confirmed on a real unit - plus a 0x02 frame); none of them is a level, and a headset last seen switched off says so in the diagnostics rather than only "nothing heard"
 
+### Logitech G321 LIGHTSPEED
+
+**Connection:** 2.4 GHz receiver (`046D:0B39`), interface 3, `FF00:0212` (MI_03 & COL02).
+
+This receiver does not expose the HID++ collections the provider above uses
+(`FF00:0001/0002`, `FF43:0202`). Interface 3 carries `000C:0001`, `FF00:0212` and
+`FF0B:0101`, and the headset is reached through `FF00:0212` with one numbered
+feature report and one input report:
+
+    request   feature report  24 2B 00 ..   (zero-padded to the 67-byte report)
+    reply     input report    27 2B 00 0B A1..A6 V1..V4 PP ..
+
+`A1..A6` is the peer address, `V1..V4` the version and `PP` at index 14 the battery
+percent (0-100). Diagnostics show the address as `xx`. The reply carries no charging flag: on the cable it is identical
+apart from the level, so only the level is shown. No reply within about 800 ms
+means the headset is switched off, out of range or on Bluetooth; the receiver stays
+enumerated and the last level is kept greyed for a few minutes. Back on the dongle,
+the next poll reads it again.
+
+**Confirmed on hardware** by its owner with test build 3 ([#654](https://github.com/HeyOkay/HaloBattery/issues/654)):
+the reply `27 2b 00 0b A1..A6 01 01 01 00 29 ..` read 41 % on the dongle,
+and the level stayed with the charging cable in. Windows showed 50 % over Bluetooth
+at the same time; the Bluetooth level in the same log only moves in 10 % steps (60, 70, 50). After a switch to
+Bluetooth and back, the level returned on its own after about a minute, the default
+poll interval.
+
+Protocol source: [G321 Studio](https://github.com/gleyssonsc/g321-studio)
+(`LightspeedConnection.cs`, MIT), which reads the same collection. The request and
+reply layout are also in the BatteryHub-family Rust reader
+(`src/drivers/logitech_g321.rs`), whose contributor tested them on hardware - on
+battery, charging and with the headset off. Nothing is sent to `FF0B:0101`, and
+no setting is changed. Not confirmed on hardware yet: readings with the headset
+on its USB cable, and a charging state (the reply has none).
+
 ### Logitech G PRO X 2 LIGHTSPEED
 
 **Connection:** 2.4 GHz receiver (046D:0AF7)
