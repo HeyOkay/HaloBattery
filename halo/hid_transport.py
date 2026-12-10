@@ -54,6 +54,10 @@ class ScopeStatus:
     cancelled: bool = False
     unsafe: bool = False
     error_code: int | None = None
+    # Every failure so far was an admission refusal: the call was turned away
+    # before any device I/O (another call held the slot). Polling retries such a
+    # provider soon instead of counting it toward the circuit breaker (#660).
+    refused: bool = False
 
 
 class _DeviceScopeStatus(ScopeStatus):
@@ -266,9 +270,10 @@ class TransportRuntime:
                     self._scope_markers.pop(owner, None)
             self._local.scope = previous
 
-    def _failure(self, exc, *, unsafe=False):
+    def _failure(self, exc, *, unsafe=False, refused=False):
         scope = getattr(self._local, "scope", None)
         if scope:
+            scope[1].refused = refused and (scope[1].refused or not scope[1].failed)
             scope[1].failed, scope[1].error = True, str(exc)
             code = getattr(exc, "errno", None)
             scope[1].error_code = code if type(code) is int else None
@@ -303,6 +308,9 @@ class TransportRuntime:
                 marker.unsafe = True
             with self._lock:
                 if escaped or marker.unsafe or marker.cancelled:
+                    if marker.failed:
+                        outer.refused = (marker.refused and not marker.cancelled
+                                         and (outer.refused or not outer.failed))
                     outer.failed |= marker.failed
                     outer.unsafe |= marker.unsafe
                     outer.cancelled |= marker.cancelled
@@ -355,6 +363,7 @@ class TransportRuntime:
         with self._lock:
             for marker in self._scope_markers.get(str(owner), ()):
                 marker.cancelled = marker.failed = marker.unsafe = True
+                marker.refused = False
                 marker.error = "provider transport scope cancelled"
             keys = []
             for key, value in self._calls.items():
@@ -409,7 +418,7 @@ class TransportRuntime:
                 generation = self.scheduler.submit(key, lambda: invocation, timeout=timeout)
                 if generation is None:
                     error = OSError("native transport busy or at capacity")
-                    self._failure(error, unsafe=True)
+                    self._failure(error, unsafe=True, refused=True)
                     raise error
                 self._calls[key] = generation, owner, invocation
         try:
@@ -490,7 +499,7 @@ class TransportRuntime:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     error = TimeoutError("HID enumeration admission deadline exceeded")
-                    self._failure(error)
+                    self._failure(error, refused=True)
                     raise error
                 if self._enumeration_lock.acquire(timeout=min(.01, remaining)):
                     break
