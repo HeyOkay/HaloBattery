@@ -173,6 +173,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- 8BitDo Ultimate 3C+ next to another controller (#553): it keeps its own name and level
+  instead of both showing as "Gamepad 1" / "Gamepad 2" with the 3C+ unread. The 3C+ is
+  the only controller whose dongle presents it as "wired"; with two such controllers
+  neither is named. The other controller is named from Windows when it is the only one left.
+  Confirmed by the reporter with an Xbox Series controller on its own dongle: both keep
+  their names and levels, and the 3C+ matches Bluetooth.
 - Pulsar's 1K Dongle (`3710:5402`) is no longer shown as "Pulsar X2 V3": it also ships
   with the Xlite V4, whose owner confirmed the level and charging on it, so it is
   "Pulsar mouse (1K Dongle)" now; a rename carries over (#668).
