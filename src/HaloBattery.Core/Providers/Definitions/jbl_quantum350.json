@@ -4,7 +4,8 @@
   "sources": [
     "providers/jbl_quantum350.py: feature_byte, JblQuantum350Provider._pick/_get/_read/poll; krisgfx9/Wireless-Device-Battery-Monitor JBL driver numbered GET_FEATURE 68/49.",
     "providers/jbl_quantum350.py MODELS (652f8e25): 360 (2115) on interface 5 0001:0001, 610 (205c) and 810 (2069) on any interface-5 collection; BatteryHub 1.1.2 src/drivers/jbl.cpp kHidv1Models.",
-    "tests/test_device_454_jbl_quantum350.py; docs/protocols.md: JBL Quantum 350 Wireless."
+    "tests/test_device_454_jbl_quantum350.py; docs/protocols.md: JBL Quantum 350 Wireless.",
+    "Deliberate difference from Python for 610 (205c) and 810 (2069): Python takes the first interface-5 collection; here featureLength {min 2, allowUnknown} also skips an interface-5 collection Windows says has no feature report (or a 1-byte one), since GET_FEATURE 68/49 cannot be answered there. An unknown length is still tried."
   ],
   "vendorIds": [
     3787
