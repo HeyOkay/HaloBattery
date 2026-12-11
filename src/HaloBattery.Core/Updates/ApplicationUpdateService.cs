@@ -29,7 +29,6 @@ public sealed class ApplicationUpdateService : IDisposable
     private CancellationTokenSource? activeInstall;
     private bool automaticInstall;
     private bool automaticRunning;
-    private volatile bool automaticWaiting;
     private bool handoff;
     private bool disposed;
     public event Action<ApplicationUpdateSnapshot>? SnapshotChanged;
@@ -115,8 +114,18 @@ public sealed class ApplicationUpdateService : IDisposable
     }
     public async Task<ApplicationUpdateSnapshot> CheckAsync(bool manual=true,CancellationToken cancellationToken=default)
     {
-        // An automatic update waiting for Settings/full-screen apps holds the operation; do not block behind it.
-        if(automaticWaiting)return Snapshot;
+        // An automatic attempt holds the operation for its whole lifetime, which can last hours while a
+        // full-screen app runs. A check must never queue behind it: the attempt exists only because an offer
+        // is already known, so report that offer immediately instead (a manual check re-announces it).
+        // Diverges from Python check_update, which fetched again without the update lock; here a concurrent
+        // check would overwrite the attempt's waiting/downloading snapshot.
+        bool attemptRunning;ApplicationUpdateSnapshot current;
+        lock(gate){attemptRunning=automaticRunning;current=snapshot;}
+        if(attemptRunning)
+        {
+            if(manual && current.Release is {} offer)Notice(new("update",offer.Version));
+            return current;
+        }
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token,cancellationToken);
         var token=linked.Token;
         await operation.WaitAsync(token).ConfigureAwait(false);
@@ -274,9 +283,7 @@ public sealed class ApplicationUpdateService : IDisposable
             if(!AutoDue(version))return false;
             if(await AutomaticReadyAsync(token).ConfigureAwait(false))return true;
             Publish(Snapshot with {Status="waiting"});
-            automaticWaiting=true;
-            try { await Task.Delay(AutomaticWaitInterval,clock,token).ConfigureAwait(false); }
-            finally { automaticWaiting=false; }
+            await Task.Delay(AutomaticWaitInterval,clock,token).ConfigureAwait(false);
         }
     }
     private async Task<bool> AutomaticReadyAsync(CancellationToken token)

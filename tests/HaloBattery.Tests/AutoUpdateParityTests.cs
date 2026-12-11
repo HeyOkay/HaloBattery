@@ -235,6 +235,28 @@ public sealed class AutomaticUpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ManualCheckDoesNotQueueBehindAWaitingAutomaticAttempt()
+    {
+        var owner = new Owner(); var handler = Http(); var installer = new FakeInstaller();
+        int calls = 0; bool busy = true; owner.Ready = () => ++calls < 3 || !Volatile.Read(ref busy); // full-screen app after the download
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var service = Service(owner, handler, installer, Auto());
+        service.SnapshotChanged += s => { if (s.Status == "waiting") waiting.TrySetResult(); };
+        await service.CheckAsync();
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        int notices; lock (owner.Notices) notices = owner.Notices.Count(n => n.Kind == "update");
+        var manual = await service.CheckAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("2.1.0", manual.Version); Assert.NotNull(manual.Release);
+        lock (owner.Notices) Assert.Equal(notices + 1, owner.Notices.Count(n => n.Kind == "update"));
+        var scheduled = await service.CheckAsync(false).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.NotNull(scheduled.Release);
+        lock (owner.Notices) Assert.Equal(notices + 1, owner.Notices.Count(n => n.Kind == "update"));
+        Volatile.Write(ref busy, false);
+        await service.AutomaticAttempt.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(1, installer.Launches);
+    }
+
+    [Fact]
     public async Task ReadinessFailureIsTreatedAsBusy()
     {
         var owner = new Owner { Ready = () => throw new InvalidOperationException("presentation gone") }; var handler = Http(); var installer = new FakeInstaller();
