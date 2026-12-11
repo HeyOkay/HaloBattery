@@ -25,8 +25,10 @@ public sealed class FractalProvider : IDeviceProvider
     private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
     public static byte[]? ParseState(ReadOnlySpan<byte> r, int deviceType) => r.Length >= 24 && r[0] == 2 && r[1] == deviceType && r[2] == 0x21 ? r.ToArray() : null;
     /// <summary>fractal.py _too_short (158408f1, #656): true only when Windows REPORTED a length
-    /// below <paramref name="minimum"/>; a missing (null) or 0 length is unknown, not zero.</summary>
-    public static bool TooShort(int? length, int minimum) => length is > 0 && length < minimum;
+    /// below <paramref name="minimum"/>. A missing (null) length is unknown, not zero; a reported 0
+    /// is known (hidlist.report_length: Windows says the collection has no such report), so it is
+    /// too short, as hidlist.length_at_least treats it.</summary>
+    public static bool TooShort(int? length, int minimum) => length is { } known && known < minimum;
     public static byte[] MakeRequest(int deviceType, int outputLength = 64)
     { var r = new byte[Math.Max(3, outputLength)]; r[0] = 2; r[1] = checked((byte)deviceType); r[2] = 0x21; return r; }
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
@@ -80,7 +82,7 @@ public sealed class FractalProvider : IDeviceProvider
             if (!Pids.Contains(d.ProductId) || d.UsagePage != 0xff00 || d.Usage != 1) continue;
             HidReportLengths? lengths;
             try { token.ThrowIfCancellationRequested(); lengths = caps.Get(d.Path); token.ThrowIfCancellationRequested(); } catch (Exception e) when (e is not OperationCanceledException) { lengths = null; }
-            // Python 158408f1 (#656): an unknown (missing or 0) length is not zero; only a REPORTED short one skips
+            // Python 158408f1 (#656): an unknown (null) length is not zero; only a REPORTED short one (0 included) skips
             token.ThrowIfCancellationRequested(); if (TooShort(lengths?.Output, 4) || TooShort(lengths?.Input, 24)) continue;
             eligible = true; bool cable = d.ProductId == CablePid; var got = Read(d.Path, cable, lengths is { Output: > 0 } known ? known.Output : 64, token); token.ThrowIfCancellationRequested();
             if (got is not { } reading) continue;

@@ -14,8 +14,8 @@ public sealed class FractalReportLengthTests
     private sealed class Caps(HidReportLengths? value) : IGenericHidReportCaps { public int Calls; public HidReportLengths? Get(byte[] path) { Calls++; return value; } }
 
     [Theory]
-    [InlineData(null, 24, false)] [InlineData(0, 24, false)] [InlineData(8, 24, true)] [InlineData(23, 24, true)] [InlineData(24, 24, false)] [InlineData(64, 24, false)]
-    [InlineData(3, 4, true)] [InlineData(4, 4, false)]
+    [InlineData(null, 24, false)] [InlineData(0, 24, true)] [InlineData(8, 24, true)] [InlineData(23, 24, true)] [InlineData(24, 24, false)] [InlineData(64, 24, false)]
+    [InlineData(null, 4, false)] [InlineData(0, 4, true)] [InlineData(3, 4, true)] [InlineData(4, 4, false)]
     public void OnlyAReportedShortLengthIsTooShort(int? length, int minimum, bool expected) => Assert.Equal(expected, FractalProvider.TooShort(length, minimum));
 
     [Fact]
@@ -31,6 +31,8 @@ public sealed class FractalReportLengthTests
 
     [Theory]
     [InlineData(8, 64)] [InlineData(64, 3)]
+    // a Windows caps answer of 0 is known (no such report), not unknown
+    [InlineData(0, 64)] [InlineData(64, 0)]
     public async Task AReportedShortCollectionIsSkippedAndExplained(int input, int output)
     {
         var hid = Substitute.For<IHidTransport>(); hid.Enumerate(0x36bc, 0).Returns([Dongle]);
