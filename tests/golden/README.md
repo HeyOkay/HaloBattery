@@ -83,8 +83,13 @@ these extra `enumeration` entries (see `Golden/GoldenEnumerations.cs`).
 Observations the C# port cannot replay are listed one per line in
 `tests/HaloBattery.Tests/Fixtures/golden-pending.json`; the suite fails when a
 listed observation replays or an unlisted one does not.
-A passing export is evidence for its recorded
-boundary; complete hardware parity and independent C# replay remain later work.
+A passing export is evidence for its recorded boundary.
+
+The corpus is the reference recording of the Python app's behaviour, not a
+requirement that the C# app stay identical to it. The C# app may deliberately
+differ where that fixes a bug; such a difference changes the specific adapter
+expectation that covers it, with a comment naming the reason, and is listed in
+CHANGELOG.md. The recorded JSON itself is never edited to make a test pass.
 `--check` compares every generated JSON byte and the set of JSON filenames;
 `.gitattributes` pins the generated JSON to LF on Windows checkouts.
 normal export refuses stale JSON rather than deleting it. Regenerate in a fresh
