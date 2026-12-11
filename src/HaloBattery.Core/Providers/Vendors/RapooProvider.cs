@@ -21,6 +21,12 @@ public sealed class RapooProvider : IDeviceProvider
         [0x418a] = ("Rapoo VT9 Pro", "mouse", 0x185a)
     };
     public const ushort Vt9ProReceiver = 0x185a, Vt9ProCable = 0x418a;
+    /// <summary>VT9 Pro paths listened to per poll, shared by the receiver (185a) and the cable
+    /// (418a). Each path is 16 reads of 250 ms (~4 s), so a budget per id let one poll block ~24 s
+    /// with both enumerated; one shared budget keeps a poll to ~12 s. Python's comment sizes its
+    /// budget for one id inside its 20 s deadline but gives each id its own; this is the deliberate
+    /// fix. While the cable is enumerated the receiver leaves one path for it.</summary>
+    public const int Vt9MaxPathsPerPoll = 3;
     private static bool IsVt9Pro(ushort pid) => pid is Vt9ProReceiver or Vt9ProCable;
     /// <summary>
     /// rapoo.py vt9pro_candidates (#109, Python 1122545d): the VT9 Pro's vendor collections on
@@ -99,6 +105,7 @@ public sealed class RapooProvider : IDeviceProvider
         try { infos = transport.Enumerate(0x24ae); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested(); var found = new Dictionary<string, List<(int? Level, bool Charging, string Name, string Kind)>>(StringComparer.Ordinal);
         bool cableSeen = false, receiverSeen = false; var vt9Heard = new Dictionary<ushort, (int Level, bool Charging)>();
+        int vt9PathsLeft = Vt9MaxPathsPerPoll; bool cableEnumerated = Vt9ProCandidates(infos, Vt9ProCable).Count != 0;
         foreach (var item in Pids)
         {
             ushort pid = item.Key; bool vt9 = IsVt9Pro(pid);
@@ -109,7 +116,11 @@ public sealed class RapooProvider : IDeviceProvider
             string key = $"rapoo:{item.Value.Logical:x4}"; meta[key] = (item.Value.Name, item.Value.Kind); diagnostics.Add($"[Rapoo] pid={pid:x4} '{item.Value.Name}' '{(mine[0].Product ?? "").Trim()}'");
             var order = vt9 ? mine : Candidates(mine).ToArray(); chosen.TryGetValue(pid, out var knownPath); if (knownPath is { Length: > 0 }) order = order.OrderBy(d => !d.Path.AsSpan().SequenceEqual(knownPath)).ToArray();
             // VT9_PRO_MAX_PATHS = MAX_CANDIDATES = 3 (0002 twice + 000e, #109)
-            int silence = quiet.GetValueOrDefault(pid); bool deep = knownPath is null && (silence == 0 || silence % 5 == 0); var budget = order.Take(deep ? 3 : 1).ToArray();
+            int silence = quiet.GetValueOrDefault(pid); bool deep = knownPath is null && (silence == 0 || silence % 5 == 0); int paths = deep ? 3 : 1;
+            if (vt9) paths = Math.Min(paths, vt9PathsLeft - (pid == Vt9ProReceiver && cableEnumerated ? 1 : 0));
+            var budget = order.Take(Math.Max(paths, 0)).ToArray();
+            if (budget.Length == 0) { diagnostics.Add("  VT9 Pro listening budget spent this poll"); continue; }
+            if (vt9) vt9PathsLeft -= budget.Length;
             (int Level, bool Charging)? got = null;
             for (int n = 0; n < budget.Length; n++)
             {

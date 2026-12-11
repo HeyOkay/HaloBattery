@@ -221,6 +221,22 @@ public sealed class Wave2PreReleaseReaderTests
         Assert.Equal((100, false), (kept.Level, kept.Online));
     }
 
+    [Fact]
+    public async Task Vt9ProReceiverAndCableShareOneListeningBudgetPerPoll()
+    {
+        // Each path listens ~4 s; a budget per id let one silent poll block ~24 s (PR #1 review).
+        HidDeviceInfo[] receiver = [Rapoo(0x185a, 1, 0xff00, 2, "r-two-a"), Rapoo(0x185a, 1, 0xff00, 2, "r-two-b"), Rapoo(0x185a, 1, 0xff00, 14, "r-e")];
+        HidDeviceInfo[] cable = [Rapoo(0x418a, 1, 0xff00, 2, "c-two-a"), Rapoo(0x418a, 1, 0xff00, 2, "c-two-b"), Rapoo(0x418a, 1, 0xff00, 14, "c-e")];
+        var both = new FakeHid([.. receiver, .. cable]);
+        var status = Assert.Single(await new RapooProvider(both, new FakeClock()).PollAsync());
+        Assert.Equal((null, true), (status.Level, status.Charging));                  // the cable alone still says charging
+        Assert.Equal(["r-two-a", "r-two-b", "c-two-a"], both.Opened);                // three paths in all, one left for the cable
+
+        var receiverOnly = new FakeHid(receiver);                                    // the full deep scan without a cable
+        Assert.Empty(await new RapooProvider(receiverOnly, new FakeClock()).PollAsync());
+        Assert.Equal(["r-two-a", "r-two-b", "r-e"], receiverOnly.Opened);
+    }
+
     // ---- Inphic IN6 (#691) ----
     private static HidDeviceInfo[] InphicStatus(int pid, string prefix) => [Info(0x1d57, pid, 2, 0x000a, 0, prefix + "-status"), Info(0x1d57, pid, 1, 1, 2, prefix + "-mouse")];
 
