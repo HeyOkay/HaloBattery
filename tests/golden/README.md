@@ -82,7 +82,9 @@ records the descriptor lists that comprehensions return; adapters account for
 these extra `enumeration` entries (see `Golden/GoldenEnumerations.cs`).
 Observations the C# port cannot replay are listed one per line in
 `tests/HaloBattery.Tests/Fixtures/golden-pending.json`; the suite fails when a
-listed observation replays or an unlisted one does not.
+listed observation replays or an unlisted one does not, and `GoldenPendingTests`
+allowlists which provider/callable pairs (and how many records of each) may be listed,
+each with its reason.
 A passing export is evidence for its recorded boundary.
 
 The corpus is the reference recording of the Python app's behaviour, not a

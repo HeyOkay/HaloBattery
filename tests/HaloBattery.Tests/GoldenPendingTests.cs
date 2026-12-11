@@ -17,6 +17,53 @@ public sealed class GoldenPendingTests
         Assert.Equal(GoldenPending.Entries.Count, Corpus.Value.Observations.Count(GoldenPending.IsPending));
     }
 
+    /// <summary>
+    /// The only kinds of observation that may be listed as pending: provider, callable, the
+    /// exact number of listed records and why they cannot replay. Listing anything else (or
+    /// more records of a listed callable) fails until this allowlist is consciously extended
+    /// with a reason; an entry that no longer matches the list must be removed.
+    /// </summary>
+    private static readonly (string Provider, string Callable, int Count, string Reason)[] AllowedPending =
+    [
+        ("pulsar", "me5_awake_seconds", 8,
+            "Returns the exporting PC's QueryUnbiasedInterruptTime uptime, which no C# run can reproduce; " +
+            "Me5AwakeSecondsRecordsAndTheCSharpClockHaveTheSameShape checks the shape instead."),
+    ];
+
+    [Fact]
+    public void OnlyAllowlistedProviderCallablePairsArePending()
+    {
+        Assert.All(AllowedPending, allowed => Assert.False(string.IsNullOrWhiteSpace(allowed.Reason)));
+        var listed = GoldenPending.Entries.GroupBy(entry => (entry.Provider, entry.Callable))
+            .Select(group => $"{group.Key.Provider}.{group.Key.Callable} x{group.Count()}").Order(StringComparer.Ordinal);
+        var allowed = AllowedPending.Select(item => $"{item.Provider}.{item.Callable} x{item.Count}").Order(StringComparer.Ordinal);
+        Assert.Equal(allowed, listed);
+    }
+
+    [Fact]
+    public void Me5AwakeSecondsRecordsAndTheCSharpClockHaveTheSameShape()
+    {
+        // The pending records stay listed (their exact value is the exporting host's uptime),
+        // but they and the C# clock must agree on shape: no inputs or I/O, and a finite,
+        // non-negative number of seconds that does not run backwards.
+        var records = Corpus.Value.Observations.Where(observation => observation.Provider == "pulsar" && observation.Callable == "me5_awake_seconds").ToArray();
+        Assert.Equal(8, records.Length);
+        Assert.All(records, record =>
+        {
+            Assert.True(GoldenPending.IsPending(record));
+            Assert.Empty(record.Inputs.EnumerateObject());
+            Assert.Equal(0, record.Record.GetProperty("transport").GetArrayLength());
+            Assert.Equal(0, record.Record.GetProperty("enumeration").GetArrayLength());
+            var value = record.Expected.GetProperty("return");
+            Assert.Equal(JsonValueKind.Number, value.ValueKind);
+            Assert.True(double.IsFinite(value.GetDouble()) && value.GetDouble() >= 0, value.GetRawText());
+        });
+        double first = Assert.NotNull(HaloBattery.Core.Providers.Vendors.PulsarProvider.Me5AwakeSeconds());
+        double second = Assert.NotNull(HaloBattery.Core.Providers.Vendors.PulsarProvider.Me5AwakeSeconds());
+        Assert.True(double.IsFinite(first) && first >= 0, first.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.True(second >= first, $"{second} < {first}");
+    }
+
     [Fact]
     public void EveryProviderWithoutAPortIsPendingWhole()
     {
