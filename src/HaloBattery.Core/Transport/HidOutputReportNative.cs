@@ -13,7 +13,8 @@ namespace HaloBattery.Core.Transport;
 // GetOverlappedResult(bWait=TRUE) before its OVERLAPPED, buffer and event are released:
 // the cancelled read still completes into them, so freeing first lets the kernel write
 // into freed memory and signal a closed (possibly reused) handle. This is the
-// cancel_and_drain_io rule of native/hidapi/windows-lifetime.patch.
+// cancel_and_drain_io rule of native/hidapi/windows-lifetime.patch. When the drain shows
+// the read completed after all (it raced the cancel), its bytes are returned.
 
 /// <summary>Injectable raw kernel32/hid.dll boundary of the SET_REPORT path. Handles and
 /// pointers are raw; a fake may write the read buffer and OVERLAPPED like the kernel.</summary>
@@ -95,8 +96,12 @@ public sealed unsafe class HidOutputReportNative : IHidOutputReportChannel
                         api.CancelIoEx(handle, (nint)overlapped);
                         // The cancelled read still completes into the OVERLAPPED, the buffer
                         // and the event: wait for it before any of them is released.
-                        api.GetOverlappedResult(handle, (nint)overlapped, out _, true);
-                        if ((long)overlapped->InternalLow == StatusPending) { release = false; Abandoned++; }
+                        bool drained = api.GetOverlappedResult(handle, (nint)overlapped, out uint late, true);
+                        if ((long)overlapped->InternalLow == StatusPending) { release = false; Abandoned++; return []; }
+                        // The read may have completed between the timeout and CancelIoEx: then the
+                        // drain succeeds with the report in the buffer, which is a real reply and
+                        // must not be thrown away.
+                        if (drained && late > 0) return new ReadOnlySpan<byte>(buffer, (int)Math.Min(late, (uint)length)).ToArray();
                         return [];
                     }
                     if (!api.GetOverlappedResult(handle, (nint)overlapped, out read, false)) return [];
