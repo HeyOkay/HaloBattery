@@ -238,29 +238,37 @@ public sealed partial class PhoneLinkProvider(Func<PhoneLinkSnapshot?>? snapshot
         return Convert.TryFromBase64Chars(text, buffer, out int written) ? buffer[..written] : null;
     }
 
-    private static bool IsGreenDisc(byte[] png)
+    private static bool IsGreenDisc(byte[] png) => UnconfirmedOnFailure(() => DecodeGreenDisc(png));
+
+    /// <summary>connected_icon: any failure to decode the icon is simply not a confirmation.
+    /// SkiaSharp can fail in more ways than argument checks (a native load failure surfaces as
+    /// DllNotFoundException or TypeInitializationException, a bad image as other exceptions),
+    /// and none of them may fail the whole provider poll. Out-of-memory still propagates.</summary>
+    internal static bool UnconfirmedOnFailure(Func<bool> decode)
     {
-        try
+        try { return decode(); }
+        catch (Exception error) when (error is not OutOfMemoryException) { return false; }
+    }
+
+    private static bool DecodeGreenDisc(byte[] png)
+    {
+        using var data = SkiaSharp.SKData.CreateCopy(png);
+        using var codec = SkiaSharp.SKCodec.Create(data);
+        if (codec is null || codec.EncodedFormat != SkiaSharp.SKEncodedImageFormat.Png) return false;
+        int width = codec.Info.Width, height = codec.Info.Height;
+        if (width is < 8 or > IconMaxSide || height is < 8 or > IconMaxSide) return false;
+        // Straight (unpremultiplied) RGBA with no colour-space conversion, as PIL's convert("RGBA").
+        var info = new SkiaSharp.SKImageInfo(width, height, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Unpremul);
+        if (codec.GetPixels(info, out byte[] pixels) != SkiaSharp.SKCodecResult.Success) return false;
+        int total = width * height, solid = 0, green = 0;
+        for (int offset = 0; offset + 3 < pixels.Length && offset < total * 4; offset += 4)
         {
-            using var data = SkiaSharp.SKData.CreateCopy(png);
-            using var codec = SkiaSharp.SKCodec.Create(data);
-            if (codec is null || codec.EncodedFormat != SkiaSharp.SKEncodedImageFormat.Png) return false;
-            int width = codec.Info.Width, height = codec.Info.Height;
-            if (width is < 8 or > IconMaxSide || height is < 8 or > IconMaxSide) return false;
-            // Straight (unpremultiplied) RGBA with no colour-space conversion, as PIL's convert("RGBA").
-            var info = new SkiaSharp.SKImageInfo(width, height, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Unpremul);
-            if (codec.GetPixels(info, out byte[] pixels) != SkiaSharp.SKCodecResult.Success) return false;
-            int total = width * height, solid = 0, green = 0;
-            for (int offset = 0; offset + 3 < pixels.Length && offset < total * 4; offset += 4)
-            {
-                int r = pixels[offset], g = pixels[offset + 1], b = pixels[offset + 2];
-                if (pixels[offset + 3] < 200) continue;
-                solid++;
-                if (g >= 90 && g - r >= 40 && g - b >= 40) green++;
-            }
-            return solid >= 0.3 * total && green >= 0.9 * solid;
+            int r = pixels[offset], g = pixels[offset + 1], b = pixels[offset + 2];
+            if (pixels[offset + 3] < 200) continue;
+            solid++;
+            if (g >= 90 && g - r >= 40 && g - b >= 40) green++;
         }
-        catch (Exception error) when (error is ArgumentException or InvalidOperationException) { return false; }
+        return solid >= 0.3 * total && green >= 0.9 * solid;
     }
 
     private const string Spaces = " \u00a0\u202f", PercentSigns = "%\u066a\uff05";

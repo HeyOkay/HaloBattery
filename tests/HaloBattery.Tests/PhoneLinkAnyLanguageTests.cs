@@ -84,6 +84,19 @@ public sealed class PhoneLinkAnyLanguageTests
     }
 
     [Fact]
+    public void AnyIconDecodeFailureIsUnconfirmedButOutOfMemoryPropagates()
+    {
+        // SkiaSharp failing to load or decode must not fail the provider poll.
+        Assert.False(PhoneLinkProvider.UnconfirmedOnFailure(() => throw new DllNotFoundException("libSkiaSharp")));
+        Assert.False(PhoneLinkProvider.UnconfirmedOnFailure(() => throw new TypeInitializationException("SkiaSharp.SKData", null)));
+        Assert.False(PhoneLinkProvider.UnconfirmedOnFailure(() => throw new EntryPointNotFoundException()));
+        Assert.False(PhoneLinkProvider.UnconfirmedOnFailure(() => throw new IndexOutOfRangeException()));
+        Assert.False(PhoneLinkProvider.UnconfirmedOnFailure(() => throw new ArgumentException()));
+        Assert.True(PhoneLinkProvider.UnconfirmedOnFailure(() => true));
+        Assert.Throws<OutOfMemoryException>(() => PhoneLinkProvider.UnconfirmedOnFailure(() => throw new OutOfMemoryException()));
+    }
+
+    [Fact]
     public void AnyLanguageShapeErrorsMapToPythonLookups()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => PhoneLinkProvider.BatteryAnyLanguage(JsonSerializer.SerializeToElement(new object[] { 1, 2 })));
