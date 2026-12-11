@@ -108,10 +108,16 @@ public sealed class HidEnumerationCache(IHidTransport? inner = null, IHidPresenc
                     if (cache.TryGetValue(vendorId, out var hit) && (ReferenceEquals(hit.Paths, key) || hit.Paths.SetEquals(key)))
                     {
                         // A short result means hidapi could not open one of the vendor's
-                        // collections. Global queries count all interfaces; vendor queries
-                        // count each matching path once, preserving the original short retry.
-                        int expected = vendorId == 0 ? paths.Count : vendorCounts.GetValueOrDefault(vendorId);
-                        bool shortResult = hit.Devices.Length < expected;
+                        // collections; vendor queries count each matching path once and
+                        // re-read a short list at most every ShortRetrySeconds.
+                        // A global query (vid 0) never short-retries: some interface on a PC
+                        // is routinely unopenable, so counting every interface would make
+                        // each hid_battery poll (HidBatteryProvider enumerates vid 0 every
+                        // poll) a full native enumeration that opens every HID device,
+                        // every 30 s, forever. A topology change still re-reads it. This is
+                        // what hidlist.py does in effect (paths_for(paths, 0) counts only
+                        // vid_0000 paths), stated explicitly here.
+                        bool shortResult = vendorId != 0 && hit.Devices.Length < vendorCounts.GetValueOrDefault(vendorId);
                         if (!shortResult || shortAt.TryGetValue(vendorId, out double last) && clock.UnixSeconds - last < ShortRetrySeconds)
                         {
                             CacheHits++;

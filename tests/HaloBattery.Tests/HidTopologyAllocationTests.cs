@@ -347,26 +347,50 @@ public sealed class HidTopologyAllocationTests
     }
 
     [Fact]
-    public void AllVendorShortResultRetriesAgainstGlobalCountAtOriginalThirtySecondBoundary()
+    public void AllVendorShortResultStaysCachedPastTheShortRetryWindow()
     {
+        // HidBatteryProvider enumerates vid 0 on every poll. One interface hidapi cannot
+        // open must not turn every poll after 30 s into a native enumeration that opens
+        // every HID device on the PC; only a topology change re-reads the global list.
         var presence = new Presence { Snapshot = new HashSet<string> { PathA, Foreign } };
         var native = new Transport { Items = [Info()] };
         var clock = new Clock();
         var cache = new HidEnumerationCache(native, presence, clock);
         cache.Enumerate();
         cache.Enumerate();
-        clock.UnixSeconds = 29.999;
+        clock.UnixSeconds = 30;
         cache.Enumerate();
-        Assert.Equal(2, cache.NativeEnumerations);
+        clock.UnixSeconds = 3600;
+        cache.Enumerate();
+        Assert.Equal(1, native.Calls);
+        Assert.Equal(1, cache.NativeEnumerations);
+        Assert.Equal(3, cache.CacheHits);
+        Assert.Equal(0, cache.ShortRetries);
+        presence.Snapshot = new HashSet<string> { PathA, PathB, Foreign };
+        cache.Enumerate();
+        Assert.Equal(2, native.Calls);
+        Assert.Equal(0, cache.ShortRetries);
+        Assert.Equal(0, cache.AbsentSkips);
+    }
+
+    [Fact]
+    public void VendorShortResultStillRetriesAtTheThirtySecondBoundary()
+    {
+        var presence = new Presence { Snapshot = new HashSet<string> { PathA, PathB, Foreign } };
+        var native = new Transport { Items = [Info()] };
+        var clock = new Clock();
+        var cache = new HidEnumerationCache(native, presence, clock);
+        cache.Enumerate(0x1234);
+        cache.Enumerate(0x1234); // first short retry: no timestamp yet
+        clock.UnixSeconds = 29.999;
+        cache.Enumerate(0x1234);
+        Assert.Equal(2, native.Calls);
         Assert.Equal(1, cache.CacheHits);
         Assert.Equal(1, cache.ShortRetries);
         clock.UnixSeconds = 30;
-        cache.Enumerate();
+        cache.Enumerate(0x1234);
         Assert.Equal(3, native.Calls);
-        Assert.Equal(3, cache.NativeEnumerations);
-        Assert.Equal(1, cache.CacheHits);
         Assert.Equal(2, cache.ShortRetries);
-        Assert.Equal(0, cache.AbsentSkips);
     }
 
     [Fact]
