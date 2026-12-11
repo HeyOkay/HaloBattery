@@ -402,6 +402,29 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
         Assert.Equal((before.Level, true, "state.charging_was"), (charging.Level, charging.Charging, charging.UiMessage));
     }
 
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task ATimeoutOrCancellationEscapingAReceiverRollsBackItsCaches(bool cancel)
+    {
+        var bus = Isolation(out _, out var mouse); var provider = new LogitechProvider(bus, bus.Clock);
+        var before = (await provider.PollAsync()).Single(status => status.Key == MouseKey);
+        // Slot 1 reports a unit id, which moves the mouse to another key and drops MouseKey's
+        // kept reading; then slot 2's request escapes the receiver. Nothing of that may stick.
+        mouse.Features[3] = (2, new() { [0] = [1, 1, 2, 3, 4] });
+        using var source = new CancellationTokenSource();
+        bus.BeforeWrite = (path, data) =>
+        {
+            if (path != "x-long" || data[1] != 2) return;
+            if (!cancel) throw new TimeoutException("deadline");
+            source.Cancel(); throw new OperationCanceledException(source.Token);
+        };
+        if (cancel) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.PollAsync(source.Token));
+        else await Assert.ThrowsAsync<TimeoutException>(() => provider.PollAsync());
+        bus.BeforeWrite = null; mouse.Features.Remove(3); mouse.Silent = true;
+        var kept = Assert.Single(await provider.PollAsync(), status => status.Kind != "headset");
+        Assert.Equal((MouseKey, before.Level, false), (kept.Key, kept.Level, kept.Online));
+    }
+
     [Fact]
     public async Task IncompletePingNeverMarksSlotAwakeAndValidPingRestoresLongTimeout()
     {
@@ -490,6 +513,7 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
         }
         // path -> "open" / "write" / "read" / "close" / "timeout": that operation fails like a native error 87.
         public readonly Dictionary<string, string> Failures = [];
+        public Action<string, byte[]>? BeforeWrite;
         public Exception? EnumerationError;
         private void Fail(string path, string operation)
         {
@@ -558,7 +582,7 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
         private sealed class Handle(Bus bus, string path) : IHidDevice
         {
             private bool disposed;
-            public int Write(ReadOnlySpan<byte> report) { bus.Fail(path, "write"); return bus.Write(path, report.ToArray()); }
+            public int Write(ReadOnlySpan<byte> report) { bus.Fail(path, "write"); bus.BeforeWrite?.Invoke(path, report.ToArray()); return bus.Write(path, report.ToArray()); }
             public byte[] Read(int length, int timeoutMilliseconds) { Assert.Equal(64, length); Assert.Equal(0, timeoutMilliseconds); if (bus.FailRead) throw new IOException("disappeared"); bus.Fail(path, "read"); return bus.queues.TryGetValue(path, out var queue) && queue.TryDequeue(out var result) ? result : []; }
             public void SetNonBlocking(bool nonBlocking) => Assert.True(nonBlocking);
             public void Dispose() { Assert.False(disposed); disposed = true; bus.Closed++; bus.Fail(path, "close"); }

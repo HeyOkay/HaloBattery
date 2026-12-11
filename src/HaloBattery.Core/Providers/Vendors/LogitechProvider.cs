@@ -152,31 +152,42 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
                 LogitechHidppChannel? channel = null;
                 int? index = null;
                 string phase = "open";
+                // Any exception that escapes this receiver (cancellation, a TimeoutException, or an
+                // unexpected error) ends the poll; ReadAsync may already have replaced a slot key,
+                // dropped a kept reading or remembered a discharge level, so roll those back first.
                 try
                 {
-                    channel = LogitechHidppChannel.Open(transport, paths.GetValueOrDefault(1), longPath, paths.GetValueOrDefault(3), clock, ioErrors);
-                    phase = "request";
-                    foreach (int slot in receiver ? Enumerable.Range(1, 6) : [255])
+                    try
                     {
-                        index = slot;
-                        var status = await ReadAsync(channel, pid, slot, instance, repeats.Contains(pid), cancellationToken).ConfigureAwait(false);
-                        if (status is not null) readings.Add(status);
+                        channel = LogitechHidppChannel.Open(transport, paths.GetValueOrDefault(1), longPath, paths.GetValueOrDefault(3), clock, ioErrors);
+                        phase = "request";
+                        foreach (int slot in receiver ? Enumerable.Range(1, 6) : [255])
+                        {
+                            index = slot;
+                            var status = await ReadAsync(channel, pid, slot, instance, repeats.Contains(pid), cancellationToken).ConfigureAwait(false);
+                            if (status is not null) readings.Add(status);
+                        }
                     }
-                }
-                catch (Exception error) when (error is IOException or ArgumentException or System.ComponentModel.Win32Exception)
-                {
-                    failed = true;
-                    diagnostics.Add($"  I/O failed phase={phase} idx={(index is { } value ? value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "None")} {error.GetType().Name} errno={LogitechHidppChannel.Errno(error)}");
-                }
-                finally
-                {
-                    try { channel?.Close(); }
+                    catch (Exception error) when (error is IOException or ArgumentException or System.ComponentModel.Win32Exception)
+                    {
+                        failed = true;
+                        diagnostics.Add($"  I/O failed phase={phase} idx={(index is { } value ? value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "None")} {error.GetType().Name} errno={LogitechHidppChannel.Errno(error)}");
+                    }
                     finally
                     {
-                        string at = index is { } value ? value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "None";
-                        foreach (string error in ioErrors) diagnostics.Add($"  I/O failed idx={at} {error}");
-                        failed |= ioErrors.Count > 0;
+                        try { channel?.Close(); }
+                        finally
+                        {
+                            string at = index is { } value ? value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "None";
+                            foreach (string error in ioErrors) diagnostics.Add($"  I/O failed idx={at} {error}");
+                            failed |= ioErrors.Count > 0;
+                        }
                     }
+                }
+                catch
+                {
+                    RestoreCaches(previous.Last, previous.SlotKeys, previous.Discharge);
+                    throw;
                 }
                 if (failed)
                 {
