@@ -65,7 +65,7 @@ public sealed class IRocksProvider : IDeviceProvider
             foreach (var d in new[] { replies, command })
             {
                 try { token.ThrowIfCancellationRequested(); acquired = transport.OpenPath(d.Path); token.ThrowIfCancellationRequested(); opened.Add(acquired); acquired = null; }
-                catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("  open: " + e.Message); return (null, null); }
+                catch (Exception e) when (e is IOException or ArgumentException or Win32Exception) { diagnostics.Add("  open: " + e.Message); return (null, null); }
             }
             var reader = opened[0]; var writer = opened[1]; if (checkOnline) state = false; Drain(reader, token);
             if (checkOnline)

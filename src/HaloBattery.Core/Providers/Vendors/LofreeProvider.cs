@@ -86,7 +86,7 @@ public sealed class LofreeProvider : IDeviceProvider
     {
         IHidDevice? acquired = null;
         try { token.ThrowIfCancellationRequested(); acquired = transport.OpenPath(path); token.ThrowIfCancellationRequested(); var result = acquired; acquired = null; return result; }
-        catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("    open: " + e.Message); return null; }
+        catch (Exception e) when (e is IOException or ArgumentException or Win32Exception) { diagnostics.Add("    open: " + e.Message); return null; }
         finally { if (acquired is not null) Close(acquired); }
     }
     private static void Close(IHidDevice dev) { try { dev.Dispose(); } catch { } }

@@ -57,7 +57,7 @@ public sealed class SonyInzoneProvider : IDeviceProvider
         IHidDevice? dev = null;
         try
         {
-            try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); } catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("  open: " + e.Message); return null; }
+            try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); } catch (Exception e) when (e is IOException or ArgumentException or Win32Exception) { diagnostics.Add("  open: " + e.Message); return null; }
             token.ThrowIfCancellationRequested(); try { dev.Write(MakeHidReport(0x0102)); } catch (IOException) when (nativeWriteErrorsAsNegative) { } token.ThrowIfCancellationRequested();
             for (int i = 0; i < 8; i++)
             { token.ThrowIfCancellationRequested(); var report = dev.Read(64, 250); token.ThrowIfCancellationRequested(); if (report.Length == 0) continue; diagnostics.Add("  frame: " + string.Join(" ", report.Take(16).Select(b => b.ToString("x2")))); if (ParseHidReply(report, 0x0102) is { } result) return result; }

@@ -40,7 +40,7 @@ public sealed class CherryProvider : IDeviceProvider
         try
         {
             try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); }
-            catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add($"  open {pid:x4}: {e.Message}"); return null; }
+            catch (Exception e) when (e is IOException or ArgumentException or Win32Exception) { diagnostics.Add($"  open {pid:x4}: {e.Message}"); return null; }
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 if (attempt != 0) { token.ThrowIfCancellationRequested(); await clock.DelayAsync(TimeSpan.FromSeconds(.1), token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); }

@@ -93,7 +93,7 @@ public sealed class InphicProvider : IDeviceProvider
         try
         {
             try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(info.Path); token.ThrowIfCancellationRequested(); }
-            catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("    open: " + e.Message); return null; }
+            catch (Exception e) when (e is IOException or ArgumentException or Win32Exception) { diagnostics.Add("    open: " + e.Message); return null; }
             (int? Level, bool Charging)? pending = null;
             for (int i = 0; i < attempts; i++)
             {

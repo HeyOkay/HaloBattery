@@ -40,7 +40,7 @@ public sealed class AttackSharkX66Provider : IDeviceProvider
         try
         {
             try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); }
-            catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("    open: " + e.Message); return null; }
+            catch (Exception e) when (e is IOException or ArgumentException or Win32Exception) { diagnostics.Add("    open: " + e.Message); return null; }
             token.ThrowIfCancellationRequested(); int sent;
             try { sent = dev.Write(MakeRequest()); } catch (IOException) when (nativeWriteErrorsAsNegative) { sent = -1; }
             token.ThrowIfCancellationRequested(); diagnostics.Add($"    write -> {sent}"); if (sent < 0) return null;

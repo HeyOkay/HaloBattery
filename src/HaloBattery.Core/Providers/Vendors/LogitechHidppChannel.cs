@@ -122,11 +122,11 @@ public class LogitechHidppChannel(IHidDevice longDevice, IHidDevice? shortDevice
             // An alternate collection that does not open is recorded and left out of later
             // headset reads, as in Python; the receiver's reading is then discarded.
             try { alternate = Call(ioErrors, "alternate", "open_path", () => transport.OpenPath(alternatePath)); }
-            catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception) { alternateUnopened = true; alternatePath = null; }
+            catch (Exception error) when (error is IOException or ArgumentException or System.ComponentModel.Win32Exception) { alternateUnopened = true; alternatePath = null; }
             if (alternate is not null)
             {
                 try { Call(ioErrors, "alternate", "set_nonblocking", () => { alternate.SetNonBlocking(true); return 0; }); }
-                catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception) { alternatePath = null; }
+                catch (Exception error) when (error is IOException or ArgumentException or System.ComponentModel.Win32Exception) { alternatePath = null; }
             }
         }
         IHidDevice[] handles = alternate is null ? [longDevice] : [longDevice, alternate];
