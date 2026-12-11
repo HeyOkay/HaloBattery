@@ -55,10 +55,19 @@ public sealed class AtkN9SerialTransport : IAtkN9SerialTransport
     }
     private static IAtkN9SerialConnection OpenNative(string device, int baud, int readTimeout, int writeTimeout)
     {
-        // 9600 baud 8N1, the defaults of serial.Serial and of SerialPort.
-        var port = new SerialPort(device, baud, Parity.None, 8, StopBits.One) { ReadTimeout = readTimeout, WriteTimeout = writeTimeout };
+        var port = CreatePort(device, baud, readTimeout, writeTimeout);
         try { port.Open(); return new Connection(port); } catch { port.Dispose(); throw; }
     }
+    /// <summary>The unopened port, configured as serial.Serial(device, baud, timeout=..., write_timeout=...)
+    /// opens it: 8N1 with no flow control, and DTR and RTS asserted. pyserial raises both
+    /// lines on open (dsrdtr/rtscts off, _dtr_state/_rts_state default True), whereas
+    /// SerialPort leaves them low unless DtrEnable/RtsEnable are set.</summary>
+    internal static SerialPort CreatePort(string device, int baud, int readTimeout, int writeTimeout) =>
+        new(device, baud, Parity.None, 8, StopBits.One)
+        {
+            Handshake = Handshake.None, DtrEnable = true, RtsEnable = true,
+            ReadTimeout = readTimeout, WriteTimeout = writeTimeout,
+        };
     private sealed class Connection(SerialPort port) : IAtkN9SerialConnection
     {
         private readonly object gate = new(); private bool disposed;
