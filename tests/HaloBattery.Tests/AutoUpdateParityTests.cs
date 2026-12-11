@@ -170,6 +170,11 @@ public sealed class AutomaticUpdateServiceTests : IDisposable
         public readonly List<UpdateCommitIntent> Commits = []; public readonly List<UpdateNotice> Notices = []; public readonly List<Uri> Opened = [];
         public int Exits; public Func<UpdateCommitIntent, bool>? Throw;
         public Func<bool> Ready = () => true; public int ReadyCalls;
+        // Models the presentation dispatcher: one readiness step runs at a time, Settings opens on the same
+        // "thread" and refuses once the handoff began (NativeApplication.Show).
+        public readonly object Dispatcher = new(); public ApplicationUpdateService? Service; public bool SettingsOpen;
+        public Action? AfterReadinessStep; public bool SettingsOpenAtLaunch;
+        public bool OpenSettings() { lock (Dispatcher) { if (Service!.HandoffActive) return false; SettingsOpen = true; return true; } }
         public UpdateServiceCallbacks Callbacks => new()
         {
             CommitAsync = (intent, token) =>
@@ -179,8 +184,15 @@ public sealed class AutomaticUpdateServiceTests : IDisposable
                 if (Throw?.Invoke(intent) == true) throw new IOException("settings storage unavailable");
                 return Task.FromResult(true);
             },
-            Notify = notice => { lock (Notices) Notices.Add(notice); }, OpenRelease = Opened.Add, RequestExit = () => Exits++,
-            AutomaticInstallReadyAsync = _ => { ReadyCalls++; return Task.FromResult(Ready()); }
+            Notify = notice => { lock (Notices) Notices.Add(notice); }, OpenRelease = Opened.Add, RequestExit = () => { SettingsOpenAtLaunch |= SettingsOpen; Exits++; },
+            AutomaticInstallReadyAsync = (admit, _) =>
+            {
+                bool result;
+                lock (Dispatcher) { ReadyCalls++; result = Ready() && !SettingsOpen && admit(); }
+                // A later dispatcher item (e.g. a Settings click) may run as soon as this step returns.
+                AfterReadinessStep?.Invoke();
+                return Task.FromResult(result);
+            }
         };
         public JsonNode? Failure() { lock (Commits) return Commits.LastOrDefault(c => c.Kind == "auto-failure")?.Changes[AutoUpdatePolicy.FailureKey]; }
     }
@@ -232,6 +244,41 @@ public sealed class AutomaticUpdateServiceTests : IDisposable
         owner.Ready = () => true;
         await service.CheckAsync(); await service.AutomaticAttempt;
         Assert.Equal(1, handler.Archives); Assert.Equal(1, installer.Launches); Assert.Equal(1, owner.Exits); Assert.Empty(owner.Opened);
+    }
+
+    [Fact]
+    public async Task SettingsCannotOpenBetweenFinalReadinessAndHandoff()
+    {
+        // Review finding: readiness was observed on the dispatcher and handoff=true was set later on the thread
+        // pool, so a Settings click in between opened Settings and the update then exited the app under it.
+        var owner = new Owner(); var handler = Http(); var installer = new FakeInstaller();
+        using var service = Service(owner, handler, installer, Auto()); owner.Service = service;
+        bool clicked = false, opened = false;
+        owner.AfterReadinessStep = () => { if (owner.ReadyCalls == 3 && !clicked) { clicked = true; opened = owner.OpenSettings(); } };
+        await service.CheckAsync(); await service.AutomaticAttempt;
+        Assert.True(clicked);
+        // Either Settings was refused because the handoff had begun, or (if it opened) no restart happened.
+        Assert.False(opened);
+        Assert.False(owner.SettingsOpenAtLaunch);
+        Assert.Equal(1, installer.Launches); Assert.Equal(1, owner.Exits);
+    }
+
+    [Fact]
+    public async Task SettingsOpenAtFinalStepKeepsWaitingWithoutHandoffUntilClosed()
+    {
+        var owner = new Owner(); var installer = new FakeInstaller();
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Settings opens after the download began but before the final step: the final step must refuse.
+        var handlerWithClick = Http(onArchive: () => Assert.True(owner.OpenSettings()));
+        using var clickService = Service(owner, handlerWithClick, installer, Auto()); owner.Service = clickService;
+        clickService.SnapshotChanged += s => { if (s.Status == "waiting" && s.Progress == 100) waiting.TrySetResult(); };
+        await clickService.CheckAsync();
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(clickService.HandoffActive); Assert.Equal(0, installer.Launches);
+        Assert.DoesNotContain(owner.Commits, c => c.Kind == "install");
+        lock (owner.Dispatcher) owner.SettingsOpen = false; // Settings closed
+        await clickService.AutomaticAttempt.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(1, installer.Launches); Assert.Equal(1, owner.Exits); Assert.False(owner.SettingsOpenAtLaunch);
     }
 
     [Fact]

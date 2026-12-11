@@ -29,8 +29,12 @@ public sealed class UpdateServiceCallbacks
     /// <summary>
     /// Python App._automatic_update_ready (#631): not stopping, no full-screen app and Settings not busy.
     /// Automatic installation waits while this is false; null means no presentation gate (tests/headless).
+    /// The implementation must evaluate readiness and, only when ready, invoke the supplied admission
+    /// delegate in the SAME step on the thread that opens Settings, returning its result. The final
+    /// admission sets the update handoff, so Settings cannot open between the readiness observation and
+    /// the handoff (Python held one lock for both; here the presentation dispatcher serializes them).
     /// </summary>
-    public Func<CancellationToken, Task<bool>>? AutomaticInstallReadyAsync { get; init; }
+    public Func<Func<bool>, CancellationToken, Task<bool>>? AutomaticInstallReadyAsync { get; init; }
 }
 
 /// <summary>Python update_item_text (#631): waiting/installing labels win over download progress.</summary>

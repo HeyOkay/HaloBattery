@@ -197,7 +197,7 @@ public sealed class ApplicationUpdateService : IDisposable
             }
             // Python start_update(automatic=True): due, then ready (no full-screen app, Settings not busy),
             // then can_install. A busy presentation simply defers to the next 30 s poll, without a block.
-            if(automatic && !await AutomaticReadyAsync(token).ConfigureAwait(false))return false;
+            if(automatic && !await AutomaticReadyAsync(static ()=>true,token).ConfigureAwait(false))return false;
             var eligible=installer.GetEligibility(context);
             if(!eligible.Allowed)
             {
@@ -237,8 +237,13 @@ public sealed class ApplicationUpdateService : IDisposable
             Publish(Snapshot with {Progress=100});
             token.ThrowIfCancellationRequested();
             // #631: conditions are checked again after downloading; turning the option off cancels the handoff.
-            if(automatic && !await WaitAutomaticAsync(release.Version,token).ConfigureAwait(false))return false;
-            lock(gate)handoff=true;
+            // The final readiness observation and handoff=true are one step on the presentation thread, so
+            // Settings cannot open in between and then be closed (losing edits) by the restart.
+            if(automatic)
+            {
+                if(!await WaitAutomaticAsync(release.Version,token,()=>TryBeginHandoff(release.Version,linked)).ConfigureAwait(false))return false;
+            }
+            else lock(gate)handoff=true;
             var values=new JsonObject { ["update_from"]=context.CurrentVersion,["update_target"]=release.Version,["update_staging"]=attempt,["whats_new_notes"]=new JsonObject{["version"]=release.Version,["notes"]=release.Notes,["url"]=release.ReleaseUri.AbsoluteUri,["date"]=release.Published} };
             var remove=automatic?Array.Empty<string>():new[]{AutoUpdatePolicy.FailureKey};
             if(!await callbacks.CommitAsync(new("install",values,remove),token).ConfigureAwait(false))throw new IOException("Update installation intent was not saved.");
@@ -274,25 +279,42 @@ public sealed class ApplicationUpdateService : IDisposable
             operation.Release();
         }
     }
-    /// <summary>Python _wait_automatic_update: wait while still admitted; false when the opt-in no longer admits it.</summary>
-    private async Task<bool> WaitAutomaticAsync(string version,CancellationToken token)
+    /// <summary>
+    /// Python _wait_automatic_update: wait while still admitted; false when the opt-in no longer admits it.
+    /// With <paramref name="admit"/>, readiness is only accepted when the admission also succeeds in the same
+    /// presentation step; a refused or busy observation leaves no handoff behind and keeps waiting.
+    /// </summary>
+    private async Task<bool> WaitAutomaticAsync(string version,CancellationToken token,Func<bool>? admit=null)
     {
         while(true)
         {
             token.ThrowIfCancellationRequested();
             if(!AutoDue(version))return false;
-            if(await AutomaticReadyAsync(token).ConfigureAwait(false))return true;
+            if(await AutomaticReadyAsync(admit??(static ()=>true),token).ConfigureAwait(false))return true;
+            if(admit is not null)lock(gate)handoff=false;
             Publish(Snapshot with {Status="waiting"});
             await Task.Delay(AutomaticWaitInterval,clock,token).ConfigureAwait(false);
         }
     }
-    private async Task<bool> AutomaticReadyAsync(CancellationToken token)
+    private async Task<bool> AutomaticReadyAsync(Func<bool> admit,CancellationToken token)
     {
         var ready=callbacks.AutomaticInstallReadyAsync;
-        if(ready is null)return true;
-        try { return await ready(token).ConfigureAwait(false); }
+        if(ready is null)return admit();
+        try { return await ready(admit,token).ConfigureAwait(false); }
         catch(OperationCanceledException) when(token.IsCancellationRequested) { throw; }
         catch(Exception) { return false; } // An unknown presentation state never authorizes a restart.
+    }
+    /// <summary>
+    /// Runs inside the presentation step that observed readiness. Only the still-active, still-admitted attempt
+    /// may begin the handoff; a late callback after cancellation or disposal can never leave Settings blocked.
+    /// </summary>
+    private bool TryBeginHandoff(string version,CancellationTokenSource attempt)
+    {
+        lock(gate)
+        {
+            if(disposed || !ReferenceEquals(activeInstall,attempt) || attempt.IsCancellationRequested || !AutoDueLocked(version))return false;
+            handoff=true;return true;
+        }
     }
     /// <summary>Python defer_auto_update + save_config, best-effort (#634): the block applies in memory even if saving fails.</summary>
     private async Task RecordAutomaticFailureAsync(string? version,bool permanent)

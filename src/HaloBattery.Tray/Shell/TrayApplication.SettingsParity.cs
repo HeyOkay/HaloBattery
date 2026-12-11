@@ -188,15 +188,17 @@ public sealed partial class TrayApplication
     }
     /// <summary>
     /// Python App._automatic_update_ready (#631): not stopping, no full-screen app (independent of
-    /// quiet_fullscreen) and no Settings/UI surface that a restart would interrupt.
+    /// quiet_fullscreen) and no Settings/UI surface that a restart would interrupt. <paramref name="admit"/>
+    /// runs in the same dispatched step as the observation: Settings opens on this dispatcher and refuses
+    /// once the handoff began, so it cannot slip in between "ready" and the handoff.
     /// </summary>
-    private Task<bool> AutomaticUpdateReadyAsync(CancellationToken cancellationToken)
+    private Task<bool> AutomaticUpdateReadyAsync(Func<bool> admit, CancellationToken cancellationToken)
     {
         if (disposed || parityClosing) return Task.FromResult(false);
         var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         presentation.Dispatch(() =>
         {
-            try { completed.TrySetResult(!disposed && !parityClosing && !userState.FullscreenAppRunning() && !presentation.BusyForUpdate); }
+            try { completed.TrySetResult(!disposed && !parityClosing && !userState.FullscreenAppRunning() && !presentation.BusyForUpdate && admit()); }
             catch (Exception error) { completed.TrySetException(error); }
         });
         return completed.Task.WaitAsync(cancellationToken);
