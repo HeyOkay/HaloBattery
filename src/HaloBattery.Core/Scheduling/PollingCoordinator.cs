@@ -60,6 +60,11 @@ public sealed class PollingCoordinator : IDisposable
     private readonly TimeProvider _time;
     private readonly HashSet<string> _fresh = new(StringComparer.Ordinal);
     private readonly HashSet<string> _hidDuplicatesLogged = new(StringComparer.Ordinal); // standard-HID copies already reported
+    private readonly HashSet<string> _phoneFallbacksLogged = new(StringComparer.Ordinal); // Phone Link fallbacks already reported
+    // Informational merge lines ("[HID] ... is read by its own driver", the two "[Phone Link]"
+    // fallback lines), each once per key until it stops applying. Invoked under _gate, so a
+    // sink must only enqueue: it must not block or call back into this coordinator.
+    private readonly Action<string>? _log;
     private bool _suspended, _disposed;
     // halo/polling.py PollingRuntime._refresh_enabled: off while quiet (a full-screen game).
     private bool _refreshEnabled = true;
@@ -71,9 +76,10 @@ public sealed class PollingCoordinator : IDisposable
     public QaTimingSnapshot[] ProviderPollHeadTimings => _slots.Select(slot =>
         QaTimingProbe.Read(ref slot.PollHeadTiming, slot.Owner)).ToArray();
 
-    public PollingCoordinator(IEnumerable<PollRegistration> registrations, TimeProvider? timeProvider = null)
+    public PollingCoordinator(IEnumerable<PollRegistration> registrations, TimeProvider? timeProvider = null, Action<string>? log = null)
     {
         _time = timeProvider ?? TimeProvider.System;
+        _log = log;
         PollRegistration[] items = registrations.ToArray();
         if (items.Length > 128 || items.Select(r => r.Provider).Distinct(ReferenceEqualityComparer.Instance).Count() != items.Length)
             throw new ArgumentException("At most 128 distinct provider instances are supported.", nameof(registrations));
@@ -113,7 +119,8 @@ public sealed class PollingCoordinator : IDisposable
         {
             // Prepare/Validate own these records and dictionaries; status changes replace
             // slot arrays. Keep one private merge until an input changes, bounded by slots.
-            _mergedStatuses = DeviceDeduplicator.Merge(_slots.SelectMany(slot => slot.Statuses), _hidDuplicatesLogged);
+            _mergedStatuses = DeviceDeduplicator.Merge(_slots.SelectMany(slot => slot.Statuses), _hidDuplicatesLogged,
+                _log is null ? null : LogMergeLine, _phoneFallbacksLogged);
             // Merge preserves the owned records. Track the actual winning provider,
             // never infer it from DeviceStatus.Source (which may name a shared protocol).
             // Runtime applies duplicate keys in order, so the final occurrence owns it.
@@ -131,6 +138,13 @@ public sealed class PollingCoordinator : IDisposable
         // Never expose canonical state: each caller retains its own array and UiParams.
         return _mergedStatuses!.Select(status => status with
             { UiParams = new Dictionary<string, object?>(status.UiParams) }).ToArray();
+    }
+
+    private void LogMergeLine(string line)
+    {
+        // A failing log sink must never cost a snapshot.
+        try { _log!(line); }
+        catch (Exception error) when (error is not OutOfMemoryException) { }
     }
 
     private PollSnapshot SnapshotLocked() => new(CopyMergedStatusesLocked(),

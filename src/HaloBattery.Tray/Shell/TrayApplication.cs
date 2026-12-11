@@ -262,7 +262,10 @@ public sealed partial class TrayApplication : IDisposable
                 registrations.Add(new(provider, interval));
             }
         }
-        polling = new(registrations);
+        // Merge notes are informational, not errors: they go to the log file only, never
+        // to the smoke-test error list. The coordinator calls this under its lock, so only
+        // enqueue here.
+        polling = new(registrations, log: line => presentation.Dispatch(() => { if (!disposed) LogInfo(line); }));
         ApplyInitialProviderPreferences();
         InitializeUpdateService(allowUpdateInstall);
         polling.Updated += QueueSnapshot;
@@ -651,6 +654,13 @@ public sealed partial class TrayApplication : IDisposable
     { try { history.Save(force);dayHistory.Save(force,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Log(error); } }
     private void Log(Exception error)
         => Log(error.ToString());
+    private void LogInfo(string line)
+    {
+        Trace.WriteLine(line); Diagnostics.TrayTrace.Log(line);
+        if (options.Demo) return;
+        try { Directory.CreateDirectory(paths.DataDirectory); File.AppendAllText(paths.LogPath, $"{DateTimeOffset.Now:O} {line}\n", new UTF8Encoding(false)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Trace.WriteLine(e); }
+    }
     private void Log(string error)
     {
         Trace.WriteLine(error); Diagnostics.TrayTrace.Log(error);
