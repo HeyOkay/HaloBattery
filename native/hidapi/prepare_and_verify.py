@@ -1,6 +1,7 @@
 """Prepare/verify pinned HIDAPI source and deterministic native lifetime tests.
 
-Writes only below the explicit D: output directory. Never loads a HID DLL.
+Writes only below the explicit absolute output directory. Never loads a HID DLL
+itself (the build script's DLL thread test loads only the candidate it built).
 """
 import argparse
 import datetime
@@ -17,7 +18,7 @@ SOURCE_URL = "https://github.com/libusb/hidapi/archive/refs/tags/hidapi-0.15.0.z
 SOURCE_SHA256 = "dea0c29849e7cac86a4561bf36ba0d97a755a16dc99b9e75714f4af7ea2af2f1"
 OFFICIAL_SHA256 = "d4c05ba2138cb5259a7f796464b5eaa63b9f8f67bb5cb003f96989244ee01583"
 UPSTREAM_HID_SHA256 = "d7f2e2302d49550aba46decd90e4f0bd21a358c21fce9a9508e0ea02025c8877"
-CANDIDATE_HID_SHA256 = "b94555cd7d250ae05b40d18ccaf28854993e1de72ffd25782575012eefb40fe6"
+CANDIDATE_HID_SHA256 = "ff408ebb6a816a2180bddf801e719dc24ea4ac0b9267c2b0e8ca1d5bf4b3bbd9"
 SOURCE_DIRECTORY = "hidapi-hidapi-0.15.0"
 REPARSE_POINT = 0x400
 
@@ -33,8 +34,9 @@ def sha256(path):
 
 def output_root(value):
     path = Path(value)
-    require(path.is_absolute() and path.drive.upper() == "D:" and path != Path(path.anchor),
-            "OutputRoot must be an absolute directory below D:, not the drive root")
+    require(path.is_absolute() and re.fullmatch(r"[A-Za-z]:", path.drive) is not None
+            and path != Path(path.anchor),
+            "OutputRoot must be an absolute local drive directory, not a drive root or UNC path")
     require(".." not in path.parts, "OutputRoot may not contain parent traversals")
     for parent in [*reversed(path.parents), path]:
         if parent.exists():
@@ -113,6 +115,36 @@ def fixture(source, baseline=False):
     return "\n\n".join([structure, *[extract_function(source, name) for name in names]]) + "\n"
 
 
+def extract_block(source, pattern):
+    match = re.search(pattern, source, re.S | re.M)
+    require(match is not None, f"Declaration not found: {pattern}")
+    return match[0].rstrip("\n")
+
+
+def thread_fixture(source, baseline=False):
+    """Production global-error/initialisation state and bodies for thread_error_tests.c."""
+    structure = re.search(r"struct hid_device_ \{.*?\n\};", source, re.S)
+    require(structure is not None, "Missing private HID structure")
+    parts = [structure[0], extract_block(source, r"^static BOOLEAN hidapi_initialized = FALSE;$")]
+    if baseline:
+        parts.append(extract_block(source, r"^static wchar_t \*last_global_error_str = NULL;$"))
+    else:
+        parts.append(extract_block(source, r"^/\* Local thread-safety fix: hid_enumerate.*?"
+                                           r"^static SRWLOCK hidapi_init_lock = SRWLOCK_INIT;$"))
+        parts.append(extract_block(source, r"^/\* Local thread-safety fix: the global .*?"
+                                           r"^static HIDAPI_THREAD_LOCAL wchar_t \*last_global_error_str = NULL;$"))
+    names = ["register_winapi_error_to_buffer", "register_string_error_to_buffer",
+             "register_global_winapi_error", "register_global_error", "hid_init", "hid_exit", "hid_error"]
+    if not baseline:
+        names.append("DllMain")
+    return "\n\n".join([*parts, *[extract_function(source, name) for name in names]]) + "\n"
+
+
+FIXTURES = [("production-lifetime.inc", fixture, False), ("upstream-lifetime.inc", fixture, True),
+            ("production-thread-error.inc", thread_fixture, False),
+            ("upstream-thread-error.inc", thread_fixture, True)]
+
+
 def source_files(root):
     return {p.relative_to(root).as_posix(): {"bytes": p.stat().st_size, "sha256": sha256(p)}
             for p in sorted(root.rglob("*")) if p.is_file()}
@@ -142,9 +174,9 @@ def prepare(args):
     write_text(candidate / "windows/hid.c", patched)
     require(sha256(candidate / "windows/hid.c") == CANDIDATE_HID_SHA256,
             "Patched hid.c differs from reviewed implementation")
-    write_text(root / "production-lifetime.inc", fixture(patched))
     original = (upstream / "windows/hid.c").read_text(encoding="utf-8")
-    write_text(root / "upstream-lifetime.inc", fixture(original, baseline=True))
+    for name, build, baseline in FIXTURES:
+        write_text(root / name, build(original if baseline else patched, baseline))
     shutil.copyfile(candidate / "LICENSE-bsd.txt", root / "build/LICENSE-bsd.txt")
     write_json(root / "source-provenance.json", {
         "upstream_url": SOURCE_URL, "archive_sha256": SOURCE_SHA256,
@@ -166,11 +198,11 @@ def verify(args):
     require(sha256(root / "hidapi-0.15.0-source.zip") == SOURCE_SHA256, "Archive changed")
     require(sha256(upstream / "windows/hid.c") == UPSTREAM_HID_SHA256, "Upstream changed")
     require(sha256(candidate / "windows/hid.c") == CANDIDATE_HID_SHA256, "Candidate changed")
-    for tree, name, baseline in [(upstream, "upstream-lifetime.inc", True),
-                                 (candidate, "production-lifetime.inc", False)]:
-        expected = fixture((tree / "windows/hid.c").read_text(encoding="utf-8"), baseline)
+    for name, build, baseline in FIXTURES:
+        tree = upstream if baseline else candidate
+        expected = build((tree / "windows/hid.c").read_text(encoding="utf-8"), baseline)
         require((root / name).read_text(encoding="utf-8") == expected,
-                "Test fixture differs from production function bodies")
+                f"Test fixture differs from production function bodies: {name}")
     official = Path(args.official_dll)
     require(sha256(official) == OFFICIAL_SHA256, "Pinned official DLL changed")
     exports = {}
@@ -192,18 +224,31 @@ def verify(args):
     results = json.loads((root / "test-results.json").read_text(encoding="utf-8-sig"))
     require(results == {"passed": 16, "failed": 0, "hardware": False,
                         "production_bodies_extracted": True}, "Unexpected test results")
+    thread_results = json.loads((root / "thread-error-results.json").read_text(encoding="utf-8-sig"))
+    require(thread_results == {"passed": 5, "failed": 0, "hardware": False, "production_bodies_extracted": True,
+                               "debug_heap_checked": True}, "Unexpected thread-error test results")
+    dll_results = json.loads((root / "dll-thread-error-results.json").read_text(encoding="utf-8-sig"))
+    require(dll_results == {"passed": 2, "failed": 0, "hardware": False, "threads": 16, "iterations": 300,
+                            "exiting_threads": 512}, "Unexpected candidate DLL thread-error results")
     exits = json.loads((root / "test-exit-codes.json").read_text(encoding="utf-8-sig"))
-    require(exits == {"candidate": 0, "upstream_write": 1, "upstream_close": 1}, "Unexpected test exit codes")
+    require(exits == {"candidate": 0, "upstream_write": 1, "upstream_close": 1, "thread_error": 0,
+                      "upstream_thread_error": 1, "dll_thread_error": 0, "dll_without_exit_hook": 1},
+            "Unexpected test exit codes")
     require("pending_write == 0" in (root / "upstream-negative-control.log").read_text(encoding="utf-8-sig"),
             "Original write did not fail the intended ownership assertion")
     require("pending_read == 0 && pending_write == 0" in (root / "upstream-close-negative-control.log").read_text(encoding="utf-8-sig"),
             "Original close did not fail the intended ownership assertion")
+    require("wcscmp(hid_error(NULL), mine) == 0" in (root / "upstream-thread-error-negative-control.log").read_text(encoding="utf-8-sig"),
+            "Original shared global error did not fail the intended own-text assertion")
+    require("leaked < 16 * 1024" in (root / "dll-without-exit-hook-control.log").read_text(encoding="utf-8-sig"),
+            "DLL built without the thread-exit hook did not fail the intended leak assertion")
     inputs = Path(__file__).parent
     record = {"utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
               "status": "PREPARED_NOT_DEPLOYED", "candidate_dll": str(root / "build/hidapi.dll"),
               "candidate_sha256": sha256(root / "build/hidapi.dll"),
               "official_dll_unchanged_sha256": sha256(official), "changed_source_files": changed,
-              "exact_production_function_bodies_verified": True, "tests": results, "test_exit_codes": exits,
+              "exact_production_function_bodies_verified": True, "tests": results,
+              "thread_error_tests": thread_results, "dll_thread_error_tests": dll_results, "test_exit_codes": exits,
               "export_name_ordinal_pairs_equal": True, "exports_count": 28,
               "dependencies": dependencies, "crt": "MSVC /MT static", "deployment_or_hardware_test": False,
               "build_inputs": json.loads((root / "build-inputs.json").read_text(encoding="utf-8-sig")),

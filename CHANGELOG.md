@@ -33,6 +33,11 @@ Several of these intentionally differ from the Python app.
 - Fractal: a report length of 0 reported by Windows counts as too short, not unknown.
 - Rapoo VT9 Pro: the receiver and cable share one listening budget, so one poll can no
   longer block for about 24 s.
+- Device lists and device opens running at the same time on different threads can no
+  longer corrupt memory and crash the app: the bundled hidapi.dll now keeps its "last
+  error" text separately for each thread. Because of that, one brand's slow device list
+  (for example while Windows is still setting up a device) no longer makes other brands
+  wait for theirs.
 - Reliability:
   - An invalid device path, or a failed report-length lookup, skips that collection
     instead of failing the whole reader.

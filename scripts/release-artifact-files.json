@@ -1481,8 +1481,8 @@
     },
     {
       "path": "hidapi.dll",
-      "bytes": 535040,
-      "sha256": "73216e18f875ea9e7366e8b2dc70cc12d042fdd82830eaeb5789e7e18e667eb2"
+      "bytes": 535552,
+      "sha256": "6d537bc7bfe05aa947177a036309d9c00fa6ab57c28284f9c539f27982b4d627"
     },
     {
       "path": "hr-HR/Microsoft.ui.xaml.dll.mui",

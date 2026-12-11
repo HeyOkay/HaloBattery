@@ -25,32 +25,24 @@ public sealed class HidEnumerationCache(IHidTransport? inner = null, IHidPresenc
     private readonly IClock clock = clock ?? new SystemClock();
     private readonly object gate = new();
     private readonly object presenceGate = new();
-    // Every native hid_enumerate runs alone, process-wide, including the unavailable-presence
-    // fallback; the cache gate is never held meanwhile. This is deliberately stricter than
-    // hidlist.py, which calls hid.enumerate outside its lock.
+    // Native enumerations run in parallel: there is no process-wide native gate. Cache
+    // misses for different vendors each make their own hid_enumerate at the same time, so
+    // one enumeration held up by a device Windows is still setting up (#660) no longer
+    // holds back every other vendor's cache miss. Per-vendor de-duplication (inflight /
+    // tickets below) still keeps one vendor's identical reads to one native call.
     //
-    // Why the whole call and not just an error read: in the pinned hidapi
-    // (native/hidapi/pinned-artifact.json, upstream d6b2a974608dec3b76fb1e36c189f22b9cf3650c,
-    // windows/hid.c) hid_enumerate writes the process-global last_global_error_str from
-    // INSIDE the native call - hid_init() at entry does free() + NULL on it, and
-    // the call ends with free() + _wcsdup() of "No HID devices ... found" whenever nothing
-    // matched - and hid_init also races on hidapi_initialized/lookup_functions
-    // on first use. Two overlapping hid_enumerate calls can therefore free the same string
-    // twice (heap corruption). No managed-side critical section smaller than the native call
-    // can prevent that, and the pinned DLL must not be changed here, so cache-miss
-    // enumerations of different vendors cannot safely run in parallel.
-    //
-    // What does run in parallel: cache hits, absent-vendor skips and presence reads never
-    // take this gate, so a slow enumeration (a device Windows is still setting up, #660)
-    // holds back only other cache MISSES, not other vendors' cached lists.
-    //
-    // Not covered by this gate: hid_open_path also calls hid_init and writes the
-    // same global on failure, and HidApiNative.OpenPath reads hid_error(NULL) afterwards.
-    // Opens go straight to the inner transport, so an open can still race an enumeration
-    // or another open on that string. Closing that requires one hidapi-global gate in the
-    // native boundary shared by every caller, which would also make opens wait behind a
-    // slow enumeration; it is left as a separate decision.
-    private static readonly object nativeEnumerationGate = new();
+    // This relies on the pinned patched hidapi (native/hidapi/pinned-artifact.json,
+    // windows-lifetime.patch). Upstream hidapi 0.15.0 windows/hid.c kept the error that
+    // hid_error(NULL) returns in one process-wide string, which hid_init (run on entry by
+    // every hid_enumerate and hid_open_path) and every failure freed and replaced, and
+    // hid_init's first-use library lookup was unsynchronized. Overlapping enumerations or
+    // opens could free that string twice (heap corruption), which is why every native
+    // enumeration used to run alone behind a static gate - a gate that never covered opens.
+    // The patched DLL keeps that string per thread (freed when the thread exits) and
+    // serializes first-use initialisation, so neither enumerations nor opens need a
+    // managed gate. Any hid_error(NULL) read must still happen on the calling thread,
+    // straight after the failing call, with no await or other hidapi call in between
+    // (HidApiNative.OpenPath and the vendor sessions' Open do exactly that).
     private readonly Dictionary<ushort, Entry> cache = new();
     private readonly Dictionary<ushort, double> shortAt = new();
     // hidlist.py _cache_ticket / _inflight (#718): the ticket of the snapshot in the cache,
@@ -91,8 +83,8 @@ public sealed class HidEnumerationCache(IHidTransport? inner = null, IHidPresenc
     /// different devices starts its own. Each call takes a ticket before it reads the device
     /// paths, and only a newer ticket replaces the cached list, so an older call that returns
     /// last cannot put back an out-of-date list. Cache hits and absent vendors never wait on a
-    /// native call; cache misses, of any vendor, run their native enumeration one at a time
-    /// (see nativeEnumerationGate).</summary>
+    /// native call; cache misses of different vendors run their native enumerations in
+    /// parallel (see the note at the top of this class).</summary>
     public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
     {
         long ticket = Interlocked.Increment(ref tickets);
@@ -163,14 +155,9 @@ public sealed class HidEnumerationCache(IHidTransport? inner = null, IHidPresenc
         if (fallback)
         {
             // Preserve the exact native fallback result, arguments and counter timing.
-            long nativeWait = QaTimingProbe.Begin(QaTimingStage.HidNativeGateWait);
-            lock (nativeEnumerationGate)
-            {
-                QaTimingProbe.End(QaTimingStage.HidNativeGateWait, nativeWait);
-                long nativeRead = QaTimingProbe.Begin(QaTimingStage.HidNativeRead);
-                try { return inner.Enumerate(vendorId, productId); }
-                finally { QaTimingProbe.End(QaTimingStage.HidNativeRead, nativeRead); }
-            }
+            long nativeRead = QaTimingProbe.Begin(QaTimingStage.HidNativeRead);
+            try { return inner.Enumerate(vendorId, productId); }
+            finally { QaTimingProbe.End(QaTimingStage.HidNativeRead, nativeRead); }
         }
         if (cachedDevices is not null) return Filter(cachedDevices, productId);
         if (joined)
@@ -182,20 +169,15 @@ public sealed class HidEnumerationCache(IHidTransport? inner = null, IHidPresenc
         }
 
         // Outside the cache gate: a call held up by a device Windows is still setting up
-        // must not keep the other vendors from their cached lists meanwhile (#660). Other
-        // vendors' cache misses do wait here; see nativeEnumerationGate for why.
+        // must not keep the other vendors from their cached lists or from their own native
+        // reads meanwhile (#660).
         try
         {
             HidDeviceInfo[] devices;
-            long enumerateWait = QaTimingProbe.Begin(QaTimingStage.HidNativeGateWait);
-            lock (nativeEnumerationGate)
-            {
-                QaTimingProbe.End(QaTimingStage.HidNativeGateWait, enumerateWait);
-                long nativeRead = QaTimingProbe.Begin(QaTimingStage.HidNativeRead);
-                // Preserve cloning under the existing native gate; this duration includes that clone.
-                try { devices = inner.Enumerate(vendorId, 0).Select(Clone).ToArray(); }
-                finally { QaTimingProbe.End(QaTimingStage.HidNativeRead, nativeRead); }
-            }
+            long nativeRead = QaTimingProbe.Begin(QaTimingStage.HidNativeRead);
+            // This duration includes cloning the native result.
+            try { devices = inner.Enumerate(vendorId, 0).Select(Clone).ToArray(); }
+            finally { QaTimingProbe.End(QaTimingStage.HidNativeRead, nativeRead); }
             running!.Result = devices;
             lock (gate)
             {

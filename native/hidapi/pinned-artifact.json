@@ -4,15 +4,20 @@
   "UpstreamVersion": "0.15.0",
   "Architecture": "win-x64",
   "Artifact": "bin/win-x64/hidapi.dll",
-  "Bytes": 535040,
-  "SHA256": "73216E18F875EA9E7366E8B2DC70CC12D042FDD82830EAEB5789E7E18E667EB2",
+  "Bytes": 535552,
+  "SHA256": "6D537BC7BFE05AA947177A036309D9C00FA6AB57C28284F9C539F27982B4D627",
   "UpstreamCommit": "d6b2a974608dec3b76fb1e36c189f22b9cf3650c",
   "SourceArchive": "https://github.com/libusb/hidapi/archive/refs/tags/hidapi-0.15.0.zip",
   "SourceArchiveSHA256": "dea0c29849e7cac86a4561bf36ba0d97a755a16dc99b9e75714f4af7ea2af2f1",
   "OriginalWindowsHidCSHA256": "d7f2e2302d49550aba46decd90e4f0bd21a358c21fce9a9508e0ea02025c8877",
-  "PatchedWindowsHidCSHA256": "b94555cd7d250ae05b40d18ccaf28854993e1de72ffd25782575012eefb40fe6",
+  "PatchedWindowsHidCSHA256": "ff408ebb6a816a2180bddf801e719dc24ea4ac0b9267c2b0e8ca1d5bf4b3bbd9",
   "Patch": "windows-lifetime.patch",
-  "PatchSHA256": "F74C07A9C46D387C0A4CCF043B6A2E57ED4F0FAD1F46886CFEC81DC2844E4BDF",
+  "PatchSHA256": "EB38D99110DEC79FD037E2841025367E829A201C254E4E0F891CAA4156EDB7E6",
+  "PatchContents": [
+    "hid_write/hid_close: cancel and drain pending overlapped I/O before returning or freeing",
+    "hid_error(NULL): per-thread global error string, freed by DllMain on thread exit",
+    "hid_init/hid_exit: first-use library resolution serialized with an SRWLOCK"
+  ],
   "BuildRecipe": "build-and-test.ps1",
   "License": "LICENSE-bsd.txt",
   "LicenseSHA256": "30EB1BEF29B46F8BA7AB8B416035DBD93CB034A45481DD97815B944284582CD2",
@@ -22,5 +27,19 @@
   ],
   "BindingReproducible": true,
   "BitExactRebuildProven": false,
-  "RebuildNote": "The recipe builds the pinned patched source. COFF timestamps, RSDS identities and debug paths vary; a rebuilt artifact needs native tests, a receipt and explicit review before changing this fixed artifact hash."
+  "RebuildNote": "The recipe builds the pinned patched source. COFF timestamps, RSDS identities and debug paths vary; a rebuilt artifact needs native tests, a receipt and explicit review before changing this fixed artifact hash.",
+  "PreparationReceipt": {
+    "PreparedUtc": "2026-12-11T23:18:20Z",
+    "ReceiptSHA256": "067a5cc25d112690cff21ac7251701efc768c94c5a655cb6583825fc2862cf54",
+    "Status": "PREPARED_NOT_DEPLOYED, then reviewed and pinned",
+    "Compiler": "MSVC cl.exe 19.44.35230.0 (VS 2022 Build Tools, MSVC 14.44.35207), Windows SDK 10.0.26100.0",
+    "NativeFlags": "/std:c11 /O2 /MT /Zi /W3 /WX /D_WIN32_WINNT=0x0A00 /DHIDAPI_THREAD_ERROR_DLLMAIN /LD /DEBUG:FULL",
+    "PdbSHA256": "8d7495cad4341b8868d86313194df11fbec57b0ead78295444782db1ac146b8f",
+    "LifetimeTests": "16 passed, 0 failed",
+    "ThreadErrorTests": "5 passed, 0 failed (debug CRT heap, leak check)",
+    "DllThreadErrorTests": "2 passed, 0 failed (16 threads x 300 iterations; 512 exiting threads)",
+    "NegativeControls": "upstream write, upstream close and upstream shared global error each exit 1; DLL without thread-exit hook leaks and exits 1",
+    "ExportNameOrdinalPairsEqualOfficial": true,
+    "HardwareTest": false
+  }
 }
