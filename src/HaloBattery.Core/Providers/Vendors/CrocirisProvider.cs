@@ -13,6 +13,9 @@ public sealed class CrocirisProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x36f9, ProductId = 0xaa20;
     public const int ReportLength = 65, ReadTimeoutMs = 100;
+    /// <summary>Shortest Windows report lengths the exchange fits in (the reply up to its level byte,
+    /// the request 00 AA 12 00 00). Longer is accepted.</summary>
+    public const int MinInputLength = 6, MinOutputLength = 5;
     public const byte RequestHeader = 0xaa, ReplyHeader = 0x55, StatusCommand = 0x12;
     public const double DeadlineSeconds = 1.0, AsleepKeepSeconds = 300;
     public const string Key = "crociris:x7", FallbackName = "CROCIRIS X7";
@@ -56,10 +59,9 @@ public sealed class CrocirisProvider : IDeviceProvider
 
     public HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token = default)
     {
-        var metadata = new Dictionary<string, HidReportLengths?>(StringComparer.Ordinal);
         return infos.FirstOrDefault(d => d.ProductId == ProductId && d.UsagePage == 0xff0a && d.Usage == 0x0001
-            && (BatteryHubHid.Length(caps, d, l => l.Input, metadata, token) ?? ReportLength) >= 6
-            && (BatteryHubHid.Length(caps, d, l => l.Output, metadata, token) ?? ReportLength) >= 5);
+            && BatteryHubHid.Fits(caps, d, HidReportField.Input, MinInputLength, token)
+            && BatteryHubHid.Fits(caps, d, HidReportField.Output, MinOutputLength, token));
     }
 
     private async Task<T> Guarded<T>(Func<T> operation, CancellationToken token)

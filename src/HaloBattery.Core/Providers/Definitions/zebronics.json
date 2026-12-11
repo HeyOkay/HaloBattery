@@ -3,7 +3,8 @@
   "name": "zebronics",
   "sources": [
     "providers/zebronics.py (#576): ZebronicsProvider._pick/_query/poll, parse_level and _strip_id; BatteryHub 1.1.1 src/drivers/zebronics.cpp (GPL-3.0-or-later; protocol reference only). Read-only GET_FEATURE report 06 on the CompX vendor collection ff02:0002; no request is written.",
-    "tests/test_bh_batch2.py ZebronicsTest; docs/protocols.md: Zebronics wireless mouse. Battery-only mouse, so the charger state is unknown."
+    "tests/test_bh_batch2.py ZebronicsTest; docs/protocols.md: Zebronics wireless mouse. Battery-only mouse, so the charger state is unknown.",
+    "Report lengths: an unknown feature length is accepted and one Windows reports is refused only when it is under 8 bytes, the GET_FEATURE reply the parser needs (Python's check reads hidapi fields that hidapi 0.15 on Windows leaves out, so it never applies there)."
   ],
   "vendorIds": [
     13652

@@ -15,6 +15,9 @@ public sealed class EvgaProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x3842, Cable = 0x2420, Receiver = 0x2402;
     public const int ReportLength = 65;
+    /// <summary>Shortest Windows feature length the exchange fits in: the reply up to its level
+    /// byte. Longer is accepted.</summary>
+    public const int MinFeatureLength = 9;
     public const byte LinkWired = 0x00, LinkWireless = 0x02;
     public const byte StatusNotReady = 0xa0, StatusOk = 0xa1, StatusRejected = 0xa3, StatusAsleep = 0xa4;
     public const double DeadlineSeconds = 2.0, RetryDelaySeconds = .01, AsleepKeepSeconds = 1800;
@@ -62,9 +65,8 @@ public sealed class EvgaProvider : IDeviceProvider
 
     public HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos, ushort pid, CancellationToken token = default)
     {
-        var metadata = new Dictionary<string, HidReportLengths?>(StringComparer.Ordinal);
         return infos.FirstOrDefault(d => d.ProductId == pid && d.InterfaceNumber is 2 or -1 && d.UsagePage == 0xffff && d.Usage == 0x0000
-            && (BatteryHubHid.Length(caps, d, l => l.Feature, metadata, token) ?? ReportLength) > 8);
+            && BatteryHubHid.Fits(caps, d, HidReportField.Feature, MinFeatureLength, token));
     }
 
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)

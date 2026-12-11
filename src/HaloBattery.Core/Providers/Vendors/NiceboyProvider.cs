@@ -15,6 +15,9 @@ public sealed class NiceboyProvider : IDeviceProvider
     public const ushort VendorId = 0x248a, ProductId = 0xfa02;
     public const byte ReportId = 0x05;
     public const int ReportLength = 33;
+    /// <summary>Shortest Windows report lengths the exchange fits in: a reply up to its charging byte
+    /// (05 xx FA 48 lo hi chg) and the four request bytes 05 24 FA 48. Longer is accepted.</summary>
+    public const int MinInputLength = 7, MinOutputLength = 4;
     public const double AsleepKeepSeconds = 1800;
     public const string Key = "niceboy:fa02", ModelName = "Niceboy MW400";
     public static IReadOnlyList<int> Millivolts { get; } = [4200, 4100, 4000, 3900, 3800, 3700, 3500, 3400, 3200];
@@ -68,10 +71,9 @@ public sealed class NiceboyProvider : IDeviceProvider
 
     public HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token = default)
     {
-        var metadata = new Dictionary<string, HidReportLengths?>(StringComparer.Ordinal);
         return infos.FirstOrDefault(d => d.ProductId == ProductId && d.InterfaceNumber == 0 && d.UsagePage == 0x0001 && d.Usage == 0x0000
-            && (BatteryHubHid.Length(caps, d, l => l.Input, metadata, token) ?? ReportLength) == ReportLength
-            && (BatteryHubHid.Length(caps, d, l => l.Output, metadata, token) ?? ReportLength) == ReportLength);
+            && BatteryHubHid.Fits(caps, d, HidReportField.Input, MinInputLength, token)
+            && BatteryHubHid.Fits(caps, d, HidReportField.Output, MinOutputLength, token));
     }
 
     private async Task<T> Guarded<T>(Func<T> operation, CancellationToken token)

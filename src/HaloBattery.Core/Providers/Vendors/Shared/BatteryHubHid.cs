@@ -11,15 +11,20 @@ internal static class BatteryHubHid
     // Python's (OSError, IOError, ValueError) query handlers.
     public static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
 
-    // Python reads hidapi's enumeration length with `d.get(field) or REPORT_LEN`: a
-    // missing or zero length passes. HidDeviceInfo carries none, so the accepted
-    // zero-access metadata reader stands in for hidapi's field, once per path.
-    public static int? Length(IGenericHidReportCaps? caps, HidDeviceInfo info, Func<HidReportLengths, int> field,
-        Dictionary<string, HidReportLengths?> snapshot, CancellationToken token)
+    // The collection filter for every BatteryHub port: a report length Windows could not tell
+    // (no caps source, or a failed lookup, retried after HidReportLengthLookup.RetrySeconds) is
+    // accepted; a length Windows did report is refused only when it is too short to carry the
+    // bytes the exchange needs. A longer report is fine - an unnumbered 64-byte report is 65
+    // bytes to Windows, so an exact-length check refused the very collection it was written
+    // for. Python checks hidapi's enumeration fields, which hidapi 0.15 on Windows leaves out,
+    // so it never refuses anything; this deliberately keeps a check where Windows does know.
+    public static bool Fits(IGenericHidReportCaps? caps, HidDeviceInfo info, HidReportField field, int minimum, CancellationToken token)
     {
-        if (caps is null) return null;
-        var lengths = VendorMouseQueryCaps.Get(caps, info, snapshot, token);
-        return lengths is null || field(lengths) == 0 ? null : field(lengths);
+        if (caps is null) return true;
+        token.ThrowIfCancellationRequested();
+        bool fits = HidReportLengthLookup.For(caps).LengthAtLeast(info.Path, field, minimum);
+        token.ThrowIfCancellationRequested();
+        return fits;
     }
 
     public static IGenericHidReportCaps? DefaultCaps(IHidTransport transport) =>

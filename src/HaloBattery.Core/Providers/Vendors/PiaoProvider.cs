@@ -16,6 +16,9 @@ public sealed class PiaoProvider : IDeviceProvider
     public const ushort VendorId = 0x372e, Wireless = 0x1014;
     public const byte ReportId = 0x03, LinkCommand = 0x47, BatteryCommand = 0x4f, BatterySub = 0x81;
     public const int ReportLength = 64;
+    /// <summary>Shortest Windows feature length the exchange fits in: 03 sum 50 00 00 cmd sub, both
+    /// for the request and the shortest reply frame. Longer is accepted.</summary>
+    public const int MinFeatureLength = 7;
     public const double AttemptDelaySeconds = .12, AsleepKeepSeconds = 600;   // BatteryHub's grace for this family
     public const string ModelName = "IPI PIAO mouse";
     /// <summary>Python PIDS in insertion order: pid -> wireless.</summary>
@@ -79,9 +82,8 @@ public sealed class PiaoProvider : IDeviceProvider
 
     public HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos, ushort pid, CancellationToken token = default)
     {
-        var metadata = new Dictionary<string, HidReportLengths?>(StringComparer.Ordinal);
         return infos.FirstOrDefault(d => d.ProductId == pid && d.UsagePage == 0xff00 && d.Usage == 0x0001
-            && (BatteryHubHid.Length(caps, d, l => l.Feature, metadata, token) ?? ReportLength) == ReportLength);
+            && BatteryHubHid.Fits(caps, d, HidReportField.Feature, MinFeatureLength, token));
     }
 
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)

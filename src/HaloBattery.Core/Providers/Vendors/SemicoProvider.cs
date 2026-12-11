@@ -14,6 +14,9 @@ public sealed class SemicoProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x1a2c, Dongle = 0x8fff, X98Cable = 0xa034, Ak820Cable = 0xa036;
     public const int ReportLength = 65;
+    /// <summary>Shortest Windows report lengths the exchange fits in: the status reply up to its state
+    /// byte (AA 55 CC 33 0E level state) and report id 0 plus the five command bytes. Longer is accepted.</summary>
+    public const int MinInputLength = 7, MinOutputLength = 6;
     public const double ReadDeadlineSeconds = .6, AsleepKeepSeconds = 1800;
     public const string Key = "semico:1a2c";
     public static IReadOnlyDictionary<ushort, string> Names { get; } = new Dictionary<ushort, string>
@@ -55,10 +58,9 @@ public sealed class SemicoProvider : IDeviceProvider
 
     public IReadOnlyList<HidDeviceInfo> Pick(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token = default)
     {
-        var metadata = new Dictionary<string, HidReportLengths?>(StringComparer.Ordinal);
         return infos.Where(d => Pids.Contains(d.ProductId) && d.InterfaceNumber == 0 && d.UsagePage == 0xff02 && d.Usage == 0x0002
-                && (BatteryHubHid.Length(caps, d, l => l.Input, metadata, token) ?? ReportLength) == ReportLength
-                && (BatteryHubHid.Length(caps, d, l => l.Output, metadata, token) ?? ReportLength) == ReportLength)
+                && BatteryHubHid.Fits(caps, d, HidReportField.Input, MinInputLength, token)
+                && BatteryHubHid.Fits(caps, d, HidReportField.Output, MinOutputLength, token))
             .OrderBy(d => d.ProductId == Dongle ? 0 : 1).ToArray();
     }
 

@@ -14,6 +14,9 @@ public sealed class ScyroxProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x395a, ProductId = 0x0006;
     public const int ReportLength = 64, ReadTimeoutMs = 100;
+    /// <summary>Shortest Windows report lengths the exchange fits in: the profile frame is parsed
+    /// as a whole 64-byte report and the request ends with 09 at byte 63. Longer is accepted.</summary>
+    public const int MinInputLength = ReportLength, MinOutputLength = ReportLength;
     public const double AsleepKeepSeconds = 1800;
     public const string Key = "scyrox:v12m", ModelName = "Scyrox V12M";
     private readonly IHidTransport transport;
@@ -62,10 +65,9 @@ public sealed class ScyroxProvider : IDeviceProvider
 
     public HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token = default)
     {
-        var metadata = new Dictionary<string, HidReportLengths?>(StringComparer.Ordinal);
         return infos.FirstOrDefault(d => d.ProductId == ProductId && d.UsagePage == 0xff00 && d.Usage == 0x0002
-            && (BatteryHubHid.Length(caps, d, l => l.Input, metadata, token) ?? ReportLength) == ReportLength
-            && (BatteryHubHid.Length(caps, d, l => l.Output, metadata, token) ?? ReportLength) == ReportLength);
+            && BatteryHubHid.Fits(caps, d, HidReportField.Input, MinInputLength, token)
+            && BatteryHubHid.Fits(caps, d, HidReportField.Output, MinOutputLength, token));
     }
 
     private async Task<T> Guarded<T>(Func<T> operation, CancellationToken token)
