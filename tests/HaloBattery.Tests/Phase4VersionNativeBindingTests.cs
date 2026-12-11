@@ -8,7 +8,7 @@ namespace HaloBattery.Tests;
 
 public sealed class Phase4VersionNativeBindingTests
 {
-    private const string ExpectedHidHash = "73216E18F875EA9E7366E8B2DC70CC12D042FDD82830EAEB5789E7E18E667EB2";
+    private const string ExpectedHidHash = "6D537BC7BFE05AA947177A036309D9C00FA6AB57C28284F9C539F27982B4D627";
     private static string Repo => ProviderContractTests.FindRepository();
     [Fact]
     public void RuntimeVersionIsGeneratedFromCanonicalBuildMetadata()
@@ -50,7 +50,7 @@ public sealed class Phase4VersionNativeBindingTests
         Assert.Equal(ExpectedHidHash, pin.RootElement.GetProperty("SHA256").GetString());
         Assert.False(pin.RootElement.GetProperty("BitExactRebuildProven").GetBoolean());
         string canonical = Path.Combine(native, "bin", "win-x64", "hidapi.dll");
-        Assert.Equal(535040, new FileInfo(canonical).Length);
+        Assert.Equal(535552, new FileInfo(canonical).Length);
         Assert.Equal(ExpectedHidHash, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(canonical))));
         Assert.Equal(ExpectedHidHash, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "hidapi.dll")))));
         Assert.Equal(pin.RootElement.GetProperty("PatchSHA256").GetString(), Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(native, "windows-lifetime.patch")))));

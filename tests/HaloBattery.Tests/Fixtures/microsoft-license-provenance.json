@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "baselineCount": 472,
-  "baselineEntriesSHA256": "24913ba12b7c4d7107f01926f7e4cd9c2b08ccd6fe4abc164d188ec711a42367",
+  "baselineEntriesSHA256": "216eaeda1b7aad425b15fac12305c1ea7bb3a955c1922949f68f24c5e5c2f783",
   "exception": {
     "path": "LICENSE-EXCEPTION.txt",
     "bytes": 4279,

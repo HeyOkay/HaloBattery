@@ -42,7 +42,7 @@ The DLL is optimized `/O2 /MT /Zi /W3 /WX /DHIDAPI_THREAD_ERROR_DLLMAIN` with ma
 
 ## Default application build binding
 
-Normal C# builds and NativeAOT publishes use `native/hidapi/bin/win-x64/hidapi.dll` automatically. The source, copied build output and publish output are SHA-256 checked by repository MSBuild targets. The required artifact hash is `73216E18F875EA9E7366E8B2DC70CC12D042FDD82830EAEB5789E7E18E667EB2` (535040 bytes). A missing or mismatched file fails the build; the official unpatched DLL is never substituted. `HALOBATTERY_HIDAPI_PATH` remains an explicit path override, but its contents must have that same reviewed hash. No temporary D:/Ai path or global D:/Dev copy is needed.
+Normal C# builds and NativeAOT publishes use `native/hidapi/bin/win-x64/hidapi.dll` automatically. The source, copied build output and publish output are SHA-256 checked by repository MSBuild targets. The required artifact hash is `6D537BC7BFE05AA947177A036309D9C00FA6AB57C28284F9C539F27982B4D627` (535552 bytes). A missing or mismatched file fails the build; the official unpatched DLL is never substituted. `HALOBATTERY_HIDAPI_PATH` remains an explicit path override, but its contents must have that same reviewed hash. No temporary D:/Ai path or global D:/Dev copy is needed.
 
 `scripts/prepare_migration_hidapi.ps1 -DestinationDirectory <absolute-directory>` stages this exact verified artifact and its BSD license offline. It performs no download, application installation or global dependency replacement. Output copying is unconditional to prevent a newer stale destination from winning PreserveNewest.
 

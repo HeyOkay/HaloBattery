@@ -9,7 +9,7 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <HaloBatteryHidApiPath Condition="'$(HALOBATTERY_HIDAPI_PATH)' != ''">$(HALOBATTERY_HIDAPI_PATH)</HaloBatteryHidApiPath>
     <HaloBatteryHidApiPath Condition="'$(HaloBatteryHidApiPath)' == ''">$(MSBuildThisFileDirectory)native/hidapi/bin/win-x64/hidapi.dll</HaloBatteryHidApiPath>
-    <HaloBatteryHidApiSha256>73216E18F875EA9E7366E8B2DC70CC12D042FDD82830EAEB5789E7E18E667EB2</HaloBatteryHidApiSha256>
+    <HaloBatteryHidApiSha256>6D537BC7BFE05AA947177A036309D9C00FA6AB57C28284F9C539F27982B4D627</HaloBatteryHidApiSha256>
   </PropertyGroup>
   <PropertyGroup Condition="'$(HALOBATTERY_BUILD_ROOT)' != ''">
     <BaseIntermediateOutputPath>$(HALOBATTERY_BUILD_ROOT)/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>

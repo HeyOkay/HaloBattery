@@ -74,7 +74,7 @@ public sealed class UnsignedReleaseWorkflowContractTests
         Assert.Contains("$verified.ExecutableCount -ne 1", text);
         Assert.Contains("$verified.Exe.PE.ClrRva -ne 0", text);
         Assert.Contains("$verified.Exe.PE.ClrSize -ne 0", text);
-        Assert.Contains("73216E18F875EA9E7366E8B2DC70CC12D042FDD82830EAEB5789E7E18E667EB2", text);
+        Assert.Contains("6D537BC7BFE05AA947177A036309D9C00FA6AB57C28284F9C539F27982B4D627", text);
         Assert.Contains("'checked project.assets.json'", text);
         Assert.Contains("./scripts/package_release.ps1", text);
         Assert.Contains("-CompilerPath $env:ISCC -RequireInstaller", text);

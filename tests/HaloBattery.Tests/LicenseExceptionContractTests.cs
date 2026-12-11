@@ -124,7 +124,8 @@ public sealed class LicenseExceptionContractTests
             .OrderBy(e => e.GetProperty("path").GetString(), StringComparer.Ordinal).ToArray();
         Assert.Equal(472, original.Length);
         string projection = string.Join("\n", original.Select(e => $"{e.GetProperty("path").GetString()}\t{e.GetProperty("bytes").GetInt64()}\t{e.GetProperty("sha256").GetString()!.ToLowerInvariant()}")) + "\n";
-        Assert.Equal("24913ba12b7c4d7107f01926f7e4cd9c2b08ccd6fe4abc164d188ec711a42367", Hash(Encoding.UTF8.GetBytes(projection)));
+        // Baseline re-pinned for the rebuilt hidapi.dll (per-thread global error); every other entry is unchanged.
+        Assert.Equal("216eaeda1b7aad425b15fac12305c1ea7bb3a955c1922949f68f24c5e5c2f783", Hash(Encoding.UTF8.GetBytes(projection)));
         Assert.Equal(Hash(Encoding.UTF8.GetBytes(projection)), fixture.RootElement.GetProperty("baselineEntriesSHA256").GetString());
     }
 

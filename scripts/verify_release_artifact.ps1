@@ -74,7 +74,7 @@ $required = @('HaloBattery.exe','hidapi.dll','hidapi-LICENSE-bsd.txt','libSkiaSh
     'Microsoft.WindowsAppRuntime.dll','Microsoft.WindowsAppRuntime.Insights.Resource.dll')
 foreach ($name in $required) { if (-not (Test-Path -LiteralPath (Join-Path $PublishDirectory $name) -PathType Leaf)) { throw "Missing release dependency/resource: $name" } }
 $hidHash = (Get-FileHash -LiteralPath (Join-Path $PublishDirectory 'hidapi.dll') -Algorithm SHA256).Hash
-if ($hidHash -cne '73216E18F875EA9E7366E8B2DC70CC12D042FDD82830EAEB5789E7E18E667EB2') { throw 'Release HIDAPI is not the reviewed stock DLL.' }
+if ($hidHash -cne '6D537BC7BFE05AA947177A036309D9C00FA6AB57C28284F9C539F27982B4D627') { throw 'Release HIDAPI is not the reviewed stock DLL.' }
 foreach ($extension in @('.ttf','.mui','.gz','.xbf')) { if (-not @($files | Where-Object Extension -IEQ $extension).Count) { throw "Missing release resource family: $extension" } }
 $dependencyChecks = [Collections.Generic.List[object]]::new()
 foreach ($name in @('HaloBattery.Core','HaloBattery.Tray')) {
