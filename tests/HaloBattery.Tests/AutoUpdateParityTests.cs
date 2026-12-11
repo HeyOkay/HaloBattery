@@ -155,13 +155,13 @@ public sealed class AutomaticUpdateServiceTests : IDisposable
     private static readonly DateTimeOffset Now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
     public AutomaticUpdateServiceTests() => Directory.CreateDirectory(root);
     public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
-    private UpdateRuntimeContext Context() => new("2.0.0", "stable", Path.Combine(root, "app"), Path.Combine(root, "app", "HaloBattery.exe"), Path.Combine(root, "profile"), Path.Combine(root, "stage"));
+    private UpdateRuntimeContext Context(bool allowInstall = true) => new("2.0.0", "stable", Path.Combine(root, "app"), Path.Combine(root, "app", "HaloBattery.exe"), Path.Combine(root, "profile"), Path.Combine(root, "stage"), allowInstall);
 
     private sealed class FixedClock : TimeProvider { public override DateTimeOffset GetUtcNow() => Now; }
     private sealed class FakeInstaller : IUpdateInstaller
     {
-        public bool Allowed = true; public int Launches; public int Probes;
-        public UpdateInstallEligibility GetEligibility(UpdateRuntimeContext context) { Probes++; return new(Allowed, Allowed ? "" : "recovery pending"); }
+        public bool Allowed = true; public bool InstalledBuild = true; public int Launches; public int Probes;
+        public UpdateInstallEligibility GetEligibility(UpdateRuntimeContext context) { Probes++; return new(Allowed, Allowed ? "" : InstalledBuild ? "recovery pending" : "Running from source or a non-application executable.", InstalledBuild); }
         public Task<bool> PrepareAndLaunchAsync(UpdateInstallRequest request, CancellationToken token) { token.ThrowIfCancellationRequested(); Launches++; return Task.FromResult(true); }
         public Task CleanupCompletedAsync(UpdateRuntimeContext context, CancellationToken token) => Task.CompletedTask;
     }
@@ -301,6 +301,32 @@ public sealed class AutomaticUpdateServiceTests : IDisposable
         Volatile.Write(ref busy, false);
         await service.AutomaticAttempt.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(1, installer.Launches);
+    }
+
+    [Theory]
+    [InlineData(true)]  // QA/demo launch: AllowInstall=false
+    [InlineData(false)] // running from source or a foreign executable
+    public async Task AutomaticAttemptSkipsNonInstalledRunsWithoutRecordingAFailure(bool launchGuard)
+    {
+        var owner = new Owner(); var handler = Http(); var installer = new FakeInstaller { Allowed = false, InstalledBuild = false };
+        using var service = new ApplicationUpdateService(Context(allowInstall: !launchGuard), owner.Callbacks, Auto(), new HttpClient(handler), installer, new FixedClock()) { AutomaticWaitInterval = TimeSpan.FromMilliseconds(5) };
+        await service.CheckAsync(); await service.AutomaticAttempt;
+        await service.CheckAsync(); await service.AutomaticAttempt;
+        Assert.Null(owner.Failure()); Assert.DoesNotContain(owner.Commits, c => c.Kind == "auto-failure");
+        Assert.Equal(0, handler.Archives); Assert.Empty(owner.Opened); Assert.Equal(0, owner.Exits);
+        if (launchGuard) Assert.Equal(0, owner.ReadyCalls); // never probes the presentation for an uninstallable launch
+        Assert.DoesNotContain(owner.Notices, n => n.Kind == "notification.update_failed");
+    }
+
+    [Fact]
+    public void EligibilityClassifiesUninstallableRunsSeparatelyFromLocalFailures()
+    {
+        var installer = new WindowsUpdateInstaller();
+        var guarded = installer.GetEligibility(Context(allowInstall: false));
+        Assert.False(guarded.Allowed); Assert.False(guarded.InstalledBuild);
+        // The test host is not <app>\HaloBattery.exe: a non-application executable.
+        var foreign = installer.GetEligibility(Context());
+        Assert.False(foreign.Allowed); Assert.False(foreign.InstalledBuild);
     }
 
     [Fact]

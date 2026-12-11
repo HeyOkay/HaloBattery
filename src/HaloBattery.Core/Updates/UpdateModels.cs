@@ -47,7 +47,12 @@ public static class UpdateItemText
         _ => update.Progress is not null ? "menu.downloading" : update.InstallOk ? "menu.install_update" : "menu.download"
     };
 }
-public sealed record UpdateInstallEligibility(bool Allowed, string Reason);
+/// <summary>
+/// InstalledBuild=false means this run is not an installed application build at all (QA/demo launch, source
+/// checkout, foreign executable, non-Windows). Automatic updates skip such runs silently; only a refusal of an
+/// installed build (pending recovery, leftover backup, unwritable folder, ...) is a local installation failure.
+/// </summary>
+public sealed record UpdateInstallEligibility(bool Allowed, string Reason, bool InstalledBuild = true);
 public sealed record UpdateInstallRequest(UpdateRuntimeContext Context, UpdateReleaseInfo Release, string PayloadDirectory);
 public interface IUpdateInstaller
 {

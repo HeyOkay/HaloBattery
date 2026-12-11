@@ -195,6 +195,9 @@ public sealed class ApplicationUpdateService : IDisposable
                 if(automatic && (snapshot.Release is not {} offer || !AutoDueLocked(offer.Version)))return false;
                 activeInstall=linked;automaticInstall=automatic;
             }
+            // Python start_update(automatic=True) returns quietly for a run that is not an installed build
+            // (QA/demo launch); it never reaches the readiness probe or records a failure.
+            if(automatic && !context.AllowInstall)return false;
             // Python start_update(automatic=True): due, then ready (no full-screen app, Settings not busy),
             // then can_install. A busy presentation simply defers to the next 30 s poll, without a block.
             if(automatic && !await AutomaticReadyAsync(static ()=>true,token).ConfigureAwait(false))return false;
@@ -203,8 +206,11 @@ public sealed class ApplicationUpdateService : IDisposable
             {
                 if(automatic)
                 {
-                    // #634: an automatic attempt that cannot install blocks this target until a manual retry or newer release.
                     Publish(Snapshot with {InstallOk=false,InstallReason=eligible.Reason});
+                    // Running from source, a foreign executable or a launch without installation rights is not
+                    // an installation failure: skip without recording anything, like Python's unfrozen check.
+                    if(!eligible.InstalledBuild)return false;
+                    // #634: an installed build that cannot install locally blocks this target until a manual retry or newer release.
                     await RecordAutomaticFailureAsync(Snapshot.Release?.Version,true).ConfigureAwait(false);
                     return false;
                 }
@@ -223,7 +229,7 @@ public sealed class ApplicationUpdateService : IDisposable
             if(automatic && !await WaitAutomaticAsync(release.Version,token).ConfigureAwait(false))return false;
             // #634: a folder that became unwritable or a pending recovery is a local, permanent failure.
             eligible=installer.GetEligibility(context);
-            if(!eligible.Allowed){permanent=true;throw new IOException(eligible.Reason);}
+            if(!eligible.Allowed){permanent=eligible.InstalledBuild;throw new IOException(eligible.Reason);}
             Publish(new(release.Version,0,true,"downloading","",release,""));Notice(new("notification.update_downloading",release.Version));
             UpdatePathSafety.RequireNoReparse(context.StagingDirectory);
             string application=Path.GetFullPath(context.ApplicationDirectory).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
