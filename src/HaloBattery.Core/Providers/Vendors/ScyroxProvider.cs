@@ -121,7 +121,7 @@ public sealed class ScyroxProvider : IDeviceProvider
             return [new(Key, ModelName, level, false, true, "scyrox", Kind: "mouse", ChargingKnown: false)];
         }
         if (last is { } old && monotonic() - old.When <= AsleepKeepSeconds)
-            return [new(Key, ModelName, old.Level, false, false, "scyrox", Kind: "mouse", WakeOnInput: true, ChargingKnown: false)];
+            return [new(Key, ModelName, old.Level, false, false, "scyrox", Kind: "mouse", WakeOnInput: true, ChargingKnown: false, Asleep: true)];
         last = null;
         return [];
     }

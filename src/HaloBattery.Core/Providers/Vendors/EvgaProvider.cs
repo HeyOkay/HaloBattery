@@ -130,7 +130,7 @@ public sealed class EvgaProvider : IDeviceProvider
             }
         }
         if ((cable is not null || receiver is not null) && last is { } old && monotonic() - old.When <= AsleepKeepSeconds)
-            return [new(Key, ModelName, old.Level, old.Charging, false, "evga", Kind: "mouse", WakeOnInput: true)];
+            return [new(Key, ModelName, old.Level, false, false, "evga", Kind: "mouse", WakeOnInput: true, ChargingKnown: false, Asleep: true)];
         last = null;
         return [];
     }

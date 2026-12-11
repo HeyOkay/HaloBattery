@@ -197,12 +197,14 @@ public sealed class BhBatch2Tests
     public async Task CrocirisSleepingZeroKeepsLastReadingGreyedThenExpires()
     {
         var clock = new BhFakeClock();
-        var transport = new BhFakeTransport([CrocirisInfo("X7")], new BhFakeHid(clock, replies: [Bytes(0x55, 0x12, 2, 0, 0, 61, 0)]));
+        var transport = new BhFakeTransport([CrocirisInfo("X7")], new BhFakeHid(clock, replies: [Bytes(0x55, 0x12, 2, 0, 1, 61, 0)]));
         var provider = new CrocirisProvider(transport, clock);
-        Assert.Equal(61, Assert.Single(await provider.PollAsync()).Level);
+        var live = Assert.Single(await provider.PollAsync());
+        Assert.Equal((61, true), (live.Level!.Value, live.Charging));
         transport.Device = new BhFakeHid(clock, replies: [Bytes(0x55, 0x12, 2, 0, 0, 0, 0)]);
         var s = Assert.Single(await provider.PollAsync());
-        Assert.Equal((61, false, true, "X7"), (s.Level, s.Online, s.WakeOnInput, s.Name));
+        Assert.Equal((61, false, true, "X7", true, false), (s.Level, s.Online, s.WakeOnInput, s.Name, s.Asleep, s.ChargingKnown));
+        Assert.False(s.Charging);
         transport.Device = new BhFakeHid(clock);
         clock.UnixSeconds += CrocirisProvider.AsleepKeepSeconds + 1;
         Assert.Empty(await provider.PollAsync());

@@ -126,7 +126,7 @@ public sealed class NiceboyProvider : IDeviceProvider
             return [new(Key, ModelName, parsed.Level, parsed.Charging, true, "niceboy", Kind: "mouse")];
         }
         if (last is { } old && monotonic() - old.When <= AsleepKeepSeconds)
-            return [new(Key, ModelName, old.Level, old.Charging, false, "niceboy", Kind: "mouse", WakeOnInput: true)];
+            return [new(Key, ModelName, old.Level, false, false, "niceboy", Kind: "mouse", WakeOnInput: true, ChargingKnown: false, Asleep: true)];
         last = null;
         return [];
     }

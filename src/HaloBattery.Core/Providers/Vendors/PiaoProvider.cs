@@ -153,7 +153,7 @@ public sealed class PiaoProvider : IDeviceProvider
                 continue;
             }
             if (last.TryGetValue(pid, out var old) && monotonic() - old.When <= AsleepKeepSeconds)
-                output.Add(new(key, ModelName, old.Level, old.Charging, false, "piao", Kind: "mouse", WakeOnInput: true));
+                output.Add(new(key, ModelName, old.Level, false, false, "piao", Kind: "mouse", WakeOnInput: true, ChargingKnown: false, Asleep: true));
             else last.Remove(pid);
         }
         return output;

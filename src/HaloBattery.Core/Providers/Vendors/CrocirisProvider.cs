@@ -115,7 +115,7 @@ public sealed class CrocirisProvider : IDeviceProvider
             return [new(Key, name, parsed.Level, parsed.Charging, true, "crociris", Kind: "mouse")];
         }
         if (last is { } old && monotonic() - old.When <= AsleepKeepSeconds)
-            return [new(Key, old.Name, old.Level, old.Charging, false, "crociris", Kind: "mouse", WakeOnInput: true)];
+            return [new(Key, old.Name, old.Level, false, false, "crociris", Kind: "mouse", WakeOnInput: true, ChargingKnown: false, Asleep: true)];
         last = null;
         return [];
     }

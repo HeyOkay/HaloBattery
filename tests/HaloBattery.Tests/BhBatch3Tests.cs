@@ -257,4 +257,32 @@ public sealed class BhBatch3Tests
         Assert.Empty(await new PiaoProvider(new BhFakeTransport([PiaoInfo(0x1020)], foreign), clock).PollAsync());
         Assert.Equal(0, foreign.Opens);
     }
+
+    // A reader that keeps a silent device's last level greyed out reports it asleep with no
+    // charging state: a cable pulled before the device went quiet must not show charging.
+    private static void AssertKept(HaloBattery.Core.Abstractions.DeviceStatus s, int level) =>
+        Assert.Equal((level, false, false, false, true, true), (s.Level!.Value, s.Online, s.Charging, s.ChargingKnown, s.Asleep, s.WakeOnInput));
+
+    [Fact]
+    public async Task KeptReadingsAreAsleepWithoutTheirChargingState()
+    {
+        var clock = new BhFakeClock();
+        var nb = new BhFakeTransport([NiceboyInfo()], new BhFakeHid(clock, replies: [NiceboyReply(1002, 1)]));
+        var niceboy = new NiceboyProvider(nb, clock);
+        Assert.True(Assert.Single(await niceboy.PollAsync()).Charging);
+        nb.Device = new BhFakeHid(clock, replies: [NiceboyReply(0, 0)]);
+        AssertKept(Assert.Single(await niceboy.PollAsync()), 90);
+
+        var ev = new BhFakeTransport([EvgaInfo(EvgaProvider.Receiver, "rx")], new BhFakeHid(clock, features: [EvgaReply(EvgaProvider.StatusOk, EvgaProvider.LinkWireless, 56, charging: true)]));
+        var evga = new EvgaProvider(ev, clock);
+        Assert.True(Assert.Single(await evga.PollAsync()).Charging);
+        ev.Device = new BhFakeHid(clock, features: [EvgaReply(EvgaProvider.StatusAsleep, EvgaProvider.LinkWireless)]);
+        AssertKept(Assert.Single(await evga.PollAsync()), 56);
+
+        var pi = new BhFakeTransport([PiaoInfo()], new BhFakeHid(clock, features: [PiaoLink(true), PiaoBattery(0x80 | 75)]));
+        var piao = new PiaoProvider(pi, clock);
+        Assert.True(Assert.Single(await piao.PollAsync()).Charging);
+        pi.Device = new BhFakeHid(clock, features: [PiaoLink(false)]);
+        AssertKept(Assert.Single(await piao.PollAsync()), 75);
+    }
 }
