@@ -20,7 +20,9 @@ public sealed record GoldenPendingEntry(string Provider, string Callable, string
 ///
 /// Discovery: with HALOBATTERY_GOLDEN_PENDING_DISCOVERY=&lt;file&gt;, an unlisted observation that
 /// does not replay is appended to that file (tab-separated identity and reason) instead of
-/// failing the test. Use it only to rebuild the list after a new export.
+/// failing at once. Use it only to rebuild the list after a new export. Discovery never
+/// passes: each replay entry point (<see cref="FailIfDiscovering"/>) still fails once it has
+/// written its records, so the variable can never turn a run green.
 /// </summary>
 public static class GoldenPending
 {
@@ -30,6 +32,9 @@ public static class GoldenPending
         Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", FileName), Encoding.UTF8)));
     private static readonly Lazy<HashSet<string>> Identities = new(() => List.Value.Select(entry => entry.Identity).ToHashSet(StringComparer.Ordinal));
     private static readonly object DiscoveryGate = new();
+    private static readonly AsyncLocal<string?> DiscoveryPathOverride = new();
+    private static readonly AsyncLocal<bool> Deferred = new();
+    private static int discovered;
 
     public static IReadOnlyList<GoldenPendingEntry> Entries => List.Value;
     public static bool IsPending(GoldenObservation observation) => Identities.Value.Contains(Identity(observation));
@@ -38,7 +43,9 @@ public static class GoldenPending
     public static string Identity(GoldenObservation observation) =>
         new GoldenPendingEntry(observation.Provider, observation.Callable, observation.Test, Sha256(observation)).Identity;
 
-    public static string? DiscoveryPath => Environment.GetEnvironmentVariable("HALOBATTERY_GOLDEN_PENDING_DISCOVERY") is { Length: > 0 } path ? path : null;
+    public const string DiscoveryVariable = "HALOBATTERY_GOLDEN_PENDING_DISCOVERY";
+    public static string? DiscoveryPath => DiscoveryPathOverride.Value ??
+        (Environment.GetEnvironmentVariable(DiscoveryVariable) is { Length: > 0 } path ? path : null);
     public static bool Discovering => DiscoveryPath is not null;
 
     /// <summary>Records an unlisted observation that does not replay (discovery mode only).</summary>
@@ -46,7 +53,41 @@ public static class GoldenPending
     {
         string path = DiscoveryPath ?? throw new InvalidOperationException("Not in golden pending discovery mode.");
         string line = Identity(observation) + "\t" + reason.ReplaceLineEndings(" ").Replace('\t', ' ') + "\n";
-        lock (DiscoveryGate) File.AppendAllText(path, line, new UTF8Encoding(false));
+        lock (DiscoveryGate) { File.AppendAllText(path, line, new UTF8Encoding(false)); discovered++; }
+    }
+
+    /// <summary>
+    /// The end of a replay entry point: in discovery mode, fail after the records are written
+    /// (unless an enclosing <see cref="DeferDiscoveryFailure"/> scope fails at its own end).
+    /// </summary>
+    public static void FailIfDiscovering()
+    {
+        if (!Discovering || Deferred.Value) return;
+        int count; lock (DiscoveryGate) count = discovered;
+        Assert.Fail($"Golden pending discovery mode ({DiscoveryVariable}): {count} record(s) written to {DiscoveryPath} so far in this run. " +
+            "Discovery never passes; unset the variable for a real run.");
+    }
+
+    /// <summary>
+    /// Lets a caller that runs several replay entry points (the coverage harness) discover
+    /// across all of them, then call <see cref="FailIfDiscovering"/> once after disposing.
+    /// </summary>
+    public static IDisposable DeferDiscoveryFailure()
+    {
+        bool previous = Deferred.Value; Deferred.Value = true;
+        return new Scope(() => Deferred.Value = previous);
+    }
+
+    /// <summary>Test hook: discovery mode into <paramref name="path"/> for this async flow only (no process-wide variable).</summary>
+    internal static IDisposable DiscoverInto(string path)
+    {
+        string? previous = DiscoveryPathOverride.Value; DiscoveryPathOverride.Value = path;
+        return new Scope(() => DiscoveryPathOverride.Value = previous);
+    }
+
+    private sealed class Scope(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
     }
 
     /// <summary>Strict reader: one entry object per pending element, sorted, unique, then the end marker.</summary>

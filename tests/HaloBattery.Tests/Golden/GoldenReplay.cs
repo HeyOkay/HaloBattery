@@ -159,6 +159,7 @@ public sealed class GoldenReplayRunner(GoldenAdapterRegistry registry)
         }
 
         Assert.True(nowReplaying.Count == 0, $"{nowReplaying.Count} observation(s) listed in {GoldenPending.FileName} replay now; remove their lines:{Environment.NewLine}" + string.Join(Environment.NewLine, nowReplaying));
+        GoldenPending.FailIfDiscovering();
         return new(total, replayed.Values.Sum(), pending.Values.Sum(), replayed, pending) { Listed = listed };
     }
 

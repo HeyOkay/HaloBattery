@@ -93,6 +93,15 @@ public static class GoldenCoverageHarness
 
     private static async Task<GoldenReplayResult> ReplayAsync(string stage, IReadOnlyList<GoldenFamily> families, bool wholeCorpus, bool reverse, ITestOutputHelper output)
     {
+        // Discovery mode discovers across every family first, then still fails below.
+        GoldenReplayResult result;
+        using (GoldenPending.DeferDiscoveryFailure()) result = await ReplayDeferredAsync(stage, families, wholeCorpus, reverse, output);
+        GoldenPending.FailIfDiscovering();
+        return result;
+    }
+
+    private static async Task<GoldenReplayResult> ReplayDeferredAsync(string stage, IReadOnlyList<GoldenFamily> families, bool wholeCorpus, bool reverse, ITestOutputHelper output)
+    {
         var corpus = GoldenCorpus.Load(Path.Combine(AppContext.BaseDirectory, "golden"), ProviderContractTests.FindRepository());
         Assert.Equal(GoldenIndex.VectorCount, corpus.Observations.Count);
         var counts = families.SelectMany(family => family.Providers).ToDictionary(provider => provider, GoldenIndex.Count, StringComparer.Ordinal);

@@ -74,6 +74,82 @@ public sealed class GoldenPendingTests
         Assert.Contains("replay now", error.Message);
     }
 
+    [Fact]
+    public void TheDiscoveryVariableIsNeverSetForARealRun() =>
+        Assert.True(Environment.GetEnvironmentVariable(GoldenPending.DiscoveryVariable) is not { Length: > 0 },
+            GoldenPending.DiscoveryVariable + " is set: discovery mode rebuilds the pending list and must never produce a green run.");
+
+    [Fact]
+    public async Task DiscoveryInThePerRecordRunnerWritesTheRecordAndStillFails()
+    {
+        var unlisted = Corpus.Value.Observations.First(observation => !GoldenPending.IsPending(observation));
+        string path = Path.Combine(Path.GetTempPath(), "golden-discovery-" + Guid.NewGuid().ToString("N") + ".tsv");
+        try
+        {
+            using (GoldenPending.DiscoverInto(path))
+            {
+                var error = await Assert.ThrowsAnyAsync<Exception>(() => new GoldenReplayRunner(new GoldenAdapterRegistry([new AlwaysFails(unlisted)])).ReplayAsync([unlisted]));
+                Assert.Contains("discovery mode", error.Message);
+                Assert.Contains(path, error.Message);
+            }
+            Assert.StartsWith(GoldenPending.Identity(unlisted) + "\t", Assert.Single(File.ReadAllLines(path)));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task DiscoveryInAGroupedReplayWritesTheRecordAndStillFails()
+    {
+        var unlisted = Corpus.Value.Observations.First(observation => !GoldenPending.IsPending(observation));
+        string path = Path.Combine(Path.GetTempPath(), "golden-discovery-" + Guid.NewGuid().ToString("N") + ".tsv");
+        try
+        {
+            using (GoldenPending.DiscoverInto(path))
+            {
+                var error = await Assert.ThrowsAnyAsync<Exception>(() => GoldenGroups.ReplayAsync([unlisted], _ => "group", _ => new[] { "other" }, record => record.Record.GetRawText()));
+                Assert.Contains("discovery mode", error.Message);
+            }
+            Assert.StartsWith(GoldenPending.Identity(unlisted) + "\t", Assert.Single(File.ReadAllLines(path)));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task ADeferredDiscoveryScopeDiscoversEverythingThenFailsOnceAtItsEnd()
+    {
+        var unlisted = Corpus.Value.Observations.Where(observation => !GoldenPending.IsPending(observation)).Take(2).ToArray();
+        string path = Path.Combine(Path.GetTempPath(), "golden-discovery-" + Guid.NewGuid().ToString("N") + ".tsv");
+        try
+        {
+            using (GoldenPending.DiscoverInto(path))
+            {
+                using (GoldenPending.DeferDiscoveryFailure())
+                {
+                    await GoldenGroups.ReplayAsync(unlisted.Take(1), _ => "group", _ => new[] { "other" }, record => record.Record.GetRawText());
+                    var coverage = await new GoldenReplayRunner(new GoldenAdapterRegistry([new AlwaysFails(unlisted[1])])).ReplayAsync(unlisted.Skip(1));
+                    Assert.Equal(1, coverage.Listed);
+                }
+                Assert.Contains("discovery mode", Assert.ThrowsAny<Exception>(GoldenPending.FailIfDiscovering).Message);
+            }
+            var lines = File.ReadAllLines(path);
+            Assert.Equal(2, lines.Length);
+            Assert.All(unlisted.Zip(lines), pair => Assert.StartsWith(GoldenPending.Identity(pair.First) + "\t", pair.Second));
+            // Outside the discovery scope the same call is a no-op.
+            GoldenPending.FailIfDiscovering();
+        }
+        finally { File.Delete(path); }
+    }
+
+    /// <summary>A port whose answer differs from the recording.</summary>
+    private sealed class AlwaysFails(GoldenObservation target) : IGoldenScenarioAdapter
+    {
+        public string Name => "test.fails";
+        public bool Supports(GoldenObservation observation) => observation == target;
+        public ValueTask InitializeAsync(GoldenScenarioContext context, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+        public ValueTask<GoldenResult> InvokeAsync(GoldenScenarioContext context, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(GoldenResult.Raised("NotTheRecordedOutcome"));
+    }
+
     /// <summary>Answers with the recorded result, as a finished port would.</summary>
     private sealed class AlwaysReplays(GoldenObservation target) : IGoldenScenarioAdapter
     {

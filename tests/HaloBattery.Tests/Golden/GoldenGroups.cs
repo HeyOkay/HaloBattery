@@ -33,6 +33,7 @@ public static class GoldenGroups
             if (Compare(name, records, recordedKey, actual, error, distinctRecords) is { } failure) failures.Add(failure);
         }
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+        GoldenPending.FailIfDiscovering();
     }
 
     /// <summary>One group: null when it agrees with the recording and the pending list, else the failure.</summary>
