@@ -75,6 +75,22 @@ public sealed class BhBatch4Tests
         Assert.Equal(0, fake.Opens);
     }
 
+    private sealed class ThrowingCaps : HaloBattery.Core.Providers.Generic.IGenericHidReportCaps
+    {
+        public int Calls;
+        public HidReportLengths? Get(byte[] path) { Calls++; throw new IOException("caps lookup failed"); }
+    }
+
+    [Fact]
+    public async Task AkgFailedCapsLookupIsUnknownNotAPollFailure()
+    {
+        var fake = new BhBatch456Hid([AkgInfo()], inputs: [AkgReport(61)]);
+        var caps = new ThrowingCaps();
+        var found = await new AkgProvider(fake, fake.Clock, fake, caps).PollAsync();
+        Assert.Equal(61, Assert.Single(found).Level);
+        Assert.Equal(1, caps.Calls);
+    }
+
     // ---- Alienware AW920H -------------------------------------------------------------------
 
     private static byte[] AlienwareReply(int level = 95, bool charging = false)

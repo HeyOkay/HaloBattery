@@ -74,12 +74,20 @@ public sealed class AkgProvider : IDeviceProvider
     private static bool IsIo(Exception error) => error is IOException or ArgumentException or Win32Exception;
     private static int? Known(int? length) => length is > 0 ? length : null;
 
+    // A caps lookup that fails is treated as unknown (null), never as a poll failure.
+    private HidReportLengths? Lengths(byte[] path)
+    {
+        if (caps is null) return null;
+        try { return caps.Get(path); }
+        catch (Exception error) when (error is not OperationCanceledException) { return null; }
+    }
+
     private HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos)
     {
         foreach (var d in infos)
         {
             if (d.VendorId != Vid || d.ProductId != Pid || d.InterfaceNumber != 3 || d.UsagePage != 0xff13 || d.Usage != 0x0001) continue;
-            var lengths = caps?.Get(d.Path);
+            var lengths = Lengths(d.Path);
             if ((Known(lengths?.Input) ?? ReportLength) != ReportLength || (Known(lengths?.Output) ?? ReportLength) != ReportLength) continue;
             return d;
         }
