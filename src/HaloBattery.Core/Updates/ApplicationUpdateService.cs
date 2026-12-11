@@ -219,8 +219,9 @@ public sealed class ApplicationUpdateService : IDisposable
                 callbacks.OpenRelease(Snapshot.Release?.ReleaseUri??new Uri(UpdatePackageClient.ReleasesUrl));
                 return false;
             }
-            // #631: a manual retry clears the automatic backoff/block; it is persisted with the intent or the next failure.
-            if(!automatic) lock(gate)preferences=preferences with {HasAutoFailure=false,AutoFailure=null};
+            // #631: a manual retry clears the automatic backoff/block. Persist that now (best-effort): an attempt
+            // that ends early (cancelled, already current) must not leave the stale record to return next start.
+            if(!automatic)await ClearAutomaticFailureAsync(token).ConfigureAwait(false);
             reset=true;
             Publish(Snapshot with {Status="downloading",Progress=0,Message="",InstallOk=true,InstallReason=""});
             release=Snapshot.Release;
@@ -321,6 +322,16 @@ public sealed class ApplicationUpdateService : IDisposable
             if(disposed || !ReferenceEquals(activeInstall,attempt) || attempt.IsCancellationRequested || !AutoDueLocked(version))return false;
             handoff=true;return true;
         }
+    }
+    /// <summary>Manual retry: drop the automatic backoff/block in memory and in config (best-effort).</summary>
+    private async Task ClearAutomaticFailureAsync(CancellationToken token)
+    {
+        bool had;
+        lock(gate) { had=preferences.HasAutoFailure;preferences=preferences with {HasAutoFailure=false,AutoFailure=null}; }
+        if(!had)return;
+        try { await callbacks.CommitAsync(new("auto-failure-cleared",new JsonObject(),new[]{AutoUpdatePolicy.FailureKey}),token).ConfigureAwait(false); }
+        catch(OperationCanceledException) when(token.IsCancellationRequested) { throw; }
+        catch(Exception) { /* The install intent removes the key again; a save failure must not block a manual retry. */ }
     }
     /// <summary>Python defer_auto_update + save_config, best-effort (#634): the block applies in memory even if saving fails.</summary>
     private async Task RecordAutomaticFailureAsync(string? version,bool permanent)

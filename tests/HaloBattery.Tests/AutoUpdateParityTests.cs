@@ -330,6 +330,22 @@ public sealed class AutomaticUpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ManualRetryPersistsClearingTheAutomaticBlockEvenWhenItEndsEarly()
+    {
+        var owner = new Owner(); var installer = new FakeInstaller();
+        using var cancel = new CancellationTokenSource();
+        var handler = Http(onArchive: cancel.Cancel);
+        var blocked = AutoUpdatePolicy.CreateFailure("2.1.0", 1, permanent: true);
+        using var service = Service(owner, handler, installer, new(true, true, HasAutoFailure: true, AutoFailure: blocked));
+        await service.CheckAsync();
+        Assert.False(await service.StartUpdateAsync(cancel.Token));
+        Assert.Equal(0, installer.Launches); Assert.DoesNotContain(owner.Commits, c => c.Kind == "install");
+        var cleared = Assert.Single(owner.Commits, c => c.Kind == "auto-failure-cleared");
+        Assert.Equal(new[] { AutoUpdatePolicy.FailureKey }, cleared.RemoveKeys); Assert.Empty(cleared.Changes);
+        Assert.Null(owner.Failure());
+    }
+
+    [Fact]
     public async Task ReadinessFailureIsTreatedAsBusy()
     {
         var owner = new Owner { Ready = () => throw new InvalidOperationException("presentation gone") }; var handler = Http(); var installer = new FakeInstaller();
