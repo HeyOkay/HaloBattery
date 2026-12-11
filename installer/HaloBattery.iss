@@ -129,19 +129,23 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 ; v1.18.0 ships its Python runtime and modules only inside this app-owned folder.
 ; Do not delete *.py or generic source/tools directories at the install root:
 ; portable users can keep their own unrelated files beside HaloBattery.exe.
-Type: filesandordirs; Name: "{app}\_internal"
+; The user chooses the install folder, so "_internal" may be someone else's
+; folder: it is removed only when it is unmistakably the v1.18 PyInstaller
+; runtime (base_library.zip and python3*.dll, no links), see LegacyPythonRuntime.
+Type: filesandordirs; Name: "{app}\_internal"; Check: LegacyPythonRuntime('_internal')
 ; Setup lays down a known-good copy, so an in-app update's leftovers are no longer
 ; needed: the backups the updater moved aside and its recovery record. Left in place
 ; they block every later in-app update. Exact names only; user files stay.
 Type: files; Name: "{app}\HaloBattery.exe.old"
-Type: filesandordirs; Name: "{app}\_internal.old"
+Type: filesandordirs; Name: "{app}\_internal.old"; Check: LegacyPythonRuntime('_internal.old')
 Type: files; Name: "{app}\.halobattery-update.json"
 
 [UninstallDelete]
-; Updated program libraries may not be in the original uninstall log. User data
+; Files installed by [Files] are uninstalled from the log. User data
 ; (portable.txt, config/history, iconify and settings-window.json) stays at {app}.
 ; Never recursively delete the install root: it can contain the user's own files.
-Type: filesandordirs; Name: "{app}\_internal"
+; v2 never creates "_internal" (setup already removed a v1.18 runtime above), and
+; [UninstallDelete] Check functions run at install time, so no recursive entry here.
 Type: dirifempty; Name: "{app}"
 
 [Code]
@@ -397,11 +401,66 @@ begin
   end;
 end;
 
-function SafeLegacyCleanup(): Boolean;
+{ A plain (non-reparse) file directly inside Directory whose name matches Pattern. }
+function HasPlainFile(const Directory, Pattern: String): Boolean;
+var
+  FindRec: TFindRec;
 begin
+  Result := False;
+  if FindFirst(AddBackslash(Directory) + Pattern, FindRec) then
+  try
+    repeat
+      if ((FindRec.Attributes and $10) = 0) and ((FindRec.Attributes and $400) = 0) then
+      begin
+        Result := True;
+        Exit;
+      end;
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+end;
+
+{ The install folder is user-selectable, so a folder named "_internal" there is
+  not necessarily ours. Only the v1.18 PyInstaller one-folder runtime qualifies:
+  a real (non-reparse) directory holding both PyInstaller's base_library.zip and
+  a python3*.dll. Anything else is left untouched. }
+function IsPyInstallerRuntime(const Path: String): Boolean;
+var
+  Attributes: Cardinal;
+begin
+  Result := False;
+  Attributes := InstallerFileAttributes(Path);
+  if (Attributes = $FFFFFFFF) or ((Attributes and $10) = 0) or ((Attributes and $400) <> 0) then
+    Exit;
+  Result := HasPlainFile(Path, 'base_library.zip') and HasPlainFile(Path, 'python3*.dll');
+end;
+
+{ [InstallDelete] Check: re-evaluated immediately before the recursive delete.
+  Never follows links: the application root and the whole tree must be link-free. }
+function LegacyPythonRuntime(const Name: String): Boolean;
+var
+  Path: String;
+begin
+  Path := ExpandConstant('{app}\' + Name);
+  Result := SafeApplicationRoot() and IsPyInstallerRuntime(Path) and SafeLegacyTree(Path);
+  if Result then
+    Log('Removing the legacy v1.18 Python runtime: ' + Path)
+  else if DirExists(Path) then
+    Log('Keeping ' + Path + ': not a link-free v1.18 Python runtime.');
+end;
+
+{ A legacy runtime that will be deleted must be link-free; an unrelated folder of
+  the same name is never deleted, so its contents cannot block setup. }
+function SafeLegacyCleanup(): Boolean;
+var
+  Internal, Backup: String;
+begin
+  Internal := ExpandConstant('{app}\_internal');
+  Backup := ExpandConstant('{app}\_internal.old');
   Result := SafeApplicationRoot() and
-    SafeLegacyTree(ExpandConstant('{app}\_internal')) and
-    SafeLegacyTree(ExpandConstant('{app}\_internal.old'));
+    (not IsPyInstallerRuntime(Internal) or SafeLegacyTree(Internal)) and
+    (not IsPyInstallerRuntime(Backup) or SafeLegacyTree(Backup));
 end;
 
 function IsInstallProcess(Process: THandle): Boolean;
@@ -643,7 +702,8 @@ function InitializeUninstall(): Boolean;
 var
   ErrorText: String;
 begin
-  if not SafeLegacyCleanup() then
+  { Uninstall no longer deletes any tree recursively; only the root must be safe. }
+  if not SafeApplicationRoot() then
   begin
     Result := False;
     SuppressibleMsgBox('Refusing a linked or unexpected application directory.', mbError, MB_OK, IDOK);
