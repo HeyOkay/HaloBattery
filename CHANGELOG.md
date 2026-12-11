@@ -13,6 +13,11 @@ Every change merged into the Python app's `pre-release` branch after v1.18.0, up
 (33,064 observations). The only ones the C# app cannot replay are 8 Dark Project
 ME5 Pro wake-timer records that hold the exporting PC's uptime clock; they are listed in
 `tests/HaloBattery.Tests/Fixtures/golden-pending.json`.
+Not ported (not applicable to the C# app): the 1.18.1 version bump (`b843cc0`), the Python
+repository layout change (`0a0fb7a`) and the PyInstaller (`sys.frozen`) branch of the update
+runner from `449a85f`.
+From here on the C# app may intentionally differ from the Python app where that fixes a
+bug; the review-fix entries list each such difference.
 
 #### Added
 
