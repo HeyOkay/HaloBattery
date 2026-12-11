@@ -22,14 +22,17 @@ public sealed class AresonProvider : IDeviceProvider
     private readonly IClock clock;
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly CompXProtocol compx;
-    private readonly Dictionary<string, HidReportLengths?> caps = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (HidReportLengths? Lengths, double FailedAt)> caps = new(StringComparer.Ordinal);
+    private readonly Func<double> capsMonotonic;
     private readonly List<string> diagnostics = [];
     private readonly SemaphoreSlim gate = new(1, 1);
     public string Name => "areson";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
-    public AresonProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null)
-    { this.transport = transport; this.clock = clock ?? new SystemClock(); compx = new(caps); this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative; }
-    public IReadOnlyDictionary<string, HidReportLengths?> SnapshotCaps() => new Dictionary<string, HidReportLengths?>(caps, StringComparer.Ordinal);
+    /// <param name="capsMonotonicSeconds">The clock of the failed-lookup retry window (default: a stopwatch).</param>
+    public AresonProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null,
+        Func<double>? capsMonotonicSeconds = null)
+    { this.transport = transport; this.clock = clock ?? new SystemClock(); compx = new(caps); capsMonotonic = capsMonotonicSeconds ?? ProviderMonotonic.Now; this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative; }
+    public IReadOnlyDictionary<string, HidReportLengths?> SnapshotCaps() => caps.ToDictionary(item => item.Key, item => item.Value.Lengths, StringComparer.Ordinal);
     public static byte[] BuildRequest() => CompXProtocol.MakeRequest();
     public static (int Level, bool Charging)? ParseReply(ReadOnlySpan<byte> r, bool flexible = false,
         Action<byte[], (int Level, bool Charging)?>? flexibleProbe = null, Action<int, int, (int Level, bool Charging)?>? plausibleProbe = null)
@@ -54,11 +57,21 @@ public sealed class AresonProvider : IDeviceProvider
         return null;
     }
     private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
+    // A Windows answer is kept; a failed lookup (null) is asked again after
+    // HidReportLengthLookup.RetrySeconds instead of being remembered for the life of the app
+    // (hidlist _CAPS_RETRY_S; PR #1 review). The retry window is real elapsed time, so it runs on
+    // its own monotonic source, not on the injected IClock.
     private HidReportLengths? Caps(byte[] path, CancellationToken token)
-    { string key = Convert.ToHexString(path); token.ThrowIfCancellationRequested(); if (!caps.TryGetValue(key, out var value)) { value = compx.QueryReportLengths(path, token); token.ThrowIfCancellationRequested(); caps[key] = value; } return value; }
+    {
+        string key = Convert.ToHexString(path); token.ThrowIfCancellationRequested();
+        if (caps.TryGetValue(key, out var entry) && (entry.Lengths is not null || capsMonotonic() - entry.FailedAt < HidReportLengthLookup.RetrySeconds))
+            return entry.Lengths;
+        var value = compx.QueryReportLengths(path, token); token.ThrowIfCancellationRequested();
+        caps[key] = (value, value is null ? capsMonotonic() : 0); return value;
+    }
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
     {
-        await gate.WaitAsync(token).ConfigureAwait(false); var before = SnapshotCaps(); var outputBefore = compx.SnapshotCaps();
+        await gate.WaitAsync(token).ConfigureAwait(false); var before = new Dictionary<string, (HidReportLengths?, double)>(caps, StringComparer.Ordinal); var outputBefore = compx.SnapshotCaps();
         try { token.ThrowIfCancellationRequested(); var result = await operation().ConfigureAwait(false); token.ThrowIfCancellationRequested(); return result; }
         catch { caps.Clear(); foreach (var item in before) caps[item.Key] = item.Value; compx.RestoreCaps(outputBefore); throw; }
         finally { gate.Release(); }
