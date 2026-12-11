@@ -96,6 +96,8 @@ public sealed class HidApiNative(IHidApi? native = null, IHidSetReportApi? setRe
         byte[] terminatedPath = new byte[path.Length + 1];
         path.CopyTo(terminatedPath, 0);
         nint nativeHandle = api.OpenPath(terminatedPath);
+        // hid_error(NULL) is per thread in the pinned hidapi: read it right here, on the thread
+        // that made the failed call, before any other hidapi call (never across an await).
         if (nativeHandle == 0 || nativeHandle == -1)
             throw new IOException(api.Error(0) ?? "hid_open_path failed.");
         return new Device(api, new OwnedHandle(api, nativeHandle));

@@ -6,6 +6,8 @@ namespace HaloBattery.Core.Diagnostics;
 public enum QaTimingStage
 {
     None, HidVendorLaneWait, HidPresenceGateWait, HidPresenceRead,
+    // HidNativeGateWait is no longer recorded (native enumerations are not gated since the
+    // pinned hidapi keeps its global error per thread); kept so stage indices/names stay stable.
     HidNativeGateWait, HidNativeRead, FullscreenOwnerQueue,
     UiAdmissionOwnerQueue, FullscreenNativeRead
 }

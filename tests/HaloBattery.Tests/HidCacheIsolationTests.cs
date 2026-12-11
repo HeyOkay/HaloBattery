@@ -150,8 +150,8 @@ public sealed class HidCacheIsolationTests
     {
         // test_hidlist.PerVendorCacheTest.test_an_older_refresh_finishing_last_does_not_replace_the_newer_list:
         // the older read (dongle only) stalls and the cable goes in. A reader that sees other
-        // devices does not join the older read. The native gate serializes the two hidapi calls
-        // here, so the store order is pinned by AnOlderTicketNeverReplacesTheCachedList.
+        // devices does not join the older read and, with no native gate, finishes while the
+        // older read is still stalled; the older read returning last must not replace it.
         var dongle = @"\\?\hid#vid_1234&pid_5502#dongle";
         var cable = @"\\?\hid#vid_1234&pid_3524#cable";
         var paths = new HashSet<string>(StringComparer.Ordinal) { dongle };
@@ -166,10 +166,10 @@ public sealed class HidCacheIsolationTests
         Assert.True(olderListed.Wait(Deadline));
         paths = new HashSet<string>(StringComparer.Ordinal) { dongle, cable };
         var newer = Task.Factory.StartNew(() => cache.Enumerate(0x1234), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-        await Task.Delay(50);
-        stalled.Set(); // The older read returns after the newer one started.
-        Assert.Single(await older.WaitAsync(Deadline));
         Assert.Equal(2, (await newer.WaitAsync(Deadline)).Count);
+        Assert.False(older.IsCompleted);
+        stalled.Set(); // The older read returns after the newer one finished.
+        Assert.Single(await older.WaitAsync(Deadline));
         Assert.Equal(2, native.Calls);
         Assert.Equal(2, cache.Enumerate(0x1234).Count); // Still the newer list,
         Assert.Equal(2, native.Calls);                   // served from the cache.
@@ -197,8 +197,11 @@ public sealed class HidCacheIsolationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task DifferentVendorNativeCallsRemainSerializedIncludingNullFallback(bool fallback)
+    public async Task DifferentVendorCacheMissesEnumerateInParallelIncludingNullFallback(bool fallback)
     {
+        // The pinned hidapi keeps hid_error(NULL)'s string per thread, so there is no
+        // process-wide native gate: vendor B's cache miss completes while A's native call
+        // is still held up.
         using var native = new Native();
         using var presence = new Presence { Snapshot = fallback ? null : PresentPaths() };
         var cache = new HidEnumerationCache(native, presence);
@@ -208,30 +211,49 @@ public sealed class HidCacheIsolationTests
         {
             Assert.True(native.EnteredA.Wait(Deadline));
             b = Start(cache, VendorB, 8);
-            Assert.True(presence.SecondRead.Wait(Deadline));
-            await AssertBlocked(b);
-            Assert.Equal(1, native.Calls);
-            Assert.Equal(1, native.MaximumActive);
-            Assert.Equal(fallback ? 2 : 0, cache.NativeEnumerations);
+            var listed = await b.Work.WaitAsync(Deadline);
+            Assert.False(a.Work.IsCompleted);
+            Assert.Equal(2, native.Calls);
+            Assert.Equal(2, native.MaximumActive); // B ran inside the native call while A was in it.
+            Assert.Equal(fallback ? 2 : 1, cache.NativeEnumerations);
+            if (fallback) Assert.Same(native.ResultB, listed);
+            else Assert.Empty(listed); // The cached vendor list (product 1) is filtered by product 8.
         }
         finally { native.ReleaseA.Set(); await Drain(a); await Drain(b); }
         await a.Work;
-        await b!.Work;
         Assert.Equal(2, native.Calls);
-        Assert.Equal(1, native.MaximumActive);
         Assert.Equal(2, cache.NativeEnumerations);
         Assert.Equal(new[] { (VendorA, (ushort)(fallback ? 7 : 0)), (VendorB, (ushort)(fallback ? 8 : 0)) }, native.Arguments.ToArray());
-        if (fallback)
+        if (fallback) Assert.Same(native.ResultA, await a.Work);
+    }
+
+    [Fact]
+    public async Task TwoVendorsCacheMissEnumerationsAreInsideTheNativeCallAtOnce()
+    {
+        using var native = new Overlapping();
+        using var presence = new Presence();
+        var cache = new HidEnumerationCache(native, presence);
+        var a = Start(cache, VendorA);
+        var b = Start(cache, VendorB);
+        try
         {
-            Assert.Same(native.ResultA, await a.Work);
-            Assert.Same(native.ResultB, await b.Work);
+            // Each fake native call waits until BOTH vendors are inside it; with any
+            // process-wide gate this would time out instead.
+            Assert.True(native.BothEntered.Wait(Deadline));
         }
+        finally { native.Release.Set(); await Drain(a); await Drain(b); }
+        Assert.Equal(VendorA, Assert.Single(await a.Work).VendorId);
+        Assert.Equal(VendorB, Assert.Single(await b.Work).VendorId);
+        Assert.Equal(2, cache.NativeEnumerations);
+        Assert.Single(cache.Enumerate(VendorA)); // Both lists were cached.
+        Assert.Single(cache.Enumerate(VendorB));
+        Assert.Equal(2, native.Calls);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task NativeErrorReleasesVendorAndGlobalGatesWithoutChangingCounterTiming(bool fallback)
+    public async Task NativeErrorReleasesTheVendorLaneWithoutChangingCounterTiming(bool fallback)
     {
         using var native = new Native { FailFirstA = true };
         using var presence = new Presence { Snapshot = fallback ? null : PresentPaths() };
@@ -242,15 +264,13 @@ public sealed class HidCacheIsolationTests
         {
             Assert.True(native.EnteredA.Wait(Deadline));
             b = Start(cache, VendorB);
-            Assert.True(presence.SecondRead.Wait(Deadline));
-            await AssertBlocked(b);
+            Assert.Single(await b.Work.WaitAsync(Deadline)); // Not held behind A.
             native.ReleaseA.Set();
             await Assert.ThrowsAsync<IOException>(async () => { await a.Work.WaitAsync(Deadline); });
-            Assert.Single(await b.Work.WaitAsync(Deadline));
             var retry = Start(cache, VendorA);
             Assert.Single(await retry.Work.WaitAsync(Deadline));
             Assert.Equal(3, native.Calls);
-            Assert.Equal(1, native.MaximumActive);
+            Assert.Equal(2, native.MaximumActive);
             Assert.Equal(fallback ? 3 : 2, cache.NativeEnumerations);
             Assert.Equal(0, cache.CacheHits);
             Assert.Equal(0, cache.ShortRetries);
@@ -354,5 +374,24 @@ public sealed class HidCacheIsolationTests
         }
         public IHidDevice OpenPath(byte[] path) => throw new InvalidOperationException("No device access is allowed.");
         public void Dispose() { ReleaseA.Set(); EnteredA.Dispose(); ReleaseA.Dispose(); }
+    }
+
+    /// <summary>Every call stays inside the fake native enumeration until two calls are inside at once.</summary>
+    private sealed class Overlapping : IHidTransport, IDisposable
+    {
+        public readonly CountdownEvent Entered = new(2);
+        public readonly ManualResetEventSlim BothEntered = new(), Release = new();
+        private int calls;
+        public int Calls => Volatile.Read(ref calls);
+        public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
+        {
+            Interlocked.Increment(ref calls);
+            if (Entered.Signal()) BothEntered.Set();
+            if (!BothEntered.Wait(Deadline) || !Release.Wait(Deadline + Deadline))
+                throw new TimeoutException("The other vendor's enumeration never ran alongside this one.");
+            return new[] { Info(vendorId) };
+        }
+        public IHidDevice OpenPath(byte[] path) => throw new InvalidOperationException("No device access is allowed.");
+        public void Dispose() { Release.Set(); Entered.Dispose(); BothEntered.Dispose(); Release.Dispose(); }
     }
 }
