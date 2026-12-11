@@ -107,7 +107,28 @@ public sealed class DeviceHyperXHasteTests
         var first = Assert.Single(await Poll([Entry()], new ScriptedHidDevice(Reply(64, 0))));
         Assert.Equal(((int?)64, true), (first.Level, first.Online));
         var late = Assert.Single(await Poll([Entry()], new ScriptedHidDevice()));
-        Assert.Equal(((int?)64, false), (late.Level, late.Online));
+        Assert.Equal(((int?)64, false, true), (late.Level, late.Online, late.Asleep));
+    }
+
+    [Fact]
+    public async Task AKeptReadingIsAsleepAndDropsItsChargingFlag()
+    {
+        // Charging on the cable, then the cable is pulled and the mouse goes quiet (PR #1 review).
+        var first = Assert.Single(await Poll([Entry()], new ScriptedHidDevice(Reply(64, 1))));
+        Assert.Equal((true, true), (first.Charging, first.ChargingKnown));
+        var late = Assert.Single(await Poll([Entry()], new ScriptedHidDevice()));
+        Assert.Equal(((int?)64, false, false, false, true, true), (late.Level, late.Online, late.Charging, late.ChargingKnown, late.Asleep, late.WakeOnInput));
+    }
+
+    [Fact]
+    public async Task AKeptReadingExpiresAfterTheAsleepWindow()
+    {
+        Assert.Single(await Poll([Entry()], new ScriptedHidDevice(Reply(64, 0))));
+        clock.Now += HyperXHasteProvider.AsleepKeepSeconds - 5;
+        Assert.Equal(64, Assert.Single(await Poll([Entry()], new ScriptedHidDevice())).Level);
+        clock.Now += 10;
+        Assert.Empty(await Poll([Entry()], new ScriptedHidDevice()));
+        Assert.Empty(await Poll([Entry()], new ScriptedHidDevice()));   // forgotten, not revived
     }
 
     // --- review on #686: a silent receiver listed first must not hide the live cable

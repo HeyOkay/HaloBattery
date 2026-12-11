@@ -18,6 +18,9 @@ public sealed class HyperXHasteProvider : IDeviceProvider
     public const ushort VendorId = 0x03f0, ReceiverPid = 0x028e, CablePid = 0x048e, UsagePage = 0xff00, Usage = 0x0001;
     public const int Interface = 2, ReportLength = 65;   // report id byte + 64-byte payload
     public const double TimeoutSeconds = 0.8;
+    /// <summary>How long a silent mouse keeps its last level, greyed out (Python's ASLEEP_KEEP, which
+    /// it defines but never applies: it kept the reading forever).</summary>
+    public const double AsleepKeepSeconds = 300;
     public const string Key = "hyperx:haste", ModelName = "HyperX Pulsefire Haste Wireless";
     private const int ReadTimeoutMs = 100;
     private readonly IHidTransport transport;
@@ -26,7 +29,7 @@ public sealed class HyperXHasteProvider : IDeviceProvider
     private readonly Func<HidDeviceInfo, HidReportLengths?> declaredLengths;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
-    private (int Level, bool Charging)? last;
+    private (int Level, double When)? last;
     public string Name => "hyperx_haste";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     /// <param name="declaredLengths">The enumeration's report lengths; hidapi 0.15 on Windows leaves them
@@ -102,13 +105,21 @@ public sealed class HyperXHasteProvider : IDeviceProvider
             if (got is not null) break;
         }
         if (got is not { } reading)
-            return last is { } cached ? [new(Key, ModelName, cached.Level, cached.Charging, false, Name, Kind: "mouse")] : [];
+        {
+            // A mouse that stopped answering is asleep or off, not on a charger: the kept reading
+            // drops its charging flag (a pulled cable must not show charging), and only for
+            // AsleepKeepSeconds (PR #1 review).
+            if (last is { } cached && monotonic() - cached.When <= AsleepKeepSeconds)
+                return [new(Key, ModelName, cached.Level, false, false, Name, Kind: "mouse", WakeOnInput: true, ChargingKnown: false, Asleep: true)];
+            last = null;
+            return [];
+        }
         if (reading.Level is not int level)
         {
             diagnostics.Add("  the gauge reports no percentage (wired mode?)");
             return [new(Key, ModelName, null, reading.Charging, true, Name, Kind: "mouse", ChargingKnown: true)];
         }
-        last = (level, reading.Charging);
+        last = (level, monotonic());
         return [new(Key, ModelName, level, reading.Charging, true, Name, Kind: "mouse", ChargingKnown: true)];
     }
 }
