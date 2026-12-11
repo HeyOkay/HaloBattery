@@ -18,7 +18,7 @@ public sealed class TrayMenuModelTests
         TrayMenuModel.Build(localizer, language, config ?? new JsonObject(), "1.18.0", () => device, "75%, about 5 h of use left", actions ?? Actions());
 
     [Fact]
-    public void ExactNormalOrderAllElevenLocalesAndNoTrailingEllipses()
+    public void ExactNormalOrderAllLocalesAndNoTrailingEllipses()
     {
         Assert.Equal(12, localizer.Languages.Count);
         foreach (string language in localizer.Languages.Keys)
