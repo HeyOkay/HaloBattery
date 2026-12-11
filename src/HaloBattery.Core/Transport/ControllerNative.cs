@@ -109,6 +109,9 @@ internal static partial class XInputNative
         if (Has("xinput1_4.dll")) return slot => GetState4((uint)slot, out _);
         if (Has("xinput1_3.dll")) return slot => GetState3((uint)slot, out _);
         return null;
+        // Deliberate divergence from Python: ctypes.WinDLL("xinput1_3") uses the normal DLL search
+        // order (application directory, current directory, PATH, ...). Loading only from System32
+        // keeps a planted xinput DLL next to the app or in the working directory from being picked up.
         static bool Has(string name) => NativeLibrary.TryLoad(name, typeof(XInputNative).Assembly, DllImportSearchPath.System32, out nint handle)
             && NativeLibrary.TryGetExport(handle, "XInputGetState", out _) && NativeLibrary.TryGetExport(handle, "XInputGetBatteryInformation", out _);
     }
