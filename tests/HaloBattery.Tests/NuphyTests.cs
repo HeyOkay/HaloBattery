@@ -238,4 +238,27 @@ public sealed class NuphyTests
         Assert.True(device.Disposed);
         Assert.False(reader.Alive);
     }
+
+    [Fact]
+    public async Task Halo96ReaderKeepsOnlyItsMostRecentDiagnostics()
+    {
+        // 30 broadcasts, levels 1..30: the reader lives as long as the receiver is plugged in, so
+        // its diagnostics must not grow with every report (PR #1 review, providers part B item 5).
+        var reports = new Queue<byte[]>(Enumerable.Range(1, 30)
+            .SelectMany(level => new[] { 0x07, 0x08 + (level >> 4), 0x10 + (level & 0x0f), 0x00 })
+            .Select(u => new byte[] { 0x03, (byte)u, 0x00 }));
+        var device = new BroadcastDevice(reports);
+        var reader = new NuphyHalo96Reader(new BroadcastTransport(device), "halo"u8.ToArray(), () => 10);
+        try
+        {
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (reader.Take()?.Level != 30 && DateTime.UtcNow < until) await Task.Delay(5);
+            var lines = reader.Diagnostics();
+            Assert.Equal(NuphyHalo96Reader.MaxDiagnostics, lines.Count);
+            Assert.Equal("  battery report: 03 00 00 -> 11%", lines[0]);
+            Assert.Equal("  battery report: 03 00 00 -> 30%", lines[^1]);
+        }
+        finally { reader.Stop(); }
+        await reader.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+    }
 }

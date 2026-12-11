@@ -58,7 +58,10 @@ public sealed class NuphyHalo96Reader : INuphyHalo96Reader
     private readonly byte[] path;
     private readonly Func<double> monotonic;
     private readonly object gate = new();
-    private readonly List<string> diagnostics = [];
+    /// <summary>The reader runs for as long as the receiver is plugged in and the provider copies its
+    /// lines into every poll's diagnostics, so only the most recent lines are kept.</summary>
+    public const int MaxDiagnostics = 20;
+    private readonly Queue<string> diagnostics = new();
     private readonly Task worker;
     private (int Level, bool Charging, double When)? sample;
     private int stop;
@@ -79,7 +82,13 @@ public sealed class NuphyHalo96Reader : INuphyHalo96Reader
     }
     public IReadOnlyList<string> Diagnostics() { lock (gate) return diagnostics.ToArray(); }
     public void Stop() => Volatile.Write(ref stop, 1);
-    private void Note(string text) { lock (gate) diagnostics.Add(text); }
+    private void Note(string text) { lock (gate) Remember(text); }
+    // Callers hold the gate.
+    private void Remember(string text)
+    {
+        diagnostics.Enqueue(text);
+        while (diagnostics.Count > MaxDiagnostics) diagnostics.Dequeue();
+    }
     private void Run()
     {
         IHidDevice dev;
@@ -98,7 +107,7 @@ public sealed class NuphyHalo96Reader : INuphyHalo96Reader
                 lock (gate)
                 {
                     sample = (parsed.Level, parsed.Charging, monotonic());
-                    diagnostics.Add($"  battery report: {VendorHid.Hex(report, 4)} -> {parsed.Level}%{(parsed.Charging ? " charging" : "")}");
+                    Remember($"  battery report: {VendorHid.Hex(report, 4)} -> {parsed.Level}%{(parsed.Charging ? " charging" : "")}");
                 }
             }
         }
