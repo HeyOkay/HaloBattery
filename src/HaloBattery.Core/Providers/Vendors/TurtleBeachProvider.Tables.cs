@@ -28,11 +28,14 @@ public sealed partial class TurtleBeachProvider
         [0x2250] = "Turtle Beach Stealth 700 Gen 3",
         [0x2251] = "Turtle Beach Stealth 700 Gen 3",
         [0x2253] = "Turtle Beach Stealth 700 Gen 3 headset",
+        // 86c6c7b8: the PC transmitter ("Stealth 700PC Gen 3"); BatteryHub's turtlebeach.cpp shows the
+        // same FF13:0001 62-byte collection at interface 3, so the same CoAP tunnel applies.
+        [0x2262] = "Turtle Beach Stealth 700 Gen 3 (PC)",
         [0x225e] = "Turtle Beach Atlas Air",
         [0x2232] = "Turtle Beach Stealth 600X Gen 3",
     };
-    public static IReadOnlySet<ushort> EnabledPids { get; } = new HashSet<ushort> { 0x229b, 0x229e, 0x2285, 0x2250, 0x2251, 0x2253, 0x225e };
-    public static IReadOnlySet<ushort> CoapPids { get; } = new HashSet<ushort> { 0x2250, 0x2251, 0x2253 };
+    public static IReadOnlySet<ushort> EnabledPids { get; } = new HashSet<ushort> { 0x229b, 0x229e, 0x2285, 0x2250, 0x2251, 0x2253, 0x2262, 0x225e };
+    public static IReadOnlySet<ushort> CoapPids { get; } = new HashSet<ushort> { 0x2250, 0x2251, 0x2253, 0x2262 };
     public static IReadOnlySet<ushort> DualPids { get; } = new HashSet<ushort> { 0x225e, 0x2232 };
     public static IReadOnlySet<ushort> CoapFallbackPids { get; } = new HashSet<ushort> { 0x2232 };
     public static IReadOnlyDictionary<ushort, string> DualKeys { get; } = new Dictionary<ushort, string> { [0x225e] = AtlasKey, [0x2232] = "turtlebeach:stealth600x" };

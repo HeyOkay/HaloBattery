@@ -57,7 +57,7 @@ public sealed class HyperXCloud3SProvider : IDeviceProvider
                     catch (Exception e) when (e is not OperationCanceledException) { }
                     token.ThrowIfCancellationRequested(); handles.Add((info, acquired)); acquired = null;
                 }
-                catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add($"  open {Label(info)}: {e.Message}"); }
+                catch (Exception e) when (e is IOException or ArgumentException or Win32Exception) { diagnostics.Add($"  open {Label(info)}: {e.Message}"); }
                 finally { if (acquired is not null) try { acquired.Dispose(); } catch { } }
             }
             return handles;

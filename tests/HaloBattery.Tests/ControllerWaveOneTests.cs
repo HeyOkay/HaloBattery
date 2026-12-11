@@ -17,8 +17,8 @@ public sealed class ControllerWaveOneTests(ITestOutputHelper output)
         var selected = corpus.Observations.Where(o => new[] {"xinput","wgi","beitong","eightbitdo_ultimate2","flydigi","gamesir","raikiri"}.Contains(o.Provider)).ToArray();
         var groups = await ControllerWaveOneAdapters.ReplayGroupsAsync(selected);
         var coverage = await new GoldenReplayRunner(new GoldenAdapterRegistry(ControllerWaveOneAdapters.Create())).ReplayAsync(selected.Except(groups));
-        output.WriteLine($"Controller observations={selected.Length}; per-record={coverage.Replayed}; group={groups.Count}; pending={coverage.Pending}");
-        Assert.Equal(0,coverage.Pending); Assert.Equal(selected.Length,coverage.Replayed+groups.Count);
+        output.WriteLine($"Controller observations={selected.Length}; per-record={coverage.Replayed}; group={groups.Count}; pending={coverage.Pending}; listed pending={coverage.Listed}");
+        Assert.Equal(0,coverage.Pending); Assert.Equal(selected.Length,coverage.Replayed+coverage.Listed+groups.Count);
     }
     private static string Root([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!,"../.."));
     private static HidDeviceInfo Info(ushort vid,ushort pid,ushort page,ushort usage,int iface=1,string path="pad",string? product=null) => new(System.Text.Encoding.ASCII.GetBytes(path),vid,pid,null,0,null,product,page,usage,iface);

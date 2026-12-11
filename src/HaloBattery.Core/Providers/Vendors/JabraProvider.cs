@@ -70,7 +70,7 @@ public sealed class JabraProvider : IDeviceProvider
         try
         {
             try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); }
-            catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("  open: " + e.Message); return null; }
+            catch (Exception e) when (e is IOException or ArgumentException or Win32Exception) { diagnostics.Add("  open: " + e.Message); return null; }
             var battery = ParseBattery(Query(dev, 0x12, 2, token)); string key = Convert.ToHexString(path);
             if (battery is not { } reading) { names.Remove(key); return null; }
             if (!names.TryGetValue(key, out string? name)) { name = ParseName(Query(dev, 2, 0, token)); if (!string.IsNullOrEmpty(name)) names[key] = name; }

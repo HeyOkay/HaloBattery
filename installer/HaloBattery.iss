@@ -4,8 +4,10 @@
 ;   iscc /DAppVersion=2.0.0 /DSourceDir=D:\publish installer\HaloBattery.iss
 ; No Python or external .NET runtime is installed or required.
 ;
-; Per-user install, no admin prompt: the app goes to %LOCALAPPDATA%\Programs\HaloBattery.
-; That folder stays writable, so the in-app updater can keep replacing the files.
+; Per-user install, no admin prompt: the user chooses a writable app folder
+; (default %LOCALAPPDATA%\Programs\HaloBattery). Repairs and upgrades reuse it;
+; relocation requires uninstalling first. The folder must stay writable, so the
+; in-app updater can keep replacing the files.
 ; Registry: the uninstall entry (Settings > Apps) under HKCU, and the optional
 ; "Start with Windows" value under HKCU\...\Run - the same value the app's own
 ; menu toggle writes. Uninstall removes both (the Run value only if it points at this
@@ -61,6 +63,7 @@ UsePreviousUserInfo=no
 #else
 DefaultDirName={localappdata}\Programs\HaloBattery
 DisableDirPage=no
+UsePreviousAppDir=yes
 #endif
 DisableProgramGroupPage=yes
 DefaultGroupName={#AppName}
@@ -126,19 +129,23 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 ; v1.18.0 ships its Python runtime and modules only inside this app-owned folder.
 ; Do not delete *.py or generic source/tools directories at the install root:
 ; portable users can keep their own unrelated files beside HaloBattery.exe.
-Type: filesandordirs; Name: "{app}\_internal"
+; The user chooses the install folder, so "_internal" may be someone else's
+; folder: it is removed only when it is unmistakably the v1.18 PyInstaller
+; runtime (base_library.zip and python3*.dll, no links), see LegacyPythonRuntime.
+Type: filesandordirs; Name: "{app}\_internal"; Check: LegacyPythonRuntime('_internal')
 ; Setup lays down a known-good copy, so an in-app update's leftovers are no longer
 ; needed: the backups the updater moved aside and its recovery record. Left in place
 ; they block every later in-app update. Exact names only; user files stay.
 Type: files; Name: "{app}\HaloBattery.exe.old"
-Type: filesandordirs; Name: "{app}\_internal.old"
+Type: filesandordirs; Name: "{app}\_internal.old"; Check: LegacyPythonRuntime('_internal.old')
 Type: files; Name: "{app}\.halobattery-update.json"
 
 [UninstallDelete]
-; Updated program libraries may not be in the original uninstall log. User data
+; Files installed by [Files] are uninstalled from the log. User data
 ; (portable.txt, config/history, iconify and settings-window.json) stays at {app}.
 ; Never recursively delete the install root: it can contain the user's own files.
-Type: filesandordirs; Name: "{app}\_internal"
+; v2 never creates "_internal" (setup already removed a v1.18 runtime above), and
+; [UninstallDelete] Check functions run at install time, so no recursive entry here.
 Type: dirifempty; Name: "{app}"
 
 [Code]
@@ -186,6 +193,77 @@ begin
     Result := MsgBox('Halo Battery ' + Installed + ' is installed, which is newer than {#AppVersion}.' + #13#10 +
                      'Replace it with the older version? Your settings are kept.',
                      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+end;
+
+{ Do not move a registered install: its old uninstall log, shortcuts and running
+  copy would otherwise be left behind. Also enforce this for silent /DIR runs.
+  Ported from HeyOkay/HaloBattery 7e2fd0b2 (#631) and 449a85f8 (#634). }
+function ExistingInstallDirectoryError(Previous, Selected: String): String;
+begin
+  Result := '';
+  { A stale registry entry must not strand users on a deleted/disconnected path.
+    Keep the guard for a repairable install with only its uninstaller left. }
+  if Previous = '' then
+    Exit;
+  if not FileExists(AddBackslash(Previous) + '{#AppExe}') and
+     not FileExists(AddBackslash(Previous) + 'unins000.exe') then
+    Exit;
+  if CompareText(RemoveBackslashUnlessRoot(ExpandFileName(Selected)),
+                 RemoveBackslashUnlessRoot(ExpandFileName(Previous))) <> 0 then
+    Result := 'Halo Battery is already installed in ' + Previous + '.' + #13#10 +
+      'Use that folder to update or repair. To change folders, uninstall first and keep your settings.';
+end;
+
+function InstallDirectoryError(): String;
+var
+  Previous: String;
+begin
+  Result := '';
+#ifdef IsolatedVerification
+  { The verification build must not inspect a real installed location. }
+  Exit;
+#endif
+  Previous := '';
+  RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', Previous);
+  if Previous = '' then
+    RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: App Path', Previous);
+  Result := ExistingInstallDirectoryError(Previous, ExpandConstant('{app}'));
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  ErrorText: String;
+begin
+  Result := True;
+  if CurPageID <> wpSelectDir then
+    Exit;
+  ErrorText := InstallDirectoryError();
+  Result := ErrorText = '';
+  if not Result then
+    MsgBox(ErrorText, mbError, MB_OK);
+end;
+
+{ Unique zero-length probe: never overwrite an existing user file.
+  https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-gettempfilenamew }
+function InstallerTempFile(Path, Prefix: String; Unique: Cardinal; FileName: String): Cardinal;
+  external 'GetTempFileNameW@kernel32.dll stdcall';
+
+function WritableInstallDirectoryError(): String;
+var
+  Probe, Directory: String;
+begin
+  Directory := ExpandConstant('{app}');
+  Result := 'Choose a folder you can write to without administrator permission. ' +
+    'Halo Battery needs this access for in-app updates.';
+  if not ForceDirectories(Directory) then
+    Exit;
+  Probe := StringOfChar(#0, 260);
+  if InstallerTempFile(Directory, 'hbu', 0, Probe) = 0 then
+    Exit;
+  SetLength(Probe, Pos(#0, Probe) - 1);
+  if not DeleteFile(Probe) then
+    Exit;
+  Result := '';
 end;
 
 { Native handle types follow the installer bitness, including 32-bit setup on
@@ -323,11 +401,66 @@ begin
   end;
 end;
 
-function SafeLegacyCleanup(): Boolean;
+{ A plain (non-reparse) file directly inside Directory whose name matches Pattern. }
+function HasPlainFile(const Directory, Pattern: String): Boolean;
+var
+  FindRec: TFindRec;
 begin
+  Result := False;
+  if FindFirst(AddBackslash(Directory) + Pattern, FindRec) then
+  try
+    repeat
+      if ((FindRec.Attributes and $10) = 0) and ((FindRec.Attributes and $400) = 0) then
+      begin
+        Result := True;
+        Exit;
+      end;
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+end;
+
+{ The install folder is user-selectable, so a folder named "_internal" there is
+  not necessarily ours. Only the v1.18 PyInstaller one-folder runtime qualifies:
+  a real (non-reparse) directory holding both PyInstaller's base_library.zip and
+  a python3*.dll. Anything else is left untouched. }
+function IsPyInstallerRuntime(const Path: String): Boolean;
+var
+  Attributes: Cardinal;
+begin
+  Result := False;
+  Attributes := InstallerFileAttributes(Path);
+  if (Attributes = $FFFFFFFF) or ((Attributes and $10) = 0) or ((Attributes and $400) <> 0) then
+    Exit;
+  Result := HasPlainFile(Path, 'base_library.zip') and HasPlainFile(Path, 'python3*.dll');
+end;
+
+{ [InstallDelete] Check: re-evaluated immediately before the recursive delete.
+  Never follows links: the application root and the whole tree must be link-free. }
+function LegacyPythonRuntime(const Name: String): Boolean;
+var
+  Path: String;
+begin
+  Path := ExpandConstant('{app}\' + Name);
+  Result := SafeApplicationRoot() and IsPyInstallerRuntime(Path) and SafeLegacyTree(Path);
+  if Result then
+    Log('Removing the legacy v1.18 Python runtime: ' + Path)
+  else if DirExists(Path) then
+    Log('Keeping ' + Path + ': not a link-free v1.18 Python runtime.');
+end;
+
+{ A legacy runtime that will be deleted must be link-free; an unrelated folder of
+  the same name is never deleted, so its contents cannot block setup. }
+function SafeLegacyCleanup(): Boolean;
+var
+  Internal, Backup: String;
+begin
+  Internal := ExpandConstant('{app}\_internal');
+  Backup := ExpandConstant('{app}\_internal.old');
   Result := SafeApplicationRoot() and
-    SafeLegacyTree(ExpandConstant('{app}\_internal')) and
-    SafeLegacyTree(ExpandConstant('{app}\_internal.old'));
+    (not IsPyInstallerRuntime(Internal) or SafeLegacyTree(Internal)) and
+    (not IsPyInstallerRuntime(Backup) or SafeLegacyTree(Backup));
 end;
 
 function IsInstallProcess(Process: THandle): Boolean;
@@ -553,6 +686,13 @@ begin
     Result := 'Refusing a linked, drive-root or unexpected application directory.';
     Exit;
   end;
+  { Silent installs skip page events: validate the folder before stopping the old app (#631). }
+  Result := InstallDirectoryError();
+  if Result <> '' then
+    Exit;
+  Result := WritableInstallDirectoryError();
+  if Result <> '' then
+    Exit;
   Result := CloseApp();
   if (Result = '') and not SafeLegacyCleanup() then
     Result := 'Refusing to remove linked or unreadable legacy application files.';
@@ -562,7 +702,8 @@ function InitializeUninstall(): Boolean;
 var
   ErrorText: String;
 begin
-  if not SafeLegacyCleanup() then
+  { Uninstall no longer deletes any tree recursively; only the root must be safe. }
+  if not SafeApplicationRoot() then
   begin
     Result := False;
     SuppressibleMsgBox('Refusing a linked or unexpected application directory.', mbError, MB_OK, IDOK);

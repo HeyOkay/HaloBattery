@@ -72,13 +72,15 @@ public sealed partial class MchoseProvider : IDeviceProvider
     public static IReadOnlyList<HidDeviceInfo> SelectCollections(int vid, int pid, IReadOnlyList<HidDeviceInfo> ifaces)
     {
         if (vid is < 0 or > 65535 || !VendorIds.Contains((ushort)vid)) return [];
-        if (vid == 0x3837 && !IsNewMouse(pid) && pid != 0x1018 && !IsHeadset(pid) || vid == 0xa8a5 && pid != 0x2255 || vid == 0x2023 && !IsA5(pid) || vid == 0x3837 && pid == 0x6044) return [];
+        if (vid == 0x3837 && !IsNewMouse(pid) && !IsMcTarget(pid) && !IsHeadset(pid) || vid == 0xa8a5 && pid != 0x2255 || vid == 0x2023 && !IsA5(pid) || vid == 0x3837 && pid == 0x6044) return [];
         IEnumerable<HidDeviceInfo> cols = ifaces.Where(d => d.UsagePage >= 0xff00);
         if (vid == 0xa8a5) cols = cols.Where(d => d.UsagePage == 0xff01);
         else if (vid == 0x2023) cols = cols.Where(d => d.UsagePage == 0xffff);
         else if (pid == 0x6045) cols = cols.Where(d => d.UsagePage == 0xff90 && d.Usage == 1);
+        // the R9's ff07:0222 collection is the only one that answered (measured, #618)
+        else if (pid == R9Pid) cols = cols.Where(d => d.UsagePage == 0xff07 && d.Usage == 0x0222);
         else if (IsHeadset(pid)) cols = cols.OrderBy(d => d.UsagePage != 0xff00);
-        else if (vid == 0x3837) cols = cols.Where(d => d.InterfaceNumber == 2 && d.UsagePage == 0xff01 && d.Usage == 1);
+        else if (vid == 0x3837) cols = cols.Where(d => d.InterfaceNumber == 2 && d.UsagePage == McTargetPage(pid) && d.Usage == 1);
         else cols = cols.OrderBy(d => d.UsagePage != 0xff01).ThenBy(d => d.Usage != 1);
         return cols.ToArray();
     }
@@ -97,9 +99,9 @@ public sealed partial class MchoseProvider : IDeviceProvider
         {
             token.ThrowIfCancellationRequested(); int vid = group.Key.Vid, pid = group.Key.Pid; var ifaces = group.ToArray();
             if (vid == 0x3837 && pid == 0x6044) continue;
-            string key = DeviceKey(vid, pid); kinds[key] = IsHeadset(pid) ? "headset" : "mouse";
+            string key = DeviceKey(vid, pid); kinds[key] = IsHeadset(pid) ? "headset" : IsMcKeyboard(pid) ? "keyboard" : "mouse";
             string product = (ifaces[0].Product ?? "").Trim();
-            if (vid == 0x3837 && !IsNewMouse(pid) && pid != 0x1018 && !IsHeadset(pid)) { Note($"[MCHOSE] vid={vid:x4} pid={pid:x4}: legacy mouse query held; no sourced target for this product"); continue; }
+            if (vid == 0x3837 && !IsNewMouse(pid) && !IsMcTarget(pid) && !IsHeadset(pid)) { Note($"[MCHOSE] vid={vid:x4} pid={pid:x4}: legacy mouse query held; no sourced target for this product"); continue; }
             if (product.Length != 0 && (!names.ContainsKey(key) || product.Contains('+'))) names[key] = product;
             if (vid == 0xa8a5 && pid != 0x2255 || vid == 0x2023 && !IsA5(pid)) continue;
             var cols = SelectCollections(vid, pid, ifaces);
@@ -113,8 +115,8 @@ public sealed partial class MchoseProvider : IDeviceProvider
                 { var got = await ReadGuarded(() => ReadG7(d.Path, token), token).ConfigureAwait(false); if (got is { } reading) Add(reading.Level, reading.Charging); }
                 else if (vid == 0x2023)
                 { var got = await ReadGuarded(() => ReadA5(d.Path, token), token).ConfigureAwait(false); if (got is { } reading) Add(reading.Level, reading.Charging); }
-                else if (vid == 0x3837 && pid == 0x1018)
-                { var got = await ReadGuarded(() => ReadMc(d.Path, token), token).ConfigureAwait(false); if (got is { } reading) Add(reading.Level, reading.Charging); }
+                else if (vid == 0x3837 && IsMcTarget(pid))
+                { var got = await ReadGuarded(() => ReadMc(d.Path, token, pid), token).ConfigureAwait(false); if (got is { } reading) Add(reading.Level, reading.Charging); }
                 else if (IsHeadset(pid))
                 {
                     var got = await ReadGuarded(() => readerOverrides?.Headset is { } reader ? reader(d.Path, pid, token) : ReadHeadset(d.Path, pid, token), token).ConfigureAwait(false);
@@ -135,12 +137,15 @@ public sealed partial class MchoseProvider : IDeviceProvider
             if (row.Key == DeviceKey(0xa8a5, 0x2255))
             { level = SmoothG7(reading.Level, reading.Charging); Note($"    G7 raw={reading.Level}% smoothed={(level is null ? "waiting for a usable reading" : level + "%")}"); }
             token.ThrowIfCancellationRequested(); last[row.Key] = new(level, reading.Charging, clock.UnixSeconds);
-            output.Add(new(row.Key, DisplayName(row.Key), level, reading.Charging, true, Name, Kind: kinds.GetValueOrDefault(row.Key, "mouse")));
+            // the K87 V3 keyboard only relays a level while it is awake: a keypress refreshes it
+            bool wake = IsMcKeyboard(reading.Pid); if (wake) wakeKeys.Add(row.Key);
+            output.Add(new(row.Key, DisplayName(row.Key), level, reading.Charging, true, Name, Kind: kinds.GetValueOrDefault(row.Key, "mouse"), WakeOnInput: wake));
         }
         double now = clock.UnixSeconds;
         foreach (var row in last)
             if (!found.ContainsKey(row.Key) && now - row.Value.When < 300)
-                output.Add(new(row.Key, DisplayName(row.Key), row.Value.Level, row.Value.Charging, false, Name, Kind: kinds.GetValueOrDefault(row.Key, "mouse")));
+                // a K87 that stopped answering keeps its input-triggered refresh (review on #688)
+                output.Add(new(row.Key, DisplayName(row.Key), row.Value.Level, row.Value.Charging, false, Name, Kind: kinds.GetValueOrDefault(row.Key, "mouse"), WakeOnInput: wakeKeys.Contains(row.Key)));
         token.ThrowIfCancellationRequested(); return output;
     }
 }

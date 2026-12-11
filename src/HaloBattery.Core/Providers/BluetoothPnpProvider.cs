@@ -190,19 +190,30 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
         public bool? Pnp, Win;
         public object? RootName, NodeName, WinName;
         public string Kind = "";
+        // Every charging state a node of this address reported: 0, 1, or null for anything else.
+        public readonly HashSet<int?> ChargeStates = [];
         public IReadOnlyDictionary<string, object?> Snapshot() => new Dictionary<string, object?>
         {
             ["level"] = Level, ["pnp_conn"] = Pnp, ["aep_conn"] = Win,
             ["name"] = NodeName, ["root_name"] = RootName, ["aep_name"] = WinName,
-            ["status_ok"] = StatusOk, ["aep_err"] = WinError, ["kind"] = Kind, ["audio"] = Audio
+            ["status_ok"] = StatusOk, ["aep_err"] = WinError, ["kind"] = Kind, ["audio"] = Audio,
+            ["charge_states"] = new Dictionary<string, object?> { ["set"] = ChargeStates.OrderBy(value => value is null ? "null" : value.Value.ToString(CultureInfo.InvariantCulture), StringComparer.Ordinal).ToArray() }
         };
     }
     private sealed record GroupNode(string Id, object? Name, string Status);
-    private sealed record GroupProperty(string Id, object? Battery, bool? Connected);
+    // ChargeReported: the node has a System.Devices.ChargingState property, whatever its value.
+    private sealed record GroupProperty(string Id, object? Battery, bool? Connected, bool ChargeReported = false, object? Charge = null);
     private List<DeviceStatus> Group(BluetoothSnapshot snapshot) => GroupRows(
         snapshot.Nodes.Select(node => new GroupNode(node.InstanceId, node.Name, node.Status)).ToArray(),
-        snapshot.Nodes.Select(node => new GroupProperty(node.InstanceId, node.Battery, node.Connected)).ToArray(),
+        snapshot.Nodes.Select(node => new GroupProperty(node.InstanceId, node.Battery, node.Connected, node.ChargeState is not null, node.ChargeState)).ToArray(),
         snapshot.Connections, levels, null);
+    // providers/bluetooth.py (#608): only an integer 0 (not charging) or 1 (charging) is a state.
+    private static int? ChargeState(object? value) => value switch
+    {
+        int integer when integer is 0 or 1 => integer,
+        uint integer when integer is 0 or 1 => (int)integer,
+        _ => null
+    };
 
     private static List<DeviceStatus> GroupRows(IReadOnlyList<GroupNode> nodes, IReadOnlyList<GroupProperty> properties,
         IReadOnlyList<BluetoothConnection> connections, IDictionary<string, int> savedLevels,
@@ -239,6 +250,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
                     state.StatusOk |= node.Status.Equals("OK", StringComparison.OrdinalIgnoreCase);
                 }
             }
+            if (property.ChargeReported) state.ChargeStates.Add(ChargeState(property.Charge));
             if (property.Connected is not null) state.Pnp = (state.Pnp ?? false) || property.Connected.Value;
         }
         foreach (var connection in connections)
@@ -263,8 +275,13 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             if (name is not string text) throw new InvalidOperationException("Invalid Bluetooth name.");
             bool connected = state.Win ?? state.Pnp ?? (!state.WinError && state.StatusOk);
             if (!connected) continue;
-            result.Add(new("bt:" + mac, text.Trim(), level, Online: !cached, Source: "bluetooth",
-                Kind: state.Kind.Length > 0 ? state.Kind : state.Audio ? "headset" : "", ChargingKnown: !cached, PollingStale: cached));
+            var states = state.ChargeStates;
+            bool charging = !cached && states.Count == 1 && states.Contains(1);
+            // Keep level-only devices eligible for their existing battery notifications.
+            // An explicit Unknown or conflicting service-node reports suppress those alerts.
+            bool known = !cached && (states.Count == 0 || (states.Count == 1 && (states.Contains(0) || states.Contains(1))));
+            result.Add(new("bt:" + mac, text.Trim(), level, charging, Online: !cached, Source: "bluetooth",
+                Kind: state.Kind.Length > 0 ? state.Kind : state.Audio ? "headset" : "", ChargingKnown: known, PollingStale: cached));
         }
         return result;
     }
@@ -348,6 +365,8 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
         JsonValueKind.Number => value.GetDouble(),
         _ => null
     };
+    /// <summary>System.Devices.ChargingState, the K_CHARGE of providers/bluetooth_native.py (#608).</summary>
+    public const string ChargeKey = "{49CD1F76-5626-4B17-A4E8-18B4AA1A2213} 11";
     public static IReadOnlyList<DeviceStatus> GroupDevices(JsonElement data, IDictionary<string, int>? lastLevels = null,
         Action<string, IReadOnlyDictionary<string, object?>>? observeSlot = null)
     {
@@ -361,7 +380,9 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             string id = JsonText(Field(property, "id")) ?? "", key = JsonText(Field(property, "key")) ?? "";
             object? battery = key.Equals("{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2", StringComparison.OrdinalIgnoreCase) ? Scalar(Field(property, "data")) : null;
             bool? connected = key.Equals("{83DA6326-97A6-4088-9453-A1923F573B29} 15", StringComparison.OrdinalIgnoreCase) ? AsBoolean(Scalar(Field(property, "data"))) : null;
-            return new GroupProperty(id, battery, connected);
+            // K_CHARGE / System.Devices.ChargingState (#608); the key is compared upper-cased like Python.
+            bool charge = key.ToUpperInvariant() is ChargeKey or "SYSTEM.DEVICES.CHARGINGSTATE";
+            return new GroupProperty(id, battery, connected, charge, charge ? Scalar(Field(property, "data")) : null);
         }).ToArray();
         var connections = aep.Select(value =>
         {

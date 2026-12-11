@@ -1,0 +1,110 @@
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Providers.Vendors.Shared;
+using HaloBattery.Core.Transport;
+
+namespace HaloBattery.Core.Providers.Vendors;
+
+// providers/atk_n9.py (#604): ATK N9 Pro serial battery reader (373b:11cb receiver).
+// Source: ibroxiim/atk-n9-mac at d95a2d36f673456d7cada9aa2db102d2b01064e6,
+// tools/diagnose.py lines 36-78 (run, status and battery) and native/native_host.py
+// lines 68-82 (9600 baud, 8N1). Only category 0 GETs 4 and 3 are sent; no EQ,
+// microphone, firmware or configuration writes. N9 Pro is untested in that source.
+// Windows uses the original 64-byte command, without the macOS CDC workaround.
+public sealed class AtkN9Provider : IDeviceProvider, IRefreshIntervalProvider
+{
+    public const ushort VendorId = 0x373b, ProductId = 0x11cb;
+    public const int FrameSize = 64, BaudRate = 9600, ReadTimeoutMilliseconds = 100, WriteTimeoutMilliseconds = 500;
+    public const double ReplyTimeoutSeconds = 1.0;
+    /// <summary>Power cycling the headset leaves the USB receiver present, so hotplug cannot
+    /// wake the ordinary battery polling interval: re-read every five seconds instead.</summary>
+    public const double Refresh = 5.0;
+    public const string ModelName = "ATK N9 Pro";
+    private readonly IAtkN9SerialTransport serial;
+    private readonly Func<double> monotonic;
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly List<string> diagnostics = [];
+    public string Name => "atk_n9";
+    public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
+    public double? RefreshInterval { get; private set; }
+    /// <param name="monotonicSeconds">The reply deadline's clock (default: a stopwatch, or the injected test clock).</param>
+    public AtkN9Provider(IAtkN9SerialTransport? serial = null, IClock? clock = null, Func<double>? monotonicSeconds = null)
+    { this.serial = serial ?? new AtkN9SerialTransport(); monotonic = ProviderMonotonic.Resolve(monotonicSeconds, clock); }
+
+    public static byte[] MakeRequest(int command)
+    {
+        if (command is not (3 or 4)) throw new ArgumentOutOfRangeException(nameof(command), "Only battery and link queries are supported");
+        var frame = new byte[FrameSize]; frame[0] = 2; frame[2] = (byte)command; return frame;
+    }
+    // parse_reply: a complete, matching GET reply; the value is the second payload byte.
+    private static int? Value(ReadOnlySpan<byte> frame, int command) =>
+        frame.Length == FrameSize && frame[0] is >= 4 and <= 63 && frame[1] == 0 && frame[2] == command ? frame[4] : null;
+    /// <summary>Command 4: 1 = the headset is linked, 0 = it is off; anything else is no reply.</summary>
+    public static bool? ParseLink(ReadOnlySpan<byte> frame) => Value(frame, 4) switch { 0 => false, 1 => true, _ => null };
+    /// <summary>Command 3: bits 0-6 the percentage (0..100), bit 7 charging.</summary>
+    public static (int Level, bool Charging)? ParsePower(ReadOnlySpan<byte> frame) =>
+        Value(frame, 3) is int value && (value & 0x7f) <= 100 ? (value & 0x7f, (value & 0x80) != 0) : null;
+
+    public async Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default)
+    {
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { return Poll(cancellationToken); }
+        finally { gate.Release(); }
+    }
+
+    /// <summary>_query: one GET, then 64-byte frames (assembled across reads) until a matching
+    /// reply or the one-second deadline. Returns the matching frame, or null.</summary>
+    public byte[]? Query(IAtkN9SerialConnection port, int command, CancellationToken token = default)
+    {
+        port.ResetInputBuffer();
+        var request = MakeRequest(command);
+        if (port.Write(request) != request.Length) { diagnostics.Add("  incomplete serial write"); return null; }
+        var buffer = new List<byte>(FrameSize);
+        double deadline = monotonic() + ReplyTimeoutSeconds;
+        while (monotonic() < deadline)
+        {
+            token.ThrowIfCancellationRequested();
+            buffer.AddRange(port.Read(FrameSize - buffer.Count));
+            if (buffer.Count < FrameSize) continue;
+            byte[] frame = buffer.ToArray(); buffer.Clear();
+            diagnostics.Add($"  command {command}: {Hex(frame, 12)}");
+            if (command == 4 ? ParseLink(frame) is not null : ParsePower(frame) is not null) return frame;
+        }
+        diagnostics.Add($"  no matching reply to command {command}");
+        return null;
+    }
+
+    private IReadOnlyList<DeviceStatus> Poll(CancellationToken token)
+    {
+        diagnostics.Clear(); RefreshInterval = null; token.ThrowIfCancellationRequested();
+        if (!serial.Available) { diagnostics.Add("[ATK N9] serial transport is unavailable"); return []; }
+        IReadOnlyList<AtkN9SerialPort> ports;
+        try { ports = serial.Ports(); }
+        catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add($"[ATK N9] enumeration: {e.Message}"); return []; }
+        var output = new List<DeviceStatus>();
+        foreach (var info in ports)
+        {
+            token.ThrowIfCancellationRequested();
+            if (info.Vid != VendorId || info.Pid != ProductId) continue;
+            RefreshInterval = Refresh;
+            diagnostics.Add($"[ATK N9 Pro] {VendorId:x4}:{ProductId:x4} {info.Device}");
+            try
+            {
+                using var port = serial.Open(info.Device, BaudRate, ReadTimeoutMilliseconds, WriteTimeoutMilliseconds);
+                var link = Query(port, 4, token);
+                if (link is null || ParseLink(link) is not bool connected) continue;
+                string key = "atk_n9:" + (string.IsNullOrEmpty(info.SerialNumber) ? info.Device : info.SerialNumber);
+                if (!connected)
+                {
+                    output.Add(new(key, ModelName, null, false, false, Name, Kind: "headset", ChargingKnown: false));
+                    continue;
+                }
+                if (Query(port, 3, token) is { } power && ParsePower(power) is { } reading)
+                    output.Add(new(key, ModelName, reading.Level, reading.Charging, true, Name, Kind: "headset"));
+            }
+            catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException or InvalidOperationException or TimeoutException)
+            { diagnostics.Add($"  serial: {e.Message}"); }
+        }
+        return output;
+    }
+    private static string Hex(byte[] data, int limit) => string.Join(" ", data.Take(limit).Select(b => b.ToString("x2")));
+}

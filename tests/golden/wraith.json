@@ -1,7 +1,7 @@
 {
   "provider": "wraith",
   "schema_version": 1,
-  "source_sha256": "944830898f67ddfa9f4ee9db0dbd9b007fc9764aa2f592cf4ea32410fdf42ee8",
+  "source_sha256": "e43fa58c3910f32ba163cf3e3903eec9af2f295cdcadb37ef7b42bd129fe5794",
   "vectors": [
     {"callable": "model_name", "enumeration": [], "expected": {"return": "Wraith W1 Freestyle"}, "input": {"unsupported": [], "values": {"model": 20}}, "observability": {"initial_state": "original Python test fixture; not serialized", "missing_identity_fields": "not observed; not fabricated", "rate_limit_dedup": "returned DeviceStatus fields only; additional assertions remain in Python test", "replay_limit": "observation only; dependencies, object state and handles are not a standalone replay recipe"}, "provider": "wraith", "replay": "python-test-context", "scope": "test-boundary", "test": "test_device_wdbm_wraith.ParseTests.test_names", "transport": []},
     {"callable": "model_name", "enumeration": [], "expected": {"return": "Wraith W1"}, "input": {"unsupported": [], "values": {"model": 18}}, "observability": {"initial_state": "original Python test fixture; not serialized", "missing_identity_fields": "not observed; not fabricated", "rate_limit_dedup": "returned DeviceStatus fields only; additional assertions remain in Python test", "replay_limit": "observation only; dependencies, object state and handles are not a standalone replay recipe"}, "provider": "wraith", "replay": "python-test-context", "scope": "test-boundary", "test": "test_device_wdbm_wraith.ParseTests.test_names", "transport": []},

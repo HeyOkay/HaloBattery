@@ -16,6 +16,7 @@ namespace HaloBattery.Core.Config;
 public sealed partial class ConfigStore
 {
     public const int DefaultPollIntervalSeconds = 15;
+    private const string LegacyAutoUpdateKey = "auto_install_updates";
     private static readonly ConcurrentDictionary<string, object> Gates = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private readonly object gate;
     private readonly Func<bool> canWrite;
@@ -28,7 +29,7 @@ public sealed partial class ConfigStore
         "badges",
         "animation",
         "update_check",
-        "auto_install_updates",
+        "update_auto",
         "fluent_menu",
         "playstation_full_mode",
         "time_left",
@@ -41,6 +42,7 @@ public sealed partial class ConfigStore
     private static readonly HashSet<string> Languages = [
         "en",
         "fr",
+        "de",
         "es",
         "pt",
         "pl",
@@ -73,7 +75,7 @@ public sealed partial class ConfigStore
         ["animation"] = true,
         ["icon_theme"] = "auto",
         ["update_check"] = true,
-        ["auto_install_updates"] = false,
+        ["update_auto"] = false,
         ["fluent_menu"] = true,
         ["playstation_full_mode"] = false,
         ["disabled_providers"] = new JsonArray(),
@@ -142,6 +144,15 @@ public sealed partial class ConfigStore
                 {
                     config[key] = normalized;
                 }
+            }
+
+            // Unreleased C# builds stored the opt-in as "auto_install_updates"; Python #631 (and
+            // every Python profile) names it "update_auto". Adopt a typed legacy value once.
+            if (config.TryGetPropertyValue(LegacyAutoUpdateKey, out var legacy) && config.Remove(LegacyAutoUpdateKey)
+                && !saved.ContainsKey("update_auto")
+                && legacy is JsonValue flag && flag.GetValueKind() is JsonValueKind.True or JsonValueKind.False)
+            {
+                config["update_auto"] = flag.GetValueKind() == JsonValueKind.True;
             }
 
             if (initializeLanguage && !saved.ContainsKey("language"))

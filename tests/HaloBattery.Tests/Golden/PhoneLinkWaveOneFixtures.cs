@@ -33,6 +33,42 @@ internal static class PhoneLinkWaveOneFixtures
     }
     internal static PhoneLinkSnapshot Snapshot(JsonObject? card = null, JsonObject? metadata = null, double modified = Now) =>
         new(JsonSerializer.SerializeToElement(card ?? Card()), JsonSerializer.SerializeToElement(metadata ?? Metadata(Identity())), modified);
+
+    /// <summary>test_phone_link.status_icon: a filled disc like Phone Link's connected status icon
+    /// (PIL ImageDraw.ellipse((4, 4, size - 5, size - 5)) on a transparent canvas) as a PNG data URL.</summary>
+    internal static string StatusIcon(byte r = 108, byte g = 202, byte b = 95, int size = 40)
+    {
+        using var bitmap = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(size, size, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Unpremul));
+        using (var canvas = new SkiaSharp.SKCanvas(bitmap))
+        using (var paint = new SkiaSharp.SKPaint { Color = new SkiaSharp.SKColor(r, g, b, 255), IsAntialias = false, Style = SkiaSharp.SKPaintStyle.Fill })
+        {
+            canvas.Clear(SkiaSharp.SKColors.Transparent);
+            canvas.DrawOval(new SkiaSharp.SKRect(4, 4, size - 4, size - 4), paint);
+        }
+        using var image = SkiaSharp.SKImage.FromBitmap(bitmap);
+        using var png = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        return "data:image/png;base64," + Convert.ToBase64String(png.ToArray());
+    }
+
+    /// <summary>test_phone_link.localized: battery row in another language, green connected icon.</summary>
+    internal static JsonObject Localized(string label, string text, string name = "Tablet", string connected = "Verbunden mit Ihrem PC", string? icon = null)
+    {
+        var value = Card(name: name);
+        value["speak"] = name + " - " + connected;
+        var columns = value["body"]![5]!["columns"]!;
+        columns[1]!["items"] = new JsonArray(new JsonObject { ["type"] = "Image", ["tooltip"] = connected, ["url"] = icon ?? StatusIcon() });
+        columns[4]!["items"]![0]!["tooltip"] = label;
+        columns[6]!["items"]![0]!["tooltip"] = label;
+        columns[6]!["items"]![0]!["items"] = new JsonArray(new JsonObject { ["type"] = "TextBlock", ["text"] = text });
+        return value;
+    }
+
+    private static JsonObject Labelled(string label)
+    {
+        var value = Card();
+        foreach (int index in new[] { 4, 6 }) value["body"]![5]!["columns"]![index]!["items"]![0]!["tooltip"] = label;
+        return value;
+    }
     internal static async Task<IReadOnlyList<IReadOnlyList<DeviceStatus>>> ReplayAsync(string fullTest)
     {
         var results = new List<IReadOnlyList<DeviceStatus>>();
@@ -119,6 +155,79 @@ internal static class PhoneLinkWaveOneFixtures
                 foreach (var error in new Exception[] { new IOException("PRIVATE-DATA"), new InvalidDataException("PRIVATE-DATA") })
                     await Poll(new PhoneLinkProvider(() => throw error)); break;
             case "test_construction_does_not_read_state_and_diagnostics_are_copied": await Fresh(Snapshot()); break;
+            case "test_regional_space_before_percent_is_read":
+                foreach (string space in new[] { " ", "\u00a0", "\u202f" })
+                    foreach (bool charging in new[] { false, true })
+                        await Fresh(Snapshot(Labelled("Battery 52" + space + "% remaining" + (charging ? ", charging" : ""))));
+                break;
+            case "test_percent_sign_before_number_and_arabic_percent_are_read":
+                foreach (string text in new[] { "%52", "% 52", "%\u00a052", "52\u066a", "52 \u066a", "\u066a52" })
+                    await Fresh(Snapshot(Labelled("Battery " + text + " remaining, charging")));
+                break;
+            case "test_power_saving_keeps_level_with_charging_unknown":
+                foreach (string text in new[] { "52%", "52 %", "%52" }) await Fresh(Snapshot(Labelled("Battery " + text + " remaining, power saving")));
+                break;
+            case "test_any_language_level_is_read_with_charging_unknown":
+                foreach (var (label, text, connected) in new[]
+                {
+                    ("Akku: 52 % verbleibend", "52 %", "Verbunden mit Ihrem PC"),
+                    ("\u7535\u6c60\u5269\u4f59 52%", "52%", "\u5df2\u8fde\u63a5\u5230\u4f60\u7684\u7535\u8111"),
+                    ("\u7535\u6c60\u5269\u4f59 52%\uff0c\u6b63\u5728\u5145\u7535", "52%", "\u5df2\u8fde\u63a5"),
+                    ("\u30d0\u30c3\u30c6\u30ea\u30fc \u6b8b\u91cf 52%", "52%", "PC \u306b\u63a5\u7d9a\u3057\u307e\u3057\u305f"),
+                    ("Pil %52 kald\u0131", "%52", "Bilgisayar\u0131n\u0131za ba\u011fl\u0131"),
+                    ("\u0627\u0644\u0628\u0637\u0627\u0631\u064a\u0629 \u0665\u0662\u066a", "\u0665\u0662\u066a", "\u0645\u062a\u0635\u0644"),
+                    ("\uBC30\uD130\uB9AC 52\uff05 \ub0a8\uc74c", "52\uff05", "PC\uc5d0 \uc5f0\uacb0\ub428"),
+                }) await Fresh(Snapshot(Localized(label, text, connected: connected)));
+                break;
+            case "test_any_language_name_must_be_one_linked_phone_before_the_dash":
+            {
+                await Fresh(Snapshot(Localized("Akku: 52 % verbleibend", "52 %", "Kasparas's S26 Ultra"), Metadata(Identity("Kasparas's S26 Ultra"))));
+                // Two linked names that both fit the start of the card are ambiguous.
+                await Fresh(Snapshot(Localized("Akku: 52 % verbleibend", "52 %", "Tab - A"), Metadata(Identity("Tab"), Identity("Tab - A", Two))));
+                foreach (string speak in new[] { "Tablet", "Tablet -", "Other - Verbunden", " - Verbunden" })
+                { var value = Localized("Akku: 52 % verbleibend", "52 %"); value["speak"] = speak; await Fresh(Snapshot(value)); }
+                break;
+            }
+            case "test_any_language_needs_the_green_connected_icon":
+            {
+                foreach (string icon in new[] { StatusIcon(128, 128, 128), StatusIcon(196, 43, 28), "", "data:image/png;base64,AAAA",
+                    "data:image/png;base64,!!", "https://example.invalid/icon.png", StatusIcon(size: 400) })
+                    await Fresh(Snapshot(Localized("Akku: 52 % verbleibend", "52 %", icon: icon)));
+                var value = Localized("Akku: 52 % verbleibend", "52 %"); value["body"]![5]!["columns"]![1]!["items"]![0]!["type"] = "TextBlock";
+                await Fresh(Snapshot(value)); break;
+            }
+            case "test_any_language_battery_text_must_hold_one_agreeing_percentage":
+            {
+                foreach (var (label, text) in new[] { ("Akku: 52 % verbleibend", "51 %"), ("Akku: 52 verbleibend", "52"),
+                    ("Akku 52 % verbleibend, 3 Std.", "52 %"), ("Akku: 152 % verbleibend", "152 %"),
+                    ("Akku: 5\u0662 % verbleibend", "5\u0662 %"), ("Akku: 0052 % verbleibend", "0052 %"),
+                    ("Akku: 52 % verbleibend", ""), ("Akku: 52 %  verbleibend", "52 % 1") })
+                    await Fresh(Snapshot(Localized(label, text)));
+                var value = Localized("Akku: 52 % verbleibend", "52 %"); value["body"]![5]!["columns"]![6]!["items"]![0]!.AsObject().Remove("items");
+                await Fresh(Snapshot(value)); break;
+            }
+            case "test_any_language_negative_percentages_are_refused":
+                foreach (var (label, text) in new[] { ("Akku -5 % verbleibend", "-5 %"), ("Akku \u22125 % verbleibend", "\u22125 %"), ("Pil -%5 kald\u0131", "-%5") })
+                    await Fresh(Snapshot(Localized(label, text)));
+                break;
+            case "test_english_negative_percentage_is_refused": await Fresh(Snapshot(Labelled("Battery -5% remaining"))); break;
+            case "test_only_one_regional_space_is_accepted":
+                foreach (string label in new[] { "Battery 52  % remaining", "Battery 52\t% remaining", "Battery 52 %remaining", "Battery 52 % remaining , charging",
+                    "Battery %52% remaining", "Battery 52%% remaining", "Battery % % remaining", "Battery 52 % remaining, power saving, charging",
+                    "Battery 52 % remaining, charging, power saving" })
+                    await Fresh(Snapshot(Labelled(label)));
+                break;
+            // test_bt_duplicates.PhoneFallbackTests: a card admitted at 12% and left unchanged for
+            // FRESH_CACHE_AGE + 24 hours stays last-reported (bcd34784).
+            case "test_frozen_phone_link_card_past_freshness_limit_stays_last_reported":
+            {
+                const string phone = "Kasparas's S26 Ultra";
+                var identities = new JsonObject { ["DeviceMetadatas"] = new JsonObject { ["account"] = new JsonArray(Identity(phone)) } };
+                var frozen = Snapshot(Card(12, phone), identities);
+                var clock = new OsWaveOneAdapters.Clock();
+                var provider = new PhoneLinkProvider(() => frozen, clock);
+                await Poll(provider); clock.UnixSeconds += PhoneLinkProvider.FreshCacheAge + 24 * 3600; await Poll(provider); break;
+            }
             default: throw new InvalidOperationException("Missing independently authored Phone Link fixture " + fullTest);
         }
         return results;

@@ -6,25 +6,17 @@ namespace HaloBattery.Tests.Golden;
 /// <summary>Actual Core parsers and named source fixtures, with Expected/transport used only for assertions.</summary>
 public static partial class SteelSeriesAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["steelseries"] = 716, ["steelseries_elite"] = 214 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("steelseries", "steelseries_elite");
     private static bool Grouped(GoldenObservation observation) => Counts.ContainsKey(observation.Provider) && observation.Callable.EndsWith(".poll", StringComparison.Ordinal);
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
-        var records = observations.Where(Grouped).ToArray(); var failures = new List<string>();
-        foreach (var group in records.GroupBy(record => (record.Provider, record.Test)))
-        {
-            try
-            {
-                var snapshots = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test);
-                var expected = group.Select(RecordedPollKey).ToHashSet(StringComparer.Ordinal);
-                var actual = snapshots.Select(SnapshotKey).ToHashSet(StringComparer.Ordinal);
-                Assert.Equal(group.Count(), expected.Count);
-                Assert.True(expected.SetEquals(actual), DescribeDifference(group.Key.Test, expected, actual));
-            }
-            catch (Exception error) { string message = error.Message; failures.Add($"{group.Key.Test}: {error.GetType().Name}: {message[..Math.Min(900, message.Length)]}"); }
-        }
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures)); return records;
+        var records = observations.Where(Grouped).ToArray();
+        // One named source scenario per test; golden-pending.json observations must still fail.
+        await GoldenGroups.ReplayAsync(records, r => (r.Provider, r.Test),
+            async group => (await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test)).Select(SnapshotKey),
+            RecordedPollKey, key => key.Test);
+        return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter
     {
@@ -99,7 +91,7 @@ public static partial class SteelSeriesAdapters
         return Key(steps, record.Expected.GetProperty("return"), record.Record.GetProperty("enumeration"));
     }
     private static string SnapshotKey(Snapshot snapshot) => Key(snapshot.Steps, JsonSerializer.SerializeToElement(snapshot.Statuses.Select(VendorWaveOneAdapters.Status).ToArray()), snapshot.Enumerations);
-    private static string Key(IEnumerable<HidReplayStep> steps, JsonElement statuses, JsonElement enumeration) => Canonical(enumeration) + "|" + Canonical(JsonSerializer.SerializeToElement(steps.Select(step => new { operation = step.Operation.ToString(), step.Request, step.Response, step.Result, step.Length, step.TimeoutMilliseconds, step.NonBlocking, failure = (step.Failure as GoldenTransportException)?.PythonExceptionType }))) + "|" + Canonical(statuses);
+    private static string Key(IEnumerable<HidReplayStep> steps, JsonElement statuses, JsonElement enumeration) => Canonical(GoldenEnumerations.Normalize(enumeration)) + "|" + Canonical(JsonSerializer.SerializeToElement(steps.Select(step => new { operation = step.Operation.ToString(), step.Request, step.Response, step.Result, step.Length, step.TimeoutMilliseconds, step.NonBlocking, failure = (step.Failure as GoldenTransportException)?.PythonExceptionType }))) + "|" + Canonical(statuses);
     private static string DescribeDifference(string scenario, IReadOnlySet<string> expected, IReadOnlySet<string> actual)
     {
         string missing = expected.Except(actual, StringComparer.Ordinal).Order(StringComparer.Ordinal).FirstOrDefault() ?? "", unexpected = actual.Except(expected, StringComparer.Ordinal).Order(StringComparer.Ordinal).FirstOrDefault() ?? "";

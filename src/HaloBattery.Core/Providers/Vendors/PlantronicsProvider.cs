@@ -55,7 +55,7 @@ public sealed class PlantronicsProvider : IDeviceProvider
         IHidDevice? dev = null;
         try
         {
-            try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); } catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("  open: " + e.Message); return null; }
+            try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); } catch (Exception e) when (e is IOException or ArgumentException or Win32Exception) { diagnostics.Add("  open: " + e.Message); return null; }
             try { Write(dev, [6, 1], token); } catch (Exception e) when (IsIo(e)) { diagnostics.Add("  nudge: " + e.Message); }
             foreach (var (addr, reply, label) in new[] { (0, 0, "dongle"), (0x20, 2, "headset") })
             {

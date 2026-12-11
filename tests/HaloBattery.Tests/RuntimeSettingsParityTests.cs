@@ -141,7 +141,7 @@ public sealed class RuntimeSettingsParityTests
         var payload = Status([Device,Device with {Key="hidden"}],new JsonObject { ["hidden"] = new JsonObject { ["hidden"] = false } });
         Assert.Equal(new[]{"app","devices","running","updated","updated_unix","version"},payload.Select(p=>p.Key).Order(StringComparer.Ordinal));
         var row = Assert.Single(payload["devices"]!.AsArray())!.AsObject();
-        Assert.Equal(new[]{"approx","charging","charging_known","key","kind","level","low_alert_at","name","online","polling_stale","seconds_left","text"},row.Select(p=>p.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(new[]{"approx","asleep","charging","charging_known","full","key","kind","level","low_alert_at","name","online","polling_stale","seconds_left","text"},row.Select(p=>p.Key).Order(StringComparer.Ordinal));
         Assert.Equal("Halo Battery",payload["app"]!.GetValue<string>());
         Assert.Equal("2.0.0",payload["version"]!.GetValue<string>());
         Assert.Equal("Renamed Original",row["name"]!.GetValue<string>());

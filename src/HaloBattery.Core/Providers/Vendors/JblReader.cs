@@ -49,7 +49,7 @@ public sealed class JblReader : IJblReader
                 if (Volatile.Read(ref stop) != 0) return;
                 dev = transport.OpenPath(path);
             }
-            catch (Exception e) when (e is IOException or Win32Exception) { Note("  open: " + e.Message); return; }
+            catch (Exception e) when (e is IOException or ArgumentException or Win32Exception) { Note("  open: " + e.Message); return; }
             while (Volatile.Read(ref stop) == 0)
             {
                 var r = dev.Read(64, 250);

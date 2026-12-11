@@ -2,6 +2,7 @@ name: Tests
 
 # Required .NET validation for pull requests into pre-release and main.
 # This workflow validates the single NativeAOT payload, without installation or release publication.
+# The installer's guard logic runs only in a disposable no-registry fixture (scripts/verify_installer_safety.ps1).
 # "branch-policy" only allows pre-release or hotfix/* branches to target main.
 
 on:
@@ -47,6 +48,15 @@ jobs:
 
       - name: Run full serialized .NET suite
         run: dotnet test HaloBattery.sln --configuration Release --no-build --settings tests/native-accounting.runsettings
+
+      # Compiles the production installer's folder guard, legacy-runtime guard and
+      # [InstallDelete] entries into a no-uninstall/no-registry fixture setup and runs
+      # it against disposable folders below RUNNER_TEMP. Nothing is installed.
+      - name: Verify installer folder guard and legacy cleanup with the pinned Inno compiler
+        shell: pwsh
+        run: |
+          $iscc = ./scripts/get_inno.ps1 -ToolsDirectory (Join-Path $env:RUNNER_TEMP 'halo-inno-tools')
+          ./scripts/verify_installer_safety.ps1 -CompilerPath $iscc -Workspace (Join-Path $env:RUNNER_TEMP 'halo-installer-safety')
 
       - name: Provision the pinned native cache on the ephemeral runner
         shell: pwsh

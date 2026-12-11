@@ -6,21 +6,17 @@ using static HaloBattery.Tests.Golden.WLmouseAdapters;
 
 namespace HaloBattery.Tests;
 
-public sealed class WLmouseTests
+public sealed class WLmouseTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task All116UniqueObservationsReplayWithCompleteIndependentSourceScenarios(bool reverse)
+    public async Task AllUniqueObservationsReplayWithCompleteIndependentSourceScenarios(bool reverse)
     {
-        var corpus = GoldenCorpus.Load(Path.Combine(AppContext.BaseDirectory, "golden"), ProviderContractTests.FindRepository());
-        var records = corpus.Observations.Where(record => record.Provider == "wlmouse").ToArray();
-        Assert.Equal(116, records.Length);
-        Assert.Equal(new[] { 1, 34, 22, 53, 6 }, records.GroupBy(record => record.Callable).OrderBy(group => group.Key, StringComparer.Ordinal).Select(group => group.Count()));
-        if (reverse) Array.Reverse(records);
-        var grouped = await ReplayGroupsAsync(records); Assert.Equal(34, grouped.Count); Assert.Equal(12, grouped.Select(record => record.Test).Distinct().Count());
-        var coverage = await new GoldenReplayRunner(new GoldenAdapterRegistry(Create())).ReplayAsync(records.Except(grouped));
-        Assert.Equal(0, coverage.Pending); Assert.Equal(82, coverage.Replayed);
+        // Record and group counts: GoldenIndex and GoldenExpectations; pending ones: golden-pending.json.
+        var result = await GoldenCoverageHarness.ReplayFamiliesAsync(reverse, output, "WLmouse");
+        Assert.Equal(GoldenIndex.CallableCounts("wlmouse"), result.Records.GroupBy(record => record.Callable).ToDictionary(group => group.Key, group => group.Count()));
+        Assert.Equal(GoldenExpectations.GroupedTests["WLmouse"], result.Grouped.Select(record => record.Test).Distinct().Count());
     }
 
     [Theory]

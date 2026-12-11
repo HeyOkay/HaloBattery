@@ -11,7 +11,8 @@ public sealed record AjazzSnapshot((int Level, double When)? Last, bool Charging
 // providers/ajazz.py: AJAZZ Driver1.0.7.3 captures issue74/AJ179;
 // Aiacos/ajazz-control-center03a29f7 aj_series.cpp225-264,290-312,
 // AJ159 #289 owner test4 and #427 numbered05 review. ONLYsourced reads.
-// Executable release table enablesAJ159402D; Kysona5031 held BEFOREopen.
+// Executable release table enables AJ159 402D and, since #615 (Python fa5ca055), the
+// 3151:5031 receiver (Kysona Uranus #251 / HP Professor 1 #615), named from its product string.
 public sealed class AjazzProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x249a, ProductId = 0x5c2f, WiredVendorId = 0x248a, WiredProductId = 0x5d2e, AltVendorId = 0x3151;
@@ -19,7 +20,11 @@ public sealed class AjazzProvider : IDeviceProvider
     public const int ReadSize = 33, ReadTimeoutMs = 250, ReadAttempts = 5, MaxCandidates = 6;
     public const double AsleepKeep = 300, SeriesSettleSeconds = .05;
     public static IReadOnlyList<(ushort VendorId, ushort ProductId, string Name)> AltTargets { get; } = [(AltVendorId, 0x402d, "AJAZZ AJ159 PRO"), (AltVendorId, 0x5031, "Kysona Uranus")];
-    public static IReadOnlySet<(ushort VendorId, ushort ProductId)> EnabledAltTargets { get; } = new[] { (AltVendorId, (ushort)0x402d) }.ToFrozenSet();
+    public static IReadOnlySet<(ushort VendorId, ushort ProductId)> EnabledAltTargets { get; } = new[] { (AltVendorId, (ushort)0x402d), (AltVendorId, (ushort)0x5031) }.ToFrozenSet();
+    /// <summary>ajazz.py poll label: one receiver id (5031), several brands, so it shows what the
+    /// dongle calls itself (the first collection's product string), else "2.4G wireless mouse".</summary>
+    public static string AltLabel(ushort productId, string name, IReadOnlyList<HidDeviceInfo> mine) =>
+        productId != 0x5031 ? name : (mine.Count != 0 ? (mine[0].Product ?? "").Trim() : "") is { Length: > 0 } product ? product : "2.4G wireless mouse";
     public static IReadOnlyList<int> SeriesPollLengths { get; } = [33, 65, 67];
     private readonly IHidTransport transport;
     private readonly IClock clock;
@@ -246,18 +251,18 @@ public sealed class AjazzProvider : IDeviceProvider
                     if (answer.Accepted) { state = state with { Chosen = control[0].Path.ToArray() }; alt[target.ProductId] = state; }
                 }
             }
-            string key = $"ajazz:{target.ProductId:x4}";
+            string key = $"ajazz:{target.ProductId:x4}"; string label = AltLabel(target.ProductId, target.Name, mine);
             if (got is { } reading)
             {
                 bool currentCharging = reading.Charging ?? state.Charging; double now = clock.UnixSeconds; token.ThrowIfCancellationRequested();
                 state = state with { Last = (reading.Level, now), Charging = currentCharging }; alt[target.ProductId] = state;
-                output.Add(new(key, target.Name, reading.Level, currentCharging, true, Name, Kind: "mouse", ChargingKnown: false));
+                output.Add(new(key, label, reading.Level, currentCharging, true, Name, Kind: "mouse", ChargingKnown: false));
             }
             else if (mine.Length != 0)
             {
                 bool fresh = false;
                 if (state.Last is { } cached) { double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); fresh = now - cached.When < AsleepKeep; }
-                output.Add(fresh ? new(key, target.Name, state.Last!.Value.Level, state.Charging, false, Name, Kind: "mouse", ChargingKnown: false) : new(key, target.Name, null, false, false, Name, Kind: "mouse", ChargingKnown: false));
+                output.Add(fresh ? new(key, label, state.Last!.Value.Level, state.Charging, false, Name, Kind: "mouse", ChargingKnown: false) : new(key, label, null, false, false, Name, Kind: "mouse", ChargingKnown: false));
             }
         }
         return output;

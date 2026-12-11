@@ -103,9 +103,14 @@ public sealed class GoldenAdapterRegistry(IEnumerable<IGoldenScenarioAdapter> ad
     }
 }
 
+/// <summary>
+/// Pending counts unlisted observations without an adapter; Listed counts observations in
+/// golden-pending.json, each checked to still fail (or to have no adapter yet).
+/// </summary>
 public sealed record GoldenCoverage(int Total, int Replayed, int Pending, IReadOnlyDictionary<string, int> ReplayedByAdapter, IReadOnlyDictionary<string, int> PendingByCallable)
 {
-    public override string ToString() => $"Corpus validated: {Total}; independently replayed Core observations: {Replayed}; pending explicit port/scenario adapter: {Pending}.";
+    public int Listed { get; init; }
+    public override string ToString() => $"Corpus validated: {Total}; independently replayed Core observations: {Replayed}; pending explicit port/scenario adapter: {Pending}; listed in {GoldenPending.FileName}: {Listed}.";
 }
 
 public sealed class GoldenReplayRunner(GoldenAdapterRegistry registry)
@@ -114,12 +119,23 @@ public sealed class GoldenReplayRunner(GoldenAdapterRegistry registry)
     {
         var replayed = new Dictionary<string, int>(StringComparer.Ordinal);
         var pending = new Dictionary<string, int>(StringComparer.Ordinal);
-        var total = 0;
+        var nowReplaying = new List<string>();
+        var total = 0; var listed = 0;
         foreach (var observation in observations)
         {
             cancellationToken.ThrowIfCancellationRequested();
             total++;
             var adapter = registry.Find(observation);
+            if (GoldenPending.IsPending(observation))
+            {
+                // Listed in golden-pending.json: it must still fail, or have no adapter yet.
+                listed++;
+                if (adapter is null) continue;
+                try { await ReplayOneAsync(adapter, new GoldenScenarioContext(observation, new MockHidTransport([])), cancellationToken); }
+                catch (Exception error) when (error is not OperationCanceledException) { continue; }
+                nowReplaying.Add(observation.Identity);
+                continue;
+            }
             if (adapter is null)
             {
                 var key = observation.Provider + "." + observation.Callable;
@@ -128,11 +144,23 @@ public sealed class GoldenReplayRunner(GoldenAdapterRegistry registry)
             }
 
             var context = new GoldenScenarioContext(observation, new MockHidTransport([]));
-            await ReplayOneAsync(adapter, context, cancellationToken);
+            if (GoldenPending.Discovering)
+            {
+                try { await ReplayOneAsync(adapter, context, cancellationToken); }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    GoldenPending.Discover(observation, adapter.Name + ": " + error.GetType().Name + ": " + error.Message[..Math.Min(600, error.Message.Length)]);
+                    listed++;
+                    continue;
+                }
+            }
+            else await ReplayOneAsync(adapter, context, cancellationToken);
             replayed[adapter.Name] = replayed.GetValueOrDefault(adapter.Name) + 1;
         }
 
-        return new(total, replayed.Values.Sum(), pending.Values.Sum(), replayed, pending);
+        Assert.True(nowReplaying.Count == 0, $"{nowReplaying.Count} observation(s) listed in {GoldenPending.FileName} replay now; remove their lines:{Environment.NewLine}" + string.Join(Environment.NewLine, nowReplaying));
+        GoldenPending.FailIfDiscovering();
+        return new(total, replayed.Values.Sum(), pending.Values.Sum(), replayed, pending) { Listed = listed };
     }
 
     public static async Task ReplayOneAsync(IGoldenScenarioAdapter adapter, GoldenScenarioContext context, CancellationToken cancellationToken = default)

@@ -5,24 +5,17 @@ namespace HaloBattery.Tests.Golden;
 
 public static partial class AudioLinkStatesAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["audeze"] = 133, ["fractal"] = 6, ["jbl"] = 14, ["jabra"] = 81 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("audeze", "fractal", "jbl", "jabra");
     private static bool Grouped(GoldenObservation r) => Counts.ContainsKey(r.Provider) && r.Callable.EndsWith(".poll", StringComparison.Ordinal);
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
-        var records = observations.Where(Grouped).ToArray(); var failures = new List<string>();
-        foreach (var group in records.GroupBy(r => (r.Provider, r.Test)))
-        {
-            try
-            {
-                var snapshots = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test);
-                var expected = group.Select(RecordedPollKey).ToHashSet(StringComparer.Ordinal);
-                var actual = snapshots.Where(s => s.HasGoldenOracle).Select(SnapshotKey).ToHashSet(StringComparer.Ordinal);
-                Assert.Equal(group.Count(), expected.Count); Assert.True(expected.SetEquals(actual), Difference(group.Key.Test, expected, actual));
-            }
-            catch (Exception error) { failures.Add(group.Key.Test + ": " + error.GetType().Name + ": " + error.Message[..Math.Min(1100, error.Message.Length)]); }
-        }
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures)); return records;
+        var records = observations.Where(Grouped).ToArray();
+        // One named source scenario per test; golden-pending.json observations must still fail.
+        await GoldenGroups.ReplayAsync(records, r => (r.Provider, r.Test),
+            async group => (await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test)).Where(s => s.HasGoldenOracle).Select(SnapshotKey),
+            RecordedPollKey, key => key.Test);
+        return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter
     {
@@ -45,6 +38,7 @@ public static partial class AudioLinkStatesAdapters
                 ("audeze", "is_vendor_interface") => AudezeProvider.IsVendorInterface(VendorWaveOneAdapters.Info(i.GetProperty("d"))),
                 ("audeze", "no_headset_linked") => AudezeProvider.NoHeadsetLinked(i.GetProperty("ifaces").EnumerateArray().Select(VendorWaveOneAdapters.Info).ToArray()),
                 ("fractal", "parse_state") => EncodedNullable(FractalProvider.ParseState(Input("r"), Number("device_type"))),
+                ("fractal", "_too_short") => FractalProvider.TooShort(i.GetProperty("d").TryGetProperty(i.GetProperty("field").GetString()!, out var length) && length.ValueKind == JsonValueKind.Number ? length.GetInt32() : null, Number("minimum")),
                 ("jbl", "parse_level") => JblProvider.ParseLevel(Input("r")),
                 ("jabra", "make_request") => EncodedBytes(JabraProvider.MakeRequest(Number("seq"), SourceJabraClass(r), Number("op")), "list"),
                 ("jabra", "reply_payload") => EncodedNullable(JabraProvider.ReplyPayload(Input("r"), Number("seq"), SourceJabraClass(r), Number("op")), "bytes"),

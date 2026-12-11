@@ -57,15 +57,51 @@ public sealed class GenericHidTransportTests
     }
 
     [Theory]
-    [InlineData("arbiter", 0x373e, 9, 0xffff, 0, "Akitsu", 0)]
     [InlineData("gwolves", 0x33e4, 0x3854, 0xffff, 0, "G-Wolves", 0)]
-    [InlineData("machenike", 0x248a, 0xff4c, 0x8c, 1, "L7 Mix", 1)]
-    [InlineData("ninjutso_sprime", 0x1915, 0xac1c, 0xffa0, 1, "Sprime", 0)]
-    [InlineData("royal_kludge", 0x2e3c, 0xa6, 0xff00, 1, "RK MG6 Pro", 0)]
     public async Task MissingRequiredReportCapsNeverAuthorizeADataOpen(string name, int vid, int pid, int page, int usage, string product, int iface)
     {
         var hid = Substitute.For<IHidTransport>();
         var caps = Substitute.For<IGenericHidReportCaps>();
+        hid.Enumerate((ushort)vid, 0).Returns([Info((ushort)vid, (ushort)pid, (ushort)page, (ushort)usage, product, iface)]);
+        _ = await new GenericHidProtocolProvider(name, hid, reportCaps: caps).PollAsync();
+        Assert.Single(hid.ReceivedCalls());
+        Assert.NotEmpty(caps.ReceivedCalls());
+    }
+
+    // #687 (831e1aee): these readers use hidlist.length_is / length_at_least, so a length Windows
+    // could not tell is not zero and the collection is still opened; a known wrong one is not.
+    [Theory]
+    [InlineData("arbiter", 0x373e, 9, 0xffff, 0, "Akitsu", 0)]
+    [InlineData("machenike", 0x248a, 0xff4c, 0x8c, 1, "L7 Mix", 1)]
+    [InlineData("ninjutso_sprime", 0x1915, 0xac1c, 0xffa0, 1, "Sprime", 0)]
+    [InlineData("royal_kludge", 0x2e3c, 0xa6, 0xff00, 1, "RK MG6 Pro", 0)]
+    [InlineData("jbl_hidv3", 0x0ecb, 0x2125, 0xff12, 1, "fixture", 0)]
+    public async Task UnknownReportCapsAreNotZeroAndStillOpenTheCollection(string name, int vid, int pid, int page, int usage, string product, int iface)
+    {
+        var hid = Substitute.For<IHidTransport>();
+        var caps = Substitute.For<IGenericHidReportCaps>();
+        caps.Get(Arg.Any<byte[]>()).Returns((HidReportLengths?)null);
+        hid.Enumerate((ushort)vid, 0).Returns([Info((ushort)vid, (ushort)pid, (ushort)page, (ushort)usage, product, iface)]);
+        hid.OpenPath(Arg.Any<byte[]>()).Returns(_ => throw new IOException("gone"));
+        _ = await new GenericHidProtocolProvider(name, hid, reportCaps: caps).PollAsync();
+        hid.Received().OpenPath(Arg.Any<byte[]>());
+        Assert.NotEmpty(caps.ReceivedCalls());
+    }
+
+    [Theory]
+    [InlineData("arbiter", 0x373e, 9, 0xffff, 0, "Akitsu", 0, 65, 65, 64)]
+    [InlineData("arbiter", 0x373e, 9, 0xffff, 0, "Akitsu", 0, 65, 65, 0)]
+    [InlineData("machenike", 0x248a, 0xff4c, 0x8c, 1, "L7 Mix", 1, 32, 33, 0)]
+    [InlineData("machenike", 0x248a, 0xff4c, 0x8c, 1, "L7 Mix", 1, 33, 0, 0)]
+    [InlineData("ninjutso_sprime", 0x1915, 0xac1c, 0xffa0, 1, "Sprime", 0, 64, 64, 31)]
+    [InlineData("royal_kludge", 0x2e3c, 0xa6, 0xff00, 1, "RK MG6 Pro", 0, 65, 64, 0)]
+    [InlineData("royal_kludge", 0x2e3c, 0xa6, 0xff00, 1, "RK MG6 Pro", 0, 64, 65, 0)]
+    [InlineData("jbl_hidv3", 0x0ecb, 0x2125, 0xff12, 1, "fixture", 0, 64, 0, 10)]
+    public async Task AKnownWrongReportLengthNeverAuthorizesADataOpen(string name, int vid, int pid, int page, int usage, string product, int iface, int input, int output, int feature)
+    {
+        var hid = Substitute.For<IHidTransport>();
+        var caps = Substitute.For<IGenericHidReportCaps>();
+        caps.Get(Arg.Any<byte[]>()).Returns(new HidReportLengths(input, output, feature));
         hid.Enumerate((ushort)vid, 0).Returns([Info((ushort)vid, (ushort)pid, (ushort)page, (ushort)usage, product, iface)]);
         _ = await new GenericHidProtocolProvider(name, hid, reportCaps: caps).PollAsync();
         Assert.Single(hid.ReceivedCalls());

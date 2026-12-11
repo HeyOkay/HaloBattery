@@ -8,20 +8,14 @@ namespace HaloBattery.Tests.Golden;
 /// <summary>Source fixtures execute actual Core code; golden values only assert outcomes.</summary>
 public static partial class CorsairAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["corsair"] = 678 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("corsair");
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     private static bool Grouped(GoldenObservation observation) => observation.Provider == "corsair" && observation.Callable == "CorsairProvider.poll";
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(Grouped).ToArray();
-        foreach (var group in records.GroupBy(record => record.Test))
-        {
-            var actual = await RunSourceScenarioAsync(group.Key);
-            var expected = group.Select(RecordedKey).ToHashSet(StringComparer.Ordinal);
-            Assert.Equal(group.Count(), expected.Count);
-            var actualKeys = actual.Where(snapshot => snapshot.HasGoldenOracle).Select(SnapshotKey).ToHashSet(StringComparer.Ordinal);
-            Assert.True(expected.SetEquals(actualKeys), DescribeDifference(group.Key, expected, actualKeys));
-        }
+        await GoldenGroups.ReplayAsync(records, record => record.Test,
+            async group => (await RunSourceScenarioAsync(group.Key)).Where(snapshot => snapshot.HasGoldenOracle).Select(SnapshotKey), RecordedKey);
         return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter
@@ -126,7 +120,7 @@ public static partial class CorsairAdapters
     }
     private static string SnapshotKey(Snapshot snapshot) => Key(snapshot.Steps,
         JsonSerializer.SerializeToElement(snapshot.Statuses.Select(VendorWaveOneAdapters.Status).ToArray()), snapshot.Enumerations);
-    private static string Key(IEnumerable<HidReplayStep> steps, JsonElement statuses, JsonElement enumerations) => Canonical(enumerations) + "|" + Canonical(JsonSerializer.SerializeToElement(steps.Select(step => new { operation = step.Operation.ToString(), step.Request, step.Response, step.Result, step.Length, step.TimeoutMilliseconds, step.ReportId, failure = (step.Failure as GoldenTransportException)?.PythonExceptionType }))) + "|" + Canonical(statuses);
+    private static string Key(IEnumerable<HidReplayStep> steps, JsonElement statuses, JsonElement enumerations) => Canonical(GoldenEnumerations.Normalize(enumerations)) + "|" + Canonical(JsonSerializer.SerializeToElement(steps.Select(step => new { operation = step.Operation.ToString(), step.Request, step.Response, step.Result, step.Length, step.TimeoutMilliseconds, step.ReportId, failure = (step.Failure as GoldenTransportException)?.PythonExceptionType }))) + "|" + Canonical(statuses);
     private static string DescribeDifference(string scenario, IReadOnlySet<string> expected, IReadOnlySet<string> actual)
     {
         if (expected.SetEquals(actual)) return scenario;

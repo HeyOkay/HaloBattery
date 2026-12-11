@@ -109,7 +109,7 @@ public sealed class AttackSharkR11Provider : IDeviceProvider
         }
         else diagnostics.Add("  no ff02:0002 control collection");
         if (last is { } cached && clock.UnixSeconds - cached.When <= AsleepKeep)
-            return [new(DeviceKey, DeviceName, cached.Level, cached.Charging, false, Name, Kind: "mouse", WakeOnInput: true)];
+            return [new(DeviceKey, DeviceName, cached.Level, cached.Charging, false, Name, Kind: "mouse", WakeOnInput: true, Asleep: true)];
         last = null; precharge = null; return [];
     }
 }

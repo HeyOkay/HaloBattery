@@ -9,33 +9,27 @@ namespace HaloBattery.Tests.Golden;
 /// <summary>Source fixtures supply state and I/O; golden outputs and transcripts are assertions only.</summary>
 public static partial class LinksRetentionAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal)
-    {
-        ["hyperx_alpha_wireless"] = 147, ["hyperx_cloud_flight"] = 22, ["hyperx_ngenuity"] = 36, ["jbl_hidv3"] = 17,
-        ["jbl_quantum350"] = 42, ["nzxt"] = 79, ["urx"] = 153, ["vaxee"] = 73
-    };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("hyperx_alpha_wireless", "hyperx_cloud_flight", "hyperx_ngenuity", "jbl_hidv3", "jbl_quantum350", "nzxt", "urx", "vaxee");
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     private static bool Grouped(GoldenObservation observation) => Counts.ContainsKey(observation.Provider) && observation.Callable.EndsWith(".poll", StringComparison.Ordinal);
 
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(Grouped).ToArray();
-        foreach (var group in records.GroupBy(record => (record.Provider, record.Test)))
-        {
-            // Reconstruct and execute every source poll before consulting either oracle.
-            var actual = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test.Split('.').Last());
-            foreach (var snapshot in actual.Where(snapshot => snapshot.HasGoldenOracle))
+        await GoldenGroups.ReplayAsync(records, record => (record.Provider, record.Test), async group =>
             {
-                bool observed = snapshot.Entries.GetArrayLength() == 0
-                    ? group.Any(record => record.Record.GetProperty("enumeration").GetArrayLength() == 0)
-                    : group.SelectMany(record => record.Record.GetProperty("enumeration").EnumerateArray()).Any(recorded => JsonElement.DeepEquals(snapshot.Entries, recorded));
-                Assert.True(observed, group.Key.Provider + "." + group.Key.Test + ": source final enumeration is absent from the recorded context.");
-            }
-            var expected = group.Select(RecordedKey).ToHashSet(StringComparer.Ordinal);
-            Assert.Equal(group.Count(), expected.Count);
-            var actualKeys = actual.Where(snapshot => snapshot.HasGoldenOracle).Select(SnapshotKey).ToHashSet(StringComparer.Ordinal);
-            Assert.True(expected.SetEquals(actualKeys), DescribeDifference(group.Key.Provider + "." + group.Key.Test, expected, actualKeys));
-        }
+                // Reconstruct and execute every source poll before consulting either oracle.
+                var actual = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test.Split('.').Last());
+                foreach (var snapshot in actual.Where(snapshot => snapshot.HasGoldenOracle))
+                {
+                    bool observed = snapshot.Entries.GetArrayLength() == 0
+                        ? group.Any(record => record.Record.GetProperty("enumeration").GetArrayLength() == 0)
+                        : group.SelectMany(record => record.Record.GetProperty("enumeration").EnumerateArray()).Any(recorded => JsonElement.DeepEquals(snapshot.Entries, recorded));
+                    Assert.True(observed, group.Key.Provider + "." + group.Key.Test + ": source final enumeration is absent from the recorded context.");
+                }
+                return actual.Where(snapshot => snapshot.HasGoldenOracle).Select(SnapshotKey);
+            },
+            RecordedKey, key => key.Provider + "." + key.Test);
         return records;
     }
 
@@ -162,7 +156,7 @@ public static partial class LinksRetentionAdapters
     private static string SnapshotKey(Snapshot snapshot) => Key(snapshot.Steps,
         JsonSerializer.SerializeToElement(snapshot.Statuses.Select(VendorWaveOneAdapters.Status).ToArray()),
         snapshot.Enumerations);
-    private static string Key(IEnumerable<WireStep> steps, JsonElement statuses, JsonElement enumerations) => Canonical(enumerations) + "|" + Canonical(JsonSerializer.SerializeToElement(steps.Select(step => new { operation = step.Operation.ToString(), step.Request, step.Response, step.Result, step.Length, step.TimeoutMilliseconds, step.ReportId, step.NonBlocking, failure = (step.Failure as GoldenTransportException)?.PythonExceptionType }))) + "|" + Canonical(statuses);
+    private static string Key(IEnumerable<WireStep> steps, JsonElement statuses, JsonElement enumerations) => Canonical(GoldenEnumerations.Normalize(enumerations)) + "|" + Canonical(JsonSerializer.SerializeToElement(steps.Select(step => new { operation = step.Operation.ToString(), step.Request, step.Response, step.Result, step.Length, step.TimeoutMilliseconds, step.ReportId, step.NonBlocking, failure = (step.Failure as GoldenTransportException)?.PythonExceptionType }))) + "|" + Canonical(statuses);
     private static string DescribeDifference(string scenario, IReadOnlySet<string> expected, IReadOnlySet<string> actual)
     {
         if (expected.SetEquals(actual)) return scenario;

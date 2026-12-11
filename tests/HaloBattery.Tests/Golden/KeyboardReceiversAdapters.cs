@@ -5,24 +5,19 @@ namespace HaloBattery.Tests.Golden;
 
 public static partial class KeyboardReceiversAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["aula_f108"] = 63, ["attackshark_x66"] = 45, ["atk_keyboard"] = 307 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("aula_f108", "attackshark_x66", "atk_keyboard");
     private static bool Grouped(GoldenObservation r) => Counts.ContainsKey(r.Provider) && (r.Callable.EndsWith(".poll", StringComparison.Ordinal) || r.Callable.EndsWith("legacy_key_aliases", StringComparison.Ordinal) || r.Callable.EndsWith(".<locals>.found", StringComparison.Ordinal));
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
-        var records = observations.Where(Grouped).ToArray(); var failures = new List<string>();
-        foreach (var group in records.GroupBy(r => (r.Provider, r.Test)))
-        {
-            try
+        var records = observations.Where(Grouped).ToArray();
+        await GoldenGroups.ReplayAsync(records, r => (r.Provider, r.Test), async group =>
             {
                 var scenario = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test);
-                var expected = group.Select(r => r.Callable.EndsWith(".poll", StringComparison.Ordinal) ? "poll|" + RecordedPollKey(r) : RecordedHelperKey(r)).ToHashSet(StringComparer.Ordinal);
-                var actual = scenario.Polls.Where(s => s.HasGoldenOracle).Select(s => "poll|" + SnapshotKey(s)).Concat(scenario.Helpers.Select(HelperKey)).ToHashSet(StringComparer.Ordinal);
-                Assert.Equal(group.Count(), expected.Count); Assert.True(expected.SetEquals(actual), Difference(group.Key.Test, expected, actual));
-            }
-            catch (Exception error) { failures.Add(group.Key.Test + ": " + error.GetType().Name + ": " + error.Message[..Math.Min(1100, error.Message.Length)]); }
-        }
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures)); return records;
+                return scenario.Polls.Where(s => s.HasGoldenOracle).Select(s => "poll|" + SnapshotKey(s)).Concat(scenario.Helpers.Select(HelperKey));
+            },
+            r => r.Callable.EndsWith(".poll", StringComparison.Ordinal) ? "poll|" + RecordedPollKey(r) : RecordedHelperKey(r), key => key.Test);
+        return records;
     }
     private sealed record Helper(string Callable, JsonElement Inputs, JsonElement Result, JsonElement Enumeration);
     private static string HelperKey(Helper s) => s.Callable + "|" + Canonical(s.Inputs) + "|" + Canonical(s.Result) + "|" + Canonical(s.Enumeration);

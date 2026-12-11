@@ -139,7 +139,10 @@ internal static class SettingsUpdatePresentation
             "checking" => language == "ru" ? "Проверяем наличие обновлений..." : "Checking for updates...",
             "current" => Translate("notification.update_current", "version", currentVersion),
             "downloading" => Translate("notification.update_downloading", "version", offeredVersion),
-            "installing" => language == "ru" ? "Устанавливаем обновление..." : "Installing the update...",
+            // Python App.update_message_text (#631).
+            "waiting" => localizer.Translate("settings.update_waiting_hint", language),
+            "installing" => localizer.Translate("settings.update_installing", language),
+            "failed" or "unavailable" => Translate("notification.update_failed", "error", error),
             "error" => Translate(offeredVersion.Length > 0 ? "notification.update_failed" : "notification.update_check_failed", "error", error),
             _ => error
         };

@@ -44,6 +44,8 @@ public sealed class HidDeviceGroupDefinition
     public bool ClearOnExpiry { get; set; }
     public bool PreserveOfflineChargingKnown { get; set; }
     public bool WakeOnlyOffline { get; set; }
+    // A reading kept for a device that stopped answering is marked asleep (#569).
+    public bool MarkRetainedAsleep { get; set; }
     public int[] DonglePids { get; set; } = [];
     public HidNamePolicy? NamePolicy { get; set; }
     public string? ApproxWhenCharging { get; set; }

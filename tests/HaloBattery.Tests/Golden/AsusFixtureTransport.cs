@@ -30,6 +30,8 @@ public static partial class AsusAdapters
         public void Written()
         {
             if (Kind == "headset") return;
+            if (Kind == "pelta") { PeltaWritten(); return; }
+            if (Kind == "keyboard") { KeyboardWritten(); return; }
             if (Kind == "mouse")
             {
                 if (Writes < AnswerOn) return;
@@ -46,9 +48,46 @@ public static partial class AsusAdapters
             else if (Replies.Count != 0)
             { foreach (var value in Events) Queue.Enqueue(value); Queue.Enqueue(Replies[0]); Replies.RemoveAt(0); }
         }
+        public byte[] LastWrite = [];
+        // test_asus.FakePelta.on_write (#199): modes answer, no_id, nak, junk, silent,
+        // charge_silent, charge_nak, charge_short.
+        private void PeltaWritten()
+        {
+            var data = LastWrite;
+            if (data.Length < 2 || data[0] != 0xcc || data[1] != 0x12 || Mode == "silent") return;
+            int command = data[2];
+            if (command == 0x08 && Mode.StartsWith("charge_", StringComparison.Ordinal))
+            {
+                if (Mode == "charge_nak") Queue.Enqueue(Pad([0xcc, 0x12, 0x08, 0, 0, 0xff, 0xaa], 64));
+                else if (Mode == "charge_short") Queue.Enqueue([0xcc, 0x12, 0x08, 0]);
+                return;
+            }
+            if (Mode == "junk") { Queue.Enqueue([0xcc, 0x12, 0x01, 0, 0x77]); Queue.Enqueue([0xcc, 0x12, 0x02, 0, 0x01]); }
+            if (Mode == "nak") Queue.Enqueue(PeltaReply(command, nak: true));
+            else if (command == 0x07) Queue.Enqueue(PeltaReply(command, level: Level, reportId: Mode != "no_id"));
+            else Queue.Enqueue(PeltaReply(command, charging: Charging, reportId: Mode != "no_id"));
+        }
+        // test_device_asus_strix_scope_rx_tkl.FakeKeyboard.on_write (#693): modes answer, short,
+        // error, asleep, zeros, silent, gone.
+        private void KeyboardWritten()
+        {
+            if (LastWrite.Length < 3 || LastWrite[0] != 0 || LastWrite[1] != 0x12 || LastWrite[2] != 1) return;
+            switch (Mode)
+            {
+                case "answer": Queue.Enqueue(KeyboardReply(Level, Charging, ReportId)); break;
+                case "short": Queue.Enqueue([0x12, 1, 0, 4]); Queue.Enqueue(KeyboardReply(Level, Charging)); break;
+                case "error": Queue.Enqueue(Pad([0xff, 0xaa], 64)); break;
+                case "asleep": Queue.Enqueue(Pad([0x12, 1, 0, 0, 0, 0xff, 0xaa], 64)); break;
+                case "zeros": Queue.Enqueue(new byte[64]); break;
+                case "silent": case "gone": break;
+                default: throw new InvalidDataException(Mode);
+            }
+        }
         public byte[] Next()
         {
             if (ReadError) throw new GoldenTransportException("OSError");
+            // test_device_asus_strix_scope_rx_tkl.FakeKeyboard "gone": read raises once written to
+            if (Kind == "keyboard" && Mode == "gone" && Writes > 0) throw new GoldenTransportException("OSError");
             if (Kind != "headset") return Queue.TryDequeue(out var value) ? value : [];
             if (Replies.Count == 0) return [];
             var next = Replies[0]; if (!RepeatLast || Replies.Count > 1) Replies.RemoveAt(0); return next;
@@ -94,8 +133,10 @@ public static partial class AsusAdapters
             public int Write(ReadOnlySpan<byte> report)
             {
                 ObjectDisposedException.ThrowIf(disposed, this); Assert.NotEqual("headset", puck.Kind);
-                var packet = report.ToArray(); Assert.Equal(Pad(puck.Request, puck.Length), packet);
-                puck.Writes++; owner.Steps.Add(new(HidReplayOperation.Write) { Request = packet, Result = packet.Length }); puck.Written(); return packet.Length;
+                var packet = report.ToArray();
+                if (puck.Kind == "pelta") Assert.Contains(Convert.ToHexString(packet), new[] { Convert.ToHexString(Pad([0xcc, 0x12, 0x07], 64)), Convert.ToHexString(Pad([0xcc, 0x12, 0x08], 64)) });
+                else Assert.Equal(Pad(puck.Request, puck.Length), packet);
+                puck.Writes++; puck.LastWrite = packet; owner.Steps.Add(new(HidReplayOperation.Write) { Request = packet, Result = packet.Length }); puck.Written(); return packet.Length;
             }
             public int SendFeatureReport(ReadOnlySpan<byte> report)
             {
@@ -105,8 +146,11 @@ public static partial class AsusAdapters
             }
             public byte[] Read(int length, int timeoutMilliseconds)
             {
-                ObjectDisposedException.ThrowIf(disposed, this); Assert.NotEqual("headset", puck.Kind); Assert.Equal(puck.Length, length); Assert.Contains(timeoutMilliseconds, new[] { 0, 300 });
-                puck.Reads++; var response = puck.Next(); owner.Steps.Add(new(HidReplayOperation.Read) { Length = length, TimeoutMilliseconds = timeoutMilliseconds, Response = response.ToArray() }); return response.ToArray();
+                ObjectDisposedException.ThrowIf(disposed, this); Assert.NotEqual("headset", puck.Kind); Assert.Equal(puck.Length, length); Assert.Contains(timeoutMilliseconds, puck.Kind == "pelta" ? new[] { 1, 300 } : new[] { 0, 300 });
+                puck.Reads++; byte[] response;
+                try { response = puck.Next(); }
+                catch (GoldenTransportException failure) { owner.Steps.Add(new(HidReplayOperation.Read) { Length = length, TimeoutMilliseconds = timeoutMilliseconds, Failure = failure }); throw; }
+                owner.Steps.Add(new(HidReplayOperation.Read) { Length = length, TimeoutMilliseconds = timeoutMilliseconds, Response = response.ToArray() }); return response.ToArray();
             }
             public byte[] GetFeatureReport(byte reportId, int length)
             {
@@ -144,4 +188,16 @@ public static partial class AsusAdapters
     private static Dictionary<string, object?>[] TufEntries() => [Entry(0x1963, 3, 12, 1, "mi03-000c", "Hid Interface"), Entry(0x1963, 3, 0xffc0, 1, "mi03-ffc0", "Hid Interface"), Entry(0x1963, 3, 0xff00, 1, "mi03-ff00", "Hid Interface")];
     private static Dictionary<string, object?>[] HeadsetEntries() => [Entry(0x18d6, 3, 0xff00, 1, "mi03-ff00", "Hid Interface"), Entry(0x18d6, 3, 12, 1, "mi03-000c", "Hid Interface"), Entry(0x18d6, 3, 0xffc0, 1, "mi03-ffc0", "Hid Interface")];
     private static byte[] TufFrame(int lsb = 0x4c, int msb = 0xf, int state = 3) => Pad([255, 0x12, 5, 0xfe, 12, 4, 0x1f, 0xb, 1, checked((byte)state), 5, checked((byte)lsb), checked((byte)msb), 0xf, 0, 0, 3, 0x68, 0x10], 64);
+    // test_asus.pelta_reply / pelta_entries (#199)
+    private static byte[] PeltaReply(int command, int level = 0, int charging = 0, bool reportId = true, bool nak = false)
+    {
+        byte[] r = nak ? Pad([0xff, 0xaa], 64) : command == 0x07 ? Pad([0x12, (byte)command, 0, 0, 5, checked((byte)level), 0x14, 1], 64) : Pad([0x12, (byte)command, 0, 0, checked((byte)charging)], 64);
+        return reportId ? new byte[] { 0xcc }.Concat(r).ToArray() : r;
+    }
+    private static Dictionary<string, object?>[] PeltaEntries(int page = 0xff00, string path = "pelta-ff00") => [Entry(0x1b84, 3, page, 1, path, "ROG PELTA (2.4GHz)")];
+    // test_device_asus_strix_scope_rx_tkl.reply / entries (#693)
+    private static byte[] KeyboardReply(int level, int charging = 0, bool reportId = false)
+    { var r = Pad([0x12, 1, 0, 0, 0, checked((byte)level), 5, 0, checked((byte)charging)], 64); return reportId ? new byte[] { 0 }.Concat(r).ToArray() : r; }
+    private static Dictionary<string, object?>[] StrixEntries(int pid = 0x1a07) => new[] { (0, 1, 6, "if0-kbd"), (1, 0xff00, 1, "if1-ff00"), (2, 0x000c, 1, "if2-consumer"), (2, 1, 0x80, "if2-system"), (2, 0xffc0, 1, "if2-ffc0"), (3, 1, 6, "if3-kbd") }
+        .Select(shape => Entry(pid, shape.Item1, shape.Item2, shape.Item3, shape.Item4, "ROG STRIX SCOPE RX TKL WIRELESS DELUXE")).ToArray();
 }

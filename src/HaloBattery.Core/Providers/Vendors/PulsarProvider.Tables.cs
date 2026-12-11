@@ -6,7 +6,12 @@ namespace HaloBattery.Core.Providers.Vendors;
 // mouse.xyz CompX checksum; sopparus/hitscan-battery USBPcap/Utility1.0.2;
 // G-Wolves owner probe issues82/297; jonkristian/pulsar-x3-python Sonix PR213;
 // krisgfx9/Wireless-Device-Battery-Monitor src/drivers/kysona.cpp PR4096 ReadCIDMID.
-public enum PulsarQueryKind { Power, Model }
+// Pre-release additions: BatteryHub device ports (#575: Sonix 08 83 01, B4 mailbox,
+// ATK Zero); ME5 Pro per Nuitfanee/ClickSync#13, a-simeshin/compx-pair docs/protocol.md,
+// ferloom PR #703 and Dark Project HIDUsb.dll 1.0.0.32 (#607); Pulsar web driver
+// bbb.pulsar.gg/cMouse cfg.json v1.3.14 and app.js (#660/#694); ATK HUB 3.2.35 BITMOUSE
+// filters (#671).
+public enum PulsarQueryKind { Power, Model, Me5Power }
 public sealed partial class PulsarProvider
 {
     public static IReadOnlyDictionary<ushort, IReadOnlyDictionary<ushort, string>> Pids { get; } = new Dictionary<ushort, IReadOnlyDictionary<ushort, string>>
@@ -24,10 +29,18 @@ public sealed partial class PulsarProvider
             [0xf58f] = "ATK VXE R1 SE+ (wired)",
             [0xf58a] = "VXE R1 Pro / R1 Pro Max (2.4 GHz)",
             [0xf58c] = "VXE R1 Pro Max (wired)",
+            // #607: ME5 Pro 8K receiver and USB cable (ClickSync#13, a-simeshin/compx-pair
+            // docs/protocol.md, ferloom PR #703 captures; providers/pulsar.py PIDS).
+            [0xf5bc] = "Dark Project ME5 Pro (8K receiver)",
+            [0xfb2d] = "Dark Project ME5 Pro (wired)",
             [0xf505] = "VGN Dragonfly 4K (receiver)",
             [0xf506] = "VGN Dragonfly 4K (wired)",
             [0xf5d5] = "Redragon M991 / K1NG Max (2.4 GHz)",
             [0xf55d] = "Redragon M916 Pro / M913 (2.4 GHz)",
+            [0xf54c] = "Redragon M916 Pro 4K (1K receiver)",
+            [0xf54f] = "Redragon M916 Pro 4K (4K receiver)",
+            [0xf55f] = "Redragon M916 Pro 4K (alternate 4K receiver)",
+            [0xf54e] = "Redragon M916 Pro 4K (wired)",
             [0xf55e] = "Redragon M991 (wired)",
             [0xfa09] = "Compx 2.4 GHz keyboard",
             [0xf520] = "Teevolution Terra Pro (1K receiver)",
@@ -54,6 +67,10 @@ public sealed partial class PulsarProvider
             [0x101a] = "ATK X1 Pro (2.4 GHz)",
             [0x101b] = "ATK Fire X 8K (2.4 GHz dongle)",
             [0x1273] = "VXE R1 Pro Max (wired)",
+            // #571: 8K Compx dongle, shared by the F1 V3 Ultimate+ and the A9 Air+. Its
+            // firmware refuses the interrupt-OUT write, so it goes through SET_REPORT.
+            [0x1278] = "ATK F1 V3 Ultimate+ (2.4 GHz)",
+            [0x12a7] = "ATK F1 V3 Ultimate+ (wired)",
         },
         [0x3770] = new Dictionary<ushort, string>
         {
@@ -64,28 +81,58 @@ public sealed partial class PulsarProvider
         [0x3710] = new Dictionary<ushort, string>
         {
             [0x5406] = "Pulsar X2 CrazyLight Mini (2.4 GHz)",
+            // #660: Pulsar LED 8K Dongle Gen.2, named by the model reply (cfg.json v1.3.14).
+            [0x5502] = "Pulsar mouse (LED 8K Dongle)",
             [0x3414] = "Pulsar X2 CrazyLight Mini (wired)",
             [0x3510] = "Pulsar X2N CrazyLight (wired)",
+            // #660: the LED 8K Dongle's mouse on its own cable.
+            [0x3524] = "Pulsar X2 CrazyLight Medium (wired)",
         },
         [0x33e4] = new Dictionary<ushort, string>
         {
             [0x3854] = "G-Wolves mouse (8K receiver)",
         },
     };
+    /// <summary>Pulsar ids (vendor 0x3710) whose mouse is asked for its model, and how it is connected.</summary>
     public static IReadOnlyDictionary<ushort, string> ModelPids { get; } = new Dictionary<ushort, string>
     {
         [0x5406] = "2.4 GHz",
+        [0x5502] = "2.4 GHz",
         [0x3510] = "wired",
+        [0x3524] = "wired",
     };
+    /// <summary>providers/pulsar.py PULSAR_SMOOTHED (#660): ids whose level is shown the way
+    /// Pulsar's driver shows it (PulsarLevels, Me5Charge with a 60 s slow step, PulsarBattery).</summary>
+    public static IReadOnlySet<(ushort Vid, ushort Pid)> PulsarSmoothed { get; } = new HashSet<(ushort, ushort)> { (0x3710, 0x5502), (0x3710, 0x3524) };
+    /// <summary>providers/pulsar.py SET_REPORT_PIDS (#571): this 8K dongle rejects WriteFile on its
+    /// vendor collection and only answers HID SET_REPORT (CompXProtocol.SetOutputQuery).</summary>
+    public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x1278) };
+    /// <summary>providers/pulsar.py SET_REPORT_FALLBACK_PIDS (#571): the same mouse on its cable is
+    /// a different id with the same collection; the normal write first, then SET_REPORT.</summary>
+    public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportFallbackPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x12a7) };
+    public const string CableText = "on cable, charging";
+    // #575 (BatteryHub ports), #668 (5402 confirmed with an Xlite V4; neutral name).
     public static IReadOnlyDictionary<ushort, (string Name, bool Wired)> SonixPids { get; } = new Dictionary<ushort, (string, bool)>
     {
+        [0x5402] = ("Pulsar mouse (1K Dongle)", false),
         [0x5403] = ("Pulsar X2 V3 Mini (8K wireless)", false),
         [0x3402] = ("Pulsar X2 V3 Mini (wired)", true),
+        [0x3406] = ("Pulsar X2 V3 eS (wired)", true),
+        [0x5404] = ("Pulsar Feinmann FO1 (8K receiver)", false),
+    };
+    // #575: the PRO Dongle and the wired ZYWOO mouse use the B4 status mailbox on their
+    // 65-byte Generic Desktop collection; Direct marks the wired mouse (0x86 allowed).
+    public static IReadOnlyDictionary<ushort, (string Name, bool Direct)> B4Pids { get; } = new Dictionary<ushort, (string, bool)>
+    {
+        [0x5405] = ("Pulsar PRO Dongle (ZYWOO)", false),
+        [0x7401] = ("Pulsar ZYWOO The Chosen X", true),
     };
     public static IReadOnlyDictionary<string, string> ReceiverOf { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["pulsar:3554f58c"] = "pulsar:3554f58a",
         ["pulsar:373b1273"] = "pulsar:3554f58a",
+        ["pulsar:3554fb2d"] = "pulsar:3554f5bc",
+        ["pulsar:37103524"] = "pulsar:37105502",
     };
     public static IReadOnlyDictionary<(ushort Vid, ushort Pid), string> Kinds { get; } = new Dictionary<(ushort, ushort), string>
     {

@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "about": "Golden observations the C# port cannot replay yet (provider not ported, or Python behaviour changed). One entry per line, sorted by provider, callable, test, sha256 (SHA-256 of the record's raw JSON in tests/golden/<provider>.json). The harness skips these but fails when one replays: delete a provider's lines when you port it.",
+  "pending": [
+    {"provider": "pulsar", "callable": "me5_awake_seconds", "test": "test_device_pr350_pulsar.PulsarTest.test_every_claimed_id_answers_the_same_request", "sha256": "11eaf4fff7f7cfa1cf7090ca9a9bcee7713d83ae7ff3d83008415782cc683731"},
+    {"provider": "pulsar", "callable": "me5_awake_seconds", "test": "test_device_pr350_pulsar.PulsarTest.test_every_claimed_id_answers_the_same_request", "sha256": "8c9fc9864230dfaff570ad4454fb2c0ecdeb07a059447b7536d13ba792d8cdde"},
+    {"provider": "pulsar", "callable": "me5_awake_seconds", "test": "test_pulsar.PulsarTest.test_every_claimed_id_answers_the_same_request", "sha256": "31a4881ef2b52c392fca03e6f91e38a9045acaf8f1c52b788d0c76ad955c6b7e"},
+    {"provider": "pulsar", "callable": "me5_awake_seconds", "test": "test_pulsar.PulsarTest.test_every_claimed_id_answers_the_same_request", "sha256": "d5a07c726500910add21def3dd92a253862731f4420d230ada70168cf6792fd6"},
+    {"provider": "pulsar", "callable": "me5_awake_seconds", "test": "test_pulsar.PulsarTest.test_me5_cable_and_receiver_share_one_icon", "sha256": "0775a47006381167a43cac67e6db558f58648925a4cdf9bb5fae3c736a834cd3"},
+    {"provider": "pulsar", "callable": "me5_awake_seconds", "test": "test_pulsar.PulsarTest.test_me5_uses_voltage_while_charging", "sha256": "cbcabae0aa789a8462187fe169ebd6fafcfaba735a696e8811bd87efe9cac345"},
+    {"provider": "pulsar", "callable": "me5_awake_seconds", "test": "test_pulsar_models.PulsarModelTest.test_the_led_8k_dongle_is_read_and_named_like_the_8k_dongle", "sha256": "758a4d5827e3d064978e0b69c88499e02287cd5cadcaeb353817f5874aa17d03"},
+    {"provider": "pulsar", "callable": "me5_awake_seconds", "test": "test_pulsar_models.PulsarModelTest.test_the_led_8k_dongle_keeps_a_generic_name_without_a_model_reply", "sha256": "53a7a32c83eb3fc7661005cf157373376a01caf61aeb3da3f7740b8a01e61c13"},
+    "end of pending list"
+  ]
+}

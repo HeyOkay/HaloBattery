@@ -67,6 +67,13 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
         catch { nativeMenu?.Dispose(); nativeDay?.Dispose(); runtime.Dispose(); memory.Dispose(); throw; }
     }
     public void BindDispatchOwner(Func<Func<bool>, bool> owner) { /* Native runtime state is owned by the independent main-thread pump. */ }
+    // Python SettingsHost.busy_for_update (#631). Settings lives in the WinUI child, which retires only
+    // after 45 s without visible UI or durable work, so a live child process counts as busy (conservative).
+    // An admitted open whose child is still starting is busy too: otherwise an automatic update could begin
+    // its handoff in the gap between Show() and the child process appearing.
+    public bool BusyForUpdate => disposed || exiting || child.ProcessId.HasValue || Volatile.Read(ref pendingOpens) > 0
+        || nativeDay is { IsVisible: true } || nativeMenu is { IsVisible: true };
+    private int pendingOpens;
     public void Dispatch(Action action) => dispatcher.TryPost(() =>
     {
         if (disposed) return;
@@ -94,13 +101,16 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
         bool nativeInputIntent = false)
     {
         if (disposed || exiting) return;
+        // Python App.open_settings (#631): Settings never opens once the update handoff began.
+        if (kind == "settings" && runtime.UpdateHandoffActive) return;
         memory.SurfaceOpened("ui");
         bool surfaceRequest = kind is not ("notification" or "open-release");
         long generation = surfaceRequest ? presentation.Begin() : 0;
         var payload = OpenPayload(kind, key, anchor);
         if (surfaceRequest) payload["requestGeneration"] = generation;
         if (extra is not null) foreach (var pair in extra) payload[pair.Key] = pair.Value?.DeepClone();
-        _ = DeliverOpenAsync(payload, generation, anchor, nativeInputIntent);
+        if (surfaceRequest) Interlocked.Increment(ref pendingOpens);
+        _ = DeliverOpenAsync(payload, generation, anchor, nativeInputIntent, surfaceRequest);
     }
     private JsonObject OpenPayload(string kind, string? key, TrayAnchor? anchor) => new()
     {
@@ -108,7 +118,7 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
         ["anchor"] = anchor is null ? null : new JsonObject { ["left"] = anchor.Left, ["top"] = anchor.Top, ["right"] = anchor.Right, ["bottom"] = anchor.Bottom },
         ["snapshot"] = RuntimeSnapshotBuilder.CaptureJson(runtime)
     };
-    private async Task DeliverOpenAsync(JsonObject payload, long generation, TrayAnchor? anchor, bool nativeInputIntent)
+    private async Task DeliverOpenAsync(JsonObject payload, long generation, TrayAnchor? anchor, bool nativeInputIntent, bool pending)
     {
         try
         {
@@ -125,6 +135,7 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
             if (!child.ProcessId.HasValue) memory.SurfaceClosed("ui");
             if (anchor is not null && !QaGuard.Enabled(options)) ShowPreferences(anchor);
         }
+        finally { if (pending) Interlocked.Decrement(ref pendingOpens); }
     }
     private void ShowPreferences(TrayAnchor anchor)
     {

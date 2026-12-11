@@ -7,53 +7,42 @@ namespace HaloBattery.Tests.Golden;
 /// <summary>Pure inputs execute Core; named source fixtures supply missing closures and all mutable device state.</summary>
 public static partial class AsusAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["asus"] = 1013 };
-    private static bool FrameGroup(GoldenObservation observation) => observation.Callable is "_headset_frame" or "_headset_frame.<locals>.at";
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("asus");
+    private static bool FrameGroup(GoldenObservation observation) => observation.Callable is "_headset_frame" or "_headset_frame.<locals>.at" or "parse_pelta_reply" or "parse_pelta_reply.<locals>.at";
     private static bool PollGroup(GoldenObservation observation) => observation.Callable is "AsusProvider.poll" or "AsusProvider._ask.<locals>.body" or "AsusProvider.poll.<locals>.keep";
     private static bool Grouped(GoldenObservation observation) => observation.Provider == "asus" && (FrameGroup(observation) || PollGroup(observation));
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(Grouped).ToArray();
-        var failures = new List<string>();
-        foreach (var group in records.GroupBy(record => (Frame: FrameGroup(record), record.Test)))
-        {
-            try
+        await GoldenGroups.ReplayAsync(records, record => (Frame: FrameGroup(record), record.Test), async group =>
             {
-                HashSet<string> expected, actual;
                 if (group.Key.Frame)
                 {
                     // The enclosing pure helper's full input is present in the corpus.
                     // Execute that input, observing the real local At evaluations; never
                     // infer its missing frame closure from the nested expected bytes.
-                    var snapshots = new List<CallSnapshot>();
+                    var calls = new List<CallSnapshot>();
                     foreach (var frame in group.Where(record => record.Callable == "_headset_frame"))
                     {
                         var input = frame.Inputs;
                         var result = AsusProvider.HeadsetFrame(Bytes(input.GetProperty("r")), input.GetProperty("header").GetInt32(), (n, value) =>
-                            snapshots.Add(Call("_headset_frame.<locals>.at", new { n }, value)));
-                        snapshots.Add(new("_headset_frame", input.Clone(), JsonSerializer.SerializeToElement(Frame(result))));
+                            calls.Add(Call("_headset_frame.<locals>.at", new { n }, value)));
+                        calls.Add(new("_headset_frame", input.Clone(), JsonSerializer.SerializeToElement(Frame(result))));
                     }
-                    expected = group.Select(RecordedCallKey).ToHashSet(StringComparer.Ordinal);
-                    actual = snapshots.Select(CallKey).ToHashSet(StringComparer.Ordinal);
+                    foreach (var reply in group.Where(record => record.Callable == "parse_pelta_reply"))
+                    {
+                        var input = reply.Inputs;
+                        var result = AsusProvider.ParsePeltaReply(Bytes(input.GetProperty("r")), input.GetProperty("command").GetInt32(), (n, value) =>
+                            calls.Add(Call("parse_pelta_reply.<locals>.at", new { n }, value)));
+                        calls.Add(new("parse_pelta_reply", input.Clone(), JsonSerializer.SerializeToElement(result)));
+                    }
+                    return calls.Select(CallKey);
                 }
-                else
-                {
-                    var snapshots = await RunSourceScenarioAsync(group.Key.Test);
-                    expected = group.Select(record => record.Callable == "AsusProvider.poll" ? RecordedPollKey(record) : RecordedCallKey(record)).ToHashSet(StringComparer.Ordinal);
-                    actual = snapshots.Where(snapshot => snapshot.HasGoldenOracle).Select(SnapshotKey)
-                        .Concat(snapshots.SelectMany(snapshot => snapshot.Calls).Select(CallKey)).ToHashSet(StringComparer.Ordinal);
-                }
-                Assert.Equal(group.Count(), expected.Count);
-                Assert.True(expected.SetEquals(actual), DescribeDifference(group.Key.Test, expected, actual));
-            }
-            catch (Exception error)
-            {
-                string message = error.Message;
-                failures.Add($"{group.Key.Test}: {error.GetType().Name}: {message[..Math.Min(900, message.Length)]}");
-            }
-        }
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+                var snapshots = await RunSourceScenarioAsync(group.Key.Test);
+                return snapshots.Where(snapshot => snapshot.HasGoldenOracle).Select(SnapshotKey).Concat(snapshots.SelectMany(snapshot => snapshot.Calls).Select(CallKey));
+            },
+            record => FrameGroup(record) || record.Callable != "AsusProvider.poll" ? RecordedCallKey(record) : RecordedPollKey(record), key => key.Test);
         return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter
@@ -80,6 +69,8 @@ public static partial class AsusAdapters
                 "parse_omni_keyboard" => Reading(AsusProvider.ParseOmniKeyboard(Report(), input.GetProperty("battery_byte").GetInt32())),
                 "parse_headset_reply" => Headset(AsusProvider.ParseHeadsetReply(Report())),
                 "parse_tuf_h3_reply" => Tuf(AsusProvider.ParseTufH3Reply(Report())),
+                "is_direct_keyboard_reply" => AsusProvider.IsDirectKeyboardReply(Report()),
+                "parse_direct_keyboard" => Reading(AsusProvider.ParseDirectKeyboard(Report())),
                 _ => throw new InvalidDataException(observation.Identity)
             };
             return ValueTask.FromResult(GoldenResult.Returned(result));
@@ -122,6 +113,32 @@ public static partial class AsusAdapters
         return PollKey(steps, record.Expected.GetProperty("return"), record.Record.GetProperty("enumeration"));
     }
     private static string SnapshotKey(Snapshot snapshot) => PollKey(snapshot.Steps, JsonSerializer.SerializeToElement(snapshot.Statuses.Select(VendorWaveOneAdapters.Status).ToArray()), snapshot.Enumerations);
+    /// <summary>
+    /// What export_golden_vectors.py (lines 262-269) records as "enumeration": every nonempty
+    /// descriptor-list RETURN, once by structural equality. The corpus was exported on Python
+    /// 3.11, where poll's list comprehensions are frames of their own, so asus.py poll's
+    /// HEADSETS hinfos lists and the Pelta pelta/cands lists are recorded after enumerate's.
+    /// </summary>
+    private static JsonElement EnumerationsOf(Dictionary<string, object?>[] entries)
+    {
+        static int Number(Dictionary<string, object?> entry, string key) => entry.TryGetValue(key, out var value) && value is int n ? n : 0;
+        var pelta = entries.Where(entry => Number(entry, "product_id") == AsusProvider.PeltaProductId).ToArray();
+        var lists = new[]
+        {
+            entries,
+            entries.Where(entry => Number(entry, "product_id") is 0x18d6 or 0x18d7).ToArray(),
+            entries.Where(entry => Number(entry, "product_id") == 0x1963).ToArray(),
+            pelta,
+            pelta.Where(entry => Number(entry, "usage_page") == 0xff00).ToArray()
+        };
+        var recorded = new List<JsonElement>();
+        foreach (var list in lists.Where(list => list.Length != 0))
+        {
+            var element = JsonSerializer.SerializeToElement(list);
+            if (!recorded.Any(previous => JsonElement.DeepEquals(previous, element))) recorded.Add(element);
+        }
+        return JsonSerializer.SerializeToElement(recorded);
+    }
     private static string PollKey(IEnumerable<HidReplayStep> steps, JsonElement statuses, JsonElement enumerations) => "AsusProvider.poll|" + Canonical(enumerations) + "|" + Canonical(JsonSerializer.SerializeToElement(steps.Select(step => new { operation = step.Operation.ToString(), step.Request, step.Response, step.Result, step.Length, step.TimeoutMilliseconds, step.ReportId, step.NonBlocking, failure = (step.Failure as GoldenTransportException)?.PythonExceptionType }))) + "|" + Canonical(statuses);
     private static string DescribeDifference(string scenario, IReadOnlySet<string> expected, IReadOnlySet<string> actual)
     {

@@ -16,13 +16,13 @@ public static class WLmouseAdapters
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(Grouped).ToArray();
-        foreach (var group in records.GroupBy(record => record.Test))
-        {
-            var actual = new HashSet<string>(StringComparer.Ordinal);
-            await RunSourceScenarioAsync(group.Key.Split('.').Last(), (steps, statuses) => actual.Add(Key(steps, JsonSerializer.SerializeToElement(statuses.Select(VendorWaveOneAdapters.Status).ToArray()))));
-            var expected = group.Select(record => Key(RecordedSteps(record), record.Expected.GetProperty("return"))).ToHashSet(StringComparer.Ordinal);
-            Assert.Equal(expected.Order(StringComparer.Ordinal), actual.Order(StringComparer.Ordinal));
-        }
+        await GoldenGroups.ReplayAsync(records, record => record.Test, async group =>
+            {
+                var actual = new HashSet<string>(StringComparer.Ordinal);
+                await RunSourceScenarioAsync(group.Key.Split('.').Last(), (steps, statuses) => actual.Add(Key(steps, JsonSerializer.SerializeToElement(statuses.Select(VendorWaveOneAdapters.Status).ToArray()))));
+                return actual;
+            },
+            record => Key(RecordedSteps(record), record.Expected.GetProperty("return")), distinctRecords: false);
         return records;
     }
 
@@ -44,13 +44,27 @@ public static class WLmouseAdapters
         switch (test)
         {
             case "test_each_listed_pid_receives_only_the_documented_query":
-                foreach (ushort pid in new ushort[] { 0xa887, 0xa868, 0xa880, 0xa881 })
+                // #638 added the Beast X V2 receiver and the Beast G receiver and cable.
+                foreach (ushort pid in new ushort[] { 0xa887, 0xa868, 0xa880, 0xa881, 0xa856, 0xa860, 0xa861 })
                 {
                     var puck = new Puck { Feature = Feature(85) }; Set(Entry(pid, 2), puck);
                     Reading(await Poll(), 85, false, true);
                     Assert.Equal(Query(), Assert.Single(puck.Sent));
                 }
                 break;
+            case "test_the_sword_x_receiver_is_a_sourced_target":
+                // #603: literal 1.17 diagnostic bytes of the a878 receiver (iface 2, ffff:0000).
+                var sword = new Puck { Feature = Convert.FromHexString("00a10002020083002b000000") };
+                Set(Entry(0xa878, 2, product: "WLMOUSE SWORD X 8K RECEIVER"), sword);
+                var swordReading = Assert.Single(await Poll()); Reading([swordReading], 43, false, true); Assert.Equal("WLmouse Sword X 8K", swordReading.Name); Assert.Single(sword.Sent); break;
+            case "test_beast_g_receiver_and_cable_share_one_icon":
+                // #638: a860 receiver and a861 cable (BatteryHub wlmouse.cpp); one icon, the cable wins.
+                var beastReceiver = Entry(0xa860, 2, product: "WLMOUSE BEAST G 8K RECEIVER"); var beastCable = Entry(0xa861, 2, product: "WLMOUSE BEAST G");
+                var beastRadio = new Puck { Feature = Feature(71) }; var beastUsb = new Puck { Feature = Feature(73, 1) };
+                Set(beastReceiver, beastRadio); fixture.Pucks[Encoding.ASCII.GetString(beastCable.Path)] = beastUsb;
+                var beastWireless = Assert.Single(await Poll()); Reading([beastWireless], 71, false, true); Assert.Equal("WLmouse Beast G", beastWireless.Name);
+                fixture.Entries = [beastReceiver, beastCable]; var beastCharging = Assert.Single(await Poll()); Reading([beastCharging], 73, true, true); Assert.Equal("WLmouse Beast G", beastCharging.Name);
+                Assert.Single(beastRadio.Sent); break;
             case "test_an_unknown_pid_with_a_convincing_name_receives_no_feature_request":
                 var unknown = new Puck { Feature = Feature(85) }; Set(Entry(0xa882, 2, product: "WLMOUSE BEAST MAX 8K RECEIVER"), unknown);
                 Assert.Empty(await Poll()); Assert.Empty(unknown.Sent); Assert.Equal(0, unknown.FeatureReads); break;
@@ -182,7 +196,16 @@ public static class WLmouseAdapters
         if (record.Callable != "WLmouseProvider.poll") return steps;
         var enumeration = record.Record.GetProperty("enumeration");
         if (enumeration.GetArrayLength() == 0) { Assert.EndsWith("test_no_receiver_costs_nothing", record.Test); return [new(HidReplayOperation.Enumerate) { VendorId = 0x36a7 }]; }
-        Assert.Single(enumeration.EnumerateArray());
+        // The first list is the enumeration. The exporter (Python 3.11) also records every
+        // list comprehension that returns HID dicts - _read_group's `vendor` and `listen`
+        // lists - which are filtered views of one PID group of that enumeration, in order.
+        var listed = enumeration[0].EnumerateArray().Select(item => item.GetRawText()).ToArray();
+        foreach (var extra in enumeration.EnumerateArray().Skip(1))
+        {
+            var rows = extra.EnumerateArray().ToArray(); Assert.NotEmpty(rows);
+            Assert.Single(rows.Select(row => row.GetProperty("product_id").GetInt32()).Distinct());
+            int at = 0; foreach (var row in rows) { at = Array.IndexOf(listed, row.GetRawText(), at); Assert.True(at >= 0, "comprehension row not in the enumeration"); at++; }
+        }
         return [new(HidReplayOperation.Enumerate) { VendorId = 0x36a7, Devices = enumeration[0].EnumerateArray().Select(Info).ToArray() }, ..steps];
     }
     private static string Key(IEnumerable<HidReplayStep> steps, JsonElement result)

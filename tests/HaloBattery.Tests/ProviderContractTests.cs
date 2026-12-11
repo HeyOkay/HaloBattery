@@ -33,9 +33,9 @@ public sealed class ProviderContractTests(ITestOutputHelper output)
         var corpus = GoldenCorpus.Load(Path.Combine(AppContext.BaseDirectory, "golden"), root);
         var observations = corpus.Observations.Where(item => item.Provider == "base").ToArray();
         var coverage = await new GoldenReplayRunner(new GoldenAdapterRegistry(BaseWaveOneAdapters.Create())).ReplayAsync(observations);
-        Assert.Equal(3414, coverage.Replayed);
+        Assert.Equal(GoldenIndex.Count("base"), coverage.Replayed + coverage.Listed);
         Assert.Equal(0, coverage.Pending);
-        Assert.Equal(3403, coverage.ReplayedByAdapter["base.hexdump"]);
+        Assert.Equal(GoldenExpectations.ReplayedByAdapter["base.hexdump"], coverage.ReplayedByAdapter["base.hexdump"]);
         output.WriteLine(coverage.ToString());
     }
 

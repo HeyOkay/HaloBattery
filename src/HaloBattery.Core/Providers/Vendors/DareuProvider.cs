@@ -69,7 +69,7 @@ public sealed class DareuProvider : IDeviceProvider
             if (!paths.TryGetValue((0xff02, 2), out var command) || !paths.TryGetValue((0xff01, 0), out var reply)) { diagnostics.Add("  missing the ff02:0002 or ff01:0000 collection"); continue; }
             var got = Query(command, reply, token); token.ThrowIfCancellationRequested();
             if (got is { } reading) { last[key] = (item.Value, reading.Level, reading.Charging); output.Add(new(key, item.Value, reading.Level, reading.Charging, true, Name, Kind: "mouse")); }
-            else if (last.TryGetValue(key, out var old)) { diagnostics.Add($"  keeping {old.Level}% greyed (the receiver is still plugged in)"); output.Add(new(key, item.Value, old.Level, old.Charging, false, Name, Kind: "mouse", WakeOnInput: true)); }
+            else if (last.TryGetValue(key, out var old)) { diagnostics.Add($"  keeping {old.Level}% greyed (the receiver is still plugged in)"); output.Add(new(key, item.Value, old.Level, old.Charging, false, Name, Kind: "mouse", WakeOnInput: true, Asleep: true)); }
         }
         var retained = output.Select(s => s.Key).ToHashSet(StringComparer.Ordinal); foreach (string key in last.Keys.ToArray()) if (!retained.Contains(key)) last.Remove(key);
         token.ThrowIfCancellationRequested(); return output;

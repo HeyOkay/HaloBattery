@@ -51,6 +51,7 @@ public sealed class PollIntervalDefaultsTests : IDisposable
     [InlineData("en")]
     [InlineData("es")]
     [InlineData("fr")]
+    [InlineData("de")]
     [InlineData("ja")]
     [InlineData("kk")]
     [InlineData("pl")]
@@ -62,7 +63,7 @@ public sealed class PollIntervalDefaultsTests : IDisposable
     public void FifteenAndThirtyRemainOrderedAndLocalizedInEverySettingsCatalog(string language)
     {
         var loc=new Localizer();
-        Assert.Equal(11,loc.Languages.Count);
+        Assert.Equal(12,loc.Languages.Count);
         var choices=SettingsParityCatalog.Intervals(loc,language,15);
         Assert.Equal(new[]{15,30,60,120,300},choices.Select(c=>(int)c.Value!));
         for(int index=0;index<2;index++)

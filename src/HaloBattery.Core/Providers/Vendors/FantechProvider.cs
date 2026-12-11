@@ -9,7 +9,8 @@ namespace HaloBattery.Core.Providers.Vendors;
 // Immutable providers/fantech.py and test_device_wdbm_fantech.py; Fantech OemDrv /
 // jarjut/xd5-go-web, dongle collection layout confirmed in libratbag issue1893.
 // Feature command08/04 only. Legacy shifted replies are source-supported and
-// their checksum is metadata, not a mandatory acceptance gate.
+// their checksum is metadata, not a mandatory acceptance gate. A null report-length
+// lookup is "unknown", never zero (Python 831e1aee / 8155812b).
 public sealed class FantechProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x25a7;
@@ -18,15 +19,44 @@ public sealed class FantechProvider : IDeviceProvider
     private readonly IClock clock;
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly CompXProtocol compx;
-    private readonly Dictionary<string, HidReportLengths?> caps = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (HidReportLengths? Lengths, double FailedAt)> caps = new(StringComparer.Ordinal);
+    private readonly Func<double> capsMonotonic;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
     public string Name => "fantech";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
-    public FantechProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null)
-    { this.transport = transport; this.clock = clock ?? new SystemClock(); compx = new(caps); this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative; }
-    public IReadOnlyDictionary<string, HidReportLengths?> SnapshotCaps() => new Dictionary<string, HidReportLengths?>(caps, StringComparer.Ordinal);
+    /// <param name="capsMonotonicSeconds">The clock of the failed-lookup retry window (default: a stopwatch).</param>
+    public FantechProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null,
+        Func<double>? capsMonotonicSeconds = null)
+    { this.transport = transport; this.clock = clock ?? new SystemClock(); compx = new(caps); capsMonotonic = capsMonotonicSeconds ?? ProviderMonotonic.Now; this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative; }
+    public IReadOnlyDictionary<string, HidReportLengths?> SnapshotCaps() => caps.ToDictionary(item => item.Key, item => item.Value.Lengths, StringComparer.Ordinal);
     public static byte[] BuildRequest() => CompXProtocol.MakeRequest();
+    /// <summary>fantech.py PRODUCT_NAMES: Windows product string to shown name, for other
+    /// brands' mice on this receiver. The VGN F1's 1K receiver names itself "VGN F1" and its
+    /// owner confirmed the level and charging through this reader (f5fa29c8, #672).</summary>
+    public static IReadOnlyDictionary<string, string> ProductNames { get; } = new Dictionary<string, string>(StringComparer.Ordinal) { ["VGN F1"] = "VGN F1" };
+    /// <summary>fantech.py own_name: a reply cannot be tied to one of two receivers on the same
+    /// id, so a name is taken only when every collection with a product string carries the same
+    /// one; blank strings say nothing either way (b025d1e6, PR #711 review).</summary>
+    public static string? OwnName(IEnumerable<HidDeviceInfo> entries)
+    {
+        var strings = entries.Select(d => (d.Product ?? "").Trim()).Where(s => s.Length != 0).Distinct(StringComparer.Ordinal).ToArray();
+        return strings.Length == 1 && ProductNames.TryGetValue(strings[0], out var name) ? name : null;
+    }
+    /// <summary>fantech.py command_candidates (8155812b, review on #687): collections with a known
+    /// feature report of at least 17 bytes first, then - only on a vendor usage page - those whose
+    /// length is unknown (null). A known length of 0 is never tried.</summary>
+    public static IReadOnlyList<HidDeviceInfo> CommandCandidates(IEnumerable<HidDeviceInfo> entries, Func<HidDeviceInfo, int?> featureLength)
+    {
+        var known = new List<HidDeviceInfo>(); var unknown = new List<HidDeviceInfo>();
+        foreach (var d in entries)
+        {
+            int? length = featureLength(d);
+            if (length is null) { if (d.UsagePage >= 0xff00) unknown.Add(d); }
+            else if (length >= 17) known.Add(d);
+        }
+        return [.. known, .. unknown];
+    }
     public static (int Level, bool Charging, bool ChecksumOk)? ParseReply(ReadOnlySpan<byte> r, bool tenths = false,
         Action<int, int, (int Level, bool Charging, bool ChecksumOk)?>? plausibleObserver = null)
     {
@@ -47,11 +77,24 @@ public sealed class FantechProvider : IDeviceProvider
         observer?.Invoke(power, charge, result); return result;
     }
     private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
+    // hidlist.length_at_least (fantech.py:151/154, 831e1aee #687): false only when the length is known and short.
+    // A failed Windows lookup (null) is unknown and is tried; a Windows answer of 0 is a known "no input report".
+    private static bool InputAtLeast(HidReportLengths? lengths, int minimum) => lengths is null || lengths.Input >= minimum;
+    // A Windows answer is kept; a failed lookup (null) is asked again after
+    // HidReportLengthLookup.RetrySeconds instead of being remembered for the life of the app
+    // (hidlist _CAPS_RETRY_S; PR #1 review). The retry window is real elapsed time, so it runs on
+    // its own monotonic source, not on the injected IClock.
     private HidReportLengths? Caps(byte[] path, CancellationToken token)
-    { string key = Convert.ToHexString(path); token.ThrowIfCancellationRequested(); if (!caps.TryGetValue(key, out var value)) { value = compx.QueryReportLengths(path, token); token.ThrowIfCancellationRequested(); caps[key] = value; } return value; }
+    {
+        string key = Convert.ToHexString(path); token.ThrowIfCancellationRequested();
+        if (caps.TryGetValue(key, out var entry) && (entry.Lengths is not null || capsMonotonic() - entry.FailedAt < HidReportLengthLookup.RetrySeconds))
+            return entry.Lengths;
+        var value = compx.QueryReportLengths(path, token); token.ThrowIfCancellationRequested();
+        caps[key] = (value, value is null ? capsMonotonic() : 0); return value;
+    }
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
     {
-        await gate.WaitAsync(token).ConfigureAwait(false); var before = SnapshotCaps(); var outputBefore = compx.SnapshotCaps();
+        await gate.WaitAsync(token).ConfigureAwait(false); var before = new Dictionary<string, (HidReportLengths?, double)>(caps, StringComparer.Ordinal); var outputBefore = compx.SnapshotCaps();
         try { token.ThrowIfCancellationRequested(); var result = await operation().ConfigureAwait(false); token.ThrowIfCancellationRequested(); return result; }
         catch { caps.Clear(); foreach (var item in before) caps[item.Key] = item.Value; compx.RestoreCaps(outputBefore); throw; }
         finally { gate.Release(); }
@@ -68,9 +111,12 @@ public sealed class FantechProvider : IDeviceProvider
         foreach (ushort pid in Pids)
         {
             var entries = infos.Where(d => d.ProductId == pid).ToArray();
-            var cmd = entries.FirstOrDefault(d => (Caps(d.Path, token)?.Feature ?? 0) >= 17); if (cmd is null) continue;
-            var result = Read(cmd, entries, pid == 0xfa7e, token); if (result is not { } got) continue;
-            string name = pid == 0xfa7e ? "Redragon Invader Pro" : "Fantech Helios Go XD5";
+            (int Level, bool Charging, bool ChecksumOk)? result = null;
+            // Each candidate is tried in turn: a failing first one no longer stops the right one.
+            foreach (var cmd in CommandCandidates(entries, d => Caps(d.Path, token)?.Feature))
+                if ((result = Read(cmd, entries, pid == 0xfa7e, token)) is not null) break;
+            if (result is not { } got) continue;
+            string name = OwnName(entries) ?? (pid == 0xfa7e ? "Redragon Invader Pro" : "Fantech Helios Go XD5");
             diagnostics.Add($"  -> {got.Level}% charging={got.Charging}");
             return Task.FromResult<IReadOnlyList<DeviceStatus>>([new($"fantech:{pid:x4}", name, got.Level, got.Charging, true, Name, Kind: "mouse", Via: pid == 0xfa7b ? "USB cable" : "2.4 GHz receiver")]);
         }
@@ -82,16 +128,16 @@ public sealed class FantechProvider : IDeviceProvider
         try
         {
             token.ThrowIfCancellationRequested(); cmd = transport.OpenPath(cmdEntry.Path); token.ThrowIfCancellationRequested();
-            if ((Caps(cmdEntry.Path, token)?.Input ?? 0) >= 6) readers.Add(cmd);
+            if (InputAtLeast(Caps(cmdEntry.Path, token), 6)) readers.Add(cmd);
             foreach (var d in entries)
             {
-                if (ReferenceEquals(d, cmdEntry) || (Caps(d.Path, token)?.Input ?? 0) < 6) continue;
+                if (ReferenceEquals(d, cmdEntry) || !InputAtLeast(Caps(d.Path, token), 6)) continue;
                 IHidDevice? reader = null;
                 try
                 {
                     token.ThrowIfCancellationRequested(); reader = transport.OpenPath(d.Path); readers.Add(reader); reader = null; token.ThrowIfCancellationRequested();
                 }
-                catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) { }
+                catch (Exception e) when (IsIo(e)) { }
                 finally { if (reader is not null) try { reader.Dispose(); } catch (Exception) { } }
             }
             int sent;

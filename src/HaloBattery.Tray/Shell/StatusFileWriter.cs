@@ -17,16 +17,17 @@ public sealed class StatusFileWriter(string path, Func<bool>? canWrite = null)
         DateTimeOffset now, bool running = true)
     {
         var devices = new JsonArray();
-        foreach (var status in statuses)
+        foreach (var reported in statuses)
         {
-            if ((settings["hidden"] as JsonObject)?.ContainsKey(status.Key) == true) continue;
+            if ((settings["hidden"] as JsonObject)?.ContainsKey(reported.Key) == true) continue;
+            var status = reported.WithPowerState(); // the same charging and full states as the tooltip (#569)
             double? seconds = status.Approx.Length > 0 || status.Charging || !status.Online || !status.ChargingKnown ? null : secondsLeft(status);
             long? wholeSeconds = seconds is double value && double.IsFinite(value) && value >= 0 && value < 9223372036854775808d ? (long)value : null;
             devices.Add((JsonNode)new JsonObject
             {
                 ["key"] = status.Key, ["name"] = name(status), ["level"] = status.Level is >= 0 and <= 100 ? status.Level : null,
-                ["charging"] = status.Charging, ["charging_known"] = status.ChargingKnown, ["online"] = status.Online,
-                ["polling_stale"] = status.PollingStale, ["kind"] = kind(status),
+                ["charging"] = status.Charging, ["full"] = status.Full, ["charging_known"] = status.ChargingKnown, ["online"] = status.Online,
+                ["asleep"] = status.Asleep, ["polling_stale"] = status.PollingStale, ["kind"] = kind(status),
                 ["approx"] = status.Approx.Length > 0 ? status.Approx : null, ["low_alert_at"] = low(status),
                 ["seconds_left"] = wholeSeconds, ["text"] = englishDescription(status)
             });

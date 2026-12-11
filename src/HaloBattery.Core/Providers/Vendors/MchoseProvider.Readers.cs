@@ -78,8 +78,9 @@ public sealed partial class MchoseProvider
         catch (Exception e) when (IsIo(e)) { Note("    open: " + e.Message); return null; }
         finally { Close(dev); }
     }
-    private Task<(int Level, bool Charging)?> ReadMc(byte[] path, CancellationToken token)
+    private Task<(int Level, bool Charging)?> ReadMc(byte[] path, CancellationToken token, int pid = 0)
     {
+        bool k87 = IsMcKeyboard(pid);          // only the K87 V3 receiver sends the trailer
         IHidDevice? dev = null;
         try
         {
@@ -91,8 +92,8 @@ public sealed partial class MchoseProvider
                 for (int read = 0; read < 5; read++)
                 {
                     var response = Receive(dev, 64, 200, token);
-                    if (ParseMcInfo(response) is { } got) return Task.FromResult<(int, bool)?>(got);
-                    var payload = McPayload(response);
+                    if (ParseMcInfo(response, k87) is { } got) return Task.FromResult<(int, bool)?>(got);
+                    var payload = McPayload(response, k87);
                     if (payload is not null)
                     {
                         retry = payload[0] == 255 || payload.Length >= 13 && payload[0] == 0x37 && payload[1] == 0x38 && payload[11] is 0 or 1 && payload[12] == 0;
@@ -112,7 +113,8 @@ public sealed partial class MchoseProvider
         try
         {
             token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
-            int[] protocols = pid == 0x6045 ? [1] : [0, 1];
+            // BLK (X9) has no AA frame; the R9 answers the AA frame only (mchose.py, #618)
+            int[] protocols = pid == 0x6045 ? [1] : pid == R9Pid ? [0] : [0, 1];
             foreach (int protocol in protocols)
             {
                 var request = protocol == 0 ? AudioRequest() : Status55Request();

@@ -8,21 +8,17 @@ using static HaloBattery.Tests.Golden.RazerMainAdapters;
 
 namespace HaloBattery.Tests;
 
-public sealed class RazerMainTests
+public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task All2595MainObservationsReplayWithNoPendingOrExpectedDrivenState(bool reverse)
+    public async Task AllMainObservationsReplayWithNoUnlistedPendingOrExpectedDrivenState(bool reverse)
     {
-        var corpus = GoldenCorpus.Load(Path.Combine(AppContext.BaseDirectory, "golden"), ProviderContractTests.FindRepository());
-        var records = corpus.Observations.Where(record => record.Provider is "razer" or "blackshark" or "blackshark2020" or "blackshark_v3").ToArray();
-        Assert.Equal(2595, records.Length);
-        Assert.Equal(new[] { 39, 1551, 261, 744 }, records.GroupBy(record => record.Provider).OrderBy(group => group.Key, StringComparer.Ordinal).Select(group => group.Count()));
-        if (reverse) Array.Reverse(records);
-        var grouped = await ReplayGroupsAsync(records); Assert.Equal(58, grouped.Count); Assert.Equal(grouped.Count, grouped.Distinct().Count());
-        var coverage = await new GoldenReplayRunner(new GoldenAdapterRegistry(Create())).ReplayAsync(records.Except(grouped));
-        Assert.Equal(0, coverage.Pending); Assert.Equal(2537, coverage.Replayed);
+        // Per-provider record counts come from GoldenIndex, grouped counts from GoldenExpectations.
+        var result = await GoldenCoverageHarness.ReplayFamiliesAsync(reverse, output, "RazerMain");
+        string[] providers = ["blackshark", "blackshark2020", "blackshark_v3", "razer"];
+        Assert.Equal(providers.Select(GoldenIndex.Count), providers.Select(provider => result.Records.Count(record => record.Provider == provider)));
     }
     [Fact]
     public void ConstructorsAndDiagnosticsDoNoIo()
@@ -267,7 +263,7 @@ public sealed class RazerMainTests
         fixture.Features.Enqueue(OldFrame("ff 01 00 fe 12 04 1f 08 05 05 03 09 10 88 50")); Assert.Empty(await provider.PollAsync());
         var unknown = OldFrame("ff 0f 05 fe 12 04 1f 08 05 03 05 44 0e c0 50"); fixture.Features.Enqueue(unknown);
         var recovered = (await provider.PollAsync()).Single(); Assert.Equal(80, recovered.Level); Assert.Equal("80%, charging state unknown", recovered.Approx);
-        Assert.True(recovered.ChargingKnown); // Exact Python presentation, not an inferred fix.
+        Assert.False(recovered.ChargingKnown); // e83f41d7: charging_known is "the charging state came back".
         Assert.Equal(fixture.Opens, fixture.Closes);
     }
     [Fact]

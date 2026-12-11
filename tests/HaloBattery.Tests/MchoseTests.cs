@@ -34,7 +34,7 @@ public sealed class MchoseTests
     [InlineData(0x3837, 0x6044, 0xff90, 1, 2)]
     [InlineData(0xa8a5, 0x9999, 0xff01, 0x10, 2)]
     [InlineData(0xa8a5, 0x2255, 0xff05, 0x88, 2)]
-    [InlineData(0x2023, 0xf017, 0xffff, 1, 1)]
+    [InlineData(0x2023, 0xf014, 0xffff, 1, 1)]   // F017 is an A5 Pro identity since Python 1759c059; F014 is not
     [InlineData(0x2023, 0xf013, 0xffa0, 1, 1)]
     public async Task UnsourcedIdentityOrEndpointNeverOpensOrWrites(int vid, int pid, int page, int usage, int number)
     {

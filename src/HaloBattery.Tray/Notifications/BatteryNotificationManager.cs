@@ -50,9 +50,11 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
             }
         }
         string? previous = full.GetValueOrDefault(status.Key);
-        if (level == 100 && previous == "charging" && options.FullAlert)
+        // check_full (#569): a provider's own charged flag counts as full below 100 %.
+        bool isFull = status.Full || level >= 100;
+        if (isFull && previous == "charging" && options.FullAlert)
             Emit(status, "full", options);
-        if (level == 100) full[status.Key] = "full";
+        if (isFull) full[status.Key] = "full";
         else if (!status.Charging) full[status.Key] = "idle";
         else if (!(previous == "full" && level >= 95)) full[status.Key] = "charging";
     }

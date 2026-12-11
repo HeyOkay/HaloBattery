@@ -28,8 +28,9 @@ public sealed partial class TrayApplication
         {
             var snapshot = polling.Snapshot;
             var result = new Dictionary<string, DeviceStatus>(StringComparer.Ordinal);
+            // Settings shows the tray's power states (with_power_state, #569).
             foreach (var status in snapshot.Statuses)
-                if (StatusEnabled(status, snapshot)) result[status.Key] = status;
+                if (StatusEnabled(status, snapshot)) result[status.Key] = status.WithPowerState();
             foreach (var status in statuses.Values)
                 if (status.Key != PlaceholderKey && StatusEnabled(status, snapshot)) result.TryAdd(status.Key, status);
             if (config["hidden"] is JsonObject hidden)
@@ -134,7 +135,7 @@ public sealed partial class TrayApplication
             Apply(polling.Snapshot with { FreshKeys = new HashSet<string>() });
         }
         if (key == "icon_theme") lightTaskbar = DetectTheme();
-        if (key is "update_check" or "auto_install_updates") updateService?.Configure(Flag("update_check", true), Flag("auto_install_updates"));
+        if (key is "update_check" or AutoUpdatePolicy.AutoKey) updateService?.Configure(Flag("update_check", true), Flag(AutoUpdatePolicy.AutoKey));
         if (key == "status_file" && !Flag("status_file"))
             try { statusFile.Delete(); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Log(error); }
         RefreshSettingsPresentation();
@@ -169,8 +170,9 @@ public sealed partial class TrayApplication
             try { CommitSettings(next); } catch (IOException error) { Log(error); }
         }
         double last = config["update_last"] is JsonValue value && value.TryGetValue<double>(out double number) && double.IsFinite(number) ? number : 0;
-        var prefs = new UpdatePreferences(Flag("update_check", true), Flag("auto_install_updates"), last,
-            preferences.Text("update_latest"), preferences.Text("update_url"), preferences.Text("update_repo"), preferences.Text("update_notified"));
+        var prefs = new UpdatePreferences(Flag("update_check", true), Flag(AutoUpdatePolicy.AutoKey), last,
+            preferences.Text("update_latest"), preferences.Text("update_url"), preferences.Text("update_repo"), preferences.Text("update_notified"),
+            config.ContainsKey(AutoUpdatePolicy.FailureKey), config[AutoUpdatePolicy.FailureKey]?.DeepClone());
         var context = new UpdateRuntimeContext(ApplicationVersion.Current, ApplicationVersion.Channel, AppContext.BaseDirectory,
             Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "HaloBattery.exe"), paths.DataDirectory,
             Path.Combine(Path.GetTempPath(), "HaloBattery-update"), allowInstall && !options.Demo);
@@ -179,10 +181,30 @@ public sealed partial class TrayApplication
             CommitAsync = CommitUpdateIntentAsync,
             OpenRelease = uri => presentation.Dispatch(() => { if (!disposed && !parityClosing) UpdateReleaseRequested?.Invoke(uri); }),
             RequestExit = () => presentation.Dispatch(() => { if (!disposed && !parityClosing) presentation.Exit(); }),
-            Notify = notice => presentation.Dispatch(() => { if (!disposed && !parityClosing) NotifyUpdate(notice); })
+            Notify = notice => presentation.Dispatch(() => { if (!disposed && !parityClosing) NotifyUpdate(notice); }),
+            AutomaticInstallReadyAsync = AutomaticUpdateReadyAsync
         }, prefs);
         updateService.SnapshotChanged += OnUpdateSnapshot;
     }
+    /// <summary>
+    /// Python App._automatic_update_ready (#631): not stopping, no full-screen app (independent of
+    /// quiet_fullscreen) and no Settings/UI surface that a restart would interrupt. <paramref name="admit"/>
+    /// runs in the same dispatched step as the observation: Settings opens on this dispatcher and refuses
+    /// once the handoff began, so it cannot slip in between "ready" and the handoff.
+    /// </summary>
+    private Task<bool> AutomaticUpdateReadyAsync(Func<bool> admit, CancellationToken cancellationToken)
+    {
+        if (disposed || parityClosing) return Task.FromResult(false);
+        var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        presentation.Dispatch(() =>
+        {
+            try { completed.TrySetResult(!disposed && !parityClosing && !userState.FullscreenAppRunning() && !presentation.BusyForUpdate && admit()); }
+            catch (Exception error) { completed.TrySetException(error); }
+        });
+        return completed.Task.WaitAsync(cancellationToken);
+    }
+    /// <summary>Python App._update_handoff: Settings must not open once the automatic handoff began.</summary>
+    public bool UpdateHandoffActive => updateService?.HandoffActive ?? false;
     private Task<bool> CommitUpdateIntentAsync(UpdateCommitIntent intent, CancellationToken cancellationToken)
     {
         if (disposed || parityClosing) return Task.FromResult(false);

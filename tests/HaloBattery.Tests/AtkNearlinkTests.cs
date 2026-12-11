@@ -68,7 +68,7 @@ public sealed class AtkNearlinkTests
 
     [Fact]
     public async Task PresentSilentReceiverRetainsLevelIndefinitelyAndRemovalAloneDropsIt()
-    {var a=Nearlink();var s=new List<HidReplayStep>{Enum(0x373b,a)};NearQuery(s,a,NearReply());s.Add(Enum(0x373b,a));NearQuery(s,a,null,2);s.Add(Enum(0x373b));var t=new MouseActivityTransport(s);var p=new AtkNearlinkProvider(t,t.Clock,t.Caps);await p.PollAsync();t.Clock.Milliseconds=86400000;var r=Assert.Single(await p.PollAsync());Assert.Equal(91,r.Level);Assert.False(r.Online);Assert.True(r.WakeOnInput);Assert.Empty(await p.PollAsync());Assert.Empty(p.SnapshotState().Last);t.Complete();}
+    {var a=Nearlink();var s=new List<HidReplayStep>{Enum(0x373b,a)};NearQuery(s,a,NearReply());s.Add(Enum(0x373b,a));NearQuery(s,a,null,2);s.Add(Enum(0x373b));var t=new MouseActivityTransport(s);var p=new AtkNearlinkProvider(t,t.Clock,t.Caps);await p.PollAsync();t.Clock.Milliseconds=86400000;var r=Assert.Single(await p.PollAsync());Assert.Equal(91,r.Level);Assert.False(r.Online);Assert.True(r.Asleep);Assert.True(r.WakeOnInput);Assert.Empty(await p.PollAsync());Assert.Empty(p.SnapshotState().Last);t.Complete();}
 
     [Theory]
     [InlineData(false)] [InlineData(true)]

@@ -37,6 +37,9 @@ public sealed class PollingCoordinator : IDisposable
         public ProviderDiagnostics DiagnosticSnapshot = new(registration.Provider.Name, Array.Empty<string>());
         public BackgroundSession? Background;
         public IReadOnlyDictionary<string, string> Aliases = System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+        // halo/polling.py _Slot.refresh_interval/refresh_due (#604): optional targeted refresh.
+        public double? RefreshInterval;
+        public double RefreshDue;
     }
     private sealed class BackgroundSession(CancellationTokenSource cancellation, long epoch, long admissionVersion)
     {
@@ -56,7 +59,15 @@ public sealed class PollingCoordinator : IDisposable
     private readonly Slot[] _slots;
     private readonly TimeProvider _time;
     private readonly HashSet<string> _fresh = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _hidDuplicatesLogged = new(StringComparer.Ordinal); // standard-HID copies already reported
+    private readonly HashSet<string> _phoneFallbacksLogged = new(StringComparer.Ordinal); // Phone Link fallbacks already reported
+    // Informational merge lines ("[HID] ... is read by its own driver", the two "[Phone Link]"
+    // fallback lines), each once per key until it stops applying. Invoked under _gate, so a
+    // sink must only enqueue: it must not block or call back into this coordinator.
+    private readonly Action<string>? _log;
     private bool _suspended, _disposed;
+    // halo/polling.py PollingRuntime._refresh_enabled: off while quiet (a full-screen game).
+    private bool _refreshEnabled = true;
     private long _epoch;
     private long _revision;
     private IReadOnlyList<ProviderDiagnostics> _diagnostics = [];
@@ -65,9 +76,10 @@ public sealed class PollingCoordinator : IDisposable
     public QaTimingSnapshot[] ProviderPollHeadTimings => _slots.Select(slot =>
         QaTimingProbe.Read(ref slot.PollHeadTiming, slot.Owner)).ToArray();
 
-    public PollingCoordinator(IEnumerable<PollRegistration> registrations, TimeProvider? timeProvider = null)
+    public PollingCoordinator(IEnumerable<PollRegistration> registrations, TimeProvider? timeProvider = null, Action<string>? log = null)
     {
         _time = timeProvider ?? TimeProvider.System;
+        _log = log;
         PollRegistration[] items = registrations.ToArray();
         if (items.Length > 128 || items.Select(r => r.Provider).Distinct(ReferenceEqualityComparer.Instance).Count() != items.Length)
             throw new ArgumentException("At most 128 distinct provider instances are supported.", nameof(registrations));
@@ -107,7 +119,8 @@ public sealed class PollingCoordinator : IDisposable
         {
             // Prepare/Validate own these records and dictionaries; status changes replace
             // slot arrays. Keep one private merge until an input changes, bounded by slots.
-            _mergedStatuses = DeviceDeduplicator.Merge(_slots.SelectMany(slot => slot.Statuses));
+            _mergedStatuses = DeviceDeduplicator.Merge(_slots.SelectMany(slot => slot.Statuses), _hidDuplicatesLogged,
+                _log is null ? null : LogMergeLine, _phoneFallbacksLogged);
             // Merge preserves the owned records. Track the actual winning provider,
             // never infer it from DeviceStatus.Source (which may name a shared protocol).
             // Runtime applies duplicate keys in order, so the final occurrence owns it.
@@ -125,6 +138,13 @@ public sealed class PollingCoordinator : IDisposable
         // Never expose canonical state: each caller retains its own array and UiParams.
         return _mergedStatuses!.Select(status => status with
             { UiParams = new Dictionary<string, object?>(status.UiParams) }).ToArray();
+    }
+
+    private void LogMergeLine(string line)
+    {
+        // A failing log sink must never cost a snapshot.
+        try { _log!(line); }
+        catch (Exception error) when (error is not OutOfMemoryException) { }
     }
 
     private PollSnapshot SnapshotLocked() => new(CopyMergedStatusesLocked(),
@@ -192,7 +212,7 @@ public sealed class PollingCoordinator : IDisposable
                 if (!slot.Enabled) continue;
                 if (force && slot.Failures == 0 && slot.Background is { Accepting: true } && slot.Registration.Provider is IBackgroundDeviceProvider active)
                     SignalRefresh(active);
-                if (slot.Operation is not null || (Now < slot.Due && (!force || slot.Failures > 0))) continue;
+                if (slot.Operation is not null || (Now < slot.Due && !RefreshDueLocked(slot) && (!force || slot.Failures > 0))) continue;
                 if (_slots.Any(other => !ReferenceEquals(other, slot) && other.Operation is not null &&
                     (SameReceiver(slot, other) || Conflict(slot.Registration.Provider.Name, other.Registration.Provider.Name)))) continue;
                 slot.Cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -221,6 +241,31 @@ public sealed class PollingCoordinator : IDisposable
         return Snapshot;
     }
 
+    // halo/polling.py pump (#604): an opted-in provider is polled again once its own refresh
+    // interval has passed since its last successful poll, never while one is in flight (the
+    // caller already skips running slots), never while refresh is off (quiet) or the provider
+    // is disabled, and never ahead of a failure backoff.
+    private bool RefreshDueLocked(Slot slot) => _refreshEnabled && slot.Failures == 0 &&
+        slot.RefreshInterval is not null && Now >= slot.RefreshDue;
+
+    /// <summary>The provider's own refresh request, or null unless it is a finite 2.5..60 s
+    /// (halo/polling.py worker: `2.5 <= interval <= 60`).</summary>
+    public static double? ValidRefreshInterval(double? interval) =>
+        interval is double value && double.IsFinite(value) && value >= 2.5 && value <= 60 ? value : null;
+
+    private static double? ReadRefreshInterval(IDeviceProvider provider)
+    {
+        // Optional metadata is read on the observer, outside the coordinator lock.
+        if (provider is not IRefreshIntervalProvider refreshing) return null;
+        try { return ValidRefreshInterval(refreshing.RefreshInterval); }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>halo/polling.py configure(refresh=...): the app turns targeted receiver refresh
+    /// off while quiet (a full-screen game) and back on afterwards.</summary>
+    public void SetRefreshEnabled(bool enabled) { lock (_gate) _refreshEnabled = enabled; }
+    public bool RefreshEnabled { get { lock (_gate) return _refreshEnabled; } }
+
     private static bool SameReceiver(Slot a, Slot b) => a.Registration.DeviceKey is { Length: > 0 } key && key == b.Registration.DeviceKey;
     private static bool Conflict(string a, string b) => Conflicts.Any(pair => pair == (a, b) || pair == (b, a));
 
@@ -232,12 +277,14 @@ public sealed class PollingCoordinator : IDisposable
         DeviceStatus[]? values = null;
         IReadOnlyDictionary<string, string>? aliases = null;
         string[]? diagnostics = null;
+        double? refresh = null;
         try
         {
             var timeout = slot.Registration.Timeout ?? TimeSpan.FromSeconds(Timeouts.GetValueOrDefault(slot.Registration.Provider.Name, 20));
             var result = await operation.WaitAsync(timeout, _time, cancellation.Token).ConfigureAwait(false);
             values = Prepare(slot.Registration.Provider, result);
             aliases = ReadAliases(slot.Registration.Provider);
+            refresh = ReadRefreshInterval(slot.Registration.Provider);
         }
         catch (Exception failure)
         {
@@ -254,6 +301,12 @@ public sealed class PollingCoordinator : IDisposable
             {
                 if (diagnostics is not null) slot.Diagnostics = diagnostics;
                 changed = CompleteLocked(slot, values, aliases, error);
+                if (error is null)
+                {
+                    // halo/polling.py: refresh_due = now + (refresh_interval or 0) after each accepted poll.
+                    slot.RefreshInterval = refresh;
+                    slot.RefreshDue = Now + (refresh ?? 0);
+                }
             }
         }
         if (changed is not null) Publish(changed);

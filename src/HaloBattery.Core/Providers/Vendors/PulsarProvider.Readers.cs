@@ -21,10 +21,10 @@ public sealed partial class PulsarProvider
             {
                 var r = Read(dev, 17, 250, token); if (r.Length == 0) break;
                 Note($"  reply {i + 1}: " + Hex(r));
-                if (kind == PulsarQueryKind.Power ? CompXProtocol.ParsePower(r) is not null : ParseModel(r) is not null) return r.ToArray();
+                if (kind switch { PulsarQueryKind.Power => CompXProtocol.ParsePower(r) is not null, PulsarQueryKind.Me5Power => ParseMe5Power(r) is not null, _ => ParseModel(r) is not null }) return r.ToArray();
                 await Delay(.02, token).ConfigureAwait(false);
             }
-            Note($"  no {(kind == PulsarQueryKind.Power ? "power" : "model")} reply (events and short frames are ignored)"); return null;
+            Note($"  no {(kind == PulsarQueryKind.Model ? "model" : "power")} reply (events and short frames are ignored)"); return null;
         }
         catch (Exception e) when (IsIo(e)) { Note("  query error: " + e.Message); return null; }
         finally { Close(dev); }
@@ -42,19 +42,33 @@ public sealed partial class PulsarProvider
     }
     private async Task<int?> QuerySonix(byte[] path, CancellationToken token)
     {
+        var response = await SonixExchange(path, SonixBatteryCommand.ToArray(), "", "feature", token).ConfigureAwait(false);
+        return response is null ? null : ParseSonixPower(response);
+    }
+    /// <summary>providers/pulsar.py _query_sonix_charging (#575): the 08 83 01 cable/charging
+    /// query on the same Sonix mailbox, on its own open.</summary>
+    private async Task<bool?> QuerySonixCharging(byte[] path, CancellationToken token)
+    {
+        var response = await SonixExchange(path, SonixChargingCommand.ToArray(), "charging ", "charging", token).ConfigureAwait(false);
+        return response is null ? null : ParseSonixCharging(response);
+    }
+    // providers/pulsar.py _query_sonix / _query_sonix_charging: one feature request, 50 ms,
+    // one 65-byte feature read. openLabel/label keep each source diagnostic's wording.
+    private async Task<byte[]?> SonixExchange(byte[] path, byte[] command, string openLabel, string label, CancellationToken token)
+    {
         IHidDevice? dev = null;
         try
         {
             try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); }
-            catch (Exception e) when (IsIo(e)) { Note("  open: " + e.Message); return null; }
+            catch (Exception e) when (IsIo(e)) { Note($"  {openLabel}open: " + e.Message); return null; }
             int sent;
-            try { sent = Send(dev, MakeSonixRequest(), true, token); }
-            catch (Exception e) when (IsIo(e)) { Note("  feature send: " + e.Message); return null; }
-            if (sent < 0) { Note("  feature send: refused"); return null; }
+            try { sent = Send(dev, MakeSonixRequest(command), true, token); }
+            catch (Exception e) when (IsIo(e)) { Note($"  {label} send: " + e.Message); return null; }
+            if (sent < 0) { Note($"  {label} send: refused"); return null; }
             await Delay(.05, token).ConfigureAwait(false); byte[] response;
             try { token.ThrowIfCancellationRequested(); response = dev.GetFeatureReport(0, 65); token.ThrowIfCancellationRequested(); }
-            catch (Exception e) when (IsIo(e)) { Note("  feature read: " + e.Message); return null; }
-            Note("  feature reply: " + Hex(response, 16)); return ParseSonixPower(response);
+            catch (Exception e) when (IsIo(e)) { Note($"  {label} read: " + e.Message); return null; }
+            Note($"  {(label == "feature" ? "feature" : "charging")} reply: " + Hex(response, 16)); return response;
         }
         finally { Close(dev); }
     }
@@ -72,7 +86,64 @@ public sealed partial class PulsarProvider
             var d = controls.FirstOrDefault(d => d.UsagePage >= 0xff00) ?? controls[0];
             Note($"[Pulsar Sonix] pid=3710:{item.Key:x4} '{item.Value.Name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
             int? level = await QuerySonix(d.Path, token).ConfigureAwait(false);
-            if (level is not null) output.Add(new($"pulsar:3710{item.Key:x4}", item.Value.Name, level, item.Value.Wired, true, Name, Kind: "mouse"));
+            if (level is null) continue;
+            // #575: a wired id is on its cable; a receiver asks 08 83 01, and an unanswered
+            // charging query leaves the charging state unknown rather than "not charging".
+            bool charging = true, chargingKnown = true;
+            if (!item.Value.Wired)
+            {
+                bool? answer = await QuerySonixCharging(d.Path, token).ConfigureAwait(false);
+                charging = answer == true; chargingKnown = answer is not null;
+            }
+            output.Add(new($"pulsar:3710{item.Key:x4}", item.Value.Name, level, charging, true, Name, Kind: "mouse", ChargingKnown: chargingKnown));
+        }
+        token.ThrowIfCancellationRequested(); return output;
+    }
+    /// <summary>providers/pulsar.py _query_b4 (#575): flush, write b4 in a 65-byte report,
+    /// then read for up to one second.</summary>
+    private (int Level, bool Charging)? QueryB4(byte[] path, bool direct, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); }
+            catch (Exception e) when (IsIo(e)) { Note("  B4 open: " + e.Message); return null; }
+            for (int i = 0; i < 4; i++) if (Read(dev, 65, 30, token).Length == 0) break;
+            var request = new byte[65]; request[1] = 0xb4;
+            Send(dev, request, false, token);
+            double deadline = monotonic() + 1.0;
+            while (monotonic() < deadline)
+            {
+                byte[] response;
+                try { response = Read(dev, 65, 100, token); }
+                catch (Exception e) when (IsIo(e)) { Note("  B4 read: " + e.Message); return null; }
+                if (response.Length == 0) continue;
+                Note("  B4 reply: " + Hex(response, 10));
+                if (ParseB4(response, direct) is { } parsed) return parsed;
+            }
+            Note("  no B4 battery reply"); return null;
+        }
+        catch (Exception e) when (IsIo(e)) { Note("  B4 query: " + e.Message); return null; }
+        finally { Close(dev); }
+    }
+    private IReadOnlyList<DeviceStatus> PollB4(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
+        try { infos = transport.Enumerate(0x3710); }
+        catch (Exception e) when (e is not OperationCanceledException) { Note("enumerate(3710): " + e.Message); return []; }
+        token.ThrowIfCancellationRequested(); var output = new List<DeviceStatus>();
+        foreach (var item in B4Pids)
+        {
+            token.ThrowIfCancellationRequested(); var mine = infos.Where(d => d.ProductId == item.Key).ToArray(); if (mine.Length == 0) continue;
+            var candidates = mine.Where(d => d.UsagePage == 0x0001 && d.Usage == 0x0000 && compx.OutputLength(d.Path, token) is null or 65).ToArray();
+            if (candidates.Length == 0) { Note($"[Pulsar B4] pid=3710:{item.Key:x4} '{item.Value.Name}': no 65-byte 0001:0000 collection"); continue; }
+            foreach (var d in candidates)
+            {
+                Note($"[Pulsar B4] pid=3710:{item.Key:x4} '{item.Value.Name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
+                if (QueryB4(d.Path, item.Value.Direct, token) is not { } parsed) continue;
+                output.Add(new($"pulsar:3710{item.Key:x4}", item.Value.Name, parsed.Level, parsed.Charging, true, Name, Kind: "mouse"));
+                break;
+            }
         }
         token.ThrowIfCancellationRequested(); return output;
     }

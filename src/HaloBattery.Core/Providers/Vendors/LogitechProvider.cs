@@ -124,33 +124,82 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
         {
             diagnostics.Clear();
             IReadOnlyList<HidDeviceInfo> infos;
+            // An enumeration failure is global, not device absence (#653): the poll fails.
             try { infos = transport.Enumerate(0x046d); }
-            catch (Exception error) when (error is not OperationCanceledException) { diagnostics.Add("enumerate: " + error.Message); infos = []; }
+            catch (Exception error) when (error is not OperationCanceledException) { diagnostics.Add("[Logitech] enumeration failed"); throw; }
             var groups = Collections(infos);
             var repeats = groups.Keys.GroupBy(key => key.Pid).Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
             Dictionary<string, DeviceStatus> found = [];
+            HashSet<string> failedKeys = [];
+            int groupNumber = 0;
             foreach (var ((pid, instance), paths) in groups)
             {
+                groupNumber++;
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!paths.TryGetValue(2, out var longPath)) continue;
                 string product = infos.FirstOrDefault(info => info.ProductId == pid)?.Product ?? "";
                 bool receiver = Receivers.Contains(pid) || product.Contains("receiver", StringComparison.OrdinalIgnoreCase);
-                diagnostics.Add($"[Logitech] pid={pid:x4} '{product}'{(repeats.Contains(pid) ? " instance " + instance : "")}{(Headsets.ContainsKey(pid) ? " (headset)" : "")}");
-                LogitechHidppChannel channel;
-                try { channel = LogitechHidppChannel.Open(transport, paths.GetValueOrDefault(1), longPath, paths.GetValueOrDefault(3), clock); }
-                catch (Exception error) when (error is IOException or ArgumentException) { diagnostics.Add("  open: " + error.Message); continue; }
-                using (channel)
+                diagnostics.Add($"[Logitech] pid={pid:x4} '{product}' group={groupNumber}{(Headsets.ContainsKey(pid) ? " (headset)" : "")}");
+                diagnostics.Add("  collections=" + string.Join(",", infos.Where(info => paths.Values.Any(path => path.AsSpan().SequenceEqual(info.Path)))
+                    .Select(info => $"{info.UsagePage:x4}:{info.Usage:x4}")));
+                // Each physical receiver is isolated (#653): its readings are kept only when all of
+                // its I/O completed. ReadAsync can replace a slot key or remember a discharge level;
+                // those cache changes are rolled back when the receiver fails.
+                List<DeviceStatus> readings = [];
+                List<string> ioErrors = [];
+                var previous = (Last: new Dictionary<string, (DeviceStatus Status, double At)>(last), SlotKeys: new Dictionary<(int Pid, string Instance, int Index), string>(slotKeys), Discharge: new Dictionary<string, int>(discharge));
+                bool failed = false;
+                LogitechHidppChannel? channel = null;
+                int? index = null;
+                string phase = "open";
+                // Any exception that escapes this receiver (cancellation, a TimeoutException, or an
+                // unexpected error) ends the poll; ReadAsync may already have replaced a slot key,
+                // dropped a kept reading or remembered a discharge level, so roll those back first.
+                try
                 {
                     try
                     {
-                        foreach (int index in receiver ? Enumerable.Range(1, 6) : [255])
+                        channel = LogitechHidppChannel.Open(transport, paths.GetValueOrDefault(1), longPath, paths.GetValueOrDefault(3), clock, ioErrors);
+                        phase = "request";
+                        foreach (int slot in receiver ? Enumerable.Range(1, 6) : [255])
                         {
-                            var status = await ReadAsync(channel, pid, index, instance, repeats.Contains(pid), cancellationToken).ConfigureAwait(false);
-                            if (status is not null && (!found.ContainsKey(status.Key) || status.Charging)) found[status.Key] = status;
+                            index = slot;
+                            var status = await ReadAsync(channel, pid, slot, instance, repeats.Contains(pid), cancellationToken).ConfigureAwait(false);
+                            if (status is not null) readings.Add(status);
                         }
                     }
-                    catch (Exception error) when (error is IOException or ArgumentException) { diagnostics.Add("  error: " + error.Message); }
+                    catch (Exception error) when (error is IOException or ArgumentException or System.ComponentModel.Win32Exception)
+                    {
+                        failed = true;
+                        diagnostics.Add($"  I/O failed phase={phase} idx={(index is { } value ? value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "None")} {error.GetType().Name} errno={LogitechHidppChannel.Errno(error)}");
+                    }
+                    finally
+                    {
+                        try { channel?.Close(); }
+                        finally
+                        {
+                            string at = index is { } value ? value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "None";
+                            foreach (string error in ioErrors) diagnostics.Add($"  I/O failed idx={at} {error}");
+                            failed |= ioErrors.Count > 0;
+                        }
+                    }
                 }
+                catch
+                {
+                    RestoreCaches(previous.Last, previous.SlotKeys, previous.Discharge);
+                    throw;
+                }
+                if (failed)
+                {
+                    RestoreCaches(previous.Last, previous.SlotKeys, previous.Discharge);
+                    foreach (var (slot, key) in slotKeys)
+                        if (slot.Pid == pid && slot.Instance == instance) failedKeys.Add(key);
+                    diagnostics.Add("  device readings discarded; cached values are stale");
+                    continue;
+                }
+                // The same device on the cable and through the receiver: charging wins.
+                foreach (var status in readings)
+                    if (!found.ContainsKey(status.Key) || status.Charging) found[status.Key] = status;
             }
             double now = clock.UnixSeconds;
             var output = found.Values.ToList();
@@ -158,12 +207,28 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
             foreach (var (key, previous) in last.ToArray())
                 if (!found.ContainsKey(key))
                 {
-                    if (now - previous.At < AsleepKeep && groups.Count > 0) output.Add(previous.Status with { Online = false, UiParams = new Dictionary<string, object?>(previous.Status.UiParams) });
+                    if (now - previous.At < AsleepKeep && groups.Count > 0)
+                    {
+                        bool stale = failedKeys.Contains(key);
+                        output.Add(previous.Status with
+                        {
+                            Online = false, PollingStale = stale, Charging = !stale && previous.Status.Charging,
+                            ChargingKnown = !stale && previous.Status.ChargingKnown, WakeOnInput = false,
+                            UiParams = new Dictionary<string, object?>(previous.Status.UiParams)
+                        });
+                    }
                     else last.Remove(key);
                 }
             return output;
         }
         finally { pollGate.Release(); }
+    }
+    private void RestoreCaches(Dictionary<string, (DeviceStatus Status, double At)> lastBefore,
+        Dictionary<(int Pid, string Instance, int Index), string> slotKeysBefore, Dictionary<string, int> dischargeBefore)
+    {
+        last.Clear(); foreach (var pair in lastBefore) last[pair.Key] = pair.Value;
+        slotKeys.Clear(); foreach (var pair in slotKeysBefore) slotKeys[pair.Key] = pair.Value;
+        discharge.Clear(); foreach (var pair in dischargeBefore) discharge[pair.Key] = pair.Value;
     }
     public async Task<bool> PingAsync(LogitechHidppChannel channel, int pid, string instance, int index, CancellationToken cancellationToken = default)
     {

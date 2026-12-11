@@ -30,7 +30,7 @@ public sealed class DareuTests
     public async Task CacheNeverExpiresWhileCompleteReceiverIsPresentButMissingCollectionClearsIt()
     {
         var c = Dareu(); var r = Dareu("r", reply: true); var s = new List<HidReplayStep> { Enum(0x260d, c, r) }; DareuQuery(s, c, r, CompxReply(90, 1)); s.Add(Enum(0x260d, c, r)); DareuQuery(s, c, r, null); s.Add(Enum(0x260d, c)); s.Add(Enum(0x260d, c, r)); DareuQuery(s, c, r, null);
-        var t = new KeyboardTransactionsTransport(s); var p = new DareuProvider(t, t.Clock, t.Caps); await p.PollAsync(); t.Clock.Milliseconds += 1000000000; var grey = Assert.Single(await p.PollAsync()); Assert.Equal(90, grey.Level); Assert.True(grey.Charging); Assert.False(grey.Online); Assert.True(grey.WakeOnInput); Assert.Empty(await p.PollAsync()); Assert.Empty(await p.PollAsync()); t.Complete();
+        var t = new KeyboardTransactionsTransport(s); var p = new DareuProvider(t, t.Clock, t.Caps); await p.PollAsync(); t.Clock.Milliseconds += 1000000000; var grey = Assert.Single(await p.PollAsync()); Assert.Equal(90, grey.Level); Assert.True(grey.Charging); Assert.False(grey.Online); Assert.True(grey.WakeOnInput); Assert.True(grey.Asleep); Assert.Empty(await p.PollAsync()); Assert.Empty(await p.PollAsync()); t.Complete();
     }
     [Fact]
     public async Task PartialSecondOpenFailureClosesOnlyAcquiredReplyHandle()

@@ -13,46 +13,47 @@ public static class LogitechCenturionAdapters
         (r.Test.EndsWith("test_the_pro_x_3_is_read_the_same_way", StringComparison.Ordinal) || r.Test.EndsWith("test_confirmed_pro_x_2_is_still_polled", StringComparison.Ordinal));
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
-        List<GoldenObservation> complete = [];
-        foreach (var record in observations.Where(r => r.Provider == "logitech_centurion" && Group(r)))
-        {
-            // These original fixtures monkey-patch the release gate or _read itself.
-            // Recreate their full source protocol scenario rather than changing the
-            // production release gate or injecting the expected return into a cache.
-            var clock = new Clock(); DeviceStatus actual;
-            if (record.Test.EndsWith("test_the_pro_x_3_is_read_the_same_way", StringComparison.Ordinal))
+        var complete = observations.Where(r => r.Provider == "logitech_centurion" && Group(r)).ToArray();
+        await GoldenGroups.ReplayAsync(complete, GoldenPending.Identity, async group =>
             {
-                // Hypothetical old Python test explicitly widens ENABLED_PIDS;
-                // only its protocol reading is valid, never its release policy.
-                // Execute all original enumeration and on-wire steps strictly;
-                // invoke the original _read boundary below the altered poll gate.
-                var replay = new MockHidTransport(Steps(record));
-                var entries = replay.Enumerate(0x046d);
-                var entry = Assert.Single(entries, d => d.UsagePage == 0xffa0 && d.Usage == 1);
-                Assert.Equal(0x0b45, entry.ProductId);
-                var reader = new LogitechCenturionProvider(new SwitchingTransport(replay, clock), clock);
-                var reading = await reader.ReadAsync(entry.Path);
-                Assert.NotNull(reading); Assert.Equal(64, reading.Value.Level); Assert.True(reading.Value.Charging);
-                replay.AssertComplete();
-                actual = new("logitech-centurion:0b45", "Logitech PRO X 3 LIGHTSPEED", reading.Value.Level, reading.Value.Charging, Source: "logitech", Kind: "headset");
-                var held = new MockHidTransport([new(HidReplayOperation.Enumerate) { VendorId = 0x046d, Devices = Enumeration(record) }]);
-                Assert.Empty(await new LogitechCenturionProvider(held, clock).PollAsync()); held.AssertComplete();
-            }
-            else
-            {
-                // Source stable-policy fixture patches _read to (64, True), so
-                // its empty recorded I/O is intentional. Strengthen that stub
-                // with an independent complete real-protocol receiver fixture.
-                Assert.Equal(0, record.Record.GetProperty("transport").GetArrayLength());
-                var entry = Assert.Single(Enumeration(record)); Assert.Equal(0x0af7, entry.ProductId);
-                var fake = new ReceiverTransport(clock) { Level = 64, State = 2, Path = entry.Path };
-                actual = (await new LogitechCenturionProvider(fake, clock).PollAsync()).Single();
-                Assert.Equal(64, actual.Level); Assert.True(actual.Charging); Assert.True(fake.Writes > 1);
-                Assert.Equal(1, fake.Opens); Assert.Equal(fake.Opens, fake.Closes);
-            }
-            Assert.True(JsonElement.DeepEquals(record.Expected.GetProperty("return"), JsonSerializer.SerializeToElement(new[] { Status(actual) })), record.Identity);
-            complete.Add(record);
-        }
+                var record = group.Single();
+                // These original fixtures monkey-patch the release gate or _read itself.
+                // Recreate their full source protocol scenario rather than changing the
+                // production release gate or injecting the expected return into a cache.
+                var clock = new Clock(); DeviceStatus actual;
+                if (record.Test.EndsWith("test_the_pro_x_3_is_read_the_same_way", StringComparison.Ordinal))
+                {
+                    // Hypothetical old Python test explicitly widens ENABLED_PIDS;
+                    // only its protocol reading is valid, never its release policy.
+                    // Execute all original enumeration and on-wire steps strictly;
+                    // invoke the original _read boundary below the altered poll gate.
+                    var replay = new MockHidTransport(Steps(record));
+                    var entries = replay.Enumerate(0x046d);
+                    var entry = Assert.Single(entries, d => d.UsagePage == 0xffa0 && d.Usage == 1);
+                    Assert.Equal(0x0b45, entry.ProductId);
+                    var reader = new LogitechCenturionProvider(new SwitchingTransport(replay, clock), clock);
+                    var reading = await reader.ReadAsync(entry.Path);
+                    Assert.NotNull(reading); Assert.Equal(64, reading.Value.Level); Assert.True(reading.Value.Charging);
+                    replay.AssertComplete();
+                    actual = new("logitech-centurion:0b45", "Logitech PRO X 3 LIGHTSPEED", reading.Value.Level, reading.Value.Charging, Source: "logitech", Kind: "headset");
+                    var held = new MockHidTransport([new(HidReplayOperation.Enumerate) { VendorId = 0x046d, Devices = Enumeration(record) }]);
+                    Assert.Empty(await new LogitechCenturionProvider(held, clock).PollAsync()); held.AssertComplete();
+                }
+                else
+                {
+                    // Source stable-policy fixture patches _read to (64, True), so
+                    // its empty recorded I/O is intentional. Strengthen that stub
+                    // with an independent complete real-protocol receiver fixture.
+                    Assert.Equal(0, record.Record.GetProperty("transport").GetArrayLength());
+                    var entry = Assert.Single(Enumeration(record)); Assert.Equal(0x0af7, entry.ProductId);
+                    var fake = new ReceiverTransport(clock) { Level = 64, State = 2, Path = entry.Path };
+                    actual = (await new LogitechCenturionProvider(fake, clock).PollAsync()).Single();
+                    Assert.Equal(64, actual.Level); Assert.True(actual.Charging); Assert.True(fake.Writes > 1);
+                    Assert.Equal(1, fake.Opens); Assert.Equal(fake.Opens, fake.Closes);
+                }
+                return [GoldenGroups.Canonical(new[] { Status(actual) })];
+            },
+            record => GoldenGroups.Canonical(record.Expected.GetProperty("return")));
         return complete;
     }
     private sealed class Adapter : IGoldenScenarioAdapter
@@ -162,7 +163,7 @@ public static class LogitechCenturionAdapters
         {
             ["key"] = status.Key, ["name"] = status.Name, ["level"] = status.Level, ["charging"] = status.Charging, ["online"] = status.Online,
             ["source"] = status.Source, ["approx"] = status.Approx, ["kind"] = status.Kind, ["via"] = status.Via, ["wake_on_input"] = status.WakeOnInput,
-            ["charging_known"] = status.ChargingKnown, ["polling_paused"] = status.PollingPaused, ["polling_stale"] = status.PollingStale, ["ui_message"] = status.UiMessage, ["ui_params"] = status.UiParams
+            ["charging_known"] = status.ChargingKnown, ["polling_paused"] = status.PollingPaused, ["polling_stale"] = status.PollingStale, ["full"] = status.Full, ["asleep"] = status.Asleep, ["ui_message"] = status.UiMessage, ["ui_params"] = status.UiParams
         }
     };
     internal sealed class Clock : IClock

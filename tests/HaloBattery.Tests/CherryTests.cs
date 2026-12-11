@@ -45,11 +45,20 @@ public sealed class CherryTests
         t.Clock.Milliseconds += 1000000000; var grey = Assert.Single(await p.PollAsync()); Assert.Equal(70, grey.Level); Assert.True(grey.Charging); Assert.False(grey.Online); t.Complete();
     }
     [Fact]
-    public async Task MetadataIsRequeriedAndUnknownOrChangedLengthDoesNotReusePriorEligibility()
+    public async Task AKnownAnswerIsKeptForGoodPerPathLikeHidlist()
     {
-        var a = Device(); var s = new List<HidReplayStep> { Enum(0x046a, a) }; CherryQuery(s, a, CherryReply()); s.Add(Enum(0x046a, a));
+        // hidlist.report_length (#687, 8155812b): a real HidP_GetCaps answer is cached per path for good.
+        var a = Device(); var s = new List<HidReplayStep> { Enum(0x046a, a) }; CherryQuery(s, a, CherryReply()); s.Add(Enum(0x046a, a)); CherryQuery(s, a, CherryReply(70));
         var t = new KeyboardTransactionsTransport(s); t.Caps.Set(a, 64, 64); var p = new CherryProvider(t, t.Clock, t.Caps); await p.PollAsync(); t.Caps.Set(a, 63, 64);
-        Assert.Empty(await p.PollAsync()); Assert.Equal(2, t.Caps.Calls.Count); Assert.Equal((66, false), p.SnapshotLast()); t.Complete();
+        Assert.Equal(70, Assert.Single(await p.PollAsync()).Level); Assert.Single(t.Caps.Calls); Assert.Equal((70, false), p.SnapshotLast()); t.Complete();
+    }
+    [Fact]
+    public async Task AnUnknownLengthIsNotZeroAndTheKeyboardIsStillAsked()
+    {
+        // cherry.py (#687): length_is - only a known length other than 64 refuses the collection.
+        var a = Device(); var s = new List<HidReplayStep> { Enum(0x046a, a) }; CherryQuery(s, a, CherryReply(55));
+        var t = new KeyboardTransactionsTransport(s); t.Caps.Values[Convert.ToHexString(a.Path)] = null;
+        Assert.Equal(55, Assert.Single(await new CherryProvider(t, t.Clock, t.Caps).PollAsync()).Level); t.Complete();
     }
     [Fact]
     public async Task RawWriteExceptionRetriesAndCancellationAfterDisposeDoesNotReplaceLast()

@@ -15,7 +15,7 @@ public sealed class InstallerPackagingContractTests
         Assert.Contains("PrivilegesRequired=lowest", text);
         Assert.Contains("ArchitecturesAllowed=x64compatible", text);
         Assert.Contains("ArchitecturesInstallIn64BitMode=x64compatible", text);
-        Assert.Contains("#else\nDefaultDirName={localappdata}\\Programs\\HaloBattery\nDisableDirPage=no\n#endif", text);
+        Assert.Contains("#else\nDefaultDirName={localappdata}\\Programs\\HaloBattery\nDisableDirPage=no\nUsePreviousAppDir=yes\n#endif", text);
         Assert.Contains("OutputBaseFilename=HaloBattery-{#AppVersion}-setup", text);
         Assert.Contains("Pass SourceDir pointing to the validated single-EXE NativeAOT publication.", text);
         Assert.DoesNotContain("#define SourceDir", text);
@@ -32,9 +32,39 @@ public sealed class InstallerPackagingContractTests
             @"{app}\_internal.old", @"{app}\.halobattery-update.json" }, deleted);
         Assert.DoesNotContain(deleted, name => name.Contains('*') || name.Contains("config", StringComparison.OrdinalIgnoreCase)
             || name.Contains("history", StringComparison.OrdinalIgnoreCase) || name.Contains("portable", StringComparison.OrdinalIgnoreCase));
+        // The folder is user-selectable: recursive deletes are guarded by the v1.18 PyInstaller runtime check.
+        foreach (string tree in new[] { "_internal", "_internal.old" })
+            Assert.Contains($"Type: filesandordirs; Name: \"{{app}}\\{tree}\"; Check: LegacyPythonRuntime('{tree}')\n", section);
+        Assert.Equal(2, Regex.Matches(section, "(?m)^Type: filesandordirs;").Count);
         string uninstall = text.Split("[UninstallDelete]\n")[1].Split("[Code]\n")[0];
         Assert.Contains("Type: dirifempty; Name: \"{app}\"", uninstall);
-        Assert.DoesNotContain("Type: filesandordirs; Name: \"{app}\"", uninstall);
+        // [UninstallDelete] Check functions run at install time, so no recursive uninstall entry at all.
+        Assert.DoesNotMatch("(?m)^Type: filesandordirs", uninstall);
+    }
+
+    [Fact]
+    public void LegacyRuntimeGuardRequiresPyInstallerMarkersAndNoLinks()
+    {
+        string text = Script;
+        string guard = text.Split("function IsPyInstallerRuntime(const Path: String): Boolean;")[1].Split("\nend;\n")[0];
+        Assert.Contains("(Attributes and $10) = 0", guard);
+        Assert.Contains("(Attributes and $400) <> 0", guard);
+        Assert.Contains("HasPlainFile(Path, 'base_library.zip') and HasPlainFile(Path, 'python3*.dll')", guard);
+        string plain = text.Split("function HasPlainFile(const Directory, Pattern: String): Boolean;")[1].Split("\nend;\n")[0];
+        Assert.Contains("((FindRec.Attributes and $10) = 0) and ((FindRec.Attributes and $400) = 0)", plain);
+        string check = text.Split("function LegacyPythonRuntime(const Name: String): Boolean;")[1].Split("\nend;\n")[0];
+        Assert.Contains("SafeApplicationRoot() and IsPyInstallerRuntime(Path) and SafeLegacyTree(Path)", check);
+        string cleanup = text.Split("function SafeLegacyCleanup(): Boolean;")[1].Split("\nend;\n")[0];
+        Assert.Contains("(not IsPyInstallerRuntime(Internal) or SafeLegacyTree(Internal))", cleanup);
+        Assert.Contains("(not IsPyInstallerRuntime(Backup) or SafeLegacyTree(Backup))", cleanup);
+        // Helpers must precede IsInstallProcess: scripts/verify_installer_safety.ps1 compiles exactly that range.
+        int helpers = text.IndexOf("function InstallerFileAttributes(", StringComparison.Ordinal);
+        int process = text.IndexOf("function IsInstallProcess(", StringComparison.Ordinal);
+        foreach (string name in new[] { "function HasPlainFile(", "function IsPyInstallerRuntime(", "function LegacyPythonRuntime(", "function SafeLegacyCleanup(", "function SafeApplicationRoot(" })
+        {
+            int at = text.IndexOf(name, StringComparison.Ordinal);
+            Assert.True(helpers < at && at < process, name);
+        }
     }
 
     [Fact]

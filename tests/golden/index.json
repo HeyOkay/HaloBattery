@@ -126,6 +126,10 @@
     },
     {
       "reason": "native-reader/thread/subprocess fixture; baseline only",
+      "test": "test_bluetooth_native.SnapshotHelpersTests.test_pnp_backends_request_the_same_optional_charge_property"
+    },
+    {
+      "reason": "native-reader/thread/subprocess fixture; baseline only",
       "test": "test_bluetooth_native.SnapshotHelpersTests.test_roots_are_the_device_nodes_with_upper_case_addresses"
     },
     {
@@ -157,6 +161,10 @@
     "test_am_infinity.PollTest.test_silent_receiver_keeps_the_last_value_greyed",
     "test_am_infinity.PollTest.test_unnumbered_frame_reads_byte_2",
     "test_atk_activity.ActivityTests.test_hid_and_keyboard_interface_guids_match_the_same_device_instance",
+    "test_atk_extra.MercuryTest.test_mailbox_reads_pointer_then_capacity",
+    "test_atk_extra.MercuryTest.test_wrong_pointer_is_rejected",
+    "test_atk_extra.ZeroReadTest.test_cable_reads_level_and_charging",
+    "test_atk_extra.ZeroReadTest.test_receiver_has_no_charging_query",
     "test_atk_keyboard.PollTests.test_cable_changes_update_the_existing_keyboard_status",
     "test_atk_keyboard.PollTests.test_cable_is_preferred_and_keeps_the_same_icon",
     "test_atk_keyboard.PollTests.test_cable_reads_every_poll_without_waiting_for_typing",
@@ -209,6 +217,32 @@
     "test_beitong.BeitongXInputTests.test_single_slot_without_a_unique_receiver_never_opens_hid",
     "test_beitong.BeitongXInputTests.test_two_beitong_controllers_do_not_use_windows_placeholders",
     "test_beitong.BeitongXInputTests.test_two_controllers_keep_their_xinput_levels_in_either_wgi_order",
+    "test_bh_batch2.CrocirisTest.test_poll",
+    "test_bh_batch2.ScyroxTest.test_poll",
+    "test_bh_batch2.ScyroxTest.test_stream_end_stops_early_and_keeps_last_reading",
+    "test_bh_batch2.SemicoTest.test_asleep_keeps_last_reading_greyed",
+    "test_bh_batch2.SemicoTest.test_cable_in_this_pc_means_charging",
+    "test_bh_batch2.SemicoTest.test_poll",
+    "test_bh_batch3.EvgaTest.test_cable_wins_and_receiver_is_not_duplicated",
+    "test_bh_batch3.EvgaTest.test_receiver_asleep_keeps_last_reading_greyed",
+    "test_bh_batch3.NiceboyTest.test_asleep_keeps_last_reading_greyed",
+    "test_bh_batch3.NiceboyTest.test_poll",
+    "test_bh_batch3.PiaoTest.test_link_down_keeps_last_reading_greyed",
+    "test_bh_batch3.PiaoTest.test_poll",
+    "test_bh_batch4.AkgTest.test_poll",
+    "test_bh_batch4.AkgTest.test_read_error_is_retried_until_the_reply_arrives",
+    "test_bh_batch4.AkgTest.test_repeated_reports_are_logged_once",
+    "test_bh_batch4.AlienwareTest.test_poll",
+    "test_bh_batch4.AlienwareTest.test_silent_headset_keeps_last_reading_then_drops",
+    "test_bh_batch4.AulaTest.test_cable_below_full_is_charging",
+    "test_bh_batch4.AulaTest.test_poll",
+    "test_bh_batch6.MaonoTest.test_parse_and_poll",
+    "test_bh_batch6.MaonoTest.test_silence_or_refused_write_is_offline",
+    "test_bh_batch6.RoccatTest.test_charging_has_no_voltage_percent",
+    "test_bh_batch6.RoccatTest.test_garbage_and_zero_voltage_are_not_readings",
+    "test_bh_batch6.RoccatTest.test_parse_and_poll",
+    "test_bh_batch6.RoccatTest.test_request_and_event_skipping",
+    "test_bh_batch6.RoccatTest.test_silence_or_refused_write_is_offline",
     "test_blackshark2020.BatteryTests.test_captured_lifecycle_through_provider",
     "test_blackshark2020.BatteryTests.test_full_charge_remains_online_without_charging",
     "test_blackshark2020.BatteryTests.test_invalid_level_keeps_connection_and_charging_state",
@@ -241,6 +275,8 @@
     "test_bluetooth_phone_expiry.PhoneExpiryWatcherTests.test_powershell_reconnect_admits_one_new_grace",
     "test_bluetooth_phone_expiry.PhoneExpiryWatcherTests.test_powershell_stays_disconnected_after_expiry_and_removal",
     "test_bluetooth_provider.BluetoothProviderTests.test_bad_value_does_not_replace_last_valid_battery",
+    "test_bluetooth_provider.BluetoothProviderTests.test_cached_level_or_lost_connection_clears_charging",
+    "test_bluetooth_provider.BluetoothProviderTests.test_charging_state_is_grouped_by_address_and_refreshes",
     "test_bluetooth_provider.BluetoothProviderTests.test_failed_snapshots_retain_icons_without_advancing_misses",
     "test_bluetooth_provider.BluetoothProviderTests.test_failures_between_real_misses_do_not_remove_or_reset_device",
     "test_bluetooth_provider.BluetoothProviderTests.test_malformed_fields_do_not_partially_replace_level_cache",
@@ -287,10 +323,13 @@
     "test_corsair.VirtuosoFamilyTests.test_wired_xt_reads_its_self_reply_on_target_08",
     "test_corsair.VirtuosoFamilyTests.test_xt_fallback_target_09_still_requires_a_headset_source",
     "test_corsair.VirtuosoFamilyTests.test_xt_self_reply_is_not_a_receiver_or_other_cable_reading",
+    "test_darkrim.DarkrimTest.test_poll_reads_the_receiver",
     "test_device_269_raikiri.PairingTests.test_one_raikiri_slot_uses_the_vendor_reading_and_no_second_icon",
     "test_device_269_raikiri.QueryTests.test_charging_is_byte_ten",
     "test_device_269_raikiri.QueryTests.test_the_documented_query_and_offsets",
     "test_device_280_blackshark_v3x.PollTests.test_a_silent_cable_falls_through_to_the_receiver",
+    "test_device_280_blackshark_v3x.PollTests.test_a_silent_cable_keeps_its_cable_name",
+    "test_device_280_blackshark_v3x.PollTests.test_a_silent_xbox_receiver_does_not_show_the_pc_headsets_level",
     "test_device_280_blackshark_v3x.PollTests.test_an_unknown_charge_state_keeps_the_level",
     "test_device_280_blackshark_v3x.PollTests.test_no_reply_keeps_the_icon_without_a_level",
     "test_device_280_blackshark_v3x.PollTests.test_only_iface0_ff82_is_written",
@@ -298,6 +337,8 @@
     "test_device_280_blackshark_v3x.PollTests.test_the_cable_is_tried_before_the_receiver",
     "test_device_280_blackshark_v3x.PollTests.test_the_charge_reply_is_read",
     "test_device_280_blackshark_v3x.PollTests.test_the_vendor_page_is_read",
+    "test_device_280_blackshark_v3x.PollTests.test_the_xbox_edition_0a5b_is_read_and_named",
+    "test_device_280_blackshark_v3x.PollTests.test_the_xbox_edition_is_a_separate_headset_from_the_pc_edition",
     "test_device_372_attackshark_r5.R5Test.test_invalid_full_report_cannot_publish_a_live_zero",
     "test_device_372_attackshark_r5.R5Test.test_level_and_charging",
     "test_device_372_attackshark_r5.R5Test.test_no_reply_shows_nothing",
@@ -351,6 +392,28 @@
     "test_device_525_attackshark_r11.PollTest.test_receiver_loss_drops_the_held_charging_level",
     "test_device_525_attackshark_r11.PollTest.test_the_held_level_clears_when_the_cable_is_unplugged",
     "test_device_525_attackshark_r11.PollTest.test_the_question_is_the_compX_power_frame_and_only_that",
+    "test_device_553_eightbitdo_3c.PollTests.test_a_live_controller_is_read",
+    "test_device_553_eightbitdo_3c.PollTests.test_a_silent_dongle_reports_nothing",
+    "test_device_553_eightbitdo_3c.PollTests.test_the_xinput_collection_is_never_opened",
+    "test_device_553_eightbitdo_3c.PollTests.test_unrelated_frames_are_skipped",
+    "test_device_616_darmoshark_telink.PollTests.test_a_cleared_link_bit_is_no_current_reading",
+    "test_device_616_darmoshark_telink.PollTests.test_a_level_above_100_is_not_a_reading",
+    "test_device_616_darmoshark_telink.PollTests.test_a_paired_mouse_behind_the_receiver_is_reported",
+    "test_device_616_darmoshark_telink.PollTests.test_a_receiver_with_nothing_paired_reports_nothing",
+    "test_device_616_darmoshark_telink.PollTests.test_a_silent_first_collection_does_not_stop_the_second",
+    "test_device_616_darmoshark_telink.PollTests.test_a_sleeping_mouse_never_echoes_the_command",
+    "test_device_616_darmoshark_telink.PollTests.test_a_wired_mouse_needs_no_bond_check",
+    "test_device_616_darmoshark_telink.PollTests.test_an_unknown_model_is_not_named",
+    "test_device_616_darmoshark_telink.PollTests.test_both_transports_reporting_give_one_reading",
+    "test_device_616_darmoshark_telink.PollTests.test_charging_sets_the_flag_and_full_sets_both",
+    "test_device_616_darmoshark_telink.PollTests.test_the_declared_size_is_tried_when_21_is_refused",
+    "test_device_616_darmoshark_telink.PollTests.test_the_mouse_on_its_cable_is_read_while_an_unlinked_dongle_is_plugged_in",
+    "test_device_616_darmoshark_telink.PollTests.test_the_report_is_asked_for_at_its_own_length",
+    "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_battery_and_charging_requests_are_the_bitmouse_frames",
+    "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_charging_from_its_own_command",
+    "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_no_answer_shows_no_level",
+    "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_the_owners_replies_read_45_charging",
+    "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_the_receiver_is_read_on_its_configuration_channel",
     "test_device_asus_tuf_h3.TufH3Test.test_battery_needs_two_frames_apart",
     "test_device_asus_tuf_h3.TufH3Test.test_cable_rotation_with_asus_software",
     "test_device_asus_tuf_h3.TufH3Test.test_captured_frames_match_armoury_crate",
@@ -366,6 +429,32 @@
     "test_device_asus_tuf_h3.TufH3Test.test_sends_only_the_captured_read_request",
     "test_device_asus_tuf_h3.TufH3Test.test_settled_battery_is_not_re_read",
     "test_device_asus_tuf_h3.TufH3Test.test_settled_state_is_re_checked_when_the_frame_changes",
+    "test_device_endorfy.PollTest.test_a_read_that_is_not_ready_yet_is_retried",
+    "test_device_endorfy.PollTest.test_no_answer_shows_nothing",
+    "test_device_endorfy.PollTest.test_poll_names_the_headset_and_says_charging_is_unknown",
+    "test_device_g321.IsolationTests.test_a_poll_test_leaves_no_fake_receiver_behind",
+    "test_device_g321.PollTests.test_a_receiver_with_no_headset_answer_shows_no_level_first_time",
+    "test_device_g321.PollTests.test_an_old_level_is_dropped_after_the_keep_window",
+    "test_device_g321.PollTests.test_back_from_bluetooth_the_next_poll_reads_again",
+    "test_device_g321.PollTests.test_charging_is_unknown_and_no_flag_is_invented",
+    "test_device_g321.PollTests.test_diagnostics_never_show_the_headset_address",
+    "test_device_g321.PollTests.test_no_reply_keeps_the_last_level_greyed",
+    "test_device_g321.PollTests.test_the_g321_is_read_with_one_feature_report",
+    "test_device_hyperx_haste.PollTest.test_a_reply_without_a_level_still_shows_the_device",
+    "test_device_hyperx_haste.PollTest.test_silence_keeps_the_last_reading_offline",
+    "test_device_hyperx_haste.PollTest.test_the_cable_identity_is_read_too",
+    "test_device_hyperx_haste.PollTest.test_the_receiver_is_read",
+    "test_device_hyperx_haste.TransportOrderTest.test_a_silent_cable_falls_back_to_the_receiver",
+    "test_device_hyperx_haste.TransportOrderTest.test_a_silent_receiver_listed_first_does_not_hide_the_cable",
+    "test_device_hyperx_haste.TransportOrderTest.test_a_zero_report_length_is_unknown_not_short",
+    "test_device_mchose_k87v3_r9.PollTests.test_a_silent_k87_receiver_gets_no_placeholder_and_no_legacy_frame",
+    "test_device_mchose_k87v3_r9.PollTests.test_a_vanishing_k87_does_not_hide_the_r9",
+    "test_device_mchose_k87v3_r9.PollTests.test_an_asleep_r9_invents_no_level",
+    "test_device_mchose_k87v3_r9.PollTests.test_an_awake_then_silent_k87_keeps_its_input_refresh",
+    "test_device_mchose_k87v3_r9.PollTests.test_k87_r9_and_a_wired_mouse_stay_three_icons",
+    "test_device_mchose_k87v3_r9.PollTests.test_the_k87_answers_with_its_trailer_end_to_end",
+    "test_device_mchose_k87v3_r9.PollTests.test_the_k87_v3_receiver_is_read_on_its_own_collection_only",
+    "test_device_mchose_k87v3_r9.PollTests.test_the_r9_answers_the_aa_frame_and_never_the_status_frame",
     "test_device_pr158_pulsar.PulsarTest.test_the_hitscan_8k_receiver_is_read",
     "test_device_pr169_lofree.FlowPollTest.test_both_lofree_keyboards_in_one_poll",
     "test_device_pr176_corsair.VoidPollTest.test_a_listen_frame_is_logged_with_its_clock",
@@ -379,6 +468,7 @@
     "test_device_pr194_turtlebeach.CoapTests.test_the_dongle_and_the_cable_are_one_icon",
     "test_device_pr194_turtlebeach.CoapTests.test_the_gsi_record_reads_100_from_the_tunnel",
     "test_device_pr194_turtlebeach.CoapTests.test_the_name_is_the_product_string_not_the_nickname",
+    "test_device_pr194_turtlebeach.CoapTests.test_the_pc_transmitter_2262_reads_the_same_way",
     "test_device_pr194_turtlebeach.CoapTests.test_the_record_stops_the_read_loop",
     "test_device_pr194_turtlebeach.CoapTests.test_the_two_asks_are_his_frames_byte_for_byte",
     "test_device_pr194_turtlebeach.CoapTests.test_the_two_models_keep_their_own_keys",
@@ -559,9 +649,15 @@
     "test_device_pr352_eweadn.PollTest.test_wired_fallback_is_not_opened_when_receiver_does_not_answer",
     "test_device_pr352_mchose_kb.PollTest.test_a_full_keyboard_that_is_not_plugged_in_is_not_called_charging",
     "test_device_pr352_mchose_kb.PollTest.test_a_full_off_cable_keyboard_is_not_charging",
+    "test_device_pr352_mchose_kb.PollTest.test_a_g75_that_falls_asleep_keeps_its_level_greyed",
+    "test_device_pr352_mchose_kb.PollTest.test_a_silent_compx_receiver_gets_no_ghost_icon",
+    "test_device_pr352_mchose_kb.PollTest.test_a_silent_keyboard_keeps_an_icon_with_no_level",
+    "test_device_pr352_mchose_kb.PollTest.test_the_g75_pro_on_the_compx_receiver_is_read",
     "test_device_pr352_mchose_kb.PollTest.test_the_g98_pro_charge_flag_is_read",
     "test_device_pr352_mchose_kb.PollTest.test_the_g98_pro_uses_the_same_command_collection",
     "test_device_pr352_mchose_kb.PollTest.test_the_keyboard_is_read_on_the_command_collection",
+    "test_device_pr352_mchose_kb.PollTest.test_the_length_gate_does_not_apply_to_mchose_receivers",
+    "test_device_pr352_mchose_kb.PollTest.test_the_shared_compx_receiver_uses_a_generic_name",
     "test_device_pr352_monsgeek.PollTest.test_a_keyboard_only_dongle_does_not_report_a_mouse",
     "test_device_pr352_monsgeek.PollTest.test_disconnect_retains_last_confirmed_level_grey_then_expires",
     "test_device_pr352_monsgeek.PollTest.test_offline_keyboard_never_publishes_its_cached_level_as_live",
@@ -573,24 +669,33 @@
     "test_device_wdbm_arbiter.PollTest.test_cable_shares_key",
     "test_device_wdbm_arbiter.PollTest.test_receiver",
     "test_device_wdbm_areson.PollTest.test_receiver",
+    "test_device_wdbm_areson.PollTest.test_xtrfy_mouse_is_named",
     "test_device_wdbm_cherry.PollTest.test_cable_powered",
     "test_device_wdbm_cherry.PollTest.test_receiver",
     "test_device_wdbm_cherry.PollTest.test_sleep_keeps_last",
     "test_device_wdbm_coolermaster.PollTest.test_dongle_and_cable_merge_one_icon",
     "test_device_wdbm_coolermaster.PollTest.test_mm712_on_the_dongle",
     "test_device_wdbm_coolermaster.PollTest.test_mm731_cable",
+    "test_device_wdbm_fantech.CommandCollectionTests.test_a_failing_first_candidate_does_not_stop_the_next",
+    "test_device_wdbm_fantech.CommandCollectionTests.test_a_known_feature_report_goes_before_an_unknown_first_entry",
+    "test_device_wdbm_fantech.CommandCollectionTests.test_an_unknown_length_is_tried_only_on_a_vendor_page",
+    "test_device_wdbm_fantech.PollTest.test_a_vgn_and_a_fantech_receiver_together_keep_the_generic_name",
     "test_device_wdbm_fantech.PollTest.test_dongle",
+    "test_device_wdbm_fantech.PollTest.test_one_vgn_receiver_with_a_nameless_collection_is_still_named",
     "test_device_wdbm_fantech.PollTest.test_redragon_tenths",
+    "test_device_wdbm_fantech.PollTest.test_the_vgn_f1_receiver_is_named_from_its_product_string",
     "test_device_wdbm_fantech.PollTest.test_wired",
     "test_device_wdbm_fractal.Tests.test_bad_level_is_refused",
     "test_device_wdbm_fractal.Tests.test_cable_reports_charging",
     "test_device_wdbm_fractal.Tests.test_dongle_and_headset_state",
     "test_device_wdbm_fractal.Tests.test_dongle_unlinked_is_not_a_reading",
+    "test_device_wdbm_fractal.Tests.test_hidapi_015_enumeration_without_report_lengths_is_read",
     "test_device_wdbm_jbl_hidv3.PollTest.test_cable_and_receiver_share_one_key_and_charging_wins",
     "test_device_wdbm_jbl_hidv3.PollTest.test_no_answer_is_offline_and_keeps_last",
     "test_device_wdbm_jbl_hidv3.PollTest.test_reads_a_650_on_the_receiver",
     "test_device_wdbm_machenike.PollTest.test_cable_preferred",
     "test_device_wdbm_machenike.PollTest.test_receiver_reading",
+    "test_device_wdbm_moondrop.PollTest.test_cable_without_control_channel",
     "test_device_wdbm_moondrop.PollTest.test_dongle_battery",
     "test_device_wdbm_moondrop.PollTest.test_link_answered_but_no_battery_is_not_zero",
     "test_device_wdbm_moondrop.PollTest.test_no_cable_single_collection_when_control_answered",
@@ -672,6 +777,18 @@
     "test_eweadn_ydx.PollTests.test_stale_queue_is_drained_before_feature_query",
     "test_eweadn_ydx.PollTests.test_two_interleaved_receivers_never_mix_collection_roles",
     "test_eweadn_ydx.PollTests.test_unknown_charge_remains_known_false_and_offline_drops_level",
+    "test_flydigi_standalone.StandaloneTests.test_absent_xinput_dll_does_not_prevent_hid_reading",
+    "test_flydigi_standalone.StandaloneTests.test_device_disappears_during_read_and_next_poll_recovers",
+    "test_flydigi_standalone.StandaloneTests.test_diagnostics_are_copied_and_reset_between_polls",
+    "test_flydigi_standalone.StandaloneTests.test_disabled_xinput_reads_battery_with_the_existing_requests",
+    "test_flydigi_standalone.StandaloneTests.test_endpoint_keys_are_stable_distinct_and_duplicates_are_read_once",
+    "test_flydigi_standalone.StandaloneTests.test_no_reply_does_not_publish_a_placeholder_or_cached_level",
+    "test_flydigi_standalone.StandaloneTests.test_removed_endpoint_forgets_pause_and_reconnect_reads_immediately",
+    "test_flydigi_standalone.StandaloneTests.test_short_keys_migrate_legacy_settings_and_history_without_io",
+    "test_flydigi_standalone.StandaloneTests.test_silent_endpoint_does_not_pause_another_receiver",
+    "test_flydigi_standalone.StandaloneTests.test_silent_endpoint_waits_15_seconds_after_read_timeouts",
+    "test_flydigi_standalone.StandaloneTests.test_slot_changes_are_checked_on_every_poll",
+    "test_flydigi_standalone.StandaloneTests.test_zero_full_and_charging_levels",
     "test_gamesir.GameSirTests.test_a_zero_state_before_the_real_one_does_not_freeze_the_level",
     "test_gamesir.GameSirTests.test_another_collection_on_the_same_usage_page_is_ignored",
     "test_gamesir.GameSirTests.test_cable_id",
@@ -697,10 +814,28 @@
     "test_gwolves_models.ModelTest.test_hsk_pro_ace_issue_105",
     "test_gwolves_models.ModelTest.test_the_cable_sends_00_and_shares_the_icon",
     "test_gwolves_models.ModelTest.test_two_models_are_two_icons_next_to_the_shared_receiver",
+    "test_hammerhead_v3x.HammerheadV3XTests.test_accepts_a_reply_to_the_last_allowed_send",
+    "test_hammerhead_v3x.HammerheadV3XTests.test_busy_or_invalid_replies_do_not_cause_resends",
+    "test_hammerhead_v3x.HammerheadV3XTests.test_connected_earbuds_show_a_normal_tooltip_and_low_battery_alert",
+    "test_hammerhead_v3x.HammerheadV3XTests.test_device_removed_during_resend_closes_handle",
+    "test_hammerhead_v3x.HammerheadV3XTests.test_device_removed_mid_poll_closes_handle",
+    "test_hammerhead_v3x.HammerheadV3XTests.test_disconnected_does_not_request_battery_or_keep_a_level",
+    "test_hammerhead_v3x.HammerheadV3XTests.test_foreign_replies_cannot_cause_unbounded_resends",
+    "test_hammerhead_v3x.HammerheadV3XTests.test_refuses_short_or_unrelated_replies",
+    "test_hammerhead_v3x.HammerheadV3XTests.test_reports_captured_battery_from_the_exact_collection",
+    "test_hammerhead_v3x.HammerheadV3XTests.test_resends_after_three_foreign_replies",
+    "test_hammerhead_v3x.HammerheadV3XTests.test_retries_a_busy_read_without_resending_the_command",
+    "test_hammerhead_v3x.HammerheadV3XTests.test_short_write_stops_initial_send_or_resend",
+    "test_hammerhead_v3x.HammerheadV3XTests.test_uses_only_connected_earbuds_and_accepts_zero_and_full",
+    "test_hidapi_report_lengths.ReadersWithoutLengthsTests.test_msi_query_model_with_windows_lengths",
+    "test_hidapi_report_lengths.ReportLengthTests.test_length_is",
     "test_hidlist.HidlistTest.test_a_complete_list_is_still_cached",
     "test_hidlist.HidlistTest.test_a_permanently_short_list_is_re_read_once_then_rate_limited",
     "test_hidlist.HidlistTest.test_a_short_list_is_re_read_and_the_missing_collection_comes_back",
     "test_hidlist.HidlistTest.test_paths_for_counts_the_vendors_present_interfaces",
+    "test_hidlist.PerVendorCacheTest.test_a_held_up_enumeration_does_not_hold_back_the_cached_vendors",
+    "test_hidlist.PerVendorCacheTest.test_an_older_refresh_finishing_last_does_not_replace_the_newer_list",
+    "test_hidlist.PerVendorCacheTest.test_another_vendors_device_arriving_keeps_this_vendors_list_cached",
     "test_hyperx_alpha2.Polling.test_drain_is_capped_and_the_reply_still_arrives",
     "test_hyperx_alpha2.Polling.test_only_keepalives_ends_in_no_reading",
     "test_hyperx_alpha2.Polling.test_reads_the_level_from_the_controller_collection",
@@ -818,6 +953,7 @@
     "test_nintendo.PollTest.test_silent_after_a_reading_keeps_the_last_value_greyed_for_a_while",
     "test_nintendo.PollTest.test_silent_controller_gives_no_icon_and_at_most_two_writes",
     "test_nintendo.PollTest.test_undefined_level_is_refused",
+    "test_nuphy.Wh80Test.test_poll_reads_the_cable",
     "test_pending_pr403_mchose.PollTests.test_busy_and_zero_retry_then_fresh_reply",
     "test_pending_pr403_mchose.PollTests.test_captured_response_only_on_exact_collection",
     "test_pending_pr403_mchose.PollTests.test_disappearance_or_open_failure_closes_handle",
@@ -859,7 +995,13 @@
     "test_pulsar.PulsarTest.test_an_interface_1_collection_is_used_when_the_control_one_is_absent",
     "test_pulsar.PulsarTest.test_an_unknown_length_still_qualifies_when_the_control_collection_is_wrong",
     "test_pulsar.PulsarTest.test_an_unknown_output_length_never_disqualifies_a_collection",
+    "test_pulsar.PulsarTest.test_dark_project_me5_accepts_a_real_empty_battery",
+    "test_pulsar.PulsarTest.test_dark_project_me5_pro_8k_receiver",
     "test_pulsar.PulsarTest.test_every_claimed_id_answers_the_same_request",
+    "test_pulsar.PulsarTest.test_me5_cable_and_receiver_share_one_icon",
+    "test_pulsar.PulsarTest.test_me5_uses_voltage_while_charging",
+    "test_pulsar.PulsarTest.test_the_atk_f1_v3_8k_receiver_is_read_with_set_report",
+    "test_pulsar.PulsarTest.test_the_atk_f1_v3_on_its_cable_falls_back_to_set_report",
     "test_pulsar.PulsarTest.test_the_atk_fire_x_8k_receiver_is_read",
     "test_pulsar.PulsarTest.test_the_atk_x1_pro_1k_receiver_is_read",
     "test_pulsar.PulsarTest.test_the_aula_f75_keyboard_is_read_and_keeps_its_keyboard_icon",
@@ -883,22 +1025,46 @@
     "test_pulsar.PulsarTest.test_the_vgn_dragonfly_4k_on_its_cable_is_read",
     "test_pulsar.PulsarTest.test_the_vgn_dragonfly_4k_receiver_is_read",
     "test_pulsar.PulsarTest.test_zaopin_z2_4k_is_read_over_both_transports",
+    "test_pulsar_660_charging.Pulsar660Test.test_a_charging_mouse_that_falls_asleep_keeps_no_level",
+    "test_pulsar_660_charging.Pulsar660Test.test_a_long_silent_gap_with_the_receiver_attached_restarts_the_level",
+    "test_pulsar_660_charging.Pulsar660Test.test_a_shorter_silence_keeps_the_falling_level",
+    "test_pulsar_660_charging.Pulsar660Test.test_charging_progresses_when_the_cable_and_the_dongle_both_answer",
+    "test_pulsar_660_charging.Pulsar660Test.test_from_85_percent_one_point_a_minute",
+    "test_pulsar_660_charging.Pulsar660Test.test_on_battery_the_level_falls_one_point_per_10_seconds_and_never_climbs",
+    "test_pulsar_660_charging.Pulsar660Test.test_on_battery_the_voltage_level_is_shown_not_the_byte",
+    "test_pulsar_660_charging.Pulsar660Test.test_other_pulsar_dongles_keep_the_byte_on_battery",
+    "test_pulsar_660_charging.Pulsar660Test.test_other_pulsar_dongles_keep_the_raw_byte_while_charging",
+    "test_pulsar_660_charging.Pulsar660Test.test_power_bank_charge_starts_from_the_level_on_battery",
+    "test_pulsar_660_charging.Pulsar660Test.test_silence_while_charging_is_not_counted_as_charge",
+    "test_pulsar_660_charging.Pulsar660Test.test_started_on_the_charger_shows_charging_without_a_level",
+    "test_pulsar_660_charging.Pulsar660Test.test_the_byte_at_zero_and_at_15",
+    "test_pulsar_660_charging.Pulsar660Test.test_the_cable_reads_the_mouse_under_the_dongle_key",
+    "test_pulsar_660_charging.Pulsar660Test.test_unplugged_it_carries_on_from_the_charge_and_falls_to_the_voltage_level",
     "test_pulsar_models.PulsarModelTest.test_a_bad_model_reply_keeps_the_name_of_the_product_id",
     "test_pulsar_models.PulsarModelTest.test_a_sleeping_mouse_keeps_the_reported_name",
     "test_pulsar_models.PulsarModelTest.test_no_model_request_without_a_power_reply",
     "test_pulsar_models.PulsarModelTest.test_other_pulsar_ids_are_not_asked",
     "test_pulsar_models.PulsarModelTest.test_the_cable_id_is_read_and_named_as_wired",
+    "test_pulsar_models.PulsarModelTest.test_the_led_8k_dongle_is_read_and_named_like_the_8k_dongle",
+    "test_pulsar_models.PulsarModelTest.test_the_led_8k_dongle_keeps_a_generic_name_without_a_model_reply",
     "test_pulsar_models.PulsarModelTest.test_the_model_is_asked_again_after_the_receiver_was_unplugged",
     "test_pulsar_models.PulsarModelTest.test_the_model_is_asked_once_per_receiver",
     "test_pulsar_models.PulsarModelTest.test_the_shared_dongle_shows_the_mouse_it_carries",
+    "test_rapoo_vt9pro.VT9ProTests.test_a_cable_frame_that_says_not_charging_is_kept",
+    "test_rapoo_vt9pro.VT9ProTests.test_a_greyed_reading_does_not_keep_claiming_charging",
+    "test_rapoo_vt9pro.VT9ProTests.test_a_responding_cable_wins_over_the_receiver",
     "test_rapoo_vt9pro.VT9ProTests.test_bb_does_not_authorize_any_other_claimed_rapoo_pid",
+    "test_rapoo_vt9pro.VT9ProTests.test_duplicate_ff00_0002_paths_are_all_tried",
     "test_rapoo_vt9pro.VT9ProTests.test_literal_captured_frame_restores_old_receiver_key_and_percentage",
     "test_rapoo_vt9pro.VT9ProTests.test_old_and_new_receivers_keep_separate_formats_and_cache_keys",
     "test_rapoo_vt9pro.VT9ProTests.test_only_dumped_vendor_collections_on_interface_one_are_listened_to",
-    "test_rapoo_vt9pro.VT9ProTests.test_passive_read_attempts_are_bounded_and_cache_expires",
+    "test_rapoo_vt9pro.VT9ProTests.test_passive_read_attempts_are_bounded_and_receiver_keeps_its_level",
     "test_rapoo_vt9pro.VT9ProTests.test_report7_and_bd_do_not_authorize_a_vt9pro_reading",
     "test_rapoo_vt9pro.VT9ProTests.test_second_known_vendor_collection_is_found_and_remembered",
     "test_rapoo_vt9pro.VT9ProTests.test_silence_and_read_disappearance_keep_grey_cache_but_unplug_clears_it",
+    "test_rapoo_vt9pro.VT9ProTests.test_the_cable_alone_still_shows_charging_without_inventing_a_level",
+    "test_rapoo_vt9pro.VT9ProTests.test_the_cable_does_not_erase_the_last_level",
+    "test_rapoo_vt9pro.VT9ProTests.test_the_charging_cable_id_shares_the_icon_and_marks_charging",
     "test_rapoo_vt9pro.VT9ProTests.test_transition_and_wrong_family_are_skipped_before_a_settled_frame",
     "test_rapoo_vt9pro.VT9ProTests.test_zero_padded_windows_completion_preserves_the_seven_byte_payload",
     "test_razer.CableTest.test_another_model_keeps_its_greyed_icon",
@@ -916,10 +1082,13 @@
     "test_razer.PollRazerTest.test_viper_v4_pro_wireless_issue_333",
     "test_razer.PollTest.test_the_blackwidow_answers_through_its_own_collection",
     "test_razer_foreign.ForeignRepliesTest.test_a_second_busy_poll_costs_one_request_round_not_two",
+    "test_razer_foreign.ForeignRepliesTest.test_charging_stays_unknown_when_only_the_level_gets_through",
+    "test_razer_foreign.ForeignRepliesTest.test_each_foreign_packet_sends_the_request_again_at_once",
     "test_razer_foreign.ForeignRepliesTest.test_issue_108_is_not_an_online_mouse_without_a_level",
     "test_razer_foreign.ForeignRepliesTest.test_last_level_stays_greyed_while_another_app_holds_the_mouse",
-    "test_razer_foreign.ForeignRepliesTest.test_one_collection_one_transaction_id_three_sends",
+    "test_razer_foreign.ForeignRepliesTest.test_one_collection_one_transaction_id_bounded_sends",
     "test_razer_foreign.ForeignRepliesTest.test_the_collection_is_kept_for_the_next_poll",
+    "test_razer_foreign.Issue703Test.test_a_proven_id_that_times_out_is_still_asleep",
     "test_razer_keyboards.KeyboardPollTest.test_another_interface_is_still_a_fallback",
     "test_razer_keyboards.KeyboardPollTest.test_deathstalker_v2_pro_tkl_issue_106",
     "test_razer_keyboards.KeyboardPollTest.test_interface_2_is_asked_first",
@@ -928,6 +1097,13 @@
     "test_razer_pa_targets.PaTargetAuthorizationTest.test_existing_0557_keeps_generic_first_then_pa",
     "test_razer_pa_targets.PaTargetAuthorizationTest.test_primary_pa_models_keep_pa_first_and_generic_fallback_only_for_none",
     "test_razer_pa_targets.PaTargetAuthorizationTest.test_unknown_headset_names_do_not_authorize_pa_after_generic_failure",
+    "test_redragon_atk_n9.AtkN9Tests.test_off_does_not_query_battery",
+    "test_redragon_atk_n9.AtkN9Tests.test_poll_fragmented_reply_and_events",
+    "test_redragon_atk_n9.AtkN9Tests.test_power_cycle_recovers_with_same_identity",
+    "test_redragon_atk_n9.AtkN9Tests.test_silent_port_has_bounded_deadline",
+    "test_redragon_atk_n9.RedragonTests.test_boundaries_and_unknown_charge_are_not_invented",
+    "test_redragon_atk_n9.RedragonTests.test_only_documented_collection_is_opened",
+    "test_redragon_atk_n9.RedragonTests.test_power_cycle_greys_cached_level_and_recovers",
     "test_release_device_policy.StableDevicePolicyTests.test_confirmed_atlas_air_is_still_polled",
     "test_skullcandy_freshness.FreshnessTests.test_changed_known_snapshot_preserves_get_report_compatibility",
     "test_skullcandy_freshness.FreshnessTests.test_failed_prequery_snapshot_does_not_authorize_unproven_get_report",
@@ -1037,6 +1213,18 @@
     "test_urx_target_safety.UrxTargetSafetyTests.test_mixed_enumeration_selects_only_actual_core75",
     "test_urx_target_safety.UrxTargetSafetyTests.test_normalized_case_and_whitespace_are_not_new_product_aliases",
     "test_urx_target_safety.UrxTargetSafetyTests.test_rejected_evo_cannot_reuse_a_previously_read_core75_cache",
+    "test_waizowl.PollTest.test_a_refused_or_short_write_reads_nothing",
+    "test_waizowl.PollTest.test_a_write_padded_to_a_longer_output_report_is_accepted",
+    "test_waizowl.PollTest.test_awake_mouse_is_read_on_the_command_collection",
+    "test_waizowl.PollTest.test_cable_100_is_not_shown_the_receiver_level_is",
+    "test_waizowl.PollTest.test_cable_and_receiver_give_one_icon_and_the_cable_wins",
+    "test_waizowl.PollTest.test_cable_without_a_known_level_says_charging_level_unknown",
+    "test_waizowl.PollTest.test_device_disappears_mid_poll",
+    "test_waizowl.PollTest.test_silent_cable_keeps_the_last_level_greyed",
+    "test_waizowl.PollTest.test_silent_receiver_gives_an_empty_offline_icon",
+    "test_waizowl.PollTest.test_sleeping_mouse_keeps_its_last_level_greyed",
+    "test_wgi_g7pro_6701.G7ProFusionTests.test_a_real_level_on_this_identity_is_still_shown",
+    "test_wgi_g7pro_6701.G7ProFusionTests.test_the_constant_10_percent_is_not_shown",
     "test_wgi_nova2_placeholder.Nova2FusionTests.test_existing_8bitdo_discharging_dongle_already_has_no_false_full",
     "test_wgi_nova2_placeholder.Nova2FusionTests.test_known_placeholder_can_fall_back_to_actual_coarse_reading",
     "test_wgi_nova2_placeholder.Nova2FusionTests.test_known_placeholder_uses_unknown_instead_of_wired_full_or_charging",
@@ -1057,6 +1245,13 @@
     "test_xinput.NamingTest.test_reversed_wgi_order_does_not_name_the_xbox_pad",
     "test_xinput.NamingTest.test_the_pad_is_named_from_its_own_wgi_report",
     "test_xinput.NamingTest.test_two_active_slots_keep_the_generic_name_in_slot_order_too",
+    "test_xinput.ThirdPartyXboxTest.test_a_single_unknown_placeholder_is_still_not_a_level",
+    "test_xinput.ThirdPartyXboxTest.test_issue_596_charging_status_passes_through",
+    "test_xinput.ThirdPartyXboxTest.test_issue_596_disconnected_xinput_uses_the_wgi_level",
+    "test_xinput.ThirdPartyXboxTest.test_issue_596_medium_is_replaced_by_the_real_percentage",
+    "test_xinput.Ultimate3cTest.test_an_idle_dongle_next_to_another_pad_is_not_asked",
+    "test_xinput.Ultimate3cTest.test_no_answer_shows_no_level_rather_than_the_placeholder",
+    "test_xinput.Ultimate3cTest.test_the_dongle_reading_is_used_for_the_one_slot",
     "test_xinput.XboxBluetoothTest.test_another_vendor_with_a_bluetooth_id_number_keeps_its_level",
     "test_xinput.XboxBluetoothTest.test_bluetooth_entry_is_dropped_when_the_bluetooth_reading_is_on",
     "test_xinput.XboxBluetoothTest.test_every_bluetooth_id",
@@ -1081,58 +1276,73 @@
     "test_xinput_wired.WiredButDischargingTest.test_wireless_xinput_level_unchanged"
   ],
   "provider_counts": {
-    "ajazz": 179,
+    "ajazz": 178,
+    "akg": 8,
     "akko_s9": 218,
     "alienware": 65,
+    "alienware_aw920h": 10,
     "am_infinity": 36,
     "arbiter": 9,
-    "areson": 8,
+    "areson": 19,
     "astro": 35,
-    "asus": 1013,
+    "asus": 1274,
     "atk_activity": 61,
-    "atk_bitmouse": 47,
+    "atk_bitmouse": 83,
+    "atk_extra": 20,
     "atk_keyboard": 307,
+    "atk_n9": 45,
     "atk_nearlink": 81,
     "attackshark_r11": 28,
     "attackshark_r5": 107,
     "attackshark_x66": 45,
     "audeze": 133,
     "aula": 69,
+    "aula_a7pro": 10,
     "aula_f108": 63,
     "barracuda": 42,
     "barracuda_x": 120,
-    "base": 3414,
+    "base": 3826,
     "beitong": 24,
     "blackshark": 39,
     "blackshark2020": 1551,
     "blackshark_mtk": 50,
     "blackshark_v3": 261,
-    "blackshark_v3x": 160,
-    "bluetooth": 583,
+    "blackshark_v3x": 269,
+    "bluetooth": 664,
     "bluetooth_native": 6,
     "cherry": 14,
-    "compx": 724,
+    "compx": 1126,
+    "compx_mice": 14,
     "coolermaster": 18,
     "corsair": 678,
+    "crociris": 6,
     "dareu": 21,
+    "darkrim": 18,
     "darmoshark": 42,
+    "darmoshark_telink": 57,
     "dji": 84,
     "eightbitdo": 59,
+    "eightbitdo_3c": 48,
     "eightbitdo_ultimate2": 67,
     "endgame4k_protocol": 459,
     "endgame_4k": 36,
     "endgame_we": 647,
+    "endorfy": 13,
+    "evga": 14,
+    "evision": 32,
     "eweadn": 28,
     "eweadn_ydx": 116,
-    "fantech": 21,
+    "fantech": 55,
     "finalmouse": 105,
-    "flydigi": 39,
-    "fractal": 6,
-    "gamesir": 49,
+    "flydigi": 159,
+    "fractal": 19,
+    "gamesir": 51,
     "glorious": 226,
     "gs3075t": 34,
     "gwolves": 20,
-    "hidlist": 53,
+    "hammerhead_v3x": 90,
+    "hid_battery": 4,
+    "hidlist": 345,
     "hyperx": 76,
     "hyperx_alpha2": 20,
     "hyperx_alpha_wireless": 147,
@@ -1140,46 +1350,58 @@
     "hyperx_cloud3s": 140,
     "hyperx_cloud_core": 14,
     "hyperx_cloud_flight": 22,
+    "hyperx_haste": 25,
     "hyperx_ngenuity": 36,
-    "inphic": 254,
+    "inphic": 376,
     "io_aurora": 291,
     "irocks": 89,
     "jabra": 81,
     "jbl": 14,
     "jbl_hidv3": 17,
-    "jbl_quantum350": 42,
-    "keychron": 178,
+    "jbl_quantum350": 50,
+    "keychron": 192,
     "kraken_v4": 74,
     "lamzu": 8,
     "lamzu_sw": 160,
     "lofree": 192,
     "logitech": 5414,
     "logitech_centurion": 1686,
+    "logitech_g321": 55,
     "logitech_g325": 37,
     "logitech_g435_rtk": 60,
     "machenike": 9,
-    "mchose": 482,
+    "maono": 33,
+    "mchose": 704,
     "mchose_k99": 20,
-    "mchose_kb": 66,
+    "mchose_kb": 92,
     "mchose_v9": 43,
+    "mchose_v9pro2": 18,
     "monsgeek": 48,
-    "moondrop": 10,
+    "moondrop": 11,
     "msi": 43,
+    "niceboy": 19,
     "ninjutso_sora_v3": 31,
     "ninjutso_sprime": 12,
     "nintendo": 353,
+    "nuphy": 26,
     "nzxt": 79,
-    "phone_link": 255,
+    "phone_link": 770,
+    "piao": 21,
     "plantronics": 63,
     "playstation": 976,
-    "pulsar": 83,
-    "pulsar_models": 19,
+    "pressplay": 8,
+    "pslink": 55,
+    "pulsar": 344,
+    "pulsar_models": 35,
     "raikiri": 9,
-    "rapoo": 367,
-    "razer": 744,
+    "rapoo": 442,
+    "razer": 1116,
     "redsquare": 30,
+    "roccat": 36,
     "royal_kludge": 11,
-    "royuan": 49,
+    "royuan": 109,
+    "scyrox": 16,
+    "semico": 20,
     "shield": 68,
     "skullcandy": 57,
     "sony_h9ii": 158,
@@ -1187,13 +1409,16 @@
     "steam": 205,
     "steelseries": 716,
     "steelseries_elite": 214,
-    "turtlebeach": 1045,
+    "turtlebeach": 1057,
     "urx": 153,
     "vaxee": 73,
-    "wgi": 127,
-    "wlmouse": 116,
+    "vgn": 13,
+    "waizowl": 100,
+    "wgi": 147,
+    "wlmouse": 132,
     "wraith": 8,
-    "xinput": 395,
+    "xinput": 445,
+    "zebronics": 9,
     "zowie": 7
   },
   "rejected_calls": [
@@ -1252,6 +1477,64 @@
         "real clock or sleep dependency (not replayable)"
       ],
       "test": "test_atk_activity.ActivityTests.test_hid_and_keyboard_interface_guids_match_the_same_device_instance"
+    },
+    {
+      "callable": "_feature",
+      "reasons": [
+        "dev: requires Python fixture object FakeFeatureDevice"
+      ],
+      "test": "test_atk_extra.MercuryTest.test_mailbox_reads_pointer_then_capacity"
+    },
+    {
+      "callable": "_memory_value",
+      "reasons": [
+        "dev: requires Python fixture object FakeFeatureDevice"
+      ],
+      "test": "test_atk_extra.MercuryTest.test_mailbox_reads_pointer_then_capacity"
+    },
+    {
+      "callable": "_feature",
+      "reasons": [
+        "dev: requires Python fixture object FakeFeatureDevice"
+      ],
+      "test": "test_atk_extra.MercuryTest.test_wrong_pointer_is_rejected"
+    },
+    {
+      "callable": "_memory_value",
+      "reasons": [
+        "dev: requires Python fixture object FakeFeatureDevice"
+      ],
+      "test": "test_atk_extra.MercuryTest.test_wrong_pointer_is_rejected"
+    },
+    {
+      "callable": "_zero_exchange",
+      "reasons": [
+        "dev: requires Python fixture object FakeZeroDevice",
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_atk_extra.ZeroReadTest.test_cable_reads_level_and_charging"
+    },
+    {
+      "callable": "read_zero_power",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_atk_extra.ZeroReadTest.test_cable_reads_level_and_charging"
+    },
+    {
+      "callable": "_zero_exchange",
+      "reasons": [
+        "dev: requires Python fixture object FakeZeroDevice",
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_atk_extra.ZeroReadTest.test_receiver_has_no_charging_query"
+    },
+    {
+      "callable": "read_zero_power",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_atk_extra.ZeroReadTest.test_receiver_has_no_charging_query"
     },
     {
       "callable": "AtkKeyboardProvider.poll",
@@ -1673,6 +1956,195 @@
         "real clock or sleep dependency (not replayable)"
       ],
       "test": "test_beitong.BeitongXInputTests.test_two_controllers_keep_their_xinput_levels_in_either_wgi_order"
+    },
+    {
+      "callable": "CrocirisProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch2.CrocirisTest.test_poll"
+    },
+    {
+      "callable": "ScyroxProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch2.ScyroxTest.test_poll"
+    },
+    {
+      "callable": "ScyroxProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch2.ScyroxTest.test_stream_end_stops_early_and_keeps_last_reading"
+    },
+    {
+      "callable": "SemicoProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch2.SemicoTest.test_asleep_keeps_last_reading_greyed"
+    },
+    {
+      "callable": "SemicoProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch2.SemicoTest.test_cable_in_this_pc_means_charging"
+    },
+    {
+      "callable": "SemicoProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch2.SemicoTest.test_poll"
+    },
+    {
+      "callable": "EvgaProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch3.EvgaTest.test_cable_wins_and_receiver_is_not_duplicated"
+    },
+    {
+      "callable": "EvgaProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch3.EvgaTest.test_receiver_asleep_keeps_last_reading_greyed"
+    },
+    {
+      "callable": "NiceboyProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch3.NiceboyTest.test_asleep_keeps_last_reading_greyed"
+    },
+    {
+      "callable": "NiceboyProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch3.NiceboyTest.test_poll"
+    },
+    {
+      "callable": "PiaoProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch3.PiaoTest.test_link_down_keeps_last_reading_greyed"
+    },
+    {
+      "callable": "PiaoProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch3.PiaoTest.test_poll"
+    },
+    {
+      "callable": "AkgProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch4.AkgTest.test_poll"
+    },
+    {
+      "callable": "AkgProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch4.AkgTest.test_read_error_is_retried_until_the_reply_arrives"
+    },
+    {
+      "callable": "AkgProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch4.AkgTest.test_repeated_reports_are_logged_once"
+    },
+    {
+      "callable": "AlienwareAw920hProvider._replies",
+      "reasons": [
+        "generator/coroutine suspension is not a function return"
+      ],
+      "test": "test_bh_batch4.AlienwareTest.test_poll"
+    },
+    {
+      "callable": "AlienwareAw920hProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch4.AlienwareTest.test_poll"
+    },
+    {
+      "callable": "AlienwareAw920hProvider._replies",
+      "reasons": [
+        "generator/coroutine suspension is not a function return"
+      ],
+      "test": "test_bh_batch4.AlienwareTest.test_silent_headset_keeps_last_reading_then_drops"
+    },
+    {
+      "callable": "AulaA7ProProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch4.AulaTest.test_cable_below_full_is_charging"
+    },
+    {
+      "callable": "AulaA7ProProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch4.AulaTest.test_poll"
+    },
+    {
+      "callable": "MaonoProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch6.MaonoTest.test_parse_and_poll"
+    },
+    {
+      "callable": "MaonoProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch6.MaonoTest.test_silence_or_refused_write_is_offline"
+    },
+    {
+      "callable": "RoccatProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch6.RoccatTest.test_charging_has_no_voltage_percent"
+    },
+    {
+      "callable": "RoccatProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch6.RoccatTest.test_garbage_and_zero_voltage_are_not_readings"
+    },
+    {
+      "callable": "RoccatProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch6.RoccatTest.test_parse_and_poll"
+    },
+    {
+      "callable": "RoccatProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch6.RoccatTest.test_request_and_event_skipping"
+    },
+    {
+      "callable": "RoccatProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bh_batch6.RoccatTest.test_silence_or_refused_write_is_offline"
     },
     {
       "callable": "RazerProvider.poll",
@@ -2116,6 +2588,20 @@
         "real clock or sleep dependency (not replayable)"
       ],
       "test": "test_bluetooth_provider.BluetoothProviderTests.test_bad_value_does_not_replace_last_valid_battery"
+    },
+    {
+      "callable": "BluetoothProvider.handle",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bluetooth_provider.BluetoothProviderTests.test_cached_level_or_lost_connection_clears_charging"
+    },
+    {
+      "callable": "BluetoothProvider.handle",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_bluetooth_provider.BluetoothProviderTests.test_charging_state_is_grouped_by_address_and_refreshes"
     },
     {
       "callable": "BluetoothProvider.handle",
@@ -2588,6 +3074,13 @@
       "test": "test_corsair.VirtuosoFamilyTests.test_xt_self_reply_is_not_a_receiver_or_other_cable_reading"
     },
     {
+      "callable": "DarkrimProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_darkrim.DarkrimTest.test_poll_reads_the_receiver"
+    },
+    {
       "callable": "XInputProvider.poll",
       "reasons": [
         "real clock or sleep dependency (not replayable)"
@@ -2628,6 +3121,20 @@
         "real clock or sleep dependency (not replayable)"
       ],
       "test": "test_device_280_blackshark_v3x.PollTests.test_a_silent_cable_falls_through_to_the_receiver"
+    },
+    {
+      "callable": "BlackSharkV3XProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_280_blackshark_v3x.PollTests.test_a_silent_cable_keeps_its_cable_name"
+    },
+    {
+      "callable": "BlackSharkV3XProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_280_blackshark_v3x.PollTests.test_a_silent_xbox_receiver_does_not_show_the_pc_headsets_level"
     },
     {
       "callable": "BlackSharkV3XProvider.poll",
@@ -2677,6 +3184,20 @@
         "real clock or sleep dependency (not replayable)"
       ],
       "test": "test_device_280_blackshark_v3x.PollTests.test_the_vendor_page_is_read"
+    },
+    {
+      "callable": "BlackSharkV3XProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_280_blackshark_v3x.PollTests.test_the_xbox_edition_0a5b_is_read_and_named"
+    },
+    {
+      "callable": "BlackSharkV3XProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_280_blackshark_v3x.PollTests.test_the_xbox_edition_is_a_separate_headset_from_the_pc_edition"
     },
     {
       "callable": "AttackSharkR5Provider.poll",
@@ -3270,6 +3791,291 @@
       "test": "test_device_525_attackshark_r11.PollTest.test_the_question_is_the_compX_power_frame_and_only_that"
     },
     {
+      "callable": "_drain",
+      "reasons": [
+        "dev: requires Python fixture object FakeDevice"
+      ],
+      "test": "test_device_553_eightbitdo_3c.PollTests.test_a_live_controller_is_read"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_553_eightbitdo_3c.PollTests.test_a_live_controller_is_read"
+    },
+    {
+      "callable": "read_connected",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_553_eightbitdo_3c.PollTests.test_a_live_controller_is_read"
+    },
+    {
+      "callable": "_drain",
+      "reasons": [
+        "dev: requires Python fixture object FakeDevice"
+      ],
+      "test": "test_device_553_eightbitdo_3c.PollTests.test_a_silent_dongle_reports_nothing"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_553_eightbitdo_3c.PollTests.test_a_silent_dongle_reports_nothing"
+    },
+    {
+      "callable": "read_connected",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_553_eightbitdo_3c.PollTests.test_a_silent_dongle_reports_nothing"
+    },
+    {
+      "callable": "_drain",
+      "reasons": [
+        "dev: requires Python fixture object FakeDevice"
+      ],
+      "test": "test_device_553_eightbitdo_3c.PollTests.test_the_xinput_collection_is_never_opened"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_553_eightbitdo_3c.PollTests.test_the_xinput_collection_is_never_opened"
+    },
+    {
+      "callable": "read_connected",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_553_eightbitdo_3c.PollTests.test_the_xinput_collection_is_never_opened"
+    },
+    {
+      "callable": "_drain",
+      "reasons": [
+        "dev: requires Python fixture object FakeDevice"
+      ],
+      "test": "test_device_553_eightbitdo_3c.PollTests.test_unrelated_frames_are_skipped"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_553_eightbitdo_3c.PollTests.test_unrelated_frames_are_skipped"
+    },
+    {
+      "callable": "read_connected",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_553_eightbitdo_3c.PollTests.test_unrelated_frames_are_skipped"
+    },
+    {
+      "callable": "DarmosharkTelinkProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_616_darmoshark_telink.PollTests.test_a_cleared_link_bit_is_no_current_reading"
+    },
+    {
+      "callable": "DarmosharkTelinkProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_616_darmoshark_telink.PollTests.test_a_level_above_100_is_not_a_reading"
+    },
+    {
+      "callable": "DarmosharkTelinkProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_616_darmoshark_telink.PollTests.test_a_paired_mouse_behind_the_receiver_is_reported"
+    },
+    {
+      "callable": "DarmosharkTelinkProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_616_darmoshark_telink.PollTests.test_a_receiver_with_nothing_paired_reports_nothing"
+    },
+    {
+      "callable": "DarmosharkTelinkProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_616_darmoshark_telink.PollTests.test_a_silent_first_collection_does_not_stop_the_second"
+    },
+    {
+      "callable": "DarmosharkTelinkProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_616_darmoshark_telink.PollTests.test_a_sleeping_mouse_never_echoes_the_command"
+    },
+    {
+      "callable": "DarmosharkTelinkProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_616_darmoshark_telink.PollTests.test_a_wired_mouse_needs_no_bond_check"
+    },
+    {
+      "callable": "DarmosharkTelinkProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_616_darmoshark_telink.PollTests.test_an_unknown_model_is_not_named"
+    },
+    {
+      "callable": "DarmosharkTelinkProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_616_darmoshark_telink.PollTests.test_both_transports_reporting_give_one_reading"
+    },
+    {
+      "callable": "DarmosharkTelinkProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_616_darmoshark_telink.PollTests.test_charging_sets_the_flag_and_full_sets_both"
+    },
+    {
+      "callable": "DarmosharkTelinkProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_616_darmoshark_telink.PollTests.test_the_declared_size_is_tried_when_21_is_refused"
+    },
+    {
+      "callable": "DarmosharkTelinkProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_616_darmoshark_telink.PollTests.test_the_mouse_on_its_cable_is_read_while_an_unlinked_dongle_is_plugged_in"
+    },
+    {
+      "callable": "DarmosharkTelinkProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_616_darmoshark_telink.PollTests.test_the_report_is_asked_for_at_its_own_length"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_battery_and_charging_requests_are_the_bitmouse_frames"
+    },
+    {
+      "callable": "_exchange",
+      "reasons": [
+        "dev: requires Python fixture object Device",
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_battery_and_charging_requests_are_the_bitmouse_frames"
+    },
+    {
+      "callable": "read_power",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_battery_and_charging_requests_are_the_bitmouse_frames"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_charging_from_its_own_command"
+    },
+    {
+      "callable": "_exchange",
+      "reasons": [
+        "dev: requires Python fixture object Device",
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_charging_from_its_own_command"
+    },
+    {
+      "callable": "read_power",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_charging_from_its_own_command"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_no_answer_shows_no_level"
+    },
+    {
+      "callable": "_exchange",
+      "reasons": [
+        "dev: requires Python fixture object Device",
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_no_answer_shows_no_level"
+    },
+    {
+      "callable": "read_power",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_no_answer_shows_no_level"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_the_owners_replies_read_45_charging"
+    },
+    {
+      "callable": "_exchange",
+      "reasons": [
+        "dev: requires Python fixture object Device",
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_the_owners_replies_read_45_charging"
+    },
+    {
+      "callable": "read_power",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_the_owners_replies_read_45_charging"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_the_receiver_is_read_on_its_configuration_channel"
+    },
+    {
+      "callable": "_exchange",
+      "reasons": [
+        "dev: requires Python fixture object Device",
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_the_receiver_is_read_on_its_configuration_channel"
+    },
+    {
+      "callable": "read_power",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_671_atk_nk_8k_nano.Nk8kNanoTest.test_the_receiver_is_read_on_its_configuration_channel"
+    },
+    {
       "callable": "AsusProvider.poll",
       "reasons": [
         "real clock or sleep dependency (not replayable)"
@@ -3375,6 +4181,191 @@
       "test": "test_device_asus_tuf_h3.TufH3Test.test_settled_state_is_re_checked_when_the_frame_changes"
     },
     {
+      "callable": "EndorfyProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_endorfy.PollTest.test_a_read_that_is_not_ready_yet_is_retried"
+    },
+    {
+      "callable": "EndorfyProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_endorfy.PollTest.test_no_answer_shows_nothing"
+    },
+    {
+      "callable": "EndorfyProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_endorfy.PollTest.test_poll_names_the_headset_and_says_charging_is_unknown"
+    },
+    {
+      "callable": "LogitechG321Provider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_g321.IsolationTests.test_a_poll_test_leaves_no_fake_receiver_behind"
+    },
+    {
+      "callable": "LogitechG321Provider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_g321.PollTests.test_a_receiver_with_no_headset_answer_shows_no_level_first_time"
+    },
+    {
+      "callable": "LogitechG321Provider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_g321.PollTests.test_an_old_level_is_dropped_after_the_keep_window"
+    },
+    {
+      "callable": "LogitechG321Provider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_g321.PollTests.test_back_from_bluetooth_the_next_poll_reads_again"
+    },
+    {
+      "callable": "LogitechG321Provider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_g321.PollTests.test_charging_is_unknown_and_no_flag_is_invented"
+    },
+    {
+      "callable": "LogitechG321Provider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_g321.PollTests.test_diagnostics_never_show_the_headset_address"
+    },
+    {
+      "callable": "LogitechG321Provider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_g321.PollTests.test_no_reply_keeps_the_last_level_greyed"
+    },
+    {
+      "callable": "LogitechG321Provider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_g321.PollTests.test_the_g321_is_read_with_one_feature_report"
+    },
+    {
+      "callable": "HyperxHasteProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_hyperx_haste.PollTest.test_a_reply_without_a_level_still_shows_the_device"
+    },
+    {
+      "callable": "HyperxHasteProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_hyperx_haste.PollTest.test_silence_keeps_the_last_reading_offline"
+    },
+    {
+      "callable": "HyperxHasteProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_hyperx_haste.PollTest.test_the_cable_identity_is_read_too"
+    },
+    {
+      "callable": "HyperxHasteProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_hyperx_haste.PollTest.test_the_receiver_is_read"
+    },
+    {
+      "callable": "HyperxHasteProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)",
+        "unsupported transport arguments"
+      ],
+      "test": "test_device_hyperx_haste.TransportOrderTest.test_a_silent_cable_falls_back_to_the_receiver"
+    },
+    {
+      "callable": "HyperxHasteProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)",
+        "unsupported transport arguments"
+      ],
+      "test": "test_device_hyperx_haste.TransportOrderTest.test_a_silent_receiver_listed_first_does_not_hide_the_cable"
+    },
+    {
+      "callable": "HyperxHasteProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)",
+        "unsupported transport arguments"
+      ],
+      "test": "test_device_hyperx_haste.TransportOrderTest.test_a_zero_report_length_is_unknown_not_short"
+    },
+    {
+      "callable": "MchoseProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_mchose_k87v3_r9.PollTests.test_a_silent_k87_receiver_gets_no_placeholder_and_no_legacy_frame"
+    },
+    {
+      "callable": "MchoseProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_mchose_k87v3_r9.PollTests.test_a_vanishing_k87_does_not_hide_the_r9"
+    },
+    {
+      "callable": "MchoseProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_mchose_k87v3_r9.PollTests.test_an_asleep_r9_invents_no_level"
+    },
+    {
+      "callable": "MchoseProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_mchose_k87v3_r9.PollTests.test_an_awake_then_silent_k87_keeps_its_input_refresh"
+    },
+    {
+      "callable": "MchoseProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_mchose_k87v3_r9.PollTests.test_k87_r9_and_a_wired_mouse_stay_three_icons"
+    },
+    {
+      "callable": "MchoseProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_mchose_k87v3_r9.PollTests.test_the_k87_answers_with_its_trailer_end_to_end"
+    },
+    {
+      "callable": "MchoseProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_mchose_k87v3_r9.PollTests.test_the_k87_v3_receiver_is_read_on_its_own_collection_only"
+    },
+    {
+      "callable": "MchoseProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_mchose_k87v3_r9.PollTests.test_the_r9_answers_the_aa_frame_and_never_the_status_frame"
+    },
+    {
       "callable": "PulsarProvider.poll",
       "reasons": [
         "real clock or sleep dependency (not replayable)"
@@ -3464,6 +4455,13 @@
         "real clock or sleep dependency (not replayable)"
       ],
       "test": "test_device_pr194_turtlebeach.CoapTests.test_the_name_is_the_product_string_not_the_nickname"
+    },
+    {
+      "callable": "TurtleBeachProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_pr194_turtlebeach.CoapTests.test_the_pc_transmitter_2262_reads_the_same_way"
     },
     {
       "callable": "TurtleBeachProvider.poll",
@@ -4884,7 +5882,28 @@
       "reasons": [
         "real clock or sleep dependency (not replayable)"
       ],
+      "test": "test_device_pr352_mchose_kb.PollTest.test_a_g75_that_falls_asleep_keeps_its_level_greyed"
+    },
+    {
+      "callable": "MchoseKbProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_pr352_mchose_kb.PollTest.test_a_silent_compx_receiver_gets_no_ghost_icon"
+    },
+    {
+      "callable": "MchoseKbProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
       "test": "test_device_pr352_mchose_kb.PollTest.test_a_silent_keyboard_keeps_an_icon_with_no_level"
+    },
+    {
+      "callable": "MchoseKbProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_pr352_mchose_kb.PollTest.test_the_g75_pro_on_the_compx_receiver_is_read"
     },
     {
       "callable": "MchoseKbProvider.poll",
@@ -4906,6 +5925,20 @@
         "real clock or sleep dependency (not replayable)"
       ],
       "test": "test_device_pr352_mchose_kb.PollTest.test_the_keyboard_is_read_on_the_command_collection"
+    },
+    {
+      "callable": "MchoseKbProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_pr352_mchose_kb.PollTest.test_the_length_gate_does_not_apply_to_mchose_receivers"
+    },
+    {
+      "callable": "MchoseKbProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_pr352_mchose_kb.PollTest.test_the_shared_compx_receiver_uses_a_generic_name"
     },
     {
       "callable": "MonsGeekProvider.poll",
@@ -4992,6 +6025,13 @@
       "test": "test_device_wdbm_areson.PollTest.test_receiver"
     },
     {
+      "callable": "AresonProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_areson.PollTest.test_xtrfy_mouse_is_named"
+    },
+    {
       "callable": "CherryProvider.poll",
       "reasons": [
         "real clock or sleep dependency (not replayable)"
@@ -5045,6 +6085,83 @@
       "reasons": [
         "real clock or sleep dependency (not replayable)"
       ],
+      "test": "test_device_wdbm_fantech.CommandCollectionTests.test_a_failing_first_candidate_does_not_stop_the_next"
+    },
+    {
+      "callable": "_now",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fantech.CommandCollectionTests.test_a_failing_first_candidate_does_not_stop_the_next"
+    },
+    {
+      "callable": "command_candidates",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fantech.CommandCollectionTests.test_a_failing_first_candidate_does_not_stop_the_next"
+    },
+    {
+      "callable": "report_length",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fantech.CommandCollectionTests.test_a_failing_first_candidate_does_not_stop_the_next"
+    },
+    {
+      "callable": "_now",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fantech.CommandCollectionTests.test_a_known_feature_report_goes_before_an_unknown_first_entry"
+    },
+    {
+      "callable": "command_candidates",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fantech.CommandCollectionTests.test_a_known_feature_report_goes_before_an_unknown_first_entry"
+    },
+    {
+      "callable": "report_length",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fantech.CommandCollectionTests.test_a_known_feature_report_goes_before_an_unknown_first_entry"
+    },
+    {
+      "callable": "_now",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fantech.CommandCollectionTests.test_an_unknown_length_is_tried_only_on_a_vendor_page"
+    },
+    {
+      "callable": "command_candidates",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fantech.CommandCollectionTests.test_an_unknown_length_is_tried_only_on_a_vendor_page"
+    },
+    {
+      "callable": "report_length",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fantech.CommandCollectionTests.test_an_unknown_length_is_tried_only_on_a_vendor_page"
+    },
+    {
+      "callable": "FantechProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fantech.PollTest.test_a_vgn_and_a_fantech_receiver_together_keep_the_generic_name"
+    },
+    {
+      "callable": "FantechProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
       "test": "test_device_wdbm_fantech.PollTest.test_dongle"
     },
     {
@@ -5052,7 +6169,21 @@
       "reasons": [
         "real clock or sleep dependency (not replayable)"
       ],
+      "test": "test_device_wdbm_fantech.PollTest.test_one_vgn_receiver_with_a_nameless_collection_is_still_named"
+    },
+    {
+      "callable": "FantechProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
       "test": "test_device_wdbm_fantech.PollTest.test_redragon_tenths"
+    },
+    {
+      "callable": "FantechProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fantech.PollTest.test_the_vgn_f1_receiver_is_named_from_its_product_string"
     },
     {
       "callable": "FantechProvider.poll",
@@ -5088,6 +6219,66 @@
         "real clock or sleep dependency (not replayable)"
       ],
       "test": "test_device_wdbm_fractal.Tests.test_dongle_unlinked_is_not_a_reading"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "native loader/subprocess boundary blocked"
+      ],
+      "test": "test_device_wdbm_fractal.Tests.test_hidapi_015_enumeration_without_report_lengths_is_read"
+    },
+    {
+      "callable": "FractalProvider.poll",
+      "reasons": [
+        "native loader/subprocess boundary blocked",
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fractal.Tests.test_hidapi_015_enumeration_without_report_lengths_is_read"
+    },
+    {
+      "callable": "_dlls",
+      "reasons": [
+        "native loader/subprocess boundary blocked"
+      ],
+      "test": "test_device_wdbm_fractal.Tests.test_hidapi_015_enumeration_without_report_lengths_is_read"
+    },
+    {
+      "callable": "_now",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fractal.Tests.test_hidapi_015_enumeration_without_report_lengths_is_read"
+    },
+    {
+      "callable": "_query_caps",
+      "reasons": [
+        "native loader/subprocess boundary blocked"
+      ],
+      "test": "test_device_wdbm_fractal.Tests.test_hidapi_015_enumeration_without_report_lengths_is_read"
+    },
+    {
+      "callable": "_too_short",
+      "reasons": [
+        "native loader/subprocess boundary blocked",
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fractal.Tests.test_hidapi_015_enumeration_without_report_lengths_is_read"
+    },
+    {
+      "callable": "length_at_least",
+      "reasons": [
+        "native loader/subprocess boundary blocked",
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fractal.Tests.test_hidapi_015_enumeration_without_report_lengths_is_read"
+    },
+    {
+      "callable": "report_length",
+      "reasons": [
+        "native loader/subprocess boundary blocked",
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_device_wdbm_fractal.Tests.test_hidapi_015_enumeration_without_report_lengths_is_read"
     },
     {
       "callable": "JblHidV3Provider.poll",
@@ -6089,6 +7280,13 @@
       "reasons": [
         "thread/synchronization scenario; scheduling not captured"
       ],
+      "test": "test_experimental_hid.AdapterTests.test_read_on_collection_without_input_fails_only_that_read"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
       "test": "test_experimental_hid.AdapterTests.test_read_timeout_longer_than_transport_limit_ends_empty"
     },
     {
@@ -6222,6 +7420,13 @@
       "reasons": [
         "thread/synchronization scenario; scheduling not captured"
       ],
+      "test": "test_experimental_polling.PollingRuntimeTests.test_invalid_refresh_metadata_cannot_schedule_a_tight_loop"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
       "test": "test_experimental_polling.PollingRuntimeTests.test_legacy_lamzu_name_waits_for_both_protocol_completions"
     },
     {
@@ -6292,6 +7497,20 @@
       "reasons": [
         "thread/synchronization scenario; scheduling not captured"
       ],
+      "test": "test_experimental_polling.PollingRuntimeTests.test_refresh_never_duplicates_an_inflight_poll"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_experimental_polling.PollingRuntimeTests.test_refresh_respects_quiet_disabled_and_receiver_removal"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
       "test": "test_experimental_polling.PollingRuntimeTests.test_requests_coalesce_to_one_followup_without_reconstructing_provider"
     },
     {
@@ -6313,6 +7532,13 @@
       "reasons": [
         "thread/synchronization scenario; scheduling not captured"
       ],
+      "test": "test_experimental_polling.PollingRuntimeTests.test_targeted_refresh_polls_only_opted_in_provider"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
       "test": "test_experimental_polling.PollingRuntimeTests.test_timed_out_call_retains_stale_cache_and_native_lease_after_python_returns"
     },
     {
@@ -6328,6 +7554,90 @@
         "thread/synchronization scenario; scheduling not captured"
       ],
       "test": "test_experimental_polling.PollingRuntimeTests.test_unsafe_or_unretired_error_never_publishes_provider_cache_as_fresh"
+    },
+    {
+      "callable": "read_battery",
+      "reasons": [
+        "native/structured tuple requires an explicit fixture adapter"
+      ],
+      "test": "test_flydigi_standalone.StandaloneTests.test_absent_xinput_dll_does_not_prevent_hid_reading"
+    },
+    {
+      "callable": "read_battery",
+      "reasons": [
+        "native/structured tuple requires an explicit fixture adapter"
+      ],
+      "test": "test_flydigi_standalone.StandaloneTests.test_device_disappears_during_read_and_next_poll_recovers"
+    },
+    {
+      "callable": "read_battery",
+      "reasons": [
+        "native/structured tuple requires an explicit fixture adapter"
+      ],
+      "test": "test_flydigi_standalone.StandaloneTests.test_diagnostics_are_copied_and_reset_between_polls"
+    },
+    {
+      "callable": "read_battery",
+      "reasons": [
+        "native/structured tuple requires an explicit fixture adapter"
+      ],
+      "test": "test_flydigi_standalone.StandaloneTests.test_disabled_xinput_reads_battery_with_the_existing_requests"
+    },
+    {
+      "callable": "read_battery",
+      "reasons": [
+        "native/structured tuple requires an explicit fixture adapter"
+      ],
+      "test": "test_flydigi_standalone.StandaloneTests.test_endpoint_keys_are_stable_distinct_and_duplicates_are_read_once"
+    },
+    {
+      "callable": "read_battery",
+      "reasons": [
+        "native/structured tuple requires an explicit fixture adapter"
+      ],
+      "test": "test_flydigi_standalone.StandaloneTests.test_no_reply_does_not_publish_a_placeholder_or_cached_level"
+    },
+    {
+      "callable": "read_battery",
+      "reasons": [
+        "native/structured tuple requires an explicit fixture adapter"
+      ],
+      "test": "test_flydigi_standalone.StandaloneTests.test_removed_endpoint_forgets_pause_and_reconnect_reads_immediately"
+    },
+    {
+      "callable": "read_battery",
+      "reasons": [
+        "native/structured tuple requires an explicit fixture adapter"
+      ],
+      "test": "test_flydigi_standalone.StandaloneTests.test_short_keys_migrate_legacy_settings_and_history_without_io"
+    },
+    {
+      "callable": "read_battery",
+      "reasons": [
+        "native/structured tuple requires an explicit fixture adapter"
+      ],
+      "test": "test_flydigi_standalone.StandaloneTests.test_silent_endpoint_does_not_pause_another_receiver"
+    },
+    {
+      "callable": "read_battery",
+      "reasons": [
+        "native/structured tuple requires an explicit fixture adapter"
+      ],
+      "test": "test_flydigi_standalone.StandaloneTests.test_silent_endpoint_waits_15_seconds_after_read_timeouts"
+    },
+    {
+      "callable": "read_battery",
+      "reasons": [
+        "native/structured tuple requires an explicit fixture adapter"
+      ],
+      "test": "test_flydigi_standalone.StandaloneTests.test_slot_changes_are_checked_on_every_poll"
+    },
+    {
+      "callable": "read_battery",
+      "reasons": [
+        "native/structured tuple requires an explicit fixture adapter"
+      ],
+      "test": "test_flydigi_standalone.StandaloneTests.test_zero_full_and_charging_levels"
     },
     {
       "callable": "parse_state",
@@ -6568,6 +7878,426 @@
       "test": "test_gwolves_models.ModelTest.test_two_models_are_two_icons_next_to_the_shared_receiver"
     },
     {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_accepts_a_reply_to_the_last_allowed_send"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "dev: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_accepts_a_reply_to_the_last_allowed_send"
+    },
+    {
+      "callable": "poll_level",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_accepts_a_reply_to_the_last_allowed_send"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_busy_or_invalid_replies_do_not_cause_resends"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "dev: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_busy_or_invalid_replies_do_not_cause_resends"
+    },
+    {
+      "callable": "poll_level",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_busy_or_invalid_replies_do_not_cause_resends"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_connected_earbuds_show_a_normal_tooltip_and_low_battery_alert"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "dev: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_connected_earbuds_show_a_normal_tooltip_and_low_battery_alert"
+    },
+    {
+      "callable": "poll_level",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_connected_earbuds_show_a_normal_tooltip_and_low_battery_alert"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_device_removed_during_resend_closes_handle"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "dev: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_device_removed_during_resend_closes_handle"
+    },
+    {
+      "callable": "poll_level",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_device_removed_during_resend_closes_handle"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_device_removed_mid_poll_closes_handle"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "dev: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_device_removed_mid_poll_closes_handle"
+    },
+    {
+      "callable": "poll_level",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_device_removed_mid_poll_closes_handle"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_disconnected_does_not_request_battery_or_keep_a_level"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "dev: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_disconnected_does_not_request_battery_or_keep_a_level"
+    },
+    {
+      "callable": "poll_level",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_disconnected_does_not_request_battery_or_keep_a_level"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_foreign_replies_cannot_cause_unbounded_resends"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "dev: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_foreign_replies_cannot_cause_unbounded_resends"
+    },
+    {
+      "callable": "poll_level",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_foreign_replies_cannot_cause_unbounded_resends"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_refuses_short_or_unrelated_replies"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "dev: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_refuses_short_or_unrelated_replies"
+    },
+    {
+      "callable": "poll_level",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_refuses_short_or_unrelated_replies"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_reports_captured_battery_from_the_exact_collection"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "dev: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_reports_captured_battery_from_the_exact_collection"
+    },
+    {
+      "callable": "poll_level",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_reports_captured_battery_from_the_exact_collection"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_resends_after_three_foreign_replies"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "dev: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_resends_after_three_foreign_replies"
+    },
+    {
+      "callable": "poll_level",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_resends_after_three_foreign_replies"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_retries_a_busy_read_without_resending_the_command"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "dev: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_retries_a_busy_read_without_resending_the_command"
+    },
+    {
+      "callable": "poll_level",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_retries_a_busy_read_without_resending_the_command"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_short_write_stops_initial_send_or_resend"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "dev: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_short_write_stops_initial_send_or_resend"
+    },
+    {
+      "callable": "poll_level",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_short_write_stops_initial_send_or_resend"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_uses_only_connected_earbuds_and_accepts_zero_and_full"
+    },
+    {
+      "callable": "_query",
+      "reasons": [
+        "dev: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_uses_only_connected_earbuds_and_accepts_zero_and_full"
+    },
+    {
+      "callable": "poll_level",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object Mock"
+      ],
+      "test": "test_hammerhead_v3x.HammerheadV3XTests.test_uses_only_connected_earbuds_and_accepts_zero_and_full"
+    },
+    {
+      "callable": "HidBatteryProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object SimpleNamespace"
+      ],
+      "test": "test_hid_battery.ProviderTests.test_a_missing_product_string_gets_a_readable_name"
+    },
+    {
+      "callable": "HidBatteryProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object SimpleNamespace"
+      ],
+      "test": "test_hid_battery.ProviderTests.test_a_standard_battery_collection_is_read"
+    },
+    {
+      "callable": "HidBatteryProvider.poll",
+      "reasons": [
+        "unsupported transport result: requires Python fixture object SimpleNamespace"
+      ],
+      "test": "test_hid_battery.ProviderTests.test_one_icon_per_physical_device"
+    },
+    {
+      "callable": "MoondropProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReadersWithoutLengthsTests.test_moondrop_is_queried_when_hidapi_gives_no_lengths"
+    },
+    {
+      "callable": "_now",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReadersWithoutLengthsTests.test_moondrop_is_queried_when_hidapi_gives_no_lengths"
+    },
+    {
+      "callable": "length_at_least",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReadersWithoutLengthsTests.test_moondrop_is_queried_when_hidapi_gives_no_lengths"
+    },
+    {
+      "callable": "report_length",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReadersWithoutLengthsTests.test_moondrop_is_queried_when_hidapi_gives_no_lengths"
+    },
+    {
+      "callable": "MsiProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReadersWithoutLengthsTests.test_msi_query_model_is_opened_when_hidapi_gives_no_lengths"
+    },
+    {
+      "callable": "_now",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReadersWithoutLengthsTests.test_msi_query_model_is_opened_when_hidapi_gives_no_lengths"
+    },
+    {
+      "callable": "length_at_least",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReadersWithoutLengthsTests.test_msi_query_model_is_opened_when_hidapi_gives_no_lengths"
+    },
+    {
+      "callable": "report_length",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReadersWithoutLengthsTests.test_msi_query_model_is_opened_when_hidapi_gives_no_lengths"
+    },
+    {
+      "callable": "MsiProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReadersWithoutLengthsTests.test_msi_query_model_with_windows_lengths"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "native loader/subprocess boundary blocked"
+      ],
+      "test": "test_hidapi_report_lengths.ReportLengthTests.test_a_path_that_does_not_open_is_unknown"
+    },
+    {
+      "callable": "_dlls",
+      "reasons": [
+        "native loader/subprocess boundary blocked"
+      ],
+      "test": "test_hidapi_report_lengths.ReportLengthTests.test_a_path_that_does_not_open_is_unknown"
+    },
+    {
+      "callable": "_query_caps",
+      "reasons": [
+        "native loader/subprocess boundary blocked"
+      ],
+      "test": "test_hidapi_report_lengths.ReportLengthTests.test_a_path_that_does_not_open_is_unknown"
+    },
+    {
+      "callable": "_now",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReportLengthTests.test_length_is"
+    },
+    {
+      "callable": "length_is",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReportLengthTests.test_length_is"
+    },
+    {
+      "callable": "report_length",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReportLengthTests.test_length_is"
+    },
+    {
+      "callable": "_now",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReportLengthTests.test_unknown_is_not_zero"
+    },
+    {
+      "callable": "length_at_least",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReportLengthTests.test_unknown_is_not_zero"
+    },
+    {
+      "callable": "report_length",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReportLengthTests.test_unknown_is_not_zero"
+    },
+    {
       "callable": "<test-scenario>",
       "reasons": [
         "thread/synchronization scenario; scheduling not captured"
@@ -6643,6 +8373,69 @@
         "list order derived from a set input; no ordered oracle"
       ],
       "test": "test_hidlist.HidlistTest.test_paths_for_counts_the_vendors_present_interfaces"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_hidlist.PerVendorCacheTest.test_a_failed_refresh_reaches_the_reader_waiting_on_it"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_hidlist.PerVendorCacheTest.test_a_held_up_enumeration_does_not_hold_back_the_cached_vendors"
+    },
+    {
+      "callable": "enumerate",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_hidlist.PerVendorCacheTest.test_a_held_up_enumeration_does_not_hold_back_the_cached_vendors"
+    },
+    {
+      "callable": "paths_for",
+      "reasons": [
+        "list order derived from a set input; no ordered oracle"
+      ],
+      "test": "test_hidlist.PerVendorCacheTest.test_a_held_up_enumeration_does_not_hold_back_the_cached_vendors"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_hidlist.PerVendorCacheTest.test_an_older_refresh_finishing_last_does_not_replace_the_newer_list"
+    },
+    {
+      "callable": "enumerate",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_hidlist.PerVendorCacheTest.test_an_older_refresh_finishing_last_does_not_replace_the_newer_list"
+    },
+    {
+      "callable": "paths_for",
+      "reasons": [
+        "list order derived from a set input; no ordered oracle"
+      ],
+      "test": "test_hidlist.PerVendorCacheTest.test_an_older_refresh_finishing_last_does_not_replace_the_newer_list"
+    },
+    {
+      "callable": "paths_for",
+      "reasons": [
+        "list order derived from a set input; no ordered oracle"
+      ],
+      "test": "test_hidlist.PerVendorCacheTest.test_another_vendors_device_arriving_keeps_this_vendors_list_cached"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_hidlist.PerVendorCacheTest.test_two_misses_for_the_same_devices_share_one_enumeration"
     },
     {
       "callable": "HyperXAlpha2Provider.poll",
@@ -7634,6 +9427,132 @@
       "reasons": [
         "thread/synchronization scenario; scheduling not captured"
       ],
+      "test": "test_logitech_isolation.DeviceScopeSafetyTests.test_cancellation_reaches_child_and_parent"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.DeviceScopeSafetyTests.test_capacity_refusal_remains_global"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.DeviceScopeSafetyTests.test_escaped_error_and_unretired_work_propagate"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.DeviceScopeSafetyTests.test_invalid_buffer_does_not_bypass_native_limit"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.DeviceScopeSafetyTests.test_native_timeout_keeps_quarantine_and_propagates"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.DeviceScopeSafetyTests.test_opt_in_does_not_change_other_provider_scope_semantics"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.DeviceScopeSafetyTests.test_parent_failure_is_not_cleared_by_successful_device"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_close_failure_rolls_back_identity_and_discharge_cache"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_enumeration_failure_is_global"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_failed_cache_expires_without_refreshing_timestamp"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_failure_before_first_read_does_not_invent_headset"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_g733_errno87_does_not_discard_pro_x3_and_recovers"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_native_padding_keeps_short_register_queries_valid"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_offline_reply_is_not_a_transport_failure"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_open_short_read_and_close_failures_are_contained"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_reverse_isolation_preserves_headset"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_timeout_is_global_even_when_caught_by_channel"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_two_receivers_with_same_pid_are_independent"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
       "test": "test_logitech_pro_x3.NativeProX3Tests.test_native_ack_then_silence_stays_clean_and_reuses_one_pending_input"
     },
     {
@@ -7744,6 +9663,13 @@
         "real clock or sleep dependency (not replayable)"
       ],
       "test": "test_nintendo.PollTest.test_undefined_level_is_refused"
+    },
+    {
+      "callable": "NuphyProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_nuphy.Wh80Test.test_poll_reads_the_cable"
     },
     {
       "callable": "MchoseProvider.poll",
@@ -8265,7 +10191,56 @@
       "reasons": [
         "real clock or sleep dependency (not replayable)"
       ],
+      "test": "test_pulsar.PulsarTest.test_dark_project_me5_accepts_a_real_empty_battery"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar.PulsarTest.test_dark_project_me5_pro_8k_receiver"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar.PulsarTest.test_dark_project_me5_uses_only_its_control_collection"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
       "test": "test_pulsar.PulsarTest.test_every_claimed_id_answers_the_same_request"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar.PulsarTest.test_me5_cable_and_receiver_share_one_icon"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar.PulsarTest.test_me5_uses_voltage_while_charging"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar.PulsarTest.test_the_atk_f1_v3_8k_receiver_is_read_with_set_report"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar.PulsarTest.test_the_atk_f1_v3_on_its_cable_falls_back_to_set_report"
     },
     {
       "callable": "PulsarProvider.poll",
@@ -8433,6 +10408,111 @@
       "reasons": [
         "real clock or sleep dependency (not replayable)"
       ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_a_charging_mouse_that_falls_asleep_keeps_no_level"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_a_long_silent_gap_with_the_receiver_attached_restarts_the_level"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_a_shorter_silence_keeps_the_falling_level"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_charging_progresses_when_the_cable_and_the_dongle_both_answer"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_from_85_percent_one_point_a_minute"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_on_battery_the_level_falls_one_point_per_10_seconds_and_never_climbs"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_on_battery_the_voltage_level_is_shown_not_the_byte"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_other_pulsar_dongles_keep_the_byte_on_battery"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_other_pulsar_dongles_keep_the_raw_byte_while_charging"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_power_bank_charge_starts_from_the_level_on_battery"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_silence_while_charging_is_not_counted_as_charge"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_started_on_the_charger_shows_charging_without_a_level"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_the_byte_at_zero_and_at_15"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_the_cable_reads_the_mouse_under_the_dongle_key"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_660_charging.Pulsar660Test.test_unplugged_it_carries_on_from_the_charge_and_falls_to_the_voltage_level"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
       "test": "test_pulsar_models.PulsarModelTest.test_a_bad_model_reply_keeps_the_name_of_the_product_id"
     },
     {
@@ -8468,6 +10548,20 @@
       "reasons": [
         "real clock or sleep dependency (not replayable)"
       ],
+      "test": "test_pulsar_models.PulsarModelTest.test_the_led_8k_dongle_is_read_and_named_like_the_8k_dongle"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar_models.PulsarModelTest.test_the_led_8k_dongle_keeps_a_generic_name_without_a_model_reply"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
       "test": "test_pulsar_models.PulsarModelTest.test_the_model_is_asked_again_after_the_receiver_was_unplugged"
     },
     {
@@ -8489,7 +10583,35 @@
       "reasons": [
         "unsupported transport arguments"
       ],
+      "test": "test_rapoo_vt9pro.VT9ProTests.test_a_cable_frame_that_says_not_charging_is_kept"
+    },
+    {
+      "callable": "RapooProvider.poll",
+      "reasons": [
+        "unsupported transport arguments"
+      ],
+      "test": "test_rapoo_vt9pro.VT9ProTests.test_a_greyed_reading_does_not_keep_claiming_charging"
+    },
+    {
+      "callable": "RapooProvider.poll",
+      "reasons": [
+        "unsupported transport arguments"
+      ],
+      "test": "test_rapoo_vt9pro.VT9ProTests.test_a_responding_cable_wins_over_the_receiver"
+    },
+    {
+      "callable": "RapooProvider.poll",
+      "reasons": [
+        "unsupported transport arguments"
+      ],
       "test": "test_rapoo_vt9pro.VT9ProTests.test_bb_does_not_authorize_any_other_claimed_rapoo_pid"
+    },
+    {
+      "callable": "RapooProvider.poll",
+      "reasons": [
+        "unsupported transport arguments"
+      ],
+      "test": "test_rapoo_vt9pro.VT9ProTests.test_duplicate_ff00_0002_paths_are_all_tried"
     },
     {
       "callable": "RapooProvider.poll",
@@ -8517,7 +10639,7 @@
       "reasons": [
         "unsupported transport arguments"
       ],
-      "test": "test_rapoo_vt9pro.VT9ProTests.test_passive_read_attempts_are_bounded_and_cache_expires"
+      "test": "test_rapoo_vt9pro.VT9ProTests.test_passive_read_attempts_are_bounded_and_receiver_keeps_its_level"
     },
     {
       "callable": "RapooProvider.poll",
@@ -8539,6 +10661,27 @@
         "unsupported transport arguments"
       ],
       "test": "test_rapoo_vt9pro.VT9ProTests.test_silence_and_read_disappearance_keep_grey_cache_but_unplug_clears_it"
+    },
+    {
+      "callable": "RapooProvider.poll",
+      "reasons": [
+        "unsupported transport arguments"
+      ],
+      "test": "test_rapoo_vt9pro.VT9ProTests.test_the_cable_alone_still_shows_charging_without_inventing_a_level"
+    },
+    {
+      "callable": "RapooProvider.poll",
+      "reasons": [
+        "unsupported transport arguments"
+      ],
+      "test": "test_rapoo_vt9pro.VT9ProTests.test_the_cable_does_not_erase_the_last_level"
+    },
+    {
+      "callable": "RapooProvider.poll",
+      "reasons": [
+        "unsupported transport arguments"
+      ],
+      "test": "test_rapoo_vt9pro.VT9ProTests.test_the_charging_cable_id_shares_the_icon_and_marks_charging"
     },
     {
       "callable": "RapooProvider.poll",
@@ -8664,6 +10807,20 @@
       "reasons": [
         "real clock or sleep dependency (not replayable)"
       ],
+      "test": "test_razer_foreign.ForeignRepliesTest.test_charging_stays_unknown_when_only_the_level_gets_through"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_razer_foreign.ForeignRepliesTest.test_each_foreign_packet_sends_the_request_again_at_once"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
       "test": "test_razer_foreign.ForeignRepliesTest.test_issue_108_is_not_an_online_mouse_without_a_level"
     },
     {
@@ -8678,7 +10835,7 @@
       "reasons": [
         "real clock or sleep dependency (not replayable)"
       ],
-      "test": "test_razer_foreign.ForeignRepliesTest.test_one_collection_one_transaction_id_three_sends"
+      "test": "test_razer_foreign.ForeignRepliesTest.test_one_collection_one_transaction_id_bounded_sends"
     },
     {
       "callable": "RazerProvider.poll",
@@ -8686,6 +10843,13 @@
         "real clock or sleep dependency (not replayable)"
       ],
       "test": "test_razer_foreign.ForeignRepliesTest.test_the_collection_is_kept_for_the_next_poll"
+    },
+    {
+      "callable": "RazerProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_razer_foreign.Issue703Test.test_a_proven_id_that_times_out_is_still_asleep"
     },
     {
       "callable": "RazerProvider.poll",
@@ -8744,6 +10908,62 @@
       "test": "test_razer_pa_targets.PaTargetAuthorizationTest.test_unknown_headset_names_do_not_authorize_pa_after_generic_failure"
     },
     {
+      "callable": "AtkN9Provider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_redragon_atk_n9.AtkN9Tests.test_off_does_not_query_battery"
+    },
+    {
+      "callable": "AtkN9Provider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_redragon_atk_n9.AtkN9Tests.test_poll_fragmented_reply_and_events"
+    },
+    {
+      "callable": "AtkN9Provider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_redragon_atk_n9.AtkN9Tests.test_power_cycle_recovers_with_same_identity"
+    },
+    {
+      "callable": "AtkN9Provider._query",
+      "reasons": [
+        "port: requires Python fixture object FakePort"
+      ],
+      "test": "test_redragon_atk_n9.AtkN9Tests.test_silent_port_has_bounded_deadline"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_redragon_atk_n9.RedragonTests.test_boundaries_and_unknown_charge_are_not_invented"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_redragon_atk_n9.RedragonTests.test_no_report8_collection_means_no_io"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_redragon_atk_n9.RedragonTests.test_only_documented_collection_is_opened"
+    },
+    {
+      "callable": "PulsarProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_redragon_atk_n9.RedragonTests.test_power_cycle_greys_cached_level_and_recovers"
+    },
+    {
       "callable": "TurtleBeachProvider.poll",
       "reasons": [
         "real clock or sleep dependency (not replayable)"
@@ -8784,6 +11004,13 @@
         "thread/synchronization scenario; scheduling not captured"
       ],
       "test": "test_settings_host.SettingsHostTests.test_startup_watchdog_requires_hello_and_visible_ack"
+    },
+    {
+      "callable": "<test-scenario>",
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_settings_host.SettingsHostTests.test_update_busy_query_does_not_wait_for_broker_lock_or_retain_closed_jobs"
     },
     {
       "callable": "SkullcandyProvider._read",
@@ -10282,6 +12509,153 @@
       "test": "test_urx_target_safety.UrxTargetSafetyTests.test_rejected_evo_cannot_reuse_a_previously_read_core75_cache"
     },
     {
+      "callable": "WaizowlProvider._close",
+      "reasons": [
+        "dev: requires Python fixture object Refused"
+      ],
+      "test": "test_waizowl.PollTest.test_a_refused_or_short_write_reads_nothing"
+    },
+    {
+      "callable": "WaizowlProvider._close",
+      "reasons": [
+        "dev: requires Python fixture object Padded"
+      ],
+      "test": "test_waizowl.PollTest.test_a_write_padded_to_a_longer_output_report_is_accepted"
+    },
+    {
+      "callable": "WaizowlProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_waizowl.PollTest.test_a_write_padded_to_a_longer_output_report_is_accepted"
+    },
+    {
+      "callable": "WaizowlProvider._close",
+      "reasons": [
+        "dev: requires Python fixture object FakeReceiver"
+      ],
+      "test": "test_waizowl.PollTest.test_awake_mouse_is_read_on_the_command_collection"
+    },
+    {
+      "callable": "WaizowlProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_waizowl.PollTest.test_awake_mouse_is_read_on_the_command_collection"
+    },
+    {
+      "callable": "WaizowlProvider._close",
+      "reasons": [
+        "dev: requires Python fixture object FakeReceiver"
+      ],
+      "test": "test_waizowl.PollTest.test_cable_100_is_not_shown_the_receiver_level_is"
+    },
+    {
+      "callable": "WaizowlProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_waizowl.PollTest.test_cable_100_is_not_shown_the_receiver_level_is"
+    },
+    {
+      "callable": "WaizowlProvider._close",
+      "reasons": [
+        "dev: requires Python fixture object FakeReceiver"
+      ],
+      "test": "test_waizowl.PollTest.test_cable_and_receiver_give_one_icon_and_the_cable_wins"
+    },
+    {
+      "callable": "WaizowlProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_waizowl.PollTest.test_cable_and_receiver_give_one_icon_and_the_cable_wins"
+    },
+    {
+      "callable": "WaizowlProvider._close",
+      "reasons": [
+        "dev: requires Python fixture object FakeReceiver"
+      ],
+      "test": "test_waizowl.PollTest.test_cable_without_a_known_level_says_charging_level_unknown"
+    },
+    {
+      "callable": "WaizowlProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_waizowl.PollTest.test_cable_without_a_known_level_says_charging_level_unknown"
+    },
+    {
+      "callable": "WaizowlProvider._close",
+      "reasons": [
+        "dev: requires Python fixture object FakeReceiver"
+      ],
+      "test": "test_waizowl.PollTest.test_device_disappears_mid_poll"
+    },
+    {
+      "callable": "WaizowlProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_waizowl.PollTest.test_device_disappears_mid_poll"
+    },
+    {
+      "callable": "WaizowlProvider._close",
+      "reasons": [
+        "dev: requires Python fixture object FakeReceiver"
+      ],
+      "test": "test_waizowl.PollTest.test_silent_cable_keeps_the_last_level_greyed"
+    },
+    {
+      "callable": "WaizowlProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_waizowl.PollTest.test_silent_cable_keeps_the_last_level_greyed"
+    },
+    {
+      "callable": "WaizowlProvider._close",
+      "reasons": [
+        "dev: requires Python fixture object FakeReceiver"
+      ],
+      "test": "test_waizowl.PollTest.test_silent_receiver_gives_an_empty_offline_icon"
+    },
+    {
+      "callable": "WaizowlProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_waizowl.PollTest.test_silent_receiver_gives_an_empty_offline_icon"
+    },
+    {
+      "callable": "WaizowlProvider._close",
+      "reasons": [
+        "dev: requires Python fixture object FakeReceiver"
+      ],
+      "test": "test_waizowl.PollTest.test_sleeping_mouse_keeps_its_last_level_greyed"
+    },
+    {
+      "callable": "WaizowlProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_waizowl.PollTest.test_sleeping_mouse_keeps_its_last_level_greyed"
+    },
+    {
+      "callable": "XInputProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_wgi_g7pro_6701.G7ProFusionTests.test_a_real_level_on_this_identity_is_still_shown"
+    },
+    {
+      "callable": "XInputProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_wgi_g7pro_6701.G7ProFusionTests.test_the_constant_10_percent_is_not_shown"
+    },
+    {
       "callable": "XInputProvider.poll",
       "reasons": [
         "real clock or sleep dependency (not replayable)"
@@ -10436,6 +12810,55 @@
         "real clock or sleep dependency (not replayable)"
       ],
       "test": "test_xinput.NamingTest.test_two_active_slots_keep_the_generic_name_in_slot_order_too"
+    },
+    {
+      "callable": "XInputProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_xinput.ThirdPartyXboxTest.test_a_single_unknown_placeholder_is_still_not_a_level"
+    },
+    {
+      "callable": "XInputProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_xinput.ThirdPartyXboxTest.test_issue_596_charging_status_passes_through"
+    },
+    {
+      "callable": "XInputProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_xinput.ThirdPartyXboxTest.test_issue_596_disconnected_xinput_uses_the_wgi_level"
+    },
+    {
+      "callable": "XInputProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_xinput.ThirdPartyXboxTest.test_issue_596_medium_is_replaced_by_the_real_percentage"
+    },
+    {
+      "callable": "XInputProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_xinput.Ultimate3cTest.test_an_idle_dongle_next_to_another_pad_is_not_asked"
+    },
+    {
+      "callable": "XInputProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_xinput.Ultimate3cTest.test_no_answer_shows_no_level_rather_than_the_placeholder"
+    },
+    {
+      "callable": "XInputProvider.poll",
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_xinput.Ultimate3cTest.test_the_dongle_reading_is_used_for_the_one_slot"
     },
     {
       "callable": "XInputProvider.poll",
@@ -10603,6 +13026,7 @@
     "test_astro",
     "test_asus",
     "test_atk_activity",
+    "test_atk_extra",
     "test_atk_keyboard",
     "test_atk_paused_icon",
     "test_atk_rate_integration",
@@ -10612,6 +13036,11 @@
     "test_barracuda",
     "test_barracuda_x",
     "test_beitong",
+    "test_bh_batch2",
+    "test_bh_batch3",
+    "test_bh_batch4",
+    "test_bh_batch5",
+    "test_bh_batch6",
     "test_blackshark2020",
     "test_blackshark_mtk",
     "test_blackshark_pa",
@@ -10623,6 +13052,7 @@
     "test_bt_duplicates",
     "test_controller_logos",
     "test_corsair",
+    "test_darkrim",
     "test_device_232_logitech_g325",
     "test_device_269_raikiri",
     "test_device_280_blackshark_v3x",
@@ -10640,8 +13070,18 @@
     "test_device_505_akko_s9",
     "test_device_520_8bitdo_ultimate2",
     "test_device_525_attackshark_r11",
+    "test_device_553_eightbitdo_3c",
     "test_device_560_royuan",
+    "test_device_616_darmoshark_telink",
+    "test_device_671_atk_nk_8k_nano",
+    "test_device_asus_strix_scope_rx_tkl",
     "test_device_asus_tuf_h3",
+    "test_device_compx_mice",
+    "test_device_endorfy",
+    "test_device_evision",
+    "test_device_g321",
+    "test_device_hyperx_haste",
+    "test_device_mchose_k87v3_r9",
     "test_device_pr158_pulsar",
     "test_device_pr169_lofree",
     "test_device_pr176_corsair",
@@ -10693,6 +13133,7 @@
     "test_device_pr352_mchose_kb",
     "test_device_pr352_monsgeek",
     "test_device_pr354_pulsar",
+    "test_device_pulsar_ports",
     "test_device_sony_inzone_h5",
     "test_device_void_elite",
     "test_device_wdbm_arbiter",
@@ -10721,11 +13162,15 @@
     "test_eweadn_ydx",
     "test_experimental_hid",
     "test_experimental_polling",
+    "test_flydigi_standalone",
     "test_gamesir",
     "test_glorious",
     "test_glorious_reply_validation",
     "test_gwolves",
     "test_gwolves_models",
+    "test_hammerhead_v3x",
+    "test_hid_battery",
+    "test_hidapi_report_lengths",
     "test_hide_rename",
     "test_hidlist",
     "test_hyperx_alpha2",
@@ -10738,6 +13183,7 @@
     "test_irocks",
     "test_jbl",
     "test_keychron",
+    "test_keychron_ports",
     "test_lamzu",
     "test_lamzu_sw",
     "test_lamzu_tachi_tester",
@@ -10746,6 +13192,7 @@
     "test_logitech",
     "test_logitech_centurion",
     "test_logitech_g435_rtk",
+    "test_logitech_isolation",
     "test_logitech_pro_x3",
     "test_logitech_truncated",
     "test_mchose",
@@ -10753,6 +13200,7 @@
     "test_more_features",
     "test_new_features",
     "test_nintendo",
+    "test_nuphy",
     "test_nzxt",
     "test_original_mutation_regressions",
     "test_parent_integration",
@@ -10768,7 +13216,9 @@
     "test_polling_generation_publication",
     "test_polling_recovery",
     "test_polling_status_validation",
+    "test_power_state",
     "test_pulsar",
+    "test_pulsar_660_charging",
     "test_pulsar_models",
     "test_r1_charging",
     "test_rapoo_vt9pro",
@@ -10776,6 +13226,7 @@
     "test_razer_foreign",
     "test_razer_keyboards",
     "test_razer_pa_targets",
+    "test_redragon_atk_n9",
     "test_release_device_policy",
     "test_settings_controller",
     "test_settings_host",
@@ -10792,6 +13243,8 @@
     "test_urx",
     "test_urx_target_safety",
     "test_vaxee",
+    "test_waizowl",
+    "test_wgi_g7pro_6701",
     "test_wgi_nova2_placeholder",
     "test_wgi_validation",
     "test_wlmouse",
@@ -10805,8 +13258,9 @@
     "test_alienware.py": "c3d2d2c453236dc35c5df09cf072354e42ff82fa15f8f8b8172892b0d2e66e8d",
     "test_am_infinity.py": "1a4b93f17c69d413134eb6992ac73258224374887c536df2e6c715eae0fe1981",
     "test_astro.py": "72386007fd2628f8e6d330d7278372086f7474b552cd253fe6e262baae1f1f92",
-    "test_asus.py": "7c95c5c00d122691172b5fa5b48a51f74da50866927c3d822fb298661448031a",
+    "test_asus.py": "411826d309efd6a380328cfd60ffae0e4a1097e3f308d8b40cb1b1668da935c7",
     "test_atk_activity.py": "7d1ceb5eb07d789098e2b976c6ec2e98ec17946ce2e79a341037965a48e9e62e",
+    "test_atk_extra.py": "7d1ad1cf36397052f0bf550bf9acf3afff30cd5f8d0eb0af5f76a2c65e3262e5",
     "test_atk_keyboard.py": "3c443c8c6aee9608f6503d211c4eb2d91ce067dde17ea38c14876a3a660ae951",
     "test_atk_paused_icon.py": "105ef7ac85315052928e7394ed213db04d95781b6134767d8a7372a614dd52b6",
     "test_atk_rate_integration.py": "aa055271444905e74261084b71f6916c93c1dea2d5a30e740ae789e53f3112d4",
@@ -10816,64 +13270,80 @@
     "test_barracuda.py": "17cb2dbbc2ec5da04386e2e7df0df2a6435d7708bd52f50d2d382ad35bd9dc3b",
     "test_barracuda_x.py": "538f2afb1bdc8d6ddd8b525659428917be50daf7f8f93615c51cdf4a410a9d96",
     "test_beitong.py": "55619705fdc3720e5d35d0f680532fa41edb3cea5a8691a2402ea4c2827f265f",
+    "test_bh_batch2.py": "22dd36f5755eaa27d529fb25e4be74e69073aaf25a1c81db64df5226e7e9b608",
+    "test_bh_batch3.py": "0aeefe9ffbb6ac94ecc532169b2eafc64f72b632d5e4050d1d7e0c2f773676fe",
+    "test_bh_batch4.py": "edfeb5209ff209cb3802eda51d0b595588e1f4ae3e93d6d3afe41f063522c60e",
+    "test_bh_batch5.py": "c5e530a35576b9b097fa08871b4170296cdcee3dbfc14b04f7e0211e05d66317",
+    "test_bh_batch6.py": "fb4a1cb6f26e639aebc9eb671f85a338bd6b3d511581e5f080421477507cc81a",
     "test_blackshark2020.py": "5e6c4c1e40b042b69ca8549ffd31292e1d993a545e30cbeab6c66937c934e465",
     "test_blackshark_mtk.py": "8a2693de6d294234c5d836da6e16c455003d1bf15322b2ff802aa014fbd0fce7",
     "test_blackshark_pa.py": "f96ec25675b3234f0a659cd6c0bb7b0d6d6ddfef5823692b008527f4d452e3fe",
-    "test_bluetooth_native.py": "44d5d0ace61c307887649a709a2660637a84b52ad3fa23e403c06c85f9236dab",
+    "test_bluetooth_native.py": "e4291a0911fc726e0c74a25fbe9b4fc6057e50887db9c925dc652845215a7e01",
     "test_bluetooth_phone_expiry.py": "e47ef6c04bf003b67196a71ea96fb4a292448922676c9756faa01bdf3cd9a609",
     "test_bluetooth_poll.py": "72e270bebafcb193d2ae9644cb8515eafc677dfea29ff4a224e055f0b0463b6f",
-    "test_bluetooth_provider.py": "ce4dfb56bf58e74ed1f1334aa8c924b4d98b678cc786c4d7eccc0f3f61f16a30",
+    "test_bluetooth_provider.py": "08b7bc9fc91efe26b46c464091465007979c89c64a1cfa960c49f69796a01025",
     "test_bluetooth_watcher.py": "f197f14d375088e143018aeffe945452006619902ed2ff167bc6fac454bd9cf9",
-    "test_bt_duplicates.py": "480817bb6e33ff105adf942b347ccd7f3aff04b712945ff9f77cf701e2c621ac",
+    "test_bt_duplicates.py": "b527bb26e648b990a72fe0a48b36259c387bebf62d07a1971cd61395e1db5d11",
     "test_controller_logos.py": "8c24c795c9b81f25e405f26d31be69efaf19aba452e8a831b51e46af2bc90d6a",
     "test_corsair.py": "d29da287da18736b312ab7008214744ebce16332427d20305419c4d2611971e5",
+    "test_darkrim.py": "5e054a3653120c88ae3091865f60d1d1c1ce9cbb7b1cbad036ba575021571310",
     "test_device_232_logitech_g325.py": "34f7b135063ca8324a5be3a7c6bc00a7a7c6273e658cb95421f8a1f89cc277b2",
     "test_device_269_raikiri.py": "f815ba5a889e614deb28f5b3747b836b7699ee7f2d0550a42e84717abe0aa215",
-    "test_device_280_blackshark_v3x.py": "2e1ad8c7d960b287cba2585968f37aec7f16340895ee6346e3b8dd09c148fc86",
+    "test_device_280_blackshark_v3x.py": "dd55c0d9b215e27f0f7aaee7644524c764dfff972a78c9230f6a2cd09dcefd4a",
     "test_device_372_attackshark_r5.py": "908bf6dc77d980bf7dedc93c54a2d013fa78b927134f0396ccbe5e842c9b9f1c",
     "test_device_379_gs3075t.py": "0a7c58e8f3a6e429e1c28b2117453d5e23f30b65001fdcd0029829b9d941c96d",
     "test_device_387_sony_h9ii.py": "ca31d99abc4fda15d362465c6ce7edcf9b8a1e360c0b27cafdc792bea68ce77a",
     "test_device_430_darmoshark.py": "9b589dba57d675a8c8f35f96aa26ebb8b74bfd8aa42b36f4f2e9327240414328",
     "test_device_439_kraken_v4.py": "0e897aacee32272b83062d4a6da7f6900992b656d0b4ebdf134c3a45858cf838",
     "test_device_446_attackshark_x66.py": "1931ec371a528f0b21ac7f24eae5c7e6c114d8382de0af906b3f699ebf563a4c",
-    "test_device_454_jbl_quantum350.py": "25db5f095264692e8b24e9a79c397da7548ccba4bc6437da115b9fcec605c011",
+    "test_device_454_jbl_quantum350.py": "1003b603b75b2823c2582ed8abd6e419a3013781ba9a76de9f96b65aa5fcef53",
     "test_device_458_mchose_k99.py": "b7fbe600adf19f81eab93dadfc3cb098e8aa81bd49343d8c1ffdae81bb9c18ec",
     "test_device_460_redsquare.py": "99934ef54d63effa42ba0a2281096722193f4056f1e90b85250a7208a7d70d90",
     "test_device_462_ninjutso_sora_v3.py": "8c5e28c6f5f0d9dab8577772b5daaf4518813730ad08feba9671d7292f731935",
     "test_device_493_io_aurora.py": "9a58299b81cd791a1f15520bff5e4084c95e107ce1582fe391aa7cf183bcb918",
     "test_device_505_akko_s9.py": "cca97a5b228f483287260cb084281e5a83555b4b46158b6734e72edeaa4b6a7d",
     "test_device_520_8bitdo_ultimate2.py": "866407b24ff46ce5ec5880d529e1df1c188075c45110f9cfb91abecbe95f816b",
-    "test_device_525_attackshark_r11.py": "ed4a8e44abb04077c5d32984cb0281af7fc6a13d82e75b9b5890b13153de8bf2",
-    "test_device_560_royuan.py": "102c9622a1f98c17247737c9218e77fb56940695a5c73694fac30f523dcba8da",
+    "test_device_525_attackshark_r11.py": "d1d59fe57505eeb941ecf5a496b506562d3cb593d1c8ba329f95eeb26dad32a4",
+    "test_device_553_eightbitdo_3c.py": "8c79638c602b03ba0b832e94949563e2ba74155e2738c3425e7ef5ecba2a8478",
+    "test_device_560_royuan.py": "6e96e2812b71fe00fad8d9cbdf272eceaede1c333ff68aaf6185073d801f938d",
+    "test_device_616_darmoshark_telink.py": "50558ce02020d861f22da84027c9e20e4e71c61c8b1a1ffaaecc766d91edb9d8",
+    "test_device_671_atk_nk_8k_nano.py": "6725b25a050779c5ad01275b933e32e0fcadf3894f9a64a866e07ae5a887fd1f",
+    "test_device_asus_strix_scope_rx_tkl.py": "4b9b023a8694d701f6e8c67ba952e03f2274896905255a021212784ff56aa8d3",
     "test_device_asus_tuf_h3.py": "63058d6764c8fdba43b77bc6816e6b76a5ac620bb375a3dce1a82a268ca9f839",
+    "test_device_compx_mice.py": "e21df396cfa2e36c7043aaa4a47e01c3456b257621d41b7e2e5036bf90162447",
+    "test_device_endorfy.py": "1d367e261939a654bedb2c57d5d30e44a3d37ce4a81baf4218d75ce14328c76a",
+    "test_device_evision.py": "136e2df377a20aaaa60896db64f6ff49035c4229452b853ccd8f82056ff28426",
+    "test_device_g321.py": "b3c55d5c38e5d4e39becf18ee591698af5dbb98435aeafb308d7b0fe75eca147",
+    "test_device_hyperx_haste.py": "41da4b5cab19e5b392ccedab00317efb33a0fdf3dbc92434a0b863ab5d7d93fa",
+    "test_device_mchose_k87v3_r9.py": "34a484a2e469324ee8a87a78005d5d32d11fe7207548cd556dcc30eb21a763c9",
     "test_device_pr158_pulsar.py": "cafa318d53c7b6ba7a8f153acfa59c48121e0c57916f69ac2212f04f1fcb5652",
     "test_device_pr169_lofree.py": "fe64e902cd2c40e2f8a60541b7b18d9d631446d756cc80a8d028335d3c1605a8",
     "test_device_pr176_corsair.py": "fc718004a53c5596db3b4ed8ad629b8e473973dfa858da9dc3156170d8c4f9b4",
-    "test_device_pr181_inphic.py": "7a39ba2a388fad187333cc515a7b7a328083cb6496c315bc46445bfb205af3c6",
+    "test_device_pr181_inphic.py": "10abf12408a6fa47de438bdab8e98542e0d214fdbf49dcc9a848175cf1cd28b5",
     "test_device_pr182_pulsar.py": "cb796c8b28c8e7a393631ae535cb7893b53524a822616d350e12d7bba8c2a3c7",
     "test_device_pr185_asus.py": "6b9eaca69c799d9ee870fed9511d6ba1bf3d6e05a3e623f91ba659900a9eef6b",
-    "test_device_pr194_turtlebeach.py": "73ee0050cfe4fb5dce2914fdaab56efe23d937a99117e8dda107017c002f8565",
+    "test_device_pr194_turtlebeach.py": "340a168a97fc232abf1b46de7345b6396af8c2c38668756ec60165301f76cb12",
     "test_device_pr198_hyperx.py": "dbec42db115dd78491c8eb50ef81cfce052872f29ff15b08799339e27177ff37",
     "test_device_pr200_pulsar.py": "e8aa00b8fac4cd087fde658e4af43a1fed02d698aafa6cef8ddcf0bf6f616d01",
     "test_device_pr203_razer.py": "64b3ad1c020b82d19cb47cdeb6cc4026cbef77533ad8c833c796c3d694a900c0",
     "test_device_pr205_asus.py": "93453bae1c3f1eccfccd7b38fb9a96c3c617181b6f6c2ed6cd4a39204ca4acad",
     "test_device_pr207_skullcandy.py": "bb0533387c374d60aacfaa9240b14fcfe337757dfab27d0658b3e21cf7800a4c",
-    "test_device_pr212_dareu.py": "5eecf622ff290264defcd6ed88ec5f595108290487875481d579c95c63c8283e",
-    "test_device_pr213_pulsar_sonix.py": "d3f69c1889e7eeac3eb44b8b8839a527f7ad798d49afc6cf1504e4e7ba78f9e5",
+    "test_device_pr212_dareu.py": "9b997f9359d533bc3f50e2f22d1393e2669550642077c927af55ce0e333c7f60",
+    "test_device_pr213_pulsar_sonix.py": "3f223089dc91d2cedb5fbf87b133aa3bd8557a9412650b18e268e5e6c0a78dba",
     "test_device_pr215_mchose.py": "d2eb38f08ff62bb6555afb71cde6f1ace92be2034e56d374c6a8f8f86cf0c402",
     "test_device_pr215_rapoo.py": "0c8cff4e20d728ae58a6446a951772a920565744be4c8cd8c1a137fe1c30a867",
     "test_device_pr216_flydigi.py": "ef741bb4037a94b6d46ac7e0a3a3a5180fad311b4fa782af93462c1c6e435524",
     "test_device_pr216_xinput.py": "a15449e64212a6a5e416bf3cee17b231be84456b0dc91587afbd1f6bca5b4a96",
     "test_device_pr216_xinput_wired.py": "b0f8a1a850ca416d003d06ef8a22559df27f27de20c8cb44ddf0cfb8bc013878",
-    "test_device_pr246_ajazz.py": "942f31d95b1cf58316e842c9524a571b78147c1fd7d6ef9d9e351bccd7f6980f",
-    "test_device_pr248_mchose_v9.py": "fd963340490b4b25c7fd288c3f0712eb8e64218592c1cd2b6be1828d66fea6f6",
+    "test_device_pr246_ajazz.py": "b8a390367ffdd639213a49074507620e664c7d3130e0a981648847954684ab30",
+    "test_device_pr248_mchose_v9.py": "6dc3105567b06621a1116c19c62edc543aaa2a87c0a30268166b7ca08cfaf835",
     "test_device_pr250_charging_unknown.py": "9fd483d3197f5a71f6eaf095ebd7ab24217971aa84d5d57c20f01dc753e2fff6",
     "test_device_pr250_shield.py": "5840fb728a99b1824b2eb2a97c984394e6271cf493db28df74c28431d026027e",
     "test_device_pr253_logitech.py": "4871e09080c8846703094b338982bb02d23eb2e5ede0c847e1052e70d16ee4b6",
     "test_device_pr254_audeze_stuck.py": "deb807f2243e5c099bf7db22356090e0a463ed31c7d7df30648c6885da83f231",
     "test_device_pr278_sony_inzone.py": "466b057e8dd8914d09143151abda5a62050203313600ffcad4fe21318690df22",
-    "test_device_pr279_atk_nearlink.py": "4b7a651cea6976088e47ae6a4477e2927625d6e975d171c02720432497fc0399",
-    "test_device_pr284_finalmouse.py": "6f80b4c41aaba5ae775e8b50d330db07e6d4be2662edb80f932ada80e518d81d",
+    "test_device_pr279_atk_nearlink.py": "896d7dd3e9c6ce4418eb2a48cbe337f11f288800324529e5e9752bef473e2b41",
+    "test_device_pr284_finalmouse.py": "3af97c7c47eefa1c3dad2afde9d342f13b5f00bb395729029388768d1ae046c4",
     "test_device_pr293_corsair.py": "b30a06a8ed66e2f74c4062d9c9954b6c61c6a321a085c98bbfc6914b85504f6e",
     "test_device_pr296_asus.py": "e676acc252bb5546fbcab49b13b0e259b3ce43b0b4001da9d77167dbcb06a09d",
     "test_device_pr306_mchose.py": "86f473d5101a8c056f10325aebb1dcf1c17dbe7053a4055c2cc90d76693df656",
@@ -10892,19 +13362,20 @@
     "test_device_pr348_lamzu.py": "8b5185524be7650fc99ad4788b372be96eed60df22b8155755dcd5845e24f938",
     "test_device_pr349_blackshark_v3.py": "68c9e4bbd115fe7357fdd9af823b75f2b3be3fc469ee8e58bced2a6e5d3f8871",
     "test_device_pr350_atk_bitmouse.py": "69c27e8ce53c24d22a8a89a387e0b4405e0a88ccb8d64cb34d4ccf5771e6c702",
-    "test_device_pr350_pulsar.py": "23ef8f82a678dee47e92064d309287116605c80dc404d4f990c17de3b1bcd05c",
+    "test_device_pr350_pulsar.py": "e4a0b6cd4146c7a347f95df1139fb76415ed97d1230c695239a1a1be80dec434",
     "test_device_pr352_eweadn.py": "8619d015c8b22aaae0e884b4f86bd1eb9c717fb222eb11a048ad8901c91330f2",
-    "test_device_pr352_mchose_kb.py": "40c08ab54efb65530f896b68e5288a9c3880e8cf8682db1667965de531cadb2f",
+    "test_device_pr352_mchose_kb.py": "00373607627149f59e50d020878c80fef2fe9207c0d8546137841a8765588e76",
     "test_device_pr352_monsgeek.py": "fbab4bf822d6ce2bdfa4c52137a91bc7b43d94e918b86ff02be2f676423c0d3a",
     "test_device_pr354_pulsar.py": "77fe5cb8ecca30bfc6ed670b365defa97c43cdbc2f54bab61e739abbbb18c830",
+    "test_device_pulsar_ports.py": "6857e05e900d95775a7fcb0d660e4fd0a615de6d58d6c8a9d4720374e9faad26",
     "test_device_sony_inzone_h5.py": "5e544d396145ad8bb1c41cdf4ab953e43b85963658f6d114d6ae75cefa4783ed",
     "test_device_void_elite.py": "9ab337d674abd0b91cf11f833ed687622c10298b44aa8df17a8e9c079c5d8dad",
     "test_device_wdbm_arbiter.py": "6c3cd48ee057ace2011dfa9bd1b5c9b743738c55aa853811e28434ed784c23e0",
-    "test_device_wdbm_areson.py": "22a320802387c11bbff2474b204344bab25cf906e99ca9cf5438aff5d75e2447",
+    "test_device_wdbm_areson.py": "d27364add0547efb3b047a9dc4cd6dc3573ba2c6a01207a5c7115dba0baf00e4",
     "test_device_wdbm_cherry.py": "30befbe1b04de10b161bf7a62ba4904ece29894628eb2ca0a5016bde23e18504",
     "test_device_wdbm_coolermaster.py": "3e4db59739f7c632c8ea106f00cc6eb5e7da851dc89b07b6aeac2785d061471d",
-    "test_device_wdbm_fantech.py": "21bf51bdf2f1f9e43fbe922acf4bceebc11a1361a108fe8b73ec8dd0809cbce2",
-    "test_device_wdbm_fractal.py": "e72402667d1ee84b6dcf0fb1c099e5b4e99e4e844d871505cd1947be1111a29f",
+    "test_device_wdbm_fantech.py": "5530d7e5265ffa1c0544fc5f1767a73c8a51ae744b33317e6e07d4e80e2405a7",
+    "test_device_wdbm_fractal.py": "ca6eb81d76031694088d8c555c2e968c0852979ddd2f16b4daf6e25f0d4bf64c",
     "test_device_wdbm_jbl_hidv3.py": "f13c2caf9a87145ad3482c8da3efe6836eb5f87767a61c4af978dbb7296b8330",
     "test_device_wdbm_machenike.py": "cc9c8fcb36b7f37170df72f5f93beeee5c48c32b74afc7375030b316e8e6e909",
     "test_device_wdbm_moondrop.py": "0eb773cb81186030ee5aa468b3ccc07db0f83312c47bfebc5e441989d97befd4",
@@ -10917,32 +13388,37 @@
     "test_diagnostic_review_regressions.py": "122568be676a514aaec20b35cfd6d90d38121f1c5d68cb910b3847b3b324992c",
     "test_dji.py": "0e3e0abcb6cc1fd351963ddac89704ea6bd2fb3a71fb2b888c13d96dbe7ac77e",
     "test_edge_parsers.py": "2c90d2031cdcfbf8bd23b74f994ec2859d4956b8a342d4c3c511de3a8d8f2b7a",
-    "test_edge_state.py": "db33783375f156c04497e3e1a5509db3d5ee257cf0d702f73ce0c0f523c8f9aa",
+    "test_edge_state.py": "579bc43a1b1193f632378db03f26c9d41ca510e02b21dbee71659dff793e369e",
     "test_eightbitdo.py": "c6a32412197f31aa736b749d19e258a390593559f3c75abeb420deb2c7aea4a4",
     "test_endgame_4k.py": "16e2bf6b3c2fa84aa88cf320329b2dab207e8c87a84ef8a19de3d2c76eb10774",
     "test_endgame_4k_tester.py": "5878745ecba6a0e9a44e88270de6a0d2287a0381126d081876d48a0f9b009d60",
     "test_endgame_we.py": "0c675393ee65f26a103b5f5ee20853bba68d0541f6fb44bb31fabfc94dc5a680",
     "test_eweadn_ydx.py": "ea441f897f0cf6d0e1dc8c08bd9bdd13aebf087c84dd0fe0d0b9639a2b128c10",
-    "test_experimental_hid.py": "f80ec7d84ebd491eece388b8ac18016588ad6bb7d28b206a90053058ef686fc4",
-    "test_experimental_polling.py": "c907b760f4212823514e38af668f7fef3d16f14d164495946ea91ec90e0c8302",
+    "test_experimental_hid.py": "ed4d6e77922c7a4b25090b3c120e86ea90eb9b17696b2a01bff803537d7b2cc5",
+    "test_experimental_polling.py": "8a13c27c0caffe0dac86f63dfdee5ea098890b3de9844d8b0a0c5da91d17a4e5",
+    "test_flydigi_standalone.py": "63bc14148d4ec9dd994a23464ce742066feb75626c5163cfd1771996c0294095",
     "test_gamesir.py": "e6031eadb52f47cb6c02551a347eaa74b71e1f59c88974f9e54f8ed3359732e1",
     "test_glorious.py": "91db307aa25077d1926c999ca8da24beae43ea8136c5d4d7a43ef2fc5b188809",
     "test_glorious_reply_validation.py": "e8742a7e3777e519c43022f93e9520b663f6b41062be6a958d8428bd35aa84bb",
     "test_gwolves.py": "f6de42056393e54c57c1b2ac0109cfc0af3b1c637fd9d4b23504d7d289c8b5d7",
     "test_gwolves_models.py": "548490799a94f5c8e3e714d55da0546b911905ee6cf835e6414895cd2aa5bba9",
-    "test_hide_rename.py": "285871b98c1372e43060f43f7da58218127c3e9d2f9b3312f04a606c4a77b0bf",
-    "test_hidlist.py": "de7b684dd34db3c371d039d37a61c86a969dcd7a1ed6bd975c6a5a3d0cda73ef",
+    "test_hammerhead_v3x.py": "c592eebcf1f20c1b87b837346ed38fae8abad6fb2af2453d4ce803a6489729df",
+    "test_hid_battery.py": "cf3526084ed4bb0c305b54f78908faa6f24e0e6c3c7443155b5d8213e060d697",
+    "test_hidapi_report_lengths.py": "243a5383ab151ebc2ad6f103986130e955971789b37de834726751a33d4f1ace",
+    "test_hide_rename.py": "2eebd5786a5533aa74ed6f667d96d36d3654dfbed687d873b564b75e28b618cc",
+    "test_hidlist.py": "4badcb7d1901a1fa8f2a3346e85f3fd9c4513e1ecaed2b3186c1e20e931db585",
     "test_hyperx_alpha2.py": "a202be2064b8361634c1a7b69fb69f7705e7fb22729e07255a2e6e8f678ed267",
     "test_hyperx_cloud3.py": "650afea5774c2916c9731251e73d56687e94722d5f3ac67e768034638b45b558",
     "test_hyperx_cloud3s.py": "a69eafadf4bdbd59c53ea0881d18deaeed7c5a2b8ead189cf9c148abc6a4682a",
     "test_hyperx_cloud_core.py": "41a7aaf70cac86454b80c7e01c69088302131d51b0bf5c94cbbf7fb0d3a75068",
-    "test_hyperx_ngenuity.py": "39354d1a992395ebb2aaf19522c7d37c55d78163b63676a48f6b140fbb44db53",
+    "test_hyperx_ngenuity.py": "d859f9f38104e6f54e2e3f72fa8db2eea134b1d10d1d4ae51b501b152367ce3c",
     "test_icon_style.py": "53c5999075f76340dfb39235a5aaf6bf155c922281dd36ffc22eb8eec8e1e268",
     "test_io_aurora_safety.py": "28be879fb1c035f8a52b546187e5e5d79653d907487729dc7eb2eceb9a8a847a",
     "test_irocks.py": "b565d321ed61cbcada7c2044d48c72bb5d163dc3b7ee88876db7e3ecd66cc3da",
     "test_jbl.py": "215a1a9f64d92d6b9f33330cde8e4cf0301c160f4b4f2476af2f0512933f39d2",
     "test_keychron.py": "58e056bd49b6212397e652817ee354d52a024dc1086ddcf21abd54b3dc2b0589",
-    "test_lamzu.py": "dfa5ca69333b25e3a04f96b373113cc5f2d58b252c8818d633d749462dfdb5fc",
+    "test_keychron_ports.py": "36887a43a0b6abf4ff97f66aa5f01b9dabc6786ad96e9190774762018f954061",
+    "test_lamzu.py": "dc9d8565ac53b52ed13f3f35d4f9384dbb078d41bf0b5dbc529c6448895928cd",
     "test_lamzu_sw.py": "3e4ddd70d7ec89403e3ea39fdbbcb681917da059770040b60bbb214a811ade84",
     "test_lamzu_tachi_tester.py": "70e7659a2e6ef6853851f7a81e9327391a39c131ab5522c0c8a8b165c8fb5a2d",
     "test_level_range.py": "e6db5e5b52d729b06fdc877e3006929ab5ea85ed7cbca5d3bad38dc3149cd1c8",
@@ -10950,20 +13426,22 @@
     "test_logitech.py": "fd4cb5926807ef4aa59539192fdc32dbc9319f3540d55a653d34868c791ccd7e",
     "test_logitech_centurion.py": "f039abafbbae6ac9a960404759686bb01869617ff275436fca4bddd3e520d384",
     "test_logitech_g435_rtk.py": "0f70c8ab2c30fde9d00a048b281f6b68de2f8417b00137b2ae0f59306beeabfb",
+    "test_logitech_isolation.py": "a1194a1e9d36f83a5b9c96bf877ecd91e70764c64d9e10996ef92847747a670f",
     "test_logitech_pro_x3.py": "418df2282f8370a2dcfa9822aefc8cc57f6882990b3a97ff9ce7494015fe2300",
-    "test_logitech_truncated.py": "f534084cd3a11cbb2ad621edee8c7e9848e9f9d81598fa2396a1d464868af8ab",
-    "test_mchose.py": "53a871c45a77614b5c1991d3b90bda86275482a91e8066df7aa3a77525ee24f9",
+    "test_logitech_truncated.py": "d4a51fe46a24e9c9b059b0b4bb69790d39f3b088a4a9b8ead9aabedc3e846461",
+    "test_mchose.py": "fed8d94820e0ff1cc721c8c3e34a3b627437c55be1a1230f8c2a603a73371102",
     "test_mchose_targets.py": "4b39e923f840a20a8905b174a1661cb116abdc27b5eaf634e558777a176d0d74",
-    "test_more_features.py": "7d7d19d90beadeef982737f777f6042ea747ffc7b41be8a2720bae2249820163",
+    "test_more_features.py": "d01ff5674bdd1616c5dd5c738f36b083691382f9a93b2c09205d356f0e22ce6b",
     "test_new_features.py": "d5ed09f4d9d6760e7574bef59de00612629f354e6e16c23be22711b9c59c1f6e",
     "test_nintendo.py": "dd7cae36f0904a42cc9bc6d2dba7401200a9fa5765069796367080f7e16327c5",
+    "test_nuphy.py": "00e5b9232d51aacbc15454a9b1478d498546139c8c3d2b84f892c482aeff3cc0",
     "test_nzxt.py": "5bd5aa89f3ce6035607ea61420dbfb26f86d917532c4b8cf4fba5d6b6610d63d",
     "test_original_mutation_regressions.py": "1a35ce3fbfa9ad23f5f4d224a32160baa75bfcd2e866120ea35cb1fac278a41a",
-    "test_parent_integration.py": "26e437943fc3ba76b5a6fed1b8a72575ff1c03a3ea39b30d6a317a1f7a0f20b9",
+    "test_parent_integration.py": "2434e6416d1cacea4ce131b77a8e372579904300e14c9ec7e6a00969415626f6",
     "test_pending_pr403_mchose.py": "9deaf9f2381cc68f4856947b3377106e0beed7bc95c0da834501e660ffd2f634",
     "test_pending_pr407.py": "7b3a5f61b06ddd80f3ce23cfe040910cb148244f6113be319bb29e865a8ca892",
     "test_phone_bluetooth_kind.py": "42e2980603cdc2b20ab230bc0f7d4b86f610a5e861a5cf0b401d1ab736fc7e04",
-    "test_phone_link.py": "b13959d21d2ed0427d452e215aab40d2024f1d252d5834a092a90df89c5af0b0",
+    "test_phone_link.py": "8fed242871b4254562aaaa7b9e851e5eafe3475a08dce95ccd5d37865f21a35a",
     "test_plantronics.py": "b23ca3419bbc262963e650edd646162ca392fca0cf3c6f632f40e19026fb72cf",
     "test_playstation.py": "332c4c32f1879fa95611018f82f268737a1c5106827084c2b0356374b3eed54b",
     "test_playstation_battery_validation.py": "fc41da171db697d2795bfe7e1b53773f36008f7edb70b3a4676ccf353d3bcd4b",
@@ -10972,17 +13450,20 @@
     "test_polling_generation_publication.py": "aeb2cddba3da6c5eb08c78fb2fd7f4c4e7e7c700510d4ebaf9a345f1bfb0000b",
     "test_polling_recovery.py": "74997fbc5ae18561cb9044e20d9f9df472d6fc4b0190990211f85ef07d0731c9",
     "test_polling_status_validation.py": "5a025e394bef31b2abafc05534b5f89dd38b68c1fea19749d5a8e4a961719712",
-    "test_pulsar.py": "52081ab97ada906329e3b952f8917921ef84c9e01223173697c93b1ee83f81d1",
-    "test_pulsar_models.py": "bb0dfa183fa4b429ad5648c1c327f48f9c1c4d73f7e10ac6dc125c856a83d137",
+    "test_power_state.py": "8857cae556a142611b5e9c69883056b2ebafd872e43e47d41c0114c29d2b0443",
+    "test_pulsar.py": "38086c5a264d3a4750d70c60756d3e64b2c174a2ec702a2986d80652490deec7",
+    "test_pulsar_660_charging.py": "f17d689c84cc4904948df6c3a8899d02936b711ea5aab70f28043b27739c541c",
+    "test_pulsar_models.py": "f2aa9a9dda78639586d4c0b9ee23eee28e3aae55fdaf54dff4937219f4e85754",
     "test_r1_charging.py": "6bdb12aff38af52245b1d904cd6bd8a41b5c3103c09789d8e9fe9d91a7299b49",
-    "test_rapoo_vt9pro.py": "975ae3083bb3ddf452fc9faf8babbbe97eefc901cb5c16573b023aaac0f374b5",
+    "test_rapoo_vt9pro.py": "e7d1df9c0695c984f62ef85de67e6975b9fba16f32cababde5821313394776dd",
     "test_razer.py": "e257aa9520de283f5736dd74ed651b5dab4c077f9259a68188ba6be2d232f422",
-    "test_razer_foreign.py": "3f947aa1de8cd50e7ff2bf16cf35dbed51df5353cebcc3ba0197017382c370a1",
-    "test_razer_keyboards.py": "bfeb4357f81ff50d3f516fd4c17d9987b226ca5048bf671422d147d8f766f737",
+    "test_razer_foreign.py": "0c970f8db264b50363557a59d76741bfde7054c5b0c807c5f943c3d539a35457",
+    "test_razer_keyboards.py": "f8b11149edf58fba7fb2475691ac923de1f96b55981ab1528191868de3bc0fd9",
     "test_razer_pa_targets.py": "06c0c0d1e63efc71ed338d6455b9f8a841de2d6c09377b499ee7562f0d50fdef",
-    "test_release_device_policy.py": "68bc8891777d1198d13682bed69d77e1a91ec9cfb902127bcf285280d5da8477",
+    "test_redragon_atk_n9.py": "82bab7587c623506ca0ba20a0925966f7e42125884a0efd581ef3fe5bb1748a0",
+    "test_release_device_policy.py": "8b99926a2d194db38acc351bc32776060ab61f21210db8073108f52aafafdaa6",
     "test_settings_controller.py": "70dfd7ffcfe270ab9b2a77ff9bca971dbdfa91dc89361b2195e2872ed86910f8",
-    "test_settings_host.py": "8d5847b0a414ee5d7e468d336ee1ba41eca69dfb8074a6558e66d3a4ad74a21c",
+    "test_settings_host.py": "0772742782f30e7490744e7bd0dbcbaa84f4de04ee0dabe7ddc09f4b1e2b1bab",
     "test_skullcandy_freshness.py": "78b7d1fb9da82582ad1181581c1e03ce5d7a3eeab81aa105a3df1183ecc0e685",
     "test_steam.py": "e3c5c51b9fa0364a889bc3b8a7a5012a28ea302bc24e6ff08684743f53ae16a5",
     "test_steam_recovery.py": "ec53ca3a94af5d9a6e769871b3d1077d0eeddc5f254f7c545509cc76885cd4d0",
@@ -10990,25 +13471,27 @@
     "test_steelseries_aerox.py": "acb3899f4d80e3c1044561a8f836d0f62193d5bd86ab0c4b11750466c7d851f9",
     "test_steelseries_elite.py": "303f73045d8be3ff47cda601d724533778e71bd41041700ac0f780252f282d57",
     "test_steelseries_ranges.py": "b5a99d7fd4f5023893394b99d6aeeafb8e31d3687b0658020507b46e18adfed7",
-    "test_targeted_device_diagnostics.py": "6c6b42ffc0203d05670d6aa4250a93c2dbdc31193b56c7c6f40544c537d77e8b",
+    "test_targeted_device_diagnostics.py": "100c1db88299210fa9b06c58c5b0c6c1493fcca9e5e14b9a539035f304a9ec18",
     "test_tray_features.py": "a568a51cef9a528dfe3560e24376cfce11f7444c470517e03b66fb4e762b1edf",
     "test_tray_icons.py": "f32d6fde1d57052baf4eb9e745911e41d2330809bb117a63f3c4d97cff637a8d",
     "test_urx.py": "63289db3cb862bbf6dcb18beaea8453c63ff04d288eedf3ea088b47efeeaa5ab",
     "test_urx_target_safety.py": "a1638e3c8dd02586c2439a263aec7bac3afbc13b64997d3bcc6d409b350c42a0",
     "test_vaxee.py": "9158c5fad9a606b95af2a785b5ad8024d7c394932bd92768f5fedff41c2ecab4",
+    "test_waizowl.py": "b6d03ee7ce01e06c04a729d05cd5526fa279667b05a2cdc19104501eaad7c215",
+    "test_wgi_g7pro_6701.py": "5d9502cb9305edf2ddc46d9841459f11267280bebdd234529729b1d911031ada",
     "test_wgi_nova2_placeholder.py": "048b2e83529294d0ffb4bc42450fe0a7a319bf3fa56bcdb6f5012b9e906f5e22",
     "test_wgi_validation.py": "eadff9050220a80f5b61e2e354c7b1078970c7b12cc1a2eb0226740a114041ed",
-    "test_wlmouse.py": "4c3a3249b7181e9f451eb0897d897b700501ed0d29aa0b695d69b32b43ed6f56",
+    "test_wlmouse.py": "b28f95b16caf41c424d7f04da0dadfcac13c84de7181adceee5e5c8f95829773",
     "test_wlmouse_native_recovery.py": "2e7d0ead03bacc54113a9099bd80b288470963a588e8e1ad8ee45fc893603861",
-    "test_xinput.py": "9afe3e34f8388bf1af5bfece4866ae7f9be452b598ed45ca44f7e28e2e709831",
+    "test_xinput.py": "fb0ab8d24e2b8e60c1a0d45e0e549a77b66dc1d01fbccb9f1f757f65b54edd00",
     "test_xinput_identity.py": "3ab2dbff2bfd98ac725690c124c622c4dacf3a2bc818dafb07c6c5987c10e2a0",
     "test_xinput_wired.py": "8c29e2269412d25d231f1527eb6bfada79d6a0aa2a5b672b106213333d782498"
   },
   "tests_errors": 0,
   "tests_failed": 0,
-  "tests_run": 2919,
+  "tests_run": 3447,
   "tests_skipped": [],
-  "tests_with_vectors": 2364,
+  "tests_with_vectors": 2820,
   "transport_event_limit": 512,
   "unextracted_tests": [
     {
@@ -11224,6 +13707,48 @@
         "no directly serializable provider call observed (table/config/native/mock-only test)"
       ],
       "test": "test_bt_duplicates.BluetoothDuplicateTests.test_online_hid_entry_without_level_keeps_the_bluetooth_reading"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_bt_duplicates.PhoneFallbackTests.test_bluetooth_phone_alone_keeps_its_plain_level"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_bt_duplicates.PhoneFallbackTests.test_dropping_is_logged_once"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_bt_duplicates.PhoneFallbackTests.test_last_reported_phone_link_keeps_its_marker_while_bluetooth_is_connected"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_bt_duplicates.PhoneFallbackTests.test_live_phone_link_wins_over_bluetooth"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_bt_duplicates.PhoneFallbackTests.test_only_the_same_phone_is_replaced"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_bt_duplicates.PhoneFallbackTests.test_phone_link_stays_when_bluetooth_has_nothing_live"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_bt_duplicates.PhoneFallbackTests.test_unreadable_phone_link_falls_back_to_live_bluetooth"
     },
     {
       "reasons": [
@@ -11517,25 +14042,25 @@
       "reasons": [
         "real clock or sleep dependency (not replayable)"
       ],
-      "test": "test_device_pr352_mchose_kb.PollTest.test_a_silent_keyboard_keeps_an_icon_with_no_level"
+      "test": "test_device_pr352_monsgeek.PollTest.test_another_vendor_id_is_left_alone"
     },
     {
       "reasons": [
-        "real clock or sleep dependency (not replayable)"
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
       ],
-      "test": "test_device_pr352_monsgeek.PollTest.test_another_vendor_id_is_left_alone"
+      "test": "test_device_pulsar_ports.SonixTest.test_new_ids_are_claimed"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_device_pulsar_ports.SonixTest.test_the_1k_dongle_is_named_for_every_mouse_it_ships_with"
     },
     {
       "reasons": [
         "real clock or sleep dependency (not replayable)"
       ],
       "test": "test_device_wdbm_coolermaster.PollTest.test_no_answer_is_empty"
-    },
-    {
-      "reasons": [
-        "real clock or sleep dependency (not replayable)"
-      ],
-      "test": "test_device_wdbm_moondrop.PollTest.test_cable_without_control_channel"
     },
     {
       "reasons": [
@@ -11904,6 +14429,12 @@
       "reasons": [
         "thread/synchronization scenario; scheduling not captured"
       ],
+      "test": "test_experimental_hid.AdapterTests.test_read_on_collection_without_input_fails_only_that_read"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
       "test": "test_experimental_hid.AdapterTests.test_read_timeout_longer_than_transport_limit_ends_empty"
     },
     {
@@ -12018,6 +14549,12 @@
       "reasons": [
         "thread/synchronization scenario; scheduling not captured"
       ],
+      "test": "test_experimental_polling.PollingRuntimeTests.test_invalid_refresh_metadata_cannot_schedule_a_tight_loop"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
       "test": "test_experimental_polling.PollingRuntimeTests.test_legacy_lamzu_name_waits_for_both_protocol_completions"
     },
     {
@@ -12078,6 +14615,18 @@
       "reasons": [
         "thread/synchronization scenario; scheduling not captured"
       ],
+      "test": "test_experimental_polling.PollingRuntimeTests.test_refresh_never_duplicates_an_inflight_poll"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_experimental_polling.PollingRuntimeTests.test_refresh_respects_quiet_disabled_and_receiver_removal"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
       "test": "test_experimental_polling.PollingRuntimeTests.test_requests_coalesce_to_one_followup_without_reconstructing_provider"
     },
     {
@@ -12096,6 +14645,12 @@
       "reasons": [
         "thread/synchronization scenario; scheduling not captured"
       ],
+      "test": "test_experimental_polling.PollingRuntimeTests.test_targeted_refresh_polls_only_opted_in_provider"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
       "test": "test_experimental_polling.PollingRuntimeTests.test_timed_out_call_retains_stale_cache_and_native_lease_after_python_returns"
     },
     {
@@ -12109,6 +14664,12 @@
         "thread/synchronization scenario; scheduling not captured"
       ],
       "test": "test_experimental_polling.PollingRuntimeTests.test_unsafe_or_unretired_error_never_publishes_provider_cache_as_fresh"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_flydigi_standalone.RegistrationTests.test_factory_and_all_locales_register_the_provider"
     },
     {
       "reasons": [
@@ -12157,6 +14718,78 @@
         "no directly serializable provider call observed (table/config/native/mock-only test)"
       ],
       "test": "test_gwolves_models.TableTest.test_no_overlap_with_the_shared_receiver"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_hid_battery.DuplicateTests.test_a_vendor_reading_wins_over_the_fallback"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_hid_battery.DuplicateTests.test_the_drop_is_logged_once"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_hid_battery.DuplicateTests.test_the_fallback_stays_when_nothing_else_reads_the_device"
+    },
+    {
+      "reasons": [
+        "unsupported transport result: requires Python fixture object SimpleNamespace"
+      ],
+      "test": "test_hid_battery.ProviderTests.test_a_missing_product_string_gets_a_readable_name"
+    },
+    {
+      "reasons": [
+        "unsupported transport result: requires Python fixture object SimpleNamespace"
+      ],
+      "test": "test_hid_battery.ProviderTests.test_a_standard_battery_collection_is_read"
+    },
+    {
+      "reasons": [
+        "unsupported transport result: requires Python fixture object SimpleNamespace"
+      ],
+      "test": "test_hid_battery.ProviderTests.test_one_icon_per_physical_device"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_hid_battery.ProviderTests.test_the_fallback_runs_last"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_hidapi_report_lengths.NoZeroGateTests.test_no_reader_reads_a_missing_length_as_zero"
+    },
+    {
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReadersWithoutLengthsTests.test_moondrop_is_queried_when_hidapi_gives_no_lengths"
+    },
+    {
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReadersWithoutLengthsTests.test_msi_query_model_is_opened_when_hidapi_gives_no_lengths"
+    },
+    {
+      "reasons": [
+        "native loader/subprocess boundary blocked"
+      ],
+      "test": "test_hidapi_report_lengths.ReportLengthTests.test_a_path_that_does_not_open_is_unknown"
+    },
+    {
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_hidapi_report_lengths.ReportLengthTests.test_unknown_is_not_zero"
     },
     {
       "reasons": [
@@ -12307,6 +14940,18 @@
         "no directly serializable provider call observed (table/config/native/mock-only test)"
       ],
       "test": "test_hidlist.HidlistTest.test_the_short_retry_is_well_clear_of_the_poll_interval"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_hidlist.PerVendorCacheTest.test_a_failed_refresh_reaches_the_reader_waiting_on_it"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_hidlist.PerVendorCacheTest.test_two_misses_for_the_same_devices_share_one_enumeration"
     },
     {
       "reasons": [
@@ -12544,6 +15189,114 @@
     },
     {
       "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.DeviceScopeSafetyTests.test_cancellation_reaches_child_and_parent"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.DeviceScopeSafetyTests.test_capacity_refusal_remains_global"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.DeviceScopeSafetyTests.test_escaped_error_and_unretired_work_propagate"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.DeviceScopeSafetyTests.test_invalid_buffer_does_not_bypass_native_limit"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.DeviceScopeSafetyTests.test_native_timeout_keeps_quarantine_and_propagates"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.DeviceScopeSafetyTests.test_opt_in_does_not_change_other_provider_scope_semantics"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.DeviceScopeSafetyTests.test_parent_failure_is_not_cleared_by_successful_device"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_close_failure_rolls_back_identity_and_discharge_cache"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_enumeration_failure_is_global"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_failed_cache_expires_without_refreshing_timestamp"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_failure_before_first_read_does_not_invent_headset"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_g733_errno87_does_not_discard_pro_x3_and_recovers"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_native_padding_keeps_short_register_queries_valid"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_offline_reply_is_not_a_transport_failure"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_open_short_read_and_close_failures_are_contained"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_reverse_isolation_preserves_headset"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_timeout_is_global_even_when_caught_by_channel"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_logitech_isolation.LogitechIsolationTests.test_two_receivers_with_same_pid_are_independent"
+    },
+    {
+      "reasons": [
         "real clock or sleep dependency (not replayable)",
         "thread/synchronization scenario; scheduling not captured"
       ],
@@ -12680,6 +15433,12 @@
       "reasons": [
         "no directly serializable provider call observed (table/config/native/mock-only test)"
       ],
+      "test": "test_more_features.StatusFileTests.test_full_and_asleep_match_the_tooltip"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
       "test": "test_more_features.StatusFileTests.test_hidden_devices_are_left_out"
     },
     {
@@ -12710,7 +15469,19 @@
       "reasons": [
         "no directly serializable provider call observed (table/config/native/mock-only test)"
       ],
+      "test": "test_more_features.UserReturnTests.test_a_game_starting_mid_wait_stops_receiver_refresh"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
       "test": "test_more_features.UserReturnTests.test_a_greyed_icon_no_input_can_wake_is_left_alone"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_more_features.UserReturnTests.test_no_refresh_provider_means_no_extra_configure"
     },
     {
       "reasons": [
@@ -12968,6 +15739,12 @@
       "reasons": [
         "no directly serializable provider call observed (table/config/native/mock-only test)"
       ],
+      "test": "test_parent_integration.RegistrationTests.test_every_exported_provider_class_is_polled"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
       "test": "test_parent_integration.RegistrationTests.test_every_exported_provider_is_registered_once"
     },
     {
@@ -12981,6 +15758,12 @@
         "no directly serializable provider call observed (table/config/native/mock-only test)"
       ],
       "test": "test_parent_integration.RegistrationTests.test_every_provider_name_has_a_label"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_parent_integration.RegistrationTests.test_only_brand_families_share_a_provider_name"
     },
     {
       "reasons": [
@@ -13129,9 +15912,99 @@
     },
     {
       "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_power_state.AsleepPowerStateTests.test_an_asleep_reading_is_neither_charging_nor_full"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_power_state.AsleepPowerStateTests.test_an_asleep_reading_without_a_charging_flag_is_left_alone"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_power_state.AsleepPowerStateTests.test_an_offline_reading_is_not_called_full"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_power_state.AsleepPowerStateTests.test_applying_it_twice_changes_nothing"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_power_state.AsleepStateTests.test_a_retained_reading_says_asleep_and_is_not_charging"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_power_state.AsleepStateTests.test_the_asleep_flag_is_separate_from_offline"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_power_state.DeviceEventTests.test_a_device_event_wakes_the_poll_loop"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_power_state.FullStateLanguageTests.test_every_language_says_fully_charged_in_its_own_words"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_power_state.FullStateTests.test_a_charging_reading_at_100_becomes_full"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_power_state.FullStateTests.test_a_device_off_the_charger_is_never_full"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_power_state.FullStateTests.test_a_full_icon_does_not_breathe"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_power_state.FullStateTests.test_a_provider_with_a_charged_flag_can_say_full_below_100"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_power_state.FullStateTests.test_an_already_full_reading_is_left_alone"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_power_state.FullStateTests.test_an_unknown_charger_is_not_turned_into_full"
+    },
+    {
+      "reasons": [
         "real clock or sleep dependency (not replayable)"
       ],
       "test": "test_pulsar.PulsarTest.test_a_device_that_is_not_in_the_table_is_not_queried"
+    },
+    {
+      "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_pulsar.PulsarTest.test_dark_project_me5_uses_only_its_control_collection"
     },
     {
       "reasons": [
@@ -13201,9 +16074,21 @@
     },
     {
       "reasons": [
+        "real clock or sleep dependency (not replayable)"
+      ],
+      "test": "test_redragon_atk_n9.RedragonTests.test_no_report8_collection_means_no_io"
+    },
+    {
+      "reasons": [
         "no directly serializable provider call observed (table/config/native/mock-only test)"
       ],
       "test": "test_release_device_policy.StableDevicePolicyTests.test_aj159_is_enabled_after_its_level_was_confirmed"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_release_device_policy.StableDevicePolicyTests.test_kysona_5031_is_enabled_after_the_615_confirmation"
     },
     {
       "reasons": [
@@ -13444,6 +16329,12 @@
         "no directly serializable provider call observed (table/config/native/mock-only test)"
       ],
       "test": "test_settings_host.SettingsHostTests.test_all_languages_have_cached_catalog_and_only_primitive_settings"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_settings_host.SettingsHostTests.test_auto_update_opt_in_has_typed_settings_command_and_wire_state"
     },
     {
       "reasons": [
@@ -13840,6 +16731,30 @@
         "no directly serializable provider call observed (table/config/native/mock-only test)"
       ],
       "test": "test_settings_host.SettingsHostTests.test_unversioned_startup_splash_ack_does_not_consume_newer_open"
+    },
+    {
+      "reasons": [
+        "thread/synchronization scenario; scheduling not captured"
+      ],
+      "test": "test_settings_host.SettingsHostTests.test_update_busy_query_does_not_wait_for_broker_lock_or_retain_closed_jobs"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_settings_host.SettingsHostTests.test_update_restart_waits_for_apply_after_hidden_view_is_detached"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_settings_host.SettingsHostTests.test_update_restart_waits_for_inflight_command_without_app_lock"
+    },
+    {
+      "reasons": [
+        "no directly serializable provider call observed (table/config/native/mock-only test)"
+      ],
+      "test": "test_settings_host.SettingsHostTests.test_update_restart_waits_for_launch_visibility_show_and_close"
     },
     {
       "reasons": [
@@ -14354,5 +17269,5 @@
       "test": "test_xinput.NamingTest.test_the_vendor_id_stays_out_of_the_trusted_wgi_set"
     }
   ],
-  "vector_count": 28659
+  "vector_count": 33064
 }

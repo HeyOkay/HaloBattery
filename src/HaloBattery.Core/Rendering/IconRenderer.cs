@@ -11,7 +11,7 @@ public sealed record IconRenderOptions(int? Level, bool Charging = false, bool O
     int Size = 16, string Kind = "mouse", bool LightTaskbar = false, int LowThreshold = 20,
     bool Filled = false, bool Percentage = false, bool RingOnly = false, bool ClassicRing = false,
     bool ForceActive = false, double AnimationPhase = 0, string Brand = "default",
-    bool BrandColor = false, string? CustomSvg = null);
+    bool BrandColor = false, string? CustomSvg = null, bool FullyCharged = false);
 
 /// <summary>Owned tightly packed, top-down premultiplied BGRA, suitable for a 32-bit DIB.</summary>
 public sealed record RenderedIcon(int Size, byte[] BgraPremultiplied);

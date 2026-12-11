@@ -52,7 +52,7 @@ public sealed class AttackSharkR11Tests
         steps.Add(Enum(0x3554, a)); R11Query(steps, a, null); steps.Add(Enum(0x3554, a)); R11Query(steps, a, Power(20, true));
         var t = new CompxBatchOneTransport(steps) { AdvanceReadTime = false }; var p = new AttackSharkR11Provider(t, t.Clock, t.Caps); await p.PollAsync(); await p.PollAsync();
         t.Clock.Milliseconds = gap; var silent = await p.PollAsync();
-        if (retained) { var r = Assert.Single(silent); Assert.Equal(100, r.Level); Assert.False(r.Online); Assert.True(r.WakeOnInput); Assert.True(r.Charging); }
+        if (retained) { var r = Assert.Single(silent); Assert.Equal(100, r.Level); Assert.False(r.Online); Assert.True(r.WakeOnInput); Assert.True(r.Charging); Assert.True(r.Asleep); }
         else { Assert.Empty(silent); Assert.Null(p.SnapshotState().Last); Assert.Null(p.SnapshotState().Precharge); }
         Assert.Equal(retained ? 100 : 20, Assert.Single(await p.PollAsync()).Level); t.Complete();
     }

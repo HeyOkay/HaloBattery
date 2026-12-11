@@ -19,6 +19,7 @@ public static class OsWaveOneAdapters
             ["approx"] = status.Approx, ["kind"] = status.Kind, ["via"] = status.Via,
             ["wake_on_input"] = status.WakeOnInput, ["charging_known"] = status.ChargingKnown,
             ["polling_paused"] = status.PollingPaused, ["polling_stale"] = status.PollingStale,
+            ["full"] = status.Full, ["asleep"] = status.Asleep,
             ["ui_message"] = status.UiMessage, ["ui_params"] = status.UiParams ?? new Dictionary<string, object?>()
         }
     };
@@ -43,7 +44,7 @@ public static class OsWaveOneAdapters
             "bluetooth" => observation.Callable is "mac_of" or "_battery_level" or "kind_from_class" or "norm_addr" or "_is_root" or "_as_bool" or "_as_list" or "_last_known" or "group_devices" or "BluetoothProvider.parse" or "BluetoothProvider.handle",
             "bluetooth_native" => observation.Callable == "connection_key",
             "hidlist" => true,
-            "phone_link" => observation.Callable != "PhoneLinkProvider.poll",
+            "phone_link" => observation.Callable is not ("PhoneLinkProvider.poll" or NegativeCallable),
             _ => false
         };
         public ValueTask InitializeAsync(GoldenScenarioContext context, CancellationToken cancellationToken)
@@ -81,11 +82,13 @@ public static class OsWaveOneAdapters
                     _ => throw new InvalidOperationException("Unsupported provider.")
                 };
             }
-            catch (Exception error) when (error is JsonException or InvalidDataException or FormatException or ArgumentException or InvalidOperationException)
+            catch (Exception error) when (error is JsonException or InvalidDataException or FormatException or ArgumentException or InvalidOperationException or KeyNotFoundException or InvalidCastException)
             {
                 string python = error switch
                 {
                     InvalidDataException or JsonException or FormatException => "ValueError",
+                    KeyNotFoundException => "KeyError",
+                    ArgumentOutOfRangeException when observation.Provider == "phone_link" => "IndexError",
                     InvalidOperationException when observation.Callable == "group_devices" => "AttributeError",
                     _ => "TypeError"
                 };
@@ -112,14 +115,14 @@ public static class OsWaveOneAdapters
                 _ => throw new InvalidOperationException(callable)
             };
         }
-        private static object Hid(string callable, JsonElement input, GoldenScenarioContext context) => callable switch
+        private static object? Hid(string callable, JsonElement input, GoldenScenarioContext context) => callable switch
         {
             "_path_vids" => Set(HidEnumerationCache.PathVendors(input.GetProperty("path").GetString()!).Order().Cast<object?>()),
             "paths_for" => HidEnumerationCache.PathsFor(Paths(input.GetProperty("paths")), (ushort)input.GetProperty("vid").GetInt32()),
             "vendor_present" => HidEnumerationCache.VendorPresent(Paths(input.GetProperty("paths")), (ushort)input.GetProperty("vid").GetInt32()),
             "enumerate" => ((HidEnumerationCache)context.State["cache"]!).Enumerate((ushort)input.GetProperty("vid").GetInt32()).Select(device =>
                 new Dictionary<string, object?> { ["path"] = Encoding.UTF8.GetString(device.Path), ["product_id"] = device.ProductId }).ToArray(),
-            _ => throw new InvalidOperationException(callable)
+            _ => HidListGolden.TryInvoke(callable, context.Observation, out var result) ? result : throw new InvalidOperationException(callable)
         };
         private static object? Phone(string callable, JsonElement input)
         {
@@ -130,7 +133,7 @@ public static class OsWaveOneAdapters
                     var identity = PhoneLinkProvider.SelectedIdentity(input.GetProperty("card"), input.GetProperty("metadata"));
                     return identity is null ? null : Tuple(identity.Value.Key, identity.Value.Name);
                 case "battery_from_card":
-                    var reading = PhoneLinkProvider.BatteryFromCard(input.GetProperty("card"));
+                    var reading = PhoneLinkProvider.BatteryFromCard(input.GetProperty("card"), input.TryGetProperty("english", out var english) ? english.GetBoolean() : true);
                     return reading is null ? null : Tuple(reading.Value.Level, reading.Value.Charging);
                 case "_unique_object":
                     return PhoneLinkProvider.UniqueObject(input.GetProperty("pairs").EnumerateArray().Select(pair =>
@@ -143,60 +146,84 @@ public static class OsWaveOneAdapters
                         value = JsonSerializer.SerializeToElement(GoldenValues.DecodeBytes(value).Bytes.Select(number => (int)number).ToArray());
                     PhoneLinkProvider.ValidateShape(value);
                     return null;
+                case "is_english": return PhoneLinkProvider.IsEnglish(input.GetProperty("card"));
+                case "connected_icon": return PhoneLinkProvider.ConnectedIcon(input.GetProperty("card"));
+                case "_linked_entries":
+                    return PhoneLinkProvider.LinkedEntries(input.GetProperty("metadata"))?.Select(entry => Tuple(entry.Wrapper, entry.Inner)).ToArray();
+                case "_level_any_language": return PhoneLinkProvider.LevelAnyLanguage(GoldenValues.Decode(input.GetProperty("text")) as string);
+                case "_level_any_language.<locals>.sign": return PhoneLinkProvider.Sign(input.GetProperty("side").GetString()!);
+                case "_battery_any_language":
+                    var any = PhoneLinkProvider.BatteryAnyLanguage(input.GetProperty("columns"));
+                    return any is null ? null : Tuple(any.Value.Level, any.Value.Charging);
                 default: throw new InvalidOperationException(callable);
             }
         }
     }
 
+    internal const string NegativeCallable = "_level_any_language.<locals>.negative";
+
     // Independent group replay is implemented below: expected values are only assertions.
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations, CancellationToken cancellationToken = default)
     {
         var covered = new List<GoldenObservation>();
-        foreach (var group in observations.Where(observation => observation.Provider == "phone_link" && observation.Callable == "PhoneLinkProvider.poll").GroupBy(observation => observation.Test))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (group.Any(observation => observation.Inputs.EnumerateObject().Any() || observation.Record.GetProperty("transport").GetArrayLength() != 0 || observation.Record.GetProperty("enumeration").GetArrayLength() != 0))
-                throw new InvalidOperationException("Phone Link source fixture needs a new explicit input/I/O reconstruction.");
-            var outcomes = await PhoneLinkWaveOneFixtures.ReplayAsync(group.Key);
-            CompareGroup(group, outcomes.Select(value => new Dictionary<string, object?> { ["return"] = Statuses(value) }));
-            covered.AddRange(group);
-        }
-        foreach (var group in observations.Where(observation => observation.Provider == "bluetooth" && observation.Callable == "group_devices.<locals>.slot").GroupBy(observation => observation.Test))
-        {
-            var actual = new List<object?>();
-            foreach (var source in observations.Where(source => source.Provider == "bluetooth" && source.Callable == "group_devices" && source.Test == group.Key))
+        string Key(object? value) => Canonical(JsonSerializer.SerializeToElement(value));
+        var phone = observations.Where(observation => observation.Provider == "phone_link" && observation.Callable == "PhoneLinkProvider.poll").ToArray();
+        await GoldenGroups.ReplayAsync(phone, observation => observation.Test, async group =>
             {
-                try
+                cancellationToken.ThrowIfCancellationRequested();
+                if (group.Any(observation => observation.Inputs.EnumerateObject().Any() || observation.Record.GetProperty("transport").GetArrayLength() != 0 || observation.Record.GetProperty("enumeration").GetArrayLength() != 0))
+                    throw new InvalidOperationException("Phone Link source fixture needs a new explicit input/I/O reconstruction.");
+                var outcomes = await PhoneLinkWaveOneFixtures.ReplayAsync(group.Key);
+                return outcomes.Select(value => Key(new Dictionary<string, object?> { ["return"] = Statuses(value) }));
+            },
+            observation => Key(observation.Expected), distinctRecords: false);
+        covered.AddRange(phone);
+        // negative(index) reads the enclosing label, which the nested record does not carry: replay
+        // every _level_any_language label the same Python test passed and compare its nested calls.
+        var negatives = observations.Where(observation => observation.Provider == "phone_link" && observation.Callable == NegativeCallable).ToArray();
+        await GoldenGroups.ReplayAsync(negatives, observation => observation.Test, group =>
+            {
+                var actual = new List<string>();
+                foreach (var source in observations.Where(source => source.Provider == "phone_link" && source.Callable == "_level_any_language" && source.Test == group.Key))
+                    PhoneLinkProvider.LevelAnyLanguage(GoldenValues.Decode(source.Inputs.GetProperty("text")) as string, (name, argument, result) =>
+                    {
+                        if (name == "negative")
+                            actual.Add(Key(new Dictionary<string, object?> { ["input"] = new Dictionary<string, object?> { ["index"] = argument }, ["expected"] = new Dictionary<string, object?> { ["return"] = result } }));
+                    });
+                return actual;
+            },
+            observation => Key(new Dictionary<string, object?> { ["input"] = observation.Inputs, ["expected"] = observation.Expected }), key => key + ".negative", distinctRecords: false);
+        covered.AddRange(negatives);
+        var slots = observations.Where(observation => observation.Provider == "bluetooth" && observation.Callable == "group_devices.<locals>.slot").ToArray();
+        await GoldenGroups.ReplayAsync(slots, observation => observation.Test, group =>
+            {
+                var actual = new List<string>();
+                foreach (var source in observations.Where(source => source.Provider == "bluetooth" && source.Callable == "group_devices" && source.Test == group.Key))
                 {
-                    BluetoothPnpProvider.GroupDevices(source.Inputs.GetProperty("data"), Levels(source.Inputs), (mac, state) =>
-                        actual.Add(new Dictionary<string, object?> { ["input"] = new Dictionary<string, object?> { ["mac"] = mac }, ["expected"] = new Dictionary<string, object?> { ["return"] = state } }));
+                    try
+                    {
+                        BluetoothPnpProvider.GroupDevices(source.Inputs.GetProperty("data"), Levels(source.Inputs), (mac, state) =>
+                            actual.Add(Key(new Dictionary<string, object?> { ["input"] = new Dictionary<string, object?> { ["mac"] = mac }, ["expected"] = new Dictionary<string, object?> { ["return"] = state } })));
+                    }
+                    catch (Exception error) when (error is ArgumentException or InvalidOperationException or FormatException) { }
                 }
-                catch (Exception error) when (error is ArgumentException or InvalidOperationException or FormatException) { }
-            }
-            var expected = group.Select(observation => new Dictionary<string, object?> { ["input"] = observation.Inputs, ["expected"] = observation.Expected });
-            CompareSets(group.Key + ".slot", expected, actual);
-            covered.AddRange(group);
-        }
-        foreach (var test in observations.Where(observation => observation.Provider == "bluetooth" && observation.Callable is "BluetoothProvider.merge" or "BluetoothProvider.expire_phone_graces" or "BluetoothProvider.next_phone_grace_deadline").GroupBy(observation => observation.Test))
-        {
-            var actual = BluetoothStateWaveOneFixtures.Replay(test.Key);
-            foreach (var group in test.GroupBy(observation => observation.Callable))
-            {
-                CompareSets(group.First().Identity,
-                    group.Select(observation => new Dictionary<string, object?> { ["input"] = observation.Inputs, ["expected"] = observation.Expected }), actual[group.Key]);
-                covered.AddRange(group);
-            }
-        }
-        foreach (var test in observations.Where(observation => observation.Provider == "bluetooth" && observation.Callable is "NativeBluetoothWatcher._run" or "NativeBluetoothWatcher.failed").GroupBy(observation => observation.Test))
-        {
-            var actual = await BluetoothWatcherWaveOneFixtures.ReplayAsync(test.Key);
-            foreach (var group in test.GroupBy(observation => observation.Callable))
-            {
-                CompareSets(group.First().Identity,
-                    group.Select(observation => new { input = observation.Inputs, expected = observation.Expected, transport = observation.Record.GetProperty("transport") }), actual[group.Key]);
-                covered.AddRange(group);
-            }
-        }
+                return actual;
+            },
+            observation => Key(new Dictionary<string, object?> { ["input"] = observation.Inputs, ["expected"] = observation.Expected }), key => key + ".slot", distinctRecords: false);
+        covered.AddRange(slots);
+        var merges = observations.Where(observation => observation.Provider == "bluetooth" && observation.Callable is "BluetoothProvider.merge" or "BluetoothProvider.expire_phone_graces" or "BluetoothProvider.next_phone_grace_deadline").ToArray();
+        await GoldenGroups.ReplayAsync(merges, observation => observation.Test, group =>
+                BluetoothStateWaveOneFixtures.Replay(group.Key).Where(pair => group.Any(observation => observation.Callable == pair.Key))
+                    .SelectMany(pair => pair.Value.Select(value => pair.Key + "|" + Key(value))),
+            observation => observation.Callable + "|" + Key(new Dictionary<string, object?> { ["input"] = observation.Inputs, ["expected"] = observation.Expected }), distinctRecords: false);
+        covered.AddRange(merges);
+        var watchers = observations.Where(observation => observation.Provider == "bluetooth" && observation.Callable is "NativeBluetoothWatcher._run" or "NativeBluetoothWatcher.failed").ToArray();
+        await GoldenGroups.ReplayAsync(watchers, observation => observation.Test, async group =>
+                (await BluetoothWatcherWaveOneFixtures.ReplayAsync(group.Key)).Where(pair => group.Any(observation => observation.Callable == pair.Key))
+                    .SelectMany(pair => pair.Value.Select(value => pair.Key + "|" + Key(value))),
+            observation => observation.Callable + "|" + Key(new { input = observation.Inputs, expected = observation.Expected, transport = observation.Record.GetProperty("transport") }), distinctRecords: false);
+        covered.AddRange(watchers);
+        covered.AddRange(await HidListGolden.ReplayGroupsAsync(observations));
         return covered;
     }
     internal static void CompareGroup(IEnumerable<GoldenObservation> observations, IEnumerable<object?> outcomes) => CompareSets(observations.First().Identity, observations.Select(observation => (object?)observation.Expected), outcomes);

@@ -60,6 +60,7 @@ internal sealed partial class RemoteTrayRuntime : IDisposable
         var detail=Detail(key ?? snapshot.SettingsDevices.FirstOrDefault()?.Key);
         asset=detail?.PreviewAssetId;
         var options=detail?.Preview ?? new(null,Online:false,Size:80,Kind:"",LightTaskbar:LightTaskbar,RingOnly:true);
+        if(options.FullyCharged)return options; // a steady ring: no breathing phase (#569)
         double elapsed=System.Diagnostics.Stopwatch.GetElapsedTime(snapshotTimestamp).TotalSeconds;
         double phase=(options.AnimationPhase+elapsed/IconRenderer.ChargingPeriodSeconds)%1;
         phase=Math.Floor(phase*IconRenderer.ChargingFrames)/IconRenderer.ChargingFrames;

@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Providers.Generic;
 using HaloBattery.Core.Providers.Vendors.Pulsar;
@@ -7,14 +9,25 @@ using HaloBattery.Core.Transport;
 
 namespace HaloBattery.Core.Providers.Vendors;
 
-public sealed record PulsarCachedReading(string Name, int Level, bool Charging, double When, string Kind);
+/// <summary>A kept reading; Level is null for a smoothed id charging with nothing to start from (#660).</summary>
+public sealed record PulsarCachedReading(string Name, int? Level, bool Charging, double When, string Kind);
+/// <summary>The ME5 (#607) and Pulsar (#660) level trackers, as comparable text snapshots.</summary>
+public sealed record PulsarTrackerState(string Me5, IReadOnlyDictionary<string, string> Anchors, IReadOnlyDictionary<string, string> Charges, IReadOnlyDictionary<string, string> Batteries);
 public sealed record PulsarSnapshotState(IReadOnlyDictionary<string, PulsarCachedReading> Last, IReadOnlyDictionary<string, string> Models,
-    IReadOnlyDictionary<string, string> Aliases, IReadOnlySet<string> ViaCable, IReadOnlyDictionary<string, int?> Caps);
-public sealed partial class PulsarProvider : IDeviceProvider
+    IReadOnlyDictionary<string, string> Aliases, IReadOnlySet<string> ViaCable, IReadOnlyDictionary<string, int?> Caps)
+{
+    public PulsarTrackerState? Trackers { get; init; }
+    internal TrackerSnapshot? Saved { get; init; }
+}
+internal sealed record TrackerSnapshot((double When, int Level)? Me5Anchor, Me5Charge? Me5Charge, Dictionary<string, (double When, int Level)> PulsarAnchor,
+    Dictionary<string, Me5Charge> PulsarCharge, Dictionary<string, PulsarBattery> PulsarBattery);
+public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalProvider
 {
     private readonly IHidTransport transport;
     private readonly IClock clock;
     private readonly bool nativeWriteErrorsAsNegative;
+    private readonly Func<double> monotonic;
+    private readonly Func<double?> awakeSeconds;
     private readonly CompXProtocol compx;
     private readonly BitMouseProtocol bitmouse;
     private readonly SemaphoreSlim pollGate = new(1, 1);
@@ -23,27 +36,75 @@ public sealed partial class PulsarProvider : IDeviceProvider
     private readonly Dictionary<string, string> models = new(StringComparer.Ordinal);
     private Dictionary<string, string> aliases = new(StringComparer.Ordinal);
     private readonly HashSet<string> viaCable = new(StringComparer.Ordinal);
+    // #607: the ME5 Pro's last reading on battery (monotonic seconds, level) and its charge.
+    private (double When, int Level)? me5Anchor;
+    private Me5Charge? me5Charge;
+    // #660: by the receiver's key, the last level on battery (awake seconds, level),
+    // the charge being followed and the falling level on battery (PulsarSmoothed).
+    private readonly Dictionary<string, (double When, int Level)> pulsarAnchor = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Me5Charge> pulsarCharge = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PulsarBattery> pulsarBattery = new(StringComparer.Ordinal);
     public string Name => "pulsar";
+    /// <summary>#604: 15 s while a Redragon M916 Pro 4K receiver is enumerated, else null.</summary>
+    public double? RefreshInterval { get; private set; }
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public IReadOnlyDictionary<string, string> LegacyKeyAliases => new Dictionary<string, string>(aliases, StringComparer.Ordinal);
+    /// <param name="monotonic">time.monotonic() of the source; defaults to the fixture clock
+    /// when a non-system clock is injected, else Stopwatch.</param>
+    /// <param name="awakeSeconds">providers/pulsar.py me5_awake_seconds(): time spent awake
+    /// (QueryUnbiasedInterruptTime), null when it cannot be read.</param>
     public PulsarProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null,
-        bool? nativeWriteErrorsAsNegative = null, Func<double>? monotonic = null)
+        bool? nativeWriteErrorsAsNegative = null, Func<double>? monotonic = null, Func<double?>? awakeSeconds = null)
     {
         ArgumentNullException.ThrowIfNull(transport); this.transport = transport; this.clock = clock ?? new SystemClock();
         this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative;
+        this.monotonic = monotonic ?? (clock is not null && clock is not SystemClock ? () => clock.UnixSeconds : () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
+        this.awakeSeconds = awakeSeconds ?? Me5AwakeSeconds;
         // Instance-owned cache has the Python helper's exact path/null semantics.
         // Future consumers may explicitly share this reusable helper only with a
         // common serialized transaction owner; rollback must not erase others.
         compx = new CompXProtocol(caps);
         bitmouse = new BitMouseProtocol(transport, clock, this.nativeWriteErrorsAsNegative, monotonic);
     }
-    public PulsarSnapshotState SnapshotState() => new(new Dictionary<string, PulsarCachedReading>(last, StringComparer.Ordinal),
-        new Dictionary<string, string>(models, StringComparer.Ordinal), new Dictionary<string, string>(aliases, StringComparer.Ordinal), new HashSet<string>(viaCable, StringComparer.Ordinal), compx.SnapshotCaps());
+
+    /// <summary>providers/pulsar.py me5_awake_seconds: time spent awake for the driver's
+    /// charging timer, including long poll intervals (QueryUnbiasedInterruptTime, 100 ns units).</summary>
+    public static double? Me5AwakeSeconds()
+    {
+        if (!OperatingSystem.IsWindows()) return Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+        return QueryUnbiasedInterruptTime(out ulong ticks) ? ticks / 10_000_000.0 : null;
+    }
+    [LibraryImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool QueryUnbiasedInterruptTime(out ulong unbiasedTime);
+
+    public PulsarSnapshotState SnapshotState()
+    {
+        var saved = new TrackerSnapshot(me5Anchor, me5Charge?.Clone(), new(pulsarAnchor, StringComparer.Ordinal),
+            pulsarCharge.ToDictionary(item => item.Key, item => item.Value.Clone(), StringComparer.Ordinal),
+            pulsarBattery.ToDictionary(item => item.Key, item => item.Value.Clone(), StringComparer.Ordinal));
+        var trackers = new PulsarTrackerState(
+            $"{(me5Anchor is { } anchor ? FormattableString.Invariant($"{anchor.When:R}/{anchor.Level}") : "None")} {me5Charge?.Describe() ?? "None"}",
+            pulsarAnchor.ToDictionary(item => item.Key, item => FormattableString.Invariant($"{item.Value.When:R}/{item.Value.Level}"), StringComparer.Ordinal),
+            pulsarCharge.ToDictionary(item => item.Key, item => item.Value.Describe(), StringComparer.Ordinal),
+            pulsarBattery.ToDictionary(item => item.Key, item => item.Value.Describe(), StringComparer.Ordinal));
+        return new(new Dictionary<string, PulsarCachedReading>(last, StringComparer.Ordinal),
+            new Dictionary<string, string>(models, StringComparer.Ordinal), new Dictionary<string, string>(aliases, StringComparer.Ordinal),
+            new HashSet<string>(viaCable, StringComparer.Ordinal), compx.SnapshotCaps()) { Trackers = trackers, Saved = saved };
+    }
     private void Restore(PulsarSnapshotState state)
     {
         last.Clear(); foreach (var item in state.Last) last[item.Key] = item.Value;
         models.Clear(); foreach (var item in state.Models) models[item.Key] = item.Value;
         aliases = new(state.Aliases, StringComparer.Ordinal); viaCable.Clear(); viaCable.UnionWith(state.ViaCable); compx.RestoreCaps(state.Caps);
+        if (state.Saved is { } saved)
+        {
+            me5Anchor = saved.Me5Anchor; me5Charge = saved.Me5Charge?.Clone();
+            pulsarAnchor.Clear(); foreach (var item in saved.PulsarAnchor) pulsarAnchor[item.Key] = item.Value;
+            pulsarCharge.Clear(); foreach (var item in saved.PulsarCharge) pulsarCharge[item.Key] = item.Value.Clone();
+            pulsarBattery.Clear(); foreach (var item in saved.PulsarBattery) pulsarBattery[item.Key] = item.Value.Clone();
+        }
     }
     private void Note(string line) => diagnostics.Add(line);
     private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
@@ -71,18 +132,23 @@ public sealed partial class PulsarProvider : IDeviceProvider
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => PollCore(cancellationToken), cancellationToken);
     public Task<byte[]?> QueryAsync(byte[] path, byte[]? request = null, PulsarQueryKind kind = PulsarQueryKind.Power, CancellationToken cancellationToken = default) => Guarded(() => Query(path, request, kind, cancellationToken), cancellationToken);
     public Task<int?> QuerySonixAsync(byte[] path, CancellationToken cancellationToken = default) => Guarded(() => QuerySonix(path, cancellationToken), cancellationToken);
+    public Task<bool?> QuerySonixChargingAsync(byte[] path, CancellationToken cancellationToken = default) => Guarded(() => QuerySonixCharging(path, cancellationToken), cancellationToken);
     public Task<IReadOnlyList<DeviceStatus>> PollSonixAsync(CancellationToken cancellationToken = default) => Guarded(() => PollSonix(cancellationToken), cancellationToken);
+    public Task<IReadOnlyList<DeviceStatus>> PollB4Async(CancellationToken cancellationToken = default) => Guarded(() => Task.FromResult(PollB4(cancellationToken)), cancellationToken);
     public Task<string> ModelAsync(string key, byte[] path, string link, CancellationToken cancellationToken = default) => Guarded(() => Model(key, path, link, cancellationToken), cancellationToken);
-    public HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos, CancellationToken cancellationToken = default)
+    public HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos, CancellationToken cancellationToken = default) => Pick(infos, false, cancellationToken);
+    public HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos, bool strictControl, CancellationToken cancellationToken = default)
     {
         pollGate.Wait(cancellationToken); var before = compx.SnapshotCaps();
-        try { var result = PickCore(infos, cancellationToken); cancellationToken.ThrowIfCancellationRequested(); return result; }
+        try { var result = PickCore(infos, cancellationToken, strictControl); cancellationToken.ThrowIfCancellationRequested(); return result; }
         catch (OperationCanceledException) { compx.RestoreCaps(before); throw; }
         finally { pollGate.Release(); }
     }
-    private HidDeviceInfo? PickCore(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token)
+    private HidDeviceInfo? PickCore(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token, bool strictControl = false)
     {
         var control = infos.Where(d => d.UsagePage == 0xff02 && d.Usage == 2).ToArray();
+        // #607: the ME5 Pro is read only on its interface-1 control collection.
+        if (strictControl) return control.FirstOrDefault(d => d.InterfaceNumber == 1 && compx.OutputLength(d.Path, token) is null or CompXProtocol.PayloadLength);
         foreach (var d in control.Concat(infos))
         {
             int? length = compx.OutputLength(d.Path, token);
@@ -96,59 +162,219 @@ public sealed partial class PulsarProvider : IDeviceProvider
         if (control.Length != 0) return control[0];
         Note($"  no interface 1 collection; falling back to the first of {infos.Count}"); return infos.FirstOrDefault();
     }
+
+    /// <summary>providers/pulsar.py _me5_wired_level (#607/#651).</summary>
+    private int Me5WiredLevel(int raw, bool charging, int? mv)
+    {
+        if (!charging) { me5Charge = null; me5Anchor = (monotonic(), raw); return raw; }
+        if (awakeSeconds() is not { } now) { me5Charge = null; return PulsarLevels.Me5DisplayLevel(raw, true, mv); }
+        if (me5Charge is null)
+        {
+            // A previous reading on battery is a better starting point than
+            // the sharp voltage rise on plug-in. Ignore a stale sleeping mouse.
+            int initial = me5Anchor is { } anchor && monotonic() - anchor.When <= 300 ? anchor.Level : PulsarLevels.Me5DisplayLevel(raw, true, mv);
+            me5Charge = new Me5Charge(initial, now); me5Anchor = null;
+        }
+        return me5Charge.Update(raw, mv, now);
+    }
+
+    /// <summary>providers/pulsar.py _pulsar_level (#660/#694): Pulsar's displayed level for a
+    /// smoothed id (key = the receiver's key); null while charging with no reading on
+    /// battery to start from.</summary>
+    private int? PulsarLevel(string key, int raw, bool charging, int? mv)
+    {
+        if (awakeSeconds() is not { } now)
+        { pulsarCharge.Remove(key); pulsarBattery.Remove(key); return PulsarLevels.Me5DisplayLevel(raw, charging, mv); }
+        bool validMv = PulsarLevels.ValidMv(mv);
+        if (!charging)
+        {
+            pulsarCharge.Remove(key, out var charge);
+            pulsarBattery.TryGetValue(key, out var battery);
+            if (battery is not null && now - battery.Seen > PulsarLevels.PulsarAnchorSeconds)
+            {
+                // Over 30 minutes without a live sample: the mouse may have been charged
+                // elsewhere meanwhile, and this tracker can only fall, so it would pin the
+                // old level for good. Start over as app.js R() does with an old reading
+                // (review on #694) - whether or not the greyed tray entry was kept.
+                pulsarBattery.Remove(key); battery = null;
+            }
+            if (battery is null)
+            {
+                int target = validMv ? PulsarLevels.PulsarVoltageLevel(mv!.Value) : raw;
+                int? start = charge is not null ? charge.Level   // unplugged: carry on from the charge
+                    : PulsarLevels.PulsarChargeStart(pulsarAnchor.TryGetValue(key, out var stored) ? stored : null, target, now);
+                battery = pulsarBattery[key] = new PulsarBattery(start ?? target, now);
+            }
+            int level = battery.Update(raw, mv, now);
+            pulsarAnchor[key] = (now, level);
+            return level;
+        }
+        pulsarBattery.Remove(key);
+        if (!pulsarCharge.TryGetValue(key, out var running))
+        {
+            int target = validMv ? PulsarLevels.Me5VoltageLevel(mv!.Value) : raw;
+            if (PulsarLevels.PulsarChargeStart(pulsarAnchor.TryGetValue(key, out var stored) ? stored : null, target, now) is not { } start) return null;
+            running = pulsarCharge[key] = new Me5Charge(Math.Min(99, start), now, slowSeconds: 60);
+        }
+        return running.Update(raw, mv, now);
+    }
+
     private async Task<IReadOnlyList<DeviceStatus>> PollCore(CancellationToken token)
     {
-        token.ThrowIfCancellationRequested(); diagnostics.Clear(); var output = (await PollSonix(token).ConfigureAwait(false)).ToList();
+        token.ThrowIfCancellationRequested(); diagnostics.Clear(); RefreshInterval = null; var output = (await PollSonix(token).ConfigureAwait(false)).ToList();
+        output.AddRange(PollB4(token));
         double now = clock.UnixSeconds; var found = new HashSet<string>(StringComparer.Ordinal); var present = new HashSet<string>(StringComparer.Ordinal); var currentAliases = new Dictionary<string, string>(StringComparer.Ordinal);
         var protocols = Pids.ToDictionary(v => v.Key, v => v.Value.ToDictionary(p => p.Key, p => p.Value));
         foreach (var item in BitMouseProtocol.Pids)
         { if (!protocols.TryGetValue(item.Key.Vid, out var pids)) protocols[item.Key.Vid] = pids = []; pids[item.Key.Pid] = item.Value; }
+        bool zeroCable = false, me5WiredReply = false; (double When, int Level)? me5Wireless = null;
         foreach (var vendor in protocols)
         {
             token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
             try { infos = transport.Enumerate(vendor.Key); }
             catch (Exception e) when (e is not OperationCanceledException) { Note($"enumerate({vendor.Key:x4}): {e.Message}"); continue; }
             token.ThrowIfCancellationRequested();
-            foreach (var product in vendor.Value)
+            // A cable id before its receiver's (stable order): both may answer in one poll,
+            // and the cable's reply decides before any shared level tracker is updated (#694).
+            foreach (var product in vendor.Value.OrderBy(p => !ReceiverOf.ContainsKey($"pulsar:{vendor.Key:x4}{p.Key:x4}")))
             {
                 ushort vid = vendor.Key, pid = product.Key; var mine = infos.Where(d => d.ProductId == pid).ToArray(); if (mine.Length == 0) continue;
-                string key = $"pulsar:{vid:x4}{pid:x4}"; present.Add(key); bool isBitMouse = BitMouseProtocol.Pids.ContainsKey((vid, pid));
-                var d = isBitMouse ? BitMouseProtocol.Pick(mine) : PickCore(mine, token);
+                bool redragon4k = IsRedragon4k(vid, pid);
+                // The refresh re-reads every receiver this provider covers,
+                // so it is slower than the ATK N9 Pro's single serial port.
+                if (redragon4k) RefreshInterval = RedragonRefresh;
+                string key = $"pulsar:{vid:x4}{pid:x4}";
+                // #575: the ATK Zero on its cable wins over its receivers in the same poll.
+                bool zero = (vid == 0x373b && pid == BitMouseProtocol.ZeroCable) || BitMouseProtocol.ZeroPids.Contains(pid);
+                if (zero && pid != BitMouseProtocol.ZeroCable && zeroCable)
+                { Note($"[Pulsar] pid={vid:x4}:{pid:x4}: ATK Zero is on the cable; receiver skipped"); continue; }
+                present.Add(key); bool isBitMouse = BitMouseProtocol.Pids.ContainsKey((vid, pid)); bool me5 = IsMe5(vid, pid);
+                // #604: only the CompX report-8 collection, never the feature-only FF04 one.
+                var d = redragon4k ? mine.FirstOrDefault(x => x.UsagePage == 0xff02 && x.Usage == 2 && compx.OutputLength(x.Path, token) is null or >= CompXProtocol.PayloadLength)
+                    : isBitMouse ? BitMouseProtocol.Pick(mine) : PickCore(mine, token, me5);
                 if (d is null) { Note($"[Pulsar] pid={vid:x4}:{pid:x4}: no collection to read among {mine.Length}"); continue; }
                 string name = product.Value;
                 if (vid == 0x3554 && pid == 0xf5d5 && (d.Product ?? "").ToUpperInvariant().Contains("TSG", StringComparison.Ordinal)) name = "Taidu TSG808";
                 Note($"[Pulsar] pid={vid:x4}:{pid:x4} '{name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4} output={LengthText(compx.OutputLength(d.Path, token))}");
                 byte[]? reply = null; (int Level, bool Charging)? parsed;
-                if (isBitMouse) parsed = await bitmouse.ReadPowerAsync(d.Path, diagnostics, token).ConfigureAwait(false);
-                else { reply = await Query(d.Path, null, PulsarQueryKind.Power, token).ConfigureAwait(false); parsed = CompXProtocol.ParsePower(reply); }
+                if (isBitMouse)
+                    parsed = BitMouseProtocol.ZeroPids.Contains(pid)
+                        ? await bitmouse.ReadZeroPowerAsync(d.Path, pid == BitMouseProtocol.ZeroCable, diagnostics, token).ConfigureAwait(false)
+                        : await bitmouse.ReadPowerAsync(d.Path, diagnostics, token).ConfigureAwait(false);
+                else if (SetReportPids.Contains((vid, pid)))
+                {
+                    // providers/pulsar.py (#571): WriteFile is refused, so only HID SET_REPORT.
+                    Note("    sent with HID SET_REPORT (WriteFile is refused)");
+                    reply = CompXProtocol.SetOutputQuery(transport, d.Path, token: token);
+                    if (reply is null) Note("    SET_REPORT was refused or the dongle did not answer");
+                    parsed = CompXProtocol.ParsePower(reply);
+                }
+                else if (SetReportFallbackPids.Contains((vid, pid)))
+                {
+                    // providers/pulsar.py (#571): the cable id tries the normal write first.
+                    reply = await Query(d.Path, null, PulsarQueryKind.Power, token).ConfigureAwait(false);
+                    if (reply is null)
+                    {
+                        Note("    no interrupt-OUT reply; trying HID SET_REPORT");
+                        reply = CompXProtocol.SetOutputQuery(transport, d.Path, token: token);
+                    }
+                    parsed = CompXProtocol.ParsePower(reply);
+                }
+                else
+                {
+                    reply = await Query(d.Path, null, me5 ? PulsarQueryKind.Me5Power : PulsarQueryKind.Power, token).ConfigureAwait(false); parsed = CompXProtocol.ParsePower(reply);
+                    // Same-target source accepts only a boolean charging flag and
+                    // refuses level 0 (mouse-api.js readBattery: level < 1).
+                    if (redragon4k && parsed is { } redragon && (reply![7] is not (0 or 1) || redragon.Level < 1)) parsed = null;
+                }
                 token.ThrowIfCancellationRequested();
                 if (parsed is not { } reading) { if (reply is null || reply.Length == 0) Note("    no reply (asleep, or the mouse is idle)"); continue; }
-                if (CompXProtocol.VoltageMv(reply) is int mv && mv != 0) Note($"  {mv} mV");
+                if (zero && pid == BitMouseProtocol.ZeroCable) zeroCable = true;
+                if (!ReceiverOf.ContainsKey(key) && currentAliases.ContainsValue(key))
+                {
+                    // the cable answered first this poll: its reply wins, and this one
+                    // must not touch the shared charge/discharge tracker (review on #694)
+                    Note("    already read on its cable this poll; not used"); continue;
+                }
+                int? mv = CompXProtocol.VoltageMv(reply); int? level = reading.Level; bool onCable = reading.Charging;
+                if (me5)
+                {
+                    int raw = reading.Level;
+                    if (pid == 0xfb2d) { me5WiredReply = true; level = Me5WiredLevel(raw, onCable, mv); }
+                    else
+                    {
+                        level = PulsarLevels.Me5DisplayLevel(raw, onCable, mv);
+                        if (!onCable) me5Wireless = (monotonic(), raw);
+                    }
+                    Note($"  HID {raw}%, {MvText(mv)} mV, displayed {level}%");
+                }
+                else if (PulsarSmoothed.Contains((vid, pid)))
+                {
+                    int raw = reading.Level;
+                    level = PulsarLevel(ReceiverOf.GetValueOrDefault(key, key), raw, onCable, mv);
+                    Note($"  HID {raw}%, {MvText(mv)} mV, displayed " + (level is not null ? $"{level}%" : "no level (charging; no reading on battery to start from)"));
+                }
+                else if (mv is int volts && volts != 0) Note($"  {volts} mV");
                 if (vid == 0x3710 && ModelPids.TryGetValue(pid, out string? link)) name = await Model(key, d.Path, link, token).ConfigureAwait(false) is { Length: > 0 } modelName ? modelName : name;
                 string kind = Kinds.TryGetValue((vid, pid), out var icon) ? icon : "mouse";
                 if (ReceiverOf.TryGetValue(key, out string? receiver))
                 { currentAliases[key] = receiver; key = receiver; output.RemoveAll(s => s.Key == key); viaCable.Add(key); }
                 else if (currentAliases.ContainsValue(key)) continue;
                 else viaCable.Remove(key);
-                token.ThrowIfCancellationRequested(); last[key] = new(name, reading.Level, reading.Charging, now, kind); found.Add(key);
-                output.Add(new(key, name, reading.Level, reading.Charging, true, Name, Kind: kind));
+                token.ThrowIfCancellationRequested(); last[key] = new(name, level, onCable, now, kind); found.Add(key);
+                if (level is null)
+                {
+                    // a smoothed id charging with nothing to start from (#660)
+                    output.Add(new(key, name, null, true, true, Name, CableText, Kind: kind, UiMessage: "state.cable")); continue;
+                }
+                output.Add(new(key, name, level, onCable, true, Name, Kind: kind, ChargingKnown: !(zero && pid != BitMouseProtocol.ZeroCable)));
             }
         }
+        // A mouse that stopped answering is not necessarily a mouse that went away
+        // (idle it stops answering), so its last reading stays greyed out for as long
+        // as its receiver is still in the USB tree, however long it sleeps. Only a
+        // receiver pulled out drops the device: Windows re-creates a removed icon at
+        // a new tray position (the 2026-10-03 screen-off report).
         aliases = currentAliases;
+        if (!present.Contains("pulsar:3554fb2d"))
+        {
+            me5Charge = null;
+            // The receiver may be unplugged before the cable enumerates.
+            // The wired reader checks the age of this last live battery sample.
+            if (me5Wireless is not null) me5Anchor = me5Wireless;
+        }
+        else if (!me5WiredReply && me5Charge is not null) me5Charge.NextTick = null;   // a silent cable may be asleep
+        var pluggedCables = present.Where(ReceiverOf.ContainsKey).Select(k => ReceiverOf[k]).ToHashSet(StringComparer.Ordinal);
+        foreach (var key in pulsarCharge.Keys.ToArray())
+        {
+            // silent (asleep) or gone: do not count the gap as charging time
+            if (!found.Contains(key)) pulsarCharge[key].NextTick = null;
+            if (!present.Contains(key) && !pluggedCables.Contains(key)) pulsarCharge.Remove(key);
+        }
+        foreach (var key in pulsarBattery.Keys.ToArray())
+            if (!present.Contains(key) && !pluggedCables.Contains(key)) pulsarBattery.Remove(key);
         foreach (var entry in last.ToArray())
         {
             token.ThrowIfCancellationRequested(); string key = entry.Key; var cached = entry.Value; if (found.Contains(key)) continue;
             string name = cached.Name; bool charging = cached.Charging;
-            if (viaCable.Contains(key))
+            if (viaCable.Contains(key) && !pluggedCables.Contains(key))
             {
+                // off the cable: the receiver's name (or the model it reported), not charging
                 ushort vid = Convert.ToUInt16(key.Substring(7, 4), 16), pid = Convert.ToUInt16(key.Substring(11, 4), 16);
-                if (Pids.TryGetValue(vid, out var ids) && ids.TryGetValue(pid, out string? receiverName)) name = receiverName;
-                charging = false;
+                if (models.TryGetValue(key, out string? model) && model.Length > 0) name = model;
+                else if (Pids.TryGetValue(vid, out var ids) && ids.TryGetValue(pid, out string? receiverName)) name = receiverName;
+                charging = false; last[key] = cached = cached with { Name = name, Charging = false }; viaCable.Remove(key);
             }
-            if (present.Contains(key))
-            { Note($"[Pulsar] {name} did not answer; keeping {cached.Level}%{(charging ? " (charging)" : "")} greyed (its receiver is still plugged in)"); output.Add(new(key, name, cached.Level, charging, false, Name, Kind: cached.Kind, WakeOnInput: true)); }
+            if (present.Contains(key) || pluggedCables.Contains(key))
+            {
+                // Source: providers/pulsar.py (#569). A mouse the receiver can no longer hear is
+                // asleep, so its kept reading never keeps the charging flag (#109).
+                Note($"[Pulsar] {name} did not answer; keeping {(cached.Level is int kept ? $"{kept}%" : "no level")}{(charging ? " (was charging)" : "")} greyed (its receiver is still plugged in; asleep, not charging)");
+                output.Add(new(key, name, cached.Level, false, false, Name, Kind: cached.Kind, WakeOnInput: true, Asleep: true));
+            }
             else { last.Remove(key); viaCable.Remove(key); models.Remove(key); }
         }
         token.ThrowIfCancellationRequested(); return output;
     }
+    private static string MvText(int? mv) => mv?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "None";
 }

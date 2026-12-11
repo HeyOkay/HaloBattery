@@ -87,7 +87,7 @@ internal sealed partial class NativeApplication
         string detail = current is null ? "" : localizer.DeviceState(current, runtime.EstimatedTime(current), language);
         var update = runtime.UpdateSnapshot;
         string? updateLabel = string.IsNullOrEmpty(update.Version) ? null : localizer.Translate(
-            update.Progress is not null ? "menu.downloading" : update.InstallOk ? "menu.install_update" : "menu.download", language,
+            HaloBattery.Core.Updates.UpdateItemText.Key(update), language,
             parameters: new Dictionary<string, object?> { ["version"] = update.Version, ["progress"] = update.Progress });
         var actions = new TrayMenuActions((device, page) =>
         {

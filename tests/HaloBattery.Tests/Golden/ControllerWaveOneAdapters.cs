@@ -13,20 +13,37 @@ public static class ControllerWaveOneAdapters
     public static IGoldenScenarioAdapter[] Create() => new[] {"xinput","wgi","beitong","eightbitdo_ultimate2","flydigi","gamesir","raikiri"}.Select(p => (IGoldenScenarioAdapter)new Adapter(p)).ToArray();
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
+        var covered = new List<GoldenObservation>();
+        // #614 FlydigiProvider: independently authored test_flydigi_standalone phases; the poll,
+        // legacy-alias and mocked-I/O read_battery records of one Python test are one group.
+        var flydigi = observations.Where(FlydigiStandaloneFixtures.Grouped).ToArray();
+        await GoldenGroups.ReplayAsync(flydigi, o => o.Test, async group =>
+            {
+                return (await FlydigiStandaloneFixtures.ReplayAsync(group.Key)).Where(key => group.Any(o => key.StartsWith(o.Callable + "|", StringComparison.Ordinal)));
+            },
+            o => o.Callable + "|" + (o.Callable == "read_battery"
+                ? GoldenGroups.Canonical(new Dictionary<string, object?> { ["input"] = o.Inputs, ["expected"] = o.Expected })
+                : GoldenGroups.Canonical(o.Expected)), distinctRecords: false);
+        covered.AddRange(flydigi);
         var records = observations.Where(o => o.Provider == "xinput" && o.Callable == "XInputProvider.connected_slots").ToArray();
-        if (records.Length == 0) return [];
-        Assert.All(records,o => { Assert.Equal("test_xinput_identity.ControllerIdentityTests.test_signature_disconnect_invalidates_old_wgi_before_slot_reuse",o.Test); Assert.Empty(o.Inputs.EnumerateObject()); Assert.Empty(o.Record.GetProperty("transport").EnumerateArray()); Assert.Empty(o.Record.GetProperty("enumeration").EnumerateArray()); });
-        var actual = (await ConnectionFixtureAsync()).Select(values => JsonSerializer.SerializeToElement(Set(values.Cast<object>()))).ToArray();
-        Assert.Equal(actual.Length,records.Length);
+        if (records.Length == 0) return covered;
         // Full named fixture comparison is independent of the corpus's lost call order.
         // Expected results participate only in assertions after both real phases ran.
-        foreach (var value in actual) Assert.Single(records,o => JsonElement.DeepEquals(value,o.Expected.GetProperty("return")));
-        return records;
+        await GoldenGroups.ReplayAsync(records, o => o.Test, async group =>
+            {
+                Assert.All(group,o => { Assert.Equal("test_xinput_identity.ControllerIdentityTests.test_signature_disconnect_invalidates_old_wgi_before_slot_reuse",o.Test); Assert.Empty(o.Inputs.EnumerateObject()); Assert.Empty(o.Record.GetProperty("transport").EnumerateArray()); Assert.Empty(o.Record.GetProperty("enumeration").EnumerateArray()); });
+                var actual = (await ConnectionFixtureAsync()).Select(values => GoldenGroups.Canonical(Set(values.Cast<object>()))).ToArray();
+                Assert.Equal(actual.Length, group.Count());
+                return actual;
+            },
+            o => GoldenGroups.Canonical(o.Expected.GetProperty("return")));
+        covered.AddRange(records);
+        return covered;
     }
     private sealed class Adapter(string provider) : IGoldenScenarioAdapter
     {
         public string Name => "controller-wave1." + provider;
-        public bool Supports(GoldenObservation observation) => observation.Provider == provider && observation.Callable != "XInputProvider.connected_slots";
+        public bool Supports(GoldenObservation observation) => observation.Provider == provider && observation.Callable != "XInputProvider.connected_slots" && !FlydigiStandaloneFixtures.Grouped(observation);
         public ValueTask InitializeAsync(GoldenScenarioContext context, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -129,8 +146,16 @@ public static class ControllerWaveOneAdapters
     {
         int Integer(string key, int fallback = 0) => value.TryGetProperty(key,out var v) && v.TryGetInt32(out int n) ? n : fallback;
         string? Text(string key) => value.TryGetProperty(key,out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-        return new(value.TryGetProperty("path",out var p) ? Bytes(p) : [],(ushort)Integer("vendor_id"),(ushort)Integer("product_id"),Text("serial_number"),0,Text("manufacturer_string"),Text("product_string"),(ushort)Integer("usage_page"),(ushort)Integer("usage"),Integer("interface_number",-1));
+        return new(value.TryGetProperty("path",out var p) ? PathBytes(p) : [],(ushort)Integer("vendor_id"),(ushort)Integer("product_id"),Text("serial_number"),0,Text("manufacturer_string"),Text("product_string"),(ushort)Integer("usage_page"),(ushort)Integer("usage"),Integer("interface_number",-1));
     }
+    // A Python test can hand hidlist a str path (UTF-8 encoded by flydigi.py) or a malformed one
+    // (None, 123): IHidTransport paths are bytes, so anything that is not bytes or text is empty.
+    private static byte[] PathBytes(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => Encoding.UTF8.GetBytes(value.GetString()!),
+        JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => [],
+        _ => Bytes(value)
+    };
     private static JsonElement Identity(HidDeviceInfo actual, JsonElement[] rows) => rows.First(row => { var d = Device(row); return d.ProductId == actual.ProductId && d.VendorId == actual.VendorId && d.UsagePage == actual.UsagePage && d.Usage == actual.Usage && d.InterfaceNumber == actual.InterfaceNumber && d.Path.SequenceEqual(actual.Path) && d.Product == actual.Product; });
     private static JsonElement[] Identities(IEnumerable<HidDeviceInfo> actual, JsonElement[] rows) => actual.Select(d => Identity(d,rows)).ToArray();
     private static async Task<IReadOnlyList<int>[]> ConnectionFixtureAsync()

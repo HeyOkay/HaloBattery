@@ -22,9 +22,11 @@
             "page": 65280,
             "usage": 1,
             "inputLength": {
+              "allowUnknown": true,
               "exact": 65
             },
             "outputLength": {
+              "allowUnknown": true,
               "exact": 65
             }
           }
@@ -37,9 +39,11 @@
             "page": 65280,
             "usage": 1,
             "inputLength": {
+              "allowUnknown": true,
               "exact": 65
             },
             "outputLength": {
+              "allowUnknown": true,
               "exact": 65
             }
           }
@@ -52,9 +56,11 @@
             "page": 65522,
             "usage": 1,
             "inputLength": {
+              "allowUnknown": true,
               "exact": 65
             },
             "outputLength": {
+              "allowUnknown": true,
               "exact": 65
             }
           }
@@ -67,9 +73,11 @@
             "page": 65522,
             "usage": 1,
             "inputLength": {
+              "allowUnknown": true,
               "exact": 65
             },
             "outputLength": {
+              "allowUnknown": true,
               "exact": 65
             }
           }

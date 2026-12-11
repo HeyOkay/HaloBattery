@@ -9,8 +9,7 @@ namespace HaloBattery.Tests.Golden;
 /// <summary>Source-authored frames and stateful call sequences execute Core; expected results only assert.</summary>
 public static partial class MchoseAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal)
-    { ["mchose"] = 482, ["mchose_k99"] = 20, ["mchose_kb"] = 66, ["mchose_v9"] = 43, ["atk_activity"] = 61 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("mchose", "mchose_k99", "mchose_kb", "mchose_v9", "atk_activity");
     private static bool Grouped(GoldenObservation observation) => Counts.ContainsKey(observation.Provider) &&
         (observation.Callable.EndsWith(".poll", StringComparison.Ordinal) || observation.Callable == "MchoseProvider._smooth_g7" ||
             observation.Provider == "atk_activity" && observation.Callable != "KeyboardActivity.normalize");
@@ -18,24 +17,16 @@ public static partial class MchoseAdapters
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(Grouped).ToArray();
-        foreach (var group in records.GroupBy(record => (record.Provider, record.Test)))
-        {
-            HashSet<string> expected, actualKeys;
-            if (group.First().Callable.EndsWith(".poll", StringComparison.Ordinal))
+        static bool Poll(GoldenObservation record) => record.Callable.EndsWith(".poll", StringComparison.Ordinal);
+        await GoldenGroups.ReplayAsync(records, record => (record.Provider, record.Test), async group =>
             {
-                var actual = await RunPollSourceScenarioAsync(group.Key.Provider, group.Key.Test);
-                expected = group.Select(RecordedPollKey).ToHashSet(StringComparer.Ordinal);
-                actualKeys = actual.Where(snapshot => snapshot.HasGoldenOracle).Select(SnapshotKey).ToHashSet(StringComparer.Ordinal);
-            }
-            else
-            {
+                if (Poll(group.First()))
+                    return (await RunPollSourceScenarioAsync(group.Key.Provider, group.Key.Test)).Where(snapshot => snapshot.HasGoldenOracle).Select(SnapshotKey);
                 var actual = group.Key.Provider == "atk_activity" ? RunActivitySourceScenario(group.Key.Test) : RunSmoothSourceScenario(group.Key.Test);
-                expected = group.Select(record => StateKey(record.Callable, record.Inputs, record.Expected.GetProperty("return"))).ToHashSet(StringComparer.Ordinal);
-                actualKeys = actual.Where(snapshot => snapshot.HasGoldenOracle).Select(snapshot => StateKey(snapshot.Callable, snapshot.Inputs, snapshot.Result)).ToHashSet(StringComparer.Ordinal);
-            }
-            Assert.Equal(group.Count(), expected.Count);
-            Assert.True(expected.SetEquals(actualKeys), DescribeDifference(group.Key.Provider + "." + group.Key.Test, expected, actualKeys));
-        }
+                return actual.Where(snapshot => snapshot.HasGoldenOracle).Select(snapshot => StateKey(snapshot.Callable, snapshot.Inputs, snapshot.Result));
+            },
+            record => Poll(record) ? RecordedPollKey(record) : StateKey(record.Callable, record.Inputs, record.Expected.GetProperty("return")),
+            key => key.Provider + "." + key.Test);
         return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter
@@ -49,6 +40,8 @@ public static partial class MchoseAdapters
             cancellationToken.ThrowIfCancellationRequested(); var observation = context.Observation; var input = observation.Inputs;
             byte[] Report(string parameter) => NativeBytes(input.GetProperty(parameter));
             int Number(string parameter) => input.GetProperty(parameter).GetInt32();
+            // mchose.py mc_payload / parse_mc_info k87_trailer (#618): absent = False
+            bool K87Trailer() => input.TryGetProperty("k87_trailer", out var flag) && flag.GetBoolean();
             object? result = (observation.Provider, observation.Callable) switch
             {
                 ("mchose", "_invert") => EncodedBytes(MchoseProvider.Invert(Report("data"))),
@@ -56,8 +49,8 @@ public static partial class MchoseAdapters
                 ("mchose", "make_mc_request") => EncodedBytes(MchoseProvider.MakeMcRequest()),
                 ("mchose", "make_a5_request") => EncodedBytes(MchoseProvider.MakeA5Request(), "list"),
                 ("mchose", "_mc_xor") => MchoseProvider.McXor(Report("data")),
-                ("mchose", "mc_payload") => OptionalBytes(MchoseProvider.McPayload(Report("resp"))),
-                ("mchose", "parse_mc_info") => Pair(MchoseProvider.ParseMcInfo(Report("resp"))),
+                ("mchose", "mc_payload") => OptionalBytes(MchoseProvider.McPayload(Report("resp"), K87Trailer())),
+                ("mchose", "parse_mc_info") => Pair(MchoseProvider.ParseMcInfo(Report("resp"), K87Trailer())),
                 ("mchose", "parse_a5") => Pair(MchoseProvider.ParseA5(Report("resp"))),
                 ("mchose", "parse_status") => Status(MchoseProvider.ParseStatus(Report("resp"))),
                 ("mchose", "audio_checksum_ok") => MchoseProvider.AudioChecksumOk(Report("frame")),
@@ -70,6 +63,7 @@ public static partial class MchoseAdapters
                 ("mchose_k99", "parse_reply") => K99(MchoseK99Provider.ParseReply(Report("r"))),
                 ("mchose_kb", "parse_reply") => Keyboard(MchoseKbProvider.ParseReply(Report("resp"))),
                 ("mchose_kb", "parse_charging") => MchoseKbProvider.ParseCharging(Number("flags")),
+                ("mchose_kb", "MchoseKbProvider._key") => MchoseKbProvider.Key(Number("vid"), Number("pid")),
                 ("mchose_v9", "make_request") => EncodedBytes(MchoseV9Provider.MakeRequest()),
                 ("mchose_v9", "parse_status") => Keyboard(MchoseV9Provider.ParseStatus(Report("resp"))),
                 ("atk_activity", "KeyboardActivity.normalize") => Normalize(input.GetProperty("path")),

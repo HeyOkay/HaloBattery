@@ -46,6 +46,8 @@ public sealed partial class TrayApplication
             if(!configStore.Save(plan.Settings))throw new IOException("Could not save version state.");
             foreach(var pair in plan.Settings.ToArray())config[pair.Key]=pair.Value?.DeepClone();
             foreach(var key in config.Select(pair=>pair.Key).Where(key=>!plan.Settings.ContainsKey(key)).ToArray())config.Remove(key);
+            // #631: the scheduler must see a startup block/clear of "update_auto_failure" at once.
+            updateService?.SetAutoFailure(config.ContainsKey(AutoUpdatePolicy.FailureKey),config[AutoUpdatePolicy.FailureKey]);
         }
         return plan;
     }

@@ -72,7 +72,7 @@ public sealed class LamzuProvider(IHidTransport transport, IClock? clock = null)
             return [new("lamzu", ModelName, reading.Level, reading.Charging, true, Name, Kind: "mouse")];
         }
         token.ThrowIfCancellationRequested();
-        return last is { } old && clock.UnixSeconds - old.When < 300 ? [new("lamzu", ModelName, old.Level, old.Charging, false, Name, Kind: "mouse")] : [];
+        return last is { } old && clock.UnixSeconds - old.When < 300 ? [new("lamzu", ModelName, old.Level, old.Charging, false, Name, Kind: "mouse", Asleep: true)] : [];
     }
 }
 
@@ -161,7 +161,7 @@ public sealed class LamzuAtlantisProvider : IDeviceProvider
             return [new(key, name, result.Power.Level, result.Power.Charging, true, Name, Kind: "mouse")];
         }
         token.ThrowIfCancellationRequested();
-        if (groups.Length != 0 && last is { } old && now - old.When < 300) return [new(old.Key, old.Name, old.Level, old.Charging, false, Name, Kind: "mouse", WakeOnInput: true)];
+        if (groups.Length != 0 && last is { } old && now - old.When < 300) return [new(old.Key, old.Name, old.Level, old.Charging, false, Name, Kind: "mouse", WakeOnInput: true, Asleep: true)];
         if (groups.Length == 0) last = null; return [];
     }
 }

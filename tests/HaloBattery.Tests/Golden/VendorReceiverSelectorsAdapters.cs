@@ -5,31 +5,24 @@ namespace HaloBattery.Tests.Golden;
 
 public static partial class VendorReceiverSelectorsAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["dareu"] = 21, ["inphic"] = 254, ["irocks"] = 89, ["rapoo"] = 367 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("dareu", "inphic", "irocks", "rapoo");
     private static bool Grouped(GoldenObservation r) => Counts.ContainsKey(r.Provider) && r.Callable.EndsWith(".poll", StringComparison.Ordinal);
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
-        var records = observations.Where(Grouped).ToArray(); var failures = new List<string>();
-        foreach (var group in records.GroupBy(r => (r.Provider, r.Test)))
-        {
-            try
-            {
-                var snapshots = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test);
-                var expected = group.Select(RecordedPollKey).ToHashSet(StringComparer.Ordinal);
-                var actual = snapshots.Where(s => s.HasGoldenOracle).Select(SnapshotKey).ToHashSet(StringComparer.Ordinal);
-                Assert.Equal(group.Count(), expected.Count); Assert.True(expected.SetEquals(actual), Difference(group.Key.Test, expected, actual));
-            }
-            catch (Exception error) { failures.Add(group.Key.Test + ": " + error.GetType().Name + ": " + error.Message[..Math.Min(1100, error.Message.Length)]); }
-        }
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures)); return records;
+        var records = observations.Where(Grouped).ToArray();
+        // One named source scenario per test; golden-pending.json observations must still fail.
+        await GoldenGroups.ReplayAsync(records, r => (r.Provider, r.Test),
+            async group => (await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test)).Where(s => s.HasGoldenOracle).Select(SnapshotKey),
+            RecordedPollKey, key => key.Test);
+        return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter
     {
         public string Name => "vendor-receiver-selectors-source-helpers";
         public bool Supports(GoldenObservation r) => Counts.ContainsKey(r.Provider) && !Grouped(r);
         public ValueTask InitializeAsync(GoldenScenarioContext context, CancellationToken token)
-        { token.ThrowIfCancellationRequested(); Assert.Empty(context.Observation.Record.GetProperty("transport").EnumerateArray()); if (context.Observation.Callable != "candidates") Assert.Empty(context.Observation.Record.GetProperty("enumeration").EnumerateArray()); return ValueTask.CompletedTask; }
+        { token.ThrowIfCancellationRequested(); Assert.Empty(context.Observation.Record.GetProperty("transport").EnumerateArray()); if (context.Observation.Callable is not ("candidates" or "vt9pro_candidates")) Assert.Empty(context.Observation.Record.GetProperty("enumeration").EnumerateArray()); return ValueTask.CompletedTask; }
         public ValueTask<GoldenResult> InvokeAsync(GoldenScenarioContext context, CancellationToken token)
         {
             token.ThrowIfCancellationRequested(); var r = context.Observation; var i = r.Inputs;
@@ -47,6 +40,7 @@ public static partial class VendorReceiverSelectorsAdapters
                 ("inphic", "candidates.<locals>.rank") => Tuple(InphicProvider.CandidateRank(Info(i.GetProperty("d"))).Rank),
                 ("rapoo", "candidates.<locals>.rank") => Rank(RapooProvider.CandidateRank(Info(i.GetProperty("d")))),
                 ("inphic" or "rapoo", "candidates") => Selected(r),
+                ("rapoo", "vt9pro_candidates") => Selected(r),
                 ("rapoo", "parse_report") => Pair(RapooProvider.ParseReport(Input("r"))),
                 ("rapoo", "parse_bd") => Pair(RapooProvider.ParseBd(Input("r"))),
                 ("rapoo", "parse_vt9pro") => Pair(RapooProvider.ParseVt9Pro(Input("r"))),
@@ -62,7 +56,14 @@ public static partial class VendorReceiverSelectorsAdapters
     private static object Selected(GoldenObservation r)
     {
         var raw = r.Inputs.GetProperty("ifaces").EnumerateArray().Select(e => e.Clone()).ToArray(); var infos = raw.Select(Info).ToArray();
-        var selected = r.Provider == "inphic" ? InphicProvider.Candidates(infos) : RapooProvider.Candidates(infos);
+        IReadOnlyList<HaloBattery.Core.Transport.HidDeviceInfo> selected;
+        if (r.Callable == "vt9pro_candidates")
+        {
+            // rapoo.py vt9pro_candidates reads d.get("vendor_id", RAPOO_VID): a row without one is Rapoo's.
+            infos = infos.Select((info, n) => raw[n].TryGetProperty("vendor_id", out _) ? info : info with { VendorId = 0x24ae }).ToArray();
+            selected = RapooProvider.Vt9ProCandidates(infos, checked((ushort)r.Inputs.GetProperty("pid").GetInt32()));
+        }
+        else selected = r.Provider == "inphic" ? InphicProvider.Candidates(infos) : RapooProvider.Candidates(infos);
         var result = selected.Select(info => raw[Array.FindIndex(infos, candidate => ReferenceEquals(candidate, info))]).ToArray();
         var identity = result.Select(e => e.EnumerateObject().Where(p => IdentityFields.Contains(p.Name)).ToDictionary(p => p.Name, p => p.Value)).ToArray();
         var enumeration = JsonSerializer.SerializeToElement(result.Length == 0 ? Array.Empty<object>() : new object[] { identity });

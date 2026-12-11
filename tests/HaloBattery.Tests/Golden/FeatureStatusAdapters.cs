@@ -9,11 +9,7 @@ namespace HaloBattery.Tests.Golden;
 /// <summary>Named Python fixtures supply state and I/O; recorded results are assertions only.</summary>
 public static partial class FeatureStatusAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal)
-    {
-        ["am_infinity"] = 36, ["arbiter"] = 9, ["gwolves"] = 20, ["machenike"] = 9,
-        ["ninjutso_sora_v3"] = 31, ["ninjutso_sprime"] = 12, ["redsquare"] = 30, ["royal_kludge"] = 11
-    };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("am_infinity", "arbiter", "gwolves", "machenike", "ninjutso_sora_v3", "ninjutso_sprime", "redsquare", "royal_kludge");
 
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     private static bool Grouped(GoldenObservation observation) => Counts.ContainsKey(observation.Provider) && observation.Callable.EndsWith(".poll", StringComparison.Ordinal);
@@ -21,22 +17,21 @@ public static partial class FeatureStatusAdapters
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(Grouped).ToArray();
-        foreach (var group in records.GroupBy(record => (record.Provider, record.Test)))
-        {
-            // Execute every source call, including calls deduplicated by the exporter,
-            // before reading Expected or the recorded transport transcript.
-            var actual = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test.Split('.').Last());
-            foreach (var snapshot in actual)
+        await GoldenGroups.ReplayAsync(records, record => (record.Provider, record.Test), async group =>
             {
-                if (snapshot.Entries.GetArrayLength() == 0)
-                    Assert.All(group, record => Assert.Empty(record.Record.GetProperty("enumeration").EnumerateArray()));
-                else
-                    Assert.Contains(group.SelectMany(record => record.Record.GetProperty("enumeration").EnumerateArray()), recorded => JsonElement.DeepEquals(snapshot.Entries, recorded));
-            }
-            var expected = group.Select(RecordedKey).ToHashSet(StringComparer.Ordinal);
-            Assert.Equal(group.Count(), expected.Count);
-            Assert.Equal(expected.Order(StringComparer.Ordinal), actual.Select(SnapshotKey).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
-        }
+                // Execute every source call, including calls deduplicated by the exporter,
+                // before reading Expected or the recorded transport transcript.
+                var actual = await RunSourceScenarioAsync(group.Key.Provider, group.Key.Test.Split('.').Last());
+                foreach (var snapshot in actual)
+                {
+                    if (snapshot.Entries.GetArrayLength() == 0)
+                        Assert.All(group, record => Assert.Empty(record.Record.GetProperty("enumeration").EnumerateArray()));
+                    else
+                        Assert.Contains(group.SelectMany(record => record.Record.GetProperty("enumeration").EnumerateArray()), recorded => JsonElement.DeepEquals(snapshot.Entries, recorded));
+                }
+                return actual.Select(SnapshotKey);
+            },
+            RecordedKey, key => key.Provider + "." + key.Test);
         return records;
     }
 

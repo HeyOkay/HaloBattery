@@ -94,8 +94,9 @@ public sealed class MemoryTrimmerTests
     {
         var clock = new Clock(); var changes = new List<LifecycleSignal>();
         using var events = new ModernLifecycleEvents(changes.Add, clock);
+        // halo/device_events.py (#569): one refresh 1.2 s after the last device event.
         events.DeviceChanged(); clock.Advance(TimeSpan.FromMilliseconds(300)); events.DeviceChanged();
-        clock.Advance(TimeSpan.FromMilliseconds(349)); Assert.Empty(changes);
+        clock.Advance(TimeSpan.FromMilliseconds(1199)); Assert.Empty(changes);
         clock.Advance(TimeSpan.FromMilliseconds(1)); Assert.Equal(LifecycleSignal.DevicesChanged, Assert.Single(changes));
         events.DeviceChanged(); events.Dispose(); clock.FireDisposedCallbacks(); Assert.Single(changes);
     }

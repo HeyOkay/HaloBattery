@@ -1,6 +1,7 @@
 using System.Text.Json;
 using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Providers.Generic;
+using HaloBattery.Core.Providers.Vendors;
 using HaloBattery.Core.Transport;
 
 namespace HaloBattery.Tests.Golden;
@@ -32,6 +33,9 @@ public static partial class AuroraSinowealthAdapters
                 {
                     var rows = owner.Entries.Where(e => e.GetProperty("product_id").GetInt32() == pid).ToArray();
                     if (!owner.Enumerations.Any(prior => JsonElement.DeepEquals(JsonSerializer.SerializeToElement(prior), JsonSerializer.SerializeToElement(rows)))) owner.Enumerations.Add(rows);
+                    // glorious.py poll: `wired` (the model's cable ids) is the next returned list
+                    if (GloriousProvider.Models.TryGetValue((ushort)pid, out var model))
+                        AddDistinct(owner.Enumerations, owner.Entries.Where(e => model.Wired.ContainsKey((ushort)e.GetProperty("product_id").GetInt32())).ToArray());
                 }
             }
             else if (owner.Module is "io_aurora" or "lamzu_sw") Assert.Contains(owner.OpenedPaths, p => p.AsSpan().SequenceEqual(path));
@@ -130,7 +134,24 @@ public static partial class AuroraSinowealthAdapters
     private static async Task<Snapshot> Poll(Fixture f, IDeviceProvider provider)
     {
         f.ResetTrace(); var result = await provider.PollAsync(); Assert.Equal(f.Opens, f.Closes);
+        if (f.Module == "io_aurora") ObserveIoControls(f, result);
         return new(f.Steps.ToArray(), JsonSerializer.SerializeToElement(new Dictionary<string, object?> { ["return"] = result.Select(VendorWaveOneAdapters.Status).ToArray() }), EnumerationSnapshot(f));
+    }
+    // io_aurora.py candidate(): its `control` list comprehension is a returned list of HID
+    // dicts, which the exporter records (deduplicated). poll() asks for the cable first and
+    // for the receiver only when the cable gave no reading.
+    private static JsonElement[] IoControl(JsonElement[] entries, ushort? pid) =>
+        entries.Where(e => RawInfo(e) is var d && IoAuroraProvider.IsAurora(d, pid) && d.Path.Length != 0 && d.InterfaceNumber == 1 && d.UsagePage == 0xff02 && d.Usage == 2).ToArray();
+    private static void AddDistinct(List<JsonElement[]> enumerations, JsonElement[] rows)
+    {
+        if (rows.Length != 0 && !enumerations.Any(prior => JsonElement.DeepEquals(JsonSerializer.SerializeToElement(prior), JsonSerializer.SerializeToElement(rows)))) enumerations.Add(rows);
+    }
+    private static void ObserveIoControls(Fixture f, IReadOnlyList<DeviceStatus> result)
+    {
+        if (!f.Entries.Any(e => IoAuroraProvider.IsAurora(RawInfo(e)))) return;
+        var cable = IoControl(f.Entries, IoAuroraProvider.WiredProductId); AddDistinct(f.Enumerations, cable);
+        bool cableRead = cable.Length == 1 && result is [{ Online: true }] && f.OpenedPaths.Count > 0 && f.OpenedPaths[^1].AsSpan().SequenceEqual(Bytes(cable[0].GetProperty("path")));
+        if (!cableRead) AddDistinct(f.Enumerations, IoControl(f.Entries, IoAuroraProvider.ProductId));
     }
     private static readonly byte[] AuroraQuery = Convert.FromHexString("00000002020083").Concat(new byte[58]).ToArray();
     private static readonly byte[] IoQuery = Convert.FromHexString("0804000000000000000000000000000049");

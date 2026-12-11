@@ -130,6 +130,13 @@ known obsolete Python application payload and updater leftovers inside the
 selected application directory while preserving profiles and user data. It
 closes only verified processes belonging to that installation gracefully and
 fails closed if they remain in use; it does not kill a portable copy elsewhere.
+Because the install folder is user-selectable, `_internal`/`_internal.old` are
+removed only when they are a link-free v1.18 PyInstaller runtime
+(`base_library.zip` plus `python3*.dll`); uninstall never deletes a folder
+recursively. `scripts/verify_installer_safety.ps1 -CompilerPath <ISCC.exe>
+-Workspace <dir>` compiles those guards, the relocation guard and the real
+`[InstallDelete]` entries into a no-registry fixture setup and runs them against
+disposable folders; `tests.yml` runs it on every pull request.
 
 Normal per-user installation creates its uninstall/shortcut/optional-autostart
 entries. For local tests without touching real user registry/profile state,

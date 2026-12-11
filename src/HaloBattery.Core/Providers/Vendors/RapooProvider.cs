@@ -16,8 +16,34 @@ public sealed class RapooProvider : IDeviceProvider
     {
         [0x1413] = ("Rapoo VT7 (Gen-2)", "mouse", 0x1413), [0x4613] = ("Rapoo VT7 (Gen-2)", "mouse", 0x1413),
         [0x1924] = ("Rapoo V700DIY-98", "keyboard", 0x4824), [0x4824] = ("Rapoo V700DIY-98", "keyboard", 0x4824),
-        [0x14a9] = ("Rapoo VT9 Pro V2", "mouse", 0x14a9), [0x185a] = ("Rapoo VT9 Pro", "mouse", 0x185a)
+        [0x14a9] = ("Rapoo VT9 Pro V2", "mouse", 0x14a9), [0x185a] = ("Rapoo VT9 Pro", "mouse", 0x185a),
+        // The VT9 Pro on its charging cable shares the receiver's icon (#109, Python 3cd834d8).
+        [0x418a] = ("Rapoo VT9 Pro", "mouse", 0x185a)
     };
+    public const ushort Vt9ProReceiver = 0x185a, Vt9ProCable = 0x418a;
+    /// <summary>VT9 Pro paths listened to per poll, shared by the receiver (185a) and the cable
+    /// (418a). Each path is 16 reads of 250 ms (~4 s), so a budget per id let one poll block ~24 s
+    /// with both enumerated; one shared budget keeps a poll to ~12 s. Python's comment sizes its
+    /// budget for one id inside its 20 s deadline but gives each id its own; this is the deliberate
+    /// fix. While the cable is enumerated the receiver leaves one path for it.</summary>
+    public const int Vt9MaxPathsPerPoll = 3;
+    private static bool IsVt9Pro(ushort pid) => pid is Vt9ProReceiver or Vt9ProCable;
+    /// <summary>
+    /// rapoo.py vt9pro_candidates (#109, Python 1122545d): the VT9 Pro's vendor collections on
+    /// interface 1 by exact path, never folded by usage (Windows lists ff00:0002 twice), the
+    /// two known usages in order 0002, 000e.
+    /// </summary>
+    public static IReadOnlyList<HidDeviceInfo> Vt9ProCandidates(IReadOnlyList<HidDeviceInfo> infos, ushort pid)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal); var mine = new List<HidDeviceInfo>();
+        foreach (var d in infos)
+        {
+            if (d.ProductId != pid || d.VendorId != 0x24ae || d.InterfaceNumber != 1 || d.UsagePage != 0xff00 || d.Usage is not (2 or 14)) continue;
+            if (!seen.Add(Convert.ToHexString(d.Path))) continue;
+            mine.Add(d);
+        }
+        return mine.OrderBy(d => d.Usage == 2 ? 0 : 1).ToArray();
+    }
     private readonly IHidTransport transport;
     private readonly IClock clock;
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -59,7 +85,7 @@ public sealed class RapooProvider : IDeviceProvider
         try
         {
             try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); }
-            catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("    open: " + e.Message); return null; }
+            catch (Exception e) when (IsIo(e)) { diagnostics.Add("    open: " + e.Message); return null; }
             for (int i = 0; i < attempts; i++)
             {
                 token.ThrowIfCancellationRequested(); var r = dev.Read(64, 250); token.ThrowIfCancellationRequested(); if (r.Length == 0) continue;
@@ -77,36 +103,82 @@ public sealed class RapooProvider : IDeviceProvider
     {
         token.ThrowIfCancellationRequested(); diagnostics.Clear(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(0x24ae); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
-        token.ThrowIfCancellationRequested(); var found = new Dictionary<string, List<(int Level, bool Charging, string Name, string Kind)>>(StringComparer.Ordinal);
+        token.ThrowIfCancellationRequested(); var found = new Dictionary<string, List<(int? Level, bool Charging, string Name, string Kind)>>(StringComparer.Ordinal);
+        bool cableSeen = false, receiverSeen = false; var vt9Heard = new Dictionary<ushort, (int Level, bool Charging)>();
+        int vt9PathsLeft = Vt9MaxPathsPerPoll; bool cableEnumerated = Vt9ProCandidates(infos, Vt9ProCable).Count != 0;
         foreach (var item in Pids)
         {
-            ushort pid = item.Key; var mine = infos.Where(d => d.ProductId == pid).ToArray();
-            if (pid == 0x185a) mine = mine.Where(d => d.VendorId == 0x24ae && d.InterfaceNumber == 1 && d.UsagePage == 0xff00 && d.Usage is 2 or 14).ToArray();
-            if (mine.Length == 0) { if (pid == 0x185a) { last.Remove("rapoo:185a"); chosen.Remove(pid); quiet.Remove(pid); } continue; }
+            ushort pid = item.Key; bool vt9 = IsVt9Pro(pid);
+            var mine = vt9 ? Vt9ProCandidates(infos, pid).ToArray() : infos.Where(d => d.ProductId == pid).ToArray();
+            if (pid == Vt9ProCable) cableSeen = mine.Length != 0;
+            if (pid == Vt9ProReceiver) receiverSeen = mine.Length != 0;
+            if (mine.Length == 0) { if (pid == Vt9ProReceiver) { last.Remove("rapoo:185a"); chosen.Remove(pid); quiet.Remove(pid); } continue; }
             string key = $"rapoo:{item.Value.Logical:x4}"; meta[key] = (item.Value.Name, item.Value.Kind); diagnostics.Add($"[Rapoo] pid={pid:x4} '{item.Value.Name}' '{(mine[0].Product ?? "").Trim()}'");
-            var order = Candidates(mine).ToArray(); chosen.TryGetValue(pid, out var knownPath); if (knownPath is { Length: > 0 }) order = order.OrderBy(d => !d.Path.AsSpan().SequenceEqual(knownPath)).ToArray();
-            int silence = quiet.GetValueOrDefault(pid); bool deep = knownPath is null && (silence == 0 || silence % 5 == 0); var budget = order.Take(deep ? pid == 0x185a ? 2 : 3 : 1).ToArray();
+            var order = vt9 ? mine : Candidates(mine).ToArray(); chosen.TryGetValue(pid, out var knownPath); if (knownPath is { Length: > 0 }) order = order.OrderBy(d => !d.Path.AsSpan().SequenceEqual(knownPath)).ToArray();
+            // VT9_PRO_MAX_PATHS = MAX_CANDIDATES = 3 (0002 twice + 000e, #109)
+            int silence = quiet.GetValueOrDefault(pid); bool deep = knownPath is null && (silence == 0 || silence % 5 == 0); int paths = deep ? 3 : 1;
+            if (vt9) paths = Math.Min(paths, vt9PathsLeft - (pid == Vt9ProReceiver && cableEnumerated ? 1 : 0));
+            var budget = order.Take(Math.Max(paths, 0)).ToArray();
+            if (budget.Length == 0) { diagnostics.Add("  VT9 Pro listening budget spent this poll"); continue; }
+            if (vt9) vt9PathsLeft -= budget.Length;
             (int Level, bool Charging)? got = null;
             for (int n = 0; n < budget.Length; n++)
             {
                 var d = budget[n]; diagnostics.Add($"  listening on iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
-                got = await Listen(d.Path, pid == 0x185a ? 16 : n == 0 ? 12 : 4, pid == 0x185a, token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
+                got = await Listen(d.Path, vt9 ? 16 : n == 0 ? 12 : 4, vt9, token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
                 if (got is null) continue; chosen[pid] = d.Path.ToArray(); break;
             }
-            if (got is { } reading) { quiet[pid] = 0; if (!found.TryGetValue(key, out var rows)) found[key] = rows = []; rows.Add((reading.Level, reading.Charging, item.Value.Name, item.Value.Kind)); }
+            if (got is { } reading)
+            {
+                quiet[pid] = 0; if (vt9) vt9Heard[pid] = reading;
+                if (!found.TryGetValue(key, out var rows)) found[key] = rows = []; rows.Add((reading.Level, reading.Charging, item.Value.Name, item.Value.Kind));
+            }
             else { quiet[pid] = silence + 1; diagnostics.Add(last.ContainsKey(key) ? "  nothing heard; keeping the last level, greyed out" : "  nothing heard yet and no earlier level"); }
+        }
+        // The charging cable (418a) may push nothing at all: its presence is the charging
+        // signal. When the cable itself sends a valid frame, its own level and state win
+        // (#109, review on #685; Python 4f3896f3, abb3ff73).
+        const string Vt9Key = "rapoo:185a";
+        if (cableSeen)
+        {
+            var label = meta.GetValueOrDefault(Vt9Key, (Name: "Rapoo VT9 Pro", Kind: "mouse"));
+            if (vt9Heard.TryGetValue(Vt9ProCable, out var cable))
+            {
+                found[Vt9Key] = [(cable.Level, cable.Charging, label.Name, label.Kind)];
+                diagnostics.Add($"[Rapoo] 418a on the cable answered: {cable.Level}%{(cable.Charging ? " charging" : ", not charging")}");
+            }
+            else if (vt9Heard.TryGetValue(Vt9ProReceiver, out var receiver))
+            {
+                found[Vt9Key] = [(receiver.Level, true, label.Name, label.Kind)];
+                diagnostics.Add("[Rapoo] 418a on the cable, silent: charging");
+            }
+            else
+            {
+                bool known = last.TryGetValue(Vt9Key, out var previous);
+                found[Vt9Key] = [(known ? previous.Level : null, true, label.Name, label.Kind)];
+                diagnostics.Add("[Rapoo] 418a on the cable: charging" + (known ? " with the last level" : ", no level yet"));
+            }
         }
         var output = new List<DeviceStatus>();
         foreach (var item in found)
         {
-            var reading = item.Value.OrderBy(r => !r.Charging).First(); double when = clock.UnixSeconds; token.ThrowIfCancellationRequested(); last[item.Key] = (reading.Level, reading.Charging, when);
+            // one device over two ids: a reading that reports charging wins
+            var reading = item.Value.OrderBy(r => !r.Charging).First(); double when = clock.UnixSeconds; token.ThrowIfCancellationRequested();
+            if (reading.Level is int level) last[item.Key] = (level, reading.Charging, when);
             output.Add(new(item.Key, reading.Name, reading.Level, reading.Charging, true, Name, Kind: reading.Kind));
         }
         double now = clock.UnixSeconds; token.ThrowIfCancellationRequested();
         foreach (var item in last)
         {
-            if (found.ContainsKey(item.Key) || now - item.Value.When >= 300) continue;
-            var label = meta.GetValueOrDefault(item.Key, (Name: "Rapoo device", Kind: "mouse")); output.Add(new(item.Key, label.Name, item.Value.Level, item.Value.Charging, false, Name, Kind: label.Kind));
+            if (found.ContainsKey(item.Key)) continue;
+            // The VT9 Pro's receiver only forwards a frame while the mouse is awake: its last
+            // level is kept for as long as the receiver is plugged in (#109, Python 4f3896f3).
+            if (item.Key == Vt9Key) { if (!receiverSeen) continue; }
+            else if (now - item.Value.When >= 300) continue;
+            var label = meta.GetValueOrDefault(item.Key, (Name: "Rapoo device", Kind: "mouse"));
+            // A mouse that stopped answering is asleep or off, not on a charger: its last
+            // reading keeps the level, never the charging flag (#109; providers/rapoo.py #569).
+            output.Add(new(item.Key, label.Name, item.Value.Level, false, false, Name, Kind: label.Kind, WakeOnInput: true, Asleep: true));
         }
         token.ThrowIfCancellationRequested(); return output;
     }

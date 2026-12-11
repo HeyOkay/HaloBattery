@@ -131,6 +131,26 @@ public sealed class LinksRetentionTransportTests
         Assert.Null(status.Level); Assert.True(status.Charging); Assert.True(status.Online); test.Complete();
     }
 
+    [Fact]
+    public async Task Quantum610KeepsItsOwnKeyAndLastLevelNextToThe350()
+    {
+        // 652f8e25: one model table, one last value per product; the 610 is read on any interface-5 collection.
+        var q350 = Info(0x0ecb, 0x206b, 1, 0, 3, "JBL Quantum350 Wireless", "q350");
+        var q610 = Info(0x0ecb, 0x205c, 0xff13, 1, 5, "JBL Quantum 610 Wireless", "q610");
+        var steps = new List<HidReplayStep>
+        {
+            Enumerate(0x0ecb, q350, q610), Open(q350, "a"), Feature(0x68, 2, [0x68, 1], "a"), Feature(0x49, 2, [0x49, 60], "a"), Close("a"),
+            Open(q610, "b"), Feature(0x68, 2, [0x68, 1], "b"), Feature(0x49, 2, [0x49, 62], "b"), Close("b"),
+            Enumerate(0x0ecb, q350, q610), Open(q350, "c"), Feature(0x68, 2, [0x68, 1], "c"), Feature(0x49, 2, [0x49, 55], "c"), Close("c"),
+            Open(q610, "d"), Feature(0x68, 2, [0x68, 0], "d"), Close("d")
+        };
+        var test = new Replay(steps); var provider = test.Provider("jbl_quantum350");
+        Assert.Equal(new[] { ("jbl:206b", (int?)60, true), ("jbl:205c", (int?)62, true) }, (await provider.PollAsync()).Select(status => (status.Key, status.Level, status.Online)));
+        var second = await provider.PollAsync();
+        Assert.Equal(new[] { ("jbl:206b", (int?)55, true), ("jbl:205c", (int?)62, false) }, second.Select(status => (status.Key, status.Level, status.Online)));
+        Assert.Equal("JBL Quantum 610 Wireless", second[1].Name); Assert.False(second[1].ChargingKnown); test.Complete();
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(2)]
@@ -308,9 +328,20 @@ public sealed class LinksRetentionTransportTests
     }
 
     [Fact]
-    public async Task JblHidV3MissingFeatureCapsCannotOpenDataHandle()
+    public async Task JblHidV3UnknownFeatureCapsStillQueryWithTheRequestLength()
     {
-        var hid = Substitute.For<IHidTransport>(); var caps = Substitute.For<IGenericHidReportCaps>();
+        // jbl_hidv3.py (#687): length_at_least(d, "feature_report_byte_length", len(REQUEST)) lets an
+        // unknown length through, and report_length(...) or len(REQUEST) sends the 11-byte request.
+        var a = Info(0x0ecb, 0x2125, 0xff12, 1, path: "a");
+        var caps = Substitute.For<IGenericHidReportCaps>(); caps.Get(Arg.Any<byte[]>()).Returns((HidReportLengths?)null);
+        var steps = new List<HidReplayStep> { Enumerate(0x0ecb, a), Open(a, "a"), Send(true, JblRequest(11), "a"), Read(64, 250, JblReply(64), "a"), Close("a") };
+        var test = new Replay(steps); Assert.Equal(64, Assert.Single(await test.Provider("jbl_hidv3", caps).PollAsync()).Level); test.Complete();
+    }
+
+    [Fact]
+    public async Task JblHidV3KnownShortFeatureCapsCannotOpenDataHandle()
+    {
+        var hid = Substitute.For<IHidTransport>(); var caps = Substitute.For<IGenericHidReportCaps>(); caps.Get(Arg.Any<byte[]>()).Returns(new HidReportLengths(64, 0, 10));
         hid.Enumerate(0x0ecb, 0).Returns([Info(0x0ecb, 0x2125, 0xff12, 1)]);
         Assert.Empty(await new GenericHidProtocolProvider("jbl_hidv3", hid, reportCaps: caps).PollAsync()); Assert.Single(hid.ReceivedCalls());
     }

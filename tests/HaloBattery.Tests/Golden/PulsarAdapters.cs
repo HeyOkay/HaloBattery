@@ -7,27 +7,21 @@ namespace HaloBattery.Tests.Golden;
 
 public static partial class PulsarAdapters
 {
-    public static readonly IReadOnlyDictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal)
-    { ["pulsar"] = 83, ["pulsar_models"] = 19, ["compx"] = 724, ["atk_bitmouse"] = 47 };
+    public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("pulsar", "pulsar_models", "compx", "atk_bitmouse");
     private static bool Caps(GoldenObservation r) => r.Provider == "compx" && r.Callable is "output_length" or "_query_output_length";
     private static bool Grouped(GoldenObservation r) => Caps(r) || r.Provider == "pulsar" && r.Callable.StartsWith("PulsarProvider.", StringComparison.Ordinal);
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
-        var records = observations.Where(Grouped).ToArray(); var failures = new List<string>();
-        try { ReplayCaps(records.Where(Caps).ToArray()); } catch (Exception error) { failures.Add("CompX source metadata cache: " + error.Message[..Math.Min(900, error.Message.Length)]); }
-        foreach (var group in records.Where(r => !Caps(r)).GroupBy(r => r.Test))
-        {
-            try
+        var records = observations.Where(Grouped).ToArray();
+        await GoldenGroups.ReplayAsync(records.Where(Caps), _ => "CompX source metadata cache", group => ReplayCaps(group.ToArray()), CapsKey);
+        await GoldenGroups.ReplayAsync(records.Where(r => !Caps(r)), r => r.Test, async group =>
             {
                 var actual = await RunSourceScenarioAsync(group.Key);
-                var expected = group.Select(r => r.Callable == "PulsarProvider.poll" ? RecordedPollKey(r) : StateKey(r.Callable, r.Inputs, r.Expected.GetProperty("return"))).ToHashSet(StringComparer.Ordinal);
-                var keys = actual.Polls.Where(s => s.HasGoldenOracle).Select(SnapshotKey).Concat(actual.Calls.Select(CallKey)).ToHashSet(StringComparer.Ordinal);
-                Assert.Equal(group.Count(), expected.Count); Assert.True(expected.SetEquals(keys), Difference(group.Key, expected, keys));
-            }
-            catch (Exception error) { failures.Add(group.Key + ": " + error.GetType().Name + ": " + error.Message[..Math.Min(900, error.Message.Length)]); }
-        }
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures)); return records;
+                return actual.Polls.Where(s => s.HasGoldenOracle).Select(SnapshotKey).Concat(actual.Calls.Select(CallKey));
+            },
+            r => r.Callable == "PulsarProvider.poll" ? RecordedPollKey(r) : StateKey(r.Callable, r.Inputs, r.Expected.GetProperty("return")));
+        return records;
     }
     private sealed class Adapter : IGoldenScenarioAdapter
     {
@@ -44,18 +38,56 @@ public static partial class PulsarAdapters
                 ("compx", "make_request") => EncodedBytes(CompXProtocol.MakeRequest(), "list"),
                 ("compx", "parse_power") => Power(CompXProtocol.ParsePower(Bytes(input.GetProperty("r")))),
                 ("compx", "voltage_mv") => CompXProtocol.VoltageMv(Bytes(input.GetProperty("r"))),
+                ("compx", "set_output_query") => SetOutputQuery(r),
                 ("pulsar_models", "model_name") => PulsarModelNames.ModelName(input.GetProperty("cid").GetInt32(), input.GetProperty("mid").GetInt32()),
                 ("pulsar", "make_model_request") => EncodedBytes(PulsarProvider.MakeModelRequest(), "list"),
-                ("pulsar", "make_sonix_request") => EncodedBytes(PulsarProvider.MakeSonixRequest(), "list"),
+                ("pulsar", "make_sonix_request") => EncodedBytes(input.TryGetProperty("command", out var command) ? PulsarProvider.MakeSonixRequest(TupleBytes(command)) : PulsarProvider.MakeSonixRequest(), "list"),
                 ("pulsar", "parse_model") => Model(PulsarProvider.ParseModel(Bytes(input.GetProperty("r")))),
                 ("pulsar", "parse_sonix_power") => PulsarProvider.ParseSonixPower(Bytes(input.GetProperty("response"))),
-                ("atk_bitmouse", "make_request") => EncodedBytes(BitMouseProtocol.MakeRequest(input.GetProperty("command").GetInt32()), "list"),
+                ("pulsar", "parse_sonix_charging") => PulsarProvider.ParseSonixCharging(Bytes(input.GetProperty("response"))),
+                ("pulsar", "parse_b4") => Power(PulsarProvider.ParseB4(Bytes(input.GetProperty("response")), input.GetProperty("direct").GetBoolean())),
+                ("pulsar", "parse_me5_power") => Power(PulsarProvider.ParseMe5Power(Bytes(input.GetProperty("r")))),
+                ("pulsar", "me5_voltage_level") => PulsarLevels.Me5VoltageLevel(input.GetProperty("mv").GetInt32()),
+                ("pulsar", "me5_display_level") => PulsarLevels.Me5DisplayLevel(input.GetProperty("raw").GetInt32(), input.GetProperty("charging").GetBoolean(), OptionalInt(input, "mv")),
+                ("pulsar", "pulsar_voltage_level") => PulsarLevels.PulsarVoltageLevel(input.GetProperty("mv").GetInt32(), input.TryGetProperty("charging", out var charging) && charging.GetBoolean()),
+                ("pulsar", "pulsar_charge_start") => PulsarLevels.PulsarChargeStart(Anchor(input.GetProperty("anchor")), input.GetProperty("target").GetInt32(), input.GetProperty("now").GetDouble()),
+                ("atk_bitmouse", "make_request") => EncodedBytes(BitMouseProtocol.MakeRequest(input.GetProperty("command").GetInt32(),
+                    input.TryGetProperty("target", out var target) ? target.GetInt32() : 1, OptionalInt(input, "checksum")), "list"),
                 ("atk_bitmouse", "parse_reply") => BitMouseProtocol.ParseReply(Bytes(input.GetProperty("r")), input.GetProperty("command").GetInt32()),
+                ("atk_bitmouse", "parse_zero_reply") => BitMouseProtocol.ParseZeroReply(Bytes(input.GetProperty("r")), input.GetProperty("command").GetInt32()),
                 ("atk_bitmouse", "pick") => Pick(input.GetProperty("infos")),
+                // me5_awake_seconds returns the exporting host's QueryUnbiasedInterruptTime:
+                // no C# run can reproduce that value, so those records stay pending.
                 _ => throw new InvalidDataException(r.Identity)
             };
             return ValueTask.FromResult(GoldenResult.Returned(result));
         }
+    }
+    private static int? OptionalInt(JsonElement input, string name) => input.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null ? value.GetInt32() : null;
+    /// <summary>compx.set_output_query against tests/test_pulsar.py SetOutputQueryCancelTests'
+    /// fake kernel32/hid.dll, through the production HidApiNative SET_REPORT channel.</summary>
+    private static object? SetOutputQuery(GoldenObservation r)
+    {
+        byte[][] answers = r.Test switch
+        {
+            "test_pulsar.SetOutputQueryCancelTests.test_a_timed_out_read_is_waited_for_before_its_buffers_are_released" => [],
+            "test_pulsar.SetOutputQueryCancelTests.test_the_power_reply_is_returned_after_other_reports" => [SetReportMouseReport(), SetReportPowerReply()],
+            _ => throw new InvalidDataException("Unsourced set_output_query context: " + r.Test)
+        };
+        var api = new FakeHidSetReportApi(answers);
+        byte[]? reply = CompXProtocol.SetOutputQuery(new HaloBattery.Core.Transport.HidApiNative(null, api), Bytes(r.Inputs.GetProperty("path")), r.Inputs.GetProperty("timeout_ms").GetInt32());
+        return reply is null ? null : EncodedBytes(reply);
+    }
+    // test_the_power_reply_is_returned_after_other_reports: a mouse movement report, then
+    // make_request() with level 64 and the power flag set, its checksum recomputed.
+    internal static byte[] SetReportMouseReport() => [0x01, 0x00, 0x05, 0x00, .. new byte[13]];
+    internal static byte[] SetReportPowerReply()
+    { var power = CompXProtocol.MakeRequest(); power[6] = 64; power[7] = 1; power[16] = (byte)CompXProtocol.Checksum(power.AsSpan(0, 16)); return power; }
+    private static byte[] TupleBytes(JsonElement value) => (value.ValueKind == JsonValueKind.Object ? value.GetProperty("tuple") : value).EnumerateArray().Select(v => checked((byte)v.GetInt32())).ToArray();
+    private static (double When, int Level)? Anchor(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Null) return null;
+        var pair = value.GetProperty("tuple"); return (pair[0].GetDouble(), pair[1].GetInt32());
     }
     private static object? Pick(JsonElement infos)
     {

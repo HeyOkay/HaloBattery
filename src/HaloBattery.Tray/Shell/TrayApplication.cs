@@ -156,7 +156,7 @@ public sealed partial class TrayApplication : IDisposable
     {
         var device = Devices.FirstOrDefault(d => d.Key == key) ?? Devices.FirstOrDefault()
             ?? new DeviceStatus(PlaceholderKey, Tr("menu.no_devices"), Online:false);
-        return preferences.RenderOptions(device,size,lightTaskbar,0);
+        return preferences.RenderOptions(device.WithPowerState(),size,lightTaskbar,0);
     }
 
 
@@ -262,7 +262,10 @@ public sealed partial class TrayApplication : IDisposable
                 registrations.Add(new(provider, interval));
             }
         }
-        polling = new(registrations);
+        // Merge notes are informational, not errors: they go to the log file only, never
+        // to the smoke-test error list. The coordinator calls this under its lock, so only
+        // enqueue here.
+        polling = new(registrations, log: line => presentation.Dispatch(() => { if (!disposed) LogInfo(line); }));
         ApplyInitialProviderPreferences();
         InitializeUpdateService(allowUpdateInstall);
         polling.Updated += QueueSnapshot;
@@ -325,6 +328,9 @@ public sealed partial class TrayApplication : IDisposable
             {
                 bool quiet = pollingSettings.QuietFullscreen && icons.QueryFullscreenState();
                 bool refresh = Interlocked.Exchange(ref refreshRequested, 0) != 0;
+                // #604: a game going full screen stops the receiver refresh polls at once,
+                // not at the next scheduled poll (halo_battery.pyw configure(refresh=...)).
+                polling.SetRefreshEnabled(!quiet);
                 if (!quiet || refresh || uptime.Elapsed.TotalSeconds - lastQuietPoll >= 300)
                 {
                     _ = PumpOnceAsync(); // Per-slot leases bound concurrency; one slow provider never delays admission for peers.
@@ -365,8 +371,10 @@ public sealed partial class TrayApplication : IDisposable
             if (reportedErrors.Add(error)) { if (reportedErrors.Count > 128) reportedErrors.Clear(); Log(error); }
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var freshStatuses = new List<DeviceStatus>();
-        foreach (var status in snapshot.Statuses)
+        foreach (var reported in snapshot.Statuses)
         {
+            // with_power_state (#569): full at a live charging 100 %, never charging while asleep.
+            var status = reported.WithPowerState();
             if (!StatusEnabled(status, snapshot)) continue;
             if(snapshot.FreshKeys.Contains(status.Key))dayHistory.Observe(status,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d);
             if (preferences.Hidden(status.Key)) continue;
@@ -414,9 +422,11 @@ public sealed partial class TrayApplication : IDisposable
                 string left = Flag("time_left", true) && TrayTooltipCache.UsesEta(status) && history.SecondsLeft(status.Key, status.Level) is double seconds ? localizer.FormatLeft(seconds, Language) : "";
                 string tooltip = status.Key == PlaceholderKey ? Tr("menu.no_devices") : tooltipCache.Get(localizer,status,DisplayName(status),left,Language);
                 var desired = (renderOptions, tooltip);
-                if(selectedAsset is not null && renderOptions.Charging && renderOptions.Online && Flag("animation",true))activeCustom.Add((selectedAsset,renderOptions));
+                // icon_render_state (#569): a fully charged device shows a steady ring.
+                bool animate = renderOptions.Charging && renderOptions.Online && !status.Full && Flag("animation", true);
+                if(selectedAsset is not null && animate)activeCustom.Add((selectedAsset,renderOptions));
                 if (!force && rendered.TryGetValue(status.Key, out var previous) && previous == desired && renderedSelections.GetValueOrDefault(status.Key)==(selectedAsset??"")) continue;
-                if (renderOptions.Charging && renderOptions.Online && Flag("animation", true))
+                if (animate)
                 {
                     Interlocked.Increment(ref Diagnostics.TrayRuntimeMetrics.AnimationStatePublications);
                     var state = renderOptions;
@@ -451,7 +461,11 @@ public sealed partial class TrayApplication : IDisposable
     private void OnMessage(uint message, nuint wParam, nint lParam, int nativeMessageTime)
     {
         if(disposed)return;
-        if (message == 0x0219 && wParam == 7) { lifecycle.DeviceChanged(); return; }
+        switch (DeviceEvents.Classify(message, wParam))
+        {
+            case DeviceEvents.Device: lifecycle.DeviceChanged(); return;
+            case DeviceEvents.Resume: lifecycle.Resumed(); return;
+        }
         if (message == 0x0016 && wParam != 0) { presentation.Exit(); return; }
         if (lifecyclePolicy.Message(message) == TrayLifecycleAction.ExplorerRestarted)
         {
@@ -640,6 +654,13 @@ public sealed partial class TrayApplication : IDisposable
     { try { history.Save(force);dayHistory.Save(force,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Log(error); } }
     private void Log(Exception error)
         => Log(error.ToString());
+    private void LogInfo(string line)
+    {
+        Trace.WriteLine(line); Diagnostics.TrayTrace.Log(line);
+        if (options.Demo) return;
+        try { Directory.CreateDirectory(paths.DataDirectory); File.AppendAllText(paths.LogPath, $"{DateTimeOffset.Now:O} {line}\n", new UTF8Encoding(false)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Trace.WriteLine(e); }
+    }
     private void Log(string error)
     {
         Trace.WriteLine(error); Diagnostics.TrayTrace.Log(error);
