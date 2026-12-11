@@ -6,6 +6,52 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed in the C# app (review of the pre-release port)
+
+Several of these intentionally differ from the Python app.
+
+- Darmoshark Telink mice show "fully charged" when the receiver reports power state 2.
+- ATK N9 Pro: the serial port opens with DTR and RTS on, so receivers that wait for the
+  host's "port open" signal answer.
+- Standard HID battery: the list of all HID devices is no longer re-read in full every
+  30 s when one interface cannot be listed; it is re-read only when devices change.
+- Automatic updates:
+  - The last readiness check and the update handoff are one step, so Settings can no
+    longer open just before the app closes to install.
+  - "Check now" no longer waits behind an automatic attempt.
+  - Source, QA and demo runs no longer record a permanent "don't auto-update" block.
+  - A manual retry clears the old failure record in the saved settings at once.
+- Installer: `_internal` (the v1.18 runtime folder) is deleted only when it really is the
+  v1.18 PyInstaller runtime, so a user-chosen install folder's own `_internal` is kept.
+  The install-folder guard now has behavioural checks that CI compiles and runs.
+- Kept readings no longer show "charging" after a device goes quiet. HyperX Haste keeps
+  its last reading for at most 300 s. Semico, Niceboy, CROCIRIS, EVGA, Piao and Scyrox
+  readings that are kept show as asleep.
+- BatteryHub readers (Niceboy, Piao, Scyrox, Semico, Press Play) accept unknown report
+  lengths. They refuse a collection only when Windows reports a length too short for
+  the exchange.
+- Fractal: a report length of 0 reported by Windows counts as too short, not unknown.
+- Rapoo VT9 Pro: the receiver and cable share one listening budget, so one poll can no
+  longer block for about 24 s.
+- Reliability:
+  - An invalid device path, or a failed report-length lookup, skips that collection
+    instead of failing the whole reader.
+  - Report-length lookups that fail are retried after 30 s.
+  - Reply timeouts use a monotonic clock.
+  - Logitech rolls back its per-receiver caches when a read times out or is cancelled.
+  - Phone Link treats any icon decode failure as "unconfirmed".
+  - The ATK F1 V3 SET_REPORT read keeps a reply that arrives while it is being
+    cancelled.
+- Diagnostics:
+  - The "standard-HID copy hidden" and Phone Link fallback lines are logged again,
+    once per device.
+  - The NuPhy Halo96 reader keeps only its last 20 diagnostic lines.
+- Tests:
+  - The golden "pending" list is pinned to an explicit allowlist.
+  - Discovery mode can no longer produce a passing run.
+  - Device-list normalisation drops only list-comprehension filters, not real
+    re-enumerations.
+
 ### Ported from the Python `pre-release` branch
 
 Every change merged into the Python app's `pre-release` branch after v1.18.0, up to
