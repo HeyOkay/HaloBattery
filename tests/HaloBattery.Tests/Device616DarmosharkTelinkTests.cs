@@ -76,13 +76,13 @@ public sealed class Device616DarmosharkTelinkTests
     }
 
     [Theory]
-    [InlineData(1, true)] [InlineData(2, true)]
-    public async Task ChargingSetsTheFlagAndFullSetsIt(int power, bool charging)
+    [InlineData(1, true, false)] [InlineData(2, true, true)]
+    public async Task ChargingSetsTheFlagAndFullSetsBoth(int power, bool charging, bool full)
     {
-        // Python also sets full=True for power 2; DeviceStatus has no Full field yet.
         var frame = H($"51 06 01 00 8A 24 10 FF 05 01 09 4A 0{power}");
         var (output, _) = await Poll(new FakeDevice(Frames(("recv", 0x03, Bond), ("recv", 0x06, frame))));
-        Assert.Equal(charging, Assert.Single(output).Charging);
+        var s = Assert.Single(output);
+        Assert.Equal((charging, full), (s.Charging, s.Full));
     }
 
     [Fact]

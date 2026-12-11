@@ -150,9 +150,7 @@ public sealed class DarmosharkTelinkProvider : IDeviceProvider
         if (s.Level > 100 || s.Power > 2) { diagnostics.Add($"  implausible level {s.Level} power {s.Power}"); return null; }
         if (receiver && !s.Linked) { diagnostics.Add($"  {model}: linked bit clear, no current reading"); return null; }
         bool charging = s.Power == 1, full = s.Power == 2;
-        // Python also sets full=True for power 2; DeviceStatus has no Full field on this branch,
-        // so "full" stays the charging flag it implies (charging=charging or full).
-        return new($"darmoshark_telink:{s.Product:x4}", $"Darmoshark {model}", s.Level, charging || full, true, Name, Kind: "mouse");
+        return new($"darmoshark_telink:{s.Product:x4}", $"Darmoshark {model}", s.Level, charging || full, true, Name, Kind: "mouse", Full: full);
     }
     private async Task<IReadOnlyList<DeviceStatus>> Poll(CancellationToken token)
     {
