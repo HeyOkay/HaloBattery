@@ -29,7 +29,7 @@ public sealed class SemicoProvider : IDeviceProvider
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
-    private (string Name, int Level, bool OnCable, double When)? last;
+    private (string Name, int Level, double When)? last;
     public string Name => "semico";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
 
@@ -122,11 +122,14 @@ public sealed class SemicoProvider : IDeviceProvider
             }
             // the cable id is present only while the keyboard is cabled to this PC
             bool onCable = cablePid is not null;
-            last = (name, parsed.Level, onCable, monotonic());
+            last = (name, parsed.Level, monotonic());
             return [new(Key, name, parsed.Level, onCable, true, "semico", Kind: "keyboard", ChargingKnown: onCable)];
         }
+        // A keyboard that stopped answering is asleep or off: its kept reading is greyed out without
+        // a charging state, like Pulsar's and Rapoo's (PR #1 review). The cable id that once meant
+        // charging says nothing about a keyboard that no longer answers.
         if (last is { } old && monotonic() - old.When <= AsleepKeepSeconds)
-            return [new(Key, old.Name, old.Level, old.OnCable, false, "semico", Kind: "keyboard", WakeOnInput: true, ChargingKnown: old.OnCable)];
+            return [new(Key, old.Name, old.Level, false, false, "semico", Kind: "keyboard", WakeOnInput: true, ChargingKnown: false, Asleep: true)];
         last = null;
         return [];
     }

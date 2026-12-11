@@ -107,9 +107,24 @@ public sealed class BhBatch2Tests
         await provider.PollAsync();
         transport.Device = new BhFakeHid(clock, replies: [SemicoReply(0, 0)]);
         var s = Assert.Single(await provider.PollAsync());
-        Assert.Equal((70, false, true, false), (s.Level, s.Online, s.WakeOnInput, s.ChargingKnown));
+        Assert.Equal((70, false, true, false, true), (s.Level, s.Online, s.WakeOnInput, s.ChargingKnown, s.Asleep));
         (transport.Infos, transport.Device) = ([], new BhFakeHid(clock));
         Assert.Empty(await provider.PollAsync());
+    }
+
+    [Fact]
+    public async Task SemicoKeptReadingDropsTheCableChargingState()
+    {
+        // Charging on the X98 cable, then the keyboard stops answering while the cable id is still
+        // listed: the kept reading is asleep with no charging state (PR #1 review).
+        var clock = new BhFakeClock();
+        var infos = new[] { SemicoInfo(), SemicoInfo(SemicoProvider.X98Cable, "c") };
+        var transport = new BhFakeTransport(infos, new BhFakeHid(clock, replies: [SemicoReply(81, 1)]));
+        var provider = new SemicoProvider(transport, clock);
+        Assert.True(Assert.Single(await provider.PollAsync()).Charging);
+        transport.Device = new BhFakeHid(clock, replies: [SemicoReply(0, 0)]);
+        var s = Assert.Single(await provider.PollAsync());
+        Assert.Equal((81, false, false, false, true), (s.Level, s.Online, s.Charging, s.ChargingKnown, s.Asleep));
     }
 
     [Fact]
