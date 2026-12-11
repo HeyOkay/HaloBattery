@@ -76,7 +76,7 @@ public sealed class EvgaProvider : IDeviceProvider
         IHidDevice device;
         token.ThrowIfCancellationRequested();
         try { device = transport.OpenPath(d.Path); }
-        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) { diagnostics.Add("  open: " + e.Message); return null; }
+        catch (Exception e) when (BatteryHubHid.IsIo(e)) { diagnostics.Add("  open: " + e.Message); return null; }
         try
         {
             double deadline = clock.UnixSeconds + DeadlineSeconds;

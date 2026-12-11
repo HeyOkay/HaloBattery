@@ -78,7 +78,7 @@ public sealed class ScyroxProvider : IDeviceProvider
         IHidDevice device;
         token.ThrowIfCancellationRequested();
         try { device = transport.OpenPath(path); }
-        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) { diagnostics.Add("  open: " + e.Message); return null; }
+        catch (Exception e) when (BatteryHubHid.IsIo(e)) { diagnostics.Add("  open: " + e.Message); return null; }
         try
         {
             for (int i = 0; i < 4; i++) { token.ThrowIfCancellationRequested(); if (device.Read(ReportLength, 30).Length == 0) break; }

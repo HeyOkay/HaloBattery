@@ -93,7 +93,7 @@ public sealed class PiaoProvider : IDeviceProvider
         IHidDevice device;
         token.ThrowIfCancellationRequested();
         try { device = transport.OpenPath(path); }
-        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) { diagnostics.Add("  open: " + e.Message); return null; }
+        catch (Exception e) when (BatteryHubHid.IsIo(e)) { diagnostics.Add("  open: " + e.Message); return null; }
         try
         {
             BatteryHubHid.SendFeature(device, MakeRequest(command, sub), nativeWriteErrorsAsNegative);

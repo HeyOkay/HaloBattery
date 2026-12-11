@@ -79,7 +79,7 @@ public sealed class RapooProvider : IDeviceProvider
         try
         {
             try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); }
-            catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("    open: " + e.Message); return null; }
+            catch (Exception e) when (IsIo(e)) { diagnostics.Add("    open: " + e.Message); return null; }
             for (int i = 0; i < attempts; i++)
             {
                 token.ThrowIfCancellationRequested(); var r = dev.Read(64, 250); token.ThrowIfCancellationRequested(); if (r.Length == 0) continue;

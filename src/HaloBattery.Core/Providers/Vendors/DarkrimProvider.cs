@@ -89,7 +89,7 @@ public sealed class DarkrimProvider : IDeviceProvider
     {
         IHidDevice dev;
         try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); }
-        catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("  open: " + e.Message); return null; }
+        catch (Exception e) when (IsIo(e)) { diagnostics.Add("  open: " + e.Message); return null; }
         int seq = NextSequence();
         try
         {

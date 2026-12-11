@@ -75,7 +75,7 @@ public sealed class KeychronProvider : IDeviceProvider
         try
         {
             try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(d.Path); token.ThrowIfCancellationRequested(); }
-            catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("  open: " + e.Message); return null; }
+            catch (Exception e) when (IsIo(e)) { diagnostics.Add("  open: " + e.Message); return null; }
             bool outputOk = OutputFallbackAllowed(d);
             for (int attempt = 0; attempt < 3; attempt++)
             {
@@ -187,7 +187,7 @@ public sealed class KeychronProvider : IDeviceProvider
     {
         IHidDevice dev;
         try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(d.Path); token.ThrowIfCancellationRequested(); }
-        catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("  [4K] open: " + e.Message); return null; }
+        catch (Exception e) when (IsIo(e)) { diagnostics.Add("  [4K] open: " + e.Message); return null; }
         try
         {
             for (int i = 0; i < 4; i++) { token.ThrowIfCancellationRequested(); if (dev.Read(64, 30).Length == 0) break; }
@@ -215,7 +215,7 @@ public sealed class KeychronProvider : IDeviceProvider
     {
         IHidDevice dev;
         try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(d.Path); token.ThrowIfCancellationRequested(); }
-        catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("  [1K] open: " + e.Message); return null; }
+        catch (Exception e) when (IsIo(e)) { diagnostics.Add("  [1K] open: " + e.Message); return null; }
         try
         {
             try { dev.SendFeatureReport([0x51, 0x06]); }
@@ -244,7 +244,7 @@ public sealed class KeychronProvider : IDeviceProvider
     {
         IHidDevice dev;
         try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(d.Path); token.ThrowIfCancellationRequested(); }
-        catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("  [keyboard] open: " + e.Message); return null; }
+        catch (Exception e) when (IsIo(e)) { diagnostics.Add("  [keyboard] open: " + e.Message); return null; }
         try
         {
             int? keyboardPid = pid;

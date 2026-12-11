@@ -124,7 +124,7 @@ public sealed class FantechProvider : IDeviceProvider
                 {
                     token.ThrowIfCancellationRequested(); reader = transport.OpenPath(d.Path); readers.Add(reader); reader = null; token.ThrowIfCancellationRequested();
                 }
-                catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) { }
+                catch (Exception e) when (IsIo(e)) { }
                 finally { if (reader is not null) try { reader.Dispose(); } catch (Exception) { } }
             }
             int sent;

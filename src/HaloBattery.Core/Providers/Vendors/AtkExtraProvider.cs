@@ -118,7 +118,7 @@ public sealed class AtkExtraProvider : IDeviceProvider
     {
         IHidDevice dev;
         try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); }
-        catch (Exception e) when (e is IOException or Win32Exception) { return null; }
+        catch (Exception e) when (IsIo(e)) { return null; }
         try
         {
             var hello = await Feature(dev, MakeMercuryHello(), token).ConfigureAwait(false);

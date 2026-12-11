@@ -84,7 +84,7 @@ public sealed class NuphyHalo96Reader : INuphyHalo96Reader
     {
         IHidDevice dev;
         try { dev = transport.OpenPath(path); }
-        catch (Exception e) when (e is IOException or Win32Exception) { Note("  open: " + e.Message); return; }
+        catch (Exception e) when (e is IOException or ArgumentException or Win32Exception) { Note("  open: " + e.Message); return; }
         var frame = new NuphyHalo96Frame();
         try
         {
@@ -185,7 +185,7 @@ public sealed class NuphyProvider : IDeviceProvider, IDisposable
         }
         IHidDevice dev;
         try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(picked.Path); token.ThrowIfCancellationRequested(); }
-        catch (Exception e) when (e is IOException or Win32Exception) { diagnostics.Add("[NuPhy] WH80 open: " + e.Message); return null; }
+        catch (Exception e) when (IsIo(e)) { diagnostics.Add("[NuPhy] WH80 open: " + e.Message); return null; }
         try
         {
             for (int i = 0; i < 4; i++) { token.ThrowIfCancellationRequested(); if (dev.Read(Wh80ReportLength, 30).Length == 0) break; }
