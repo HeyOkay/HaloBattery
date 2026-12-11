@@ -17,7 +17,7 @@ public sealed class CrocirisProvider : IDeviceProvider
     public const double DeadlineSeconds = 1.0, AsleepKeepSeconds = 300;
     public const string Key = "crociris:x7", FallbackName = "CROCIRIS X7";
     private readonly IHidTransport transport;
-    private readonly IClock clock;
+    private readonly Func<double> monotonic;
     private readonly IGenericHidReportCaps? caps;
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -26,9 +26,11 @@ public sealed class CrocirisProvider : IDeviceProvider
     public string Name => "crociris";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
 
-    public CrocirisProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null)
+    /// <param name="monotonicSeconds">Reply deadlines and the asleep hold window (default: a stopwatch, or the injected test clock).</param>
+    public CrocirisProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null,
+        Func<double>? monotonicSeconds = null)
     {
-        this.transport = transport; this.clock = clock ?? new SystemClock(); this.caps = caps ?? BatteryHubHid.DefaultCaps(transport);
+        this.transport = transport; monotonic = ProviderMonotonic.Resolve(monotonicSeconds, clock); this.caps = caps ?? BatteryHubHid.DefaultCaps(transport);
         this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative;
     }
 
@@ -77,8 +79,8 @@ public sealed class CrocirisProvider : IDeviceProvider
         {
             for (int i = 0; i < 4; i++) { token.ThrowIfCancellationRequested(); if (device.Read(ReportLength, 30).Length == 0) break; }
             token.ThrowIfCancellationRequested(); BatteryHubHid.Write(device, MakeRequest(), nativeWriteErrorsAsNegative);
-            double deadline = clock.UnixSeconds + DeadlineSeconds;
-            while (clock.UnixSeconds < deadline)
+            double deadline = monotonic() + DeadlineSeconds;
+            while (monotonic() < deadline)
             {
                 token.ThrowIfCancellationRequested(); var reply = device.Read(ReportLength, ReadTimeoutMs); token.ThrowIfCancellationRequested();
                 if (reply.Length == 0) continue;
@@ -107,10 +109,10 @@ public sealed class CrocirisProvider : IDeviceProvider
         {
             token.ThrowIfCancellationRequested();
             string name = DisplayName(d.Product);
-            last = (parsed.Level, parsed.Charging, clock.UnixSeconds, name);
+            last = (parsed.Level, parsed.Charging, monotonic(), name);
             return [new(Key, name, parsed.Level, parsed.Charging, true, "crociris", Kind: "mouse")];
         }
-        if (last is { } old && clock.UnixSeconds - old.When <= AsleepKeepSeconds)
+        if (last is { } old && monotonic() - old.When <= AsleepKeepSeconds)
             return [new(Key, old.Name, old.Level, old.Charging, false, "crociris", Kind: "mouse", WakeOnInput: true)];
         last = null;
         return [];

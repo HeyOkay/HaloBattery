@@ -34,6 +34,7 @@ public sealed class CompxMiceProvider : IDeviceProvider
     public static IReadOnlyList<ushort> Order { get; } = [ZenithCablePid, SharkoonPid, ZenithReceiverPid];
     private readonly IHidTransport transport;
     private readonly IClock clock;
+    private readonly Func<double> monotonic;
     private readonly IHyperXSessionFactory sessions;
     private readonly Func<HidDeviceInfo, HidReportLengths?> declaredLengths;
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -43,8 +44,10 @@ public sealed class CompxMiceProvider : IDeviceProvider
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     /// <param name="declaredLengths">The enumeration's report lengths. hidapi 0.15 on Windows leaves them
     /// out, so by default they are unknown (0 or missing counts as unknown, as in Python).</param>
-    public CompxMiceProvider(IHidTransport transport, IClock? clock = null, Func<HidDeviceInfo, HidReportLengths?>? declaredLengths = null)
-    { this.transport = transport; this.clock = clock ?? new SystemClock(); sessions = AuroraHidBackend.Sessions(transport); this.declaredLengths = declaredLengths ?? (_ => null); }
+    /// <param name="monotonicSeconds">The reply deadline's clock (default: a stopwatch, or the injected test clock).</param>
+    public CompxMiceProvider(IHidTransport transport, IClock? clock = null, Func<HidDeviceInfo, HidReportLengths?>? declaredLengths = null,
+        Func<double>? monotonicSeconds = null)
+    { this.transport = transport; this.clock = clock ?? new SystemClock(); monotonic = ProviderMonotonic.Resolve(monotonicSeconds, clock); sessions = AuroraHidBackend.Sessions(transport); this.declaredLengths = declaredLengths ?? (_ => null); }
     public void ForgetLastReadings() => last.Clear();
 
     /// <summary>The Sharkoon reply: 09 04 00, percentage in byte 6, charging in byte 7.</summary>
@@ -85,8 +88,8 @@ public sealed class CompxMiceProvider : IDeviceProvider
             command = sessions.Open(commandPath);
             reply = sessions.Open(replyPath);
             command.SendFeatureReport(CompXProtocol.MakeRequest());
-            double end = clock.UnixSeconds + TimeoutSeconds;
-            while (clock.UnixSeconds < end)
+            double end = monotonic() + TimeoutSeconds;
+            while (monotonic() < end)
             {
                 token.ThrowIfCancellationRequested();
                 var r = reply.Read(ReportLength, ReadTimeoutMs);
@@ -109,8 +112,8 @@ public sealed class CompxMiceProvider : IDeviceProvider
         {
             dev = sessions.Open(path);
             dev.Write(CompXProtocol.MakeRequest());
-            double end = clock.UnixSeconds + TimeoutSeconds;
-            while (clock.UnixSeconds < end)
+            double end = monotonic() + TimeoutSeconds;
+            while (monotonic() < end)
             {
                 token.ThrowIfCancellationRequested();
                 var r = dev.Read(ReportLength, ReadTimeoutMs);

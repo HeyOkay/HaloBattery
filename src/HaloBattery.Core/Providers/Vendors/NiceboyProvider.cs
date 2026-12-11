@@ -20,7 +20,7 @@ public sealed class NiceboyProvider : IDeviceProvider
     public static IReadOnlyList<int> Millivolts { get; } = [4200, 4100, 4000, 3900, 3800, 3700, 3500, 3400, 3200];
     public static IReadOnlyList<int> Percents { get; } = [100, 90, 80, 70, 60, 50, 40, 30, 20];
     private readonly IHidTransport transport;
-    private readonly IClock clock;
+    private readonly Func<double> monotonic;
     private readonly IGenericHidReportCaps? caps;
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -29,9 +29,11 @@ public sealed class NiceboyProvider : IDeviceProvider
     public string Name => "niceboy";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
 
-    public NiceboyProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null)
+    /// <param name="monotonicSeconds">Reply deadlines and the asleep hold window (default: a stopwatch, or the injected test clock).</param>
+    public NiceboyProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null,
+        Func<double>? monotonicSeconds = null)
     {
-        this.transport = transport; this.clock = clock ?? new SystemClock(); this.caps = caps ?? BatteryHubHid.DefaultCaps(transport);
+        this.transport = transport; monotonic = ProviderMonotonic.Resolve(monotonicSeconds, clock); this.caps = caps ?? BatteryHubHid.DefaultCaps(transport);
         this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative;
     }
 
@@ -118,10 +120,10 @@ public sealed class NiceboyProvider : IDeviceProvider
         if (Query(d.Path, token) is { } parsed)
         {
             token.ThrowIfCancellationRequested();
-            last = (parsed.Level, parsed.Charging, clock.UnixSeconds);
+            last = (parsed.Level, parsed.Charging, monotonic());
             return [new(Key, ModelName, parsed.Level, parsed.Charging, true, "niceboy", Kind: "mouse")];
         }
-        if (last is { } old && clock.UnixSeconds - old.When <= AsleepKeepSeconds)
+        if (last is { } old && monotonic() - old.When <= AsleepKeepSeconds)
             return [new(Key, ModelName, old.Level, old.Charging, false, "niceboy", Kind: "mouse", WakeOnInput: true)];
         last = null;
         return [];

@@ -1,4 +1,5 @@
 using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Providers.Vendors.Shared;
 using HaloBattery.Core.Transport;
 
 namespace HaloBattery.Core.Providers.Vendors;
@@ -19,14 +20,15 @@ public sealed class AtkN9Provider : IDeviceProvider, IRefreshIntervalProvider
     public const double Refresh = 5.0;
     public const string ModelName = "ATK N9 Pro";
     private readonly IAtkN9SerialTransport serial;
-    private readonly IClock clock;
+    private readonly Func<double> monotonic;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
     public string Name => "atk_n9";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public double? RefreshInterval { get; private set; }
-    public AtkN9Provider(IAtkN9SerialTransport? serial = null, IClock? clock = null)
-    { this.serial = serial ?? new AtkN9SerialTransport(); this.clock = clock ?? new SystemClock(); }
+    /// <param name="monotonicSeconds">The reply deadline's clock (default: a stopwatch, or the injected test clock).</param>
+    public AtkN9Provider(IAtkN9SerialTransport? serial = null, IClock? clock = null, Func<double>? monotonicSeconds = null)
+    { this.serial = serial ?? new AtkN9SerialTransport(); monotonic = ProviderMonotonic.Resolve(monotonicSeconds, clock); }
 
     public static byte[] MakeRequest(int command)
     {
@@ -57,8 +59,8 @@ public sealed class AtkN9Provider : IDeviceProvider, IRefreshIntervalProvider
         var request = MakeRequest(command);
         if (port.Write(request) != request.Length) { diagnostics.Add("  incomplete serial write"); return null; }
         var buffer = new List<byte>(FrameSize);
-        double deadline = clock.UnixSeconds + ReplyTimeoutSeconds;
-        while (clock.UnixSeconds < deadline)
+        double deadline = monotonic() + ReplyTimeoutSeconds;
+        while (monotonic() < deadline)
         {
             token.ThrowIfCancellationRequested();
             buffer.AddRange(port.Read(FrameSize - buffer.Count));

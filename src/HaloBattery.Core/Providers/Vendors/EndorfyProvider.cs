@@ -1,4 +1,5 @@
 using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Providers.Vendors.Shared;
 using HaloBattery.Core.Transport;
 
 namespace HaloBattery.Core.Providers.Vendors;
@@ -23,6 +24,7 @@ public sealed class EndorfyProvider : IDeviceProvider
     private static readonly byte[] BatteryMark = [0x05, 0x5D, 0x05, 0x00, 0xD6, 0x0C, 0x00];
     private readonly IHidTransport transport;
     private readonly IClock clock;
+    private readonly Func<double> monotonic;
     private readonly IHyperXSessionFactory sessions;
     private readonly Func<HidDeviceInfo, HidReportLengths?> declaredLengths;
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -31,8 +33,10 @@ public sealed class EndorfyProvider : IDeviceProvider
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     /// <param name="declaredLengths">The enumeration's report lengths; hidapi 0.15 on Windows leaves them
     /// out, so by default they are unknown and not checked, as in Python.</param>
-    public EndorfyProvider(IHidTransport transport, IClock? clock = null, Func<HidDeviceInfo, HidReportLengths?>? declaredLengths = null)
-    { this.transport = transport; this.clock = clock ?? new SystemClock(); sessions = AuroraHidBackend.Sessions(transport); this.declaredLengths = declaredLengths ?? (_ => null); }
+    /// <param name="monotonicSeconds">The reply deadline's clock (default: a stopwatch, or the injected test clock).</param>
+    public EndorfyProvider(IHidTransport transport, IClock? clock = null, Func<HidDeviceInfo, HidReportLengths?>? declaredLengths = null,
+        Func<double>? monotonicSeconds = null)
+    { this.transport = transport; this.clock = clock ?? new SystemClock(); monotonic = ProviderMonotonic.Resolve(monotonicSeconds, clock); sessions = AuroraHidBackend.Sessions(transport); this.declaredLengths = declaredLengths ?? (_ => null); }
 
     public static byte[] MakeRequest()
     { var request = new byte[ReportLength]; new byte[] { 0x06, 0x07, 0x80, 0x05, 0x5A, 0x03, 0x00, 0xD6, 0x0C, 0x00 }.CopyTo(request, 0); return request; }
@@ -73,9 +77,9 @@ public sealed class EndorfyProvider : IDeviceProvider
         {
             try { dev.Write(MakeRequest()); }
             catch (Exception e) when (IsIo(e)) { diagnostics.Add("  write: " + e.Message); return null; }
-            double deadline = clock.UnixSeconds + TimeoutSeconds;
+            double deadline = monotonic() + TimeoutSeconds;
             bool readError = false; byte[]? logged = null;
-            while (clock.UnixSeconds < deadline)
+            while (monotonic() < deadline)
             {
                 await clock.DelayAsync(TimeSpan.FromSeconds(ReadGapSeconds), token).ConfigureAwait(false);
                 byte[] report;

@@ -23,6 +23,7 @@ public sealed class PiaoProvider : IDeviceProvider
         [(0x1014, true), (0x1015, false), (0x1028, false), (0x1056, false)];
     private readonly IHidTransport transport;
     private readonly IClock clock;
+    private readonly Func<double> monotonic;
     private readonly IGenericHidReportCaps? caps;
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -31,9 +32,11 @@ public sealed class PiaoProvider : IDeviceProvider
     public string Name => "piao";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
 
-    public PiaoProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null)
+    /// <param name="monotonicSeconds">Reply deadlines and the asleep hold window (default: a stopwatch, or the injected test clock).</param>
+    public PiaoProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null,
+        Func<double>? monotonicSeconds = null)
     {
-        this.transport = transport; this.clock = clock ?? new SystemClock(); this.caps = caps ?? BatteryHubHid.DefaultCaps(transport);
+        this.transport = transport; this.clock = clock ?? new SystemClock(); monotonic = ProviderMonotonic.Resolve(monotonicSeconds, clock); this.caps = caps ?? BatteryHubHid.DefaultCaps(transport);
         this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative;
     }
 
@@ -143,11 +146,11 @@ public sealed class PiaoProvider : IDeviceProvider
             string key = $"piao:{pid:x4}";
             if (parsed is { } reading)
             {
-                last[pid] = (reading.Level, reading.Charging, clock.UnixSeconds);
+                last[pid] = (reading.Level, reading.Charging, monotonic());
                 output.Add(new(key, ModelName, reading.Level, reading.Charging, true, "piao", Kind: "mouse"));
                 continue;
             }
-            if (last.TryGetValue(pid, out var old) && clock.UnixSeconds - old.When <= AsleepKeepSeconds)
+            if (last.TryGetValue(pid, out var old) && monotonic() - old.When <= AsleepKeepSeconds)
                 output.Add(new(key, ModelName, old.Level, old.Charging, false, "piao", Kind: "mouse", WakeOnInput: true));
             else last.Remove(pid);
         }

@@ -21,7 +21,7 @@ public sealed class SemicoProvider : IDeviceProvider
     public static IReadOnlyList<ushort> Pids { get; } = [Dongle, X98Cable, Ak820Cable];
     private static readonly byte[] Command = [0xaa, 0x55, 0xcc, 0x33, 0x0e];
     private readonly IHidTransport transport;
-    private readonly IClock clock;
+    private readonly Func<double> monotonic;
     private readonly IGenericHidReportCaps? caps;
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -30,9 +30,11 @@ public sealed class SemicoProvider : IDeviceProvider
     public string Name => "semico";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
 
-    public SemicoProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null)
+    /// <param name="monotonicSeconds">Reply deadlines and the asleep hold window (default: a stopwatch, or the injected test clock).</param>
+    public SemicoProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null,
+        Func<double>? monotonicSeconds = null)
     {
-        this.transport = transport; this.clock = clock ?? new SystemClock(); this.caps = caps ?? BatteryHubHid.DefaultCaps(transport);
+        this.transport = transport; monotonic = ProviderMonotonic.Resolve(monotonicSeconds, clock); this.caps = caps ?? BatteryHubHid.DefaultCaps(transport);
         this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative;
     }
 
@@ -77,8 +79,8 @@ public sealed class SemicoProvider : IDeviceProvider
         {
             for (int i = 0; i < 4; i++) { token.ThrowIfCancellationRequested(); if (device.Read(ReportLength, 30).Length == 0) break; }
             token.ThrowIfCancellationRequested(); BatteryHubHid.Write(device, MakeRequest(), nativeWriteErrorsAsNegative);
-            double deadline = clock.UnixSeconds + ReadDeadlineSeconds;
-            while (clock.UnixSeconds < deadline)
+            double deadline = monotonic() + ReadDeadlineSeconds;
+            while (monotonic() < deadline)
             {
                 token.ThrowIfCancellationRequested(); var reply = device.Read(ReportLength, 100); token.ThrowIfCancellationRequested();
                 if (reply.Length == 0) continue;
@@ -118,10 +120,10 @@ public sealed class SemicoProvider : IDeviceProvider
             }
             // the cable id is present only while the keyboard is cabled to this PC
             bool onCable = cablePid is not null;
-            last = (name, parsed.Level, onCable, clock.UnixSeconds);
+            last = (name, parsed.Level, onCable, monotonic());
             return [new(Key, name, parsed.Level, onCable, true, "semico", Kind: "keyboard", ChargingKnown: onCable)];
         }
-        if (last is { } old && clock.UnixSeconds - old.When <= AsleepKeepSeconds)
+        if (last is { } old && monotonic() - old.When <= AsleepKeepSeconds)
             return [new(Key, old.Name, old.Level, old.OnCable, false, "semico", Kind: "keyboard", WakeOnInput: true, ChargingKnown: old.OnCable)];
         last = null;
         return [];

@@ -21,6 +21,7 @@ public sealed class EvgaProvider : IDeviceProvider
     public const string Key = "evga:x20", ModelName = "EVGA X20";
     private readonly IHidTransport transport;
     private readonly IClock clock;
+    private readonly Func<double> monotonic;
     private readonly IGenericHidReportCaps? caps;
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -29,9 +30,11 @@ public sealed class EvgaProvider : IDeviceProvider
     public string Name => "evga";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
 
-    public EvgaProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null)
+    /// <param name="monotonicSeconds">Reply deadlines and the asleep hold window (default: a stopwatch, or the injected test clock).</param>
+    public EvgaProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null,
+        Func<double>? monotonicSeconds = null)
     {
-        this.transport = transport; this.clock = clock ?? new SystemClock(); this.caps = caps ?? BatteryHubHid.DefaultCaps(transport);
+        this.transport = transport; this.clock = clock ?? new SystemClock(); monotonic = ProviderMonotonic.Resolve(monotonicSeconds, clock); this.caps = caps ?? BatteryHubHid.DefaultCaps(transport);
         this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative;
     }
 
@@ -79,8 +82,8 @@ public sealed class EvgaProvider : IDeviceProvider
         catch (Exception e) when (BatteryHubHid.IsIo(e)) { diagnostics.Add("  open: " + e.Message); return null; }
         try
         {
-            double deadline = clock.UnixSeconds + DeadlineSeconds;
-            while (clock.UnixSeconds < deadline)
+            double deadline = monotonic() + DeadlineSeconds;
+            while (monotonic() < deadline)
             {
                 token.ThrowIfCancellationRequested(); BatteryHubHid.SendFeature(device, MakeRequest(link), nativeWriteErrorsAsNegative);
                 await clock.DelayAsync(TimeSpan.FromSeconds(RetryDelaySeconds), token).ConfigureAwait(false);
@@ -120,11 +123,11 @@ public sealed class EvgaProvider : IDeviceProvider
             token.ThrowIfCancellationRequested();
             if (got is { Status: StatusOk } ok)
             {
-                last = (ok.Level, ok.Charging, clock.UnixSeconds);
+                last = (ok.Level, ok.Charging, monotonic());
                 return [new(Key, ModelName, ok.Level, ok.Charging, true, "evga", Kind: "mouse")];
             }
         }
-        if ((cable is not null || receiver is not null) && last is { } old && clock.UnixSeconds - old.When <= AsleepKeepSeconds)
+        if ((cable is not null || receiver is not null) && last is { } old && monotonic() - old.When <= AsleepKeepSeconds)
             return [new(Key, ModelName, old.Level, old.Charging, false, "evga", Kind: "mouse", WakeOnInput: true)];
         last = null;
         return [];

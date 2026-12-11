@@ -17,7 +17,7 @@ public sealed class ScyroxProvider : IDeviceProvider
     public const double AsleepKeepSeconds = 1800;
     public const string Key = "scyrox:v12m", ModelName = "Scyrox V12M";
     private readonly IHidTransport transport;
-    private readonly IClock clock;
+    private readonly Func<double> monotonic;
     private readonly IGenericHidReportCaps? caps;
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -28,9 +28,11 @@ public sealed class ScyroxProvider : IDeviceProvider
     /// <summary>Python DEADLINE_S (1.5 s); its test widens it to prove the early stop.</summary>
     public double DeadlineSeconds { get; init; } = 1.5;
 
-    public ScyroxProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null)
+    /// <param name="monotonicSeconds">Reply deadlines and the asleep hold window (default: a stopwatch, or the injected test clock).</param>
+    public ScyroxProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null, bool? nativeWriteErrorsAsNegative = null,
+        Func<double>? monotonicSeconds = null)
     {
-        this.transport = transport; this.clock = clock ?? new SystemClock(); this.caps = caps ?? BatteryHubHid.DefaultCaps(transport);
+        this.transport = transport; monotonic = ProviderMonotonic.Resolve(monotonicSeconds, clock); this.caps = caps ?? BatteryHubHid.DefaultCaps(transport);
         this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative;
     }
 
@@ -83,8 +85,8 @@ public sealed class ScyroxProvider : IDeviceProvider
         {
             for (int i = 0; i < 4; i++) { token.ThrowIfCancellationRequested(); if (device.Read(ReportLength, 30).Length == 0) break; }
             token.ThrowIfCancellationRequested(); BatteryHubHid.Write(device, MakeRequest(), nativeWriteErrorsAsNegative);
-            double deadline = clock.UnixSeconds + DeadlineSeconds;
-            while (clock.UnixSeconds < deadline)
+            double deadline = monotonic() + DeadlineSeconds;
+            while (monotonic() < deadline)
             {
                 token.ThrowIfCancellationRequested(); var reply = device.Read(ReportLength, ReadTimeoutMs); token.ThrowIfCancellationRequested();
                 if (reply.Length == 0) continue;
@@ -113,10 +115,10 @@ public sealed class ScyroxProvider : IDeviceProvider
         if (Query(d.Path, token) is int level)
         {
             token.ThrowIfCancellationRequested();
-            last = (level, clock.UnixSeconds);
+            last = (level, monotonic());
             return [new(Key, ModelName, level, false, true, "scyrox", Kind: "mouse", ChargingKnown: false)];
         }
-        if (last is { } old && clock.UnixSeconds - old.When <= AsleepKeepSeconds)
+        if (last is { } old && monotonic() - old.When <= AsleepKeepSeconds)
             return [new(Key, ModelName, old.Level, false, false, "scyrox", Kind: "mouse", WakeOnInput: true, ChargingKnown: false)];
         last = null;
         return [];
