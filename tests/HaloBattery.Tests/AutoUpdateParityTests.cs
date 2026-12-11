@@ -510,6 +510,35 @@ public sealed class InstallerDirectoryGuardContractTests
     }
 
     [Fact]
+    public void FolderGuardAndLegacyCleanupAreExecutedBehaviourallyInCi()
+    {
+        // The string checks above only pin the source. scripts/verify_installer_safety.ps1 compiles the
+        // production helpers and [InstallDelete] entries into a no-registry fixture setup and runs the
+        // #634 relocation cases plus the "_internal" guard cases against disposable folders.
+        string repository = ProviderContractTests.FindRepository();
+        string verifier = File.ReadAllText(Path.Combine(repository, "scripts", "verify_installer_safety.ps1")).Replace("\r\n", "\n");
+        foreach (string anchor in new[] { "'function InstallerFileAttributes(' 'function IsInstallProcess('",
+                     "'function ExistingInstallDirectoryError(' 'function InstallDirectoryError()'", "\"[InstallDelete]`n\" \"[UninstallDelete]`n\"" })
+            Assert.Contains(anchor, verifier);
+        string text = Script;
+        foreach (string anchor in new[] { "function InstallerFileAttributes(", "function IsInstallProcess(", "function ExistingInstallDirectoryError(",
+                     "function InstallDirectoryError()", "[InstallDelete]\n", "[UninstallDelete]\n", "[Code]\n" })
+            Assert.Contains(anchor, text);
+        Assert.True(text.IndexOf("function ExistingInstallDirectoryError(", StringComparison.Ordinal) < text.IndexOf("function InstallDirectoryError()", StringComparison.Ordinal));
+        foreach (string relocation in new[] { "fresh-install", "missing-old-folder", "empty-old-folder", "old-exe-blocks-relocation",
+                     "case-and-trailing-backslash-repair", "uninstaller-only-folder-blocks-relocation" })
+            Assert.Contains($"'{relocation}'", verifier);
+        foreach (string legacy in new[] { "legacy-runtime-removed", "unrelated-internal-kept", "unrelated-linked-internal-kept",
+                     "linked-legacy-runtime-refused", "internal-link-not-followed" })
+            Assert.Contains($"Case = '{legacy}'", verifier);
+        Assert.Contains("Uninstallable=no", verifier); Assert.Contains("CreateUninstallRegKey=no", verifier);
+        Assert.DoesNotContain("RegWrite", verifier); Assert.DoesNotContain("RegDelete", verifier);
+        string workflow = File.ReadAllText(Path.Combine(repository, ".github", "workflows", "tests.yml")).Replace("\r\n", "\n");
+        Assert.Contains("$iscc = ./scripts/get_inno.ps1 -ToolsDirectory (Join-Path $env:RUNNER_TEMP 'halo-inno-tools')\n", workflow);
+        Assert.Contains("./scripts/verify_installer_safety.ps1 -CompilerPath $iscc -Workspace (Join-Path $env:RUNNER_TEMP 'halo-installer-safety')\n", workflow);
+    }
+
+    [Fact]
     public void WritableProbeCannotOverwriteExistingUserFiles()
     {
         string text = Script;
