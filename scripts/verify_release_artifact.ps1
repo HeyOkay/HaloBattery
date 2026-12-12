@@ -36,6 +36,7 @@ function Read-NativeReleasePe([string]$Path) {
 [xml]$props = [IO.File]::ReadAllText((Join-Path $repository 'Directory.Build.props'))
 $version = $props.SelectSingleNode('/Project/PropertyGroup/HaloBatteryReleaseVersion').InnerText
 if ($version -notmatch '^\d+\.\d+\.\d+$' -or $version -cne '2.0.0') { throw 'Stage 4.4 requires canonical version 2.0.0.' }
+$whatsNew = & (Join-Path $PSScriptRoot 'verify_whats_new.ps1') -RepositoryRoot $repository -Version $version
 $PublishDirectory = [IO.Path]::GetFullPath($PublishDirectory).TrimEnd('\','/')
 Assert-NoReleaseLink $PublishDirectory
 $entries = @(Get-ChildItem -LiteralPath $PublishDirectory -Recurse -Force)
@@ -100,7 +101,7 @@ foreach ($name in @('HaloBattery.Core','HaloBattery.Tray')) {
 $receipt = [pscustomobject]@{ Schema = 1; Passed = $true; Version = $version; PublishDirectory = $PublishDirectory;
     Exe = [pscustomobject]@{ Name = 'HaloBattery.exe'; Bytes = (Get-Item -LiteralPath $exe).Length; SHA256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash; PE = $pe };
     HidSHA256 = $hidHash; ExecutableCount = 1; FileCount = $files.Count; TotalBytes = ($files | Measure-Object Length -Sum).Sum;
-    ForbiddenFiles = @(); PinnedDependencyResourceFiles = $seen.Count; DependencyChecks = $dependencyChecks.ToArray(); VendorRuntimeClosure = 'Pinned self-contained WindowsAppSDK payload retained; no guessed DLL pruning.' }
+    ForbiddenFiles = @(); PinnedDependencyResourceFiles = $seen.Count; DependencyChecks = $dependencyChecks.ToArray(); WhatsNew = $whatsNew; VendorRuntimeClosure = 'Pinned self-contained WindowsAppSDK payload retained; no guessed DLL pruning.' }
 if ($ReceiptPath) {
     $ReceiptPath = [IO.Path]::GetFullPath($ReceiptPath)
     Assert-NoReleaseLink $ReceiptPath

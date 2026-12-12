@@ -28,6 +28,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Show release-specific What's new summaries in all 12 interface languages,
+  with the on-demand Settings process, new device support and German localization.
+  Link Full release notes to the current release tag. Reject stale or incomplete
+  summaries when the release version or changelog changes.
 - Preserve native Bluetooth error details and cancel timed-out reads without
   starting overlapping workers; release cancellation resources on retirement.
 - Drain cancelled HID operations before releasing native or caller buffers.

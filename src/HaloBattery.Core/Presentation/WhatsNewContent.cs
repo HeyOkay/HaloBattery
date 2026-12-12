@@ -14,44 +14,22 @@ public sealed record WhatsNewPayload(string Version, string Language, string Tit
 public sealed record WhatsNewStartupPlan(bool ShouldShow, bool ShouldSave, string FromVersion,
     JsonObject Settings, string? FailedUpdateTarget);
 
-/// <summary>Bundled current C# notes and the source startup-version policy. No I/O or Python runtime.</summary>
+/// <summary>Version-bound bundled release notes and the startup-version policy. No external I/O.</summary>
 public static class WhatsNewContent
 {
-    public const string NotesUrl = "https://github.com/HeyOkay/HaloBattery/blob/pre-release/CHANGELOG.md#unreleased";
+    public static string NotesUrl => "https://github.com/HeyOkay/HaloBattery/releases/tag/v" + ApplicationVersion.Current;
 
-    // Current C# development notes, never stale 1.18 prose relabelled as 2.0.0.
     public static WhatsNewPayload Build(string version, string language, string fromVersion = "")
     {
         if (version != ApplicationVersion.Current) throw new ArgumentException("Notes are bundled only for the running version.", nameof(version));
         var localizer = new Localizer();
         language = language is not null && localizer.Languages.ContainsKey(language) ? language : "en";
         string T(string key) => localizer.Translate(key, language);
-        bool ru = language == "ru";
         string subtitle = fromVersion != version && TryVersion(fromVersion, out _) ? localizer.Translate("whatsnew.from", language,
             parameters: new Dictionary<string, object?> { ["version"] = fromVersion }) : "";
-        var sections = new[]
-        {
-            new WhatsNewSection(T("whatsnew.changed"), Array.AsReadOnly(ru ? new[]
-            {
-                "Приложение переведено на C# и .NET: трей и настройки работают в одном процессе.",
-                "Сохранены профили, настройки устройств, история заряда и поддержка существующих протоколов."
-            } : new[]
-            {
-                "The application now uses C# and .NET, with tray and Settings in one process.",
-                "Existing profiles, device preferences, battery history and supported protocols are preserved."
-            })),
-            new WhatsNewSection(T("whatsnew.fixed"), Array.AsReadOnly(ru ? new[]
-            {
-                "Восстановлены увеличенное превью иконки в настройках и анимация переключения устройств.",
-                "Диагностика из трея показывает актуальные результаты опроса, сведения о протоколах и список HID-устройств."
-            } : new[]
-            {
-                "The enlarged Settings icon preview and device-selection animation are restored.",
-                "Tray diagnostics include current poll results, protocol details and the HID device inventory."
-            }))
-        };
+        var sections = BundledWhatsNewRelease.Current.Sections[language];
         return new(version, language, T("whatsnew.title") + " - Halo Battery v" + version, subtitle,
-            T("whatsnew.got_it"), T("whatsnew.full_notes"), new Uri(NotesUrl), Array.AsReadOnly(sections))
+            T("whatsnew.got_it"), T("whatsnew.full_notes"), new Uri(NotesUrl), sections)
         { Heading = T("whatsnew.title"), CloseLabel = T("settings.close") };
     }
 

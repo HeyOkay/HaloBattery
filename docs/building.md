@@ -57,6 +57,22 @@ the adapter and in `CHANGELOG.md` rather than weakening the reference corpus.
 
 ## Clean release publication and packaging
 
+### Bundled What's new
+
+`src/HaloBattery.Core/Presentation/WhatsNewRelease.xml` is the versioned summary
+embedded in the application. Review its five items in every registered locale
+when preparing a release. Its release and locale versions must match the canonical
+version; an ordinary build fails if they are left behind during a version bump.
+The summary links to `releases/tag/v<version>` in the canonical repository.
+
+`scripts/verify_whats_new.ps1` also validates the locale/section structure and the
+SHA-256 of the corresponding changelog body (UTF-8, LF, trimmed plus one final LF).
+If the body changes, the error shows its current digest. Review the summary and
+all translations before updating `changelogSectionSha256`; do not refresh it merely
+to silence the gate. The full tests, artifact verifier and release-notes generator
+run this check before packaging/publication. No new resource files are added to
+the deployed folder: the localized summary is embedded in the single executable.
+
 `scripts/build_release.ps1` is the release entry point. It removes ambient
 `HALOBATTERY_*` overrides, invokes the existing pinned NativeAOT publisher with
 explicit inputs, verifies its artifact/dependency graph, then creates the ZIP,

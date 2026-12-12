@@ -70,6 +70,17 @@
   <Target Name="RequireHaloBatteryReleaseChannel" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(HaloBatteryReleaseChannel)' != 'stable' and '$(HaloBatteryReleaseChannel)' != 'pre-release'" Text="HaloBatteryReleaseChannel must be stable or pre-release." />
   </Target>
+  <Target Name="RequireHaloBatteryWhatsNewReleaseVersion" BeforeTargets="PrepareForBuild" Condition="'$(MSBuildProjectName)' == 'HaloBattery.Core'">
+    <XmlPeek XmlInputPath="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Presentation/WhatsNewRelease.xml" Query="/WhatsNewRelease/@version">
+      <Output TaskParameter="Result" PropertyName="_HaloWhatsNewReleaseVersion" />
+    </XmlPeek>
+    <Error Condition="'$(_HaloWhatsNewReleaseVersion)' != '$(HaloBatteryReleaseVersion)'" Text="What's new must be reviewed and versioned for HaloBatteryReleaseVersion $(HaloBatteryReleaseVersion)." />
+    <XmlPeek XmlInputPath="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Presentation/WhatsNewRelease.xml" Query="/WhatsNewRelease/Locales/Locale/@version">
+      <Output TaskParameter="Result" ItemName="_HaloWhatsNewLocaleVersions" />
+    </XmlPeek>
+    <Error Condition="'@(_HaloWhatsNewLocaleVersions)' == ''" Text="What's new must include versioned localized release notes." />
+    <Error Condition="'%(_HaloWhatsNewLocaleVersions.Identity)' != '$(HaloBatteryReleaseVersion)'" Text="Every What's new locale must be reviewed for release $(HaloBatteryReleaseVersion)." />
+  </Target>
   <Target Name="GenerateHaloBatteryVersionConstant" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectName)' == 'HaloBattery.Core'">
     <PropertyGroup><_HaloVersionSource>$(IntermediateOutputPath)HaloBatteryVersion.g.cs</_HaloVersionSource></PropertyGroup>
     <WriteLinesToFile File="$(_HaloVersionSource)" Lines="namespace HaloBattery.Core.Metadata%3B public static class ApplicationVersion { public const string Current = &quot;$(HaloBatteryReleaseVersion)&quot;%3B public const string Channel = &quot;$(HaloBatteryReleaseChannel)&quot;%3B }" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />

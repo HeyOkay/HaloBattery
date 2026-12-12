@@ -75,6 +75,7 @@ jobs:
           if ($versions.Count -ne 1 -or $versions[0].InnerText -cne '2.0.0') { throw 'Canonical release version must be 2.0.0.' }
           $version = $versions[0].InnerText
           if ($env:RELEASE_TAG -cne "v$version") { throw 'Tag differs from the canonical version.' }
+          $null = ./scripts/verify_whats_new.ps1 -Version $version -Tag $env:RELEASE_TAG
           $source = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $source -cne $env:GITHUB_SHA) { throw 'Checkout does not match the dispatched source SHA.' }
           "version=$version" >> $env:GITHUB_OUTPUT

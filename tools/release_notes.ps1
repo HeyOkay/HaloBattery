@@ -7,6 +7,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $Version=$Version.TrimStart('v')
+$null = & (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts/verify_whats_new.ps1') -Version $Version -ChangelogPath $Changelog
 $text=[IO.File]::ReadAllText($Changelog).Replace("`r`n","`n")
 $head=[regex]::Match($text,'(?m)^## \['+[regex]::Escape($Version)+'\][^\n]*\n')
 if(!$head.Success){throw "CHANGELOG.md has no '## [$Version]' section; prepare release notes before tagging."}
