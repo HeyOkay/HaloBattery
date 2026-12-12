@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WhatsNewRelease version="2.0.0" changelogSectionSha256="1e5f2b58971460ad1c91ed0fe9d1d371addb11c1953fa73824f8a7bbb09196f1">
+  <Sections>
+    <Section id="changed" headingKey="whatsnew.changed">
+      <Item id="runtime" />
+      <Item id="profiles" />
+      <Item id="devices" />
+    </Section>
+    <Section id="fixed" headingKey="whatsnew.fixed">
+      <Item id="recovery" />
+      <Item id="hid_diagnostics" />
+    </Section>
+  </Sections>
+  <Locales>
+    <Locale code="en" version="2.0.0">
+      <Item id="runtime">Native C#/.NET (NativeAOT) tray with on-demand Settings in a separate process, unloaded 45 seconds after closing.</Item>
+      <Item id="profiles">Your profiles, device preferences and battery history are preserved.</Item>
+      <Item id="devices">Support for more Razer, ASUS, FlyDigi and other devices, plus a German interface.</Item>
+      <Item id="recovery">Temporary read errors keep the last battery level. Refresh and wake-from-sleep reset retry delays.</Item>
+      <Item id="hid_diagnostics">Improved HID report handling, receiver polling and device diagnostics.</Item>
+    </Locale>
+    <Locale code="de" version="2.0.0">
+      <Item id="runtime">Native Tray-Anwendung mit C#/.NET (NativeAOT) und Einstellungen, die bei Bedarf in einem separaten Prozess laufen und 45 Sekunden nach dem Schließen entladen werden.</Item>
+      <Item id="profiles">Ihre Profile, Geräteeinstellungen und der Akkuverlauf bleiben erhalten.</Item>
+      <Item id="devices">Unterstützung für weitere Geräte von Razer, ASUS, FlyDigi und anderen Herstellern sowie eine deutsche Oberfläche.</Item>
+      <Item id="recovery">Bei vorübergehenden Lesefehlern bleibt der letzte Akkustand erhalten. Aktualisieren und Aufwachen aus dem Energiesparmodus setzen die Wartezeiten für erneute Versuche zurück.</Item>
+      <Item id="hid_diagnostics">Verbesserte Verarbeitung von HID-Berichten, Empfängerabfragen und Gerätediagnose.</Item>
+    </Locale>
+    <Locale code="es" version="2.0.0">
+      <Item id="runtime">Aplicación nativa de bandeja con C#/.NET (NativeAOT) y configuración en un proceso separado cuando se necesita, que se descarga de la memoria 45 segundos después de cerrarse.</Item>
+      <Item id="profiles">Se conservan tus perfiles, las preferencias de los dispositivos y el historial de la batería.</Item>
+      <Item id="devices">Compatibilidad con más dispositivos de Razer, ASUS, FlyDigi y otras marcas, además de una interfaz en alemán.</Item>
+      <Item id="recovery">Los errores temporales de lectura conservan el último nivel de batería. Actualizar y reanudar desde la suspensión restablecen los tiempos de espera entre reintentos.</Item>
+      <Item id="hid_diagnostics">Mejoras en el procesamiento de informes HID, el sondeo de receptores y el diagnóstico de dispositivos.</Item>
+    </Locale>
+    <Locale code="fr" version="2.0.0">
+      <Item id="runtime">Application native de zone de notification en C#/.NET (NativeAOT), avec les paramètres à la demande dans un processus distinct, déchargés de la mémoire 45 secondes après leur fermeture.</Item>
+      <Item id="profiles">Vos profils, préférences des appareils et historique de batterie sont conservés.</Item>
+      <Item id="devices">Prise en charge de davantage d'appareils Razer, ASUS, FlyDigi et d'autres marques, ainsi qu'une interface en allemand.</Item>
+      <Item id="recovery">Les erreurs de lecture temporaires conservent le dernier niveau de batterie. L'actualisation et la sortie de veille réinitialisent les délais entre les tentatives.</Item>
+      <Item id="hid_diagnostics">Amélioration du traitement des rapports HID, de l'interrogation des récepteurs et du diagnostic des appareils.</Item>
+    </Locale>
+    <Locale code="ja" version="2.0.0">
+      <Item id="runtime">C#/.NET (NativeAOT) によるネイティブのトレイアプリ。設定は必要なときに別プロセスで実行され、閉じてから 45 秒後にメモリから解放されます。</Item>
+      <Item id="profiles">プロファイル、デバイス設定、バッテリー履歴は保持されます。</Item>
+      <Item id="devices">Razer、ASUS、FlyDigi などの対応デバイスを追加し、ドイツ語のインターフェースに対応しました。</Item>
+      <Item id="recovery">一時的な読み取りエラーが発生しても、最後のバッテリー残量を保持します。更新時とスリープからの復帰時に、再試行の待ち時間をリセットします。</Item>
+      <Item id="hid_diagnostics">HID レポートの処理、レシーバーのポーリング、デバイス診断を改善しました。</Item>
+    </Locale>
+    <Locale code="kk" version="2.0.0">
+      <Item id="runtime">C#/.NET (NativeAOT) негізіндегі нативті трей қолданбасы. Баптаулар қажет кезде бөлек процесте іске қосылып, жабылғаннан кейін 45 секундтан соң жадтан босатылады.</Item>
+      <Item id="profiles">Профильдеріңіз, құрылғы баптаулары мен батарея тарихы сақталады.</Item>
+      <Item id="devices">Razer, ASUS, FlyDigi және басқа өндірушілердің қосымша құрылғыларына қолдау және неміс тіліндегі интерфейс қосылды.</Item>
+      <Item id="recovery">Уақытша оқу қателері кезінде батареяның соңғы деңгейі сақталады. Жаңарту және ұйқы режимінен ояну қайталап көру кідірістерін қалпына келтіреді.</Item>
+      <Item id="hid_diagnostics">HID есептерін өңдеу, қабылдағыштарды сұрау және құрылғы диагностикасы жақсартылды.</Item>
+    </Locale>
+    <Locale code="pl" version="2.0.0">
+      <Item id="runtime">Natywna aplikacja zasobnika w C#/.NET (NativeAOT) z ustawieniami uruchamianymi na żądanie w osobnym procesie i usuwanymi z pamięci 45 sekund po zamknięciu.</Item>
+      <Item id="profiles">Profile, ustawienia urządzeń i historia baterii zostają zachowane.</Item>
+      <Item id="devices">Obsługa większej liczby urządzeń Razer, ASUS, FlyDigi i innych marek oraz niemiecki interfejs.</Item>
+      <Item id="recovery">Przy przejściowych błędach odczytu zachowywany jest ostatni poziom baterii. Odświeżenie i wybudzenie ze stanu uśpienia resetują opóźnienia ponownych prób.</Item>
+      <Item id="hid_diagnostics">Ulepszono obsługę raportów HID, odpytywanie odbiorników i diagnostykę urządzeń.</Item>
+    </Locale>
+    <Locale code="pt" version="2.0.0">
+      <Item id="runtime">Aplicativo nativo de bandeja em C#/.NET (NativeAOT) com configurações sob demanda em um processo separado, descarregadas da memória 45 segundos após o fechamento.</Item>
+      <Item id="profiles">Seus perfis, preferências dos dispositivos e histórico da bateria são preservados.</Item>
+      <Item id="devices">Suporte a mais dispositivos Razer, ASUS, FlyDigi e de outras marcas, além de uma interface em alemão.</Item>
+      <Item id="recovery">Erros temporários de leitura preservam o último nível da bateria. Atualizar e sair da suspensão redefinem os intervalos entre novas tentativas.</Item>
+      <Item id="hid_diagnostics">Melhorias no processamento de relatórios HID, na consulta aos receptores e no diagnóstico de dispositivos.</Item>
+    </Locale>
+    <Locale code="ru" version="2.0.0">
+      <Item id="runtime">Нативное приложение в трее на C#/.NET (NativeAOT) с настройками, которые запускаются по запросу в отдельном процессе и выгружаются из памяти через 45 секунд после закрытия.</Item>
+      <Item id="profiles">Ваши профили, настройки устройств и история батареи сохраняются.</Item>
+      <Item id="devices">Поддержка дополнительных устройств Razer, ASUS, FlyDigi и других производителей, а также немецкий интерфейс.</Item>
+      <Item id="recovery">При временных ошибках чтения сохраняется последний уровень заряда. Обновление и выход из сна сбрасывают задержки повторных попыток.</Item>
+      <Item id="hid_diagnostics">Улучшены обработка отчётов HID, опрос приёмников и диагностика устройств.</Item>
+    </Locale>
+    <Locale code="uk" version="2.0.0">
+      <Item id="runtime">Нативна програма в треї на C#/.NET (NativeAOT) з налаштуваннями, які запускаються за запитом в окремому процесі й вивантажуються з пам'яті через 45 секунд після закриття.</Item>
+      <Item id="profiles">Ваші профілі, налаштування пристроїв та історія батареї зберігаються.</Item>
+      <Item id="devices">Підтримка додаткових пристроїв Razer, ASUS, FlyDigi та інших виробників, а також німецький інтерфейс.</Item>
+      <Item id="recovery">За тимчасових помилок читання зберігається останній рівень заряду. Оновлення та вихід зі сну скидають затримки повторних спроб.</Item>
+      <Item id="hid_diagnostics">Поліпшено обробку звітів HID, опитування приймачів і діагностику пристроїв.</Item>
+    </Locale>
+    <Locale code="zh-CN" version="2.0.0">
+      <Item id="runtime">使用 C#/.NET (NativeAOT) 的原生托盘应用，设置按需在独立进程中运行，并在关闭 45 秒后从内存中卸载。</Item>
+      <Item id="profiles">保留您的配置文件、设备偏好设置和电池历史记录。</Item>
+      <Item id="devices">支持更多 Razer、ASUS、FlyDigi 及其他品牌的设备，并新增德语界面。</Item>
+      <Item id="recovery">发生临时读取错误时保留上次的电量。刷新和从睡眠中唤醒会重置重试延迟。</Item>
+      <Item id="hid_diagnostics">改进了 HID 报告处理、接收器轮询和设备诊断。</Item>
+    </Locale>
+    <Locale code="zh-TW" version="2.0.0">
+      <Item id="runtime">使用 C#/.NET (NativeAOT) 的原生系統匣應用程式，設定會在需要時於獨立處理程序中執行，並在關閉 45 秒後從記憶體卸載。</Item>
+      <Item id="profiles">保留您的設定檔、裝置偏好設定與電池歷史記錄。</Item>
+      <Item id="devices">支援更多 Razer、ASUS、FlyDigi 及其他品牌的裝置，並新增德文介面。</Item>
+      <Item id="recovery">發生暫時讀取錯誤時保留上次的電量。重新整理與從睡眠中喚醒會重設重試延遲。</Item>
+      <Item id="hid_diagnostics">改善了 HID 報告處理、接收器輪詢與裝置診斷。</Item>
+    </Locale>
+  </Locales>
+</WhatsNewRelease>

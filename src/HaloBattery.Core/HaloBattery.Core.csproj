@@ -19,6 +19,7 @@
     <AdditionalFiles Include="Memory/NativeMethods.txt" />
     <EmbeddedResource Include="Localization/Catalogs/*.json" />
     <EmbeddedResource Include="History/DayLocales/*.json" />
+    <EmbeddedResource Include="Presentation/WhatsNewRelease.xml" LogicalName="HaloBattery.WhatsNewRelease.xml" />
     <EmbeddedResource Include="../../artwork/settings/lucide-*.svg" LogicalName="HaloBattery.GlyphVectors.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../artwork/tray/filled/lucide-*.svg" LogicalName="HaloBattery.GlyphVectors.Filled.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Rendering/Artwork/*.png" />

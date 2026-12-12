@@ -29,7 +29,7 @@ public sealed class WhatsNewTests
         Assert.Equal(new Uri(WhatsNewContent.NotesUrl), payload.NotesUri);
         Assert.Equal("https", payload.NotesUri.Scheme);
         Assert.Contains("/HeyOkay/HaloBattery/", payload.NotesUri.AbsoluteUri);
-        Assert.DoesNotContain("releases/tag/v2.0.0", payload.NotesUri.AbsoluteUri);
+        Assert.Equal("https://github.com/HeyOkay/HaloBattery/releases/tag/v" + ApplicationVersion.Current, payload.NotesUri.AbsoluteUri);
     }
 
     [Fact]
