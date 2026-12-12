@@ -31,7 +31,7 @@ public sealed partial class MainWindow
         if (controlSpotlights.TryGetValue(control, out _)) return;
         var epoch = controlSpotlightEpoch;
         var surface = new ControlSpotlight(control, () => epoch == controlSpotlightEpoch && !closing,
-            SetControlSpotlightActive, InvalidateCardSpotlightGeometry, () => Dark);
+            SetControlSpotlightActive, InvalidateCardSpotlightGeometry, () => Dark, () => settingsSizingLoop);
         controlSpotlights.Add(control, surface);
     }
 

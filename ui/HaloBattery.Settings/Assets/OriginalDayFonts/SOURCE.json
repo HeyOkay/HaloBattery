@@ -1,0 +1,111 @@
+{
+  "upstream_repository": "https://github.com/google/fonts",
+  "commit": "d4eb04601981780781306966afb88e876652bab4",
+  "input_url": "https://raw.githubusercontent.com/google/fonts/d4eb04601981780781306966afb88e876652bab4/ofl/googlesans/GoogleSans%5BGRAD%2Copsz%2Cwght%5D.ttf",
+  "input_sha256": "d0a87d835a944b8b40d0e82a5651bb59ab97b936a2aeed5946eb57e7b2a3a90a",
+  "input_bytes": 4974940,
+  "fonttools_version": "4.60.1",
+  "axes": {
+    "opsz": 18,
+    "GRAD": 0,
+    "wght": [
+      400,
+      500
+    ]
+  },
+  "unicode_ranges": [
+    [
+      0,
+      767
+    ],
+    [
+      768,
+      1327
+    ],
+    [
+      7296,
+      7423
+    ],
+    [
+      7424,
+      7679
+    ],
+    [
+      7680,
+      7935
+    ],
+    [
+      8192,
+      8447
+    ],
+    [
+      8448,
+      8703
+    ],
+    [
+      11744,
+      11775
+    ],
+    [
+      42560,
+      42655
+    ]
+  ],
+  "fallback": "Native system script font for CJK and unsupported scripts; assets cover full available Latin/Cyrillic rather than only fixed UI text.",
+  "outputs": {
+    "GoogleSans-400.ttf": {
+      "bytes": 180568,
+      "sha256": "891d4b60c3d0c3fa83f278277cc4a204d53806b03ed3380692f9b98f4522d9ed",
+      "weight": 400,
+      "codepoints": 978,
+      "names": {
+        "1": [
+          "Google Sans"
+        ],
+        "2": [
+          "Regular"
+        ],
+        "6": [
+          "GoogleSans-Regular"
+        ],
+        "16": [],
+        "17": []
+      },
+      "missing_samples": {
+        "latin": "",
+        "cyrillic": "",
+        "ukrainian": "",
+        "kazakh": ""
+      }
+    },
+    "GoogleSans-500.ttf": {
+      "bytes": 181028,
+      "sha256": "1b2b52d1fd9bc451839a5c6dbcbaa162f14af582d561829c2fe3adbddb3da973",
+      "weight": 500,
+      "codepoints": 978,
+      "names": {
+        "1": [
+          "Google Sans Medium"
+        ],
+        "2": [
+          "Regular"
+        ],
+        "6": [
+          "GoogleSans-Medium"
+        ],
+        "16": [
+          "Google Sans"
+        ],
+        "17": [
+          "Medium"
+        ]
+      },
+      "missing_samples": {
+        "latin": "",
+        "cyrillic": "",
+        "ukrainian": "",
+        "kazakh": ""
+      }
+    }
+  }
+}

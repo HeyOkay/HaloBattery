@@ -1,0 +1,268 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
+using HaloBattery.Core.Interprocess;
+using HaloBattery.Tray.Diagnostics;
+using HaloBattery.Tray.Shell;
+using Microsoft.Win32.SafeHandles;
+
+namespace HaloBattery.Host;
+
+// Tests supply an in-memory companion through this factory seam; no processes,
+// native pipes, devices or applications are needed to exercise lifetime races.
+internal interface IUiChildConnection : IAsyncDisposable
+{
+    int? ProcessId { get; }
+    bool IsConnected { get; }
+    int? ExitCode { get; }
+    event Action<int>? Exited;
+    event Action<string>? ResponseWritten;
+    Task<JsonObject?> CallAsync(string operation, JsonObject? payload, CancellationToken cancel);
+    Task ShutdownAsync();
+}
+
+/// <summary>One authenticated companion. Child exit is independent of the permanent tray lifetime.</summary>
+internal sealed partial class UiChildManager : IAsyncDisposable
+{
+    private readonly string profile;
+    private readonly TrayOptions options;
+    private readonly Func<string, JsonObject?, CancellationToken, Task<JsonObject?>> request;
+    private readonly Func<CancellationToken, Task<IUiChildConnection>> connect;
+    private readonly Func<int, bool> grantForeground;
+    private readonly SemaphoreSlim launchGate = new(1, 1);
+    private readonly CancellationTokenSource stop = new();
+    private IUiChildConnection? connection;
+    private UiChildProcess? startingChild;
+    private int stopping;
+    internal event Action<int>? ProcessExited;
+    internal event Action<string>? ResponseWritten;
+    internal int? ProcessId => connection?.ProcessId ?? RunningStartingChildId;
+    private int? RunningStartingChildId { get { try { return startingChild?.Process is { HasExited: false } process ? process.Id : null; } catch (InvalidOperationException) { return null; } } }
+    internal UiChildLaunchReceipt? LastLaunch { get; private set; }
+    internal bool IsConnected => connection?.IsConnected == true;
+    internal int LaunchCount { get; private set; }
+    internal int? LastExitCode { get; private set; }
+    internal UiChildManager(string profile, TrayOptions options,
+        Func<string, JsonObject?, CancellationToken, Task<JsonObject?>> request,
+        Func<CancellationToken, Task<IUiChildConnection>>? connect = null,
+        Func<int, bool>? grantForeground = null)
+    {
+        this.profile = profile; this.options = options; this.request = request;
+        this.connect = connect ?? ConnectNativeAsync;
+        this.grantForeground = grantForeground ?? (pid => AllowSetForegroundWindow((uint)pid));
+    }
+    internal async Task<JsonObject?> CallAsync(string operation, JsonObject? payload, CancellationToken cancel = default,
+        bool nativeInputIntent = false)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, cancel);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var active = await GetOrStartAsync(timeout.Token).ConfigureAwait(false);
+        TransferForegroundIfRequested(active);
+        try { return await active.CallAsync(operation, payload, timeout.Token).ConfigureAwait(false); }
+        catch (Exception error) when (operation == "open" && (error is IOException or OperationCanceledException) &&
+            (!active.IsConnected || error.Message.Contains("UI process is retiring", StringComparison.Ordinal)) && !timeout.IsCancellationRequested)
+        {
+            // Only replay presentation after committed idle retirement. Mutations
+            // and QA are never retried, as their first result may already be applied.
+            active = await GetOrStartAsync(timeout.Token, active).ConfigureAwait(false);
+            TransferForegroundIfRequested(active);
+            return await active.CallAsync(operation, payload, timeout.Token).ConfigureAwait(false);
+        }
+        void TransferForegroundIfRequested(IUiChildConnection target)
+        {
+            if (!nativeInputIntent || operation != "open" ||
+                payload?["kind"]?.GetValue<string>() is not ("flyout" or "menu" or "settings") ||
+                options.UiSmoke || QaGuard.Enabled(options) || target.ProcessId is not { } pid) return;
+            // Permission only: the existing ordinary UI intent chooses whether
+            // to activate. QA never grants permission or activates a window here.
+            bool granted = grantForeground(pid);
+            TrayTrace.Log($"Native tray foreground permission child={pid} granted={granted}");
+        }
+    }
+    internal async Task<JsonObject?> CallExistingAsync(string operation, JsonObject? payload, CancellationToken cancel = default)
+    {
+        var active = connection;
+        if (active is null || !active.IsConnected) return null;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, cancel);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        return await active.CallAsync(operation, payload, timeout.Token).ConfigureAwait(false);
+    }
+    private async Task<IUiChildConnection> GetOrStartAsync(CancellationToken cancel, IUiChildConnection? retiring = null)
+    {
+        await launchGate.WaitAsync(cancel).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref stopping) != 0, this);
+            if (retiring is not null && ReferenceEquals(connection, retiring))
+                await ReleaseConnectionAsync(retiring).ConfigureAwait(false);
+            if (connection?.IsConnected == true) return connection;
+            if (connection is { } previous)
+                await ReleaseConnectionAsync(previous).ConfigureAwait(false);
+            await RetireStartingChildAsync(TimeSpan.FromSeconds(5), cancel).ConfigureAwait(false);
+            var active = await connect(cancel).ConfigureAwait(false);
+            connection = active; LaunchCount++;
+            active.Exited += code => _ = ReleaseExitedConnectionAsync(active, code);
+            active.ResponseWritten += operation => ResponseWritten?.Invoke(operation);
+            // Exit can precede subscription during a very short startup failure.
+            if (active.ExitCode is { } startupExitCode) _ = ReleaseExitedConnectionAsync(active, startupExitCode);
+            return active;
+        }
+        finally { launchGate.Release(); }
+    }
+    // Every release runs under launchGate, including an acknowledged retirement
+    // retried by concurrent opens and an idle exit with no subsequent UI request.
+    private async Task ReleaseConnectionAsync(IUiChildConnection active)
+    {
+        await active.DisposeAsync().ConfigureAwait(false);
+        LastExitCode = active.ExitCode;
+        connection = null;
+    }
+    private async Task ReleaseExitedConnectionAsync(IUiChildConnection active, int code)
+    {
+        await launchGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!ReferenceEquals(connection, active) || active.ProcessId.HasValue) return;
+            await ReleaseConnectionAsync(active).ConfigureAwait(false);
+            LastExitCode = code;
+            ProcessExited?.Invoke(code);
+        }
+        catch (Exception error) { TrayTrace.Log("UI exited connection cleanup: " + error); }
+        finally { launchGate.Release(); }
+    }
+    private async Task<IUiChildConnection> ConnectNativeAsync(CancellationToken cancel)
+    {
+        string executable = Environment.ProcessPath ?? throw new IOException("The executable path is unavailable.");
+        if (!File.Exists(executable)) throw new FileNotFoundException("The UI companion is unavailable.", executable);
+        string token = SplitPipeProtocol.NewToken();
+        string pipeName = UserPipeEndpoint.Name(profile, Guid.NewGuid().ToString("N"));
+        var pipe = UserPipeEndpoint.CreateServer(pipeName);
+        bool transferred = false;
+        try
+        {
+            var arguments = Arguments(profile, options, pipeName, token, Environment.ProcessId);
+            var child = UiChildProcess.Start(executable, arguments, AppContext.BaseDirectory);
+            var process = child.Process;
+            startingChild = child; LastLaunch = child.Receipt;
+            TrayTrace.Log($"UI child started pid={process.Id} selfLaunch=True startupFlags=0x{child.Receipt.StartupFlags:X8} killOnJobClose=True inJob=True");
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            deadline.CancelAfter(TimeSpan.FromSeconds(15));
+            Task connected = pipe.WaitForConnectionAsync(deadline.Token);
+            Task exited = process.WaitForExitAsync(deadline.Token);
+            if (await Task.WhenAny(connected, exited).ConfigureAwait(false) == exited && !connected.IsCompletedSuccessfully)
+                throw new IOException("The UI exited before connecting.");
+            await connected.ConfigureAwait(false);
+            if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out uint pid) || pid != (uint)process.Id)
+                throw new UnauthorizedAccessException("The pipe client is not the launched UI process.");
+            var peer = new SplitPipePeer(pipe, token) { Request = request };
+            var result = new NativeUiChildConnection(peer, child);
+            peer.Start();
+            startingChild = null; transferred = true;
+            return result;
+        }
+        finally { if (!transferred) pipe.Dispose(); }
+    }
+    internal static IReadOnlyList<string> Arguments(string profile, TrayOptions options, string pipeName, string token, int parentId)
+    {
+        List<string> arguments = ["--settings", "--profile-dir", profile];
+        if (options.Demo) arguments.Add("--demo-tray");
+        if (options.Verbose) arguments.Add("--verbose");
+        if (options.ReportPath is { } report && options.RunForSeconds is { } duration)
+        { Add("--report", report); Add("--run-for", duration.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+        Add("--ipc-pipe", pipeName); Add("--ipc-token", token);
+        Add("--parent-pid", parentId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return arguments;
+        void Add(string name, string value) { arguments.Add(name); arguments.Add(value); }
+    }
+    private async Task RetireStartingChildAsync(TimeSpan timeout, CancellationToken cancel = default)
+    {
+        if (startingChild is not { } child) return;
+        var process = child.Process;
+        await process.WaitForExitAsync(cancel).WaitAsync(timeout, cancel).ConfigureAwait(false);
+        LastExitCode = process.ExitCode; ProcessExited?.Invoke(process.ExitCode);
+        child.Dispose(); startingChild = null;
+    }
+    internal async Task ShutdownAsync()
+    {
+        Interlocked.Exchange(ref stopping, 1); stop.Cancel();
+        await launchGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (connection is { } active)
+            {
+                if (active.ProcessId.HasValue) await active.ShutdownAsync().ConfigureAwait(false);
+                await ReleaseConnectionAsync(active).ConfigureAwait(false);
+            }
+            await RetireStartingChildAsync(TimeSpan.FromSeconds(25)).ConfigureAwait(false);
+        }
+        finally { launchGate.Release(); }
+    }
+    public async ValueTask DisposeAsync() => await ShutdownAsync().ConfigureAwait(false);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint clientProcessId);
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AllowSetForegroundWindow(uint processId);
+}
+
+internal sealed class NativeUiChildConnection : IUiChildConnection
+{
+    private readonly SplitPipePeer peer;
+    private readonly Process process;
+    private readonly UiChildProcess child;
+    private bool released;
+    private int? exitCode;
+    public event Action<int>? Exited;
+    public event Action<string>? ResponseWritten;
+    public int? ProcessId { get { try { return !released && !process.HasExited ? process.Id : null; } catch (InvalidOperationException) { return null; } } }
+    public bool IsConnected => !peer.Completion.IsCompleted && ProcessId.HasValue;
+    public int? ExitCode { get { try { return exitCode ?? (!released && process.HasExited ? process.ExitCode : null); } catch (InvalidOperationException) { return exitCode; } } }
+    internal NativeUiChildConnection(SplitPipePeer peer, UiChildProcess child)
+    {
+        this.peer = peer; this.child = child; process = child.Process;
+        peer.ResponseWritten += operation => ResponseWritten?.Invoke(operation);
+        peer.Disconnected += error => TrayTrace.Log("UI pipe disconnected" + (error is null ? "" : ": " + error.Message));
+        process.EnableRaisingEvents = true;
+        process.Exited += (_, _) =>
+        {
+            try { exitCode = process.ExitCode; TrayTrace.Log($"UI child exited pid={process.Id} code={exitCode}"); Exited?.Invoke(exitCode.Value); }
+            catch (InvalidOperationException) { }
+        };
+    }
+    public Task<JsonObject?> CallAsync(string operation, JsonObject? payload, CancellationToken cancel) => peer.CallAsync(operation, payload, cancel);
+    public async Task ShutdownAsync()
+    {
+        await UiShutdownSequence.RunAsync(
+            async cancel => { await peer.CallAsync("shutdown", new(), cancel).ConfigureAwait(false); },
+            cancel => process.WaitForExitAsync(cancel),
+            () => peer.DisposeAsync()).ConfigureAwait(false);
+        exitCode = process.ExitCode;
+    }
+    public async ValueTask DisposeAsync()
+    {
+        if (released) return;
+        await peer.DisposeAsync().ConfigureAwait(false);
+        // A click can race normal Exit0 retirement. Wait without a dispatcher block;
+        // an unresponsive child remains intact and is reported to the fallback.
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        exitCode = process.ExitCode; child.Dispose(); released = true;
+    }
+}
+
+internal static class UiShutdownSequence
+{
+    // A shutdown acknowledgement is not proof of process exit. Keep duplex RPC
+    // available while the child finishes its accepted Apply/Restore and saves.
+    internal static async Task RunAsync(Func<CancellationToken, Task> requestShutdown,
+        Func<CancellationToken, Task> waitForExit, Func<ValueTask> closeConnection,
+        TimeSpan? acknowledgementTimeout = null, TimeSpan? exitTimeout = null)
+    {
+        using var acknowledgement = new CancellationTokenSource(acknowledgementTimeout ?? TimeSpan.FromSeconds(20));
+        try { await requestShutdown(acknowledgement.Token).WaitAsync(acknowledgement.Token).ConfigureAwait(false); }
+        catch (Exception error) { TrayTrace.Log("UI shutdown acknowledgement: " + error.Message); }
+        using var exiting = new CancellationTokenSource(exitTimeout ?? TimeSpan.FromSeconds(25));
+        await waitForExit(exiting.Token).WaitAsync(exiting.Token).ConfigureAwait(false);
+        await closeConnection().ConfigureAwait(false);
+    }
+}

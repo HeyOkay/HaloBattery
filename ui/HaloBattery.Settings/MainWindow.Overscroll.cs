@@ -67,15 +67,11 @@ public sealed partial class MainWindow
     private UIElement BuildOverscrollHost(Frame content)
     {
         overscrollHost.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
-        overscrollHost.RowDefinitions.Add(new() { Height = GridLength.Auto });
         overscrollContent.Children.Add(content);
         overscrollHost.Children.Add(overscrollContent);
         Grid.SetRowSpan(overscrollIndicator, 2);
         Canvas.SetZIndex(overscrollIndicator, 1);
         overscrollHost.Children.Add(overscrollIndicator);
-        var footer = BuildGeneralFooter();
-        Grid.SetRow(footer, 1);
-        overscrollHost.Children.Add(footer);
         content.SizeChanged += (_, _) => PositionOverscrollIndicator();
         var compositor = CompositionTarget.GetCompositorForCurrentThread();
         overscrollPresence = compositor.CreatePropertySet();
@@ -154,9 +150,6 @@ public sealed partial class MainWindow
         var origin = scroll.TransformToVisual(overscrollContent).TransformPoint(new Point()).Y;
         var top = overscrollVisualDirection < 0;
         var boundary = origin + (top ? 0 : scroll.ActualHeight);
-        // General's fixed Exit footer reduces the scroll viewport, but it is
-        // not a content anchor. Use the full page edge for the bottom gap.
-        if (!top && current == "general") boundary = overscrollHost.ActualHeight;
         double edge;
         if (top && content.Children.OfType<TextBlock>().FirstOrDefault() is { } heading)
         {
@@ -164,6 +157,8 @@ public sealed partial class MainWindow
             var textTop = HeadingTextTop(heading);
             edge = origin + heading.TransformToVisual(scroll).TransformPoint(new Point(0, textTop)).Y;
         }
+        else if(current=="general"&&generalExitButton is {IsLoaded:true} quit)
+            edge=origin+quit.TransformToVisual(scroll).TransformPoint(new Point(0,quit.ActualHeight)).Y;
         else
         {
             var bottoms = cards.Where(c => c.IsLoaded && c.Visibility == Visibility.Visible)

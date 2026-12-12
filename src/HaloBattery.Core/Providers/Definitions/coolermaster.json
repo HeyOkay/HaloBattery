@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "name": "coolermaster",
+  "sources": [
+    "providers/coolermaster.py: model_name, parse_reply, CoolerMasterProvider.poll/_read; syntactic-spice/coolermaster-usb-protocol and riVFerd/MM731-Controller read-only status request.",
+    "tests/test_device_wdbm_coolermaster.py: receiver/cable model mapping, response transport and merged charging; docs/protocols.md: Cooler Master MM712 / MM731."
+  ],
+  "vendorIds": [
+    9494
+  ],
+  "groups": [
+    {
+      "key": "coolermaster:01b7",
+      "name": "Cooler Master wireless mouse",
+      "bindings": [
+        {
+          "pid": 439,
+          "exchange": "status",
+          "filter": {
+            "page": 65290,
+            "interface": 3
+          }
+        },
+        {
+          "pid": 361,
+          "exchange": "status",
+          "filter": {
+            "page": 65290,
+            "interface": 3
+          }
+        },
+        {
+          "pid": 359,
+          "exchange": "status",
+          "filter": {
+            "page": 65290,
+            "interface": 3
+          }
+        }
+      ],
+      "kind": "mouse",
+      "order": "pidEnumeration",
+      "selection": "all",
+      "emitAll": true,
+      "mergeByReplyIdentity": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "replyIdentities": [
+        {
+          "pid": 361,
+          "key": "coolermaster:mm712",
+          "name": "Cooler Master MM712"
+        },
+        {
+          "pid": 359,
+          "key": "coolermaster:mm731",
+          "name": "Cooler Master MM731"
+        },
+        {
+          "pid": 439,
+          "model": 80,
+          "key": "coolermaster:mm712",
+          "name": "Cooler Master MM712"
+        },
+        {
+          "pid": 439,
+          "model": 112,
+          "key": "coolermaster:mm731",
+          "name": "Cooler Master MM731"
+        },
+        {
+          "pid": 439,
+          "key": "coolermaster:01b7",
+          "name": "Cooler Master wireless mouse"
+        }
+      ]
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "00 46 81 00",
+        "length": 32,
+        "useOutputReportLength": true,
+        "fallbackLength": 32
+      },
+      "readLength": 64,
+      "parser": "reply",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 250,
+      "attempts": 2,
+      "deadlineMs": 500,
+      "sendErrorPolicy": "nextAttempt",
+      "negativeSendFails": false
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 13,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                71
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                129
+              ]
+            }
+          ],
+          "model": {
+            "offset": 2,
+            "min": 0,
+            "max": 255
+          },
+          "transport": {
+            "offset": 12,
+            "min": 0,
+            "max": 255
+          },
+          "level": {
+            "offset": 10,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "offset": 11
+          }
+        }
+      ]
+    }
+  ]
+}

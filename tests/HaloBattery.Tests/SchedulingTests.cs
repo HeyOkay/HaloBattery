@@ -1,0 +1,451 @@
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Scheduling;
+
+namespace HaloBattery.Tests;
+
+public sealed class SchedulingTests
+{
+    private sealed class Clock : TimeProvider
+    {
+        public long Seconds = 100;
+        public override long TimestampFrequency => 1;
+        public override long GetTimestamp() => Seconds;
+    }
+    private sealed class Provider(string name, Func<CancellationToken, Task<IReadOnlyList<DeviceStatus>>> poll) : IDeviceProvider, IProviderHealth, IRefreshIntervalProvider
+    {
+        public int Calls;
+        public string Name => name;
+        public IReadOnlyList<string> Diagnostics => [];
+        public IReadOnlyList<string> ReadErrors { get; set; } = [];
+        public double? RefreshInterval { get; set; }
+        public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default)
+        { Interlocked.Increment(ref Calls); return poll(cancellationToken); }
+    }
+    private static Provider Value(string name = "good", int level = 50) => new(name, _ => Task.FromResult<IReadOnlyList<DeviceStatus>>([new(name, name, level)]));
+    private static TaskCompletionSource<IReadOnlyList<DeviceStatus>> Gate() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    [Fact]
+    public async Task HangingNativeCallDoesNotBlockHealthyPublicationOrSpawnReplacementCalls()
+    {
+        var hanging = Gate();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bad = new Provider("bad", _ => { entered.SetResult(); return hanging.Task; });
+        var good = Value();
+        using var scheduler = new PollingCoordinator([new(bad, Timeout: TimeSpan.FromMilliseconds(100)), new(good)]);
+        var published = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scheduler.Updated += snapshot => { if (snapshot.Statuses.Any(s => s.Key == "good")) published.TrySetResult(); };
+        Task<PollSnapshot> poll = scheduler.PollOnceAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await published.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        var result = await poll.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Single(result.Errors);
+        Assert.Single(result.Statuses);
+        for (int i = 0; i < 10; i++) await scheduler.PollOnceAsync(force: true);
+        Assert.Equal(1, bad.Calls);
+        hanging.SetResult([new("late", "Late stale native result", 99)]);
+        await Task.Delay(20);
+        Assert.DoesNotContain(scheduler.Snapshot.Statuses, s => s.Key == "late");
+    }
+
+    [Fact]
+    public async Task EachProviderPublicationMarksOnlyItsOwnNewMeasurementsFresh()
+    {
+        var second = Gate();
+        var slow = new Provider("second", _ => second.Task);
+        var firstPublished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        List<PollSnapshot> events = [];
+        using var scheduler = new PollingCoordinator([new(Value("first")), new(slow)]);
+        scheduler.Updated += snapshot =>
+        {
+            lock (events) events.Add(snapshot);
+            if (snapshot.FreshKeys.Contains("first")) firstPublished.TrySetResult();
+        };
+        var poll = scheduler.PollOnceAsync();
+        await firstPublished.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        second.SetResult([new("second", "Second", 50)]);
+        await poll;
+        PollSnapshot[] snapshots;
+        lock (events) snapshots = events.ToArray();
+        Assert.Equal(2, snapshots.Length);
+        Assert.Equal(new[] { "first" }, snapshots[0].FreshKeys);
+        Assert.Equal(new[] { "second" }, snapshots[1].FreshKeys);
+        Assert.Equal(2, snapshots[1].Statuses.Count);
+        Assert.True(snapshots[1].Revision > snapshots[0].Revision);
+    }
+
+    [Fact]
+    public async Task SynchronousNativeBlockingBeforeFirstAwaitStillHasIndependentDeadline()
+    {
+        using var release = new ManualResetEventSlim();
+        var bad = new Provider("sync", _ =>
+        {
+            release.Wait(TimeSpan.FromSeconds(5));
+            return Task.FromResult<IReadOnlyList<DeviceStatus>>([]);
+        });
+        using var scheduler = new PollingCoordinator([new(bad, Timeout: TimeSpan.FromMilliseconds(30)), new(Value())]);
+        try
+        {
+            var result = await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Single(result.Errors);
+            Assert.Single(result.Statuses);
+        }
+        finally { release.Set(); }
+    }
+
+    [Fact]
+    public async Task RateLimitForceAndExponentialFailureBackoffAreIndependent()
+    {
+        var clock = new Clock();
+        var healthy = Value();
+        var bad = new Provider("bad", _ => throw new IOException("fake native failure"));
+        using var scheduler = new PollingCoordinator([new(healthy, TimeSpan.FromSeconds(30)), new(bad)], clock);
+        await scheduler.PollOnceAsync();
+        await scheduler.PollOnceAsync();
+        Assert.Equal(1, healthy.Calls);
+        Assert.Equal(1, bad.Calls);
+        await scheduler.PollOnceAsync(force: true);
+        Assert.Equal(2, healthy.Calls);
+        Assert.Equal(1, bad.Calls); // force cannot hammer a failed receiver
+        clock.Seconds += 5;
+        await scheduler.PollOnceAsync();
+        Assert.Equal(2, bad.Calls);
+        clock.Seconds += 9;
+        await scheduler.PollOnceAsync();
+        Assert.Equal(2, bad.Calls);
+        clock.Seconds++;
+        await scheduler.PollOnceAsync();
+        Assert.Equal(3, bad.Calls);
+        clock.Seconds += 59;
+        await scheduler.PollOnceAsync();
+        Assert.Equal(3, bad.Calls);
+        clock.Seconds++;
+        await scheduler.PollOnceAsync();
+        Assert.Equal(4, bad.Calls);
+    }
+
+    [Fact]
+    public async Task CircuitRecoveryNeedsObservedBatteryAndKeepsBoundedStaleCache()
+    {
+        var clock = new Clock();
+        int mode = 0;
+        var provider = new Provider("p", _ => mode switch
+        {
+            0 => Task.FromResult<IReadOnlyList<DeviceStatus>>([new("p", "P", 80)]),
+            1 => throw new IOException("failed"),
+            2 => Task.FromResult<IReadOnlyList<DeviceStatus>>([new("p", "Unknown", null)]),
+            _ => Task.FromResult<IReadOnlyList<DeviceStatus>>([new("p", "Recovered", 40)])
+        });
+        using var scheduler = new PollingCoordinator([new(provider)], clock);
+        await scheduler.PollOnceAsync();
+        mode = 1;
+        await scheduler.PollOnceAsync(force: true);
+        clock.Seconds += 5;
+        await scheduler.PollOnceAsync();
+        clock.Seconds += 10;
+        await scheduler.PollOnceAsync();
+        mode = 2;
+        clock.Seconds += 60;
+        await scheduler.PollOnceAsync();
+        Assert.Equal(80, Assert.Single(scheduler.Snapshot.Statuses).Level);
+        Assert.True(Assert.Single(scheduler.Snapshot.Statuses).PollingStale);
+        Assert.Empty(scheduler.Snapshot.FreshKeys);
+        Assert.Single(scheduler.Snapshot.Errors);
+        mode = 3;
+        clock.Seconds += 60;
+        await scheduler.PollOnceAsync();
+        Assert.Equal(40, Assert.Single(scheduler.Snapshot.Statuses).Level);
+        Assert.False(Assert.Single(scheduler.Snapshot.Statuses).PollingStale);
+        Assert.Empty(scheduler.Snapshot.Errors);
+    }
+
+    [Fact]
+    public async Task TimeoutGreysCachedReadingAndRejectsLateNativeResult()
+    {
+        var gate = Gate();
+        bool hang = false;
+        var provider = new Provider("mouse", _ => hang ? gate.Task : Task.FromResult<IReadOnlyList<DeviceStatus>>([new("mouse", "Mouse", 75, Charging: true)]));
+        using var scheduler = new PollingCoordinator([new(provider, Timeout: TimeSpan.FromMilliseconds(30))]);
+        await scheduler.PollOnceAsync();
+        hang = true;
+        await scheduler.PollOnceAsync(force: true);
+        var stale = Assert.Single(scheduler.Snapshot.Statuses);
+        Assert.Equal(75, stale.Level);
+        Assert.False(stale.Online);
+        Assert.False(stale.ChargingKnown);
+        Assert.True(stale.PollingStale);
+        Assert.Empty(scheduler.Snapshot.FreshKeys);
+        gate.SetResult([new("mouse", "Wrong late result", 100)]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadFailureGreysCachedBatteryButSuccessfulSnapshotCanRemoveIt(bool unknown)
+    {
+        var clock = new Clock();
+        IReadOnlyList<DeviceStatus> values = [new("mouse", "Mouse", 75, Charging: true, Full: true)];
+        var provider = new Provider("mouse", _ => Task.FromResult(values));
+        using var scheduler = new PollingCoordinator([new(provider)], clock);
+        await scheduler.PollOnceAsync();
+        provider.ReadErrors = ["receiver busy: native read error 32"];
+        values = [];
+        var failed = await scheduler.PollOnceAsync(force: true);
+        Assert.Contains("receiver busy", Assert.Single(failed.Errors).Value);
+        Assert.Contains(failed.Diagnostics.Single().Lines, line => line.Contains("native read error 32", StringComparison.Ordinal));
+        var stale = Assert.Single(failed.Statuses);
+        Assert.Equal(75, stale.Level);
+        Assert.False(stale.Online);
+        Assert.False(stale.ChargingKnown);
+        Assert.False(stale.Charging);
+        Assert.False(stale.Full);
+        Assert.False(stale.Asleep);
+        Assert.True(stale.PollingStale);
+        Assert.Empty(failed.FreshKeys);
+        provider.ReadErrors = [];
+        values = unknown ? [new("mouse", "Mouse", null)] : [];
+        clock.Seconds += 5;
+        var retry = await scheduler.PollOnceAsync();
+        Assert.Empty(retry.Errors);
+        if (unknown) Assert.Null(Assert.Single(retry.Statuses).Level);
+        else Assert.Empty(retry.Statuses); // A clean missing-device result respects keep_disconnected=false.
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExplicitRefreshOrResumeResetsBackoffAndPermitsAnImmediateRetry(bool resume)
+    {
+        var clock = new Clock();
+        int mode = 0;
+        var provider = new Provider("mouse", _ => mode switch
+        {
+            0 => Task.FromResult<IReadOnlyList<DeviceStatus>>([new("mouse", "Mouse", 75)]),
+            1 => throw new IOException("receiver busy"),
+            _ => Task.FromResult<IReadOnlyList<DeviceStatus>>([new("mouse", "Mouse", 40)])
+        });
+        provider.RefreshInterval = 2.5;
+        using var scheduler = new PollingCoordinator([new(provider)], clock);
+        await scheduler.PollOnceAsync();
+        mode = 1;
+        await scheduler.PollOnceAsync(force: true);
+        clock.Seconds += 5;
+        await scheduler.PollOnceAsync();
+        clock.Seconds += 10;
+        await scheduler.PollOnceAsync();
+        void Reset()
+        {
+            if (resume) { scheduler.Suspend(); scheduler.Resume(); }
+            else scheduler.RequestRefresh(); // Also used by device-arrival/reconnect notifications.
+        }
+        Reset();
+        var retried = await scheduler.PollOnceAsync();
+        Assert.Equal(5, provider.Calls); // No sixty-second circuit wait after explicit recovery.
+        Assert.Equal(75, Assert.Single(retried.Statuses).Level);
+        Assert.True(Assert.Single(retried.Statuses).PollingStale);
+        Assert.Single(retried.Errors);
+        clock.Seconds += 4;
+        await scheduler.PollOnceAsync();
+        Assert.Equal(5, provider.Calls);
+        clock.Seconds++;
+        mode = 2;
+        var recovered = await scheduler.PollOnceAsync();
+        Assert.Equal(6, provider.Calls); // New failure starts at five seconds again.
+        Assert.Equal(40, Assert.Single(recovered.Statuses).Level);
+        Assert.False(Assert.Single(recovered.Statuses).PollingStale);
+        Assert.Empty(recovered.Errors);
+        Assert.Equal("mouse", Assert.Single(recovered.FreshKeys));
+    }
+
+    [Fact]
+    public async Task TimedOutReaderKeepsItsConcurrencyLeaseWhileDeferredPeersProgress()
+    {
+        var gate = Gate();
+        var blocked = new Provider("blocked", _ => gate.Task);
+        var first = Value("first");
+        var deferred = Value("deferred");
+        using var scheduler = new PollingCoordinator([new(blocked, Timeout: TimeSpan.FromMilliseconds(30)), new(first), new(deferred)], maxConcurrentReaders: 2);
+        try
+        {
+            var initial = await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Single(initial.Errors);
+            Assert.Equal("first", Assert.Single(initial.Statuses).Key);
+            Assert.Equal(0, deferred.Calls);
+            var next = await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(1, blocked.Calls);
+            Assert.Equal(1, deferred.Calls);
+            Assert.Equal(2, next.Statuses.Count);
+            scheduler.RequestRefresh();
+            await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(1, blocked.Calls); // Manual refresh never replaces a timed-out native lease.
+        }
+        finally { gate.TrySetResult([]); }
+    }
+
+    [Fact]
+    public async Task SuspendInvalidatesOldGenerationAndResumeRefreshes()
+    {
+        var gate = Gate();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var oldReturned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int invocations = 0, active = 0, overlapped = 0;
+        var provider = new Provider("p", async _ =>
+        {
+            int invocation = Interlocked.Increment(ref invocations);
+            if (Interlocked.Increment(ref active) > 1) Interlocked.Exchange(ref overlapped, 1);
+            try
+            {
+                if (invocation == 1)
+                {
+                    entered.TrySetResult();
+                    return await gate.Task; // Simulate native code that ignores cancellation.
+                }
+                return [new("fresh", "Resumed reading", 75)];
+            }
+            finally
+            {
+                Interlocked.Decrement(ref active);
+                if (invocation == 1) oldReturned.TrySetResult();
+            }
+        });
+        using var scheduler = new PollingCoordinator([new(provider)]);
+        var poll = scheduler.PollOnceAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        scheduler.Suspend();
+        await poll.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Empty(scheduler.Snapshot.Statuses);
+        Assert.Empty(scheduler.Snapshot.FreshKeys);
+        Assert.Empty(scheduler.Snapshot.Errors);
+        Assert.Equal(0, scheduler.Snapshot.Revision);
+
+        scheduler.Resume();
+        await scheduler.PollOnceAsync();
+        Assert.Equal(1, provider.Calls); // Resume cannot overlap the retained native lease.
+        Assert.Empty(scheduler.Snapshot.Statuses);
+        gate.SetResult([new("old", "Superseded", 50)]);
+        await oldReturned.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Empty(scheduler.Snapshot.Statuses);
+        Assert.Empty(scheduler.Snapshot.FreshKeys);
+        Assert.Equal(0, scheduler.Snapshot.Revision);
+
+        // Logical cancellation completes before detached lease retirement. Retry normal admission,
+        // yielding to that cleanup instead of assuming it finished when the old poll returned.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (Volatile.Read(ref provider.Calls) < 2)
+        {
+            await scheduler.PollOnceAsync(cancellationToken: deadline.Token);
+            await Task.Yield();
+        }
+        Assert.Equal(2, provider.Calls);
+        Assert.Equal(0, Volatile.Read(ref active));
+        Assert.Equal(0, Volatile.Read(ref overlapped));
+        var snapshot = scheduler.Snapshot;
+        var fresh = Assert.Single(snapshot.Statuses);
+        Assert.Equal("fresh", fresh.Key);
+        Assert.Equal("Resumed reading", fresh.Name);
+        Assert.Equal(75, fresh.Level);
+        Assert.Equal("fresh", Assert.Single(snapshot.FreshKeys));
+        Assert.Empty(snapshot.Errors);
+        Assert.Equal(1, snapshot.Revision);
+    }
+
+    [Fact]
+    public async Task DeviceReceiverLeaseAndProviderConflictPreventConcurrentOpens()
+    {
+        var gate = Gate();
+        var first = new Provider("razer", _ => gate.Task);
+        var second = Value("barracuda");
+        var third = Value("independent");
+        var sameDevice = Value("same-device");
+        using var scheduler = new PollingCoordinator([new(first, Timeout: TimeSpan.FromMilliseconds(30), DeviceKey: "USB1"), new(second), new(third), new(sameDevice, DeviceKey: "USB1")]);
+        await scheduler.PollOnceAsync();
+        Assert.Equal(0, second.Calls);
+        Assert.Equal(0, sameDevice.Calls);
+        Assert.Equal(1, third.Calls);
+        gate.SetResult([]);
+    }
+
+    [Fact]
+    public async Task InvalidMeasurementLosesDerivedTextButOtherProviderSurvives()
+    {
+        var invalid = new Provider("invalid", _ => Task.FromResult<IReadOnlyList<DeviceStatus>>([new("x", "X", 101, Approx: "101%", UiMessage: "invalid")]));
+        using var scheduler = new PollingCoordinator([new(invalid), new(Value())]);
+        var result = await scheduler.PollOnceAsync();
+        var value = result.Statuses.Single(s => s.Key == "x");
+        Assert.Null(value.Level);
+        Assert.Equal("", value.Approx);
+        Assert.Equal("", value.UiMessage);
+        Assert.Contains(result.Statuses, s => s.Key == "good");
+    }
+
+    [Fact]
+    public async Task DisposalDoesNotWaitForUncooperativeNativeCode()
+    {
+        var gate = Gate();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new Provider("p", _ => { entered.SetResult(); return gate.Task; });
+        var scheduler = new PollingCoordinator([new(provider)]);
+        var poll = scheduler.PollOnceAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        scheduler.Dispose();
+        await poll.WaitAsync(TimeSpan.FromSeconds(2));
+        gate.SetResult([new("late", "Late", 80)]);
+        Assert.Empty(scheduler.Snapshot.Statuses);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => scheduler.PollOnceAsync());
+    }
+
+    [Fact]
+    public void ReusingStatefulProviderInstanceAndInvalidOptionsAreRejected()
+    {
+        var provider = Value();
+        Assert.Throws<ArgumentException>(() => new PollingCoordinator([new(provider), new(provider)]));
+        Assert.Throws<ArgumentException>(() => new PollingCoordinator([new(provider, Timeout: TimeSpan.Zero)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PollingCoordinator([new(provider)], maxConcurrentReaders: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PollingCoordinator([new(provider)], maxConcurrentReaders: 129));
+    }
+
+    [Theory]
+    [InlineData(true, false, 75, 1)]
+    [InlineData(false, false, 75, 2)]
+    [InlineData(true, true, 75, 2)]
+    [InlineData(true, false, null, 2)]
+    public void BluetoothHeadsetCopyOnlyLosesToLiveHid(bool online, bool stale, int? level, int expected)
+    {
+        DeviceStatus hid = new("hid:x", "Audeze Maxwell Headset", level, Online: online, Source: "audeze", PollingStale: stale);
+        DeviceStatus bt = new("bt:x", "Audeze Maxwell BT", 80, Source: "bluetooth");
+        Assert.Equal(expected, DeviceDeduplicator.Merge([hid, bt]).Count);
+    }
+
+    [Fact]
+    public void BluetoothControllerWinsButDistinctNumberedControllersNeverCollapse()
+    {
+        DeviceStatus first = new("xinput:1", "Xbox controller 1", 55, Source: "xinput");
+        DeviceStatus second = new("bt:x", "Xbox controller 2", 80, Source: "bluetooth", Kind: "gamepad");
+        Assert.Equal(2, DeviceDeduplicator.Merge([first, second]).Count);
+        Assert.Single(DeviceDeduplicator.Merge([first with { Name = "Xbox controller 2" }, second]));
+        Assert.Single(DeviceDeduplicator.Merge([first with { Via = "bluetooth" }, second]));
+    }
+
+    [Fact]
+    public void ProvenWiredDongleIdentityPrefersCableThenChargingReceiverWithoutMergingOtherDevices()
+    {
+        DeviceStatus cable = new("cable", "Same model", 75, Source: "vaxee");
+        DeviceStatus radio = new("radio", "Same model", 80, Source: "vaxee");
+        var merged = DeviceDeduplicator.MergeWiredAndDongle([new(radio, "serial1", false), new(cable, "serial1", true)]);
+        Assert.Equal("cable", Assert.Single(merged).Key);
+        merged = DeviceDeduplicator.MergeWiredAndDongle([new(cable, "serial1", true), new(radio with { Charging = true }, "serial1", false)]);
+        Assert.Equal("radio", Assert.Single(merged).Key);
+        merged = DeviceDeduplicator.MergeWiredAndDongle([new(cable, "serial1", true), new(radio, "serial2", false)]);
+        Assert.Equal(2, merged.Count);
+        merged = DeviceDeduplicator.MergeWiredAndDongle([new(cable with { PollingStale = true }, "serial1", true), new(radio, "serial1", false)]);
+        Assert.Equal("radio", Assert.Single(merged).Key);
+        Assert.Throws<ArgumentException>(() => DeviceDeduplicator.MergeWiredAndDongle([new(cable, "", true)]));
+    }
+
+    [Fact]
+    public void ShortModelFragmentsNeverHideUnrelatedDevice()
+    {
+        DeviceStatus hid = new("hid:x", "Razer", 50, Source: "razer");
+        DeviceStatus bt = new("bt:x", "Razer Barracuda Pro", 80, Source: "bluetooth");
+        Assert.Equal(2, DeviceDeduplicator.Merge([hid, bt]).Count);
+    }
+}

@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "name": "urx",
+  "sources": [
+    "providers/urx.py: make_request, parse_reply, _core75_model, pick, UrxProvider; exact normalized Core75 product target, HaloBattery #245/#448 safety evidence.",
+    "URX-keyboard/qmk_firmware fd1af64ccd362bcc485758cb950755e5618951f4 keyboards/urx/core75/keymaps/default/keymap.c:167-169; URX HUB chunk 006.m0z9yfbx5.js SHA256 c139258a900bff76ff16324ad3416078929d9bd5a2d0016c1d24e54eb7a4500b.",
+    "tests/test_urx.py; tests/test_urx_target_safety.py; docs/protocols.md: URX Core75."
+  ],
+  "vendorIds": [
+    14000
+  ],
+  "groups": [
+    {
+      "key": "urx:3002",
+      "name": "URX Core75",
+      "bindings": [
+        {
+          "pid": 12290,
+          "exchange": "status",
+          "filter": {
+            "page": 65376,
+            "usage": 97,
+            "interface": 1,
+            "productEquals": "urx core75 wireless",
+            "productIgnoreCase": true,
+            "collapseProductWhitespace": true,
+            "requireVendorInSelector": true
+          }
+        }
+      ],
+      "kind": "keyboard",
+      "selection": "first",
+      "onSilence": "offline",
+      "onNoCollection": "offline",
+      "retentionSeconds": 300,
+      "offlineChargingKnown": false
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "00 08 00 07",
+        "length": 33
+      },
+      "readLength": 33,
+      "parser": "reply",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 250,
+      "readsPerAttempt": 6,
+      "requireExactWrite": true,
+      "capsInputOutput": true
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 32,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                8
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                7
+              ]
+            }
+          ],
+          "level": {
+            "offset": 3,
+            "min": 0,
+            "max": 100
+          },
+          "chargingKnown": false
+        },
+        {
+          "minLength": 33,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                8
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                7
+              ]
+            }
+          ],
+          "level": {
+            "offset": 4,
+            "min": 0,
+            "max": 100
+          },
+          "chargingKnown": false
+        }
+      ]
+    }
+  ]
+}

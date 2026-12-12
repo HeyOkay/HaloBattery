@@ -15,7 +15,7 @@ public sealed partial class MainWindow
             checks.Add(new { name, passed, actual });
             if (!passed) throw new InvalidOperationException("Fixture check failed: " + name);
         }
-        var appResources = Application.Current.Resources;
+        var appResources = root.Resources;
         var installed = appResources[typeof(ScrollBar)];
         appResources.Remove(typeof(ScrollBar));
         try

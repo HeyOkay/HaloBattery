@@ -1,0 +1,273 @@
+name: Unsigned release
+
+# Explicit temporary publication path while production SignPath is pending.
+# This workflow never changes or invokes the production signing chain.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Exact canonical release tag (v2.0.0)
+        type: string
+        required: true
+      confirm_unsigned:
+        description: Type UNSIGNED-RELEASE to acknowledge unsigned application and installer
+        type: string
+        required: true
+      draft:
+        description: Keep the release as a draft for review
+        type: boolean
+        required: true
+        default: true
+      prerelease:
+        description: Mark the release as a pre-release
+        type: boolean
+        required: true
+        default: false
+      enable_attestation:
+        description: Generate and verify GitHub artifact provenance (not code signing)
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unsigned-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    outputs:
+      release-artifact: ${{ steps.assets.outputs.artifact-id }}
+      version: ${{ steps.source.outputs.version }}
+      source-sha: ${{ steps.source.outputs.source-sha }}
+    steps:
+      - name: Require explicit unsigned consent before checkout or setup
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          CONFIRM_UNSIGNED: ${{ inputs.confirm_unsigned }}
+        run: |
+          if ($env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:CONFIRM_UNSIGNED -cne 'UNSIGNED-RELEASE') { throw 'Explicit UNSIGNED-RELEASE confirmation is required.' }
+          if ($env:RELEASE_TAG -cne 'v2.0.0') { throw 'Only the canonical v2.0.0 tag is accepted.' }
+          if ($env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid source commit.' }
+          "DOTNET_INSTALL_DIR=$(Join-Path $env:RUNNER_TEMP 'dotnet-10')" >> $env:GITHUB_ENV
+          "NUGET_PACKAGES=$(Join-Path $env:RUNNER_TEMP 'nuget/packages')" >> $env:GITHUB_ENV
+      - name: Checkout the exact dispatched source without stored credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate canonical version and exact source
+        id: source
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          [xml]$props = Get-Content -LiteralPath Directory.Build.props -Raw
+          $versions = @($props.SelectNodes('/Project/PropertyGroup/HaloBatteryReleaseVersion'))
+          if ($versions.Count -ne 1 -or $versions[0].InnerText -cne '2.0.0') { throw 'Canonical release version must be 2.0.0.' }
+          $version = $versions[0].InnerText
+          if ($env:RELEASE_TAG -cne "v$version") { throw 'Tag differs from the canonical version.' }
+          $source = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $source -cne $env:GITHUB_SHA) { throw 'Checkout does not match the dispatched source SHA.' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "source-sha=$source" >> $env:GITHUB_OUTPUT
+      - name: Set up pinned .NET 10
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.404'
+      - name: Build stable Release with zero warnings and run the complete serialized suite
+        run: |
+          # Discard ambient HALOBATTERY_* settings, including any HID override.
+          foreach ($entry in @(Get-ChildItem Env: | Where-Object Name -Like 'HALOBATTERY_*')) { [Environment]::SetEnvironmentVariable($entry.Name, $null, 'Process') }
+          $env:HALOBATTERY_BUILD_ROOT = Join-Path $env:RUNNER_TEMP 'halo-unsigned-validation'
+          dotnet restore HaloBattery.sln --locked-mode -p:Configuration=Release -p:HaloBatteryReleaseChannel=stable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build HaloBattery.sln --configuration Release --no-restore -warnaserror -p:HaloBatteryReleaseChannel=stable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # No filter: includes all frozen golden records in both replay orders.
+          dotnet test HaloBattery.sln --no-build --configuration Release --settings tests/native-accounting.runsettings -p:HaloBatteryReleaseChannel=stable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Provision pinned native cache on the ephemeral runner
+        run: ./scripts/initialize_release_toolchain.ps1 -Cache (Join-Path $env:RUNNER_TEMP 'halo-unsigned-toolchain') -AllowDownload
+      - name: Select pinned Inno compiler
+        id: compiler
+        run: |
+          $iscc = ./scripts/get_inno.ps1 -ToolsDirectory (Join-Path $env:RUNNER_TEMP 'halo-unsigned-inno')
+          "path=$iscc" >> $env:GITHUB_OUTPUT
+      - name: Fresh stable NativeAOT publication, payload acceptance and unsigned packaging
+        env:
+          ISCC: ${{ steps.compiler.outputs.path }}
+          RELEASE_VERSION: ${{ steps.source.outputs.version }}
+          SOURCE_SHA: ${{ steps.source.outputs.source-sha }}
+        run: |
+          $publish = Join-Path $env:RUNNER_TEMP 'halo-unsigned-publish'
+          $audit = Join-Path $env:RUNNER_TEMP 'halo-unsigned-audit'
+          $intermediate = Join-Path $env:RUNNER_TEMP 'halo-unsigned-build'
+          $packages = Join-Path $env:RUNNER_TEMP 'halo-unsigned-packages'
+          foreach ($path in @($publish, $audit, $intermediate, $packages, 'release-assets')) {
+            if (Test-Path -LiteralPath $path) { throw "Refusing to reuse output directory: $path" }
+          }
+          ./scripts/build_release.ps1 -Channel stable -PublishOnly -PublishDirectory $publish -OutputDirectory $audit -IntermediateDirectory $intermediate -ToolchainCache (Join-Path $env:RUNNER_TEMP 'halo-unsigned-toolchain') -PackagesDirectory $env:NUGET_PACKAGES
+          $verified = ./scripts/verify_release_artifact.ps1 -PublishDirectory $publish -BuildRoot $intermediate -ReceiptPath (Join-Path $audit 'unsigned-verification.json')
+          if (-not $verified.Passed -or $verified.Version -cne $env:RELEASE_VERSION -or $verified.FileCount -ne 481 -or $verified.PinnedDependencyResourceFiles -ne 480 -or $verified.ExecutableCount -ne 1 -or $verified.Exe.PE.ClrRva -ne 0 -or $verified.Exe.PE.ClrSize -ne 0 -or $verified.HidSHA256 -cne '6D537BC7BFE05AA947177A036309D9C00FA6AB57C28284F9C539F27982B4D627' -or @($verified.DependencyChecks | Where-Object { $_.UseWinUI -or $_.ForbiddenDirectReferences -ne 0 -or $_.Transitive -cne 'checked project.assets.json' }).Count -ne 0 -or $verified.DependencyChecks.Count -ne 2) { throw 'NativeAOT reviewed patched hidapi 0.15.0 (windows-lifetime.patch, upstream #133 and thread-local error fix)/dependency-isolation payload acceptance failed.' }
+          $result = ./scripts/package_release.ps1 -PublishDirectory $publish -OutputDirectory $packages -Channel stable -CommitSha $env:SOURCE_SHA -CompilerPath $env:ISCC -RequireInstaller
+          if (-not $result.Passed -or -not $result.InstallerBuilt -or $result.Channel -cne 'stable' -or $result.CommitSha -cne $env:SOURCE_SHA) { throw 'Unsigned package acceptance failed.' }
+          New-Item -ItemType Directory -Path release-assets | Out-Null
+          foreach ($name in @("HaloBattery-$env:RELEASE_VERSION.zip", "HaloBattery-$env:RELEASE_VERSION-setup.exe", 'SHA256SUMS.txt')) {
+            Copy-Item -LiteralPath (Join-Path $packages $name) -Destination (Join-Path release-assets $name)
+          }
+          ./tools/release_notes.ps1 -Version $env:RELEASE_VERSION -OutputPath release-assets/release_notes.md
+          @"
+
+          **Unsigned release - awaiting SignPath Foundation production signing.** The application and installer have not been code-signed through SignPath. GitHub artifact attestations, when enabled, establish provenance and do not replace code signing.
+
+          Source commit: $env:SOURCE_SHA. Update channel: stable.
+
+          Verify both downloaded assets against SHA256SUMS.txt before use. In PowerShell, run ``Get-FileHash -Algorithm SHA256 .\HaloBattery-$env:RELEASE_VERSION.zip`` and ``Get-FileHash -Algorithm SHA256 .\HaloBattery-$env:RELEASE_VERSION-setup.exe`` and compare the complete hashes with their exact entries in SHA256SUMS.txt. On Linux, run ``sha256sum --check SHA256SUMS.txt`` with both assets in the same folder.
+          "@ | Add-Content -LiteralPath release-assets/release_notes.md -Encoding utf8
+      - name: Upload only exact unsigned release data
+        id: assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: HaloBattery-unsigned-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    # This fresh runner treats downloaded files as data: no checkout or build.
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET_REPOSITORY: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_VERSION: ${{ needs.build.outputs.version }}
+      SOURCE_SHA: ${{ needs.build.outputs.source-sha }}
+    steps:
+      - name: Download exact artifact from this successful build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.release-artifact }}
+          path: release-assets
+      - name: Revalidate inputs, source and exact release asset checksums
+        id: assets
+        env:
+          CONFIRM_UNSIGNED: ${{ inputs.confirm_unsigned }}
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRM_UNSIGNED" == UNSIGNED-RELEASE ]]
+          [[ "$RELEASE_VERSION" == 2.0.0 && "$RELEASE_TAG" == "v$RELEASE_VERSION" ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ && "$SOURCE_SHA" == "$GITHUB_SHA" ]]
+          [[ "$TARGET_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          [[ "$TARGET_REPOSITORY" == "$GITHUB_REPOSITORY" ]]
+          zip="HaloBattery-$RELEASE_VERSION.zip"
+          setup="HaloBattery-$RELEASE_VERSION-setup.exe"
+          cd release-assets
+          [[ ! -L . && "$(find . -mindepth 1 -maxdepth 1 | wc -l)" -eq 4 ]]
+          for file in "$zip" "$setup" SHA256SUMS.txt release_notes.md; do
+            [[ -f "$file" && ! -L "$file" ]]
+          done
+          # Never interpret filenames taken from downloaded checksum data.
+          expected="$(mktemp "$RUNNER_TEMP/unsigned-expected.XXXXXX")"
+          actual="$(mktemp "$RUNNER_TEMP/unsigned-actual.XXXXXX")"
+          trap 'rm -f "$expected" "$actual"' EXIT
+          printf '%s *%s\n' "$(sha256sum "$zip" | cut -d ' ' -f 1)" "$zip" \
+            "$(sha256sum "$setup" | cut -d ' ' -f 1)" "$setup" > "$expected"
+          sed 's/\r$//' SHA256SUMS.txt > "$actual"
+          cmp --silent "$expected" "$actual"
+          echo "zip=release-assets/$zip" >> "$GITHUB_OUTPUT"
+          echo "setup=release-assets/$setup" >> "$GITHUB_OUTPUT"
+          echo "zip-sha256=$(sha256sum "$zip" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "setup-sha256=$(sha256sum "$setup" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "sums-sha256=$(sha256sum SHA256SUMS.txt | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Attest the validated unsigned assets
+        id: provenance
+        if: inputs.enable_attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            ${{ steps.assets.outputs.zip }}
+            ${{ steps.assets.outputs.setup }}
+          create-storage-record: false
+      - name: Verify optional provenance and create a new release without replacement
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP_DRAFT: ${{ inputs.draft }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          ATTEST_ENABLED: ${{ inputs.enable_attestation }}
+          ATTESTATION_BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+          ZIP: ${{ steps.assets.outputs.zip }}
+          SETUP: ${{ steps.assets.outputs.setup }}
+          ZIP_SHA256: ${{ steps.assets.outputs.zip-sha256 }}
+          SETUP_SHA256: ${{ steps.assets.outputs.setup-sha256 }}
+          SUMS_SHA256: ${{ steps.assets.outputs.sums-sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$KEEP_DRAFT" == true || "$KEEP_DRAFT" == false ]]
+          [[ "$PRERELEASE" == true || "$PRERELEASE" == false ]]
+          [[ "$ATTEST_ENABLED" == true || "$ATTEST_ENABLED" == false ]]
+          [[ "$RELEASE_VERSION" == 2.0.0 && "$RELEASE_TAG" == "v$RELEASE_VERSION" ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ && "$SOURCE_SHA" == "$GITHUB_SHA" ]]
+          [[ "$ZIP" == "release-assets/HaloBattery-$RELEASE_VERSION.zip" ]]
+          [[ "$SETUP" == "release-assets/HaloBattery-$RELEASE_VERSION-setup.exe" ]]
+          [[ "$(sha256sum "$ZIP" | cut -d ' ' -f 1)" == "$ZIP_SHA256" ]]
+          [[ "$(sha256sum "$SETUP" | cut -d ' ' -f 1)" == "$SETUP_SHA256" ]]
+          [[ "$(sha256sum release-assets/SHA256SUMS.txt | cut -d ' ' -f 1)" == "$SUMS_SHA256" ]]
+          if [[ "$ATTEST_ENABLED" == true ]]; then
+            for subject in "$ZIP" "$SETUP"; do
+              gh attestation verify "$subject" --repo "$TARGET_REPOSITORY" \
+                --signer-workflow "$TARGET_REPOSITORY/.github/workflows/unsigned-release.yml" \
+                --source-ref "$GITHUB_REF" --source-digest "$SOURCE_SHA" --bundle "$ATTESTATION_BUNDLE"
+            done
+          fi
+          existing="$(gh api --paginate "repos/$TARGET_REPOSITORY/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .id")"
+          if [[ -n "$existing" ]]; then
+            echo "Refusing to modify an existing release or draft for $RELEASE_TAG." >&2
+            exit 1
+          fi
+          # Query exact refs including annotated tags; any existing tag must
+          # resolve to the exact source SHA. Never move or replace a tag.
+          ref="$(gh api "repos/$TARGET_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" \
+            --jq ".[] | select(.ref == \"refs/tags/$RELEASE_TAG\") | .ref")"
+          if [[ -z "$ref" ]]; then
+            gh api --method POST "repos/$TARGET_REPOSITORY/git/refs" -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$SOURCE_SHA" > /dev/null
+          else
+            [[ "$ref" == "refs/tags/$RELEASE_TAG" ]]
+          fi
+          [[ "$(gh api "repos/$TARGET_REPOSITORY/commits/$RELEASE_TAG" --jq '.sha')" == "$SOURCE_SHA" ]]
+          release_id="$(gh api --method POST "repos/$TARGET_REPOSITORY/releases" \
+            -f "tag_name=$RELEASE_TAG" -f "target_commitish=$SOURCE_SHA" -f "name=$RELEASE_TAG (unsigned)" \
+            -F draft=true -F "prerelease=$PRERELEASE" -F body=@release-assets/release_notes.md --jq '.id')"
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          identity="$(gh api "repos/$TARGET_REPOSITORY/releases/$release_id" --jq '[.id,.draft,.prerelease,.tag_name] | @tsv')"
+          [[ "$identity" == "$release_id"$'\ttrue\t'"$PRERELEASE"$'\t'"$RELEASE_TAG" ]]
+          [[ -z "$(gh api --paginate "repos/$TARGET_REPOSITORY/releases/$release_id/assets?per_page=100" --jq '.[].id')" ]]
+          # No --clobber, deletion, edit of old releases, or tag replacement.
+          gh release upload "$RELEASE_TAG" "$ZIP" "$SETUP" release-assets/SHA256SUMS.txt --repo "$TARGET_REPOSITORY"
+          expected="$(printf '%s\tsha256:%s\tuploaded\n' "${ZIP##*/}" "$ZIP_SHA256" \
+            "${SETUP##*/}" "$SETUP_SHA256" SHA256SUMS.txt "$SUMS_SHA256" | LC_ALL=C sort)"
+          uploaded="$(gh api --paginate "repos/$TARGET_REPOSITORY/releases/$release_id/assets?per_page=100" \
+            --jq '.[] | [.name,.digest,.state] | @tsv' | LC_ALL=C sort)"
+          [[ "$uploaded" == "$expected" ]]
+          [[ "$(gh api "repos/$TARGET_REPOSITORY/commits/$RELEASE_TAG" --jq '.sha')" == "$SOURCE_SHA" ]]
+          if [[ "$KEEP_DRAFT" == false ]]; then
+            [[ "$(gh api --method PATCH "repos/$TARGET_REPOSITORY/releases/$release_id" -F draft=false --jq '.draft')" == false ]]
+          fi

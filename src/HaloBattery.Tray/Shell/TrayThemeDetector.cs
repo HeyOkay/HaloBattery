@@ -1,0 +1,334 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using SkiaSharp;
+
+namespace HaloBattery.Tray.Shell;
+
+/// <summary>Source icon-colour policy. True means a light bar and therefore black tray ink.</summary>
+public sealed class TrayThemeDetector
+{
+    private readonly object gate = new();
+    private readonly ISource source;
+    private bool previous; // halo_battery.pyw:1617 initializes light_taskbar=False before compute_light.
+    private double lastProcessCheck = double.NegativeInfinity;
+    private bool shellRunning;
+    public TrayThemeDetector() : this(new WindowsSource()) { }
+    internal TrayThemeDetector(ISource source) => this.source = source ?? throw new ArgumentNullException(nameof(source));
+
+    // halo_battery.pyw:2411-2426. No timers: the existing host invokes detection.
+    public bool Detect(string? mode, bool windowsFallback)
+    {
+        lock (gate)
+        {
+            bool result;
+            if (mode == "white") result = false;
+            else if (mode == "black") result = true;
+            else
+            {
+                bool topBar = mode == "topbar" || mode == "auto" && MyDockFinderRunning();
+                result = topBar ? SampleBar() ?? previous : windowsFallback;
+            }
+            return previous = result;
+        }
+    }
+    public bool NeedsMonitoring(string? mode)
+    {
+        lock (gate) return mode == "topbar" || mode == "auto" && MyDockFinderRunning();
+    }
+    private bool MyDockFinderRunning()
+    {
+        double now = source.UtcSeconds;
+        if (now - lastProcessCheck >= 10)
+        {
+            try { shellRunning = source.RunningProcessNames().Any(IsMyDockFinder); }
+            catch { shellRunning = false; }
+            lastProcessCheck = now;
+        }
+        return shellRunning;
+    }
+    private bool? SampleBar()
+    {
+        // halo/icons.py:712-729: no successful sample means keep the last answer,
+        // not an unrelated switch back to the Windows setting.
+        try
+        {
+            return source.WindowsUnderBar()
+                ? ClassifyBar(source.TopBarMedian(), previous)
+                : ClassifyWallpaper(source.WallpaperMean(), previous);
+        }
+        catch { return previous; }
+    }
+
+    internal interface ISource
+    {
+        double UtcSeconds { get; }
+        IReadOnlyCollection<string> RunningProcessNames();
+        bool WindowsUnderBar();
+        int? TopBarMedian();
+        int? WallpaperMean();
+    }
+    internal static bool IsMyDockFinder(string name) => name.Equals("dock_64.exe", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("dock_32.exe", StringComparison.OrdinalIgnoreCase) || name.Equals("mydockfinder.exe", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("mydock", StringComparison.OrdinalIgnoreCase);
+    internal static bool? ClassifyBar(int? luminance, bool? previous) => luminance is null ? previous :
+        luminance >= 150 ? true : luminance <= 105 ? false : previous;
+    internal static bool? ClassifyWallpaper(int? luminance, bool? previous) => luminance is null ? previous :
+        luminance >= 130 ? true : luminance <= 115 ? false : previous;
+
+    // halo/icons.py:605-671. WindowFromPoint already chooses the visible hit-tested
+    // window. The source does not enumerate behind overlays or apply IsZoomed,
+    // cloak, rectangle-size or foreground filters; do not invent those gates.
+    internal static bool CountsAsWindow(string windowClass, string executable, long extendedStyle) =>
+        !ShellClasses.Contains(windowClass) && !ShellExecutables.Contains(executable) && !IsMyDockFinder(executable) &&
+        (extendedStyle & (0x20 | 0x80)) == 0;
+    private static readonly HashSet<string> ShellClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "progman", "workerw", "shell_traywnd", "shell_secondarytraywnd", "xamlexplorerhostislandwindow",
+        "multitaskingviewframe", "taskswitcherwnd", "foregroundstaging", "windows.ui.core.corewindow",
+        "applicationframeinputsinkwindow", "tasklistthumbnailwnd", "notifyiconoverflowwindow",
+        "toplevelwindowforoverflowxamlisland", "xaml_windowedpopupclass", "#32768", "tooltips_class32", "syshadow"
+    };
+    private static readonly HashSet<string> ShellExecutables = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "shellexperiencehost.exe", "startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe",
+        "searchui.exe", "textinputhost.exe", "lockapp.exe", "shellhost.exe"
+    };
+    internal static int Luminance(byte red, byte green, byte blue) => (19595 * red + 38470 * green + 7471 * blue + 32768) >> 16;
+    internal static int MedianLuminance(ReadOnlySpan<byte> bgra)
+    {
+        if (bgra.Length == 0 || bgra.Length % 4 != 0) throw new ArgumentException("A complete BGRA sample is required.", nameof(bgra));
+        Span<int> histogram = stackalloc int[256];
+        histogram.Clear();
+        for (int i = 0; i < bgra.Length; i += 4) histogram[Luminance(bgra[i + 2], bgra[i + 1], bgra[i])]++;
+        int accumulated = 0, count = bgra.Length / 4;
+        for (int value = 0; value < histogram.Length; value++)
+        {
+            accumulated += histogram[value];
+            if ((long)accumulated * 2 >= count) return value;
+        }
+        return 0;
+    }
+
+    private sealed class WindowsSource : ISource
+    {
+        private readonly Dictionary<uint, string> processNames = new();
+        private (string Path, long Modified, long Length)? wallpaperKey;
+        private int? wallpaperMean;
+        public double UtcSeconds => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
+        public IReadOnlyCollection<string> RunningProcessNames()
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            nint snapshot = CreateToolhelp32Snapshot(2, 0);
+            if (snapshot == 0 || snapshot == -1) return names;
+            try
+            {
+                var entry = new ProcessEntry { Size = (uint)Marshal.SizeOf<ProcessEntry>(), ExeFile = "" };
+                if (!Process32FirstW(snapshot, ref entry)) return names;
+                do { names.Add(entry.ExeFile.ToLowerInvariant()); } while (Process32NextW(snapshot, ref entry));
+            }
+            finally { CloseHandle(snapshot); }
+            return names;
+        }
+        private string ProcessName(uint pid)
+        {
+            if (processNames.TryGetValue(pid, out string? cached)) return cached;
+            string name = "";
+            nint process = OpenProcess(0x1000, false, pid);
+            if (process != 0)
+            {
+                try
+                {
+                    var path = new StringBuilder(520); uint length = 520;
+                    if (QueryFullProcessImageNameW(process, 0, path, ref length)) name = Path.GetFileName(path.ToString().Replace('/', '\\')).ToLowerInvariant();
+                }
+                finally { CloseHandle(process); }
+            }
+            if (processNames.Count > 256) processNames.Clear();
+            processNames[pid] = name; return name;
+        }
+        private static double DpiScale()
+        {
+            try { return Math.Max(1, GetDpiForSystem() / 96d); }
+            catch (EntryPointNotFoundException) { return 1; }
+        }
+        public bool WindowsUnderBar()
+        {
+            int width = GetSystemMetrics(0), y = (int)Math.Round(48 * DpiScale());
+            if (width <= 0) return false;
+            bool all = true;
+            foreach (double fraction in new[] { .1, .3, .5, .7, .9 })
+            {
+                nint window = WindowFromPoint(new() { X = (int)(width * fraction), Y = y });
+                if (window == 0) { all = false; continue; }
+                nint root = GetAncestor(window, 2); if (root == 0) root = window;
+                var windowClass = new StringBuilder(128); GetClassNameW(root, windowClass, 128);
+                GetWindowThreadProcessId(root, out uint pid);
+                if (!CountsAsWindow(windowClass.ToString(), ProcessName(pid), GetWindowLongPtrW(root, -20).ToInt64())) all = false;
+            }
+            return all;
+        }
+        public int? TopBarMedian()
+        {
+            int width = GetSystemMetrics(0), x = (int)(width * .6);
+            double scale = DpiScale(); int height = Math.Max(4, (int)Math.Round(16 * scale));
+            byte[]? pixels = Capture(x, (int)Math.Round(4 * scale), width - x, height, Math.Min(width - x, 400), height);
+            return pixels is null ? null : MedianLuminance(pixels);
+        }
+        public int? WallpaperMean()
+        {
+            var path = new StringBuilder(1024);
+            string file = SystemParametersInfoW(0x73, 1024, path, 0) ? path.ToString() : "";
+            try
+            {
+                var metadata = new FileInfo(file);
+                if (metadata.Exists)
+                {
+                    var key = (file, metadata.LastWriteTimeUtc.Ticks, metadata.Length);
+                    if (wallpaperKey != key)
+                    {
+                        wallpaperKey = key;
+                        try { wallpaperMean = DecodeWallpaper(file); }
+                        catch { wallpaperMean = null; }
+                    }
+                    if (wallpaperMean is not null) return wallpaperMean;
+                }
+            }
+            catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException or NotSupportedException) { }
+            byte[]? screen = Capture(0, 0, GetSystemMetrics(0), GetSystemMetrics(1), 64, 36);
+            if (screen is null) return null;
+            long total = 0;
+            for (int i = 0; i < screen.Length; i += 4) total += Luminance(screen[i + 2], screen[i + 1], screen[i]);
+            return (int)Math.Round(total / (screen.Length / 4d));
+        }
+        private static unsafe int? DecodeWallpaper(string path)
+        {
+            using var codec = SKCodec.Create(path);
+            if (codec is null) return null;
+            double draftScale = Math.Min(1, Math.Max(160d / codec.Info.Width, 90d / codec.Info.Height));
+            var dimensions = codec.GetScaledDimensions((float)draftScale);
+            // Bound transient decode memory; oversized/unsupported images take
+            // the source's64x36 screen-capture fallback, never an unbounded allocation.
+            if (dimensions.Width <= 0 || dimensions.Height <= 0 || (long)dimensions.Width * dimensions.Height > 16_777_216) return null;
+            var info = new SKImageInfo(dimensions.Width, dimensions.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul);
+            using var bitmap = SKBitmap.Decode(codec, info);
+            if (bitmap is null) return null;
+            var gray = new byte[checked(bitmap.Width * bitmap.Height)];
+            byte* pixels = (byte*)bitmap.GetPixels();
+            for (int y = 0; y < bitmap.Height; y++)
+            for (int x = 0; x < bitmap.Width; x++)
+            {
+                byte* pixel = pixels + y * bitmap.RowBytes + x * 4;
+                gray[y * bitmap.Width + x] = (byte)Luminance(pixel[2], pixel[1], pixel[0]);
+            }
+            return WallpaperLuminance(gray, bitmap.Width, bitmap.Height);
+        }
+    }
+
+    // Pillow's default L-image resize is separable bicubic, a=-.5, with
+    // downsampling support widened by scale and22-bit fixed coefficients.
+    internal static int WallpaperLuminance(byte[] gray, int width, int height)
+    {
+        if (width <= 0 || height <= 0 || (long)width * height != gray.Length) throw new ArgumentException("Invalid grayscale wallpaper.");
+        var horizontal = ResampleCoefficients(width, 64); var vertical = ResampleCoefficients(height, 36);
+        var rows = new byte[checked(64 * height)];
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < 64; x++)
+        {
+            var coefficient = horizontal[x]; long sum = 1 << 21;
+            for (int i = 0; i < coefficient.Weights.Length; i++) sum += gray[y * width + coefficient.Start + i] * (long)coefficient.Weights[i];
+            rows[y * 64 + x] = (byte)Math.Clamp(sum >> 22, 0, 255);
+        }
+        long total = 0;
+        for (int y = 0; y < 36; y++)
+        for (int x = 0; x < 64; x++)
+        {
+            var coefficient = vertical[y]; long sum = 1 << 21;
+            for (int i = 0; i < coefficient.Weights.Length; i++) sum += rows[(coefficient.Start + i) * 64 + x] * (long)coefficient.Weights[i];
+            total += Math.Clamp(sum >> 22, 0, 255);
+        }
+        return (int)Math.Round(total / (64d * 36));
+    }
+    private sealed record Coefficient(int Start, int[] Weights);
+    private static Coefficient[] ResampleCoefficients(int source, int target)
+    {
+        double scale = source / (double)target, filterScale = Math.Max(scale, 1), support = 2 * filterScale;
+        var result = new Coefficient[target];
+        for (int i = 0; i < target; i++)
+        {
+            double center = (i + .5) * scale;
+            int start = Math.Max(0, (int)(center - support + .5)), end = Math.Min(source, (int)(center + support + .5));
+            var weights = new double[end - start]; double total = 0;
+            for (int j = 0; j < weights.Length; j++) { weights[j] = Cubic((start + j - center + .5) / filterScale); total += weights[j]; }
+            result[i] = new(start, weights.Select(value => { double normalized = value / total * (1 << 22); return (int)(normalized + (normalized < 0 ? -.5 : .5)); }).ToArray());
+        }
+        return result;
+    }
+    private static double Cubic(double value)
+    {
+        double x = Math.Abs(value);
+        return x < 1 ? ((1.5 * x - 2.5) * x) * x + 1 : x < 2 ? (((-.5 * x + 2.5) * x - 4) * x) + 2 : 0;
+    }
+
+    // halo/icons.py:508-545. HALFTONE/SRCCOPY with no CAPTUREBLT, no input,
+    // no picker, no foreground activation and no captured cursor overlay.
+    private static byte[]? Capture(int x, int y, int width, int height, int outputWidth, int outputHeight)
+    {
+        if (width <= 0 || height <= 0 || outputWidth <= 0 || outputHeight <= 0 || (long)outputWidth * outputHeight > 102_400) return null;
+        nint screen = GetDC(0); if (screen == 0) return null;
+        nint memory = 0, bitmap = 0, previous = 0; bool selected = false;
+        try
+        {
+            memory = CreateCompatibleDC(screen); if (memory == 0) return null;
+            bitmap = CreateCompatibleBitmap(screen, outputWidth, outputHeight); if (bitmap == 0) return null;
+            previous = SelectObject(memory, bitmap); if (previous == 0 || previous == -1) return null;
+            selected = true; SetStretchBltMode(memory, 4);
+            if (!StretchBlt(memory, 0, 0, outputWidth, outputHeight, screen, x, y, width, height, 0x00CC0020)) return null;
+            SelectObject(memory, previous); selected = false; // GetDIBits requires the bitmap to be unselected.
+            var info = new BitmapInfo { Size = 40, Width = outputWidth, Height = -outputHeight, Planes = 1, BitCount = 32 };
+            var bytes = new byte[checked(outputWidth * outputHeight * 4)];
+            return GetDIBits(memory, bitmap, 0, (uint)outputHeight, bytes, ref info, 0) == outputHeight ? bytes : null;
+        }
+        finally
+        {
+            if (selected) SelectObject(memory, previous);
+            if (bitmap != 0) DeleteObject(bitmap);
+            if (memory != 0) DeleteDC(memory);
+            ReleaseDC(0, screen);
+        }
+    }
+    [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] private struct BitmapInfo
+    {
+        public uint Size; public int Width, Height; public ushort Planes, BitCount;
+        public uint Compression, ImageSize; public int XPelsPerMeter, YPelsPerMeter; public uint ColorsUsed, ColorsImportant;
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct ProcessEntry
+    {
+        public uint Size, Usage, ProcessId; public nuint DefaultHeap; public uint ModuleId, Threads, ParentId;
+        public int BasePriority; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string ExeFile;
+    }
+    [DllImport("kernel32.dll")] private static extern nint CreateToolhelp32Snapshot(uint flags, uint process);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool Process32FirstW(nint snapshot, ref ProcessEntry entry);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool Process32NextW(nint snapshot, ref ProcessEntry entry);
+    [DllImport("kernel32.dll")] private static extern nint OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint process);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool QueryFullProcessImageNameW(nint process, uint flags, StringBuilder name, ref uint size);
+    [DllImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool CloseHandle(nint handle);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] private static extern uint GetDpiForSystem();
+    [DllImport("user32.dll")] private static extern nint WindowFromPoint(Point point);
+    [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint window, StringBuilder name, int maximum);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
+    [DllImport("user32.dll")] private static extern nint GetWindowLongPtrW(nint window, int index);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SystemParametersInfoW(uint action, uint parameter, StringBuilder value, uint flags);
+    [DllImport("user32.dll")] private static extern nint GetDC(nint window);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(nint window, nint dc);
+    [DllImport("gdi32.dll")] private static extern nint CreateCompatibleDC(nint dc);
+    [DllImport("gdi32.dll")] private static extern nint CreateCompatibleBitmap(nint dc, int width, int height);
+    [DllImport("gdi32.dll")] private static extern nint SelectObject(nint dc, nint value);
+    [DllImport("gdi32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool DeleteObject(nint value);
+    [DllImport("gdi32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool DeleteDC(nint dc);
+    [DllImport("gdi32.dll")] private static extern int SetStretchBltMode(nint dc, int mode);
+    [DllImport("gdi32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool StretchBlt(nint target, int x, int y, int width, int height, nint source, int sourceX, int sourceY, int sourceWidth, int sourceHeight, uint rasterOperation);
+    [DllImport("gdi32.dll")] private static extern int GetDIBits(nint dc, nint bitmap, uint first, uint count, [Out] byte[] bytes, ref BitmapInfo info, uint usage);
+}

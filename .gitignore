@@ -1,19 +1,31 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
-
-# PyInstaller (scripts/build_exe.bat)
+# Build output
 build/
 dist/
-*.spec
 
-# Native WinUI settings companion
+# Unified .NET / WinUI application
 .build/
+.tools/
 ui/**/bin/
 ui/**/obj/
+src/**/bin/
+src/**/obj/
+tests/HaloBattery.Tests/bin/
+tests/HaloBattery.Tests/obj/
+tests/nativeconsole/bin/
+tests/nativeconsole/obj/
+TestResults/
+
+# Local environment and private signing material
+.env
+.env.*
+*.pfx
+*.p12
+*.snk
+*.key
+
+# Redirected local console output
+*.stdout.txt
+*.stderr.txt
 
 # Diagnostics and logs (written to %APPDATA%\HaloBattery, but just in case)
 *.log
@@ -24,13 +36,14 @@ diagnostics.txt
 Thumbs.db
 desktop.ini
 
-# Generated exe icon (tools/make_icon.py)
+# Historical installer compatibility copy; canonical v2 input is committed.
 halo.ico
+!/assets/halo.ico
 
 # release notes extracted by the workflow
 release_notes.md
 
-# Generated version resource (tools/make_version.py)
+# Historical release-workflow resource (Stage 4.4)
 version_info.txt
 /agents_memory
 

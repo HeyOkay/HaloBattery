@@ -10,9 +10,27 @@ public sealed partial class MainWindow
     private sealed record PreparedWindowView(int X,int Y,int Width,int Height,bool RailExpanded,double RailWidth,string Page,bool PageReady,int LabelCount,bool VisibleBeforeShow);
 #endif
 
-    internal void ShowSettingsWindow(string? page,string? deviceKey,long? requestId=null)
+    // Set the explicit tray target before startup builds/restores its first page.
+    // This does not activate or reveal the window, preserving the existing splash.
+    internal void PrepareInitialSettingsView(string? page,string? deviceKey)
+    {
+        if(!pagesInitializing || pagesInitialized || IsClosingSettings)
+            throw new InvalidOperationException("Initial Settings target must precede page creation.");
+        pendingStartupPage=page;
+        pendingStartupDeviceKey=deviceKey;
+    }
+
+    internal async void ShowSettingsWindow(string? page,string? deviceKey,long? requestId=null)
     {
         if(IsClosingSettings) return;
+        ++pageRetirementGeneration;
+        Bridge.RefreshDirectStateForShow();
+        if(pageContentUnloaded)
+        {
+            try {if(!await RestoreUnloadedSettingsPageAsync(page,deviceKey))return;}
+            catch(Exception error){UiEventLog.Write("Settings page restoration failed",error);return;}
+        }
+        if(IsClosingSettings)return;
         if(pagesInitializing)
         {
             ActivateSettingsWindow();
@@ -37,7 +55,7 @@ public sealed partial class MainWindow
         page??=current;
         var selectionChanged=deviceKey is not null && selectedDeviceKey!=deviceKey;
         if(deviceKey is not null) selectedDeviceKey=deviceKey;
-        // Reopening the same view retains its exact controls, scroll and layout.
+        // Reopening restores the saved page, scroll and expansion before showing.
         // Explicit requests for another page/device are prepared while hidden.
         if(current!=page || selectionChanged && page=="devices")
             Navigate(page,!IsSettingsWindowHidden);
@@ -55,14 +73,23 @@ public sealed partial class MainWindow
     {
         if(IsClosingSettings)return;
         PrepareSettingsWindowForShow();
+        if(FeatureVerificationGuard.Allowed)
+        {
+            FeatureVerificationGuard.ShowBackground(this);
+            UiEventLog.Write("SettingsWindow shown without activation (isolated verification)");return;
+        }
+        bool beforeGranted=SetForegroundWindow(hwnd);
         AppWindow.Show();
         Activate();
+        UiEventLog.Write("SettingsWindow activated");
         // The tray process transfers foreground permission on the user click.
         // Window.Activate alone is not a foreground request for background apps.
         // https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setforegroundwindow
-        SetForegroundWindow(hwnd);
+        bool afterGranted=SetForegroundWindow(hwnd);
+        UiEventLog.Write($"Settings foreground owner=0x{hwnd:x} beforeGranted={beforeGranted} afterGranted={afterGranted} actual=0x{GetForegroundWindow():x}");
     }
 
+    [DllImport("user32.dll")]private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")][return:MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(nint window);
 
@@ -88,6 +115,7 @@ public sealed partial class MainWindow
 
     private void ClearHiddenCatalogSession()
     {
+        CloseCatalogNotices();
         iconCatalogQueries.Clear();
         iconCatalogLicenseRequests.Clear();
         if(iconCatalog is not { } view)return;

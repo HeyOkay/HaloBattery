@@ -110,7 +110,7 @@ public sealed partial class MainWindow
                 }
                 BindChromeGlyph(button, () => icon, () => id == navigationSelectionId, label: label);
                 navigationGlyphs.Add(id, (button, icon, label, hover, pressed));
-                ToolTipService.SetToolTip(button, page.Title);
+                SetRailToolTip(button, icon, page.Title, collapsedOnly: true);
                 AutomationProperties.SetName(button, page.Title);
                 button.Click += (_, _) => { if (id != current) Navigate(id, true); };
                 nav.Children.Add(button);
@@ -120,6 +120,7 @@ public sealed partial class MainWindow
         // FinishRail still calls BuildNavigation; update existing labels instead
         // of replacing buttons and interrupting the moving highlight.
         foreach (var label in navLabels) label.Opacity = expanded ? 1 : 0;
+        RefreshRailToolTips();
         RefreshLinkButtons();
         SetNavigationSelection(current, motion);
     }

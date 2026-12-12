@@ -1,0 +1,18 @@
+{
+  "day.battery_level": "バッテリー残量",
+  "day.charging": "充電中",
+  "day.continuous_use": "グラフの予測は連続使用を想定しています。",
+  "day.estimate": "予測",
+  "day.full": "充電完了",
+  "day.info_body": "実際のバッテリー駆動時間は使用状況により異なる場合があります。",
+  "day.info_title": "推定バッテリー駆動時間",
+  "day.no_history": "バッテリー履歴はまだありません",
+  "day.not_enough_data": "データがまだ不足しています",
+  "day.offline": "未接続またはスリープ中",
+  "day.on_battery": "バッテリー駆動",
+  "day.power_unknown": "電源状態不明",
+  "day.remaining_days": "使用可能時間：約{days}日",
+  "day.remaining_hours": "使用可能時間：約{hours}時間",
+  "day.remaining_less_hour": "使用可能時間：1時間未満",
+  "day.today": "今日"
+}

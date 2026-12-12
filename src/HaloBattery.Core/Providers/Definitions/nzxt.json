@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "name": "nzxt",
+  "sources": [
+    "providers/nzxt.py: REQUEST, parse_telemetry, candidates, NzxtProvider; NZXT CAM 4.76.5 USBPcap captures from HaloBattery issue #148, receiver 2101 and cable 2129.",
+    "tests/test_nzxt.py: captured telemetry/ACK frames, candidate ranking and shared cache/dedup; docs/protocols.md: NZXT Lift Elite Wireless."
+  ],
+  "vendorIds": [
+    7793
+  ],
+  "groups": [
+    {
+      "key": "nzxt:2101",
+      "name": "NZXT Lift Elite",
+      "bindings": [
+        {
+          "pid": 8449,
+          "exchange": "status",
+          "filter": {
+            "page": 65482,
+            "usage": 1
+          }
+        },
+        {
+          "pid": 8489,
+          "exchange": "status",
+          "filter": {
+            "page": 65482,
+            "usage": 1
+          },
+          "cable": true
+        }
+      ],
+      "kind": "mouse",
+      "order": "definition",
+      "selection": "all",
+      "choose": "firstChargingAfterAllPids",
+      "maxCandidatesPerPid": 2,
+      "firstSuccessPerPid": true,
+      "preferSuccessfulPath": true,
+      "cacheLastAnswer": true,
+      "onSilence": "retain",
+      "onNoIdentity": "retain",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true,
+      "deduplicatePaths": true,
+      "deduplicatePerPid": true
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "4E 02 81 00 B0",
+        "length": 64
+      },
+      "readLength": 64,
+      "parser": "reply",
+      "sendKind": "output",
+      "readKind": "input",
+      "drainMax": 3,
+      "drainTimeoutMs": 1,
+      "readTimeoutMs": 150,
+      "readsPerAttempt": 10,
+      "invalidReplyDelayMs": 20,
+      "ignoredReplyChecks": {
+        "minLength": 2,
+        "checks": [
+          {
+            "offset": 0,
+            "allowedValues": [
+              78
+            ]
+          },
+          {
+            "offset": 1,
+            "allowedValues": [
+              229
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 27,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                78
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                151
+              ]
+            }
+          ],
+          "level": {
+            "offset": 17,
+            "min": 0,
+            "max": 100,
+            "size": 2
+          },
+          "voltage": {
+            "offset": 8,
+            "min": 0,
+            "max": 65535,
+            "size": 2,
+            "bigEndian": true
+          },
+          "charging": {
+            "offset": 22,
+            "mask": 1
+          }
+        }
+      ]
+    }
+  ]
+}

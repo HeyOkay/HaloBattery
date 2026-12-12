@@ -1,0 +1,346 @@
+{
+  "upstream_repository": "https://github.com/google/fonts",
+  "commit": "d4eb04601981780781306966afb88e876652bab4",
+  "input_url": "https://raw.githubusercontent.com/google/fonts/d4eb04601981780781306966afb88e876652bab4/ofl/googlesans/GoogleSans%5BGRAD%2Copsz%2Cwght%5D.ttf",
+  "input_sha256": "d0a87d835a944b8b40d0e82a5651bb59ab97b936a2aeed5946eb57e7b2a3a90a",
+  "input_bytes": 4974940,
+  "fonttools_version": "4.60.1",
+  "axes": {
+    "opsz": 17,
+    "GRAD": 0,
+    "wght": [
+      400,
+      500,
+      700
+    ]
+  },
+  "unicode_ranges": [
+    [
+      0,
+      767
+    ],
+    [
+      768,
+      1327
+    ],
+    [
+      7296,
+      7423
+    ],
+    [
+      7424,
+      7679
+    ],
+    [
+      7680,
+      7935
+    ],
+    [
+      8192,
+      8447
+    ],
+    [
+      8448,
+      8703
+    ],
+    [
+      11744,
+      11775
+    ],
+    [
+      42560,
+      42655
+    ]
+  ],
+  "fallback": "Native system script font for CJK and unsupported scripts; assets cover full available Latin/Cyrillic rather than only fixed UI text.",
+  "outputs": {
+    "GoogleSans-400.ttf": {
+      "bytes": 240356,
+      "sha256": "cc75156ade8103239be243dc5c426da3ac4543ed78717cfc6db76eb806d0c968",
+      "weight": 400,
+      "opsz": 17,
+      "GRAD": 0,
+      "stem_width_mode": "qsq",
+      "codepoints": 979,
+      "hintedGlyphs": 853,
+      "sampleInstructionBytes": {
+        "A": 106,
+        "a": 136,
+        "t": 0,
+        "М": 0,
+        "ы": 97,
+        "Ж": 80,
+        "я": 99,
+        "0": 83,
+        "5": 111,
+        "9": 84
+      },
+      "tables": {
+        "fpgm": 3596,
+        "prep": 225,
+        "cvt ": 238,
+        "gasp": 8
+      },
+      "gasp": {
+        "65535": 15
+      },
+      "names": {
+        "1": [
+          "Google Sans"
+        ],
+        "2": [
+          "Regular"
+        ],
+        "3": [
+          "Google Sans;HB UI opsz17;wght400;v14.000"
+        ],
+        "4": [
+          "Google Sans"
+        ],
+        "6": [
+          "GoogleSans-Regular"
+        ],
+        "16": [
+          "Google Sans"
+        ],
+        "17": [
+          "Regular"
+        ]
+      },
+      "minus": true,
+      "narrowNbsp": false
+    },
+    "GoogleSans-500.ttf": {
+      "bytes": 243416,
+      "sha256": "f984a88b3e75938569d10e2bea8fb588e7b83674f539ca514556f64379cab9b8",
+      "weight": 500,
+      "opsz": 17,
+      "GRAD": 0,
+      "stem_width_mode": "qsq",
+      "codepoints": 979,
+      "hintedGlyphs": 854,
+      "sampleInstructionBytes": {
+        "A": 106,
+        "a": 208,
+        "t": 0,
+        "М": 0,
+        "ы": 97,
+        "Ж": 80,
+        "я": 100,
+        "0": 83,
+        "5": 111,
+        "9": 84
+      },
+      "tables": {
+        "fpgm": 3596,
+        "prep": 225,
+        "cvt ": 238,
+        "gasp": 8
+      },
+      "gasp": {
+        "65535": 15
+      },
+      "names": {
+        "1": [
+          "Google Sans Medium"
+        ],
+        "2": [
+          "Regular"
+        ],
+        "3": [
+          "Google Sans;HB UI opsz17;wght500;v14.000"
+        ],
+        "4": [
+          "Google Sans Medium"
+        ],
+        "6": [
+          "GoogleSans-Medium"
+        ],
+        "16": [
+          "Google Sans"
+        ],
+        "17": [
+          "Medium"
+        ]
+      },
+      "minus": true,
+      "narrowNbsp": false
+    },
+    "GoogleSans-700.ttf": {
+      "bytes": 243644,
+      "sha256": "0699aa452b5d0af6c883240dd74c226c24b91bcfaa44677977509a4b7b40a9c3",
+      "weight": 700,
+      "opsz": 17,
+      "GRAD": 0,
+      "stem_width_mode": "qsq",
+      "codepoints": 979,
+      "hintedGlyphs": 849,
+      "sampleInstructionBytes": {
+        "A": 106,
+        "a": 208,
+        "t": 0,
+        "М": 0,
+        "ы": 97,
+        "Ж": 80,
+        "я": 100,
+        "0": 83,
+        "5": 111,
+        "9": 84
+      },
+      "tables": {
+        "fpgm": 3596,
+        "prep": 225,
+        "cvt ": 238,
+        "gasp": 8
+      },
+      "gasp": {
+        "65535": 15
+      },
+      "names": {
+        "1": [
+          "Google Sans"
+        ],
+        "2": [
+          "Bold"
+        ],
+        "3": [
+          "Google Sans;HB UI opsz17;wght700;v14.000"
+        ],
+        "4": [
+          "Google Sans Bold"
+        ],
+        "6": [
+          "GoogleSans-Bold"
+        ],
+        "16": [
+          "Google Sans"
+        ],
+        "17": [
+          "Bold"
+        ]
+      },
+      "minus": true,
+      "narrowNbsp": false
+    },
+    "GoogleSans-Display-500.ttf": {
+      "bytes": 181124,
+      "sha256": "decc883fe85ecd77ed45e65620325e8135a01460b9397a78cf0634e266ee7fb2",
+      "weight": 500,
+      "opsz": 18,
+      "GRAD": 0,
+      "stem_width_mode": "display",
+      "codepoints": 978,
+      "hintedGlyphs": 0,
+      "sampleInstructionBytes": {
+        "A": 0,
+        "a": 0,
+        "t": 0,
+        "М": 0,
+        "ы": 0,
+        "Ж": 0,
+        "я": 0,
+        "0": 0,
+        "5": 0,
+        "9": 0
+      },
+      "tables": {
+        "prep": 7,
+        "gasp": 8
+      },
+      "gasp": {
+        "65535": 15
+      },
+      "names": {
+        "1": [
+          "HaloBattery Display"
+        ],
+        "2": [
+          "Regular"
+        ],
+        "3": [
+          "HaloBattery Display;Google Sans derivative;opsz18;500"
+        ],
+        "4": [
+          "HaloBattery Display Medium"
+        ],
+        "6": [
+          "HaloBatteryDisplay-Medium"
+        ],
+        "16": [
+          "HaloBattery Display"
+        ],
+        "17": [
+          "Medium"
+        ]
+      },
+      "minus": false,
+      "narrowNbsp": false,
+      "OriginalDisplayOutlinesAndAdvancesIdentical": true
+    }
+  },
+  "display_axes": {
+    "opsz": 18,
+    "GRAD": 0,
+    "wght": 500
+  },
+  "upstream_fvar": [
+    {
+      "Tag": "opsz",
+      "Min": 17.0,
+      "Default": 18.0,
+      "Max": 18.0,
+      "Name": "Size"
+    },
+    {
+      "Tag": "wght",
+      "Min": 400.0,
+      "Default": 400.0,
+      "Max": 700.0,
+      "Name": "Weight"
+    },
+    {
+      "Tag": "GRAD",
+      "Min": -50.0,
+      "Default": 0.0,
+      "Max": 200.0,
+      "Name": "Grade"
+    }
+  ],
+  "ttfautohint": {
+    "version": "1.8.4",
+    "exe_sha256": "cf5e1ee3930b4246c7e371493946513ba52f42fd5bbe7efacf14a23d66fbfc2f",
+    "archive_sha256": "82e8025e1fbfa1a2f605b820847f80976844ce845e4dc65c1a09a21e4ce57f08",
+    "options": [
+      "-W",
+      "-l",
+      "8",
+      "-r",
+      "48",
+      "-G",
+      "48",
+      "-a",
+      "qsq",
+      "-n"
+    ],
+    "gasp_after_hinting": {
+      "65535": 15
+    },
+    "x_height_increase_default": 14,
+    "script_detection": "automatic Latin and Cyrillic; no forced fallback",
+    "candidate_status": "selected qsq after live WinUI comparison against nsn/ssq and no-snapping control",
+    "physical_pixel_snapping": true,
+    "reproducible_head_modified_mac_epoch": {
+      "400": 3879286871,
+      "500": 3879286882,
+      "700": 3879286893
+    }
+  },
+  "preparation_recipe": "Historical font preparation recipe; retained SHA-256 identifies the original input.",
+  "license": {
+    "rfn": false,
+    "pinned_ofl_sha256": "2b75ef20f13d83a7514aee452c4782c20cdc9ff2dee17600f44d37a06d4fb958",
+    "trademarks_preserved": true,
+    "display_family_alias": "HaloBattery Display is an internal modified-font resource identity; its opsz18 glyf/hmtx are unchanged"
+  },
+  "preparation_recipe_sha256": "17721c3bba36e5ac36905c4239ae8a510908df1350ba8e75d07a8284ffb7d4cd"
+}

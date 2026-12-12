@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 
 namespace HaloBattery.Settings.Controls;
 
-// Installed as an app-wide implicit style, including template-created bars in
+// Installed only on the Settings root, including template-created bars in
 // popups, lists and editors. No visual-tree scanning or per-frame callbacks.
 public sealed partial class ScrollBarAppearance : DependencyObject
 {
@@ -15,13 +15,13 @@ public sealed partial class ScrollBarAppearance : DependencyObject
     public static bool GetEnabled(DependencyObject target) => (bool)target.GetValue(EnabledProperty);
     public static void SetEnabled(DependencyObject target, bool value) => target.SetValue(EnabledProperty, value);
 
-    internal static bool Install(ResourceDictionary resources)
+    internal static bool Install(ResourceDictionary resources, ResourceDictionary? nativeResources = null)
     {
         // This is cosmetic: an unavailable or incompatible theme resource must
         // leave the native default usable rather than abort window startup.
         try
         {
-            if (resources["DefaultScrollBarStyle"] is not Style native || native.TargetType != typeof(ScrollBar)) return false;
+            if ((nativeResources ?? resources)["DefaultScrollBarStyle"] is not Style native || native.TargetType != typeof(ScrollBar)) return false;
             var style = new Style(typeof(ScrollBar)) { BasedOn = native };
             style.Setters.Add(new Setter(EnabledProperty, true));
             resources[typeof(ScrollBar)] = style;

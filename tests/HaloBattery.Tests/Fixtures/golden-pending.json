@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "about": "Golden observations the C# port cannot replay yet (provider not ported, or Python behaviour changed). One entry per line, sorted by provider, callable, test, sha256 (SHA-256 of the record's raw JSON in tests/golden/<provider>.json). The harness skips these but fails when one replays: delete a provider's lines when you port it.",
+  "pending": [
+    "end of pending list"
+  ]
+}

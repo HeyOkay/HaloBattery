@@ -12,7 +12,7 @@ on:
   push:
     branches: [docs/readme-refresh]
     paths:
-      - tools/update_download_badges.py
+      - tools/update_download_badges.ps1
       - .github/workflows/download-badges.yml
       - docs/readme/signpath*.svg
 
@@ -29,9 +29,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.12"
       - name: Load existing badge state
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,9 +43,10 @@ jobs:
             git reset --hard FETCH_HEAD
           fi
       - name: Render downloads and verified signing attribution
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python tools/update_download_badges.py --output-dir "$RUNNER_TEMP/download-badges" --repository "$GITHUB_REPOSITORY"
+        run: ./tools/update_download_badges.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'download-badges') -Repository $env:GITHUB_REPOSITORY
       - name: Publish badge assets
         env:
           GH_TOKEN: ${{ github.token }}

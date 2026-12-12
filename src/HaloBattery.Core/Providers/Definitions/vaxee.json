@@ -1,0 +1,256 @@
+{
+  "schemaVersion": 1,
+  "name": "vaxee",
+  "sources": [
+    "providers/vaxee.py: parse_reply, display_name, DONGLE_PIDS, VaxeeProvider._query/_read/poll; stuffz/mouse-battery-monitor, VAXEE Control Center vcc.vaxee.co and ryanlewis/mousebatt src/protocol.rs read-only commands 0B/10.",
+    "tests/test_vaxee.py; docs/protocols.md: VAXEE wireless mice."
+  ],
+  "vendorIds": [
+    12375
+  ],
+  "groups": [
+    {
+      "key": "vaxee",
+      "name": "VAXEE mouse",
+      "bindings": [
+        {
+          "pid": 0,
+          "exchange": "battery",
+          "filter": {
+            "page": 65285
+          },
+          "anyPid": true
+        }
+      ],
+      "kind": "mouse",
+      "order": "cableFirst",
+      "selection": "all",
+      "deduplicatePaths": true,
+      "donglePids": [
+        4097,
+        4098,
+        8193,
+        8194
+      ],
+      "choose": "firstCharging",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true,
+      "clearOnNoIdentity": true,
+      "clearOnNoCollection": true,
+      "clearOnExpiry": true,
+      "namePolicy": {
+        "prefix": "VAXEE ",
+        "containsIgnoreCase": "vaxee",
+        "dongleFallback": "VAXEE mouse"
+      },
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "continue"
+          },
+          {
+            "exchange": "charging",
+            "role": "charging",
+            "onMissing": "continue"
+          }
+        ],
+        "attempts": 2,
+        "retryDelayMs": 300,
+        "requireCharging": true
+      },
+      "deduplicateBeforeOrder": true,
+      "cacheName": true
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "0E A5 0B 01 01",
+        "length": 64
+      },
+      "readLength": 64,
+      "parser": "battery",
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 14,
+      "command": 11,
+      "alternativeReadLengths": [
+        64,
+        65
+      ],
+      "attemptReadDelaysMs": [
+        100
+      ],
+      "readErrorPolicy": "continue",
+      "stopAfterReplyChecks": {
+        "minLength": 6,
+        "checks": [
+          {
+            "offset": 0,
+            "allowedValues": [
+              14
+            ]
+          },
+          {
+            "offset": 1,
+            "allowedValues": [
+              165
+            ]
+          },
+          {
+            "offset": 2,
+            "allowedValues": [
+              11
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "charging",
+      "packet": {
+        "prefix": "0E A5 10 01 01",
+        "length": 64
+      },
+      "readLength": 64,
+      "parser": "charging",
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 14,
+      "command": 16,
+      "alternativeReadLengths": [
+        64,
+        65
+      ],
+      "attemptReadDelaysMs": [
+        100
+      ],
+      "readErrorPolicy": "continue",
+      "stopAfterReplyChecks": {
+        "minLength": 6,
+        "checks": [
+          {
+            "offset": 0,
+            "allowedValues": [
+              14
+            ]
+          },
+          {
+            "offset": 1,
+            "allowedValues": [
+              165
+            ]
+          },
+          {
+            "offset": 2,
+            "allowedValues": [
+              16
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "parsers": [
+    {
+      "id": "battery",
+      "cases": [
+        {
+          "minLength": 6,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                14
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                165
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                11
+              ]
+            }
+          ],
+          "level": {
+            "offset": 5,
+            "min": 0,
+            "max": 20,
+            "scale": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "charging",
+      "cases": [
+        {
+          "minLength": 6,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                14
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                165
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                16
+              ]
+            }
+          ],
+          "charging": {
+            "offset": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "value",
+      "cases": [
+        {
+          "minLength": 6,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                14
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                165
+              ]
+            },
+            {
+              "offset": 2,
+              "echoCommand": true
+            }
+          ],
+          "level": {
+            "offset": 5,
+            "min": 0,
+            "max": 255
+          }
+        }
+      ]
+    }
+  ]
+}

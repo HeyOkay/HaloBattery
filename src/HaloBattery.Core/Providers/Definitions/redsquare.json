@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "name": "redsquare",
+  "sources": [
+    "providers/redsquare.py; conf.red-square.org public configurator model table and GskyWirelessModuleSeries getDeviceSleepTime settings read. No charging query/event in this source; unique allowed product RSQ_20055_2.4G, never DFU.",
+    "tests/test_device_460_redsquare.py; docs/protocols.md: Red Square Alumix TKL; reporter confirmed level, charger state unknown."
+  ],
+  "vendorIds": [
+    13357
+  ],
+  "groups": [
+    {
+      "key": "redsquare:20055",
+      "name": "Red Square Alumix TKL",
+      "kind": "keyboard",
+      "bindings": [
+        {
+          "pid": 58385,
+          "cable": false,
+          "exchange": "settings",
+          "filter": {
+            "productEquals": "RSQ_20055_2.4G",
+            "trimProduct": true,
+            "page": 65376,
+            "usage": 97
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "onSilence": "offline",
+      "onNoIdentity": "omit",
+      "onNoCollection": "offline",
+      "onNoEligible": "offline",
+      "retentionSeconds": 300,
+      "wakeOnInput": true,
+      "offlineChargingKnown": false
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "settings",
+      "packet": {
+        "prefix": "07 05 01 01 0a 07 8b",
+        "length": 33
+      },
+      "sendKind": "output",
+      "readKind": "input",
+      "reportId": 0,
+      "readLength": 33,
+      "parser": "reply",
+      "readTimeoutMs": 120,
+      "readsPerAttempt": 6,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 9,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                5
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                161
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                1
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                10
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                7
+              ]
+            },
+            {
+              "offset": 5,
+              "allowedValues": [
+                139
+              ]
+            }
+          ],
+          "level": {
+            "offset": 8,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          },
+          "chargingKnown": false
+        }
+      ],
+      "stripPrefix": {
+        "prefix": [
+          7,
+          5
+        ],
+        "minLength": 2,
+        "remove": 1
+      }
+    }
+  ]
+}

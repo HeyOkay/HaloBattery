@@ -1,56 +1,38 @@
-# Instructions for AI agents and contributors
+# Instructions for agents and contributors
 
-Halo Battery: a Windows tray app (Python) that shows the battery level of wireless mice, keyboards, headsets and controllers. The canonical repository is `HeyOkay/HaloBattery`. Human-facing rules are in [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md); this file is the short version for agents.
+Halo Battery is a Windows x64 tray application written in C# / .NET 10 with on-demand WinUI 3 Settings. The canonical repository is `HeyOkay/HaloBattery`. Read [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) and [docs/building.md](docs/building.md) before changing code.
 
-## Repo map
+## Architecture
 
-- `halo_battery.pyw`: the app. Holds `VERSION`, `PROVIDER_LABELS`, `make_providers()` and `--probe`.
-- `providers/`: one module per protocol family (`base.py` is the interface). A new device goes into the existing provider of its protocol; a new provider only for a new protocol. A new provider must be:
-  - imported in `providers/__init__.py`;
-  - added to `make_providers()` and `PROVIDER_LABELS` in `halo_battery.pyw`;
-  - given a `provider.*` key in all catalogs in `halo/locales/` (`en es fr ja kk pl pt ru uk zh_CN zh_TW`). The catalogs must keep identical keys.
-- `halo/`: app modules (i18n, icons, flyout, history, updates, whatsnew, winevents) and `locales/`.
-- `tests/`: `unittest`, with fake HID devices. No hardware, no network.
-- `docs/`: `devices.md` (support table), `protocols.md` (how each device is read, with source), `features.md`, `credits.md`.
-- `installer/HaloBattery.iss`: Inno Setup script for the per-user `-setup.exe` (built by the release workflows; its `AppId` must never change).
-- `tools/`, `scripts/`: build and helper scripts. `CHANGELOG.md`: user-visible changes under `[Unreleased]`.
+- `src/HaloBattery.Core/`: providers, scheduling, persistence, localization and rendering. Add devices to an existing protocol family; add and register a provider only for a new protocol.
+- `src/HaloBattery.Tray/` and `src/HaloBattery.Host/`: native tray/runtime. Core, Tray and Host exclude AppSDK, WinUI and WinRT.Runtime, including transitive managed inputs. Use native ABI for Bluetooth/WGI. The background process must not load d3d11/dcomp.
+- `src/HaloBattery.App/`: the single NativeAOT `HaloBattery.exe`. It owns monitoring and CPU-rendered native tray surfaces, and launches the same EXE with `--settings` for the lazy WinUI child implemented in `ui/HaloBattery.Settings/`. The child exits after 45 idle seconds without pending durable work. Keep its complete native dependency/resource tree.
+- Tray is the sole config/history writer. Use authenticated, source-generated, profile/SID-isolated named-pipe IPC. Drain accepted writes before shutdown; never block a UI dispatcher waiting for RPC.
+- Preserve `Shell_NotifyIconW` ownership, `DestroyIcon`, `TaskbarCreated`, DPI and lifecycle handling. Preserve headless `--probe --json` before XAML initialization, portable profiles and diagnostics sections.
+- Memory trimming is event-driven: one cancellable/debounced 10-15 second delay after startup or UI close; reopen cancels it. Never add a recurring trim timer or claim working-set trim reduces private allocation.
+- Preserve rendering reference geometry and alpha, bounded reusable surfaces/buffers and animation frames. Do not replace accepted native tray surfaces with a different UI framework.
 
-Run the tests from the repo root: `python -m unittest discover -s tests`. Smoke test: `python halo_battery.pyw --probe`.
+## Build and verification
 
-## Writing style
+- `global.json` pins .NET SDK **10.0.404** without roll-forward. Provision it explicitly with `scripts/install-dotnet-sdk.ps1` if needed; see Building for native prerequisites and packaging.
+- Build with `dotnet build HaloBattery.sln --configuration Release`.
+- Run the full suite with `dotnet test HaloBattery.sln --no-build --configuration Release --settings tests/native-accounting.runsettings`.
+- Tests use fake transports, no network and no real hardware. Preserve immutable `tests/golden/`, rendering references and SHA-pinned `tests/HaloBattery.Tests/Fixtures/` provenance/model tables. Golden observations are a reference corpus, not a parity mandate: a deliberate bug fix may change a specific expectation only when documented at the adapter and in `CHANGELOG.md`. Never weaken assertions merely to get green.
+- Cover short/truncated/garbage replies, null/0/100/out-of-range levels, device disappearance, unknown charging state and wrong-type configuration values. Update every registered locale consistently when changing strings.
+- Before authorized publication, build, install and load the exact candidate, then verify affected behavior in the live application. Build/tests do not replace runtime checks. Report build, installation, loaded state, live results and publication separately. Do not publish without authorization.
 
-- Use ordinary ASCII hyphens (`-`) instead of typographic dashes in user-visible text.
+## Protocols, assets and licenses
+
+- Never send guessed device commands. Every request needs a named documentation, open-source file/line or capture source in the provider and `docs/protocols.md`. Never invent VID/PID pairs or wire bytes.
+- Keep icon/font/license bytes and output paths exact; preserve copyright, third-party notices and [LICENSE-EXCEPTION.txt](LICENSE-EXCEPTION.txt).
+- Project contributions use GPL-3.0-only with the existing Section 7 additional permission. No CLA or copyright assignment is required.
+- Keep committed package/toolchain locks intact. Do not add dependencies without need, bypass pins, or apply global RID/AOT/AssemblyName overrides to library projects.
 
 ## Workflow
 
-- Branch from `pre-release` (`feat/`, `fix/`, `device/`, `docs/`, `test/` + short name). Never commit to `main` or `pre-release` directly. Pull requests target `pre-release`.
-- Never bump `VERSION` outside a "Release X.Y.Z" pull request (see CONTRIBUTING, "Branches and releases").
-- Never send guessed commands to a device. Every request written to a device must come from a named source (documentation, an open-source project with file and line, or a capture). Name it in a comment at the top of the provider and in `docs/protocols.md`. A wrong command can change device settings.
-- No network and no real hardware in tests.
-
-## Before you open a pull request
-
-1. Run the full suite; it must pass.
-2. Read your own full diff (`git diff`) as a skeptical reviewer: correctness, unrelated changes, leftover debug output, Windows path and encoding problems (use UTF-8 explicitly, no hard-coded separators).
-3. Write tests for the edge cases and make them pass:
-   - truncated, short and garbage HID replies;
-   - level `None`, `0`, `100` and out of range (refuse it, do not show it);
-   - the device disappears in the middle of a poll;
-   - unknown charging state;
-   - all supported locales (when you add or change strings);
-   - a config file with values of the wrong type.
-4. Update `CHANGELOG.md` (`[Unreleased]`), and for devices `docs/devices.md` and `docs/protocols.md`.
-
-## Pull request rules
-
-- Small, one topic, minimal diff. Concise imperative title ("Add Razer Viper V3 Pro battery").
-- Description: **What / Why / How tested / Risks** (the template has these). Link issues (`Closes #123`). Say whether you tested on real hardware, and which device; do not claim hardware testing you did not do.
-- Commit messages: a short imperative subject, a body that says why when it is not obvious. One logical change per commit.
-
-## Do not
-
-- Delete, skip or weaken tests to get green. Fix the code, or the test for a real reason.
-- Reformat or rename unrelated code.
-- Commit build output (`dist/`, `build/`, `*.spec`), `__pycache__`, logs or `diagnostics.txt`.
-- Add dependencies without a clear need (the app is built into one folder with PyInstaller).
-- Push or force-push to `main` or `pre-release`.
+- Branch from `pre-release` using `feat/`, `fix/`, `device/`, `docs/` or `test/` plus a short name. PRs target `pre-release`; never push or force-push directly to `main` or `pre-release`.
+- Keep one topic and a minimal diff. Read your complete diff for correctness, unrelated changes, debug output, Windows paths and UTF-8 encoding. Use ASCII hyphens in user-visible text.
+- `HaloBatteryReleaseVersion` in `Directory.Build.props` is canonical; change it only in a "Release X.Y.Z" PR. Preserve the upgrade `AppId` in `installer/HaloBattery.iss`.
+- Update `CHANGELOG.md` for user-visible changes; device changes also update `docs/devices.md` and `docs/protocols.md`.
+- PR descriptions use What / Why / How tested / Risks. Name protocol sources and actual hardware tested; do not imply hardware coverage from simulations.
+- Do not commit generated build output, caches, captures, logs or `diagnostics.txt`. Do not reformat or rename unrelated code.

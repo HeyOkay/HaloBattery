@@ -15,7 +15,7 @@ Before you report, do these steps:
 
 1. Close the maker's software (Synapse, G HUB, the web driver and similar). It can hold the receiver.
 2. Wake the device: move the mouse, press a key, or turn the headset on.
-3. Right-click a Halo Battery icon and select **Diagnostics**. The "No devices found" icon has this item too. If you run the app from source, `scripts\probe.bat` shows the same information in a console window; copy all of it into the issue.
+3. Right-click a Halo Battery icon and select **Diagnostics**. The "No devices found" icon has this item too. For a developer build, run the published `HaloBattery.exe --probe --json` from its complete output directory and include the result.
 
    <picture>
      <source media="(prefers-color-scheme: dark)" srcset="../docs/contributing/diagnostics-menu-dark.png">
@@ -59,11 +59,11 @@ If there is no such project, and the maker's app (or web driver) shows the batte
 3. Start Wireshark and start a capture on the **USBPcap** interface that has your receiver or cable. If you are not sure which one, try each until moving the mouse makes packets appear.
 4. **Start the maker's app** and wait until it shows the battery level. If it has a battery or device page, open it.
 5. Wait approximately 10 seconds, then stop the capture.
-6. Select **File → Save As** and save as `.pcapng`. Upload the file (for example with WeTransfer or Google Drive) and put the link in your issue.
+6. Select **File > Save As** and save as `.pcapng`. Upload the file (for example with WeTransfer or Google Drive) and put the link in your issue.
 
 If the capture has no packets from the maker's app, change one setting in the app (for example the DPI) during the capture and then change it back. That shows whether the capture sees the app at all.
 
-Bluetooth devices: Halo Battery shows the level that Windows itself reports. If **Settings → Bluetooth & devices** shows no battery for your device, Halo Battery cannot show one either.
+Bluetooth devices: Halo Battery shows the level that Windows itself reports. If **Settings > Bluetooth & devices** shows no battery for your device, Halo Battery cannot show one either.
 
 ## 3. Pull requests
 
@@ -72,34 +72,20 @@ AI coding agents: read [AGENTS.md](../AGENTS.md) first.
 - **Target `pre-release`**, never `main`. Fork, then branch from the latest `pre-release`.
 - Branch names: `feat/`, `fix/`, `device/`, `docs/` or `test/` plus a short name, for example `device/razer-viper-v3`.
 - One change per pull request. Keep the diff minimal; do not reformat unrelated code.
-- Put a new device in the provider for its protocol family (`providers/*.py`). Make a new provider only for a new protocol. A new provider must be:
-  - imported in `providers/__init__.py`;
-  - added to `make_providers()` and `PROVIDER_LABELS` in `halo_battery.pyw`, with a `provider.*` key in every catalog in `halo/locales/`.
-- **Only send commands that come from a source you can name.** Put the source (project, file and line, or your capture) in a comment at the top of the provider.
-- Add unit tests in `tests/` that include edge cases (short or garbage replies, level out of range, device gone). They use fake HID devices, so no hardware is necessary. Run all tests from the repository root:
+- Put a new device in its existing protocol family under `src/HaloBattery.Core/Providers/`. Use `Providers/Definitions/` for the established declarative protocols and `Vendors/` for stateful implementations. Add a provider only for a new protocol; register it in `ProviderRegistry.cs`, preserve admission order and update presentation labels and every registered JSON locale catalog consistently.
+- **Only send commands that come from a source you can name.** Put the source (project, file and line, documentation or your capture) in a comment at the top of the provider and in `docs/protocols.md`. Never invent VID/PID pairs or wire bytes.
+- Add .NET unit tests in `tests/HaloBattery.Tests/` for short or garbage replies, null/0/100/out-of-range levels, device disappearance, unknown charging state and malformed settings. Use fake transports: no network or real hardware in tests. Preserve the immutable `tests/golden/` observations and SHA-pinned `Fixtures/` provenance/model tables; never weaken replay or edge-case assertions. Run from the repository root with .NET SDK 10.0.404:
 
-  ```
-  python -m unittest discover -s tests
+  ```powershell
+  dotnet build HaloBattery.sln --configuration Release
+  dotnet test HaloBattery.sln --no-build --configuration Release --settings tests/native-accounting.runsettings
   ```
 
-- Add a line to `CHANGELOG.md` under `[Unreleased]`. For a device, also add a row to the table in `docs/devices.md` and a section in `docs/protocols.md` that tells how the device is read and names the source.
-- CI packages with Python 3.12.10 and also runs the full unit suite on Python
-  3.13.17 and 3.14.10. Ruff checks correctness errors without a formatting rewrite.
-  Both compatibility and lint must pass before the required `tests` check can
-  succeed. To run lint locally, install `requirements/requirements-lint.txt` with
-  `python -m pip install --require-hashes -r requirements/requirements-lint.txt`, then run
-  `python -m ruff check --config .github/ruff.toml halo_battery.pyw halo providers tools tests`.
-- CI installs from `requirements/requirements-build.txt` (exact versions and hashes, Windows,
-  with PyInstaller). `requirements/requirements.txt` stays the loose source-run list. After
-  you change `requirements/requirements.txt` or `requirements/requirements-build.in`, regenerate the lock with:
-
-  ```
-  uv pip compile requirements/requirements-build.in --generate-hashes --python-version 3.12 --python-platform windows -o requirements/requirements-build.txt
-  ```
-- Native dependency locks, compiler pins and verified local packaging are
-  described in [Building](../docs/building.md). Do not silently regenerate locks
-  during an ordinary build.
-- Do not change `VERSION`; only release pull requests do.
+- Add user-visible changes to `CHANGELOG.md`, creating an `[Unreleased]` section for changes after the latest release. For a device, also add a row to `docs/devices.md` and a section to `docs/protocols.md` that explains how the device is read and names the source.
+- `src/HaloBattery.App/` publishes the single NativeAOT `HaloBattery.exe`. Core, Tray and Host stay WinUI-free; the native tray process launches the same EXE with `--settings` for the on-demand WinUI child implemented in `ui/HaloBattery.Settings/`. Keep the complete native dependency/resource folder. Tests and builds require no Python interpreter or source tree.
+- SDK provisioning, native dependency locks, compiler pins and packaging are described in [Building](../docs/building.md). If SDK 10.0.404 is missing, explicitly run `scripts/install-dotnet-sdk.ps1` and select that SDK in the current shell. Ordinary builds must not install toolchains or regenerate locks. Keep NuGet graph and complete-archive hash pins consistent during a separately reviewed dependency update.
+- Do not change `HaloBatteryReleaseVersion` in `Directory.Build.props` (currently `2.0.0`); only a "Release X.Y.Z" pull request changes it.
+- Before authorized publication, install/load the exact candidate and verify its affected behavior in the target application. Build/test success does not replace live verification. Preserve the upgrade `AppId` in `installer/HaloBattery.iss`.
 - In the description (the template asks for it) write:
   - which issue it closes;
   - the source of the protocol;
@@ -109,15 +95,25 @@ AI coding agents: read [AGENTS.md](../AGENTS.md) first.
 
 Look at the open issues and pull requests first, so that two people do not do the same work.
 
+### Contribution license
+
+Submit project-code contributions under the same **GPL-3.0-only** terms in
+[LICENSE](../LICENSE), together with the existing Section 7 additional permission
+in [LICENSE-EXCEPTION.txt](../LICENSE-EXCEPTION.txt). No contributor license
+agreement (CLA) or copyright assignment is required. Contributors retain their
+copyright. Preserve existing copyright notices, dependency licenses and
+attributions; third-party material retains its applicable terms. Published
+versions through 1.18.0 retain their original MIT license.
+
 ## 4. Branches and releases
 
 - `main`: stable, released code only. Tags `vX.Y.Z` are cut from `main`; `.github/workflows/release.yml` builds and publishes on a tag. The app's updater uses `/releases/latest`, so only `main` releases reach users.
 - `pre-release`: integration branch. **All contributions open pull requests against `pre-release`.** They need passing CI (no approval required); any maintainer with write access merges them. Squash merge.
 - Release preparation: a dedicated "Release X.Y.Z" pull request into `pre-release`
-  can set the next numeric `VERSION` before testing candidates. Keep the changelog
+  can set the next numeric `HaloBatteryReleaseVersion` in `Directory.Build.props` before testing candidates. Keep the changelog
   under `[Unreleased]`; the pre-release build carries its own channel metadata.
 - Stable release: a maintainer opens a "Release X.Y.Z" pull request from
-  `pre-release` into `main`. Set `VERSION` if not already prepared, and move the
+  `pre-release` into `main`. Set `HaloBatteryReleaseVersion` in `Directory.Build.props` if not already prepared, and move the
   CHANGELOG `[Unreleased]` section to `[X.Y.Z] - date`. It needs passing CI and
   approval from a code owner (see `.github/CODEOWNERS`). Merge with a merge commit
   (not squash), then tag on `main`.
@@ -125,7 +121,7 @@ Look at the open issues and pull requests first, so that two people do not do th
   `STABLE_RELEASE_IMMUTABILITY_ENABLED=true` variable. The workflow uploads to a
   new draft, verifies asset digests and provenance attestations, then publishes.
   It refuses existing releases/drafts; inspect a partial failure before recovery.
-  See [Building](../docs/building.md#stable-release-publication).
+  See [Building](../docs/building.md#ci-and-release-publication).
 - Hotfix: branch `hotfix/<name>` from `main`, pull request into `main` (code-owner approval).
 - After **every** release or hotfix, merge `main` back into `pre-release` (fast-forward when possible), so the two never drift apart.
 - **Test builds**: every push to `pre-release` runs tests and builds Actions

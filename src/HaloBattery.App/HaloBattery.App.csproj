@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The only executable. Neither referenced library has an auto initializer;
+       native tray entry never touches the isolated WinUI entry point. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType><AssemblyName>HaloBattery</AssemblyName>
+    <RootNamespace>HaloBattery.AppHost</RootNamespace>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <WindowsSdkPackageVersion>10.0.26100.57</WindowsSdkPackageVersion>
+    <UseWinUI>true</UseWinUI><WindowsPackageType>None</WindowsPackageType>
+    <Platforms>x64</Platforms><PlatformTarget>x64</PlatformTarget>
+    <StartupObject>HaloBattery.AppHost.Program</StartupObject>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SelfContained Condition="'$(SelfContained)' == ''">true</SelfContained>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <PublishAot Condition="'$(PublishAot)' == '' and '$(Configuration)' == 'Release' and '$(SelfContained)' == 'true' and '$(HaloBatteryVerification)' != 'true'">true</PublishAot>
+    <PublishAot Condition="'$(PublishAot)' == ''">false</PublishAot>
+    <PublishTrimmed Condition="'$(SelfContained)' == 'true'">true</PublishTrimmed><TrimMode>partial</TrimMode>
+    <PublishSingleFile>false</PublishSingleFile><CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <JsonSerializerIsReflectionEnabledByDefault Condition="'$(PublishAot)' == 'true'">false</JsonSerializerIsReflectionEnabledByDefault>
+    <JsonSerializerIsReflectionEnabledByDefault Condition="'$(PublishAot)' != 'true'">true</JsonSerializerIsReflectionEnabledByDefault>
+    <UseWindowsThreadPool Condition="'$(PublishAot)' == 'true'">false</UseWindowsThreadPool>
+    <ThreadPoolMinThreads Condition="'$(PublishAot)' == 'true'">4</ThreadPoolMinThreads>
+    <WindowsAppSDKSelfContained>$(SelfContained)</WindowsAppSDKSelfContained>
+    <WindowsAppSDKBootstrapInitialize>false</WindowsAppSDKBootstrapInitialize>
+    <WindowsAppSDKDeploymentManagerInitialize>false</WindowsAppSDKDeploymentManagerInitialize>
+    <WindowsAppSDKUndockedRegFreeWinRTInitialize>false</WindowsAppSDKUndockedRegFreeWinRTInitialize>
+    <WindowsAppSDKAutoInitialize>false</WindowsAppSDKAutoInitialize>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>../../assets/halo.ico</ApplicationIcon>
+    <CsWinRTAotWarningLevel Condition="'$(PublishAot)' == 'true'">2</CsWinRTAotWarningLevel><TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(RestoreLockedMode)' == ''">true</RestoreLockedMode>
+    <NuGetLockFilePath Condition="'$(NuGetLockFilePath)' == '' and '$(PublishAot)' == 'true'">$(MSBuildProjectDirectory)/packages.aot.true.lock.json</NuGetLockFilePath>
+    <NuGetLockFilePath Condition="'$(NuGetLockFilePath)' == ''">$(MSBuildProjectDirectory)/packages.$(SelfContained).lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../HaloBattery.Host/HaloBattery.Host.csproj" />
+    <ProjectReference Include="../../ui/HaloBattery.Settings/HaloBattery.Settings.csproj" />
+    <FrameworkReference Update="Microsoft.NETCore.App" RuntimeFrameworkVersion="10.0.15" TargetingPackVersion="10.0.15" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="[2.5.1]" GeneratePathProperty="true" />
+    <TrimmerRootDescriptor Include="../../ui/HaloBattery.Settings/DynamicXaml.Descriptors.xml" Condition="'$(SelfContained)' == 'true'" />
+    <TrimmerRootAssembly Include="HaloBattery.UI" Condition="'$(SelfContained)' == 'true'" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="1048576" />
+    <RuntimeHostConfigurationOption Include="System.Threading.ThreadPool.ThreadsToKeepAlive" Value="4" />
+  </ItemGroup>
+  <Target Name="PublishXamlResources" AfterTargets="Publish">
+    <ItemGroup><_HaloXamlPublish Include="$(TargetDir)**/*.pri;$(TargetDir)**/*.xbf" /></ItemGroup>
+    <Copy SourceFiles="@(_HaloXamlPublish)" DestinationFiles="@(_HaloXamlPublish->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(TargetDir)Microsoft.WindowsAppRuntime.Insights.Resource.dll" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" Condition="'$(SelfContained)' == 'true'" />
+  </Target>
+  <Target Name="CopyNotificationInsightsResource" BeforeTargets="CopyFilesToOutputDirectory" Condition="'$(SelfContained)' == 'true'">
+    <PropertyGroup><_HaloInsightsDir>$(IntermediateOutputPath)notification-resource/</_HaloInsightsDir></PropertyGroup>
+    <Unzip SourceFiles="$(PkgMicrosoft_WindowsAppSDK_Runtime)/tools/MSIX/win10-x64/Microsoft.WindowsAppRuntime.2.msix" DestinationFolder="$(_HaloInsightsDir)" Include="Microsoft.WindowsAppRuntime.Insights.Resource.dll" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(_HaloInsightsDir)Microsoft.WindowsAppRuntime.Insights.Resource.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="OmitUnusedRestartAgentAndSymbols" AfterTargets="ComputeFilesToPublish">
+    <!-- App restart is owned by the native updater, never AppInstance.Restart. -->
+    <ItemGroup><ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'RestartAgent.exe' or '%(Extension)' == '.pdb'" /></ItemGroup>
+  </Target>
+</Project>

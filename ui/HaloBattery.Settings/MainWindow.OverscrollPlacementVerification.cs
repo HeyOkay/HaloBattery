@@ -27,14 +27,16 @@ public sealed partial class MainWindow
                 ? heading.TransformToVisual(scroll).TransformPoint(new Point(0, HeadingTextTop(heading))).Y
                 : cards.Where(c => c.IsLoaded && c.Visibility == Visibility.Visible)
                     .Max(c => c.TransformToVisual(scroll).TransformPoint(new Point(0, c.ActualHeight)).Y));
+            if(!top&&current=="general"&&generalExitButton is {} quit)
+                expectedEdge=origin+quit.TransformToVisual(scroll).TransformPoint(new Point(0,quit.ActualHeight)).Y;
             Check(name + " anchor follows the actual content edge", Math.Abs(edge - expectedEdge) < 1 / Scale,
                 new { edge, expectedEdge, boundary, scroll.ScrollableHeight });
             Check(name + " uses the expected page boundary", Math.Abs(boundary - expectedBoundary) < 1 / Scale,
                 new { boundary, expectedBoundary, viewportBottom = origin + scroll.ActualHeight });
-            if (!top && current == "general")
-                Check(name + " ignores the fixed Exit footer as an anchor", generalFooter?.ActualHeight > 0 &&
-                    boundary > origin + scroll.ActualHeight + 1 / Scale && edge < boundary,
-                    new { boundary, edge, footerHeight = generalFooter?.ActualHeight });
+            if(!top&&current=="general")
+                Check(name+" includes General Exit without reserving a footer row",generalExitButton is {IsLoaded:true}&&overscrollHost.Children.Count==2&&
+                    Math.Abs(boundary-(origin+scroll.ActualHeight))<=1/Scale&&edge<boundary,
+                    new{boundary,edge});
         }
         foreach (var (page, top, suffix) in new[] { ("general", false, "bottom"), ("devices", true, "top"),
             ("devices", false, "bottom-devices") })

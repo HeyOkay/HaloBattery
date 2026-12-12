@@ -1,20 +1,49 @@
 * text=auto
+/tests/HaloBattery.Tests/Fixtures/*.json -text
 *.bat text eol=crlf
 *.png binary
 *.gif binary
 
 # Preserve the checksum of the pinned Lucide SVG on Windows.
-/assets/artwork/tray/lucide-mic.svg text eol=lf
-/assets/artwork/tray/lucide-speaker.svg text eol=lf
-/assets/artwork/tray/lucide-webcam.svg text eol=lf
-/assets/artwork/tray/lucide-heart-pulse.svg text eol=lf
-/assets/artwork/tray/lucide-house.svg text eol=lf
-/assets/artwork/tray/lucide-watch.svg text eol=lf
-/assets/artwork/tray/lucide-tv-minimal.svg text eol=lf
-/assets/artwork/tray/lucide-radar.svg text eol=lf
-/assets/artwork/tray/lucide-smartphone.svg text eol=lf
-/assets/artwork/tray/filled/*.svg text eol=lf
-/assets/artwork/settings/*.svg text eol=lf
+/artwork/tray/lucide-mic.svg -text
+/artwork/tray/lucide-speaker.svg -text
+/artwork/tray/lucide-webcam.svg -text
+/artwork/tray/lucide-heart-pulse.svg -text
+/artwork/tray/lucide-house.svg -text
+/artwork/tray/lucide-watch.svg -text
+/artwork/tray/lucide-tv-minimal.svg -text
+/artwork/tray/lucide-radar.svg -text
+/artwork/tray/lucide-smartphone.svg -text
+/artwork/tray/filled/*.svg -text
+/artwork/settings/*.svg -text
 
 # Preserve verbatim upstream license notices, including their whitespace.
-/halo/iconify_data/*-LICENSE.txt -text -whitespace
+/LICENSE -text -whitespace
+/LICENSE-EXCEPTION.txt -text -whitespace
+/docs/licenses/HaloBattery-legacy-MIT.txt -text -whitespace
+/docs/licenses/WindowsAppSDK-*.txt -text -whitespace
+/docs/licenses/WebView2-*.txt -text -whitespace
+/docs/licenses/DotNet-*.txt -text -whitespace
+/assets/iconify/*-LICENSE.txt -text -whitespace
+/assets/day-flyout-fonts/* -text
+
+# Keep generated migration vectors byte-identical on Windows checkouts.
+/tests/golden/*.json -text
+
+# Preserve reproducible migrated catalogs and the upstream hidapi license.
+/src/HaloBattery.Core/Localization/Catalogs/*.json -text
+/docs/licenses/hidapi-LICENSE-bsd.txt -text -whitespace
+
+# Raw SHA-256 contracts cover these upstream bytes, including CRLF and mixed EOL.
+# Never normalize them when staging or checking out on an autocrlf runner.
+/assets/app-icon-header-*.svg -text
+/assets/fonts/OFL-*.txt -text -whitespace
+/ui/HaloBattery.Settings/Assets/OriginalDayFonts/OFL.txt -text -whitespace
+/ui/HaloBattery.Settings/Assets/OriginalDayFonts/TRADEMARKS.md -text
+/docs/licenses/lucide-1.17.0-LICENSE.txt -text -whitespace
+/docs/licenses/qlementine-icons-LICENSE.txt -text -whitespace
+/src/HaloBattery.Core/Rendering/Artwork/SOURCES.txt -text
+/src/HaloBattery.Core/Rendering/Licenses/* -text -whitespace
+/native/hidapi/LICENSE-bsd.txt -text -whitespace
+/native/hidapi/windows-lifetime.patch -text -whitespace
+/tests/nativeconsole/pipe-goldens.json -text

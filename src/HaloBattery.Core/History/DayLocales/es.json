@@ -1,0 +1,18 @@
+{
+  "day.battery_level": "Nivel de batería",
+  "day.charging": "Cargando",
+  "day.continuous_use": "La estimación del gráfico supone un uso continuo.",
+  "day.estimate": "Estimación",
+  "day.full": "Carga completa",
+  "day.info_body": "La autonomía real puede variar según el uso.",
+  "day.info_title": "Autonomía estimada",
+  "day.no_history": "Sin historial de batería",
+  "day.not_enough_data": "Aún no hay suficientes datos",
+  "day.offline": "Desconectado o en reposo",
+  "day.on_battery": "Con batería",
+  "day.power_unknown": "Estado de alimentación desconocido",
+  "day.remaining_days": "Unos {days} d de uso",
+  "day.remaining_hours": "Unas {hours} h de uso",
+  "day.remaining_less_hour": "Menos de 1 h de uso",
+  "day.today": "Hoy"
+}

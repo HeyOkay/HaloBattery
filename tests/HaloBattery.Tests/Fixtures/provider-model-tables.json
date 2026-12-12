@@ -1,0 +1,429 @@
+{
+  "schema_version": 1,
+  "source_sha256": {
+    "providers/gwolves.py": "41920d73e62844f3258929be3e3609d1bad09e74c3ba17b1275d27f6015e9ebc",
+    "providers/arbiter.py": "55d23b0d1909aaa14dc9f691b3e29b4a269730df4d147a0b0c04af89439b0bc8"
+  },
+  "gwolves_models": [
+    {
+      "pid": 14344,
+      "name": "G-Wolves HTM Plus",
+      "model": 14359,
+      "exchange": "new",
+      "cable": true
+    },
+    {
+      "pid": 14359,
+      "name": "G-Wolves HTM Plus",
+      "model": 14359,
+      "exchange": "new",
+      "cable": false
+    },
+    {
+      "pid": 26632,
+      "name": "G-Wolves HSK Pro 2.0",
+      "model": 26647,
+      "exchange": "new",
+      "cable": true
+    },
+    {
+      "pid": 26647,
+      "name": "G-Wolves HSK Pro 2.0",
+      "model": 26647,
+      "exchange": "new",
+      "cable": false
+    },
+    {
+      "pid": 22024,
+      "name": "G-Wolves HTXU",
+      "model": 22039,
+      "exchange": "new",
+      "cable": true
+    },
+    {
+      "pid": 22039,
+      "name": "G-Wolves HTXU",
+      "model": 22039,
+      "exchange": "new",
+      "cable": false
+    },
+    {
+      "pid": 13832,
+      "name": "G-Wolves Fenrir Pro",
+      "model": 13847,
+      "exchange": "new",
+      "cable": true
+    },
+    {
+      "pid": 13847,
+      "name": "G-Wolves Fenrir Pro",
+      "model": 13847,
+      "exchange": "new",
+      "cable": false
+    },
+    {
+      "pid": 14600,
+      "name": "G-Wolves VUK",
+      "model": 14615,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 14615,
+      "name": "G-Wolves VUK",
+      "model": 14615,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 30980,
+      "name": "G-Wolves HT-S2",
+      "model": 30995,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 30995,
+      "name": "G-Wolves HT-S2",
+      "model": 30995,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 14088,
+      "name": "G-Wolves Fenrir Max",
+      "model": 14103,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 14103,
+      "name": "G-Wolves Fenrir Max",
+      "model": 14103,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 21256,
+      "name": "G-Wolves HTS Ultra",
+      "model": 21271,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 21271,
+      "name": "G-Wolves HTS Ultra",
+      "model": 21271,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 30468,
+      "name": "G-Wolves HTR",
+      "model": 30483,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 30483,
+      "name": "G-Wolves HTR",
+      "model": 30483,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 13576,
+      "name": "G-Wolves Fenrir",
+      "model": 13591,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 13591,
+      "name": "G-Wolves Fenrir",
+      "model": 13591,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 30984,
+      "name": "G-Wolves HT-S2 Pro",
+      "model": 30999,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 30999,
+      "name": "G-Wolves HT-S2 Pro",
+      "model": 30999,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 22536,
+      "name": "G-Wolves HSK Pro",
+      "model": 22551,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 22551,
+      "name": "G-Wolves HSK Pro",
+      "model": 22551,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 22535,
+      "name": "G-Wolves HSK Pro",
+      "model": 22551,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 9992,
+      "name": "G-Wolves HTX Mini",
+      "model": 10007,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 10007,
+      "name": "G-Wolves HTX Mini",
+      "model": 10007,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 21512,
+      "name": "G-Wolves HTS Plus",
+      "model": 21527,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 21527,
+      "name": "G-Wolves HTS Plus",
+      "model": 21527,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 21511,
+      "name": "G-Wolves HTS Plus",
+      "model": 21527,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 22280,
+      "name": "G-Wolves HTX",
+      "model": 22295,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 22295,
+      "name": "G-Wolves HTX",
+      "model": 22295,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 22279,
+      "name": "G-Wolves HTX",
+      "model": 22295,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 22792,
+      "name": "G-Wolves HSK Plus",
+      "model": 22807,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 22807,
+      "name": "G-Wolves HSK Plus",
+      "model": 22807,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 22791,
+      "name": "G-Wolves HSK Plus",
+      "model": 22807,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 29188,
+      "name": "G-Wolves HSK Lite",
+      "model": 29187,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 29187,
+      "name": "G-Wolves HSK Lite",
+      "model": 29187,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 30472,
+      "name": "G-Wolves HTR Pro",
+      "model": 30487,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 30487,
+      "name": "G-Wolves HTR Pro",
+      "model": 30487,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 22532,
+      "name": "G-Wolves HSK Pro ACE",
+      "model": 22531,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 22531,
+      "name": "G-Wolves HSK Pro ACE",
+      "model": 22531,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 21508,
+      "name": "G-Wolves HTS Plus ACE",
+      "model": 21507,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 21507,
+      "name": "G-Wolves HTS Plus ACE",
+      "model": 21507,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 22276,
+      "name": "G-Wolves HTX ACE",
+      "model": 22275,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 22275,
+      "name": "G-Wolves HTX ACE",
+      "model": 22275,
+      "exchange": "old",
+      "cable": false
+    },
+    {
+      "pid": 22788,
+      "name": "G-Wolves HSK Plus ACE",
+      "model": 22787,
+      "exchange": "old",
+      "cable": true
+    },
+    {
+      "pid": 22787,
+      "name": "G-Wolves HSK Plus ACE",
+      "model": 22787,
+      "exchange": "old",
+      "cable": false
+    }
+  ],
+  "gwolves_wired": [
+    {
+      "pid": 21528,
+      "name": "G-Wolves HTS Plus"
+    },
+    {
+      "pid": 21529,
+      "name": "G-Wolves HTS Plus"
+    },
+    {
+      "pid": 21017,
+      "name": "G-Wolves HTS Plus Pro"
+    },
+    {
+      "pid": 18200,
+      "name": "G-Wolves Lycan"
+    },
+    {
+      "pid": 18201,
+      "name": "G-Wolves Lycan"
+    },
+    {
+      "pid": 22040,
+      "name": "G-Wolves HTXU"
+    },
+    {
+      "pid": 22041,
+      "name": "G-Wolves HTXU"
+    },
+    {
+      "pid": 13849,
+      "name": "G-Wolves Fenrir Pro"
+    },
+    {
+      "pid": 13593,
+      "name": "G-Wolves Fenrir Asym"
+    },
+    {
+      "pid": 10009,
+      "name": "G-Wolves HTX Mini"
+    },
+    {
+      "pid": 16921,
+      "name": "G-Wolves WARG"
+    }
+  ],
+  "arbiter_models": [
+    {
+      "pid": 9,
+      "key": "arbiter:000a",
+      "name": "Arbiter Studio Akitsu",
+      "receiver": false
+    },
+    {
+      "pid": 10,
+      "key": "arbiter:000a",
+      "name": "Arbiter Studio Akitsu",
+      "receiver": true
+    },
+    {
+      "pid": 56,
+      "key": "arbiter:0039",
+      "name": "Arbiter Studio Akitsu 3950",
+      "receiver": false
+    },
+    {
+      "pid": 57,
+      "key": "arbiter:0039",
+      "name": "Arbiter Studio Akitsu 3950",
+      "receiver": true
+    },
+    {
+      "pid": 102,
+      "key": "arbiter:0067",
+      "name": "Arbiter Studio Akitsu Medium",
+      "receiver": false
+    },
+    {
+      "pid": 103,
+      "key": "arbiter:0067",
+      "name": "Arbiter Studio Akitsu Medium",
+      "receiver": true
+    }
+  ]
+}

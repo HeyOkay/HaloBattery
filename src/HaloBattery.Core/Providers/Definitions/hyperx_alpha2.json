@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "name": "hyperx_alpha2",
+  "sources": [
+    "providers/hyperx_alpha2.py: make_request, parse_reply, HyperXAlpha2Provider; NGENUITY USBPcap captures at two charge levels, HaloBattery issue #26.",
+    "tests/test_hyperx_alpha2.py: 51 02 versus constant 61 02, bounded drain, noise deadline and Controller-only collection; docs/protocols.md: HyperX Cloud Alpha 2."
+  ],
+  "vendorIds": [
+    1008
+  ],
+  "groups": [
+    {
+      "key": "hyperx:08be",
+      "name": "HyperX Cloud Alpha 2",
+      "bindings": [
+        {
+          "pid": 2238,
+          "exchange": "status",
+          "filter": {
+            "page": 65299,
+            "usage": 65280
+          }
+        }
+      ],
+      "kind": "headset",
+      "selection": "first"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "50 02",
+        "length": 64
+      },
+      "readLength": 64,
+      "parser": "reply",
+      "sendKind": "output",
+      "readKind": "input",
+      "drainMax": 64,
+      "drainTimeoutMs": 5,
+      "readTimeoutMs": 150,
+      "deadlineMs": 1500,
+      "negativeSendFails": false,
+      "monotonicDeadline": true
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 7,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                81
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                2
+              ]
+            }
+          ],
+          "level": {
+            "offset": 2,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "offset": 6,
+            "mask": 128
+          }
+        }
+      ]
+    }
+  ]
+}

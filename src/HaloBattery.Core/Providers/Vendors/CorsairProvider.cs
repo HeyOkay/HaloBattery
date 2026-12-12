@@ -1,0 +1,219 @@
+using System.ComponentModel;
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Providers.Generic;
+using HaloBattery.Core.Transport;
+
+namespace HaloBattery.Core.Providers.Vendors;
+
+public sealed partial class CorsairProvider : IDeviceProvider
+{
+    private readonly IHidTransport transport;
+    private readonly IGenericHidReportCaps? reportCaps;
+    private readonly Func<double> monotonicSeconds;
+    private readonly bool nativeWriteErrorsAsNegative;
+    private readonly SemaphoreSlim pollGate = new(1, 1);
+    private readonly List<string> diagnostics = [];
+    public string Name => "corsair";
+    public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
+    public CorsairProvider(IHidTransport transport, IClock? clock = null,
+        IGenericHidReportCaps? reportCaps = null, Func<double>? monotonicSeconds = null, bool? nativeWriteErrorsAsNegative = null)
+    {
+        ArgumentNullException.ThrowIfNull(transport); this.transport = transport;
+        // Python halo/hid_transport.py:665-679 maps native write OSError to -1.
+        // Frozen HidApiNative exposes it as IOException. Only a known native
+        // backend (or explicit registry capability) gets that normalization. An
+        // opaque caller-supplied cache may wrap a raw fake; never infer its inner
+        // transport or change raw injected exception semantics. No caps query,
+        // reflection or message-based error classification is involved.
+        this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative;
+        this.monotonicSeconds = monotonicSeconds ?? (clock is null or SystemClock
+            ? () => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency
+            : () => clock.UnixSeconds);
+        this.reportCaps = reportCaps ?? (transport is HidApiNative or HidEnumerationCache ? new GenericWindowsReportCaps() : null);
+    }
+    private double Now() => monotonicSeconds();
+    private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
+    private void Note(string line) => diagnostics.Add(line);
+    private static string Hex(ReadOnlySpan<byte> bytes, int limit = 64) => string.Join(" ", bytes[..Math.Min(bytes.Length, limit)].ToArray().Select(value => value.ToString("x2")));
+    private static byte[] Read(IHidDevice dev, int length, int timeout, CancellationToken token)
+    { token.ThrowIfCancellationRequested(); var r = dev.Read(length, timeout); token.ThrowIfCancellationRequested(); return r; }
+    private int Write(IHidDevice dev, byte[] frame, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        int n;
+        try { n = dev.Write(frame); }
+        catch (IOException) when (nativeWriteErrorsAsNegative) { n = -1; }
+        token.ThrowIfCancellationRequested();
+        return n;
+    }
+    private void Close(IHidDevice? dev)
+    { if (dev is not null) try { dev.Dispose(); } catch (Exception e) { Note("  close: " + e.Message); } }
+    private async Task<T> Guarded<T>(Func<T> operation, CancellationToken token)
+    {
+        await pollGate.WaitAsync(token).ConfigureAwait(false);
+        try { token.ThrowIfCancellationRequested(); var result = operation(); token.ThrowIfCancellationRequested(); return result; }
+        finally { pollGate.Release(); }
+    }
+    public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) =>
+        Guarded(() => PollCore(false, cancellationToken), cancellationToken);
+    // Never called from PollAsync or from an ambient HALO_PROBE variable. This
+    // separate diagnostic capability can audibly change receiver/headset mode.
+    public Task<IReadOnlyList<DeviceStatus>> PollDiagnosticAsync(bool allowSoftwareModeWrites, CancellationToken cancellationToken = default)
+    {
+        if (!allowSoftwareModeWrites) throw new InvalidOperationException("Corsair diagnostic software-mode writes require explicit consent.");
+        return Guarded(() => PollCore(true, cancellationToken), cancellationToken);
+    }
+    public Task<byte[]?> QueryLegacyAsync(byte[] path, CancellationToken cancellationToken = default) => Guarded(() => QueryLegacy(path, false, cancellationToken), cancellationToken);
+    public Task<(int Level, bool? Charging)?> QueryBragiAsync(byte[] path, double deadline, int pid, CancellationToken cancellationToken = default) => Guarded(() => QueryBragi(path, deadline, pid, false, cancellationToken), cancellationToken);
+    public Task<(int Level, bool? Charging)?> QuerySabreV3Async(byte[] path, int pid, CancellationToken cancellationToken = default) => Guarded(() => QuerySabreV3(path, pid, cancellationToken), cancellationToken);
+    public Task<(int Level, bool Charging)?> QueryVoidAsync(byte[] path, CancellationToken cancellationToken = default) => Guarded(() => QueryVoid(path, cancellationToken), cancellationToken);
+    public Task<int?> QueryHs80UsbAsync(IReadOnlyList<HidDeviceInfo> infos, int target = 8, CancellationToken cancellationToken = default) => Guarded(() => QueryHs80Usb(infos, target, cancellationToken), cancellationToken);
+
+    private IReadOnlyList<DeviceStatus> PollCore(bool diagnostic, CancellationToken token)
+    {
+        diagnostics.Clear(); IReadOnlyList<HidDeviceInfo> infos;
+        try { infos = transport.Enumerate(VendorId); }
+        catch (Exception e) when (e is not OperationCanceledException) { Note("enumerate: " + e.Message); return []; }
+        token.ThrowIfCancellationRequested();
+        var result = new List<DeviceStatus>(); var seen = new HashSet<string>(StringComparer.Ordinal);
+        bool Seen(HidDeviceInfo i) => seen.Contains(Convert.ToHexString(i.Path));
+        void Mark(HidDeviceInfo i) => seen.Add(Convert.ToHexString(i.Path));
+        var usb = infos.Where(i => i.ProductId == 0x0a69).ToArray();
+        bool cable = infos.Any(i => i.ProductId is 0x0a69 or 0x0a6a); bool hs80Found = false;
+        if (usb.Length != 0 && QueryHs80Usb(usb, 8, token) is int usbLevel)
+        { result.Add(new("corsair:hs80", "Corsair HS80 RGB Wireless", usbLevel, true, true, Name, Kind: "headset")); hs80Found = true; }
+        var receiver = infos.Where(i => i.ProductId == 0x0a6b).ToArray();
+        if (receiver.Length != 0 && !hs80Found && QueryHs80Usb(receiver, 9, token) is int receiverLevel)
+        { result.Add(new("corsair:hs80", "Corsair HS80 RGB Wireless", receiverLevel, cable, true, Name, Kind: "headset")); hs80Found = true; }
+        if (cable && !hs80Found) result.Add(new("corsair:hs80", "Corsair HS80 RGB Wireless", null, true, true, Name, Kind: "headset"));
+        foreach (var (pid, name) in Pids)
+        {
+            token.ThrowIfCancellationRequested(); var mine = infos.Where(i => i.ProductId == pid && !Seen(i)).ToArray();
+            if (mine.Length == 0) continue; var d = Pick(mine); if (d is null) continue; Mark(d);
+            Note($"[Corsair] pid={pid:x4} '{name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
+            if (diagnostic) ProbeCaps(mine, token);
+            var reply = QueryLegacy(d.Path, diagnostic, token);
+            if (reply is null && diagnostic) ProbeMatrix(mine, token);
+            if (ParseLevel(reply) is int level) result.Add(new($"corsair:{pid:x4}", name, level, false, true, Name, Kind: "headset"));
+        }
+        var sabre = new Dictionary<ushort, (int Level, bool? Charging)>();
+        bool sabreCable = infos.Any(i => i.ProductId == 0x2b43);
+        foreach (var (pid, name) in SabreV3Pids)
+        {
+            token.ThrowIfCancellationRequested(); var d = infos.FirstOrDefault(i => i.ProductId == pid && !Seen(i) && i.UsagePage == 0xff42 && i.Usage == 1);
+            if (d is null) continue; Mark(d); Note($"[Corsair SABRE v3] pid={pid:x4} '{name}' iface={d.InterfaceNumber}");
+            if (QuerySabreV3(d.Path, pid, token) is { } got) sabre[pid] = got;
+        }
+        if (sabre.Count != 0)
+        {
+            ushort pid = sabre.ContainsKey(0x2b43) ? (ushort)0x2b43 : sabre.First().Key; var got = sabre[pid];
+            bool? charging = got.Charging; if (charging is null && sabreCable) charging = true;
+            result.Add(new("corsair:sabre-v3", SabreV3Pids[pid], got.Level, charging ?? false, true, Name,
+                Kind: "mouse", Via: pid == 0x2b43 ? "USB cable" : "2.4 GHz receiver", ChargingKnown: charging.HasValue));
+        }
+        var found = new Dictionary<string, (int Level, bool Charging, string Name, string Kind)>(StringComparer.Ordinal);
+        foreach (var (pid, name) in BragiPids)
+        {
+            if (pid == 0x1ba6 && found.ContainsKey(BragiKey(0x1bb5))) continue;
+            token.ThrowIfCancellationRequested(); var mine = infos.Where(i => i.ProductId == pid && !Seen(i)).ToArray(); if (mine.Length == 0) continue;
+            Note($"[Corsair bragi] pid={pid:x4} '{name}'"); double deadline = Now() + 7;
+            foreach (var d in PickBragi(mine))
+            {
+                token.ThrowIfCancellationRequested(); if (Now() >= deadline) { Note("  (the read budget is spent; the remaining collections are skipped)"); break; }
+                Mark(d); var got = QueryBragi(d.Path, deadline, pid, diagnostic, token); if (got is null) continue;
+                string key = BragiKey(pid); bool charge = got.Value.Charging ?? false;
+                if (!found.TryGetValue(key, out var old) || charge && !old.Charging) found[key] = (got.Value.Level, charge, name, BragiKind(pid));
+                break;
+            }
+        }
+        foreach (var (key, got) in found) result.Add(new(key, got.Name, got.Level, got.Charging, true, Name, Kind: got.Kind));
+        foreach (var (pid, name) in VoidPids)
+        {
+            var vend = infos.Where(i => i.ProductId == pid && !Seen(i) && i.UsagePage == 0xffc5 && i.Usage == 1).OrderBy(i => i.InterfaceNumber);
+            foreach (var d in vend)
+            {
+                token.ThrowIfCancellationRequested(); Mark(d); var got = QueryVoid(d.Path, token); if (got is null) continue;
+                result.Add(new($"corsair:void:{pid:x4}", name, got.Value.Level, got.Value.Charging, true, Name, Kind: "headset")); break;
+            }
+        }
+        token.ThrowIfCancellationRequested(); return result;
+    }
+
+    private int? QueryHs80Usb(IReadOnlyList<HidDeviceInfo> infos, int target, CancellationToken token)
+    {
+        var collections = infos.Where(i => i.InterfaceNumber == 3 && i.UsagePage == 0xff42).OrderBy(i => i.Usage == 1 ? 0 : 1).ThenBy(i => i.Usage);
+        foreach (var d in collections)
+        {
+            IHidDevice? dev = null;
+            try
+            {
+                token.ThrowIfCancellationRequested(); dev = transport.OpenPath(d.Path); token.ThrowIfCancellationRequested(); Drain(dev, false, token);
+                byte[] request = Hs80UsbRequest(target); if (Write(dev, request, token) != request.Length) continue;
+                for (int attempt = 0; attempt < 3; attempt++) { var r = Read(dev, 64, 500, token); if (ParseHs80UsbBattery(r, target) is int level) return level; }
+            }
+            catch (Exception e) when (IsIo(e)) { Note("  HS80 query: " + e.Message); }
+            finally { Close(dev); }
+        }
+        return null;
+    }
+    private int WriteFrame(IHidDevice dev, byte[] frame, bool diagnostic, CancellationToken token)
+    {
+        int n = Write(dev, frame[1..], token); if (n < 0) n = Write(dev, frame, token);
+        if (diagnostic) Note($"  [w] {frame[2]:x2}/{frame[3]:x2}/{frame[4]:x2} -> {n}"); return n;
+    }
+    private int WriteLegacy(IHidDevice dev, int endpoint, int sub, int command, bool diagnostic, CancellationToken token) => WriteFrame(dev, MakeRequest(endpoint, sub, command), diagnostic, token);
+    private void Drain(IHidDevice dev, bool diagnostic, CancellationToken token, string label = "")
+    {
+        for (int i = 0; i < 4; i++) { var r = Read(dev, 64, 30, token); if (r.Length == 0) return; if (diagnostic) Note($"  [drain{label}] {Hex(r)}"); }
+    }
+    private byte[]? QueryLegacy(byte[] path, bool diagnostic, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
+            if (diagnostic) Listen(dev, token);
+            WriteLegacy(dev, 8, 2, 0x13, diagnostic, token); WriteLegacy(dev, 8, 2, 0x12, diagnostic, token);
+            Drain(dev, diagnostic, token); int hbSent = WriteLegacy(dev, 9, 2, 0x12, diagnostic, token);
+            int hbTimeout = diagnostic ? 3000 : 500; double hbStarted = Now(); var hb = Read(dev, 64, hbTimeout, token);
+            if (hb.Length == 0)
+            {
+                Note(hbSent < 0 ? "  headset heartbeat: the write was refused before it left (nothing was sent)" : "  headset heartbeat: no reply (headset off or asleep)");
+                return diagnostic ? ProbeFallback(dev, token) : null;
+            }
+            if (diagnostic) Note($"  headset heartbeat answered ({(Now() - hbStarted) * 1000:0} ms): {Hex(hb)}");
+            Drain(dev, diagnostic, token);
+            int[] timeouts = [2000, 4000, 4000];
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                WriteLegacy(dev, 9, 2, 15, diagnostic, token); int timeout = diagnostic ? timeouts[attempt] : 500; double t0 = Now();
+                var r = Read(dev, 64, timeout, token);
+                if (r.Length == 0) { Note($"  attempt {attempt + 1}: no reply"); continue; }
+                if (diagnostic) Note($"  attempt {attempt + 1} reply ({(Now() - t0) * 1000:0} ms): {Hex(r)}");
+                else Note($"  attempt {attempt + 1} reply: {Hex(r)}");
+                if (ParseLevel(r) is not null) return r;
+                if (diagnostic) Drain(dev, diagnostic, token, " between attempts");
+            }
+            Note("  no usable level in the replies"); return diagnostic ? ProbeFallback(dev, token) : null;
+        }
+        catch (Exception e) when (IsIo(e)) { Note("  query error: " + e.Message); return null; }
+        finally { Close(dev); }
+    }
+    private (int Level, bool Charging)? QueryVoid(byte[] path, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
+            byte[][] forms = [VoidRequest(), [.. VoidRequest(), .. new byte[63]]];
+            foreach (var form in forms)
+            {
+                try { Write(dev, form, token); } catch (Exception e) when (IsIo(e)) { Note("  write: " + e.Message); continue; }
+                for (int i = 0; i < 3; i++) { var r = Read(dev, 64, 500, token); if (r.Length == 0) break; if (ParseVoid(r) is { } got) return got; }
+            }
+            return null;
+        }
+        catch (Exception e) when (IsIo(e)) { Note("  query error: " + e.Message); return null; }
+        finally { Close(dev); }
+    }
+}

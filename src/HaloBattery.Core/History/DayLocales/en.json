@@ -1,0 +1,18 @@
+{
+  "day.battery_level": "Battery level",
+  "day.charging": "Charging",
+  "day.continuous_use": "The chart estimate assumes continuous use.",
+  "day.estimate": "Estimate",
+  "day.full": "Fully charged",
+  "day.info_body": "Actual battery time may vary depending on your usage patterns.",
+  "day.info_title": "Estimated battery time",
+  "day.no_history": "No battery history yet",
+  "day.not_enough_data": "Not enough data yet",
+  "day.offline": "Offline or asleep",
+  "day.on_battery": "On battery power",
+  "day.power_unknown": "Power status unknown",
+  "day.remaining_days": "About {days} d of use left",
+  "day.remaining_hours": "About {hours} h of use left",
+  "day.remaining_less_hour": "Less than 1 h of use left",
+  "day.today": "Today"
+}

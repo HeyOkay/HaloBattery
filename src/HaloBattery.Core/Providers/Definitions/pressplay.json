@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "name": "pressplay",
+  "sources": [
+    "providers/pressplay.py (#577): PressPlayProvider._pick/_query/poll, make_request and parse_reply; BatteryHub 1.1.1 src/drivers/pressplay_icarus.cpp (GPL-3.0-or-later; protocol reference only). The only request is the read-only battery output report 06 05 on ffb2:0001.",
+    "tests/test_bh_batch3.py PressPlayTest; docs/protocols.md: Press Play ICARUS V2 Nearlink. No charging field, so the charger state is unknown; the AJAZZ AJ159NL P (7768:6425) is not claimed.",
+    "Report lengths (deliberate difference from Python, whose exact-64 check reads hidapi fields that hidapi 0.15 on Windows leaves out, so it never applies): an unknown length is accepted and a length Windows reports is refused only when it cannot carry the exchange - input under 14 bytes (the reply up to its level byte) or output under 2 (the 06 05 request). A longer report, e.g. 65 bytes for an unnumbered layout, is accepted."
+  ],
+  "vendorIds": [
+    30568
+  ],
+  "groups": [
+    {
+      "key": "pressplay:icarus-v2",
+      "name": "Press Play ICARUS V2 Nearlink",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 25652,
+          "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "page": 65458,
+            "usage": 1,
+            "inputLength": {
+              "min": 14,
+              "allowUnknown": true
+            },
+            "outputLength": {
+              "min": 2,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "06 05",
+        "length": 64
+      },
+      "sendKind": "output",
+      "readKind": "input",
+      "drainMax": 4,
+      "drainTimeoutMs": 30,
+      "readLength": 64,
+      "readTimeoutMs": 80,
+      "readsPerAttempt": 8,
+      "negativeSendFails": false,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "parser": "reply"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 14,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                6
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                5
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                38
+              ]
+            }
+          ],
+          "level": {
+            "offset": 13,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          },
+          "chargingKnown": false
+        }
+      ],
+      "stripPrefix": {
+        "prefix": [
+          0,
+          6
+        ],
+        "minLength": 2,
+        "remove": 1
+      }
+    }
+  ]
+}

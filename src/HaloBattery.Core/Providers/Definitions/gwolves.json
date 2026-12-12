@@ -1,0 +1,1122 @@
+{
+  "schemaVersion": 1,
+  "name": "gwolves",
+  "sources": [
+    "providers/gwolves.py; G-Wolves mouse.xyz Config/env-models.json and shipped web driver getBatPer/getOldBattery; 11 shared cable IDs and 48 dedicated-model IDs copied exactly from Python constants.",
+    "providers/wlmouse.py: parse_feature; tests/test_gwolves.py; tests/test_gwolves_models.py; docs/protocols.md: G-Wolves."
+  ],
+  "vendorIds": [
+    13284
+  ],
+  "groups": [
+    {
+      "key": "gwolves:2717",
+      "name": "G-Wolves HTX Mini",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 9992,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 10007,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:3517",
+      "name": "G-Wolves Fenrir",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 13576,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 13591,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:3617",
+      "name": "G-Wolves Fenrir Pro",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 13832,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 13847,
+          "cable": false,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:3717",
+      "name": "G-Wolves Fenrir Max",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 14088,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 14103,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:3817",
+      "name": "G-Wolves HTM Plus",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 14344,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 14359,
+          "cable": false,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:3917",
+      "name": "G-Wolves VUK",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 14600,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 14615,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:5317",
+      "name": "G-Wolves HTS Ultra",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 21256,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 21271,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:5403",
+      "name": "G-Wolves HTS Plus ACE",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 21508,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 21507,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:5417",
+      "name": "G-Wolves HTS Plus",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 21512,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 21527,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 21511,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:5617",
+      "name": "G-Wolves HTXU",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 22024,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 22039,
+          "cable": false,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:5703",
+      "name": "G-Wolves HTX ACE",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 22276,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 22275,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:5717",
+      "name": "G-Wolves HTX",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 22280,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 22295,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 22279,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:5803",
+      "name": "G-Wolves HSK Pro ACE",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 22532,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 22531,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:5817",
+      "name": "G-Wolves HSK Pro",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 22536,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 22551,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 22535,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:5903",
+      "name": "G-Wolves HSK Plus ACE",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 22788,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 22787,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:5917",
+      "name": "G-Wolves HSK Plus",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 22792,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 22807,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 22791,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:6817",
+      "name": "G-Wolves HSK Pro 2.0",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 26632,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 26647,
+          "cable": false,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:7203",
+      "name": "G-Wolves HSK Lite",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 29188,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 29187,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:7713",
+      "name": "G-Wolves HTR",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 30468,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 30483,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:7717",
+      "name": "G-Wolves HTR Pro",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 30472,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 30487,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:7913",
+      "name": "G-Wolves HT-S2",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 30980,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 30995,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves:7917",
+      "name": "G-Wolves HT-S2 Pro",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 30984,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 30999,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
+      "key": "gwolves",
+      "name": "G-Wolves mouse",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 21528,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          },
+          "name": "G-Wolves HTS Plus"
+        },
+        {
+          "pid": 21529,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          },
+          "name": "G-Wolves HTS Plus"
+        },
+        {
+          "pid": 21017,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          },
+          "name": "G-Wolves HTS Plus Pro"
+        },
+        {
+          "pid": 18200,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          },
+          "name": "G-Wolves Lycan"
+        },
+        {
+          "pid": 18201,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          },
+          "name": "G-Wolves Lycan"
+        },
+        {
+          "pid": 22040,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          },
+          "name": "G-Wolves HTXU"
+        },
+        {
+          "pid": 22041,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          },
+          "name": "G-Wolves HTXU"
+        },
+        {
+          "pid": 13849,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          },
+          "name": "G-Wolves Fenrir Pro"
+        },
+        {
+          "pid": 13593,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          },
+          "name": "G-Wolves Fenrir Asym"
+        },
+        {
+          "pid": 10009,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          },
+          "name": "G-Wolves HTX Mini"
+        },
+        {
+          "pid": 16921,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          },
+          "name": "G-Wolves WARG"
+        },
+        {
+          "pid": 14420,
+          "cable": false,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "probeUntilCharging": true,
+      "rememberCableName": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "new",
+      "packet": {
+        "prefix": "00 00 02 02 00 83",
+        "length": 65,
+        "leadingZero": true
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 0,
+      "readLength": 65,
+      "parser": "new",
+      "readsPerAttempt": 15,
+      "readDelayMs": 50,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "continue"
+    },
+    {
+      "id": "old",
+      "packet": {
+        "prefix": "00 02 8f 00",
+        "length": 65,
+        "leadingZero": true,
+        "patches": [
+          {
+            "offset": 4,
+            "cableValue": 0,
+            "receiverValue": 1
+          }
+        ]
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 0,
+      "readLength": 65,
+      "parser": "old",
+      "readsPerAttempt": 15,
+      "readDelayMs": 50,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "continue"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "new",
+      "cases": [
+        {
+          "minLength": 8,
+          "scanFrom": 5,
+          "scanTail": 2,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                131
+              ]
+            },
+            {
+              "offset": -1,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": -2,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": -5,
+              "allowedValues": [
+                161,
+                162
+              ]
+            }
+          ],
+          "level": {
+            "offset": 2
+          },
+          "charging": {
+            "offset": 1
+          },
+          "stopOnMatch": false
+        }
+      ]
+    },
+    {
+      "id": "old",
+      "cases": [
+        {
+          "minLength": 6,
+          "offsets": [
+            1,
+            0
+          ],
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                161
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                143
+              ]
+            }
+          ],
+          "level": {
+            "offset": 5
+          },
+          "charging": {
+            "offset": 4
+          },
+          "stopOnMatch": false
+        }
+      ]
+    }
+  ]
+}

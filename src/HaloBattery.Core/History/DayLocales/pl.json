@@ -1,0 +1,18 @@
+{
+  "day.battery_level": "Poziom baterii",
+  "day.charging": "Ładowanie",
+  "day.continuous_use": "Prognoza na wykresie zakłada ciągłe użytkowanie.",
+  "day.estimate": "Prognoza",
+  "day.full": "W pełni naładowane",
+  "day.info_body": "Rzeczywisty czas pracy na baterii może się różnić w zależności od sposobu użytkowania.",
+  "day.info_title": "Szacowany czas pracy",
+  "day.no_history": "Brak historii baterii",
+  "day.not_enough_data": "Za mało danych",
+  "day.offline": "Rozłączone lub uśpione",
+  "day.on_battery": "Zasilanie z baterii",
+  "day.power_unknown": "Nieznany stan zasilania",
+  "day.remaining_days": "Około {days} dni pracy",
+  "day.remaining_hours": "Około {hours} godz. pracy",
+  "day.remaining_less_hour": "Mniej niż 1 godz. pracy",
+  "day.today": "Dzisiaj"
+}

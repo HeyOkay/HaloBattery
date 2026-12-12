@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "name": "alienware",
+  "sources": [
+    "providers/alienware.py: make_request, parse_reply, pick, AlienwareProvider; Alienware Command Center 6.14.54.0 USBPcap captures, HaloBattery issue #287.",
+    "tests/test_alienware.py: CAPTURED_37, CAPTURED_37_PREFIXED, CAPTURED_CHARGING and collection/retention/write-refusal cases.",
+    "docs/protocols.md: Alienware Pro Wireless Gaming Keyboard."
+  ],
+  "vendorIds": [
+    16700
+  ],
+  "groups": [
+    {
+      "key": "alienware:211d",
+      "name": "Alienware Pro Wireless Gaming Keyboard",
+      "bindings": [
+        {
+          "pid": 8477,
+          "exchange": "status",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "interface": 1
+          }
+        }
+      ],
+      "kind": "keyboard",
+      "selection": "first",
+      "onSilence": "offline",
+      "retentionSeconds": 300
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "00 0E A1",
+        "length": 65
+      },
+      "readLength": 65,
+      "parser": "reply",
+      "sendKind": "setFeature",
+      "readKind": "input",
+      "readTimeoutMs": 250,
+      "readsPerAttempt": 6
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 4,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                14
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                161
+              ]
+            }
+          ],
+          "level": {
+            "offset": 2,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "offset": 3,
+            "values": [
+              4
+            ]
+          }
+        },
+        {
+          "minLength": 4,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                14
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                161
+              ]
+            }
+          ],
+          "offsets": [
+            1
+          ],
+          "exactLength": 4,
+          "level": {
+            "offset": 2,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          }
+        },
+        {
+          "minLength": 5,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                14
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                161
+              ]
+            }
+          ],
+          "offsets": [
+            1
+          ],
+          "level": {
+            "offset": 2,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "offset": 3,
+            "values": [
+              4
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

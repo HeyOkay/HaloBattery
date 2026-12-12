@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <WindowsSdkPackageVersion>10.0.26100.57</WindowsSdkPackageVersion>
+    <IncludeWindowsSDKRefFrameworkReferences>false</IncludeWindowsSDKRefFrameworkReferences>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PlatformTarget>x64</PlatformTarget>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.183" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Win32.SystemEvents" Version="10.0.15" />
+    <AdditionalFiles Include="Shell/NativeMethods.txt" />
+    <AdditionalFiles Include="Notifications/NativeMethods.txt" />
+    <InternalsVisibleTo Include="HaloBattery.Tests" />
+    <ProjectReference Include="../HaloBattery.Core/HaloBattery.Core.csproj" />
+    <None Include="$(HaloBatteryHidApiPath)" Link="hidapi.dll"
+          CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <None Include="../../docs/licenses/hidapi-LICENSE-bsd.txt" Link="hidapi-LICENSE-bsd.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

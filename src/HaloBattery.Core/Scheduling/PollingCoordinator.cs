@@ -1,0 +1,594 @@
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Diagnostics;
+
+namespace HaloBattery.Core.Scheduling;
+
+/// <param name="DeviceKey">Optional receiver identity, for a provider instance scoped to one dongle.
+/// A stateful provider instance must never be registered more than once.</param>
+public sealed record PollRegistration(IDeviceProvider Provider, TimeSpan? Interval = null, TimeSpan? Timeout = null, string? DeviceKey = null);
+public sealed record PollSnapshot(IReadOnlyList<DeviceStatus> Statuses, IReadOnlyDictionary<string, string> Errors, IReadOnlySet<string> FreshKeys, long Revision = 0)
+{
+    public IReadOnlyDictionary<string, string> Aliases { get; init; } =
+        System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+    public IReadOnlyList<ProviderDiagnostics> Diagnostics { get; init; } = [];
+    public IReadOnlyDictionary<string,string> ProviderNamesByDeviceKey { get; init; } =
+        System.Collections.ObjectModel.ReadOnlyDictionary<string,string>.Empty;
+}
+
+/// <summary>Bounded isolated scheduling derived from halo/polling.py. A timed-out operation keeps its
+/// lease until it actually returns; .NET cancellation cannot abort arbitrary unmanaged code.
+/// One independent provider instance per dongle permits per-device isolation in later vendor ports.</summary>
+public sealed class PollingCoordinator : IDisposable
+{
+    private sealed class Slot(PollRegistration registration, string owner)
+    {
+        public PollRegistration Registration = registration;
+        public readonly string Owner = owner;
+        public DeviceStatus[] Statuses = [];
+        public Task? Operation;
+        public QaTimingCounter PollHeadTiming;
+        public CancellationTokenSource? Cancellation;
+        public int Failures;
+        public double Due;
+        public bool Enabled = true;
+        public long AdmissionVersion;
+        public string? Error;
+        public string[] Diagnostics = [];
+        public ProviderDiagnostics DiagnosticSnapshot = new(registration.Provider.Name, Array.Empty<string>());
+        public BackgroundSession? Background;
+        public IReadOnlyDictionary<string, string> Aliases = System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+        // halo/polling.py _Slot.refresh_interval/refresh_due (#604): optional targeted refresh.
+        public double? RefreshInterval;
+        public double RefreshDue;
+    }
+    private sealed class BackgroundSession(CancellationTokenSource cancellation, long epoch, long admissionVersion)
+    {
+        public readonly CancellationTokenSource Cancellation = cancellation;
+        public readonly CancellationToken Token = cancellation.Token;
+        public readonly long Epoch = epoch;
+        public readonly long AdmissionVersion = admissionVersion;
+        public readonly TaskCompletionSource FirstPublication = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Activity = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool Accepting = true, FailureReported;
+    }
+    private static readonly Dictionary<string, int> Timeouts = new(StringComparer.Ordinal)
+    { ["logitech"] = 45, ["xinput"] = 35, ["razer"] = 25, ["turtlebeach"] = 30, ["jbl"] = 15, ["dji"] = 15, ["discovery"] = 10 };
+    private static readonly (string, string)[] Conflicts = [("razer", "barracuda"), ("razer", "barracuda_x"), ("pulsar", "gwolves"),
+        ("logitech", "astro"), ("logitech", "logitech_centurion"), ("aula_f108", "lofree")];
+    private readonly object _gate = new();
+    private readonly Slot[] _slots;
+    private readonly TimeProvider _time;
+    private readonly int _maxConcurrentReaders;
+    private readonly HashSet<string> _fresh = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _hidDuplicatesLogged = new(StringComparer.Ordinal); // standard-HID copies already reported
+    private readonly HashSet<string> _phoneFallbacksLogged = new(StringComparer.Ordinal); // Phone Link fallbacks already reported
+    // Informational merge lines ("[HID] ... is read by its own driver", the two "[Phone Link]"
+    // fallback lines), each once per key until it stops applying. Invoked under _gate, so a
+    // sink must only enqueue: it must not block or call back into this coordinator.
+    private readonly Action<string>? _log;
+    private bool _suspended, _disposed;
+    // halo/polling.py PollingRuntime._refresh_enabled: off while quiet (a full-screen game).
+    private bool _refreshEnabled = true;
+    private long _epoch;
+    private long _revision;
+    private IReadOnlyList<ProviderDiagnostics> _diagnostics = [];
+    public event Action<PollSnapshot>? Updated;
+    // Explicit QA snapshot: one identity per actual registry slot, including repeated family names.
+    public QaTimingSnapshot[] ProviderPollHeadTimings => _slots.Select(slot =>
+        QaTimingProbe.Read(ref slot.PollHeadTiming, slot.Owner)).ToArray();
+
+    public PollingCoordinator(IEnumerable<PollRegistration> registrations, TimeProvider? timeProvider = null, Action<string>? log = null, int maxConcurrentReaders = 8)
+    {
+        _time = timeProvider ?? TimeProvider.System;
+        _log = log;
+        if (maxConcurrentReaders is < 1 or > 128)
+            throw new ArgumentOutOfRangeException(nameof(maxConcurrentReaders));
+        _maxConcurrentReaders = maxConcurrentReaders;
+        PollRegistration[] items = registrations.ToArray();
+        if (items.Length > 128 || items.Select(r => r.Provider).Distinct(ReferenceEqualityComparer.Instance).Count() != items.Length)
+            throw new ArgumentException("At most 128 distinct provider instances are supported.", nameof(registrations));
+        foreach (var item in items)
+        {
+            if (item.Provider is null || string.IsNullOrEmpty(item.Provider.Name) || item.Provider.Name.Length > 64 ||
+                item.Interval is { } interval && (interval <= TimeSpan.Zero || interval > TimeSpan.FromDays(1)) ||
+                item.Timeout is { } timeout && (timeout <= TimeSpan.Zero || timeout > TimeSpan.FromMinutes(5)))
+                throw new ArgumentException("Invalid provider registration.", nameof(registrations));
+        }
+        _slots = items.Select((item, index) => new Slot(item, item.Provider.Name + ":" + index)).ToArray();
+        _diagnostics = Array.AsReadOnly(_slots.Select(slot => slot.DiagnosticSnapshot).ToArray());
+    }
+
+    private double Now => _time.GetTimestamp() / (double)_time.TimestampFrequency;
+    public PollSnapshot Snapshot { get { lock (_gate) return SnapshotLocked(); } }
+    /// <summary>Copy current state only when its revision is strictly newer than the caller's observation.</summary>
+    public PollSnapshot? SnapshotIfNewerThan(long revision)
+    {
+        lock (_gate) return _revision > revision ? SnapshotLocked() : null;
+    }
+    private DeviceStatus[][]? _mergedInputs;
+    private IReadOnlyList<DeviceStatus>? _mergedStatuses;
+    private IReadOnlyDictionary<string,string> _mergedOwners = System.Collections.ObjectModel.ReadOnlyDictionary<string,string>.Empty;
+
+    private IReadOnlyList<DeviceStatus> CopyMergedStatusesLocked()
+    {
+        bool rebuild = _mergedInputs is null;
+        if (!rebuild)
+            for (int index = 0; index < _slots.Length; index++)
+                if (!ReferenceEquals(_mergedInputs![index], _slots[index].Statuses))
+                {
+                    rebuild = true;
+                    break;
+                }
+        if (rebuild)
+        {
+            // Prepare/Validate own these records and dictionaries; status changes replace
+            // slot arrays. Keep one private merge until an input changes, bounded by slots.
+            _mergedStatuses = DeviceDeduplicator.Merge(_slots.SelectMany(slot => slot.Statuses), _hidDuplicatesLogged,
+                _log is null ? null : LogMergeLine, _phoneFallbacksLogged);
+            // Merge preserves the owned records. Track the actual winning provider,
+            // never infer it from DeviceStatus.Source (which may name a shared protocol).
+            // Runtime applies duplicate keys in order, so the final occurrence owns it.
+            var referenceOwners=new Dictionary<DeviceStatus,string>(ReferenceEqualityComparer.Instance);
+            foreach(var slot in _slots)
+                foreach(var candidate in slot.Statuses)referenceOwners.TryAdd(candidate,slot.Registration.Provider.Name);
+            var owners=new Dictionary<string,string>(StringComparer.Ordinal);
+            foreach(var status in _mergedStatuses)
+                if(referenceOwners.TryGetValue(status,out var owner))owners[status.Key]=owner;
+            _mergedOwners=new System.Collections.ObjectModel.ReadOnlyDictionary<string,string>(owners);
+            _mergedInputs ??= new DeviceStatus[_slots.Length][];
+            for (int index = 0; index < _slots.Length; index++)
+                _mergedInputs[index] = _slots[index].Statuses;
+        }
+        // Never expose canonical state: each caller retains its own array and UiParams.
+        return _mergedStatuses!.Select(status => status with
+            { UiParams = new Dictionary<string, object?>(status.UiParams) }).ToArray();
+    }
+
+    private void LogMergeLine(string line)
+    {
+        // A failing log sink must never cost a snapshot.
+        try { _log!(line); }
+        catch (Exception error) when (error is not OutOfMemoryException) { }
+    }
+
+    private PollSnapshot SnapshotLocked() => new(CopyMergedStatusesLocked(),
+        _slots.Where(s => s.Error is not null).ToDictionary(s => s.Owner, s => s.Error!, StringComparer.Ordinal),
+        new HashSet<string>(_fresh, StringComparer.Ordinal), _revision)
+    {
+        Aliases = AliasSnapshotLocked(),
+        Diagnostics = _diagnostics,
+        ProviderNamesByDeviceKey = _mergedOwners
+    };
+
+    // Called only by the completed ordinary poll observer or synchronously by the
+    // background producer's publication callback, before its next poll can begin.
+    // Report generation never calls a live provider's mutable diagnostic getter.
+    private static string[] ReadDiagnostics(IDeviceProvider provider)
+    {
+        try { return provider.Diagnostics.ToArray(); }
+        catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
+        { return [$"[{provider.Name}] diagnostics unavailable: {error.GetType().Name}: {error.Message}"]; }
+    }
+
+    private IReadOnlyDictionary<string, string> AliasSnapshotLocked()
+    {
+        if (_fresh.Count == 0 || !_slots.Any(slot => slot.Aliases.Count > 0))
+            return System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+        var current = _slots.SelectMany(slot => slot.Statuses).ToArray();
+        var counts = current.GroupBy(status => status.Key).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+        var candidates = _slots.SelectMany(slot => slot.Aliases.Where(pair =>
+                slot.Statuses.Any(status => status.Key == pair.Value && _fresh.Contains(status.Key) && status.Online && !status.PollingStale)))
+            .Where(pair => !counts.ContainsKey(pair.Key))
+            .GroupBy(pair => pair.Key, StringComparer.Ordinal)
+            .Where(group => group.Select(pair => pair.Value).Distinct(StringComparer.Ordinal).Count() == 1)
+            .Select(group => group.First()).Where(pair => counts[pair.Value] == 1).ToArray();
+        var uniqueTargets = candidates.GroupBy(pair => pair.Value, StringComparer.Ordinal)
+            .Where(group => group.Count() == 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+        return candidates.Where(pair => uniqueTargets.Contains(pair.Value))
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+    }
+
+    private static IReadOnlyDictionary<string, string> ReadAliases(IDeviceProvider provider)
+    {
+        try
+        {
+            var source = provider.LegacyKeyAliases;
+            if (source is null || source.Count > 256) return System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+            if (source.Count == 0) return System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+            if (source.Any(pair => !ValidAliasKey(pair.Key) || !ValidAliasKey(pair.Value) || pair.Key == pair.Value))
+                return System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+            return new Dictionary<string, string>(source, StringComparer.Ordinal);
+        }
+        catch (Exception) { return System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty; }
+    }
+    private static bool ValidAliasKey(string? value) => value is { Length: > 0 and <= 256 } && !value.Any(ch => ch < 32 || ch == 127);
+
+    public async Task<PollSnapshot> PollOnceAsync(bool force = false, CancellationToken cancellationToken = default)
+    {
+        List<Task> jobs = [];
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_suspended) return SnapshotLocked();
+            foreach (Slot slot in _slots)
+            {
+                if (!slot.Enabled) continue;
+                if (force && slot.Failures == 0 && slot.Background is { Accepting: true } && slot.Registration.Provider is IBackgroundDeviceProvider active)
+                    SignalRefresh(active);
+                if (slot.Operation is not null || (Now < slot.Due && !RefreshDueLocked(slot) && (!force || slot.Failures > 0))) continue;
+                if (_slots.Any(other => !ReferenceEquals(other, slot) && other.Operation is not null &&
+                    (SameReceiver(slot, other) || Conflict(slot.Registration.Provider.Name, other.Registration.Provider.Name)))) continue;
+                bool watch = slot.Registration.Provider is IBackgroundDeviceProvider && slot.Failures < 3;
+                // Long-lived watches have independent slot leases. Bound ordinary readers,
+                // including timed-out native calls, without queuing work behind a stuck call.
+                // The next pump admits deferred slots; their deadlines start on admission.
+                if (!watch && _slots.Count(other => other.Operation is not null && other.Background is null) >= _maxConcurrentReaders) continue;
+                slot.Cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                if (watch && slot.Registration.Provider is IBackgroundDeviceProvider background)
+                {
+                    var session = new BackgroundSession(slot.Cancellation, _epoch, slot.AdmissionVersion);
+                    slot.Background = session;
+                    var watcher = Task.Run(() => background.WatchAsync(update => BackgroundPublished(slot, session, update), session.Cancellation.Token), CancellationToken.None);
+                    slot.Operation = watcher;
+                    jobs.Add(ObserveBackgroundStartAsync(slot, session));
+                    _ = ObserveBackgroundLifetimeAsync(slot, session, watcher);
+                    continue;
+                }
+                // Invoke on a worker even for providers whose async method blocks before its first await.
+                var native = Task.Run(() =>
+                {
+                    long started = QaTimingProbe.Begin(ref slot.PollHeadTiming);
+                    try { return slot.Registration.Provider.PollAsync(slot.Cancellation.Token); }
+                    finally { QaTimingProbe.End(ref slot.PollHeadTiming, started); }
+                }, CancellationToken.None);
+                slot.Operation = native;
+                jobs.Add(ObserveAsync(slot, native, slot.Cancellation, _epoch, slot.AdmissionVersion));
+            }
+        }
+        await Task.WhenAll(jobs).WaitAsync(cancellationToken).ConfigureAwait(false);
+        return Snapshot;
+    }
+
+    // halo/polling.py pump (#604): an opted-in provider is polled again once its own refresh
+    // interval has passed since its last successful poll, never while one is in flight (the
+    // caller already skips running slots), never while refresh is off (quiet) or the provider
+    // is disabled, and never ahead of a failure backoff.
+    private bool RefreshDueLocked(Slot slot) => _refreshEnabled && slot.Failures == 0 &&
+        slot.RefreshInterval is not null && Now >= slot.RefreshDue;
+
+    /// <summary>The provider's own refresh request, or null unless it is a finite 2.5..60 s
+    /// (halo/polling.py worker: `2.5 <= interval <= 60`).</summary>
+    public static double? ValidRefreshInterval(double? interval) =>
+        interval is double value && double.IsFinite(value) && value >= 2.5 && value <= 60 ? value : null;
+
+    private static double? ReadRefreshInterval(IDeviceProvider provider)
+    {
+        // Optional metadata is read on the observer, outside the coordinator lock.
+        if (provider is not IRefreshIntervalProvider refreshing) return null;
+        try { return ValidRefreshInterval(refreshing.RefreshInterval); }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>halo/polling.py configure(refresh=...): the app turns targeted receiver refresh
+    /// off while quiet (a full-screen game) and back on afterwards.</summary>
+    public void SetRefreshEnabled(bool enabled) { lock (_gate) _refreshEnabled = enabled; }
+    public bool RefreshEnabled { get { lock (_gate) return _refreshEnabled; } }
+
+    private static bool SameReceiver(Slot a, Slot b) => a.Registration.DeviceKey is { Length: > 0 } key && key == b.Registration.DeviceKey;
+    private static bool Conflict(string a, string b) => Conflicts.Any(pair => pair == (a, b) || pair == (b, a));
+
+    private async Task ObserveAsync(Slot slot, Task<IReadOnlyList<DeviceStatus>> operation, CancellationTokenSource cancellation, long epoch, long admissionVersion)
+    {
+        // Never run the observer synchronously inside the admission lock.
+        await Task.Yield();
+        string? error = null;
+        DeviceStatus[]? values = null;
+        IReadOnlyDictionary<string, string>? aliases = null;
+        string[]? diagnostics = null;
+        double? refresh = null;
+        try
+        {
+            var timeout = slot.Registration.Timeout ?? TimeSpan.FromSeconds(Timeouts.GetValueOrDefault(slot.Registration.Provider.Name, 20));
+            var result = await operation.WaitAsync(timeout, _time, cancellation.Token).ConfigureAwait(false);
+            values = Prepare(slot.Registration.Provider, result);
+            aliases = ReadAliases(slot.Registration.Provider);
+            refresh = ReadRefreshInterval(slot.Registration.Provider);
+        }
+        catch (Exception failure)
+        {
+            error = ErrorText(failure);
+            _ = CancelSafelyAsync(cancellation);
+        }
+        // A timeout/cancellation does not complete an unmanaged operation. Its
+        // diagnostic list remains owned by that operation until it really exits.
+        if (operation.IsCompleted) diagnostics = ReadDiagnostics(slot.Registration.Provider);
+        PollSnapshot? changed = null;
+        lock (_gate)
+        {
+            if (!_disposed && !_suspended && epoch == _epoch && slot.Enabled && slot.AdmissionVersion == admissionVersion)
+            {
+                if (diagnostics is not null) slot.Diagnostics = diagnostics;
+                changed = CompleteLocked(slot, values, aliases, error);
+                if (error is null)
+                {
+                    // halo/polling.py: refresh_due = now + (refresh_interval or 0) after each accepted poll.
+                    slot.RefreshInterval = refresh;
+                    slot.RefreshDue = Now + (refresh ?? 0);
+                }
+            }
+        }
+        if (changed is not null) Publish(changed);
+        // Await late native completion only in a detached cleanup observer, never blocking peers or shutdown.
+        _ = RetireAsync(slot, operation, cancellation);
+    }
+
+    private async Task RetireAsync(Slot slot, Task operation, CancellationTokenSource cancellation)
+    {
+        try { await operation.ConfigureAwait(false); } catch (Exception) { /* observed above, or deliberately discarded late result */ }
+        lock (_gate)
+        {
+            if (ReferenceEquals(slot.Operation, operation)) { slot.Operation = null; slot.Cancellation = null; }
+        }
+        cancellation.Dispose();
+    }
+
+    private static DeviceStatus[] Prepare(IDeviceProvider provider, IReadOnlyList<DeviceStatus>? result, bool checkHealth = true)
+    {
+        if (result is null || result.Count > 256 || result.Any(status => status is null || string.IsNullOrEmpty(status.Key)))
+            throw new InvalidDataException("Invalid or oversized provider result.");
+        var values = result.Select(Validate).ToArray();
+        if (checkHealth && provider is IProviderHealth health && health.ReadErrors.Count > 0)
+            throw new IOException(string.Join("; ", health.ReadErrors.Take(8)));
+        return values;
+    }
+
+    private PollSnapshot CompleteLocked(Slot slot, DeviceStatus[]? values, IReadOnlyDictionary<string, string>? aliases,
+        string? error, IReadOnlySet<string>? freshKeys = null, bool isSnapshot = true)
+    {
+        _revision++;
+        // Freshness belongs to this publication, never cached peers. An explicit background
+        // projection (phone grace/expiry) may intentionally have no fresh measurements.
+        _fresh.Clear();
+        if (error is not null)
+        {
+            slot.Failures++;
+            slot.Aliases = System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+            slot.Error = error;
+            slot.Due = Now + (slot.Failures >= 3 ? 60 : 5 * Math.Pow(2, slot.Failures - 1));
+            slot.Statuses = slot.Statuses.Select(status => status with { Online = false, Charging = false, ChargingKnown = false, Full = false, Asleep = false,
+                PollingStale = true, PollingPaused = false, WakeOnInput = false }).ToArray();
+        }
+        else if (!isSnapshot)
+        {
+            // Expiry only changes the projection; it neither recovers nor fails another poll.
+            slot.Statuses = values!;
+            slot.Aliases = aliases!;
+        }
+        else
+        {
+            bool recovering = slot.Failures >= 3;
+            bool observed = values!.Any(status => Observed(status) && (freshKeys is null || freshKeys.Contains(status.Key)));
+            slot.Statuses = recovering ? RecoveryValues(slot.Statuses, values!, freshKeys) : values!;
+            slot.Aliases = aliases!;
+            if (!recovering || observed)
+            {
+                slot.Failures = 0;
+                slot.Error = null;
+                _fresh.UnionWith(slot.Statuses.Where(status => freshKeys is not null ?
+                    freshKeys.Contains(status.Key) && Observed(status) : recovering ? Observed(status) : !status.PollingStale && !status.PollingPaused).Select(status => status.Key));
+            }
+            slot.Due = Now + (recovering && !observed ? 60 : (slot.Registration.Interval ?? TimeSpan.FromSeconds(HaloBattery.Core.Config.ConfigStore.DefaultPollIntervalSeconds)).TotalSeconds);
+        }
+        slot.DiagnosticSnapshot = new(slot.Registration.Provider.Name, Array.AsReadOnly(slot.Error is null ? slot.Diagnostics :
+            slot.Diagnostics.Concat([$"[{slot.Registration.Provider.Name}] {slot.Error}"]).ToArray()));
+        _diagnostics = Array.AsReadOnly(_slots.Select(item => item.DiagnosticSnapshot).ToArray());
+        return SnapshotLocked();
+    }
+
+    private void BackgroundPublished(Slot slot, BackgroundSession session, BackgroundDeviceUpdate update)
+    {
+        lock (_gate) if (!AdmittedLocked(slot, session)) return;
+        DeviceStatus[]? values = null;
+        IReadOnlyDictionary<string, string>? aliases = null;
+        HashSet<string>? fresh = null;
+        string? error = null;
+        bool isSnapshot = true;
+        string[]? diagnostics = null;
+        try
+        {
+            if (update is null) throw new InvalidDataException("Missing background update.");
+            isSnapshot = update.IsSnapshot;
+            values = Prepare(slot.Registration.Provider, update.Statuses, update.IsSnapshot);
+            if (update.FreshKeys is null || update.FreshKeys.Count > 256) throw new InvalidDataException("Invalid background freshness.");
+            fresh = new HashSet<string>(update.FreshKeys, StringComparer.Ordinal);
+            if (!update.IsSnapshot && fresh.Count != 0) throw new InvalidDataException("Presentation-only update cannot contain fresh measurements.");
+            if (fresh.Any(key => !values.Any(status => status.Key == key))) throw new InvalidDataException("Background freshness has an unknown device.");
+            aliases = ReadAliases(slot.Registration.Provider);
+            diagnostics = ReadDiagnostics(slot.Registration.Provider);
+        }
+        catch (Exception failure) { error = ErrorText(failure); }
+        PollSnapshot? changed = null;
+        lock (_gate)
+        {
+            if (AdmittedLocked(slot, session))
+            {
+                if (diagnostics is not null) slot.Diagnostics = diagnostics;
+                changed = CompleteLocked(slot, values, aliases, error, fresh, isSnapshot);
+                session.FirstPublication.TrySetResult();
+                if (isSnapshot)
+                {
+                    var activity = session.Activity;
+                    session.Activity = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    activity.TrySetResult();
+                }
+            }
+        }
+        if (changed is not null) Publish(changed);
+    }
+
+    private bool AdmittedLocked(Slot slot, BackgroundSession session) => !_disposed && !_suspended && slot.Enabled && session.Epoch == _epoch && session.AdmissionVersion == slot.AdmissionVersion &&
+        ReferenceEquals(slot.Background, session) && session.Accepting && !session.Token.IsCancellationRequested;
+    private static string ErrorText(Exception failure)
+        => ProviderFailureText.Describe(failure);
+    private void BackgroundFailed(Slot slot, BackgroundSession session, Exception failure)
+    {
+        PollSnapshot? changed = null;
+        lock (_gate)
+        {
+            if (!session.FailureReported)
+            {
+                session.FailureReported = true;
+                if (AdmittedLocked(slot, session))
+                    changed = CompleteLocked(slot, null, null, ErrorText(failure));
+            }
+            session.Accepting = false;
+            session.FirstPublication.TrySetResult();
+        }
+        _ = CancelSafelyAsync(session.Cancellation);
+        if (changed is not null) Publish(changed);
+    }
+    private async Task ObserveBackgroundStartAsync(Slot slot, BackgroundSession session)
+    {
+        await Task.Yield();
+        try
+        {
+            var timeout = slot.Registration.Timeout ?? TimeSpan.FromSeconds(Timeouts.GetValueOrDefault(slot.Registration.Provider.Name, 20));
+            await session.FirstPublication.Task.WaitAsync(timeout, _time, session.Token).ConfigureAwait(false);
+            _ = ObserveBackgroundActivityAsync(slot, session);
+        }
+        catch (Exception failure) { BackgroundFailed(slot, session, failure); }
+    }
+    private async Task ObserveBackgroundActivityAsync(Slot slot, BackgroundSession session)
+    {
+        try
+        {
+            var timeout = ((IBackgroundDeviceProvider)slot.Registration.Provider).BackgroundStallTimeout;
+            if (timeout <= TimeSpan.Zero || timeout > TimeSpan.FromMinutes(5)) throw new InvalidDataException("Invalid background stall timeout.");
+            while (true)
+            {
+                Task activity;
+                lock (_gate)
+                {
+                    if (!AdmittedLocked(slot, session)) return;
+                    activity = session.Activity.Task;
+                }
+                // A background-only deadline resets on actual native snapshots, not cached UI
+                // expiry. Timeout cancels publication but never releases the native lease.
+                await activity.WaitAsync(timeout, _time, session.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (session.Token.IsCancellationRequested) { }
+        catch (Exception failure) { BackgroundFailed(slot, session, failure); }
+    }
+    private async Task ObserveBackgroundLifetimeAsync(Slot slot, BackgroundSession session, Task operation)
+    {
+        await Task.Yield();
+        try
+        {
+            await operation.ConfigureAwait(false);
+            if (!session.Token.IsCancellationRequested) BackgroundFailed(slot, session, new IOException("Background provider watch ended."));
+        }
+        catch (Exception failure)
+        {
+            if (!session.Token.IsCancellationRequested) BackgroundFailed(slot, session, failure);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                session.Accepting = false;
+                session.FirstPublication.TrySetResult();
+                if (ReferenceEquals(slot.Operation, operation)) { slot.Operation = null; slot.Cancellation = null; slot.Background = null; }
+            }
+            session.Cancellation.Dispose();
+        }
+    }
+    private void Publish(PollSnapshot snapshot)
+    {
+        if (Updated is not { } subscribers) return;
+        foreach (Action<PollSnapshot> subscriber in subscribers.GetInvocationList())
+            try { subscriber(snapshot); } catch (Exception) { /* an observer cannot poison provider ownership */ }
+    }
+    private static bool Observed(DeviceStatus status) => status.Online && !status.PollingStale && !status.PollingPaused && status.Level is not null;
+    private static DeviceStatus[] RecoveryValues(DeviceStatus[] previous, DeviceStatus[] values, IReadOnlySet<string>? freshKeys = null) =>
+        values.Where(status => Observed(status) && (freshKeys is null || freshKeys.Contains(status.Key))).Concat(previous.Where(s => s.Level is not null)).Concat(previous).Concat(values)
+            .DistinctBy(s => s.Key).Take(256).ToArray();
+    private static DeviceStatus Validate(DeviceStatus value) => value.Level is < 0 or > 100
+        ? value with { Level = null, Approx = "", UiMessage = "", UiParams = new Dictionary<string, object?>() }
+        : value with { UiParams = new Dictionary<string, object?>(value.UiParams) };
+
+    /// <summary>Disable publication immediately, but retain an in-flight native lease
+    /// until actual completion. Re-enabling never creates or replaces provider instances.</summary>
+    public int SetProviderEnabled(string name, bool enabled)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        List<CancellationTokenSource> cancellations=[];PollSnapshot? changed=null;int matched=0;
+        lock(_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed,this);
+            foreach(var slot in _slots.Where(slot=>slot.Registration.Provider.Name==name))
+            {
+                matched++;
+                if(slot.Enabled==enabled)continue;
+                slot.Enabled=enabled;slot.AdmissionVersion++;slot.Due=0;slot.Failures=0;slot.Error=null;
+                if(slot.Background is { } session)
+                {
+                    session.Accepting=false;session.FirstPublication.TrySetResult();session.Activity.TrySetResult();
+                }
+                if(slot.Cancellation is { } active)cancellations.Add(active);
+                slot.Statuses=[];slot.Aliases=System.Collections.ObjectModel.ReadOnlyDictionary<string,string>.Empty;
+                slot.Diagnostics=[];slot.DiagnosticSnapshot=new(slot.Registration.Provider.Name,Array.Empty<string>());
+                _fresh.Clear();_revision++;changed=SnapshotLocked();
+            }
+            if(changed is not null)
+            {
+                _diagnostics=Array.AsReadOnly(_slots.Select(slot=>slot.DiagnosticSnapshot).ToArray());
+                changed=SnapshotLocked();
+            }
+        }
+        // Callbacks may enter provider/native code. Never invoke them under admission lock.
+        foreach(var active in cancellations)_=CancelSafelyAsync(active);
+        if(changed is not null)Publish(changed);
+        return matched;
+    }
+    public bool IsProviderEnabled(string name)
+    {lock(_gate)return _slots.Any(slot=>slot.Registration.Provider.Name==name && slot.Enabled);}
+
+    public void SetInterval(TimeSpan interval)
+    {
+        if (interval < TimeSpan.FromSeconds(5) || interval > TimeSpan.FromHours(1)) throw new ArgumentOutOfRangeException(nameof(interval));
+        lock (_gate) foreach (var slot in _slots) slot.Registration = slot.Registration with { Interval = interval };
+    }
+    public void RequestRefresh()
+    {
+        lock (_gate) foreach (Slot slot in _slots) if (slot.Enabled)
+        {
+            slot.Due = 0;
+            slot.Failures = 0; // Explicit refresh/hotplug resets retry delay, not cached health.
+            if (slot.Background is { Accepting: true } && slot.Registration.Provider is IBackgroundDeviceProvider background)
+                SignalRefresh(background);
+        }
+    }
+    private static void SignalRefresh(IBackgroundDeviceProvider provider)
+    { try { provider.RequestBackgroundRefresh(); } catch (Exception) { /* only the next actual observation can change provider health */ } }
+    public void Suspend()
+    {
+        CancellationTokenSource[] cancellations;
+        lock (_gate) { _suspended = true; _epoch++; _fresh.Clear(); cancellations = ActiveCancellations(); }
+        foreach (var cancellation in cancellations) _ = CancelSafelyAsync(cancellation);
+    }
+    public void Resume()
+    {
+        lock (_gate) { _suspended = false; foreach (Slot slot in _slots) { slot.Due = 0; slot.Failures = 0; } }
+    }
+    private CancellationTokenSource[] ActiveCancellations() => _slots.Where(s => s.Cancellation is not null).Select(s => s.Cancellation!).ToArray();
+    private static async Task CancelSafelyAsync(CancellationTokenSource cancellation)
+    { try { await cancellation.CancelAsync().ConfigureAwait(false); } catch (Exception) { /* cancellation callbacks cannot release the retained native lease */ } }
+    public void Dispose()
+    {
+        CancellationTokenSource[] cancellations;
+        lock (_gate) { if (_disposed) return; _disposed = true; _epoch++; _fresh.Clear(); cancellations = ActiveCancellations(); }
+        foreach (var cancellation in cancellations) _ = CancelSafelyAsync(cancellation);
+    }
+}

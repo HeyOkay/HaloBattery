@@ -1,0 +1,93 @@
+<Project>
+  <PropertyGroup>
+    <!-- Local migration builds remain previews; release packaging passes the
+         channel explicitly without changing the canonical numeric version. -->
+    <HaloBatteryReleaseChannel Condition="'$(HaloBatteryReleaseChannel)' == ''">pre-release</HaloBatteryReleaseChannel>
+  </PropertyGroup>
+  <!-- The pinned Windows-flavoured SkiaSharp/HarfBuzzSharp managed wrappers
+       contain CsWinRT generic helpers. Use the same packages' neutral .NET 10
+       wrappers for the CPU renderer in both processes, so the native tray has
+       no WinRT.Runtime assembly reference. Native Win32 assets and all package
+       versions/archive pins stay unchanged. Keep UI/tests on the same wrappers
+       to avoid different shared DLLs when merging the two publications. -->
+  <Target Name="UseHaloBatteryNeutralGraphicsAssets" AfterTargets="ResolvePackageAssets"
+          Condition="'$(MSBuildProjectName)' == 'HaloBattery.Core' or '$(MSBuildProjectName)' == 'HaloBattery.Tray' or '$(MSBuildProjectName)' == 'HaloBattery.Host' or '$(MSBuildProjectName)' == 'HaloBattery.App' or '$(MSBuildProjectName)' == 'HaloBattery.Settings' or '$(MSBuildProjectName)' == 'HaloBattery.Tests'">
+    <ItemGroup>
+      <_HaloNeutralGraphicsCompile Include="@(ResolvedCompileFileDefinitions)"
+          Condition="'%(ResolvedCompileFileDefinitions.NuGetPackageId)' == 'SkiaSharp' or '%(ResolvedCompileFileDefinitions.NuGetPackageId)' == 'HarfBuzzSharp'">
+        <NeutralPath>$([System.String]::Copy('%(Identity)').Replace('net10.0-windows10.0.19041', 'net10.0'))</NeutralPath>
+      </_HaloNeutralGraphicsCompile>
+      <_HaloNeutralGraphicsRuntime Include="@(RuntimeCopyLocalItems)"
+          Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'SkiaSharp' or '%(RuntimeCopyLocalItems.NuGetPackageId)' == 'HarfBuzzSharp'">
+        <NeutralPath>$([System.String]::Copy('%(Identity)').Replace('net10.0-windows10.0.19041', 'net10.0'))</NeutralPath>
+      </_HaloNeutralGraphicsRuntime>
+    </ItemGroup>
+    <Error Condition="!Exists('%(_HaloNeutralGraphicsCompile.NeutralPath)')" Text="Missing pinned neutral graphics reference: %(_HaloNeutralGraphicsCompile.NeutralPath)" />
+    <Error Condition="!Exists('%(_HaloNeutralGraphicsRuntime.NeutralPath)')" Text="Missing pinned neutral graphics runtime: %(_HaloNeutralGraphicsRuntime.NeutralPath)" />
+    <ItemGroup>
+      <ResolvedCompileFileDefinitions Remove="@(_HaloNeutralGraphicsCompile)" />
+      <ResolvedCompileFileDefinitions Include="@(_HaloNeutralGraphicsCompile->'%(NeutralPath)')">
+        <HintPath>%(_HaloNeutralGraphicsCompile.NeutralPath)</HintPath>
+        <PathInPackage>$([System.String]::Copy('%(_HaloNeutralGraphicsCompile.PathInPackage)').Replace('net10.0-windows10.0.19041', 'net10.0'))</PathInPackage>
+      </ResolvedCompileFileDefinitions>
+      <RuntimeCopyLocalItems Remove="@(_HaloNeutralGraphicsRuntime)" />
+      <RuntimeCopyLocalItems Include="@(_HaloNeutralGraphicsRuntime->'%(NeutralPath)')">
+        <PathInPackage>$([System.String]::Copy('%(_HaloNeutralGraphicsRuntime.PathInPackage)').Replace('net10.0-windows10.0.19041', 'net10.0'))</PathInPackage>
+      </RuntimeCopyLocalItems>
+    </ItemGroup>
+  </Target>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'HaloBattery.Core'">
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/am_infinity.json" LogicalName="HaloBattery.ProtocolDefinitions.am_infinity.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/arbiter.json" LogicalName="HaloBattery.ProtocolDefinitions.arbiter.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/gwolves.json" LogicalName="HaloBattery.ProtocolDefinitions.gwolves.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/machenike.json" LogicalName="HaloBattery.ProtocolDefinitions.machenike.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/ninjutso_sora_v3.json" LogicalName="HaloBattery.ProtocolDefinitions.ninjutso_sora_v3.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/ninjutso_sprime.json" LogicalName="HaloBattery.ProtocolDefinitions.ninjutso_sprime.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/redsquare.json" LogicalName="HaloBattery.ProtocolDefinitions.redsquare.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/royal_kludge.json" LogicalName="HaloBattery.ProtocolDefinitions.royal_kludge.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/alienware.json" LogicalName="HaloBattery.ProtocolDefinitions.alienware.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/astro.json" LogicalName="HaloBattery.ProtocolDefinitions.astro.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/attackshark_r5.json" LogicalName="HaloBattery.ProtocolDefinitions.attackshark_r5.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/aula.json" LogicalName="HaloBattery.ProtocolDefinitions.aula.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/coolermaster.json" LogicalName="HaloBattery.ProtocolDefinitions.coolermaster.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/gs3075t.json" LogicalName="HaloBattery.ProtocolDefinitions.gs3075t.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/hyperx_alpha2.json" LogicalName="HaloBattery.ProtocolDefinitions.hyperx_alpha2.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/logitech_g325.json" LogicalName="HaloBattery.ProtocolDefinitions.logitech_g325.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/hyperx_alpha_wireless.json" LogicalName="HaloBattery.ProtocolDefinitions.hyperx_alpha_wireless.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/hyperx_cloud_flight.json" LogicalName="HaloBattery.ProtocolDefinitions.hyperx_cloud_flight.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/hyperx_ngenuity.json" LogicalName="HaloBattery.ProtocolDefinitions.hyperx_ngenuity.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/jbl_hidv3.json" LogicalName="HaloBattery.ProtocolDefinitions.jbl_hidv3.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/jbl_quantum350.json" LogicalName="HaloBattery.ProtocolDefinitions.jbl_quantum350.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/nzxt.json" LogicalName="HaloBattery.ProtocolDefinitions.nzxt.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/urx.json" LogicalName="HaloBattery.ProtocolDefinitions.urx.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/vaxee.json" LogicalName="HaloBattery.ProtocolDefinitions.vaxee.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/zebronics.json" LogicalName="HaloBattery.ProtocolDefinitions.zebronics.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/pressplay.json" LogicalName="HaloBattery.ProtocolDefinitions.pressplay.json" />
+  </ItemGroup>
+  <Target Name="RequireHaloBatteryReleaseVersion" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(Version)' != '$(HaloBatteryReleaseVersion)' or '$(InformationalVersion)' != '$(HaloBatteryReleaseVersion)'" Text="Use the canonical HaloBatteryReleaseVersion from Directory.Build.props." />
+  </Target>
+  <Target Name="RequireHaloBatteryReleaseChannel" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(HaloBatteryReleaseChannel)' != 'stable' and '$(HaloBatteryReleaseChannel)' != 'pre-release'" Text="HaloBatteryReleaseChannel must be stable or pre-release." />
+  </Target>
+  <Target Name="GenerateHaloBatteryVersionConstant" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectName)' == 'HaloBattery.Core'">
+    <PropertyGroup><_HaloVersionSource>$(IntermediateOutputPath)HaloBatteryVersion.g.cs</_HaloVersionSource></PropertyGroup>
+    <WriteLinesToFile File="$(_HaloVersionSource)" Lines="namespace HaloBattery.Core.Metadata%3B public static class ApplicationVersion { public const string Current = &quot;$(HaloBatteryReleaseVersion)&quot;%3B public const string Channel = &quot;$(HaloBatteryReleaseChannel)&quot;%3B }" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
+    <ItemGroup><Compile Include="$(_HaloVersionSource)" /></ItemGroup>
+  </Target>
+  <Target Name="ValidateHaloBatteryHidApiSource" BeforeTargets="PrepareForBuild;GetCopyToOutputDirectoryItems;GetCopyToPublishDirectoryItems;ComputeFilesToPublish" Condition="'$(MSBuildProjectName)' == 'HaloBattery.Tray'">
+    <Error Condition="!Exists('$(HaloBatteryHidApiPath)')" Text="Missing pinned patched HIDAPI: $(HaloBatteryHidApiPath). Restore native/hidapi/bin/win-x64/hidapi.dll or provide HALOBATTERY_HIDAPI_PATH with the same reviewed hash." />
+    <GetFileHash Files="$(HaloBatteryHidApiPath)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_HaloSourceHidApiHash" /></GetFileHash>
+    <Error Condition="'$(_HaloSourceHidApiHash)' != '$(HaloBatteryHidApiSha256)'" Text="HIDAPI SHA-256 mismatch: expected $(HaloBatteryHidApiSha256), got $(_HaloSourceHidApiHash). Unreviewed DLL refused." />
+  </Target>
+  <Target Name="ValidateHaloBatteryHidApiOutput" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(MSBuildProjectName)' == 'HaloBattery.Tray' or '$(MSBuildProjectName)' == 'HaloBattery.Settings' or '$(MSBuildProjectName)' == 'HaloBattery.Host' or '$(MSBuildProjectName)' == 'HaloBattery.App'">
+    <Error Condition="!Exists('$(TargetDir)hidapi.dll')" Text="Patched HIDAPI was not copied to $(TargetDir)." />
+    <GetFileHash Files="$(TargetDir)hidapi.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_HaloOutputHidApiHash" /></GetFileHash>
+    <Error Condition="'$(_HaloOutputHidApiHash)' != '$(HaloBatteryHidApiSha256)'" Text="Output HIDAPI differs from the reviewed patch." />
+  </Target>
+  <Target Name="ValidateHaloBatteryHidApiPublish" AfterTargets="Publish" Condition="'$(MSBuildProjectName)' == 'HaloBattery.Tray' or '$(MSBuildProjectName)' == 'HaloBattery.Settings' or '$(MSBuildProjectName)' == 'HaloBattery.Host' or '$(MSBuildProjectName)' == 'HaloBattery.App'">
+    <Error Condition="!Exists('$(PublishDir)hidapi.dll')" Text="Patched HIDAPI was not published to $(PublishDir)." />
+    <GetFileHash Files="$(PublishDir)hidapi.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_HaloPublishedHidApiHash" /></GetFileHash>
+    <Error Condition="'$(_HaloPublishedHidApiHash)' != '$(HaloBatteryHidApiSha256)'" Text="Published HIDAPI differs from the reviewed patch." />
+  </Target>
+</Project>

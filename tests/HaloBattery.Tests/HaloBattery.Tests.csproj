@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <WindowsSdkPackageVersion>10.0.26100.57</WindowsSdkPackageVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+    <PlatformTarget>x64</PlatformTarget>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" PrivateAssets="all" />
+    <PackageReference Include="NSubstitute" Version="5.3.0" />
+    <ProjectReference Include="../../src/HaloBattery.Core/HaloBattery.Core.csproj" />
+    <ProjectReference Include="../../src/HaloBattery.Tray/HaloBattery.Tray.csproj" />
+    <ProjectReference Include="../../src/HaloBattery.Host/HaloBattery.Host.csproj" />
+    <None Include="../golden/*.json" Link="golden/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures/**/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <EmbeddedResource Include="../../LICENSE" LogicalName="HaloBattery.ProjectLicense" />
+    <EmbeddedResource Include="../../LICENSE-EXCEPTION.txt" LogicalName="HaloBattery.ProjectLicenseException" />
+    <EmbeddedResource Include="../../docs/licenses/HaloBattery-legacy-MIT.txt" LogicalName="HaloBattery.LegacyMitLicense" />
+    <Compile Include="../../ui/HaloBattery.Settings/ShellTypographyPolicy.cs" Link="ShellTypographyPolicy.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../ui/HaloBattery.Settings/SettingsBindingContract.cs" Link="SettingsBindingContract.cs" />
+    <Compile Include="../../ui/HaloBattery.Settings/Controls/ExpanderMotion.cs" Link="ExpanderMotion.cs" />
+    <Compile Include="../../ui/HaloBattery.Settings/LicenseDialogMotionPolicy.cs" Link="LicenseDialogMotionPolicy.cs" />
+    <Compile Include="../../ui/HaloBattery.Settings/SettingsToolTipPolicy.cs" Link="SettingsToolTipPolicy.cs" />
+    <Compile Include="../../ui/HaloBattery.Settings/ScrollDragCaptureGuard.cs" Link="ScrollDragCaptureGuard.cs" />
+    <Compile Include="../../ui/HaloBattery.Settings/SettingsResizeUnderlay.cs" Link="SettingsResizeUnderlay.cs" />
+    <Compile Include="../../ui/HaloBattery.Settings/MenuPresentationState.cs" Link="MenuPresentationState.cs" />
+    <Compile Include="../../ui/HaloBattery.Settings/TrayDayDismissal.cs" Link="TrayDayDismissal.cs" />
+  </ItemGroup>
+</Project>

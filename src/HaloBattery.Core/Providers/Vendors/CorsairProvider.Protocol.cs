@@ -1,0 +1,114 @@
+using HaloBattery.Core.Transport;
+
+namespace HaloBattery.Core.Providers.Vendors;
+
+// Protocol sources: immutable providers/corsair.py and its tests/test_corsair.py,
+// test_device_pr176_corsair.py, test_device_pr293_corsair.py, test_device_void_elite.py.
+// Legacy/Void/Virtuoso: Sapd/HeadsetControl corsair_void_v2w.hpp,
+// corsair_void_rich.hpp and corsair_virtuoso_xt.hpp at
+// 163c6edf744c28804d95e3653e5ea7bc9486b46c (target/source lines 370-405,
+// properties/reply validation lines 440-554); owner captures #28/#176/#204.
+// Bragi: ckb-next/ckb-next bragi_proto.h/device_bragi.c and OpenLinkHub
+// slipstream, k65plusWdongle, m65rgbultraW/m65rgbultraWU (#56/#154/#411).
+// HS80 USB: ST1CKEL/HS80_Control docs/PROTOCOL.md and pull/2.
+// Sabre: OpenLinkHub sabrev3proW/sabrev3proWU, owner capture #543.
+// Only these sourced read-only requests run in ordinary polling. The source's
+// software-mode diagnostic path requires a separate explicit opt-in entry point.
+public sealed partial class CorsairProvider
+{
+    public const ushort VendorId = 0x1b1c;
+    public static IReadOnlyDictionary<ushort, string> Pids { get; } = new Dictionary<ushort, string>
+    {
+        [0x2a08] = "Corsair Void v2 Wireless", [0x2a02] = "Corsair Virtuoso Max Wireless", [0x0a97] = "Corsair HS80 Max Wireless"
+    };
+    public static IReadOnlyDictionary<ushort, string> BragiPids { get; } = new Dictionary<ushort, string>
+    {
+        [0x1b7f] = "Corsair Dark Core RGB Pro SE", [0x1bb5] = "Corsair M65 RGB Ultra Wireless",
+        [0x1ba6] = "Corsair M65 RGB Ultra Wireless", [0x2b07] = "Corsair K65 PLUS Wireless",
+        [0x1bdc] = "Corsair M75 Wireless", [0x0a40] = "Corsair Virtuoso RGB Wireless SE",
+        [0x0a3e] = "Corsair Virtuoso RGB Wireless SE", [0x0a3d] = "Corsair Virtuoso RGB Wireless SE",
+        [0x0a64] = "Corsair Virtuoso RGB Wireless XT", [0x0a62] = "Corsair Virtuoso RGB Wireless XT"
+    };
+    public static IReadOnlyDictionary<ushort, string> SabreV3Pids { get; } = new Dictionary<ushort, string>
+    { [0x2b43] = "Corsair SABRE v3 PRO Ultralight", [0x2b42] = "Corsair SABRE v3 PRO Ultralight" };
+    public static IReadOnlyDictionary<ushort, string> VoidPids { get; } = new Dictionary<ushort, string>
+    { [0x0a55] = "Corsair Void Elite Wireless" };
+    public static string BragiKey(int pid) => pid switch
+    {
+        0x1bb5 or 0x1ba6 => "corsair:m65", 0x0a40 or 0x0a3e or 0x0a3d => "corsair:virtuoso-se",
+        0x0a64 or 0x0a62 => "corsair:virtuoso-xt", _ => $"corsair:{pid:x4}"
+    };
+    public static string BragiKind(int pid) => pid switch { 0x1b7f or 0x1bb5 or 0x1ba6 or 0x1bdc => "mouse", 0x2b07 => "keyboard", _ => "headset" };
+    private static bool IsBare(int pid) => pid is 0x0a40 or 0x0a3e or 0x0a3d or 0x0a64 or 0x0a62;
+    private static bool HasCharge(int pid) => IsBare(pid) || pid is 0x1bb5 or 0x1ba6;
+    public static bool InProbe(string? value) => value == "1";
+    public static byte[] MakeRequest(int endpoint, int sub, int command)
+    { var r = new byte[65]; r[1] = 2; r[2] = checked((byte)endpoint); r[3] = checked((byte)sub); r[4] = checked((byte)command); return r; }
+    public static byte[] MakeSoftwareMode(int endpoint)
+    { var r = MakeRequest(endpoint, 1, 3); r[6] = 2; return r; }
+    public static byte[] Hs80UsbRequest(int target = 8)
+    { var r = new byte[64]; r[0] = 2; r[1] = checked((byte)target); r[2] = 2; r[3] = 15; return r; }
+    public static byte[] BragiRequest(int prop = 15, int route = 9)
+    { var r = new byte[65]; r[1] = checked((byte)route); r[2] = 2; r[3] = checked((byte)prop); return r; }
+    public static byte[] BragiSeRequest(int prop = 15, int route = 9)
+    { var r = new byte[64]; r[0] = 2; r[1] = checked((byte)route); r[2] = 2; r[3] = checked((byte)prop); return r; }
+    public static byte[] VoidRequest() => [0xc9, 0x64];
+    public static byte[] SabreV3Frame(int prop, int endpoint = 1, int size = 513)
+    { var r = new byte[size]; r[1] = checked((byte)endpoint); r[2] = 1; r[3] = 1; r[4] = 2; r[5] = checked((byte)prop); return r; }
+    public static int? ParseHs80UsbBattery(ReadOnlySpan<byte> r, int target = 8)
+    {
+        if (r.Length < 6 || r[0] != 1 || r[1] != target - 8 || r[2] != 2 || r[3] != 0) return null;
+        int raw = r[4] | r[5] << 8; return raw <= 1000 ? raw / 10 : null;
+    }
+    public static int? ParseLevel(ReadOnlySpan<byte> r)
+    { if (r.Length < 6) return null; int v = r[4] | r[5] << 8; return v is > 0 and <= 1000 ? v / 10 : null; }
+    public static int? ParseBragiRaw(ReadOnlySpan<byte> r)
+    {
+        if (r.Length >= 65) r = r[1..];
+        if (r.Length < 5 || r[0] != 1) return null;
+        if (r[1] == 2 && r[2] == 0) return r[3] | r[4] << 8;
+        if (r.Length >= 6 && r[1] == 1 && r[2] == 2 && r[3] == 0) return r[4] | r[5] << 8;
+        return null;
+    }
+    public static int? ParseBragi(ReadOnlySpan<byte> r) => ParseBragiRaw(r) is int v && v is > 0 and <= 1000 ? v / 10 : null;
+    private static uint? XtCableRaw(ReadOnlySpan<byte> r)
+    {
+        if (r.Length == 65 && r[0] == 0) r = r[1..];
+        if (r.Length != 64 || r[0] != 1 || r[1] != 0 || r[2] != 2 || r[3] != 0) return null;
+        return unchecked((uint)(r[4] | r[5] << 8 | r[6] << 16 | r[7] << 24));
+    }
+    public static int? ParseBragiXtCable(ReadOnlySpan<byte> r) => XtCableRaw(r) is uint v && v <= 1000 ? (int)v / 10 : null;
+    public static bool? ParseBragiXtCableCharge(ReadOnlySpan<byte> r) => XtCableRaw(r) switch { 1 => true, 2 => false, _ => null };
+    public static int? ParseBragiCableRaw(ReadOnlySpan<byte> r)
+    {
+        if (r.Length >= 5 && r[0] == 0 && r[1] == 2 && r[2] == 0) return r[3] | r[4] << 8;
+        if (r.Length >= 4 && r[0] == 2 && r[1] == 0) return r[2] | r[3] << 8;
+        return null;
+    }
+    public static int? ParseBragiCable(ReadOnlySpan<byte> r) => ParseBragiCableRaw(r) is int v && v is > 0 and <= 1000 ? v / 10 : null;
+    public static int? ParseBragiChargeCableState(ReadOnlySpan<byte> r) => ParseBragiCableRaw(r) is int v && v is >= 0 and <= 3 ? v : null;
+    public static bool? ParseBragiChargeCable(ReadOnlySpan<byte> r) => ParseBragiChargeCableState(r) is int v ? v == 1 : null;
+    public static bool? ParseBragiCharge(ReadOnlySpan<byte> r) => ParseBragiRaw(r) switch { 1 => true, 2 => false, _ => null };
+    public static (int Level, bool Charging)? ParseVoid(ReadOnlySpan<byte> r)
+    {
+        if (r.Length < 5 || r[0] != 0x64 || r[3] != 0xb1 || r[4] == 0) return null;
+        int level = r[2] & 0x7f; return level <= 100 ? (level, r[4] is 4 or 5) : null;
+    }
+    public static (int Status, byte[] Data)? SabreV3Reply(ReadOnlySpan<byte> r, int endpoint, int cmd)
+    {
+        for (int start = 0; start <= 1; start++)
+        {
+            if (start != 0 && (r.IsEmpty || r[0] != 0)) break;
+            if (r.Length < start + 5) break;
+            if (r[start] == endpoint && r[start + 3] == cmd) return (r[start + 4], r[(start + 5)..].ToArray());
+        }
+        return null;
+    }
+    public static int? ParseSabreV3Level(ReadOnlySpan<byte> r)
+    { if (r.Length < 2) return null; int v = r[0] | r[1] << 8; return v is >= 10 and <= 1000 ? v / 10 : null; }
+    public static bool? ParseSabreV3Charge(ReadOnlySpan<byte> r) => r.IsEmpty ? null : r[0] switch { 1 => true, 2 or 3 => false, _ => null };
+    public static IReadOnlyList<HidDeviceInfo> ControlCollections(IReadOnlyList<HidDeviceInfo> infos) => infos.Where(i => i.InterfaceNumber == 4 && i.UsagePage == 0xff42 && i.Usage == 1).ToArray();
+    public static HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos) => ControlCollections(infos).FirstOrDefault();
+    public static IReadOnlyList<HidDeviceInfo> PickBragi(IReadOnlyList<HidDeviceInfo> infos) => infos.Where(i => i.UsagePage == 0xff42 && i.Usage == 1).OrderBy(i => i.InterfaceNumber == 0 ? 99 : i.InterfaceNumber).ToArray();
+    public static int[] Routes(int pid) => pid switch { 0x1bb5 => [8], 0x0a3d or 0x0a62 => [8, 9], 0x0a3e or 0x0a64 => [9, 8], _ => [9] };
+}

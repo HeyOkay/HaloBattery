@@ -1,0 +1,224 @@
+{
+  "schemaVersion": 1,
+  "name": "astro",
+  "sources": [
+    "providers/astro.py: make_request, parse_battery, parse_dock, AstroProvider._pick/_query/poll.",
+    "Sapd/HeadsetControl lib/devices/logitech_astro_a50.hpp getCapabilityDetail lines 130-135; G HUB capture-based read-only command 06/handle 0C, as cited in providers/astro.py.",
+    "tests/test_astro.py; tests/test_original_mutation_regressions.py: Astro boundaries; docs/protocols.md: Astro A50 Gen 5."
+  ],
+  "vendorIds": [
+    1133
+  ],
+  "groups": [
+    {
+      "key": "astro:0b1c",
+      "name": "Astro A50 Gen 5",
+      "bindings": [
+        {
+          "pid": 2844,
+          "exchange": "status",
+          "filter": {
+            "page": 65330,
+            "usage": 116
+          }
+        }
+      ],
+      "kind": "headset",
+      "selection": "first",
+      "deduplicatePaths": true
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "02 0C 03 00 06 0C",
+        "length": 64
+      },
+      "readLength": 64,
+      "parser": "reply",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 300,
+      "readsPerAttempt": 8,
+      "negativeSendFails": false,
+      "stopAfterReplyChecks": {
+        "minLength": 5,
+        "checks": [
+          {
+            "offset": 4,
+            "allowedValues": [
+              6
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 9,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                12
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                6
+              ]
+            }
+          ],
+          "level": {
+            "offset": 6,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "offset": 8
+          }
+        },
+        {
+          "minLength": 7,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                12
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                6
+              ]
+            }
+          ],
+          "exactLength": 7,
+          "level": {
+            "offset": 6,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          }
+        },
+        {
+          "minLength": 8,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                12
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                6
+              ]
+            }
+          ],
+          "exactLength": 8,
+          "level": {
+            "offset": 6,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "battery",
+      "cases": [
+        {
+          "minLength": 7,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                12
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                6
+              ]
+            }
+          ],
+          "level": {
+            "offset": 6,
+            "min": 0,
+            "max": 100
+          }
+        }
+      ]
+    },
+    {
+      "id": "dock",
+      "cases": [
+        {
+          "minLength": 9,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                12
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                6
+              ]
+            }
+          ],
+          "charging": {
+            "offset": 8
+          }
+        }
+      ]
+    }
+  ]
+}

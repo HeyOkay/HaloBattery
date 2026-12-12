@@ -315,7 +315,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Installer') {
     $null = Read-CheckedSignedPe $unsignedInstaller $installer
     return
 }
-$own = @('HaloBattery.exe', '_internal/settings-ui/HaloBattery.Settings.exe')
+$own = @('HaloBattery.exe')
 if ($InternalManifestPath) {
     $null = Assert-RegularPath $InternalManifestPath $false
     $internal = Get-Content -LiteralPath $InternalManifestPath -Raw | ConvertFrom-Json -AsHashtable

@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <!-- Canonical C# version; retained Python metadata is not the v2 release source. -->
+    <HaloBatteryReleaseVersion>2.0.0</HaloBatteryReleaseVersion>
+    <Version>$(HaloBatteryReleaseVersion)</Version>
+    <AssemblyVersion>$(HaloBatteryReleaseVersion).0</AssemblyVersion>
+    <FileVersion>$(HaloBatteryReleaseVersion).0</FileVersion>
+    <InformationalVersion>$(HaloBatteryReleaseVersion)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <HaloBatteryHidApiPath Condition="'$(HALOBATTERY_HIDAPI_PATH)' != ''">$(HALOBATTERY_HIDAPI_PATH)</HaloBatteryHidApiPath>
+    <HaloBatteryHidApiPath Condition="'$(HaloBatteryHidApiPath)' == ''">$(MSBuildThisFileDirectory)native/hidapi/bin/win-x64/hidapi.dll</HaloBatteryHidApiPath>
+    <HaloBatteryHidApiSha256>6D537BC7BFE05AA947177A036309D9C00FA6AB57C28284F9C539F27982B4D627</HaloBatteryHidApiSha256>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(HALOBATTERY_BUILD_ROOT)' != ''">
+    <BaseIntermediateOutputPath>$(HALOBATTERY_BUILD_ROOT)/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(HALOBATTERY_BUILD_ROOT)/bin/$(MSBuildProjectName)/</BaseOutputPath>
+  </PropertyGroup>
+</Project>

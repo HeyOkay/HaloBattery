@@ -18,7 +18,7 @@ public sealed partial class MainWindow
         void Appearance(string name, ScrollBar bar)
         {
             var vertical = bar.Orientation == Orientation.Vertical;
-            Check(name + ": inherits the application default", ScrollBarAppearance.GetEnabled(bar) &&
+            Check(name + ": inherits the Settings root default", ScrollBarAppearance.GetEnabled(bar) &&
                 bar.Margin == (vertical ? new Thickness(0,8,0,8) : new Thickness(8,0,8,0)));
             var template = TemplateRoot(bar)!;
             var axis = vertical ? "Vertical" : "Horizontal";

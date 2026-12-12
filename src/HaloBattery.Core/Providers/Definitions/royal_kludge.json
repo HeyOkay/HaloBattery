@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "name": "royal_kludge",
+  "sources": [
+    "providers/royal_kludge.py; RK web driver QiWang GET_BATTER_VOL read-only output report 0; source device unverified in this app.",
+    "tests/test_device_wdbm_royal_kludge.py; docs/protocols.md: Royal Kludge MG6 Pro."
+  ],
+  "vendorIds": [
+    11836
+  ],
+  "groups": [
+    {
+      "key": "rk:mg6",
+      "name": "RK MG6 Pro",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 166,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "inputLength": {
+              "allowUnknown": true,
+              "exact": 65
+            },
+            "outputLength": {
+              "allowUnknown": true,
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 230,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "inputLength": {
+              "allowUnknown": true,
+              "exact": 65
+            },
+            "outputLength": {
+              "allowUnknown": true,
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 165,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "page": 65522,
+            "usage": 1,
+            "inputLength": {
+              "allowUnknown": true,
+              "exact": 65
+            },
+            "outputLength": {
+              "allowUnknown": true,
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 229,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "page": 65522,
+            "usage": 1,
+            "inputLength": {
+              "allowUnknown": true,
+              "exact": 65
+            },
+            "outputLength": {
+              "allowUnknown": true,
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "enumeration",
+      "selection": "all",
+      "onSilence": "offline",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "retentionSeconds": null,
+      "preserveOfflineCharging": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "00 01 01 02 01",
+        "length": 65
+      },
+      "sendKind": "output",
+      "readKind": "input",
+      "reportId": 0,
+      "readLength": 64,
+      "parser": "reply",
+      "readTimeoutMs": 250,
+      "attempts": 3,
+      "retryDelayMs": 100,
+      "deadlineMs": 600,
+      "negativeSendFails": false,
+      "sendErrorPolicy": "nextAttempt",
+      "readErrorPolicy": "abort"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 11,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                1
+              ],
+              "mask": 31
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                1
+              ],
+              "mask": 15
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                16
+              ],
+              "mask": 16
+            }
+          ],
+          "level": {
+            "offset": 6,
+            "size": 2
+          },
+          "charging": {
+            "offset": 10,
+            "orCable": true
+          },
+          "voltage": {
+            "offset": 4,
+            "size": 2,
+            "max": 65535
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -24,9 +24,22 @@ public sealed partial class MainWindow
         // here gives the first layout its final rail width and normal bounds.
         windowStateStore=new WindowStateStore(directory);
         RestoreWindowState(state);
-        windowStateTimer.Tick+=async (_,_)=> { windowStateTimer.Stop(); await SaveWindowStateAsync(); };
+        windowStateTimer.Tick+=OnWindowStateTimerTick;
         AppWindow.Closing+=OnSettingsWindowClosing;
-        Closed+=(_,_)=> { windowStateTimer.Stop(); AppWindow.Closing-=OnSettingsWindowClosing; };
+        Closed+=OnSettingsWindowStateClosed;
+    }
+
+    private void OnSettingsWindowStateClosed(object sender,WindowEventArgs args)
+    {
+        Closed-=OnSettingsWindowStateClosed;
+        windowStateTimer.Stop(); windowStateTimer.Tick-=OnWindowStateTimerTick; AppWindow.Closing-=OnSettingsWindowClosing;
+    }
+
+    private async void OnWindowStateTimerTick(object? sender,object args)
+    {
+        windowStateTimer.Stop();
+        if(settingsSizingLoop){windowStateCaptureDeferred=true;return;}
+        await SaveWindowStateAsync();
     }
 
     private void RestoreWindowState(SettingsWindowState state)
@@ -90,11 +103,14 @@ public sealed partial class MainWindow
             IsSettingsWindowHidden=false;
         }
         finally { applyingWindowState=false; }
+        if(windowChromeDeferred || windowStateCaptureDeferred || windowMinimumPending)QueueResizeCompletion();
     }
 
     private void CaptureWindowState()
     {
         if(!windowStateRestored || applyingWindowState || IsSettingsWindowHidden || closing || closingWindowState || quittingApplication) return;
+        if(settingsSizingLoop){windowStateCaptureDeferred=true;return;}
+        windowStateCaptureCount++;
         CaptureSettingsViewState();
         var next=normalWindowState with { RailExpanded=expanded };
         if(AppWindow.Presenter is OverlappedPresenter presenter)
@@ -158,7 +174,7 @@ public sealed partial class MainWindow
         {
             windowStateWrite=null;
             completion.TrySetResult(success);
-            if(success && !closing && !closingWindowState && !quittingApplication && normalWindowState!=savedWindowState) windowStateTimer.Start();
+            if(success && !settingsSizingLoop && !closing && !closingWindowState && !quittingApplication && normalWindowState!=savedWindowState) windowStateTimer.Start();
         }
     }
 
@@ -174,6 +190,7 @@ public sealed partial class MainWindow
     {
         if(command!="quit") { Bridge.SendCommand(command,SettingsJson.Object());return; }
         if(quittingApplication || closing || closingWindowState) return;
+        EndResizeForLifecycle();
         CaptureWindowState();
         quittingApplication=true;
         windowStateTimer.Stop();
@@ -196,13 +213,14 @@ public sealed partial class MainWindow
         Close();
     }
 
-    // Closing releases the companion process. Its native view state is restored
-    // after the next launch's splash, independently of Python's configuration.
+    // The unified host reuses one hidden Settings window. Exit and standalone
+    // fixtures still close the native window after saving its view state.
     public new void Close()=>_=ShutdownSettingsWindowAsync();
 
     internal async Task HideSettingsWindowAsync()
     {
         if(closing || closingWindowState) return;
+        EndResizeForLifecycle();
         CaptureWindowState();
         windowStateTimer.Stop();
         IsSettingsWindowHidden=true;
@@ -214,6 +232,8 @@ public sealed partial class MainWindow
     internal async Task ShutdownSettingsWindowAsync()
     {
         if(closingWindowState || closing) return;
+        EndResizeForLifecycle();
+        if(ReuseSettingsWindow && !destroySettingsWindow){await HideReusableSettingsAsync();return;}
         CaptureWindowState();
         closingWindowState=true;
         windowStateTimer.Stop();
@@ -224,7 +244,7 @@ public sealed partial class MainWindow
             CaptureSettingsViewState();
             await FlushWindowStateAsync();
         }
-        finally { allowWindowClose=true;if(!closing) base.Close(); }
+        finally { allowWindowClose=true;if(!closing)base.Close(); }
     }
 
     private sealed record WindowMonitor(string Name,RectInt32 Work);

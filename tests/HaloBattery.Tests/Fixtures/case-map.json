@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "stage": "4.3",
+  "baseline": {
+    "dotnet_test_cases": 4787,
+    "golden_observations": 28659,
+    "golden_provider_files": 114,
+    "golden_index_files": 1,
+    "golden_json_bytes": 32916472.0,
+    "historical_provider_sha256_count": 114,
+    "historical_test_sha256_count": 202,
+    "rendering_reference_files": 163,
+    "rendering_reference_rows": 160,
+    "percentage_python_frames": 64,
+    "percentage_box_cases": 16,
+    "percent_glyph_baseline_rows": 120
+  },
+  "unchanged_inputs": [
+    "tests/golden/*.json: all 115 files byte-identical; exact hashes in golden-provenance.json",
+    "tests/HaloBattery.Tests/RenderingReferences: all frozen raster and JSON/GZIP inputs preserved",
+    "src/HaloBattery.Core/Localization/Catalogs/*.json and History/DayLocales/*.json: native C# embedded data, no halo/locales reads",
+    "Core embedded SVG, artwork, PillowRingCoverage.zip, fonts and licenses unchanged"
+  ],
+  "mappings": [
+    {
+      "test": "FeatureStatusDefinitionTests.AllGWolvesDedicatedAndSharedIdentitiesMatchFrozenPythonTables",
+      "old": "providers/gwolves.py regex model tuples (48) and wired pairs (11) in source order",
+      "new": "Fixtures/provider-model-tables.json gwolves_models and gwolves_wired, SHA-pinned in C#",
+      "cases": 1,
+      "assertions": "Same 48 PID/model/name/exchange/cable checks, all 11 wired PID/name/cable/new checks, 23 groups/60 bindings and all existing filter/cache/retention assertions unchanged"
+    },
+    {
+      "test": "FeatureStatusDefinitionTests.ArbiterPairsKeepSourceOrderWithoutAnInventedUsageGate",
+      "old": "providers/arbiter.py MODELS regex, 6 ordered rows",
+      "new": "Fixtures/provider-model-tables.json arbiter_models in exact original order",
+      "cases": 1,
+      "assertions": "Same 6 PIDs, group keys/names, inverse receiver-to-cable mapping and Page/Usage/FeatureLength assertions"
+    },
+    {
+      "test": "GoldenReplayTests.PythonSourceProvenanceSurvivesCheckoutEolButRejectsChangedLogic",
+      "old": "Two EOL orders; synthetic temporary provider/test .py files",
+      "new": "Same synthetic UTF-8/Unicode strings in memory, historical labels in synthetic JSON provenance",
+      "cases": 2,
+      "assertions": "EOL-equivalent bytes accepted; changed provider/test logic rejected by SourceMatches and metadata mismatch; final newline/space/lone-CR rejection retained; provider JSON bytes unchanged. Added pinned-manifest and provider/index payload mutation rejection"
+    },
+    {
+      "test": "GoldenReplayTests.EveryFrozenRecordHasValidSchemaTypedPayloadAndSourceProvenance and 37 production GoldenCorpus.Load call sites",
+      "old": "Load hashes 114 provider .py and 202 test .py files; loads 115 JSON files",
+      "new": "Load verifies pinned Fixtures/golden-provenance.json, all 115 exact JSON file SHA, exact legacy 114+202 SHA metadata and all existing schemas/counts",
+      "assertions": "28659 records/114 providers/202 test-source identities, schema/transport/typed payload/count and all replay assertions unchanged; no source-path reads"
+    },
+    {
+      "test": "IconifyCatalogTests.ProductionPinAndRealCompressedLucideManifestAllowOfflineNameSearch",
+      "old": "halo/iconify_data",
+      "new": "assets/iconify, same compressed bundled data",
+      "cases": 1,
+      "assertions": "Same production pin, 13 total/13 skipped/offline true/2 requests/empty items"
+    },
+    {
+      "test": "All ProviderContractTests.FindRepository callers",
+      "old": "halo_battery.pyw root sentinel",
+      "new": "HaloBattery.sln plus Directory.Build.props root sentinel",
+      "assertions": "Only root discovery changed; source/assets/renderer/version assertions and MemberData generation unchanged"
+    },
+    {
+      "test": "ShellTypographyTests existing preserved-asset checks",
+      "old": "root halo.ico",
+      "new": "assets/halo.ico same bytes",
+      "assertions": "Exact source/output SHA assertion preserved"
+    }
+  ],
+  "build_inclusion": {
+    "required_parent_edit": "HaloBattery.Tests.csproj: copy Fixtures/**/* to output, PreserveNewest",
+    "production_parent_move": "Settings csproj registry/manifests source assets/iconify, output Assets/IconifyRegistry unchanged",
+    "runtime_changes": "None in this subtask",
+    "python_interpreter": "No .NET test or MSBuild Python invocation found; no interpreter/script run during this task"
+  },
+  "integrity": {
+    "golden_provenance_sha256": "de8bf63b6b1c667e005f92f4ec21ab42715c90e978791a1de8c9696e596ea7e7",
+    "provider_model_tables_sha256": "919f4254a40a98f6c452a1d436c619b382a6c8fbdebc64bafaaca0fad593a11d",
+    "index_sha256": "76366b0a9ad480583e9a37f4be52893b2b097b63fcd432f9e36fab632d6cedc5",
+    "test_count_verification": "Parent will compare final TRX test-name multiset with Stage 4.2 baseline; this read/edit subtask does not run builds/tests"
+  }
+}

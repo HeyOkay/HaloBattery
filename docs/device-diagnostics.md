@@ -17,8 +17,8 @@ Other exact choices: `aj159`, `inzone-h9ii`, `lamzu-tachi`.
 Endgame requires an explicit `receiver` or `wired` transport. Do not run a test
 against an unintended receiver; two matching receivers are refused rather than
 guessed. Output files are created exclusively and never overwritten. Source
-runs may print JSON to the console; compatibility wrappers are
-`tools/probe_endgame_4k.py` and `tools/probe_lamzu_tachi.py`.
+builds use the same commands from the complete published NativeAOT folder;
+see [Building](building.md).
 
 No acknowledgement means no provider import, enumeration or device I/O.
 Reports omit raw HID paths, serials, packet dumps and device exception text.

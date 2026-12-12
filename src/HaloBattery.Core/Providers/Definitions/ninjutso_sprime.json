@@ -1,0 +1,207 @@
+{
+  "schemaVersion": 1,
+  "name": "ninjutso_sprime",
+  "sources": [
+    "providers/ninjutso_sprime.py; NinjaForce status feature report 0x05 command 0x15; only sourced read; source devices unverified in this app.",
+    "tests/test_device_wdbm_ninjutso_sprime.py; docs/protocols.md: Ninjutso Sora V2; Sprime PM1."
+  ],
+  "vendorIds": [
+    6421
+  ],
+  "groups": [
+    {
+      "key": "ninjutso:sora_v2",
+      "name": "Ninjutso Sora V2",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 44572,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1,
+            "featureLength": {
+              "allowUnknown": true,
+              "min": 32
+            }
+          },
+          "allowFull": false
+        },
+        {
+          "pid": 44561,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1,
+            "featureLength": {
+              "allowUnknown": true,
+              "min": 32
+            }
+          },
+          "allowFull": false
+        }
+      ],
+      "order": "enumeration",
+      "selection": "all",
+      "onSilence": "omit",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "nullLevelOffline": true,
+      "preserveOfflineVia": true
+    },
+    {
+      "key": "sprime:pm1",
+      "name": "Sprime PM1",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 44049,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1,
+            "featureLength": {
+              "allowUnknown": true,
+              "min": 32
+            }
+          },
+          "allowFull": true
+        },
+        {
+          "pid": 44050,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1,
+            "featureLength": {
+              "allowUnknown": true,
+              "min": 32
+            }
+          },
+          "allowFull": true
+        },
+        {
+          "pid": 44051,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1,
+            "featureLength": {
+              "allowUnknown": true,
+              "min": 32
+            }
+          },
+          "allowFull": true
+        },
+        {
+          "pid": 44060,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1,
+            "featureLength": {
+              "allowUnknown": true,
+              "min": 32
+            }
+          },
+          "allowFull": true
+        },
+        {
+          "pid": 44428,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1,
+            "featureLength": {
+              "allowUnknown": true,
+              "min": 32
+            }
+          },
+          "allowFull": true
+        }
+      ],
+      "order": "enumeration",
+      "selection": "all",
+      "onSilence": "omit",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "nullLevelOffline": true,
+      "preserveOfflineVia": true
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "05 15 00 00 01",
+        "length": 32
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 5,
+      "readLength": 32,
+      "parser": "status",
+      "attempts": 4,
+      "retryDelayMs": 90,
+      "attemptReadDelaysMs": [
+        15
+      ],
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "status",
+      "cases": [
+        {
+          "minLength": 13,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                5
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                21
+              ]
+            }
+          ],
+          "level": {
+            "offset": 9,
+            "zeroAs100": true
+          },
+          "connected": {
+            "offset": 12,
+            "orCable": true
+          },
+          "charging": {
+            "offset": 10,
+            "whenOfflineFalse": true
+          },
+          "full": {
+            "offset": 11
+          },
+          "onlyIfAllowFull": true
+        }
+      ]
+    }
+  ],
+  "interleaveGroups": true
+}

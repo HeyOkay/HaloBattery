@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
+using HaloBattery.Core.Iconify;
 using Microsoft.UI.Xaml;
 
 namespace HaloBattery.Settings;
@@ -94,6 +95,55 @@ public sealed partial class SettingsBridge : IDisposable
 #else
     public static readonly JsonSerializerOptions Json = SettingsJson.Options;
 #endif
+#if HALO_BATTERY_VERIFICATION
+    internal Func<string?,bool,HaloBattery.Core.Rendering.SettingsPreviewFrame>? PreviewVerificationProvider { get; set; }
+#endif
+    // Select the managed route before touching a WinUI queue property on a worker.
+    // Rejection is terminal: a stopped unified owner must never fall back to USER32.
+    private static bool TryEnqueueOnUi(MainWindow owner, Action callback)
+    {
+        if (UnifiedProgram.UiDispatcher is { } routed) return routed.TryEnqueue(callback);
+        return owner.DispatcherQueue.TryEnqueue(() => callback()); // Fixture/legacy mode only.
+    }
+    private readonly Func<CatalogRequest,CancellationToken,Task<JsonObject>>? directCatalog;
+    private readonly IDisposable? catalogLifetime;
+    private readonly Action<bool>? directVisibility;
+    private readonly Func<Task>? directFlush;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long,(string? Key,string Action,CancellationTokenSource Cancel)> catalogOperations = new();
+    private readonly Func<UiState>? directState;
+    private readonly Action<string,JsonObject>? directCommand;
+    private readonly Func<string?,bool,HaloBattery.Core.Rendering.SettingsPreviewFrame>? directPreview;
+    public SettingsBridge() { }
+    internal SettingsBridge(Func<UiState> state,Action<string,JsonObject> command,Func<string?,bool,HaloBattery.Core.Rendering.SettingsPreviewFrame>? preview=null, Func<CatalogRequest,CancellationToken,Task<JsonObject>>? catalog=null, IDisposable? catalogOwner=null, Action<bool>? visibility=null,Func<Task>? flush=null) { directFlush=flush;directVisibility=visibility;directState=state;directCommand=command;directPreview=preview;directCatalog=catalog;catalogLifetime=catalogOwner; }
+    private readonly bool recordRefreshMetrics=FeatureVerificationGuard.Allowed;
+    private long refreshRequests,hiddenRefreshSuppressed,stateMaterialized,stateApplied,forcedRefreshes;
+    internal void RefreshDirectState()=>RefreshDirectState(false);
+    internal void RefreshDirectStateForShow()=>RefreshDirectState(true);
+    private void RefreshDirectState(bool forShow)
+    {
+        if(disposed || directState is null || window is null || window.IsClosingSettings)return;
+        if(recordRefreshMetrics)refreshRequests++;
+        // Do not build labels/options/config JSON or touch retained XAML while hidden.
+        // Reopening explicitly catches up before navigation and window activation.
+        if(!forShow && window.IsSettingsWindowHidden)
+        {
+            if(recordRefreshMetrics)hiddenRefreshSuppressed++;
+            return;
+        }
+        try
+        {
+            var state=directState();if(recordRefreshMetrics)stateMaterialized++;
+            window.ApplyState(state);
+            if(recordRefreshMetrics){stateApplied++;if(forShow)forcedRefreshes++;}
+        }
+        catch(Exception error) { ReportDirectError("settings state refresh failed",error); }
+    }
+    internal JsonObject DirectStateRefreshMetrics()
+    {
+        if(!recordRefreshMetrics)throw new InvalidOperationException("Refresh metrics require isolated verification.");
+        return new(){["Requests"]=refreshRequests,["HiddenSuppressed"]=hiddenRefreshSuppressed,
+            ["Materialized"]=stateMaterialized,["Applied"]=stateApplied,["ForcedForShow"]=forcedRefreshes};
+    }
     private readonly Channel<object> outgoing = Channel.CreateBounded<object>(new BoundedChannelOptions(128) {
         SingleReader=true, SingleWriter=false, FullMode=BoundedChannelFullMode.Wait });
     private readonly CancellationTokenSource cancel = new();
@@ -117,6 +167,7 @@ public sealed partial class SettingsBridge : IDisposable
     public async Task<UiState> InitializeAsync()
     {
         if(initialized) throw new InvalidOperationException("Settings bridge already initialized.");
+        if(directState is not null) { initialized=true;return directState(); }
         var args=Environment.GetCommandLineArgs();
         var at=Array.IndexOf(args,"--fixture-state");
         if(at>=0 && at+1<args.Length)
@@ -167,7 +218,8 @@ public sealed partial class SettingsBridge : IDisposable
     {
         if(!initialized || window is not null) throw new InvalidOperationException("Invalid settings bridge attachment.");
         window=owner;
-        owner.Closed+=(_,_)=>Dispose();
+        void OwnerClosed(object sender,Microsoft.UI.Xaml.WindowEventArgs args) {owner.Closed-=OwnerClosed;Dispose();}
+        owner.Closed+=OwnerClosed;
         if(fixture)
         {
 #if HALO_BATTERY_VERIFICATION
@@ -175,12 +227,13 @@ public sealed partial class SettingsBridge : IDisposable
 #endif
             return;
         }
-        _=Task.Run(ReadLoop);
+        if(directState is null)_=Task.Run(ReadLoop);
     }
 
     internal void SendVisibility(bool visible,long? requestId=null)
     {
-        if(!fixture)
+        if(directState is not null){directVisibility?.Invoke(visible);return;}
+        if(!fixture && directState is null)
         {
             if(requestId is {} id)Enqueue(SettingsJson.Object(("type", "visibility"), ("visible", visible), ("requestId", id)));
             else Enqueue(SettingsJson.Object(("type", "visibility"), ("visible", visible)));
@@ -189,12 +242,13 @@ public sealed partial class SettingsBridge : IDisposable
 
     internal void SendClosing()
     {
-        if(!fixture)Enqueue(SettingsJson.Object(("type", "closing")));
+        if(!fixture && directState is null)Enqueue(SettingsJson.Object(("type", "closing")));
     }
 
     internal async Task FlushAsync()
     {
-        if(fixture || disposed)return;
+        if(directFlush is not null){await directFlush();return;}
+        if(fixture || disposed || directState is not null)return;
         var drained=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(cancel.Token);
         deadline.CancelAfter(TimeSpan.FromSeconds(2));
@@ -209,10 +263,33 @@ public sealed partial class SettingsBridge : IDisposable
         { System.Diagnostics.Debug.WriteLine(error); }
     }
 
+    private void ReportDirectError(string stage,Exception error)
+    {
+        UiEventLog.Write(stage,error);
+        try { if(window is {IsClosingSettings:false})window.ShowError(error.Message); }
+        catch(Exception displayError) { UiEventLog.Write("settings error presentation failed",displayError); }
+    }
+
     public long SendCommand(string name,JsonObject args)
     {
+        if(disposed)return 0;
         var id=Interlocked.Increment(ref nextId);
         var message=SettingsJson.Object(("type", "command"), ("protocol", 1), ("id", id), ("name", name), ("args", args));
+        if(directCommand is not null)
+        {
+            try
+            {
+                directCommand(name,args);
+                // A remote mutation completes asynchronously. Applying its old
+                // cached state here would undo the user's control value for a
+                // frame. Its saved/acknowledged snapshot refreshes the window.
+                // UI-local selection/navigation still updates immediately.
+                if(directFlush is null || name is not ("setGlobal" or "setDevice" or "setProvider" or "setIconContent" or "refresh" or "checkUpdate" or "startUpdate"))
+                    RefreshDirectState();
+            }
+            catch(Exception error) { ReportDirectError("settings command " + name + " failed",error); }
+            return id;
+        }
         if(fixture)
         {
             FixtureCommands.Add(message.ToJsonString(Json));
@@ -223,18 +300,114 @@ public sealed partial class SettingsBridge : IDisposable
         return id;
     }
 
+    private readonly HashSet<Task> durableCatalogWork = new();
+    private bool acceptingCatalog=true;
+    private Task? catalogDrain;
+    internal Task CompleteCatalogWritesAsync()
+    {
+        if(disposed)return Task.CompletedTask;
+        acceptingCatalog=false;
+        foreach(var operation in catalogOperations.Values.Where(value=>value.Action is not ("apply" or "restore")))operation.Cancel.Cancel();
+        return catalogDrain??=DrainCatalogWritesAsync(durableCatalogWork.ToArray());
+    }
+    private static async Task DrainCatalogWritesAsync(Task[] acceptedWrites)
+    {
+        try {await Task.WhenAll(acceptedWrites);}
+        catch(Exception error){UiEventLog.Write("catalog shutdown drain failed",error);}
+    }
+    internal void ResumeCatalogRequests()
+    {
+        if(disposed)return;
+        acceptingCatalog=true;catalogDrain=null;
+    }
     public long RequestCatalog(string action, string? deviceKey, string query = "", int start = 0, int size = 40, string? iconId = null)
     {
-        if (disposed) return 0;
+        if (disposed || !acceptingCatalog) return 0;
         var id = Interlocked.Increment(ref nextId);
         var message = SettingsJson.Object(("type", "catalog"), ("protocol", 1), ("id", id), ("action", action), ("deviceKey", deviceKey), ("query", query), ("start", start), ("size", size), ("iconId", iconId));
+        if (directCatalog is not null)
+        {
+            if (action == "cancel")
+            {
+                foreach (var operation in catalogOperations.Values.Where(value => value.Key == deviceKey && value.Action is not ("apply" or "restore"))) operation.Cancel.Cancel();
+                return id;
+            }
+            bool durable=action is "apply" or "restore";
+            var operationCancel = durable?new CancellationTokenSource():CancellationTokenSource.CreateLinkedTokenSource(cancel.Token);
+            catalogOperations[id] = (deviceKey, action, operationCancel);
+            var owner = window;
+            try
+            {
+                // Invoke on UI only to capture immutable device/config context.
+                // Never deliver here: the view registers this ID after RequestCatalog returns.
+                var pending = directCatalog(new(id,action,deviceKey,query,start,size,iconId),operationCancel.Token);
+                var delivery=DeliverCatalogAsync(message,owner,pending,operationCancel);
+                if(durable){durableCatalogWork.RemoveWhere(task=>task.IsCompleted);durableCatalogWork.Add(delivery);}
+            }
+            catch (Exception error) { _ = DeliverCatalogAsync(message,owner,Task.FromException<JsonObject>(error),operationCancel); }
+            return id;
+        }
+        if (directState is not null) return 0;
         if (fixture) { FixtureCommands.Add(message.ToJsonString(Json)); return id; }
         return Enqueue(message) ? id : 0;
     }
 
+    private async Task DeliverCatalogAsync(JsonObject request, MainWindow? owner, Task<JsonObject> pending, CancellationTokenSource operationCancel)
+    {
+        await Task.Yield();
+        try
+        {
+            var response = await pending.ConfigureAwait(false);
+            operationCancel.Token.ThrowIfCancellationRequested();
+            using var document = JsonDocument.Parse(response.ToJsonString(SettingsJson.Options));
+            var message = document.RootElement.Clone();
+            if(owner is not null)TryEnqueueOnUi(owner,() =>
+            {
+                if (!disposed && !operationCancel.IsCancellationRequested && ReferenceEquals(window,owner) && !owner.IsClosingSettings)
+                    owner.ApplyIconCatalogResponse(message);
+            });
+        }
+        catch (OperationCanceledException) when (operationCancel.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            UiEventLog.Write("catalog request failed",error);
+            var failure=(JsonObject)request.DeepClone();failure["errorCode"]="cache_error";
+            using var document=JsonDocument.Parse(failure.ToJsonString(SettingsJson.Options));
+            var message=document.RootElement.Clone();
+            if(owner is not null)TryEnqueueOnUi(owner,() =>
+            {
+                if(!disposed && !operationCancel.IsCancellationRequested && ReferenceEquals(window,owner) && !owner.IsClosingSettings)
+                    owner.ApplyIconCatalogResponse(message);
+            });
+        }
+        finally
+        {
+            catalogOperations.TryRemove(request["id"]!.GetValue<long>(),out _);
+            // A queued UI delivery may still inspect cancellation; disposal does not
+            // change its IsCancellationRequested value.
+            operationCancel.Dispose();
+        }
+    }
+
     public bool RequestPreview(string? deviceKey, bool transition = false)
     {
-        if(fixture || disposed || Interlocked.Read(ref pendingPreview)!=0) return false;
+        if(disposed)return false;
+        var renderPreview = directPreview;
+#if HALO_BATTERY_VERIFICATION
+        renderPreview ??= PreviewVerificationProvider;
+#endif
+        if(renderPreview is not null)
+        {
+            try
+            {
+                if (window is null || window.IsClosingSettings) return false;
+                var frame = renderPreview(deviceKey, transition);
+                window.ApplyPreview(deviceKey, frame.Png, frame.Transition);
+                return true;
+            }
+            catch(Exception error) {UiEventLog.Write("settings preview failed",error);return false;}
+        }
+        if(fixture || directState is not null || Interlocked.Read(ref pendingPreview)!=0) return false;
         var id=Interlocked.Increment(ref nextId);
         if(Interlocked.CompareExchange(ref pendingPreview,id,0)!=0) return false;
         var message=SettingsJson.Object(("type", "preview"), ("id", id), ("deviceKey", deviceKey));
@@ -277,7 +450,7 @@ public sealed partial class SettingsBridge : IDisposable
                 if(Encoding.UTF8.GetByteCount(line)>4*1024*1024) throw new InvalidDataException("Oversized settings message");
                 using var document=JsonDocument.Parse(line,new JsonDocumentOptions { MaxDepth=32 });
                 var message=document.RootElement.Clone();
-                if(window is null || !window.DispatcherQueue.TryEnqueue(()=>Handle(message))) break;
+                if(window is null || !TryEnqueueOnUi(window,()=>Handle(message))) break;
             }
         }
         catch(Exception error) when(error is IOException or OperationCanceledException or JsonException or ObjectDisposedException)
@@ -341,7 +514,14 @@ public sealed partial class SettingsBridge : IDisposable
     private void Disconnect()
     {
         if(disposed) return;
-        window?.DispatcherQueue.TryEnqueue(()=> { if(!disposed) _=window.ShutdownSettingsWindowAsync(); });
+        if(window is { } owner)TryEnqueueOnUi(owner,()=> { if(!disposed) _=owner.ShutdownSettingsWindowAsync(); });
+    }
+
+    private async Task RetireCatalogOwnerAsync(Task[] acceptedWrites)
+    {
+        try {await Task.WhenAll(acceptedWrites).ConfigureAwait(false);}
+        catch(Exception error) {UiEventLog.Write("catalog retirement failed",error);}
+        finally {catalogLifetime?.Dispose();}
     }
 
     public void Dispose()
@@ -350,6 +530,8 @@ public sealed partial class SettingsBridge : IDisposable
         disposed=true;
         outgoing.Writer.TryComplete();
         cancel.Cancel();
+        _=RetireCatalogOwnerAsync(durableCatalogWork.ToArray());
+        window=null;
         input?.Dispose();
         output?.Dispose();
     }

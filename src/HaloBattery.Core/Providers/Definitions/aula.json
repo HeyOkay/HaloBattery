@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "name": "aula",
+  "sources": [
+    "providers/aula.py: request, parse_level, AulaProvider._read/poll; AULA HUB CDP HID capture and hardware replay, HaloBattery issue #325 and pull #327.",
+    "tests/test_device_pr327_aula.py: full and incremental frames, cable exclusion and receiver collection tests; tests/test_edge_parsers.py: Aula parser edges.",
+    "docs/protocols.md: AULA receiver read-only AA 10 exchange."
+  ],
+  "vendorIds": [
+    3141
+  ],
+  "groups": [
+    {
+      "key": "aula:fefc",
+      "name": "AULA keyboard",
+      "bindings": [
+        {
+          "pid": 65276,
+          "exchange": "status",
+          "filter": {
+            "page": 65408,
+            "usage": 1
+          }
+        }
+      ],
+      "kind": "keyboard",
+      "order": "enumeration",
+      "selection": "all",
+      "emitAll": true,
+      "nameFromProduct": true,
+      "trimProductName": true
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "00 AA 10",
+        "length": 33
+      },
+      "readLength": 33,
+      "parser": "reply",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 100,
+      "attempts": 2,
+      "deadlineMs": 1500,
+      "deadlineScope": "exchange",
+      "negativeSendFails": false
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 26,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                85
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                16
+              ]
+            }
+          ],
+          "level": {
+            "offset": 25,
+            "min": 1,
+            "max": 100
+          }
+        },
+        {
+          "minLength": 27,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                85
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                16
+              ]
+            }
+          ],
+          "offsets": [
+            1
+          ],
+          "level": {
+            "offset": 25,
+            "min": 1,
+            "max": 100
+          }
+        }
+      ]
+    }
+  ]
+}

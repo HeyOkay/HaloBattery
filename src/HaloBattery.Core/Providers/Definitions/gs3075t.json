@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "name": "gs3075t",
+  "sources": [
+    "providers/gs3075t.py: request, write_frame, parse_reply, Gs3075tProvider; reporter USB exchange and charge-state measurements in HaloBattery issue #379.",
+    "tests/test_device_379_gs3075t.py: exact report-id prefix, product gate, one-write policy and charge states; docs/protocols.md: GANSS GS3075T."
+  ],
+  "vendorIds": [
+    3141
+  ],
+  "groups": [
+    {
+      "key": "gs3075t:fefe",
+      "name": "GS3075T",
+      "bindings": [
+        {
+          "pid": 65278,
+          "exchange": "status",
+          "filter": {
+            "page": 65376,
+            "usage": 97,
+            "productContains": "GS3075T",
+            "productIgnoreCase": true,
+            "trimProduct": true
+          }
+        }
+      ],
+      "kind": "keyboard",
+      "order": "enumeration",
+      "selection": "all",
+      "emitAll": true,
+      "deduplicatePaths": true,
+      "nameFromProduct": true,
+      "trimProductName": true,
+      "productAfterDedup": true
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "00 AA 10 18",
+        "length": 33
+      },
+      "readLength": 32,
+      "parser": "reply",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 100,
+      "deadlineMs": 750
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 27,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                85
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                16
+              ]
+            }
+          ],
+          "offsets": [
+            0,
+            1
+          ],
+          "stopOnMatch": false,
+          "level": {
+            "offset": 25,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "offset": 26,
+            "values": [
+              1,
+              2
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

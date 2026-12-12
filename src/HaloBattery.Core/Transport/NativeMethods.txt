@@ -1,0 +1,6 @@
+DEVPROPKEY
+CM_Get_Device_ID_List_SizeW
+CM_Get_Device_ID_ListW
+CM_Locate_DevNodeW
+CM_Get_DevNode_Status
+CM_Get_DevNode_PropertyW
