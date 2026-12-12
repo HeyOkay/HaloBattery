@@ -13,7 +13,7 @@ public sealed class LegacyPythonUpdateCleanupTests
     {
         using var fixture=new Fixture();
         var registry=new FakeInstalledVersionRegistry(fixture.App);
-        var installer=new WindowsUpdateInstaller(null,registry,()=>fixture.Exe);
+        var installer=CreateInstaller(null,registry,()=>fixture.Exe);
         await installer.CleanupCompletedAsync(fixture.Context,default);
         Assert.False(File.Exists(fixture.Journal));
         Assert.Equal("2.0.0",registry.Entry.Version);
@@ -25,7 +25,7 @@ public sealed class LegacyPythonUpdateCleanupTests
     {
         using var fixture=new Fixture();fixture.Tamper("journal-hash");
         var registry=new FakeInstalledVersionRegistry(fixture.App);
-        await new WindowsUpdateInstaller(null,registry,()=>fixture.Exe).CleanupCompletedAsync(fixture.Context,default);
+        await CreateInstaller(null,registry,()=>fixture.Exe).CleanupCompletedAsync(fixture.Context,default);
         Assert.True(File.Exists(fixture.Journal));Assert.True(File.Exists(fixture.OldExe));
         Assert.Equal(0,registry.Opens);Assert.Equal(0,registry.Entry.Writes);
     }
@@ -37,7 +37,7 @@ public sealed class LegacyPythonUpdateCleanupTests
         using var fixture=new Fixture();
         var before=fixture.SnapshotProtectedFiles();
         int commits=0;
-        var installer=new WindowsUpdateInstaller((result,token)=>
+        var installer=CreateInstaller((result,token)=>
         {
             commits++;
             Assert.Equal("installed",result.State);
@@ -83,7 +83,7 @@ public sealed class LegacyPythonUpdateCleanupTests
         fixture.Tamper(change);
         var before=fixture.Snapshot();
         int commits=0;
-        var installer=new WindowsUpdateInstaller((_,_)=>{commits++;return Task.FromResult(true);});
+        var installer=CreateInstaller((_,_)=>{commits++;return Task.FromResult(true);});
         await installer.CleanupCompletedAsync(fixture.Context,default);
         Assert.Equal(0,commits);
         Assert.True(File.Exists(fixture.Journal));
@@ -100,7 +100,7 @@ public sealed class LegacyPythonUpdateCleanupTests
         using var fixture=new Fixture();
         var before=fixture.Snapshot();
         int commits=0;
-        var installer=new WindowsUpdateInstaller((_,_)=>Task.FromResult(++commits>1));
+        var installer=CreateInstaller((_,_)=>Task.FromResult(++commits>1));
         await installer.CleanupCompletedAsync(fixture.Context,default);
         Assert.Equal(1,commits);
         Assert.True(File.Exists(fixture.Journal));
@@ -119,7 +119,7 @@ public sealed class LegacyPythonUpdateCleanupTests
     {
         using var fixture=new Fixture();
         var before=fixture.Snapshot();
-        var installer=new WindowsUpdateInstaller();
+        var installer=CreateInstaller();
         await installer.CleanupCompletedAsync(fixture.Context with{AllowInstall=false},default);
         Assert.True(File.Exists(fixture.OldExe));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>installer.CleanupCompletedAsync(fixture.Context,new CancellationToken(true)));
@@ -132,7 +132,7 @@ public sealed class LegacyPythonUpdateCleanupTests
     public async Task FastNativeStartupWaitsForVerifiedOldRunnerTerminalReceiptWithoutDeletingPendingEvidence()
     {
         using var fixture=new Fixture();fixture.Tamper("pending");
-        Task cleanup=new WindowsUpdateInstaller().CleanupCompletedAsync(fixture.Context,default);
+        Task cleanup=CreateInstaller().CleanupCompletedAsync(fixture.Context,default);
         await Task.Delay(200);
         Assert.True(File.Exists(fixture.OldExe));Assert.True(File.Exists(fixture.Journal));
         fixture.AssertLegacyTreesPresent();
@@ -146,7 +146,7 @@ public sealed class LegacyPythonUpdateCleanupTests
     public async Task ChangedPendingTransactionCannotBePromotedIntoCleanupPermission()
     {
         using var fixture=new Fixture();fixture.Tamper("pending");
-        Task cleanup=new WindowsUpdateInstaller().CleanupCompletedAsync(fixture.Context,default);
+        Task cleanup=CreateInstaller().CleanupCompletedAsync(fixture.Context,default);
         await Task.Delay(200);fixture.CompletePending(changed:true);
         await cleanup.WaitAsync(TimeSpan.FromSeconds(7));
         Assert.True(File.Exists(fixture.OldExe));Assert.True(File.Exists(fixture.Journal));
@@ -171,7 +171,7 @@ public sealed class LegacyPythonUpdateCleanupTests
             await command.WaitForExitAsync();
             Assert.True(command.ExitCode==0,output+error);
             Assert.True((File.GetAttributes(fixture.Stage)&FileAttributes.ReparsePoint)!=0);
-            await new WindowsUpdateInstaller().CleanupCompletedAsync(fixture.Context,default);
+            await CreateInstaller().CleanupCompletedAsync(fixture.Context,default);
             Assert.True(File.Exists(fixture.OldExe));
             Assert.True(File.Exists(fixture.Journal));
             Assert.Equal("profile history sentinel",File.ReadAllText(fixture.ProfileFile));
@@ -189,7 +189,7 @@ public sealed class LegacyPythonUpdateCleanupTests
         using var fixture=new Fixture();
         var before=fixture.SnapshotProtectedFiles();
         int commits=0;
-        var installer=new WindowsUpdateInstaller((_,_)=>{commits++;return Task.FromResult(true);});
+        var installer=CreateInstaller((_,_)=>{commits++;return Task.FromResult(true);});
 
         await installer.CleanupCompletedAsync(fixture.Context,default);
         fixture.AssertLegacyTreesRemoved();
@@ -208,7 +208,7 @@ public sealed class LegacyPythonUpdateCleanupTests
     {
         using var fixture=new Fixture();
         var before=fixture.SnapshotProtectedFiles();
-        await new WindowsUpdateInstaller().CleanupCompletedAsync(fixture.Context with{DataDirectory=fixture.App},default);
+        await CreateInstaller().CleanupCompletedAsync(fixture.Context with{DataDirectory=fixture.App},default);
         Assert.False(File.Exists(fixture.Journal));
         Assert.False(File.Exists(fixture.OldExe));
         fixture.AssertLegacyTreesRemoved();
@@ -221,7 +221,7 @@ public sealed class LegacyPythonUpdateCleanupTests
         using var fixture=new Fixture();
         var before=fixture.SnapshotProtectedFiles();
         int commits=0;
-        var installer=new WindowsUpdateInstaller((_,_)=>Task.FromResult(++commits>1));
+        var installer=CreateInstaller((_,_)=>Task.FromResult(++commits>1));
         await installer.CleanupCompletedAsync(fixture.Context,default);
         Assert.True(File.Exists(fixture.Journal));
         Assert.False(File.Exists(fixture.OldExe));
@@ -259,7 +259,7 @@ public sealed class LegacyPythonUpdateCleanupTests
         try
         {
             await CreateJunctionAsync(link,external);
-            await new WindowsUpdateInstaller().CleanupCompletedAsync(fixture.Context,default).WaitAsync(TimeSpan.FromSeconds(3));
+            await CreateInstaller().CleanupCompletedAsync(fixture.Context,default).WaitAsync(TimeSpan.FromSeconds(3));
             Assert.Equal("external data must survive",File.ReadAllText(sentinel));
             Assert.True(Directory.Exists(link));
             Assert.True(File.Exists(fixture.OldExe));
@@ -291,7 +291,7 @@ public sealed class LegacyPythonUpdateCleanupTests
         File.WriteAllText(Path.Combine(profile,"user-settings.json"),"protected overlapping profile");
         var before=fixture.Snapshot();
         int commits=0;
-        var installer=new WindowsUpdateInstaller((_,_)=>{commits++;return Task.FromResult(true);});
+        var installer=CreateInstaller((_,_)=>{commits++;return Task.FromResult(true);});
         await installer.CleanupCompletedAsync(fixture.Context with{DataDirectory=profile},default);
         Assert.Equal(0,commits);
         Fixture.AssertSnapshot(before);
@@ -308,7 +308,7 @@ public sealed class LegacyPythonUpdateCleanupTests
         Directory.Move(target,moved);
         File.WriteAllText(target,"not an owned directory");
         var before=fixture.Snapshot();
-        await new WindowsUpdateInstaller().CleanupCompletedAsync(fixture.Context,default);
+        await CreateInstaller().CleanupCompletedAsync(fixture.Context,default);
         Fixture.AssertSnapshot(before);
         Assert.True(File.Exists(fixture.OldExe));
         Assert.True(File.Exists(fixture.Journal));
@@ -323,7 +323,7 @@ public sealed class LegacyPythonUpdateCleanupTests
         string locked=Path.Combine(fixture.App,directory,"python312.dll");
         var anchors=new[]{fixture.Journal,fixture.Marker,fixture.StagedExe,fixture.RunnerFile}.ToDictionary(path=>path,File.ReadAllBytes);
         int commits=0;
-        var installer=new WindowsUpdateInstaller((_,_)=>{commits++;return Task.FromResult(true);});
+        var installer=CreateInstaller((_,_)=>{commits++;return Task.FromResult(true);});
         using(var held=new FileStream(locked,FileMode.Open,FileAccess.Read,FileShare.Read))
         {
             await installer.CleanupCompletedAsync(fixture.Context,default).WaitAsync(TimeSpan.FromSeconds(3));
@@ -345,7 +345,7 @@ public sealed class LegacyPythonUpdateCleanupTests
         using var fixture=new Fixture();
         var before=fixture.SnapshotProtectedFiles();
         int commits=0;
-        var installer=new WindowsUpdateInstaller((_,_)=>{commits++;return Task.FromResult(true);});
+        var installer=CreateInstaller((_,_)=>{commits++;return Task.FromResult(true);});
         using(var held=new FileStream(fixture.RunnerFile,FileMode.Open,FileAccess.Read,FileShare.Read))
         {
             await installer.CleanupCompletedAsync(fixture.Context,default).WaitAsync(TimeSpan.FromSeconds(3));
@@ -377,7 +377,7 @@ public sealed class LegacyPythonUpdateCleanupTests
         File.WriteAllText(sentinel,"external after commit");
         try
         {
-            var installer=new WindowsUpdateInstaller(async(_,_)=>
+            var installer=CreateInstaller(async(_,_)=>
             {
                 fixture.AssertLegacyTreesPresent();
                 await CreateJunctionAsync(link,external);
@@ -399,7 +399,7 @@ public sealed class LegacyPythonUpdateCleanupTests
     public async Task CommitTimeEvidenceChangeCannotAuthorizeRecursiveDeletion(string change)
     {
         using var fixture=new Fixture();
-        var installer=new WindowsUpdateInstaller((_,_)=>{fixture.Tamper(change);return Task.FromResult(true);});
+        var installer=CreateInstaller((_,_)=>{fixture.Tamper(change);return Task.FromResult(true);});
         await installer.CleanupCompletedAsync(fixture.Context,default);
         Assert.False(File.Exists(fixture.OldExe));
         Assert.True(File.Exists(fixture.Journal));
@@ -414,7 +414,7 @@ public sealed class LegacyPythonUpdateCleanupTests
         using var fixture=new Fixture();
         using var cancellation=new CancellationTokenSource();
         var before=fixture.Snapshot();
-        var installer=new WindowsUpdateInstaller((_,_)=>{cancellation.Cancel();return Task.FromResult(true);});
+        var installer=CreateInstaller((_,_)=>{cancellation.Cancel();return Task.FromResult(true);});
         await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>installer.CleanupCompletedAsync(fixture.Context,cancellation.Token));
         Assert.False(File.Exists(fixture.OldExe));
         Fixture.AssertSnapshot(before.Where(pair=>pair.Key!=fixture.OldExe));
@@ -438,7 +438,7 @@ public sealed class LegacyPythonUpdateCleanupTests
         File.WriteAllText(Path.Combine(parent,name),"irreplaceable misplaced user data");
         var before=fixture.Snapshot();
         int commits=0;
-        var installer=new WindowsUpdateInstaller((_,_)=>{commits++;return Task.FromResult(true);});
+        var installer=CreateInstaller((_,_)=>{commits++;return Task.FromResult(true);});
         await installer.CleanupCompletedAsync(fixture.Context,default);
         Assert.Equal(0,commits);
         Fixture.AssertSnapshot(before);
@@ -450,7 +450,7 @@ public sealed class LegacyPythonUpdateCleanupTests
     {
         using var fixture=new Fixture();
         var before=fixture.Snapshot();
-        await new WindowsUpdateInstaller().CleanupCompletedAsync(fixture.Context with
+        await CreateInstaller().CleanupCompletedAsync(fixture.Context with
         {
             StagingDirectory=Path.Combine(fixture.Root,"another-owner","HaloBattery-update")
         },default);
@@ -458,6 +458,14 @@ public sealed class LegacyPythonUpdateCleanupTests
         Assert.True(File.Exists(fixture.OldExe));
         Assert.True(File.Exists(fixture.Journal));
     }
+
+    // These cleanup fixtures exercise an ordinary user launch regardless of the
+    // hosted runner's actual token; elevated-launch coverage lives in security tests.
+    private static WindowsUpdateInstaller CreateInstaller(
+        Func<UpdateCleanupResult,CancellationToken,Task<bool>>? commitCleanup=null,
+        IInstalledVersionRegistry? installedVersions=null,Func<string?>? runningExecutable=null)
+        =>new(commitCleanup,installedVersions??new WindowsInstalledVersionRegistry(),
+            runningExecutable??(()=>Environment.ProcessPath),new UpdateProcessSecurity(false,_=>true));
 
     private static async Task CreateJunctionAsync(string link,string target)
     {

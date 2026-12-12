@@ -50,7 +50,7 @@ public sealed class ApplicationUpdateService : IDisposable
         ArgumentNullException.ThrowIfNull(context); ArgumentNullException.ThrowIfNull(callbacks);
         if (!UpdateVersionPolicy.TryParse(context.CurrentVersion,out _) || context.Channel is not ("stable" or "pre-release")) throw new ArgumentException("Invalid running update version/channel.",nameof(context));
         this.context=context; this.callbacks=callbacks; this.preferences=preferences??new(); this.clock=clock??TimeProvider.System;this.security=security;
-        client=new(context.CurrentVersion,http);this.installer=installer??new WindowsUpdateInstaller(CommitVerifiedCleanupAsync);
+        client=new(context.CurrentVersion,http);this.installer=installer??new WindowsUpdateInstaller(CommitVerifiedCleanupAsync,new WindowsInstalledVersionRegistry(),()=>Environment.ProcessPath,security);
         var eligible=this.installer.GetEligibility(context);
         UpdateReleaseInfo? offer=null;
         if (!security.IsElevated && this.preferences.CheckEnabled && this.preferences.CachedRepo==UpdatePackageClient.Repository && UpdateVersionPolicy.IsAvailable(this.preferences.CachedVersion,context.CurrentVersion,context.Channel))

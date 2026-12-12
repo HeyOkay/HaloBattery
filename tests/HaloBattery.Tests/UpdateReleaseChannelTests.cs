@@ -32,7 +32,7 @@ public sealed class UpdateReleaseChannelTests
         var installer=new Installer();
         int exits=0,opened=0,commits=0;
         var context=new UpdateRuntimeContext("2.0.0","stable","D:/unused-app","D:/unused-app/HaloBattery.exe","D:/unused-profile","D:/unused-stage");
-        using var service=new ApplicationUpdateService(context,new()
+        using var service=new ApplicationUpdateService(new UpdateProcessSecurity(false,_=>true),context,new()
         {
             CommitAsync=(_,_)=>{commits++;return Task.FromResult(true);},
             OpenRelease=_=>opened++,RequestExit=()=>exits++

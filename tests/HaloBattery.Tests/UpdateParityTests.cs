@@ -13,6 +13,11 @@ namespace HaloBattery.Tests;
 
 public sealed class UpdateParityTests : IDisposable
 {
+    // Model the token/signature explicitly; hosted Windows runners may be elevated.
+    private static readonly UpdateProcessSecurity TestSecurity=new(false,_=>true);
+    private static WindowsUpdateInstaller TestInstaller(Func<UpdateCleanupResult,CancellationToken,Task<bool>>? commit=null,
+        IInstalledVersionRegistry? registry=null,Func<string?>? executable=null)=>
+        new(commit,registry??new FakeInstalledVersionRegistry(""),executable??(()=>null),TestSecurity);
     private readonly string root=Path.Combine(Environment.GetEnvironmentVariable("HALOBATTERY_TEST_ROOT")??Path.GetTempPath(),"halo-update-parity-"+Guid.NewGuid().ToString("N"));
     public UpdateParityTests()=>Directory.CreateDirectory(root);
     public void Dispose(){if(Directory.Exists(root))Directory.Delete(root,true);}
@@ -83,14 +88,14 @@ public sealed class UpdateParityTests : IDisposable
     public async Task CurrentGitHub118DoesNotOfferOrInstallOver20()
     {
         byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip,Release(zip,"1.18.0"));using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller();
-        using var service=new ApplicationUpdateService(Context(),owner.Callbacks,new(false,true),client,installer);
+        using var service=new ApplicationUpdateService(TestSecurity,Context(),owner.Callbacks,new(false,true),client,installer);
         var state=await service.CheckAsync();Assert.Equal("current",state.Status);Assert.Empty(state.Version);Assert.Null(state.Release);Assert.Equal(0,installer.Launches);Assert.Equal(0,owner.Exits);Assert.Contains(owner.Notices,n=>n.Kind=="notification.update_current");
     }
     [Fact]
     public async Task DefaultManualCheckPersistsOfferWithoutStartingInstaller()
     {
         byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip);using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller();
-        using var service=new ApplicationUpdateService(Context(),owner.Callbacks,new(false,false),client,installer);
+        using var service=new ApplicationUpdateService(TestSecurity,Context(),owner.Callbacks,new(false,false),client,installer);
         var changed=new List<string>();service.SnapshotChanged+=s=>changed.Add(s.Status);var state=await service.CheckAsync();
         Assert.Equal("2.1.0",state.Version);Assert.Equal("available",state.Status);Assert.Equal(new[]{"checking","available"},changed);Assert.Equal(1,http.Handler.Requests);Assert.Equal(0,installer.Launches);Assert.Equal(0,owner.Exits);
         var saved=Assert.Single(owner.Commits);Assert.Equal("check",saved.Kind);Assert.Equal(UpdatePackageClient.Repository,saved.Changes["update_repo"]!.GetValue<string>());Assert.True(saved.Changes["update_last"]!.GetValue<double>()>0);Assert.Equal("2.1.0",saved.Changes["update_notified"]!.GetValue<string>());
@@ -191,7 +196,7 @@ public sealed class UpdateParityTests : IDisposable
     [Fact]
     public async Task DurableIntentFailurePreventsRunnerAndExit()
     {
-        byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip);using var client=http.Client;var owner=new Owner{RejectKind="install"};var installer=new FakeInstaller();using var service=new ApplicationUpdateService(Context(),owner.Callbacks,http:client,installer:installer);
+        byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip);using var client=http.Client;var owner=new Owner{RejectKind="install"};var installer=new FakeInstaller();using var service=new ApplicationUpdateService(TestSecurity,Context(),owner.Callbacks,http:client,installer:installer);
         // Python #631: the failure is reported in-app, never by opening the release page; #634: a local
         // save failure after the verified download blocks automatic retries of this target.
         await service.CheckAsync();Assert.False(await service.StartUpdateAsync());Assert.Equal(0,installer.Launches);Assert.Equal(0,owner.Exits);Assert.Equal("failed",service.Snapshot.Status);Assert.Contains(owner.Notices,n=>n.Kind=="notification.update_failed");Assert.Empty(owner.Opened);
@@ -200,34 +205,34 @@ public sealed class UpdateParityTests : IDisposable
     [Fact]
     public async Task RunnerFailureClearsPendingIntentAndNeverRequestsExit()
     {
-        byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip);using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller{Launched=false};using var service=new ApplicationUpdateService(Context(),owner.Callbacks,http:client,installer:installer);
+        byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip);using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller{Launched=false};using var service=new ApplicationUpdateService(TestSecurity,Context(),owner.Callbacks,http:client,installer:installer);
         await service.CheckAsync();Assert.False(await service.StartUpdateAsync());Assert.Equal(1,installer.Launches);Assert.Equal(0,owner.Exits);Assert.Contains(owner.Commits,c=>c.Kind=="install-failed"&&c.RemoveKeys.Contains("update_target"));Assert.False(Directory.Exists(Path.Combine(root,"stage"))&&Directory.EnumerateFiles(Path.Combine(root,"stage"),"*",SearchOption.AllDirectories).Any());
     }
     [Fact]
     public async Task IneligibleInstallOpensReleaseWithoutDownloading()
     {
-        byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip);using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller{Allowed=false};using var service=new ApplicationUpdateService(Context(),owner.Callbacks,http:client,installer:installer);
+        byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip);using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller{Allowed=false};using var service=new ApplicationUpdateService(TestSecurity,Context(),owner.Callbacks,http:client,installer:installer);
         Assert.False(await service.StartUpdateAsync());Assert.Equal(0,http.Handler.Requests);Assert.Equal(new Uri(UpdatePackageClient.ReleasesUrl),Assert.Single(owner.Opened));Assert.Equal(0,owner.Exits);
     }
     [Fact]
     public async Task CorruptArchiveCannotProduceInstallIntentOrExecute()
     {
-        byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip,Release(zip,digest:new string('a',64)));using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller();using var service=new ApplicationUpdateService(Context(),owner.Callbacks,http:client,installer:installer);
+        byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip,Release(zip,digest:new string('a',64)));using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller();using var service=new ApplicationUpdateService(TestSecurity,Context(),owner.Callbacks,http:client,installer:installer);
         await service.CheckAsync();Assert.False(await service.StartUpdateAsync());Assert.Equal(0,installer.Launches);Assert.DoesNotContain(owner.Commits,c=>c.Kind=="install");Assert.Equal(0,owner.Exits);
     }
     [Fact]
     public async Task CheckFailureRetainsCachedOfferAndSchedulesThreeHourRetry()
     {
         using var http=new HttpClient(new Handler((_,_)=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable))));var owner=new Owner();var installer=new FakeInstaller();
-        var now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();using var service=new ApplicationUpdateService(Context(),owner.Callbacks,new(true,false,0,"2.1.0","https://example.test/release",UpdatePackageClient.Repository),http,installer);
+        var now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();using var service=new ApplicationUpdateService(TestSecurity,Context(),owner.Callbacks,new(true,false,0,"2.1.0","https://example.test/release",UpdatePackageClient.Repository),http,installer);
         var state=await service.CheckAsync();Assert.Equal("error",state.Status);Assert.Equal("2.1.0",state.Version);var retry=Assert.Single(owner.Commits).Changes["update_last"]!.GetValue<double>();Assert.InRange(retry,now-21*3600-2,now-21*3600+10);Assert.Contains(owner.Notices,n=>n.Kind=="notification.update_check_failed");
     }
     [Fact]
     public void CacheFromOtherRepositoryAndDisabledChecksDoNotRestoreOffer()
     {
         var owner=new Owner();var installer=new FakeInstaller();using var http=new HttpClient(new Handler((_,_)=>throw new InvalidOperationException("No network expected")));
-        using var wrong=new ApplicationUpdateService(Context(),owner.Callbacks,new(true,false,0,"9.0.0","https://example.test/release","Other/Repository"),http,installer);Assert.Empty(wrong.Snapshot.Version);
-        using var off=new ApplicationUpdateService(Context(),owner.Callbacks,new(false,false,0,"9.0.0","https://example.test/release",UpdatePackageClient.Repository),http,installer);Assert.Empty(off.Snapshot.Version);
+        using var wrong=new ApplicationUpdateService(TestSecurity,Context(),owner.Callbacks,new(true,false,0,"9.0.0","https://example.test/release","Other/Repository"),http,installer);Assert.Empty(wrong.Snapshot.Version);
+        using var off=new ApplicationUpdateService(TestSecurity,Context(),owner.Callbacks,new(false,false,0,"9.0.0","https://example.test/release",UpdatePackageClient.Repository),http,installer);Assert.Empty(off.Snapshot.Version);
     }
     [Theory]
     [InlineData("../outside.dll")]
@@ -278,7 +283,7 @@ public sealed class UpdateParityTests : IDisposable
     public void ProductionHelperIsLocalTransactionalAndNeverKillsApplicationOrUsesRecursiveDeletion()
     {
         string script=WindowsUpdateInstaller.RunnerScript;Assert.Contains("processStartTicks",script);Assert.Contains("oldSha256",script);Assert.Contains("Staged payload changed",script);Assert.Contains("rolled_back",script);Assert.Contains("readyPath",script);Assert.Contains("Check-Cancel",script);Assert.DoesNotContain("Stop-Process",script);Assert.DoesNotContain("Remove-Item",script);Assert.DoesNotContain("Invoke-Expression",script);
-        var installer=new WindowsUpdateInstaller();Assert.False(installer.GetEligibility(Context() with{AllowInstall=false}).Allowed);
+        var installer=TestInstaller();Assert.False(installer.GetEligibility(Context() with{AllowInstall=false}).Allowed);
     }
     [Fact]
     public void NativePayloadOwnershipDoesNotAllowArbitraryUserFiles()
@@ -303,7 +308,7 @@ public sealed class UpdateParityTests : IDisposable
     public async Task VerifiedCompletedTransactionCleansOnlyKnownDerivativeFiles(string state)
     {
         var fixture=RecoveryFixture(state);string user=Path.Combine(fixture.Context.ApplicationDirectory,"family-photo.png");File.WriteAllText(user,"unique user input");
-        await new WindowsUpdateInstaller().CleanupCompletedAsync(fixture.Context,CancellationToken.None);
+        await TestInstaller().CleanupCompletedAsync(fixture.Context,CancellationToken.None);
         Assert.False(File.Exists(fixture.Journal));Assert.False(File.Exists(fixture.Backup));Assert.False(File.Exists(fixture.Staged));Assert.Equal("unique user input",File.ReadAllText(user));Assert.Equal(state=="installed"?"new":"old",File.ReadAllText(fixture.Target));
     }
     [Theory]
@@ -313,7 +318,7 @@ public sealed class UpdateParityTests : IDisposable
     {
         var fixture=RecoveryFixture(state);
         var registry=new FakeInstalledVersionRegistry(fixture.Context.ApplicationDirectory);
-        var installer=new WindowsUpdateInstaller(null,registry,()=>fixture.Context.ExecutablePath);
+        var installer=TestInstaller(null,registry,()=>fixture.Context.ExecutablePath);
         await installer.CleanupCompletedAsync(fixture.Context,default);
         Assert.False(File.Exists(fixture.Journal));
         Assert.Equal(writes,registry.Entry.Writes);
@@ -322,19 +327,19 @@ public sealed class UpdateParityTests : IDisposable
     [Fact]
     public async Task ChangedTargetNeverLosesItsOnlyRollbackCopy()
     {
-        var fixture=RecoveryFixture("installed");File.WriteAllText(fixture.Target,"changed after installation");await new WindowsUpdateInstaller().CleanupCompletedAsync(fixture.Context,CancellationToken.None);
+        var fixture=RecoveryFixture("installed");File.WriteAllText(fixture.Target,"changed after installation");await TestInstaller().CleanupCompletedAsync(fixture.Context,CancellationToken.None);
         Assert.True(File.Exists(fixture.Journal));Assert.Equal("old",File.ReadAllText(fixture.Backup));Assert.Equal("new",File.ReadAllText(fixture.Staged));
     }
     [Fact]
     public async Task PendingOrIncompleteFailedTransactionIsPreservedForRecovery()
     {
-        var fixture=RecoveryFixture("failed");File.WriteAllText(fixture.Target,"new");await new WindowsUpdateInstaller().CleanupCompletedAsync(fixture.Context,CancellationToken.None);Assert.True(File.Exists(fixture.Journal));Assert.True(File.Exists(fixture.Backup));
-        fixture.Record["state"]="pending";File.WriteAllText(fixture.Journal,fixture.Record.ToJsonString());File.WriteAllText(fixture.Target,"old");await new WindowsUpdateInstaller().CleanupCompletedAsync(fixture.Context,CancellationToken.None);Assert.True(File.Exists(fixture.Journal));Assert.True(File.Exists(fixture.Backup));
+        var fixture=RecoveryFixture("failed");File.WriteAllText(fixture.Target,"new");await TestInstaller().CleanupCompletedAsync(fixture.Context,CancellationToken.None);Assert.True(File.Exists(fixture.Journal));Assert.True(File.Exists(fixture.Backup));
+        fixture.Record["state"]="pending";File.WriteAllText(fixture.Journal,fixture.Record.ToJsonString());File.WriteAllText(fixture.Target,"old");await TestInstaller().CleanupCompletedAsync(fixture.Context,CancellationToken.None);Assert.True(File.Exists(fixture.Journal));Assert.True(File.Exists(fixture.Backup));
     }
     [Fact]
     public async Task SchedulerStartsCleanupOnceAndDisposeCancelsGraceWithoutNetwork()
     {
-        byte[] zip=Zip(("HaloBattery.exe","MZ"));var http=Http(zip);using var client=http.Client;var installer=new FakeInstaller();var owner=new Owner();var service=new ApplicationUpdateService(Context(),owner.Callbacks,http:client,installer:installer);
+        byte[] zip=Zip(("HaloBattery.exe","MZ"));var http=Http(zip);using var client=http.Client;var installer=new FakeInstaller();var owner=new Owner();var service=new ApplicationUpdateService(TestSecurity,Context(),owner.Callbacks,http:client,installer:installer);
         service.StartScheduler();service.StartScheduler();for(int i=0;i<100&&installer.Cleanups==0;i++)await Task.Delay(5);Assert.Equal(1,installer.Cleanups);service.Dispose();await Task.Delay(20);Assert.Equal(0,http.Handler.Requests);Assert.Equal(0,owner.Exits);
     }
 
@@ -344,7 +349,7 @@ public sealed class UpdateParityTests : IDisposable
         var fixture=RecoveryFixture("installed");
         string history=Path.Combine(fixture.Context.ApplicationDirectory,"history.json");File.WriteAllText(history,"live-history-sentinel");
         var before=Directory.EnumerateFiles(root,"*",SearchOption.AllDirectories).ToDictionary(path=>path,path=>Digest(File.ReadAllBytes(path)),StringComparer.OrdinalIgnoreCase);
-        await new WindowsUpdateInstaller().CleanupCompletedAsync(fixture.Context with{AllowInstall=false},CancellationToken.None);
+        await TestInstaller().CleanupCompletedAsync(fixture.Context with{AllowInstall=false},CancellationToken.None);
         var after=Directory.EnumerateFiles(root,"*",SearchOption.AllDirectories).ToDictionary(path=>path,path=>Digest(File.ReadAllBytes(path)),StringComparer.OrdinalIgnoreCase);
         Assert.Equal(before.Count,after.Count);Assert.All(before,pair=>Assert.Equal(pair.Value,after[pair.Key]));
         Assert.True(File.Exists(fixture.Journal));Assert.True(File.Exists(fixture.Backup));Assert.True(File.Exists(fixture.Staged));Assert.Equal("live-history-sentinel",File.ReadAllText(history));
@@ -416,7 +421,7 @@ public sealed class UpdateParityTests : IDisposable
             Assert.True(File.Exists(fixture.Journal));Assert.Equal("new",File.ReadAllText(fixture.Target));
             return Task.FromResult(commits>1);
         }
-        var installer=new WindowsUpdateInstaller(Commit);
+        var installer=TestInstaller(Commit);
         await installer.CleanupCompletedAsync(fixture.Context,CancellationToken.None);
         Assert.Equal(1,commits);Assert.True(File.Exists(fixture.Journal));Assert.False(File.Exists(fixture.Backup));Assert.False(File.Exists(fixture.Staged));
         await installer.CleanupCompletedAsync(fixture.Context,CancellationToken.None);
@@ -426,7 +431,7 @@ public sealed class UpdateParityTests : IDisposable
     public async Task UnverifiedCleanupNeverAsksOwnerToLoseRecoveryPointer()
     {
         var fixture=RecoveryFixture("installed");File.WriteAllText(fixture.Target,"changed target");int commits=0;
-        var installer=new WindowsUpdateInstaller((_,_)=>{commits++;return Task.FromResult(true);});
+        var installer=TestInstaller((_,_)=>{commits++;return Task.FromResult(true);});
         await installer.CleanupCompletedAsync(fixture.Context,CancellationToken.None);
         Assert.Equal(0,commits);Assert.True(File.Exists(fixture.Journal));Assert.True(File.Exists(fixture.Backup));Assert.True(File.Exists(fixture.Staged));
     }
@@ -436,7 +441,7 @@ public sealed class UpdateParityTests : IDisposable
         var fixture=RecoveryFixture("installed");var owner=new Owner();using var client=new HttpClient(new Handler((_,_)=>throw new InvalidOperationException("No network expected during startup grace.")));
         var received=new TaskCompletionSource<UpdateCommitIntent>(TaskCreationOptions.RunContinuationsAsynchronously);
         var callbacks=new UpdateServiceCallbacks{CommitAsync=(intent,token)=>{token.ThrowIfCancellationRequested();received.TrySetResult(intent);return Task.FromResult(true);},OpenRelease=owner.Opened.Add,RequestExit=()=>owner.Exits++};
-        using var service=new ApplicationUpdateService(fixture.Context,callbacks,new(false),client);
+        using var service=new ApplicationUpdateService(TestSecurity,fixture.Context,callbacks,new(false),client);
         service.StartScheduler();var intent=await received.Task.WaitAsync(TimeSpan.FromSeconds(3));
         Assert.Equal("cleanup",intent.Kind);Assert.Equal(fixture.Record["attemptDirectory"]!.GetValue<string>(),intent.ExpectedStagingDirectory);Assert.Equal("update_staging",Assert.Single(intent.RemoveKeys));Assert.Empty(intent.Changes);
         for(int i=0;i<200&&File.Exists(fixture.Journal);i++)await Task.Delay(5);
