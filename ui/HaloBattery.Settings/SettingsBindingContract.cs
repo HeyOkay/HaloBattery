@@ -68,8 +68,6 @@ internal static class SettingsLicenseNotices
     private const string LegacyLicenseResource = "HaloBattery.LegacyMitLicense";
     private const string ProjectLicenseNote = "HaloBattery v2.0.0 and later: GNU General Public License version 3 only (GPL-3.0-only).\n" +
         "Additional permission under GPLv3 section 7: see LICENSE-EXCEPTION.txt for combining with Svg.Custom, Windows App SDK and WebView2 under their applicable terms.\n" +
-        "Dual licensing: copyright holders may offer separate commercial terms as an optional proprietary alternative for rights they control. " +
-        "Commercial use is permitted under the GPL; a separate commercial license is not required merely for commercial use.\n" +
         "Third-party components retain their own licenses. HaloBattery v1.18.0 and earlier remain under their original MIT license; " +
         "see docs/licenses/HaloBattery-legacy-MIT.txt in the source distribution.";
 
@@ -136,6 +134,8 @@ internal static class SettingsUpdatePresentation
             parameters: new Dictionary<string, object?> { [parameter] = value });
         return status switch
         {
+            "blocked-elevated" => localizer.Translate("notification.update_blocked_elevated", language),
+            "available-unsigned" => localizer.Translate("notification.update_auto_unsigned", language),
             "checking" => language == "ru" ? "Проверяем наличие обновлений..." : "Checking for updates...",
             "current" => Translate("notification.update_current", "version", currentVersion),
             "downloading" => Translate("notification.update_downloading", "version", offeredVersion),

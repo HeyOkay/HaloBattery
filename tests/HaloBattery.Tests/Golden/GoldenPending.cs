@@ -34,10 +34,12 @@ public static class GoldenPending
     private static readonly object DiscoveryGate = new();
     private static readonly AsyncLocal<string?> DiscoveryPathOverride = new();
     private static readonly AsyncLocal<bool> Deferred = new();
+    private static readonly AsyncLocal<IReadOnlyList<GoldenPendingEntry>?> TestEntries = new();
     private static int discovered;
 
-    public static IReadOnlyList<GoldenPendingEntry> Entries => List.Value;
-    public static bool IsPending(GoldenObservation observation) => Identities.Value.Contains(Identity(observation));
+    public static IReadOnlyList<GoldenPendingEntry> Entries => TestEntries.Value ?? List.Value;
+    public static bool IsPending(GoldenObservation observation) => TestEntries.Value is { } entries
+        ? entries.Any(entry => entry.Identity == Identity(observation)) : Identities.Value.Contains(Identity(observation));
     public static string Sha256(GoldenObservation observation) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(observation.Record.GetRawText())));
     public static string Identity(GoldenObservation observation) =>
@@ -83,6 +85,15 @@ public static class GoldenPending
     {
         string? previous = DiscoveryPathOverride.Value; DiscoveryPathOverride.Value = path;
         return new Scope(() => DiscoveryPathOverride.Value = previous);
+    }
+
+    /// <summary>Exercise rejection of pending records without keeping a real corpus
+    /// observation unported. Scoped to this test's async flow, never a process switch.</summary>
+    internal static IDisposable PendingForTest(params GoldenObservation[] observations)
+    {
+        var previous = TestEntries.Value;
+        TestEntries.Value = observations.Select(record => new GoldenPendingEntry(record.Provider, record.Callable, record.Test, Sha256(record))).ToArray();
+        return new Scope(() => TestEntries.Value = previous);
     }
 
     private sealed class Scope(Action restore) : IDisposable

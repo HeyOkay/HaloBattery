@@ -9,13 +9,17 @@ public static partial class PulsarAdapters
 {
     public static readonly IReadOnlyDictionary<string, int> Counts = GoldenIndex.Family("pulsar", "pulsar_models", "compx", "atk_bitmouse");
     private static bool Caps(GoldenObservation r) => r.Provider == "compx" && r.Callable is "output_length" or "_query_output_length";
-    private static bool Grouped(GoldenObservation r) => Caps(r) || r.Provider == "pulsar" && r.Callable.StartsWith("PulsarProvider.", StringComparison.Ordinal);
+    private static bool ClockDependency(GoldenObservation r) => r.Provider == "pulsar" && r.Callable == "me5_awake_seconds";
+    private static bool Grouped(GoldenObservation r) => Caps(r) || ClockDependency(r) || r.Provider == "pulsar" && r.Callable.StartsWith("PulsarProvider.", StringComparison.Ordinal);
     public static IGoldenScenarioAdapter[] Create() => [new Adapter()];
     public static async Task<IReadOnlyList<GoldenObservation>> ReplayGroupsAsync(IReadOnlyList<GoldenObservation> observations)
     {
         var records = observations.Where(Grouped).ToArray();
+        await GoldenGroups.ReplayAsync(records.Where(ClockDependency), r => r.Test,
+            group => ReplayClockDependencyScenarioAsync(group.Key),
+            r => StateKey(r.Callable, r.Inputs, r.Expected.GetProperty("return")));
         await GoldenGroups.ReplayAsync(records.Where(Caps), _ => "CompX source metadata cache", group => ReplayCaps(group.ToArray()), CapsKey);
-        await GoldenGroups.ReplayAsync(records.Where(r => !Caps(r)), r => r.Test, async group =>
+        await GoldenGroups.ReplayAsync(records.Where(r => !Caps(r) && !ClockDependency(r)), r => r.Test, async group =>
             {
                 var actual = await RunSourceScenarioAsync(group.Key);
                 return actual.Polls.Where(s => s.HasGoldenOracle).Select(SnapshotKey).Concat(actual.Calls.Select(CallKey));
@@ -56,8 +60,6 @@ public static partial class PulsarAdapters
                 ("atk_bitmouse", "parse_reply") => BitMouseProtocol.ParseReply(Bytes(input.GetProperty("r")), input.GetProperty("command").GetInt32()),
                 ("atk_bitmouse", "parse_zero_reply") => BitMouseProtocol.ParseZeroReply(Bytes(input.GetProperty("r")), input.GetProperty("command").GetInt32()),
                 ("atk_bitmouse", "pick") => Pick(input.GetProperty("infos")),
-                // me5_awake_seconds returns the exporting host's QueryUnbiasedInterruptTime:
-                // no C# run can reproduce that value, so those records stay pending.
                 _ => throw new InvalidDataException(r.Identity)
             };
             return ValueTask.FromResult(GoldenResult.Returned(result));

@@ -20,6 +20,7 @@ public sealed class ApplicationUpdateService : IDisposable
     private readonly UpdatePackageClient client;
     private readonly IUpdateInstaller installer;
     private readonly TimeProvider clock;
+    private readonly UpdateProcessSecurity security;
     private readonly CancellationTokenSource lifetime = new();
     private readonly SemaphoreSlim operation = new(1,1);
     private readonly SemaphoreSlim wake = new(0,1);
@@ -42,20 +43,24 @@ public sealed class ApplicationUpdateService : IDisposable
 
     public ApplicationUpdateService(UpdateRuntimeContext context, UpdateServiceCallbacks callbacks,
         UpdatePreferences? preferences = null, HttpClient? http = null, IUpdateInstaller? installer = null, TimeProvider? clock = null)
+        : this(UpdateProcessSecurity.Current, context, callbacks, preferences, http, installer, clock) { }
+    internal ApplicationUpdateService(UpdateProcessSecurity security, UpdateRuntimeContext context, UpdateServiceCallbacks callbacks,
+        UpdatePreferences? preferences = null, HttpClient? http = null, IUpdateInstaller? installer = null, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(context); ArgumentNullException.ThrowIfNull(callbacks);
         if (!UpdateVersionPolicy.TryParse(context.CurrentVersion,out _) || context.Channel is not ("stable" or "pre-release")) throw new ArgumentException("Invalid running update version/channel.",nameof(context));
-        this.context=context; this.callbacks=callbacks; this.preferences=preferences??new(); this.clock=clock??TimeProvider.System;
+        this.context=context; this.callbacks=callbacks; this.preferences=preferences??new(); this.clock=clock??TimeProvider.System;this.security=security;
         client=new(context.CurrentVersion,http);this.installer=installer??new WindowsUpdateInstaller(CommitVerifiedCleanupAsync);
         var eligible=this.installer.GetEligibility(context);
         UpdateReleaseInfo? offer=null;
-        if (this.preferences.CheckEnabled && this.preferences.CachedRepo==UpdatePackageClient.Repository && UpdateVersionPolicy.IsAvailable(this.preferences.CachedVersion,context.CurrentVersion,context.Channel))
+        if (!security.IsElevated && this.preferences.CheckEnabled && this.preferences.CachedRepo==UpdatePackageClient.Repository && UpdateVersionPolicy.IsAvailable(this.preferences.CachedVersion,context.CurrentVersion,context.Channel))
         {
             if (Uri.TryCreate(this.preferences.CachedUrl,UriKind.Absolute,out var cached) && cached.Scheme==Uri.UriSchemeHttps && cached.UserInfo.Length==0)
                 offer=new(this.preferences.CachedVersion,cached,"","",null,0,"","",null);
         }
         if (this.preferences.CachedRepo!=UpdatePackageClient.Repository) this.preferences=this.preferences with {LastCheckUnixSeconds=0,CachedVersion="",CachedUrl="",NotifiedVersion=""};
         snapshot=new(offer?.Version??"",null,eligible.Allowed,offer is null?"idle":"available","",offer,eligible.Reason);
+        if(security.IsElevated)snapshot=new("",null,false,"blocked-elevated","",null,"notification.update_blocked_elevated");
     }
     private Task<bool> CommitVerifiedCleanupAsync(UpdateCleanupResult result,CancellationToken token) =>
         callbacks.CommitAsync(new("cleanup",new JsonObject(),new[]{"update_staging"})
@@ -70,7 +75,7 @@ public sealed class ApplicationUpdateService : IDisposable
             preferences=preferences with {CheckEnabled=checkEnabled,AutoInstallEnabled=autoInstallEnabled,LastCheckUnixSeconds=enabled?0:preferences.LastCheckUnixSeconds};
             // #631: turning the option (or update checks) off cancels the automatic handoff.
             if ((!autoInstallEnabled || !checkEnabled) && automaticInstall) activeInstall?.Cancel();
-            if (!checkEnabled && snapshot.Progress is null) snapshot=snapshot with {Version="",Release=null,Status="idle",Message=""};
+            if (!security.IsElevated && !checkEnabled && snapshot.Progress is null) snapshot=snapshot with {Version="",Release=null,Status="idle",Message=""};
         }
         Publish(Snapshot); Wake();
     }
@@ -86,7 +91,7 @@ public sealed class ApplicationUpdateService : IDisposable
     }
     public void StartScheduler()
     {
-        lock(gate) { if(disposed||scheduler is not null)return; scheduler=Task.Run(ScheduleAsync); }
+        lock(gate) { if(disposed||scheduler is not null||security.IsElevated)return; scheduler=Task.Run(ScheduleAsync); }
     }
     private void Wake() { try { if(wake.CurrentCount==0)wake.Release(); } catch(SemaphoreFullException) { } catch(ObjectDisposedException) { } }
     private async Task ScheduleAsync()
@@ -114,6 +119,11 @@ public sealed class ApplicationUpdateService : IDisposable
     }
     public async Task<ApplicationUpdateSnapshot> CheckAsync(bool manual=true,CancellationToken cancellationToken=default)
     {
+        if(security.IsElevated)
+        {
+            if(manual)Notice(new("notification.update_blocked_elevated",context.CurrentVersion));
+            return Snapshot;
+        }
         // An automatic attempt holds the operation for its whole lifetime, which can last hours while a
         // full-screen app runs. A check must never queue behind it: the attempt exists only because an offer
         // is already known, so report that offer immediately instead (a manual check re-announces it).
@@ -182,6 +192,15 @@ public sealed class ApplicationUpdateService : IDisposable
     public Task<bool> StartUpdateAsync(CancellationToken cancellationToken=default)=>StartUpdateCoreAsync(false,cancellationToken);
     private async Task<bool> StartUpdateCoreAsync(bool automatic,CancellationToken cancellationToken)
     {
+        if(security.IsElevated)
+        {
+            if(!automatic)Notice(new("notification.update_blocked_elevated",context.CurrentVersion));
+            return false;
+        }
+        if(automatic && !security.CanAutomaticallyInstall(context.ExecutablePath))
+        {
+            Publish(Snapshot with {Status="available-unsigned",Progress=null});return false;
+        }
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token,cancellationToken);
         var token=linked.Token;
         if(!await operation.WaitAsync(0,token).ConfigureAwait(false))return false;
@@ -243,6 +262,12 @@ public sealed class ApplicationUpdateService : IDisposable
             permanent=true;
             Publish(Snapshot with {Progress=100});
             token.ThrowIfCancellationRequested();
+            if(automatic && !security.CanAutomaticallyInstall(Path.Combine(payload,"HaloBattery.exe")))
+            {
+                // A manual retry remains available, but this target must not be downloaded every 30 s.
+                await RecordAutomaticFailureAsync(release.Version,true).ConfigureAwait(false);
+                reset=false;Publish(Snapshot with {Status="available-unsigned",Progress=null});return false;
+            }
             // #631: conditions are checked again after downloading; turning the option off cancels the handoff.
             // The final readiness observation and handoff=true are one step on the presentation thread, so
             // Settings cannot open in between and then be closed (losing edits) by the restart.

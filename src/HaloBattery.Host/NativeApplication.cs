@@ -246,6 +246,7 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
     {
         string command = request["command"]?.GetValue<string>() ?? "snapshot";
         if (command == "process-memory") return NativeMemoryDiagnostics.Sample(child, request["collect"]?.GetValue<bool>() != false);
+        if (command == "native-unsigned-update-check") return await CheckUnsignedUpdaterForQaAsync(cancel).ConfigureAwait(false);
         return await dispatcher.InvokeAsync<JsonObject?>(async () =>
         {
             if (!options.Demo && !command.StartsWith("feature-", StringComparison.Ordinal) && command is not ("snapshot" or "quit"))

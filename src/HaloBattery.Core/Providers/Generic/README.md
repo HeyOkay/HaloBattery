@@ -11,12 +11,12 @@ Missing policies are context-sensitive by design: omit produces nothing; retain 
 
 Source helpers can use pure selectors without a vendor gate where Python assumes enumeration already happened; live Poll always enforces the declared VID/PID. Arbitrary external definition names/paths are rejected. There is no per-vendor switch, dynamic expression or reflection-based serialization. New batches require explicit resources/admission plus independent tests and source provenance; never infer commands from a convincing product name.
 
-Schema DTOs use setters so generated metadata preserves omitted optional field initializers; explicit invalid nulls remain rejected. No fallback serializer is used. See docs/migration/phase3-wave2-batch1.md for validation and compatibility details.
+Schema DTOs use setters so generated metadata preserves omitted optional field initializers; explicit invalid nulls remain rejected. No fallback serializer is used. The protocol and transport tests validate those schema and compatibility rules.
 
 
 Batch 2 adds typed policies for bounded pre-write input draining, command-echo query completion before final parsing, stable weighted endpoint ranking, an overall or per-attempt reply deadline, a monotonic Alpha 2 deadline, source product names and reply-model identity. The Cooler Master merge preserves first insertion order, ORs charging, keeps max level and takes Via from each new charging reading. Output length comes from the existing read-only caps adapter or the source fallback (32), never an opaque native handle. GS3075T deduplicates paths before its case-insensitive product gate; every live query still requires exact VID/PID/page/usage. Attack Shark uses only the status command and explicitly returns to blocking input mode. These are generic typed operations, not per-vendor executable hooks.
 
-See docs/migration/phase3-wave2-batch2.md for the 385 additional observations and the hardware-verification limitation. Batch 3 is complete; see docs/migration/phase3-wave2-batch3.md.
+The frozen observations under tests/golden are replayed without hardware; replay success does not constitute a real-device verification.
 
 
 Batch 3 adds bounded conditional sequences with separate send/read/missing/disconnected actions. Numeric fields explicitly select byte order, signedness, mask, scale or a reviewed curve. Curves are contiguous typed linear/table/constant segments, not arbitrary expressions; Cloud Flight's 327-point middle table preserves the exact Python integer-voltage result, with ties-to-even low rounding and no invented header or clamping. Retained charging knowledge, names, expiry/removal and display selection are independent source policies. NZXT's last answered cache can differ from its current first-charging display result.

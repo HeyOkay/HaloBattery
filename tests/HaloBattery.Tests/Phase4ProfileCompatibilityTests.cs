@@ -11,7 +11,7 @@ namespace HaloBattery.Tests;
 
 // Synthetic 1.18 writer-shaped fixtures, NOT a user's captured profile.
 // Keys and conversion rules come from halo_battery.pyw DEFAULTS/load_config/
-// migrate_device_keys, halo/history.py and docs/migration/contracts.md.
+// migrate_device_keys and the historical history writer; the fixtures below are self-contained.
 // Inline fixtures avoid new resources, packages and project-file changes.
 public sealed class Phase4ProfileCompatibilityTests : IDisposable
 {

@@ -1,6 +1,8 @@
 {
   "code": "de",
   "messages": {
+    "notification.update_blocked_elevated": "Updates sind deaktiviert, solange HaloBattery als Administrator ausgeführt wird. Schließen Sie die App und starten Sie sie normal, um sie zu aktualisieren.",
+    "notification.update_auto_unsigned": "Die automatische Installation ist für nicht signierte oder nicht vertrauenswürdige Versionen deaktiviert. Wählen Sie die Aktualisierung, um sie manuell zu installieren.",
     "choice.auto": "Automatisch",
     "choice.black": "Schwarz",
     "choice.off": "Aus",

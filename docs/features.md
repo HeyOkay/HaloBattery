@@ -25,13 +25,9 @@ each device or protocol. Drivers that refuse cancellation can still occupy the
 fixed worker budget; Diagnostics distinguishes unavailable readings from an
 ordinary sleeping device.
 
-The native HID adapter keeps the last transport diagnostic as text for
-`device.error()`. Reading it performs no native call, including before opening
-or after closing a device; a successful transport operation clears it to
-`Success`. The bounded adapter deliberately lets a `send_feature_report()`
-deadline raise `TimeoutError` (an `OSError`) instead of returning HIDAPI's `-1`.
-Callers keep that failure distinct from a valid reply while cancellation and
-native handle cleanup continue under the existing owner.
+Transport deadlines and cancellation remain distinct from a valid battery
+reply. A failed operation cannot be interpreted as a fresh reading; native
+cleanup remains with the transport owner until outstanding I/O is drained.
 
 If the native HID module is missing or blocked, HaloBattery explains the failure
 and keeps Settings and Windows Bluetooth support available. USB/2.4 GHz support
@@ -83,44 +79,31 @@ restart Explorer or clear other applications' tray history.
 
 ## Settings
 
-Settings run in a native C# WinUI 3 companion process; Python remains responsible
-for device polling, configuration, notifications and the tray. The shell uses
-the actual Mica backdrop, ThemeShadow, custom cards and page transitions
-extracted from the Chrome Mica Patcher reference implementation. Mica is enabled
-on supported Windows 11 systems; Windows 10 uses an opaque theme background.
+Settings uses WinUI 3 in an on-demand child process of the same NativeAOT
+`HaloBattery.exe`. The native background process owns device polling,
+configuration, notifications and CPU-rendered tray cards and menus. The Settings
+shell uses Mica on supported Windows 11 systems and an opaque themed background
+on Windows 10.
 
-Release builds publish the companion as an unpackaged x64 NativeAOT folder with
-the Windows App SDK runtime bundled. The .NET code is compiled into the native
-executable; a managed .NET runtime installation is not required. Keep the entire
-HaloBattery folder together. The build references only WinUI, input/composition
-and runtime components; unused AI, machine-learning, search and widget components
-are not included. Generated JSON metadata and explicit roots for dynamically
-created XAML retain the protocol and UI activation paths while trimming unused
-framework code. The separate native publish tree is added after Python dependency
-analysis to avoid collecting its DLLs twice.
-Wallpaper image formats, fonts and native language resources are retained.
-Each native publish uses a clean staging directory; a failed build leaves the
-previous output in place. Release PDBs remain in intermediate build output and
-are archived separately by CI for 90 days instead of being included in the app.
-Clean-machine deployment still needs verification before a stable release.
+Release packages bundle the Windows App SDK, native graphics libraries and all
+required fonts, catalogs and resources. No external Python or .NET runtime is
+needed. Keep the complete application folder together. Closing the last Settings
+window releases temporary page/gallery resources; the child exits after about
+45 idle seconds once accepted saves finish. The background tray process continues
+monitoring devices.
 
-For source builds, install .NET SDK 10.0.404, generate the application icon with
-`python tools/make_icon.py halo.ico`, then run `./scripts/build_settings.ps1`
-in PowerShell. Its default output is `.build/settings-ui`; the Python host can
-find that folder during development. `-OutputDirectory`,
-`-IntermediateDirectory`, `-NuGetConfig` and `-PackagesDirectory` allow an
-isolated build cache and an explicitly configured offline package feed. The
-default Auto mode uses NativeAOT for self-contained Release. Debug and explicit
-verification builds remain JIT; `-PublishMode Jit` is an explicit fallback.
-`-SelfContained $false` supports development with matching shared runtimes.
-The pinned native build toolchain is cached in a dedicated build directory via
-`-ToolchainCache`; `-OfflineToolchain` requires its already verified archives.
-`scripts/build_exe.bat` and both release workflows include this publish step
-before freezing Python. No SDK or shared runtime installer is run by the script.
+For source builds, use the pinned .NET SDK 10.0.404 and the supported PowerShell
+publisher described in [Building](building.md). The application icon is committed
+as `assets/halo.ico`; no icon-generation step is required. NativeAOT is the default
+for self-contained Release publication. Debug, verification and explicit
+`-PublishMode Jit` builds use the managed development path. The publisher uses
+fresh staging and retains a previous publication in a named backup for review,
+including any portable data stored there. No SDK or shared-runtime installer is
+run by the publisher.
 
 Open **Settings** from the tray menu. Changes apply immediately and are saved;
 there is no separate Save button. Position, size, monitor and the navigation
-panel state are restored before the window is shown. Closing Settings releases its companion process and memory. Reopening restores
+panel state are restored before the window is shown. Closing Settings releases temporary resources and allows the idle child process to exit. Reopening restores
 the saved page and scroll position while the app splash covers loading.
 Window preferences are stored natively in `settings-window.json` inside the
 active installed or portable profile. Settings remain available when no devices are
@@ -223,11 +206,11 @@ settings are preserved during replacement.
 
 ## SmartScreen and antivirus warnings
 
-Windows SmartScreen may warn about an unrecognized app on first launch, because the file is not code-signed: **More info → Run anyway**. Some antivirus tools flag unsigned Python apps by mistake (usually a generic `!ml` detection). The release is built by GitHub Actions straight from this repository, with public build logs; if you would rather not trust it, run it from source (see below).
+Windows SmartScreen may warn about an unrecognized app on first launch, because the file is not code-signed: **More info → Run anyway**. Unsigned builds may also trigger antivirus heuristics. Verify downloads against their release checksums and review the [code-signing policy](code-signing.md). The release is built by GitHub Actions straight from this repository, with public build logs; if you would rather not trust it, run it from source (see below).
 
 ## Portable mode
 
-To keep the settings, the log and the battery history next to the app instead of in `%APPDATA%\HaloBattery` (for a USB stick or a folder you sync), create an empty file named `portable.txt` in the app's folder, next to `HaloBattery.exe` (or `halo_battery.pyw` when running from source), and restart the app. The folder must be writable: if it is not (e.g. inside `C:\Program Files`), the app keeps using `%APPDATA%\HaloBattery`. Settings are not moved over by themselves: copy `config.json` from `%APPDATA%\HaloBattery` to keep them. **Start with Windows** still adds an entry to the registry of the current user.
+To keep the settings, the log and the battery history next to the app instead of in `%APPDATA%\HaloBattery` (for a USB stick or a folder you sync), create an empty file named `portable.txt` in the app's folder, next to `HaloBattery.exe`, and restart the app. The folder must be writable: if it is not (e.g. inside `C:\Program Files`), the app keeps using `%APPDATA%\HaloBattery`. Settings are not moved over by themselves: copy `config.json` from `%APPDATA%\HaloBattery` to keep them. **Start with Windows** still adds an entry to the registry of the current user.
 
 Setup shows the installation folder and remembers a previous custom location.
 Choose a folder writable by your Windows account; administrator permission is
@@ -249,15 +232,14 @@ folder recursively, which would also remove portable user data.
 
 ## Run from source
 
-1. Install [Python 3.10+](https://www.python.org/downloads/) with **Add python.exe to PATH** checked.
-2. Download or clone this repository somewhere permanent, e.g. `C:\Tools\HaloBattery`.
-3. Install .NET SDK 10.0.404 for the native settings window. From the repository
-   root, run `python -m pip install -r requirements/requirements.txt`,
-   `python tools/make_icon.py halo.ico`, then `./scripts/build_settings.ps1`
-   in PowerShell. Keep its `.build/settings-ui` output in place.
-4. Run `scripts\install_and_run.bat`, then right-click the tray icon → **Settings… → General → Start with Windows**.
+Clone this repository and follow [Building](building.md) for SDK 10.0.404,
+PowerShell 7.2+, native prerequisites, tests and publication. Run `HaloBattery.exe`
+from the complete published folder. For a single headless poll, use
+`HaloBattery.exe --probe --json` from that folder; it does not initialize XAML.
+Enable **Settings > General > Start with Windows** only from a permanent folder.
 
-`scripts\probe.bat` polls once and prints what was found in a console window. `scripts\build_exe.bat` builds the app yourself into `dist\HaloBattery`. Releases are built automatically: pushing a tag like `v1.8.0` makes GitHub Actions build the app and attach the zip (`.github/workflows/release.yml`).
+Release packaging and the separate signed and unsigned-draft CI paths are also
+described in Building. A local build does not publish a release.
 
 ## Phone Link mobile battery
 

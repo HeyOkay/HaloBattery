@@ -11,11 +11,13 @@ public sealed class SchedulingTests
         public override long TimestampFrequency => 1;
         public override long GetTimestamp() => Seconds;
     }
-    private sealed class Provider(string name, Func<CancellationToken, Task<IReadOnlyList<DeviceStatus>>> poll) : IDeviceProvider
+    private sealed class Provider(string name, Func<CancellationToken, Task<IReadOnlyList<DeviceStatus>>> poll) : IDeviceProvider, IProviderHealth, IRefreshIntervalProvider
     {
         public int Calls;
         public string Name => name;
         public IReadOnlyList<string> Diagnostics => [];
+        public IReadOnlyList<string> ReadErrors { get; set; } = [];
+        public double? RefreshInterval { get; set; }
         public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default)
         { Interlocked.Increment(ref Calls); return poll(cancellationToken); }
     }
@@ -175,6 +177,110 @@ public sealed class SchedulingTests
         gate.SetResult([new("mouse", "Wrong late result", 100)]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadFailureGreysCachedBatteryButSuccessfulSnapshotCanRemoveIt(bool unknown)
+    {
+        var clock = new Clock();
+        IReadOnlyList<DeviceStatus> values = [new("mouse", "Mouse", 75, Charging: true, Full: true)];
+        var provider = new Provider("mouse", _ => Task.FromResult(values));
+        using var scheduler = new PollingCoordinator([new(provider)], clock);
+        await scheduler.PollOnceAsync();
+        provider.ReadErrors = ["receiver busy: native read error 32"];
+        values = [];
+        var failed = await scheduler.PollOnceAsync(force: true);
+        Assert.Contains("receiver busy", Assert.Single(failed.Errors).Value);
+        Assert.Contains(failed.Diagnostics.Single().Lines, line => line.Contains("native read error 32", StringComparison.Ordinal));
+        var stale = Assert.Single(failed.Statuses);
+        Assert.Equal(75, stale.Level);
+        Assert.False(stale.Online);
+        Assert.False(stale.ChargingKnown);
+        Assert.False(stale.Charging);
+        Assert.False(stale.Full);
+        Assert.False(stale.Asleep);
+        Assert.True(stale.PollingStale);
+        Assert.Empty(failed.FreshKeys);
+        provider.ReadErrors = [];
+        values = unknown ? [new("mouse", "Mouse", null)] : [];
+        clock.Seconds += 5;
+        var retry = await scheduler.PollOnceAsync();
+        Assert.Empty(retry.Errors);
+        if (unknown) Assert.Null(Assert.Single(retry.Statuses).Level);
+        else Assert.Empty(retry.Statuses); // A clean missing-device result respects keep_disconnected=false.
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExplicitRefreshOrResumeResetsBackoffAndPermitsAnImmediateRetry(bool resume)
+    {
+        var clock = new Clock();
+        int mode = 0;
+        var provider = new Provider("mouse", _ => mode switch
+        {
+            0 => Task.FromResult<IReadOnlyList<DeviceStatus>>([new("mouse", "Mouse", 75)]),
+            1 => throw new IOException("receiver busy"),
+            _ => Task.FromResult<IReadOnlyList<DeviceStatus>>([new("mouse", "Mouse", 40)])
+        });
+        provider.RefreshInterval = 2.5;
+        using var scheduler = new PollingCoordinator([new(provider)], clock);
+        await scheduler.PollOnceAsync();
+        mode = 1;
+        await scheduler.PollOnceAsync(force: true);
+        clock.Seconds += 5;
+        await scheduler.PollOnceAsync();
+        clock.Seconds += 10;
+        await scheduler.PollOnceAsync();
+        void Reset()
+        {
+            if (resume) { scheduler.Suspend(); scheduler.Resume(); }
+            else scheduler.RequestRefresh(); // Also used by device-arrival/reconnect notifications.
+        }
+        Reset();
+        var retried = await scheduler.PollOnceAsync();
+        Assert.Equal(5, provider.Calls); // No sixty-second circuit wait after explicit recovery.
+        Assert.Equal(75, Assert.Single(retried.Statuses).Level);
+        Assert.True(Assert.Single(retried.Statuses).PollingStale);
+        Assert.Single(retried.Errors);
+        clock.Seconds += 4;
+        await scheduler.PollOnceAsync();
+        Assert.Equal(5, provider.Calls);
+        clock.Seconds++;
+        mode = 2;
+        var recovered = await scheduler.PollOnceAsync();
+        Assert.Equal(6, provider.Calls); // New failure starts at five seconds again.
+        Assert.Equal(40, Assert.Single(recovered.Statuses).Level);
+        Assert.False(Assert.Single(recovered.Statuses).PollingStale);
+        Assert.Empty(recovered.Errors);
+        Assert.Equal("mouse", Assert.Single(recovered.FreshKeys));
+    }
+
+    [Fact]
+    public async Task TimedOutReaderKeepsItsConcurrencyLeaseWhileDeferredPeersProgress()
+    {
+        var gate = Gate();
+        var blocked = new Provider("blocked", _ => gate.Task);
+        var first = Value("first");
+        var deferred = Value("deferred");
+        using var scheduler = new PollingCoordinator([new(blocked, Timeout: TimeSpan.FromMilliseconds(30)), new(first), new(deferred)], maxConcurrentReaders: 2);
+        try
+        {
+            var initial = await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Single(initial.Errors);
+            Assert.Equal("first", Assert.Single(initial.Statuses).Key);
+            Assert.Equal(0, deferred.Calls);
+            var next = await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(1, blocked.Calls);
+            Assert.Equal(1, deferred.Calls);
+            Assert.Equal(2, next.Statuses.Count);
+            scheduler.RequestRefresh();
+            await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(1, blocked.Calls); // Manual refresh never replaces a timed-out native lease.
+        }
+        finally { gate.TrySetResult([]); }
+    }
+
     [Fact]
     public async Task SuspendInvalidatesOldGenerationAndResumeRefreshes()
     {
@@ -293,6 +399,8 @@ public sealed class SchedulingTests
         var provider = Value();
         Assert.Throws<ArgumentException>(() => new PollingCoordinator([new(provider), new(provider)]));
         Assert.Throws<ArgumentException>(() => new PollingCoordinator([new(provider, Timeout: TimeSpan.Zero)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PollingCoordinator([new(provider)], maxConcurrentReaders: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PollingCoordinator([new(provider)], maxConcurrentReaders: 129));
     }
 
     [Theory]

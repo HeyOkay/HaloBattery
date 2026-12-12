@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "version": "2.0.0",
-  "provenance": "Accepted Stage 4.3c single-executable NativeAOT payload; EXE SHA256 67A1243F4E89733F465534E547A726A3D41162100A1F7139A4EEF454DAEAEF7D",
+  "provenance": "Reviewed single-executable NativeAOT dependency/resource inventory. The rebuilt application executable is verified separately.",
   "policy": "Own HaloBattery.exe is rebuilt/signed and verified separately; all other runtime dependency/resource bytes are reviewed and pinned.",
   "files": [
     {

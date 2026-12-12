@@ -1,6 +1,8 @@
 {
   "code": "en",
   "messages": {
+    "notification.update_blocked_elevated": "Updates are disabled while HaloBattery is running as administrator. Close it and start it normally to update.",
+    "notification.update_auto_unsigned": "Automatic installation is disabled for unsigned or untrusted builds. Choose the update action to install manually.",
     "choice.auto": "Automatic",
     "choice.black": "Black",
     "choice.off": "Off",

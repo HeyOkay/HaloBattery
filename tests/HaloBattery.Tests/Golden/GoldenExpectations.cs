@@ -32,7 +32,7 @@ public static class GoldenExpectations
         ["Asus"] = 604,
         ["SteelSeries"] = 70,
         ["TurtleBeach"] = 29,
-        ["Pulsar"] = 77,
+        ["Pulsar"] = 85,
         ["CompxBatchOne"] = 61,
         ["HyperXBatchTwo"] = 53,
         ["KeyboardTransactions"] = 87,

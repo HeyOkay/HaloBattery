@@ -1,22 +1,40 @@
 # Building HaloBattery
 
-Use Windows x64, PowerShell 7.2+ and the existing .NET SDK **10.0.404** selected
-by `global.json` (roll-forward disabled). Python is not a build or test
-prerequisite. Provision prerequisites separately and deliberately; ordinary
-local publication never downloads a toolchain. Keep local SDK, dependency,
-build and artifact paths on D:. Do not install prerequisites on C: without
-explicit permission.
+Use Windows x64, PowerShell 7.2+ and .NET SDK **10.0.404**, selected by
+`global.json` with roll-forward disabled. Python is not a build or test
+prerequisite. The application runtime is bundled; users do not need to install
+.NET to run a release package.
+
+## Install the pinned SDK
+
+If the exact SDK is missing, run the explicit bootstrap from the repository root:
+
+```powershell
+./scripts/install-dotnet-sdk.ps1
+$env:DOTNET_ROOT = Join-Path $PWD '.tools/dotnet'
+$env:PATH = "$env:DOTNET_ROOT;$env:PATH"
+dotnet --version
+```
+
+The bootstrap installs SDK 10.0.404 into `.tools/dotnet` by default. To choose
+another location, pass `-InstallDirectory <path>` and set `DOTNET_ROOT` to that
+same location. Use `-WhatIf` to inspect the intended action first. SDK selection
+above affects the current shell. `dotnet --version` must print `10.0.404` before
+building. Ordinary build and release commands use existing prerequisites;
+provisioning is a separate, explicit step.
 
 ## Build and test
 
 From the repository root:
 
 ```powershell
-$env:HALOBATTERY_BUILD_ROOT = 'D:/Dev/HaloBattery/build'
-$env:NUGET_PACKAGES = 'D:/Dev/NuGet/packages'
 dotnet build HaloBattery.sln --configuration Release
 dotnet test HaloBattery.sln --no-build --configuration Release --settings tests/native-accounting.runsettings
 ```
+
+To place intermediates or the NuGet cache elsewhere, set
+`HALOBATTERY_BUILD_ROOT` and `NUGET_PACKAGES` to your chosen directories before
+building. No particular drive letter is required.
 
 Core contains providers, persistence, localization and rendering without WinUI.
 Tray and Host supply the native tray/runtime implementation.
@@ -29,7 +47,13 @@ saves finish. There is no separately shipped `HaloBattery.UI.exe` or
 
 Keep `tests/golden/`, rendering references and the SHA-pinned JSON under
 `tests/HaloBattery.Tests/Fixtures/` intact. Full serialized tests replay the
-entire golden corpus in both orders without Python or real hardware.
+golden corpus in both orders without Python or real hardware. The eight Dark
+Project ME5 Pro wake-timer observations are replayed through real provider
+scenarios using recorded 100 ns clock inputs via the existing awake-time
+injection. This checks how those dependencies affect provider behavior; it does
+not assert that the live Windows uptime clock equals a recorded value.
+Deliberate bug fixes may differ from a recorded Python result; document each changed expectation at
+the adapter and in `CHANGELOG.md` rather than weakening the reference corpus.
 
 ## Clean release publication and packaging
 
@@ -39,17 +63,18 @@ explicit inputs, verifies its artifact/dependency graph, then creates the ZIP,
 optional installer and `SHA256SUMS.txt`. It restores the caller's environment
 when finished. It does not sign, install, commit or publish anything.
 
-Use fresh, separate D: publication, intermediate and artifact directories and
-an existing reviewed toolchain cache/compiler:
+Use fresh, separate publication, intermediate and artifact directories and an
+existing reviewed toolchain cache/compiler. This example keeps generated files
+under `.build` in the checkout:
 
 ```powershell
 ./scripts/build_release.ps1 `
-  -PublishDirectory D:/Dev/HaloBattery/release/publish `
-  -OutputDirectory D:/Dev/HaloBattery/release/artifacts `
-  -IntermediateDirectory D:/Dev/HaloBattery/release/build `
-  -ToolchainCache D:/Dev/HaloBattery/settings-aot-toolchain `
-  -PackagesDirectory D:/Dev/NuGet/packages `
-  -CompilerPath D:/Dev/HaloBattery/inno/ISCC.exe `
+  -PublishDirectory .build/release/publish `
+  -OutputDirectory .build/release/artifacts `
+  -IntermediateDirectory .build/release/build `
+  -ToolchainCache .build/settings-aot-toolchain `
+  -PackagesDirectory .build/packages `
+  -CompilerPath .build/tools/inno/ISCC.exe `
   -RequireInstaller
 ```
 
@@ -83,7 +108,7 @@ self-contained native dependency/resource tree; no external Python or .NET
 runtime installation is needed.
 
 `scripts/verify_release_artifact.ps1` checks the EXE version/x64 PE/zero CLR
-directory, stock HIDAPI hash, absence of CoreCLR/JIT/PDB/Python/test artifacts,
+directory, repository-pinned HIDAPI hash, absence of CoreCLR/JIT/PDB/Python/test artifacts,
 and exact dependency/resource allowlist in `scripts/release-artifact-files.json`.
 The allowlist pins reviewed non-EXE bytes, including vendor AppSDK resources;
 DLLs are not pruned by guesswork. With `-BuildRoot`, the validator also checks
@@ -104,14 +129,19 @@ The publisher restores with committed NuGet locks and validates full archive
 hashes before publication. Native cache validation uses
 `scripts/settings-aot-toolchain.lock.json` and
 `scripts/get_settings_aot_toolchain.ps1`. Ordinary builds only validate existing
-inputs. An explicit `initialize_release_toolchain.ps1 -Cache <D-path>
--AllowDownload` can provision the pinned cache separately; CI invokes it in its
-ephemeral runner directory. It checks official-origin archive hashes, bounded
-safe extraction, file bytes and Microsoft signatures. It never installs to C:.
+inputs. Provision the pinned native cache explicitly when needed:
+
+```powershell
+./scripts/initialize_release_toolchain.ps1 `
+  -Cache .build/settings-aot-toolchain -AllowDownload
+```
+
+CI provisions its own ephemeral runner cache. Provisioning checks official-origin
+archive hashes, bounded safe extraction, file bytes and Microsoft signatures.
 
 Inno Setup is pinned to **6.7.4**. `scripts/get_inno.ps1` verifies the official
 portable installer's SHA-256 and publisher before extracting it. Supply an
-explicit D: `-ToolsDirectory`; `-InstallerPath` reuses an existing downloaded
+explicit `-ToolsDirectory`; `-InstallerPath` reuses an existing downloaded
 installer. Extracting the compiler is separate from compiling/installing
 HaloBattery. A missing local compiler must be reported, not silently installed.
 
@@ -141,21 +171,22 @@ disposable folders; `tests.yml` runs it on every pull request.
 Normal per-user installation creates its uninstall/shortcut/optional-autostart
 entries. For local tests without touching real user registry/profile state,
 compile the explicit `IsolatedVerification`/`SandboxDir` variant into a fresh
-D: sandbox. This variant suppresses those integrations and is test-only; it is
+sandbox. This variant suppresses those integrations and is test-only; it is
 not the distributable installer. Record separately which variant and payload
 were compiled, installed, upgraded, probed and uninstalled. Never imply an
 unsigned local sandbox check verifies production signing or public distribution.
 
 Compilation and unit tests supplement actual installation/live checks. Verify
 the exact candidate before authorized publication, retaining evidence and
-leaving Desktop/user profiles unchanged.
+preserving unrelated installations and user profiles.
 
 ## CI and release publication
 
 `tests.yml`, `prerelease.yml` and `release.yml` use Windows runners, pinned
 .NET 10.0.404, full serialized tests, locked native inputs and artifact gates.
-The historical unsigned-1.18.0 exception workflow is retired; it is not a v2
-unsigned-publication fallback. The README badge renderer also uses PowerShell.
+The historical unsigned-1.18.0 exception is retired. A separate, explicit v2
+unsigned-draft path is described below; it does not bypass signing failures in
+`release.yml`. The README badge renderer also uses PowerShell.
 
 Ordinary manual `release.yml` runs create unsigned preview artifacts only.
 Stable `v<version>` tags require reviewed main ancestry and the complete
@@ -172,3 +203,30 @@ explicitly select `publish_prerelease=true` for that branch to publish a unique
 tags/releases and never rewrites old candidates. The normal stable updater
 continues to consume the latest stable release. Interrupted drafts are retained
 for inspection rather than automatically overwritten or deleted.
+
+## Unsigned v2 draft preparation
+
+While SignPath Foundation production signing is pending,
+[`unsigned-release.yml`](../.github/workflows/unsigned-release.yml) prepares a
+separate unsigned v2 draft from an explicitly selected source ref:
+
+```powershell
+gh workflow run unsigned-release.yml --repo HeyOkay/HaloBattery `
+  --ref '<reviewed-source-ref>' `
+  -f tag=v2.0.0 -f confirm_unsigned=UNSIGNED-RELEASE `
+  -f draft=true -f prerelease=false -f enable_attestation=true
+```
+
+Replace the ref placeholder with the reviewed branch or commit containing the
+workflow. This command requests CI work and creates a new tag/draft; it is not a
+local build command. Keep `draft=true` for review. The workflow validates the
+canonical version and exact dispatched source, builds/tests the NativeAOT
+payload, verifies package hashes and optionally generates/verifies provenance.
+It refuses an existing release or draft and never replaces an existing tag or
+asset; an existing tag must point to the dispatched commit.
+
+**The app and installer are unsigned and await SignPath Foundation production
+signing.** Provenance attestation is not code signing. This draft path uses no
+SignPath credentials and does not change `release.yml` or production activation.
+See [Signing](signing.md#separate-unsigned-v2-draft) for all dispatch inputs and
+the distinction between draft review and publication.

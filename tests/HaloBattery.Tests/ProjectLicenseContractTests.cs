@@ -11,7 +11,7 @@ public sealed class ProjectLicenseContractTests
     private static string Repo => ProviderContractTests.FindRepository();
 
     [Fact]
-    public void AuthorsNoticeContainsTheFullCanonicalGplAndOptionalCommercialAlternative()
+    public void AuthorsNoticeContainsTheFullCanonicalGplWithoutAnAlternativeLicenseOffer()
     {
         byte[] canonical = File.ReadAllBytes(Path.Combine(Repo, "LICENSE"));
         Assert.Equal(35149, canonical.Length);
@@ -35,9 +35,9 @@ public sealed class ProjectLicenseContractTests
         Assert.Equal(SettingsLinks.Project, notice.Source);
         Assert.Contains(license, notice.Text);
         Assert.EndsWith(File.ReadAllText(Path.Combine(Repo, "docs", "licenses", "HaloBattery-legacy-MIT.txt"), Encoding.UTF8).Trim(), notice.Text);
-        Assert.Contains("Dual licensing:", notice.Text);
-        Assert.Contains("optional proprietary alternative", notice.Text);
-        Assert.Contains("Commercial use is permitted under the GPL", notice.Text);
+        Assert.DoesNotContain("Dual licensing:", notice.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("optional proprietary alternative", notice.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("commercial license", notice.Text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Third-party components retain their own licenses.", notice.Text);
     }
 
@@ -46,7 +46,8 @@ public sealed class ProjectLicenseContractTests
     {
         string readme = File.ReadAllText(Path.Combine(Repo, "README.md"), Encoding.UTF8);
         Assert.Contains("GPL-3.0-only", readme);
-        Assert.Contains("dual licensing", readme, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("dual licensing", readme, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("commercial license", readme, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("MIT licensed, see", readme);
 
         byte[] legacy = File.ReadAllBytes(Path.Combine(Repo, "docs", "licenses", "HaloBattery-legacy-MIT.txt"));

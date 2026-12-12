@@ -226,8 +226,7 @@ if (-not (Test-Path -LiteralPath $NuGetConfig -PathType Leaf)) { throw "Missing 
 if (-not $PackagesDirectory) {
     $PackagesDirectory = $env:NUGET_PACKAGES
     if (-not $PackagesDirectory) {
-        if (-not (Test-Path -LiteralPath 'D:\')) { throw 'Set -PackagesDirectory to an existing development dependency location.' }
-        $PackagesDirectory = 'D:\Dev\NuGet\packages'
+        $PackagesDirectory = Join-Path $repository '.build/packages'
     }
 }
 if ($PackagesDirectory) {
@@ -302,8 +301,9 @@ try {
         throw $promotionError
     }
     if ($previousMoved) {
-        try { Remove-OwnedPublishDirectory $backupDirectory }
-        catch { Write-Warning "Published successfully; old output remains at $backupDirectory. $_" }
+        # A previous portable publication can contain profiles or unrelated files.
+        # Keep it for explicit review instead of recursively deleting user data.
+        Write-Host "Previous publication retained at $backupDirectory. Review it before removing it."
     }
     Write-Host "HaloBattery single executable published to $OutputDirectory (self-contained: $contained, AOT: $aot)."
 } finally {

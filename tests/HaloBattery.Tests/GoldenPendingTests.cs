@@ -12,7 +12,7 @@ public sealed class GoldenPendingTests
     public void EveryEntryNamesExactlyOneCorpusObservation()
     {
         var identities = Corpus.Value.Observations.GroupBy(GoldenPending.Identity, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
-        Assert.NotEmpty(GoldenPending.Entries);
+        Assert.Empty(GoldenPending.Entries); // The complete frozen corpus is now replayable.
         Assert.All(GoldenPending.Entries, entry => Assert.Equal(1, identities.GetValueOrDefault(entry.Identity)));
         Assert.Equal(GoldenPending.Entries.Count, Corpus.Value.Observations.Count(GoldenPending.IsPending));
     }
@@ -25,9 +25,6 @@ public sealed class GoldenPendingTests
     /// </summary>
     private static readonly (string Provider, string Callable, int Count, string Reason)[] AllowedPending =
     [
-        ("pulsar", "me5_awake_seconds", 8,
-            "Returns the exporting PC's QueryUnbiasedInterruptTime uptime, which no C# run can reproduce; " +
-            "Me5AwakeSecondsRecordsAndTheCSharpClockHaveTheSameShape checks the shape instead."),
     ];
 
     [Fact]
@@ -43,14 +40,14 @@ public sealed class GoldenPendingTests
     [Fact]
     public void Me5AwakeSecondsRecordsAndTheCSharpClockHaveTheSameShape()
     {
-        // The pending records stay listed (their exact value is the exporting host's uptime),
-        // but they and the C# clock must agree on shape: no inputs or I/O, and a finite,
+        // The eight values replay as clock dependencies in their real provider fixtures.
+        // Separately smoke-check the actual Windows clock: no inputs or I/O, and a finite,
         // non-negative number of seconds that does not run backwards.
         var records = Corpus.Value.Observations.Where(observation => observation.Provider == "pulsar" && observation.Callable == "me5_awake_seconds").ToArray();
         Assert.Equal(8, records.Length);
         Assert.All(records, record =>
         {
-            Assert.True(GoldenPending.IsPending(record));
+            Assert.False(GoldenPending.IsPending(record));
             Assert.Empty(record.Inputs.EnumerateObject());
             Assert.Equal(0, record.Record.GetProperty("transport").GetArrayLength());
             Assert.Equal(0, record.Record.GetProperty("enumeration").GetArrayLength());
@@ -98,7 +95,8 @@ public sealed class GoldenPendingTests
     public void GroupComparisonFailsUnlistedMismatchesAndListedRecordsThatReplay()
     {
         var unlisted = Corpus.Value.Observations.First(observation => !GoldenPending.IsPending(observation));
-        var listed = Corpus.Value.Observations.First(GoldenPending.IsPending);
+        var listed = Corpus.Value.Observations.First(observation => observation != unlisted);
+        using var pending = GoldenPending.PendingForTest(listed);
         string Key(GoldenObservation observation) => observation.Record.GetRawText();
 
         Assert.Null(GoldenGroups.Compare("exact", [unlisted], Key, [Key(unlisted)], null));
@@ -115,7 +113,8 @@ public sealed class GoldenPendingTests
     [Fact]
     public async Task PerRecordRunnerFailsAListedObservationThatReplays()
     {
-        var listed = Corpus.Value.Observations.First(GoldenPending.IsPending);
+        var listed = Corpus.Value.Observations.First();
+        using var pending = GoldenPending.PendingForTest(listed);
         var registry = new GoldenAdapterRegistry([new AlwaysReplays(listed)]);
         var error = await Assert.ThrowsAnyAsync<Exception>(() => new GoldenReplayRunner(registry).ReplayAsync([listed]));
         Assert.Contains("replay now", error.Message);

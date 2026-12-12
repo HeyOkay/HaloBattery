@@ -16,11 +16,12 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
     private readonly Func<UpdateCleanupResult,CancellationToken,Task<bool>>? commitCleanup;
     private readonly IInstalledVersionRegistry installedVersions;
     private readonly Func<string?> runningExecutable;
+    private readonly UpdateProcessSecurity security;
     public WindowsUpdateInstaller(Func<UpdateCleanupResult,CancellationToken,Task<bool>>? commitCleanup=null)
         : this(commitCleanup,new WindowsInstalledVersionRegistry(),()=>Environment.ProcessPath) { }
     internal WindowsUpdateInstaller(Func<UpdateCleanupResult,CancellationToken,Task<bool>>? commitCleanup,
-        IInstalledVersionRegistry installedVersions,Func<string?> runningExecutable)
-    { this.commitCleanup=commitCleanup;this.installedVersions=installedVersions;this.runningExecutable=runningExecutable; }
+        IInstalledVersionRegistry installedVersions,Func<string?> runningExecutable,UpdateProcessSecurity? security=null)
+    { this.commitCleanup=commitCleanup;this.installedVersions=installedVersions;this.runningExecutable=runningExecutable;this.security=security??UpdateProcessSecurity.Current; }
     private static string Canonical(string value)=>UpdateCommandLine.NormalizePath(value);
     private static string DirectoryPrefix(string value)=>Path.EndsInDirectorySeparator(value)?value:value+Path.DirectorySeparatorChar;
     // Owned NativeAOT publish layout, not arbitrary files placed next to the executable.
@@ -51,6 +52,7 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
     {
         try
         {
+            if(security.IsElevated)return new(false,"notification.update_blocked_elevated",InstalledBuild:false);
             if(!context.AllowInstall)return new(false,"Automatic installation is unavailable for this launch.",InstalledBuild:false);
             if(!OperatingSystem.IsWindows())return new(false,"Installation requires Windows.",InstalledBuild:false);
             string app=Canonical(context.ApplicationDirectory),exe=Canonical(context.ExecutablePath);
@@ -135,6 +137,7 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
     }
     public async Task CleanupCompletedAsync(UpdateRuntimeContext context,CancellationToken cancellationToken)
     {
+        if(security.IsElevated)return; // Retain recovery evidence for the next normal launch.
         if(!context.AllowInstall)return; // QA/read-only launches must never mutate application rollback/staging.
         string app=Canonical(context.ApplicationDirectory),journal=Path.Combine(app,JournalName);
         if(!File.Exists(journal))return;

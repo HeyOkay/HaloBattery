@@ -61,6 +61,7 @@ public sealed class UpdateParityTests : IDisposable
     [Fact]
     public void AutoInstallIsTypedExplicitOptInAndRoundTrips()
     {
+        Assert.False(new UpdatePreferences().AutoInstallEnabled);
         // Python #631 key name "update_auto" (halo_battery.pyw DEFAULTS), default off, typed boolean.
         var defaults=ConfigStore.CreateDefaults();Assert.False(defaults["update_auto"]!.GetValue<bool>());Assert.False(defaults.ContainsKey("auto_install_updates"));
         Assert.True(ConfigStore.IsValidSetting("update_auto",JsonValue.Create(true)));Assert.False(ConfigStore.IsValidSetting("update_auto",JsonValue.Create("true")));Assert.False(ConfigStore.IsValidSetting("update_auto",JsonValue.Create(1)));
@@ -99,9 +100,93 @@ public sealed class UpdateParityTests : IDisposable
     {
         byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"),("HaloBattery/hidapi.dll","library"));var http=Http(zip);using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller();
         installer.OnLaunch=request=>{Assert.Equal(0,owner.Exits);Assert.Contains(owner.Commits,c=>c.Kind=="install");Assert.True(File.Exists(Path.Combine(request.PayloadDirectory,"HaloBattery.exe")));};
-        using var service=new ApplicationUpdateService(Context(),owner.Callbacks,new(true,true),client,installer);
+        using var service=new ApplicationUpdateService(new UpdateProcessSecurity(false,_=>true),Context(),owner.Callbacks,new(true,true),client,installer);
         await service.CheckAsync();await service.AutomaticAttempt;var state=service.Snapshot;Assert.Equal("installing",state.Status);Assert.Equal(100,state.Progress);Assert.Equal(1,installer.Launches);Assert.Equal(1,owner.Exits);
         var intent=Assert.Single(owner.Commits,c=>c.Kind=="install");Assert.Equal("2.0.0",intent.Changes["update_from"]!.GetValue<string>());Assert.Equal("2.1.0",intent.Changes["update_target"]!.GetValue<string>());Assert.Equal("2.1.0",intent.Changes["whats_new_notes"]!["version"]!.GetValue<string>());
+    }
+    [Fact]
+    public async Task UnsignedBuildStillRequiresAnExplicitManualInstallAfterOptIn()
+    {
+        byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip);using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller();
+        using var service=new ApplicationUpdateService(new UpdateProcessSecurity(false,_=>false),Context(),owner.Callbacks,new(true,true),client,installer);
+        await service.CheckAsync();await service.AutomaticAttempt.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("available-unsigned",service.Snapshot.Status);Assert.Equal(1,http.Handler.Requests);Assert.Equal(0,installer.Launches);Assert.Equal(0,owner.Exits);
+        Assert.DoesNotContain(owner.Commits,c=>c.Kind=="install");Assert.False(Directory.Exists(Context().StagingDirectory));
+        Assert.True(await service.StartUpdateAsync());Assert.Equal(1,installer.Launches);Assert.Equal(1,owner.Exits);
+    }
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public async Task UnsignedBuildCannotAutoDownloadWithSavedOrNewOptIn(bool manualCheck,bool configureOptIn)
+    {
+        byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip);using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller();
+        using var service=new ApplicationUpdateService(new UpdateProcessSecurity(false,_=>false),Context(),owner.Callbacks,new(true,!configureOptIn),client,installer);
+        if(configureOptIn)service.Configure(true,true);
+        await service.CheckAsync(manualCheck);await service.AutomaticAttempt.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("available-unsigned",service.Snapshot.Status);Assert.Equal(1,http.Handler.Requests);Assert.Equal(0,installer.Launches);Assert.Equal(0,owner.Exits);
+        Assert.DoesNotContain(owner.Commits,c=>c.Kind is "install" or "auto-failure");Assert.Empty(owner.Opened);Assert.False(Directory.Exists(Context().StagingDirectory));
+    }
+    [Fact]
+    public async Task SignedBuildCannotAutomaticallyInstallUnsignedPayloadOrKeepRedownloadingIt()
+    {
+        byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip);using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller();var context=Context();
+        using var service=new ApplicationUpdateService(new UpdateProcessSecurity(false,path=>path==context.ExecutablePath),context,owner.Callbacks,new(true,true),client,installer);
+        await service.CheckAsync();await service.AutomaticAttempt.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("available-unsigned",service.Snapshot.Status);Assert.Null(service.Snapshot.Progress);Assert.False(service.HandoffActive);
+        Assert.Equal(2,http.Handler.Requests);Assert.Equal(0,installer.Launches);Assert.Equal(0,owner.Exits);Assert.Empty(owner.Opened);Assert.DoesNotContain(owner.Commits,c=>c.Kind=="install");
+        Assert.True(Assert.Single(owner.Commits,c=>c.Kind=="auto-failure").Changes[AutoUpdatePolicy.FailureKey]!["blocked"]!.GetValue<bool>());
+        Assert.Empty(Directory.EnumerateFiles(context.StagingDirectory,"*",SearchOption.AllDirectories));
+        await service.CheckAsync();await service.AutomaticAttempt.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(3,http.Handler.Requests);Assert.Equal(0,installer.Launches);
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ElevatedProcessCannotCheckScheduleDownloadInstallOrRestoreCachedOffer(bool autoOptIn)
+    {
+        byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip);using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller();
+        var prefs=new UpdatePreferences(true,autoOptIn,0,"2.1.0","https://example.test/release",UpdatePackageClient.Repository);
+        using var service=new ApplicationUpdateService(new UpdateProcessSecurity(true,_=>throw new InvalidOperationException("Signature inspection must not run while elevated.")),Context(),owner.Callbacks,prefs,client,installer);
+        service.StartScheduler();service.Configure(false,false);service.Configure(true,true);
+        Assert.Equal("blocked-elevated",(await service.CheckAsync()).Status);Assert.Equal("blocked-elevated",(await service.CheckAsync(false)).Status);
+        Assert.False(await service.StartUpdateAsync());Assert.Empty(service.Snapshot.Version);Assert.Null(service.Snapshot.Release);Assert.False(service.Snapshot.InstallOk);Assert.False(service.HandoffActive);
+        Assert.Equal(0,http.Handler.Requests);Assert.Equal(0,installer.Cleanups);Assert.Equal(0,installer.Launches);Assert.Equal(0,owner.Exits);Assert.Empty(owner.Commits);Assert.Empty(owner.Opened);
+        Assert.Equal(2,owner.Notices.Count);Assert.All(owner.Notices,n=>Assert.Equal("notification.update_blocked_elevated",n.Kind));Assert.False(Directory.Exists(Context().StagingDirectory));
+    }
+    [Fact]
+    public async Task ElevatedInstallerRefusesDirectLaunchAndRetainsVerifiedRecoveryInputs()
+    {
+        var fixture=RecoveryFixture("installed");var registry=new FakeInstalledVersionRegistry(fixture.Context.ApplicationDirectory);int commits=0;
+        var installer=new WindowsUpdateInstaller((_,_)=>{commits++;return Task.FromResult(true);},registry,()=>fixture.Context.ExecutablePath,new UpdateProcessSecurity(true,_=>true));
+        var preserved=new[]{fixture.Journal,fixture.Backup,fixture.Staged,fixture.Target}.ToDictionary(path=>path,File.ReadAllBytes);
+        var eligibility=installer.GetEligibility(fixture.Context);Assert.False(eligibility.Allowed);Assert.Equal("notification.update_blocked_elevated",eligibility.Reason);
+        var release=new UpdateReleaseInfo("2.1.0",new Uri(UpdatePackageClient.ReleasesUrl),"","",null,0,"","",null);
+        await Assert.ThrowsAsync<IOException>(()=>installer.PrepareAndLaunchAsync(new(fixture.Context,release,Path.GetDirectoryName(fixture.Staged)!),CancellationToken.None));
+        await installer.CleanupCompletedAsync(fixture.Context,CancellationToken.None);
+        foreach(var (path,bytes)in preserved)Assert.Equal(bytes,File.ReadAllBytes(path));
+        Assert.Equal(0,commits);Assert.Equal(0,registry.Opens);
+    }
+    [Fact]
+    public void MissingAndUnsignedExecutablesFailOfflineSignaturePolicy()
+    {
+        string unsigned=Path.Combine(root,"unsigned.exe");File.WriteAllText(unsigned,"MZunsigned fixture");
+        Assert.False(UpdateProcessSecurity.HasTrustedSignature(unsigned));Assert.False(UpdateProcessSecurity.HasTrustedSignature(Path.Combine(root,"missing.exe")));
+    }
+    [Fact]
+    public void GuardMessagesAreLocalizedAndUsedBySettingsInEverySupportedLocale()
+    {
+        var localizer=new HaloBattery.Core.Localization.Localizer();Assert.Equal(12,localizer.Languages.Count);
+        foreach(string language in localizer.Languages.Keys)
+        {
+            foreach(var (status,key)in new[]{("blocked-elevated","notification.update_blocked_elevated"),("available-unsigned","notification.update_auto_unsigned")})
+            {
+                string text=localizer.Translate(key,language);Assert.False(string.IsNullOrWhiteSpace(text));Assert.DoesNotContain("{",text);
+                Assert.Equal(text,HaloBattery.Settings.SettingsUpdatePresentation.Message(localizer,language,status,"2.0.0","2.1.0",""));
+                if(language!="en")Assert.NotEqual(localizer.Translate(key,"en"),text);
+            }
+        }
     }
     [Fact]
     public async Task DurableIntentFailurePreventsRunnerAndExit()

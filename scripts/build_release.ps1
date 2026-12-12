@@ -5,7 +5,7 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [Parameter(Mandatory)][string]$IntermediateDirectory,
     [Parameter(Mandatory)][string]$ToolchainCache,
-    [string]$PackagesDirectory = 'D:/Dev/NuGet/packages',
+    [string]$PackagesDirectory,
     [ValidateSet('stable','pre-release')][string]$Channel = 'stable',
     [string]$CommitSha,
     [string]$CompilerPath,
@@ -14,6 +14,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+if (-not $PackagesDirectory) {
+    $PackagesDirectory = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path (Split-Path $PSScriptRoot -Parent) '.build/packages' }
+}
 foreach ($path in @($PublishDirectory,$OutputDirectory,$IntermediateDirectory,$ToolchainCache,$PackagesDirectory)) {
     $full = [IO.Path]::GetFullPath($path)
     if ($full.TrimEnd('\','/') -eq [IO.Path]::GetPathRoot($full).TrimEnd('\','/')) { throw 'Use a dedicated release directory, not a volume root.' }
@@ -21,7 +24,6 @@ foreach ($path in @($PublishDirectory,$OutputDirectory,$IntermediateDirectory,$T
         $item=Get-Item -LiteralPath $cursor -Force -ErrorAction SilentlyContinue
         if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Linked release path: $cursor" }
     }
-    if ($env:GITHUB_ACTIONS -ne 'true' -and $full -notmatch '^[dD]:\\') { throw 'Local Stage 4.4 build/package/dependency paths must be on D:.' }
 }
 $environmentBefore = @{}
 foreach ($entry in Get-ChildItem Env: | Where-Object Name -Like 'HALOBATTERY_*') { $environmentBefore[$entry.Name] = $entry.Value }

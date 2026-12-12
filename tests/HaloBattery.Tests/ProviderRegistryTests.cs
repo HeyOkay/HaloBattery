@@ -1,6 +1,9 @@
 using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Config;
 using HaloBattery.Core.Providers;
+using HaloBattery.Core.Providers.Generic;
+using HaloBattery.Core.Presentation;
+using HaloBattery.Core.Localization;
 using HaloBattery.Core.Scheduling;
 using HaloBattery.Core.Transport;
 using NSubstitute;
@@ -10,6 +13,34 @@ namespace HaloBattery.Tests;
 
 public sealed class ProviderRegistryTests
 {
+    [Fact]
+    public void EveryAdmittedFamilyHasASettingsEntryAndLabelsInEveryCatalog()
+    {
+        // Bluetooth has its dedicated toggle; source-held Lamzu SW and Endgame 4K
+        // stay outside the normal provider settings, as in SettingsBindingContractTests.
+        var expected = ProviderRegistry.AdmittedNames.Where(name => name is not ("bluetooth" or "lamzu_sw" or "endgame_4k"))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(expected, SettingsParityCatalog.FamilyNames.Order(StringComparer.Ordinal));
+        var localizer = new Localizer();
+        foreach (var language in localizer.Languages.Values)
+            foreach (string name in expected)
+                Assert.True(language.Messages["provider." + name] is JsonValue value && value.TryGetValue<string>(out string? label) && !string.IsNullOrWhiteSpace(label),
+                    language.Code + " is missing provider." + name);
+    }
+
+    [Fact]
+    public void GenericDefinitionAdmissionMatchesEmbeddedResourcesAndConcreteRegistrations()
+    {
+        const string prefix = "HaloBattery.ProtocolDefinitions.";
+        var embedded = typeof(GenericHidDefinitions).Assembly.GetManifestResourceNames()
+            .Where(name => name.StartsWith(prefix, StringComparison.Ordinal) && name.EndsWith(".json", StringComparison.Ordinal))
+            .Select(name => name[prefix.Length..^5]).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(GenericHidDefinitions.Names.Order(StringComparer.Ordinal), embedded);
+        var generic = ProviderRegistry.Create(hid: Substitute.For<IHidTransport>()).OfType<GenericHidProtocolProvider>().ToArray();
+        Assert.Equal(embedded, generic.Select(provider => provider.Definition.Name).Order(StringComparer.Ordinal));
+        Assert.All(generic, provider => Assert.Equal(GenericHidDefinitions.Get(provider.Definition.Name).ProviderName ?? provider.Definition.Name, provider.Name));
+    }
+
     [Fact]
     public void ExplicitAdmissionIsLazyAndDoesNotRunHardwareOrCacheReaders()
     {

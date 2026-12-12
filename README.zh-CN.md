@@ -62,11 +62,13 @@
 | 文件 | 使用方法 |
 | --- | --- |
 | `HaloBattery-<version>-setup.exe` | 推荐。运行安装程序即可为当前用户安装，无需管理员权限，并会添加开始菜单项。 |
-| `HaloBattery-<version>.zip` | 将整个压缩包解压到单独的文件夹，保留 `_internal` 文件夹，然后运行 `HaloBattery.exe`。 |
+| `HaloBattery-<version>.zip` | 将整个压缩包解压到单独的文件夹，保留所有 DLL、资源和子文件夹，然后运行 `HaloBattery.exe`。 |
+
+2.x 版本使用 C# 编写，并通过 NativeAOT 编译。安装包包含自包含的 x64 `HaloBattery.exe`，无需安装 Python 或额外的 .NET 运行时。原生进程负责设备监控和托盘界面；WinUI 3 设置界面按需以同一可执行文件的子进程打开，关闭并空闲后会自动退出。
 
 如需验证下载文件，请将其 SHA-256 哈希值与同一发布页中 `SHA256SUMS.txt` 的对应条目进行比较。
 
-<a href="docs/features.md"><img src="docs/readme/links/zh-features.svg" align="middle" alt="功能与设置"></a> · <a href="docs/features.md#portable-mode"><img src="docs/readme/links/zh-portable.svg" align="middle" alt="便携模式"></a> · <a href="docs/features.md#run-from-source"><img src="docs/readme/links/zh-source.svg" align="middle" alt="从源码运行"></a>
+<a href="docs/features.md"><img src="docs/readme/links/zh-features.svg" align="middle" alt="功能与设置"></a> · <a href="docs/features.md#portable-mode"><img src="docs/readme/links/zh-portable.svg" align="middle" alt="便携模式"></a> · <a href="docs/building.md"><img src="docs/readme/links/zh-source.svg" align="middle" alt="从源码构建"></a>
 
 ## 支持的设备
 
@@ -96,7 +98,7 @@
 2. 移动鼠标以唤醒设备。
 3. 如果设备使用 USB 接收器，但仍不显示电量，请拔下接收器再重新插入。
 4. 在托盘菜单中选择**诊断**，按照<a href="#添加你的设备"><img src="docs/readme/links/zh-add-device.svg" align="middle" alt="添加你的设备"></a>中的说明发送报告。
-5. **提示“python312.dll was not found”**，或**开机启动**提示程序正在临时文件夹中运行：程序可能直接从 ZIP 中启动，或仅复制了 `HaloBattery.exe`。请将整个 ZIP 解压到独立文件夹，再从中运行 `HaloBattery.exe`。
+5. 如果 Windows 提示缺少 DLL 或资源，或**开机启动**提示程序正在临时文件夹中运行，请将整个 ZIP 解压到独立文件夹，保留所有附带文件，再运行其中的 `HaloBattery.exe`。
 
 设置、日志和诊断报告位于 `%APPDATA%\HaloBattery`（<a href="docs/features.md#portable-mode"><img src="docs/readme/links/zh-portable.svg" align="middle" alt="便携模式"></a>下位于程序自己的文件夹）。诊断报告开头的 `data folder:` 行会显示实际使用的文件夹。
 
@@ -110,8 +112,10 @@
 
 设备协议来自 OpenRazer、HeadsetControl、Solaar、rivalcfg、G-Helper 等开源项目，以及社区提供的抓包和测试记录。**<a href="docs/credits.md"><img src="docs/readme/links/zh-credits.svg" align="middle" alt="完整致谢 →"></a>**
 
+## 许可证
+
 从 **v2.0.0** 起，HaloBattery 项目代码采用 **GNU GPLv3（仅限第 3 版，`GPL-3.0-only`）**，详见 <a href="LICENSE"><img src="docs/readme/links/license.svg" align="middle" alt="LICENSE"></a>，并附有[第 7 条额外许可](LICENSE-EXCEPTION.txt)，允许按各自适用条款与 Svg.Custom、Windows App SDK 和 WebView2 组合分发。已发布的 **v1.18.0 及更早版本仍保留 MIT 许可**，原始声明见[旧版 MIT 许可证](docs/licenses/HaloBattery-legacy-MIT.txt)。
 
-**双重许可（Dual Licensing）：** 版权所有者可就其拥有的权利提供用于专有集成的独立商业许可。GPL 本身允许商业使用，商业许可只是可选方案。第三方代码、字体、图标和运行时组件保留各自的许可；组合二进制文件的分发仍须完成[依赖许可审查](docs/migration/phase4-stage4-installer-and-release.md)。
+贡献采用相同的 GPL-3.0-only 条款及额外许可，无需签署贡献者许可协议或转让版权。第三方代码、字体、图标和运行时组件保留各自的许可证和署名要求，详见[致谢](docs/credits.md)及附带的许可证声明。
 
 <a href="docs/privacy.md"><img src="docs/readme/links/zh-privacy.svg" align="middle" alt="隐私说明"></a> · <a href="docs/code-signing.md"><img src="docs/readme/links/zh-signing.svg" align="middle" alt="代码签名政策"></a>

@@ -1,6 +1,8 @@
 {
   "code": "fr",
   "messages": {
+    "notification.update_blocked_elevated": "Les mises à jour sont désactivées lorsque HaloBattery est exécuté en tant qu'administrateur. Fermez-le et relancez-le normalement pour le mettre à jour.",
+    "notification.update_auto_unsigned": "L'installation automatique est désactivée pour les versions non signées ou non fiables. Choisissez l'action de mise à jour pour installer manuellement.",
     "choice.auto": "Automatique",
     "choice.black": "Sombre",
     "choice.off": "D\u00e9sactiv\u00e9e",

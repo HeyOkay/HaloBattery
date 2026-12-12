@@ -4,6 +4,7 @@ dist/
 
 # Unified .NET / WinUI application
 .build/
+.tools/
 ui/**/bin/
 ui/**/obj/
 src/**/bin/

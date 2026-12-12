@@ -8,8 +8,4 @@ These are modified static subsets of the official Google Sans variable source pi
 
 Copyright, exact pinned OFL1.1 and TRADEMARKS notices ship with the assets. The copyright header declares no RFN; modifying/autohinting does not require renaming the UI family. There is no Google endorsement. Typeface source, tool versions, options, output names/hints and SHA-256 are in SOURCE.json.
 
-The reproducible preparation script for the current assets is:
-D:/Ai/Codex/2026-12-05/halobattery-google-sans-hinted/generate-hinted.py
-Its SHA-256 is recorded in SOURCE.json. It runs the specifically authorized fonttools4.60.1 and ttfautohint1.8.4 from that D: evidence folder. Both are build-only tools, not application dependencies. Inputs, candidate modes, hinting/metadata logs and comparisons are retained alongside.
-
-The protected generate.py is unchanged and remains the historical opsz18, unhinted recipe. It does NOT generate the Stage4.2d hinted assets; do not treat it as the current recipe.
+The historical preparation recipe is identified by its SHA-256 in SOURCE.json. Tool versions, options, source URLs and output hashes are retained there. The application consumes the reviewed font bytes; no font-generation tool is required for application builds.

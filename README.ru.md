@@ -62,11 +62,13 @@
 | Файл | Как установить |
 | --- | --- |
 | `HaloBattery-<version>-setup.exe` | Рекомендуемый вариант. Запустите установщик. Он установит приложение для вашей учётной записи и добавит ярлык в меню «Пуск». Права администратора не требуются. |
-| `HaloBattery-<version>.zip` | Распакуйте весь архив в отдельную папку и запустите `HaloBattery.exe`. Папка `_internal` должна лежать рядом с ним. |
+| `HaloBattery-<version>.zip` | Распакуйте весь архив в отдельную папку и запустите `HaloBattery.exe`. Сохраните все DLL, ресурсы и подпапки рядом с ним. |
+
+Версия 2.x написана на C# и скомпилирована с NativeAOT. Пакеты содержат один самодостаточный x64 `HaloBattery.exe`; Python и отдельная установка .NET Runtime не нужны. Нативный процесс следит за устройствами и рисует интерфейс трея. Настройки на WinUI 3 открываются по запросу в дочернем процессе того же EXE и выгружаются после закрытия и простоя.
 
 Чтобы проверить скачанный файл, сравните его хеш SHA-256 со значением в `SHA256SUMS.txt` из того же выпуска.
 
-<a href="docs/features.md"><img src="docs/readme/links/ru-features.svg" align="middle" alt="Возможности и настройки"></a> · <a href="docs/features.md#portable-mode"><img src="docs/readme/links/ru-portable.svg" align="middle" alt="Портативный режим"></a> · <a href="docs/features.md#run-from-source"><img src="docs/readme/links/ru-source.svg" align="middle" alt="Запуск из исходников"></a>
+<a href="docs/features.md"><img src="docs/readme/links/ru-features.svg" align="middle" alt="Возможности и настройки"></a> · <a href="docs/features.md#portable-mode"><img src="docs/readme/links/ru-portable.svg" align="middle" alt="Портативный режим"></a> · <a href="docs/building.md"><img src="docs/readme/links/ru-source.svg" align="middle" alt="Сборка из исходников"></a>
 
 ## Поддерживаемые устройства
 
@@ -97,7 +99,7 @@ Halo Battery поддерживает мыши, клавиатуры, гарни
 2. Подвигайте мышью, чтобы разбудить её.
 3. Если заряд по-прежнему не отображается и устройство подключено через USB-приёмник, попробуйте вынуть приёмник из USB-порта и подключить его снова.
 4. Если это не помогло, выберите **«Диагностика…»** в меню значка и отправьте отчёт, как описано в разделе <a href="#как-добавить-устройство"><img src="docs/readme/links/ru-add-device.svg" align="middle" alt="«Как добавить устройство»"></a>.
-5. Если Windows сообщает об отсутствии `python312.dll` или при включении «Запускать вместе с Windows» появляется сообщение о временной папке, распакуйте **весь** ZIP-архив в отдельную папку и запустите оттуда `HaloBattery.exe`. Такая ошибка возникает при запуске прямо из архива или после извлечения только исполняемого файла.
+5. Если Windows сообщает об отсутствии DLL или ресурса, либо при включении «Запускать вместе с Windows» появляется сообщение о временной папке, распакуйте **весь** ZIP-архив в отдельную папку и запустите оттуда `HaloBattery.exe`. Сохраните все файлы пакета вместе.
 
 Настройки, журнал и отчёт хранятся в `%APPDATA%\HaloBattery`. В портативном режиме они находятся в папке приложения. Путь к используемой папке указан в строке `data folder:` в начале отчёта.
 
@@ -111,4 +113,10 @@ Halo Battery поддерживает мыши, клавиатуры, гарни
 
 При реализации протоколов использованы материалы OpenRazer, HeadsetControl, Solaar, rivalcfg, G-Helper и других открытых проектов, а также записи обмена данными и результаты тестов, которыми поделились пользователи. <a href="docs/credits.md"><img src="docs/readme/links/ru-credits.svg" align="middle" alt="Все благодарности →"></a>
 
-Лицензия MIT. <a href="LICENSE"><img src="docs/readme/links/ru-license.svg" align="middle" alt="Текст лицензии"></a> · <a href="docs/code-signing.md"><img src="docs/readme/links/ru-signing.svg" align="middle" alt="Политика подписи кода"></a> · <a href="docs/privacy.md"><img src="docs/readme/links/ru-privacy.svg" align="middle" alt="Конфиденциальность"></a>
+## Лицензия
+
+Начиная с **v2.0.0**, код HaloBattery распространяется по **GPL-3.0-only**, см. <a href="LICENSE"><img src="docs/readme/links/ru-license.svg" align="middle" alt="Текст лицензии"></a>, с [дополнительным разрешением по разделу 7](LICENSE-EXCEPTION.txt) для объединения с Svg.Custom, Windows App SDK и WebView2 на применимых к ним условиях. Опубликованные версии **v1.18.0 и более ранние сохраняют лицензию MIT**; исходное уведомление сохранено в [лицензии прежних версий](docs/licenses/HaloBattery-legacy-MIT.txt).
+
+Вклады принимаются на тех же условиях GPL-3.0-only с дополнительным разрешением; CLA и передача авторских прав не требуются. Сторонний код, шрифты, значки и компоненты среды выполнения сохраняют свои лицензии и требования к указанию авторства. См. [благодарности](docs/credits.md) и уведомления в пакете.
+
+<a href="docs/code-signing.md"><img src="docs/readme/links/ru-signing.svg" align="middle" alt="Политика подписи кода"></a> · <a href="docs/privacy.md"><img src="docs/readme/links/ru-privacy.svg" align="middle" alt="Конфиденциальность"></a>

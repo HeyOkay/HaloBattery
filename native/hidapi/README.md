@@ -8,12 +8,12 @@ Use existing Python 3, x64 MSVC and Windows SDK files. This workflow does not in
 
 ```powershell
 pwsh -File native/hidapi/build-and-test.ps1 `
-  -OutputRoot 'D:\Ai\HaloBattery\hidapi-lifetime-candidate' `
-  -MsvcRoot 'D:\Dev\MSVC\VC\Tools\MSVC\14.44.35207' `
-  -SdkIncludeRoot 'C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0' `
-  -SdkLibRoot 'D:\Dev\WindowsSDK\Lib\10.0.26100.0' `
-  -OfficialDll 'D:\Dev\hidapi-0.15.0\hidapi.dll' `
-  -SourceArchive 'D:\Dev\sources\hidapi-0.15.0-source.zip'
+  -OutputRoot (Join-Path $PWD '.build/hidapi-lifetime-candidate') `
+  -MsvcRoot '<MSVC-root>' `
+  -SdkIncludeRoot '<Windows-SDK-include>' `
+  -SdkLibRoot '<Windows-SDK-lib>' `
+  -OfficialDll '<official-hidapi.dll>' `
+  -SourceArchive '<source-archive.zip>'
 ```
 
 Replace the tool paths with actual existing paths. `MsvcRoot` contains `bin/Hostx64/x64`, `include` and `lib/x64`; `SdkIncludeRoot` contains `ucrt/shared/um/winrt`; `SdkLibRoot` contains `um/x64` and `ucrt/x64`. `-PythonExecutable` optionally selects an existing Python executable. `-SourceArchive` is optional: without it, the script downloads only the exact pinned source archive from GitHub into the output directory. An offline archive must be the same ZIP, not the Windows binary package.
@@ -33,18 +33,18 @@ Success writes `preparation-receipt.json`: source provenance, repository input h
 
 ```powershell
 python native/hidapi/prepare_and_verify.py verify `
-  --output-root 'D:\Ai\HaloBattery\hidapi-lifetime-candidate' `
-  --official-dll 'D:\Dev\hidapi-0.15.0\hidapi.dll' `
-  --dumpbin 'D:\Dev\MSVC\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\dumpbin.exe'
+  --output-root (Join-Path $PWD '.build/hidapi-lifetime-candidate') `
+  --official-dll '<official-hidapi.dll>' `
+  --dumpbin '<MSVC-root>\bin\Hostx64\x64\dumpbin.exe'
 ```
 
 The DLL is optimized `/O2 /MT /Zi /W3 /WX /DHIDAPI_THREAD_ERROR_DLLMAIN` with matching native PDBs. Static CRT retains the official KERNEL32-only imported-DLL footprint; all 28 export names and ordinals are checked against the pinned official DLL, both images must be x64, and the original DLL must still have its pinned hash. The existing public HIDAPI signatures and opaque-handle ABI are unchanged; `DllMain` is the CRT-called entry point, not an export. No new managed dependency is required.
 
 ## Default application build binding
 
-Normal C# builds and NativeAOT publishes use `native/hidapi/bin/win-x64/hidapi.dll` automatically. The source, copied build output and publish output are SHA-256 checked by repository MSBuild targets. The required artifact hash is `6D537BC7BFE05AA947177A036309D9C00FA6AB57C28284F9C539F27982B4D627` (535552 bytes). A missing or mismatched file fails the build; the official unpatched DLL is never substituted. `HALOBATTERY_HIDAPI_PATH` remains an explicit path override, but its contents must have that same reviewed hash. No temporary D:/Ai path or global D:/Dev copy is needed.
+Normal C# builds and NativeAOT publishes use `native/hidapi/bin/win-x64/hidapi.dll` automatically. The source, copied build output and publish output are SHA-256 checked by repository MSBuild targets. The required artifact hash is `6D537BC7BFE05AA947177A036309D9C00FA6AB57C28284F9C539F27982B4D627` (535552 bytes). A missing or mismatched file fails the build; the official unpatched DLL is never substituted. `HALOBATTERY_HIDAPI_PATH` remains an explicit path override, but its contents must have that same reviewed hash. No machine-specific dependency location is needed.
 
-`scripts/prepare_migration_hidapi.ps1 -DestinationDirectory <absolute-directory>` stages this exact verified artifact and its BSD license offline. It performs no download, application installation or global dependency replacement. Output copying is unconditional to prevent a newer stale destination from winning PreserveNewest.
+`scripts/prepare_hidapi.ps1 -DestinationDirectory <absolute-directory>` stages this exact verified artifact and its BSD license offline. It performs no download, application installation or global dependency replacement. Output copying is unconditional to prevent a newer stale destination from winning PreserveNewest.
 
 The artifact is pinned for reproducible packaging. Rebuilding the reviewed source is NOT claimed to reproduce identical bytes: the recipe includes COFF timestamps, PDB identities and the historical absolute debug path. A replacement rebuild requires its own native tests, provenance receipt and reviewed hash update. `pinned-artifact.json` identifies the upstream commit, source archive, patch/source hashes, x64 ABI and license. Never silently update the pin or accept an arbitrary override hash.
 

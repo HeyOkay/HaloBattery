@@ -1303,7 +1303,7 @@ keyboards and AULA F108 receivers, `3554:fa0a` with every other Compx receiver -
 so a matching ID elsewhere never authorizes a Flow request.
 
 Source: Lofree Control HUB (`lofree.tech/home`, bundle `index-BTVblIUr.js`),
-recorded in [`providers/lofree.py`](../providers/lofree.py) and
+recorded in [`providers/lofree.py`](https://github.com/HeyOkay/HaloBattery/blob/761a1f2aa51b0c00f17c5337576f8f874a095ee7/providers/lofree.py) and
 [PR #169](https://github.com/HeyOkay/HaloBattery/pull/169).
 Its 17-byte output frame uses report ID `08`, keyboard flag `80` at index 5,
 and a checksum whose complete-frame sum is `55`. Command `03` must report online

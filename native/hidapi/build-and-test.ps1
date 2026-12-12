@@ -17,7 +17,7 @@ $officialSha = 'D4C05BA2138CB5259A7F796464B5EAA63B9F8F67BB5CB003F96989244EE01583
 if (-not [IO.Path]::IsPathRooted($OutputRoot)) { throw 'OutputRoot must be absolute' }
 $OutputRoot = [IO.Path]::GetFullPath($OutputRoot)
 if ($OutputRoot -notmatch '^[A-Za-z]:\\.+') {
-    throw 'OutputRoot must be a fresh directory below a local drive root (for example D:\... or C:\...)'
+    throw 'OutputRoot must be a fresh absolute directory below a local drive root'
 }
 $parent = $OutputRoot
 while ($parent) {

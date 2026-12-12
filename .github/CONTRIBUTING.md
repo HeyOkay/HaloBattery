@@ -59,11 +59,11 @@ If there is no such project, and the maker's app (or web driver) shows the batte
 3. Start Wireshark and start a capture on the **USBPcap** interface that has your receiver or cable. If you are not sure which one, try each until moving the mouse makes packets appear.
 4. **Start the maker's app** and wait until it shows the battery level. If it has a battery or device page, open it.
 5. Wait approximately 10 seconds, then stop the capture.
-6. Select **File в†’ Save As** and save as `.pcapng`. Upload the file (for example with WeTransfer or Google Drive) and put the link in your issue.
+6. Select **File > Save As** and save as `.pcapng`. Upload the file (for example with WeTransfer or Google Drive) and put the link in your issue.
 
 If the capture has no packets from the maker's app, change one setting in the app (for example the DPI) during the capture and then change it back. That shows whether the capture sees the app at all.
 
-Bluetooth devices: Halo Battery shows the level that Windows itself reports. If **Settings в†’ Bluetooth & devices** shows no battery for your device, Halo Battery cannot show one either.
+Bluetooth devices: Halo Battery shows the level that Windows itself reports. If **Settings > Bluetooth & devices** shows no battery for your device, Halo Battery cannot show one either.
 
 ## 3. Pull requests
 
@@ -77,17 +77,15 @@ AI coding agents: read [AGENTS.md](../AGENTS.md) first.
 - Add .NET unit tests in `tests/HaloBattery.Tests/` for short or garbage replies, null/0/100/out-of-range levels, device disappearance, unknown charging state and malformed settings. Use fake transports: no network or real hardware in tests. Preserve the immutable `tests/golden/` observations and SHA-pinned `Fixtures/` provenance/model tables; never weaken replay or edge-case assertions. Run from the repository root with .NET SDK 10.0.404:
 
   ```powershell
-  $env:HALOBATTERY_BUILD_ROOT = 'D:/Dev/HaloBattery/build'
-  $env:NUGET_PACKAGES = 'D:/Dev/NuGet/packages'
   dotnet build HaloBattery.sln --configuration Release
   dotnet test HaloBattery.sln --no-build --configuration Release --settings tests/native-accounting.runsettings
   ```
 
-- Add a line to `CHANGELOG.md` under `[Unreleased]`. For a device, also add a row to the table in `docs/devices.md` and a section in `docs/protocols.md` that tells how the device is read and names the source.
-- The unified C# host is `ui/HaloBattery.Settings/`; Core stays WinUI-free and Tray is a native adapter library. Tests and current builds require no Python interpreter or source tree. Historical Python release workflows are deferred to Stage 4.4 and do not establish C# release readiness.
-- Native dependency locks, compiler pins and verified local packaging are described in [Building](../docs/building.md). Use existing prerequisites and D: output/dependency locations; ordinary builds must not install toolchains or regenerate locks. Keep NuGet graph and complete-archive hash pins consistent during a separately reviewed dependency update.
+- Add user-visible changes to `CHANGELOG.md`, creating an `[Unreleased]` section for changes after the latest release. For a device, also add a row to `docs/devices.md` and a section to `docs/protocols.md` that explains how the device is read and names the source.
+- `src/HaloBattery.App/` publishes the single NativeAOT `HaloBattery.exe`. Core, Tray and Host stay WinUI-free; the native tray process launches the same EXE with `--settings` for the on-demand WinUI child implemented in `ui/HaloBattery.Settings/`. Keep the complete native dependency/resource folder. Tests and builds require no Python interpreter or source tree.
+- SDK provisioning, native dependency locks, compiler pins and packaging are described in [Building](../docs/building.md). If SDK 10.0.404 is missing, explicitly run `scripts/install-dotnet-sdk.ps1` and select that SDK in the current shell. Ordinary builds must not install toolchains or regenerate locks. Keep NuGet graph and complete-archive hash pins consistent during a separately reviewed dependency update.
 - Do not change `HaloBatteryReleaseVersion` in `Directory.Build.props` (currently `2.0.0`); only a "Release X.Y.Z" pull request changes it.
-- Before authorized publication, install/load the exact candidate and verify its affected behavior in the target application. Build/test success does not replace live verification. Preserve `installer/HaloBattery.iss` AppId; C# installer/release checks remain Stage 4.4 work.
+- Before authorized publication, install/load the exact candidate and verify its affected behavior in the target application. Build/test success does not replace live verification. Preserve the upgrade `AppId` in `installer/HaloBattery.iss`.
 - In the description (the template asks for it) write:
   - which issue it closes;
   - the source of the protocol;
@@ -96,6 +94,16 @@ AI coding agents: read [AGENTS.md](../AGENTS.md) first.
 - The `Tests` check must pass; a maintainer then squash-merges it. No approval is required for `pre-release`, but maintainers should still read the diff.
 
 Look at the open issues and pull requests first, so that two people do not do the same work.
+
+### Contribution license
+
+Submit project-code contributions under the same **GPL-3.0-only** terms in
+[LICENSE](../LICENSE), together with the existing Section 7 additional permission
+in [LICENSE-EXCEPTION.txt](../LICENSE-EXCEPTION.txt). No contributor license
+agreement (CLA) or copyright assignment is required. Contributors retain their
+copyright. Preserve existing copyright notices, dependency licenses and
+attributions; third-party material retains its applicable terms. Published
+versions through 1.18.0 retain their original MIT license.
 
 ## 4. Branches and releases
 
@@ -113,7 +121,7 @@ Look at the open issues and pull requests first, so that two people do not do th
   `STABLE_RELEASE_IMMUTABILITY_ENABLED=true` variable. The workflow uploads to a
   new draft, verifies asset digests and provenance attestations, then publishes.
   It refuses existing releases/drafts; inspect a partial failure before recovery.
-  See [Building](../docs/building.md#stable-release-publication).
+  See [Building](../docs/building.md#ci-and-release-publication).
 - Hotfix: branch `hotfix/<name>` from `main`, pull request into `main` (code-owner approval).
 - After **every** release or hotfix, merge `main` back into `pre-release` (fast-forward when possible), so the two never drift apart.
 - **Test builds**: every push to `pre-release` runs tests and builds Actions

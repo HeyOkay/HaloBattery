@@ -1,6 +1,8 @@
 {
   "code": "ja",
   "messages": {
+    "notification.update_blocked_elevated": "管理者として実行している間、HaloBattery の更新は無効です。終了して通常の方法で起動してから更新してください。",
+    "notification.update_auto_unsigned": "署名がない、または信頼できないビルドの自動インストールは無効です。更新操作を選択して手動でインストールしてください。",
     "choice.auto": "\u81ea\u52d5",
     "choice.black": "\u9ed2",
     "choice.off": "\u30aa\u30d5",

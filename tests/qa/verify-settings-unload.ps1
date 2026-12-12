@@ -1,14 +1,14 @@
 #Requires -Version 7.2
 # Opt-in NativeAOT live regression. QA opens without activation; WM_CLOSE targets only the verified child HWND.
-# All evidence/profile writes are confined to a fresh D: run; no real devices, input injection, forced GC or Kill.
-param([Parameter(Mandatory)][string]$Publish,[Parameter(Mandatory)][string]$Run,[ValidateRange(1,3)][int]$Cycles=2,[ValidateRange(46,90)][int]$DeadlineSeconds=60,[switch]$Licenses,[Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedExeSHA256)
+# All evidence/profile writes are confined to a fresh isolated run; no real devices, input injection, forced GC or Kill.
+param([Parameter(Mandatory)][string]$Publish,[Parameter(Mandatory)][string]$Run,[Parameter(Mandatory)][string]$SandboxRoot,[ValidateRange(1,3)][int]$Cycles=2,[ValidateRange(46,90)][int]$DeadlineSeconds=60,[switch]$Licenses,[Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedExeSHA256)
 $ErrorActionPreference='Stop'
-$taskRoot=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Run)).TrimEnd('\','/')
+$taskRoot=[IO.Path]::GetFullPath($SandboxRoot).TrimEnd('\','/')
 $Run=[IO.Path]::GetFullPath($Run)
-if($Run -notmatch '^[dD]:\\' -or $Run.StartsWith('D:\Program Files\',[StringComparison]::OrdinalIgnoreCase) -or !$Run.StartsWith($taskRoot+'\',[StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $Run)){throw 'Use a fresh task D evidence directory'}
+if(!$Run.StartsWith($taskRoot+'\',[StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $Run)){throw 'Use a fresh evidence directory within SandboxRoot'}
 foreach($path in @($Run,$Publish)){for($cursor=[IO.Path]::GetFullPath($path);$cursor;$cursor=[IO.Path]::GetDirectoryName($cursor)){$entry=Get-Item -LiteralPath $cursor -Force -ErrorAction SilentlyContinue;if($entry -and ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Reparse path refused'}}}
 $Publish=[IO.Path]::GetFullPath($Publish)
-if($Publish -notmatch '^[dD]:\\' -or $Publish.StartsWith('D:\Program Files\',[StringComparison]::OrdinalIgnoreCase)){throw 'Use an isolated D publication, never the installed application'}
+if(!$Publish.StartsWith($taskRoot+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Use an isolated publication within SandboxRoot, never the installed application'}
 $exe=Join-Path $Publish 'HaloBattery.exe';$sha=(Get-FileHash $exe -Algorithm SHA256).Hash
 if($sha -ine $ExpectedExeSHA256){throw 'Candidate SHA-256 differs from the intended exact executable'}
 $null=New-Item -ItemType Directory -Path $Run

@@ -231,7 +231,7 @@ public sealed class AutomaticUpdateServiceTests : IDisposable
     }
     private static UpdatePreferences Auto(JsonNode? failure = null) => new(true, true, HasAutoFailure: failure is not null, AutoFailure: failure);
     private ApplicationUpdateService Service(Owner owner, Handler handler, FakeInstaller installer, UpdatePreferences prefs) =>
-        new(Context(), owner.Callbacks, prefs, new HttpClient(handler), installer, new FixedClock()) { AutomaticWaitInterval = TimeSpan.FromMilliseconds(5) };
+        new(new UpdateProcessSecurity(false, _ => true), Context(), owner.Callbacks, prefs, new HttpClient(handler), installer, new FixedClock()) { AutomaticWaitInterval = TimeSpan.FromMilliseconds(5) };
 
     [Fact]
     public async Task AutomaticWaitsForSettingsOrFullScreenBeforeStartingAndNeverBlocks()
@@ -309,7 +309,7 @@ public sealed class AutomaticUpdateServiceTests : IDisposable
     public async Task AutomaticAttemptSkipsNonInstalledRunsWithoutRecordingAFailure(bool launchGuard)
     {
         var owner = new Owner(); var handler = Http(); var installer = new FakeInstaller { Allowed = false, InstalledBuild = false };
-        using var service = new ApplicationUpdateService(Context(allowInstall: !launchGuard), owner.Callbacks, Auto(), new HttpClient(handler), installer, new FixedClock()) { AutomaticWaitInterval = TimeSpan.FromMilliseconds(5) };
+        using var service = new ApplicationUpdateService(new UpdateProcessSecurity(false, _ => true), Context(allowInstall: !launchGuard), owner.Callbacks, Auto(), new HttpClient(handler), installer, new FixedClock()) { AutomaticWaitInterval = TimeSpan.FromMilliseconds(5) };
         await service.CheckAsync(); await service.AutomaticAttempt;
         await service.CheckAsync(); await service.AutomaticAttempt;
         Assert.Null(owner.Failure()); Assert.DoesNotContain(owner.Commits, c => c.Kind == "auto-failure");

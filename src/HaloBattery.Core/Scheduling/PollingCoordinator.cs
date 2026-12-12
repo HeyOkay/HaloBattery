@@ -58,6 +58,7 @@ public sealed class PollingCoordinator : IDisposable
     private readonly object _gate = new();
     private readonly Slot[] _slots;
     private readonly TimeProvider _time;
+    private readonly int _maxConcurrentReaders;
     private readonly HashSet<string> _fresh = new(StringComparer.Ordinal);
     private readonly HashSet<string> _hidDuplicatesLogged = new(StringComparer.Ordinal); // standard-HID copies already reported
     private readonly HashSet<string> _phoneFallbacksLogged = new(StringComparer.Ordinal); // Phone Link fallbacks already reported
@@ -76,10 +77,13 @@ public sealed class PollingCoordinator : IDisposable
     public QaTimingSnapshot[] ProviderPollHeadTimings => _slots.Select(slot =>
         QaTimingProbe.Read(ref slot.PollHeadTiming, slot.Owner)).ToArray();
 
-    public PollingCoordinator(IEnumerable<PollRegistration> registrations, TimeProvider? timeProvider = null, Action<string>? log = null)
+    public PollingCoordinator(IEnumerable<PollRegistration> registrations, TimeProvider? timeProvider = null, Action<string>? log = null, int maxConcurrentReaders = 8)
     {
         _time = timeProvider ?? TimeProvider.System;
         _log = log;
+        if (maxConcurrentReaders is < 1 or > 128)
+            throw new ArgumentOutOfRangeException(nameof(maxConcurrentReaders));
+        _maxConcurrentReaders = maxConcurrentReaders;
         PollRegistration[] items = registrations.ToArray();
         if (items.Length > 128 || items.Select(r => r.Provider).Distinct(ReferenceEqualityComparer.Instance).Count() != items.Length)
             throw new ArgumentException("At most 128 distinct provider instances are supported.", nameof(registrations));
@@ -215,8 +219,13 @@ public sealed class PollingCoordinator : IDisposable
                 if (slot.Operation is not null || (Now < slot.Due && !RefreshDueLocked(slot) && (!force || slot.Failures > 0))) continue;
                 if (_slots.Any(other => !ReferenceEquals(other, slot) && other.Operation is not null &&
                     (SameReceiver(slot, other) || Conflict(slot.Registration.Provider.Name, other.Registration.Provider.Name)))) continue;
+                bool watch = slot.Registration.Provider is IBackgroundDeviceProvider && slot.Failures < 3;
+                // Long-lived watches have independent slot leases. Bound ordinary readers,
+                // including timed-out native calls, without queuing work behind a stuck call.
+                // The next pump admits deferred slots; their deadlines start on admission.
+                if (!watch && _slots.Count(other => other.Operation is not null && other.Background is null) >= _maxConcurrentReaders) continue;
                 slot.Cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                if (slot.Registration.Provider is IBackgroundDeviceProvider background && slot.Failures < 3)
+                if (watch && slot.Registration.Provider is IBackgroundDeviceProvider background)
                 {
                     var session = new BackgroundSession(slot.Cancellation, _epoch, slot.AdmissionVersion);
                     slot.Background = session;
@@ -347,7 +356,7 @@ public sealed class PollingCoordinator : IDisposable
             slot.Aliases = System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
             slot.Error = error;
             slot.Due = Now + (slot.Failures >= 3 ? 60 : 5 * Math.Pow(2, slot.Failures - 1));
-            slot.Statuses = slot.Statuses.Select(status => status with { Online = false, Charging = false, ChargingKnown = false,
+            slot.Statuses = slot.Statuses.Select(status => status with { Online = false, Charging = false, ChargingKnown = false, Full = false, Asleep = false,
                 PollingStale = true, PollingPaused = false, WakeOnInput = false }).ToArray();
         }
         else if (!isSnapshot)
@@ -553,9 +562,10 @@ public sealed class PollingCoordinator : IDisposable
     }
     public void RequestRefresh()
     {
-        lock (_gate) foreach (Slot slot in _slots) if (slot.Enabled && slot.Failures == 0)
+        lock (_gate) foreach (Slot slot in _slots) if (slot.Enabled)
         {
             slot.Due = 0;
+            slot.Failures = 0; // Explicit refresh/hotplug resets retry delay, not cached health.
             if (slot.Background is { Accepting: true } && slot.Registration.Provider is IBackgroundDeviceProvider background)
                 SignalRefresh(background);
         }
@@ -570,7 +580,7 @@ public sealed class PollingCoordinator : IDisposable
     }
     public void Resume()
     {
-        lock (_gate) { _suspended = false; foreach (Slot slot in _slots) slot.Due = 0; }
+        lock (_gate) { _suspended = false; foreach (Slot slot in _slots) { slot.Due = 0; slot.Failures = 0; } }
     }
     private CancellationTokenSource[] ActiveCancellations() => _slots.Where(s => s.Cancellation is not null).Select(s => s.Cancellation!).ToArray();
     private static async Task CancelSafelyAsync(CancellationTokenSource cancellation)

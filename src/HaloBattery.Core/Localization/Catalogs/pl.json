@@ -1,6 +1,8 @@
 {
   "code": "pl",
   "messages": {
+    "notification.update_blocked_elevated": "Aktualizacje są wyłączone, gdy HaloBattery działa jako administrator. Zamknij aplikację i uruchom ją normalnie, aby zaktualizować.",
+    "notification.update_auto_unsigned": "Automatyczna instalacja jest wyłączona dla niepodpisanych lub niezaufanych wersji. Wybierz aktualizację, aby zainstalować ją ręcznie.",
     "choice.auto": "Automatycznie",
     "choice.black": "Czarny",
     "choice.off": "Wy\u0142\u0105czone",

@@ -16,7 +16,7 @@ function Assert-CachePath([string]$Path) {
     }
     return $full
 }
-if ($Cache -eq [IO.Path]::GetPathRoot($Cache).TrimEnd('\','/') -or ($env:GITHUB_ACTIONS -ne 'true' -and $Cache -notmatch '^[dD]:\\')) { throw 'Use a dedicated D: cache for local toolchain provisioning.' }
+if ($Cache -eq [IO.Path]::GetPathRoot($Cache).TrimEnd('\','/')) { throw 'Use a dedicated toolchain cache, not a volume root.' }
 $null=Assert-CachePath $Cache
 $existing=@(Get-ChildItem -LiteralPath $Cache -Directory -Filter 'inputs-*' -ErrorAction SilentlyContinue)
 if ($existing.Count) { & (Join-Path $PSScriptRoot 'get_settings_aot_toolchain.ps1') -Cache $Cache; exit }

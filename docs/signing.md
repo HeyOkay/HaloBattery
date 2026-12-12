@@ -1,6 +1,6 @@
 # Signing and release publication
 
-The release workflow has three entry points:
+The signed `release.yml` workflow has three entry points:
 
 - An ordinary manual run builds unsigned preview artifacts only.
 - `signpath_test=true` explicitly exercises the complete signing chain from
@@ -12,12 +12,36 @@ Only a successful production verification on a stable tag can reach the
 immutable release publisher. Missing configuration, certificates, credentials or
 signatures fail the run; there is no unsigned publication fallback.
 
-## Historical unsigned release
+## Separate unsigned v2 draft
 
-The one-version unsigned exception for 1.18.0 is historical. Its workflow was
-retired for the NativeAOT migration; it cannot publish v2 artifacts. The normal
-release workflow still excludes the old v1.18.0 tag. No generic unsigned switch,
-signing-error fallback or TEST-to-production publication path is introduced.
+While SignPath Foundation production signing is pending, the separate
+[`unsigned-release.yml`](../.github/workflows/unsigned-release.yml) workflow can
+prepare an explicitly acknowledged **v2.0.0 unsigned draft**. It does not invoke
+SignPath or change the protected signing chain. This is separate from signed
+release publication and the retired one-version 1.18.0 exception.
+
+Use the reviewed source ref and these explicit dispatch inputs:
+
+| Input | Value for draft review |
+| --- | --- |
+| `tag` | `v2.0.0` |
+| `confirm_unsigned` | `UNSIGNED-RELEASE` |
+| `draft` | `true` |
+| `prerelease` | `false` for the stable-version draft |
+| `enable_attestation` | `true` to generate and verify GitHub provenance |
+
+The workflow builds/tests the exact dispatched commit, validates the NativeAOT
+payload and prepares the ZIP, installer and checksums. It creates a new tag and
+draft, or requires an existing tag to resolve to that exact source commit. An
+existing release/draft is refused; no old assets or tags are replaced. Keep
+`draft=true` for review. The workflow also exposes publication through
+`draft=false`; that is a separate publication action, not part of draft
+preparation.
+
+**The application and installer remain unsigned and await SignPath Foundation
+production signing.** Checksums and GitHub attestations establish integrity and
+build provenance; they do not supply Authenticode signatures or Windows trust.
+See [Building](building.md#unsigned-v2-draft-preparation) for the draft command.
 
 ## Job and credential boundaries
 

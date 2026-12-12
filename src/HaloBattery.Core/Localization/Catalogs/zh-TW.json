@@ -1,6 +1,8 @@
 {
   "code": "zh-TW",
   "messages": {
+    "notification.update_blocked_elevated": "HaloBattery 以系統管理員身分執行時，更新已停用。請關閉應用程式並正常啟動後再更新。",
+    "notification.update_auto_unsigned": "未簽署或不受信任的版本已停用自動安裝。請選擇更新操作以手動安裝。",
     "choice.auto": "\u81ea\u52d5",
     "choice.black": "\u9ed1\u8272",
     "choice.off": "\u95dc\u9589",
