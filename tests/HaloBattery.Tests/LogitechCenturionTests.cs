@@ -59,11 +59,42 @@ public sealed class LogitechCenturionTests
     }
     private static HidDeviceInfo X3(string path = "X3") => new(Encoding.UTF8.GetBytes(path), 0x046d, 0x0b45, null, 0, null, null, 0xffa0, 1, 3);
     [Fact]
-    public async Task HeldX3NeverOpensAndDiagnosticNeedsAcknowledgementAndSingleStrictTarget()
+    public async Task X3IsReadDuringNormalPollWithTheCapturedExchange()
+    {
+        // The three 50/23 exchanges captured from a 046D:0B45 receiver: bridge index 3,
+        // battery feature 5, level 78 and a discharging state.
+        var steps = new List<HidReplayStep> { new(HidReplayOperation.Enumerate) { VendorId = 0x046d, Devices = [X3("x3")] } };
+        steps.AddRange(BatteryExchange());
+        steps.Add(new(HidReplayOperation.Read) { Length = 64, TimeoutMilliseconds = 100, Response = Wire("50 23 0b 00 03 10 00 06 00 05 01 4e 50 00") });
+        steps.Add(new(HidReplayOperation.Close));
+        var bus = new MockHidTransport(steps);
+        var status = Assert.Single(await new LogitechCenturionProvider(bus).PollAsync());
+        Assert.Equal("logitech-centurion:0b45", status.Key); Assert.Equal("Logitech PRO X 3 LIGHTSPEED", status.Name);
+        Assert.Equal(78, status.Level); Assert.False(status.Charging); Assert.True(status.ChargingKnown); Assert.Equal("headset", status.Kind);
+        bus.AssertComplete();
+    }
+    [Fact]
+    public async Task X3DisconnectedAndNonX3DevicePathsAreRefusedWithoutLevel()
+    {
+        var disconnected = new List<HidReplayStep> { new(HidReplayOperation.Enumerate) { VendorId = 0x046d, Devices = [X3("x3")] } };
+        disconnected.AddRange(BatteryExchange());
+        disconnected.Add(new(HidReplayOperation.Read) { Length = 64, TimeoutMilliseconds = 100, Response = Wire("50 23 0b 00 03 00 00 00 00") });
+        disconnected.Add(new(HidReplayOperation.Close));
+        var bus = new MockHidTransport(disconnected); var provider = new LogitechCenturionProvider(bus);
+        Assert.Empty(await provider.PollAsync()); Assert.Contains(provider.Diagnostics, s => s.Contains("headset disconnected", StringComparison.Ordinal));
+        bus.AssertComplete();
+        // Normal polling filters on the vendor collection (as it does for the PRO X 2);
+        // the strict interface check belongs to the diagnostic path.
+        foreach (var entries in new HidDeviceInfo[][] { [X3() with { UsagePage = 0xff13 }], [X3() with { Usage = 2 }] })
+        {
+            var other = new MockHidTransport([new(HidReplayOperation.Enumerate) { VendorId = 0x046d, Devices = entries }]);
+            Assert.Empty(await new LogitechCenturionProvider(other).PollAsync()); other.AssertComplete();
+        }
+    }
+    [Fact]
+    public async Task X3DiagnosticNeedsAcknowledgementAndSingleStrictTarget()
     {
         var empty = new MockHidTransport([]); Assert.Null(await new LogitechCenturionProvider(empty).ProbeX3DiagnosticAsync(false)); empty.AssertComplete();
-        var held = new MockHidTransport([new(HidReplayOperation.Enumerate) { VendorId = 0x046d, Devices = [X3()] }]);
-        var provider = new LogitechCenturionProvider(held); Assert.Empty(await provider.PollAsync()); Assert.Contains(provider.Diagnostics, s => s.Contains("release hold", StringComparison.Ordinal)); held.AssertComplete();
         foreach (var entries in new HidDeviceInfo[][] { [X3("a"), X3("b")], [X3() with { VendorId = 0x1234 }], [X3() with { InterfaceNumber = 2 }], [X3() with { UsagePage = 0xff13 }], [X3() with { Usage = 2 }], [X3() with { Path = [] }] })
         {
             var bus = new MockHidTransport([new(HidReplayOperation.Enumerate) { VendorId = 0x046d, Devices = entries }]); Assert.Null(await new LogitechCenturionProvider(bus).ProbeX3DiagnosticAsync(true)); bus.AssertComplete();

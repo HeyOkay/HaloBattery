@@ -37,7 +37,7 @@ uses Windows' available properties, **Varies** depends on the model/transport, a
 charging flag does not imply a confirmed charging transition.
 
 **Not enabled for normal polling:** Endgame Gear XM2w 4K / XM2w 4K v2 / OP1w 4K,
-LAMZU Tachi, Logitech PRO X 3 LIGHTSPEED **headset** and Turtle Beach Stealth 600X
+LAMZU Tachi and Turtle Beach Stealth 600X
 Gen 3. See [release holds and enabled replacements](protocols.md#release-holds-and-enabled-replacements)
 and [explicit device diagnostics](device-diagnostics.md). A diagnostic path does
 not enable normal support. Endgame XM2we and the Logitech PRO X3 SUPERSTRIKE
@@ -316,6 +316,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Logitech G325 LIGHTSPEED](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED receiver | Reported | Verified |  |
 | [Logitech G435 LIGHTSPEED](protocols.md#logitech-g435-lightspeed-046d0acb-realtek-receiver) | LIGHTSPEED receiver | Not reported | Verified | Approximate level; updates can be up to 15 minutes apart. |
 | [Logitech G535](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED receiver | Reported | Verified | Approximate voltage-derived level. |
+| [Logitech PRO X 3 LIGHTSPEED](protocols.md#logitech-pro-x-3-lightspeed) | LIGHTSPEED receiver | Reported | Verified | Headset, separate from the PRO X3 SUPERSTRIKE mouse. Level and the charging transition confirmed on hardware. |
 | [MCHOSE R9](protocols.md#mchose-r9) | 2.4 GHz receiver | Reported | Verified |  |
 | [MCHOSE V9 Pro](protocols.md#mchose-v9-pro) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE V9 Pro 2](protocols.md#mchose-v9-pro-2) | 2.4 GHz receiver | Reported | Unverified |  |
