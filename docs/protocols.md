@@ -1199,6 +1199,22 @@ no heartbeat of its own - so an unlisted identity showed nothing at all rather
 than a stale level. Charging has not been observed on this model, and its cable
 identity is unknown.
 
+### WLmouse Beast X Pro
+
+**Connection:** 8K receiver (`36A7:A870`) or USB cable (`36A7:A871`).
+
+The same report-0 feature query as the Beast X Max on `ffff:0000`, sent only to
+these two listed PIDs. The ids come from WL MOUSE HUB 1.0.47's own model table
+(`gm.wlmouse.gg/Config/env-models.json`, entry `BEAST X PRO`: `PIDWireless4K8K`
+`A870`, `PIDWired` `A871`), which describes it with the same entry shape and
+`IsNewProtocol` flag as the confirmed `BEAST MAX` and `SWORD X`. The 1.18.0
+diagnostics in [#720](https://github.com/HeyOkay/HaloBattery/issues/720) show
+the A870 receiver with `ffff:0000` on interface 2, like the Sword X 8K receiver,
+and no heartbeat on its other vendor pages: like the Sword X, it showed nothing
+because it was not on the list. The owner confirmed the receiver with a 1.18
+test build that sent this query; the cable is unverified. The receiver and the
+cable share one icon, and a charging cable wins.
+
 ### Akko Verge S9 Ultra
 
 **Connection:** 2.4 GHz dongle (`36EB:1087`, product `Akko S9 Ultra_Dongle`); Bluetooth carries a level through Windows and needs no reader here.
