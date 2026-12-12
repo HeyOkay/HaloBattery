@@ -91,9 +91,10 @@ Several of these intentionally differ from the Python app.
 
 Every change merged into the Python app's `pre-release` branch after v1.18.0, up to
 `761a1f2a`, is now in the C# app. The golden corpus was re-exported from that commit
-(33,064 observations). The only ones the C# app cannot replay are 8 Dark Project
-ME5 Pro wake-timer records that hold the exporting PC's uptime clock; they are listed in
-`tests/HaloBattery.Tests/Fixtures/golden-pending.json`.
+(33,064 observations). All observations replay in both corpus orders, with no pending
+records. The 8 Dark Project ME5 Pro wake-timer observations use their recorded uptime
+inputs through the provider's clock dependency; they do not assert that a new Windows
+session has the exporting PC's uptime.
 Not ported (not applicable to the C# app): the 1.18.1 version bump (`b843cc0`), the Python
 repository layout change (`0a0fb7a`) and the PyInstaller (`sys.frozen`) branch of the update
 runner from `449a85f`.
