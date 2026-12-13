@@ -36,6 +36,11 @@ internal static class NativeSurfaceInterop
     }
     internal static uint DpiAt(int x,int y){try {return GetDpiForMonitor(MonitorFromPoint(new(x,y),2),0,out uint dx,out _)==0?dx:96;}catch(EntryPointNotFoundException){return 96;}}
     internal static RECT Bounds(nint hwnd){GetWindowRect(hwnd,out var rect);return rect;}
+    internal static bool SetCloaked(nint hwnd, bool hidden)
+    {
+        int value = hidden ? 1 : 0;
+        return DwmSetWindowAttribute(hwnd, 13, ref value, sizeof(int)) >= 0; // DWMWA_CLOAK
+    }
     internal static void ConfigureChrome(nint hwnd,bool light,bool nativeShadow)
     {
         int dark=light?0:1,corner=nativeShadow?2:1;DwmSetWindowAttribute(hwnd,20,ref dark,4);DwmSetWindowAttribute(hwnd,33,ref corner,4);
@@ -80,6 +85,11 @@ internal static class NativeSurfaceInterop
     [DllImport("user32",SetLastError=true)] internal static extern int MapWindowPoints(nint source,nint destination,ref POINT point,uint count);
     internal static bool AnimationsEnabled()
     {int enabled=0;return SystemParametersInfoW(0x1042,0,ref enabled,0)&&enabled!=0;}
+    internal static int MouseHoverDelay()
+    {
+        int ms = 0;
+        return SystemParametersInfoW(0x0066, 0, ref ms, 0) && ms >= 0 ? ms : 400; // SPI_GETMOUSEHOVERTIME
+    }
     [DllImport("user32",ExactSpelling=true)] private static extern bool SystemParametersInfoW(uint action,uint parameter,ref int value,uint flags);
     [DllImport("gdi32",SetLastError=true)] internal static extern nint CreateRectRgn(int left,int top,int right,int bottom);
     [DllImport("user32",SetLastError=true)] internal static extern int SetWindowRgn(nint hwnd,nint region,bool redraw);
@@ -173,6 +183,36 @@ internal static class NativeSurfaceInterop
         if(shell!=0&&(!IsWindowVisible(shell)||MonitorFromWindow(shell,2)!=monitor||(GetWindowLongPtrW(shell,-20).ToInt64()&8)==0))shell=0;
         return shell!=0?shell:-1;
     }
+    [DllImport("user32")] private static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
+
+    internal static bool ObstructsPopup(RECT popup, RECT other, bool sameProcess) =>
+        !sameProcess && other.Width > 0 && other.Height > 0 &&
+        other.Left < popup.Right && other.Right > popup.Left &&
+        other.Top < popup.Bottom && other.Bottom > popup.Top;
+
+    internal static void PrepareWidgetPopup(RECT popup)
+    {
+        nint shell = TaskbarInsertAfterAt(popup.Left + popup.Width / 2, popup.Top + popup.Height / 2);
+        if (shell == -1) return; // No visible topmost taskbar on this monitor.
+
+        // A no-activate child click can leave Explorer behind a pinned window.
+        // Only in that case, request the normal taskbar stacking order once,
+        // before rasterization. HWND_TOP preserves its existing topmost state.
+        nint above = shell;
+        for (int i = 0; i < 128; i++)
+        {
+            above = GetWindow(above, 3); // GW_HWNDPREV
+            if (above == 0) return;
+            if (!IsWindowVisible(above) || !GetWindowRect(above, out var rect)) continue;
+            GetWindowThreadProcessId(above, out uint pid);
+            if (!ObstructsPopup(popup, rect, pid == Environment.ProcessId) || ReadDwmInt(above, 14) > 0) continue;
+            const uint asyncPosition = 0x4000;
+            SetWindowPos(shell, 0, 0, 0, 0, 0, asyncPosition | NativeSurfaceWindowBatch.NoMoveOrSize |
+                NativeSurfaceWindowBatch.NoActivate | NativeSurfaceWindowBatch.NoOwnerZOrder);
+            return;
+        }
+    }
+
     internal static void StackBelowTaskbar(IReadOnlyList<nint> bottomToTop)
     {
         if(bottomToTop.Count==0)return;

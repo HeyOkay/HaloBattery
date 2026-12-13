@@ -21,6 +21,23 @@ public static class DeviceKeyMigration
                 changed = true;
             }
         }
+        if (config["widget_order"] is JsonArray { Count: > 0 } order && WidgetOrder.Valid(order))
+        {
+            var keys = WidgetOrder.Read(config).ToList();
+            foreach (var (oldKey, currentKey) in aliases.Take(256))
+            {
+                int index = keys.IndexOf(oldKey);
+                if (index < 0 || currentKey == oldKey) continue;
+                if (keys.Contains(currentKey)) keys.RemoveAt(index);
+                else keys[index] = currentKey;
+            }
+            var migrated = new JsonArray(keys.Select(key => (JsonNode?)JsonValue.Create(key)).ToArray());
+            if (!JsonNode.DeepEquals(order, migrated) && WidgetOrder.Valid(migrated))
+            {
+                config["widget_order"] = migrated;
+                changed = true;
+            }
+        }
         return changed;
     }
 }
