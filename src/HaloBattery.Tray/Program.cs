@@ -21,6 +21,11 @@ public static partial class ProbeEntry
         HaloBattery.Settings.exe [--profile-dir <path>]
         HaloBattery.Settings.exe --demo-tray [--run-for <seconds>] [--no-animation]
 
+        HaloBattery.exe --taskbar-widget [--widget-size=standard|medium|large] [--widget-demo[=N]]
+                        Use --profile-dir <path> to override the separate widget profile beside the EXE.
+                        --widget-demo shows synthetic devices (0..12, default 4) without hardware access.
+                        --widget-demo=parity compares four static Thin icons at Standard size.
+
         --verbose        Print demo DPI/HICON/click/window events to the attached console.
         --probe          Enumerate hidapi interfaces and read OS Bluetooth/controller battery values.
         --json           Include exact HID path bytes in structured output.

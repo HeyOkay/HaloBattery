@@ -151,6 +151,13 @@ internal sealed unsafe class NativeTrayHost : IDisposable
     }
 
 
+    internal bool UpdateApplicationIcon(string key) => Invoke(() =>
+    {
+        nint logo = shell is NativeTrayShell native ? native.GetBrandIcon() : 0;
+        if (logo == 0) throw new IOException("Unable to load Assets/AppIcon.ico.");
+        return Install(key, TrayShellIdentity.ApplicationTooltip, IconLease.Copy(logo), animated: false);
+    });
+
     internal bool UpdateStatic(string key, string tooltip, SafeHIcon icon) =>
         Invoke(() => Install(key, tooltip, IconLease.Acquire([icon]), animated: false));
 

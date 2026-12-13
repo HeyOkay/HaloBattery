@@ -63,7 +63,8 @@ the adapter and in `CHANGELOG.md` rather than weakening the reference corpus.
 embedded in the application. Review its five items in every registered locale
 when preparing a release. Its release and locale versions must match the canonical
 version; an ordinary build fails if they are left behind during a version bump.
-The summary links to `releases/tag/v<version>` in the canonical repository.
+Stable builds link to `releases/tag/v<version>`. Pre-release builds link to the
+versioned changelog section on `pre-release` before a stable tag exists.
 
 `scripts/verify_whats_new.ps1` also validates the locale/section structure and the
 SHA-256 of the corresponding changelog body (UTF-8, LF, trimmed plus one final LF).
@@ -113,8 +114,8 @@ The artifact contract remains compatible with 1.18.0:
 | --- | --- |
 | Stable ZIP | `HaloBattery-2.0.0.zip` |
 | Stable installer | `HaloBattery-2.0.0-setup.exe` |
-| Pre-release ZIP | `HaloBattery-2.0.0-pre-<7-hex-commit>.zip` |
-| Pre-release installer | `HaloBattery-2.0.0-pre-<7-hex-commit>-setup.exe` |
+| Pre-release ZIP | `HaloBattery-2.1.0-pre-<7-hex-commit>.zip` |
+| Pre-release installer | `HaloBattery-2.1.0-pre-<7-hex-commit>-setup.exe` |
 | Checksums | `SHA256SUMS.txt`, ASCII `sha256 *filename`, ZIP then installer |
 
 The ZIP retains one `HaloBattery/` root. Entries have sorted names and fixed
@@ -166,7 +167,7 @@ The application pins runtime/targeting pack 10.0.15 and Windows SDK package
 as a separate dependency update. Do not pass AssemblyName, global RID or global
 AOT overrides into library projects. Keep dynamic XAML and generated JSON roots.
 `HaloBatteryReleaseVersion` in `Directory.Build.props` is the canonical version
-(currently 2.0.0); change it only through a release PR.
+for packaging. Change it only through a release PR.
 
 ## Installer verification and upgrades
 
@@ -215,7 +216,7 @@ changed or checked by a local build.
 
 Pushes to `pre-release` build artifacts without publishing. A maintainer can
 explicitly select `publish_prerelease=true` for that branch to publish a unique
-`pre-2.0.0-<commit>-<run>-<attempt>` tag/release. The publisher refuses existing
+`pre-2.1.0-<commit>-<run>-<attempt>` tag/release. The publisher refuses existing
 tags/releases and never rewrites old candidates. The normal stable updater
 continues to consume the latest stable release. Interrupted drafts are retained
 for inspection rather than automatically overwritten or deleted.

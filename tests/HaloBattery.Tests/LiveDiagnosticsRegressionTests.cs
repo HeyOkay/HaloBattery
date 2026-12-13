@@ -168,7 +168,7 @@ public sealed class LiveDiagnosticsRegressionTests
         finally { release.Set(); }
         await work.WaitAsync(TimeSpan.FromSeconds(3));
         string report = await File.ReadAllTextAsync(files.Report);
-        Assert.StartsWith("Halo Battery v2.0.0  2026-12-05 12:00:00", report);
+        Assert.StartsWith($"Halo Battery v{ApplicationVersion.Current}  2026-12-05 12:00:00", report);
         foreach (string section in new[] { "Poll result", "Battery history (time left)", "Icon colour", "Protocol details", "All HID devices", "Recent log entries" })
             Assert.Contains("=== " + section + " ===", report);
         Assert.Contains("Actual mouse: 65%", report); Assert.Contains("renamed by the user: Before", report);

@@ -18,6 +18,7 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
     private readonly TrayOptions options;
     private readonly TrayApplication runtime;
     private readonly UiChildManager child;
+    private TaskbarWidgetHost? widget;
     private NativeSkiaDay? nativeDay;
     private NativeSkiaMenu? nativeMenu;
     private string? nativeDayKey;
@@ -58,13 +59,14 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
         // latency still measures the complete real request, not this work.
         nativeTextStartup = NativeSurfaceStartupWarmup.Run();
         TrayTrace.Log("Native CPU text startup: " + nativeTextStartup.ToJsonString());
+        SyncWidget();
         StartQa();
         if (options.UiSmoke) Dispatch(() => Show("ui-smoke"));
-        if (!options.Demo) Dispatch(InitializeWhatsNew);
+        if (!options.Demo && !options.TaskbarWidget) Dispatch(InitializeWhatsNew);
         memory.ColdStartCompleted();
         TrayTrace.Log($"Native host initialized pid={Environment.ProcessId}; UI remains lazy");
         }
-        catch { nativeMenu?.Dispose(); nativeDay?.Dispose(); runtime.Dispose(); memory.Dispose(); throw; }
+        catch { widget?.Dispose(); nativeMenu?.Dispose(); nativeDay?.Dispose(); runtime.Dispose(); memory.Dispose(); throw; }
     }
     public void BindDispatchOwner(Func<Func<bool>, bool> owner) { /* Native runtime state is owned by the independent main-thread pump. */ }
     // Python SettingsHost.busy_for_update (#631). Settings lives in the WinUI child, which retires only
@@ -89,8 +91,12 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
     public void ShowSettings(TrayDeviceView device)
     {
         Interlocked.Increment(ref nativeUserInteractionCount);
+        OpenDeviceSettings(device.Key, runtime.AnchorFor(device.Key), true);
+    }
+    private void OpenDeviceSettings(string key, TrayAnchor? anchor, bool user)
+    {
         HideNativeSurfaces(false);
-        Show("settings", device.Key, runtime.AnchorFor(device.Key), nativeInputIntent: true);
+        Show("settings", key, anchor, nativeInputIntent: user);
     }
     public void ShowContextMenu(TrayDeviceView device, TrayAnchor anchor)
     {
@@ -169,11 +175,43 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
     {
         var plan = runtime.PrepareWhatsNewStartup();
         if (plan.FailedUpdateTarget is { } target) runtime.ReportUpdateNotCompleted(target);
-        if (plan.ShouldShow) Show("whatsnew", extra: new() { ["fromVersion"] = plan.FromVersion });
+        if (plan.ShouldShow) Show("whatsnew", extra: new()
+        {
+            ["fromVersion"] = plan.FromVersion, ["offerWidget"] = plan.OfferWidget
+        });
     }
     private void OpenRelease(Uri uri) => Show("open-release", extra: new() { ["uri"] = uri.AbsoluteUri });
+    private void SyncWidget()
+    {
+        if (!runtime.WidgetEnabled)
+        {
+            widget?.Dispose();
+            widget = null;
+            return;
+        }
+        widget ??= new(options, Dispatch,
+            (key, anchor, action, user) =>
+            {
+                if (user) Interlocked.Increment(ref nativeUserInteractionCount);
+                switch (action)
+                {
+                    case TrayClickAction.ContextMenu: ShowNativeMenu(key, anchor, user); break;
+                    case TrayClickAction.Settings: OpenDeviceSettings(key, anchor, user); break;
+                    case TrayClickAction.Flyout: ShowNativeDay(key, anchor, nativeInputIntent: user); break;
+                }
+            }, runtime.SaveWidgetOrder);
+        SyncWidgetPin();
+        widget.Update(runtime);
+    }
+    private void SyncWidgetPin()
+    {
+        widget?.SetPopup(new WidgetPopup(
+            nativeDay is { IsVisible: true } ? nativeDayKey : null,
+            nativeMenu is { IsVisible: true }));
+    }
     private void PublishSnapshot()
     {
+        if (!disposed && !exiting) SyncWidget();
         if (!disposed && !exiting && nativeDay is { IsVisible: true } && nativeDayKey is { } key && runtime.DayCard(key, SurfaceLight) is { } data)
             nativeDay.ApplyModel(data);
         if (disposed || exiting || !child.IsConnected) return;
@@ -212,7 +250,7 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
         {
             await child.ShutdownAsync();
             foreach (var server in qa) server.Dispose();
-            nativeDay?.Dispose(); nativeMenu?.Dispose(); runtime.Dispose(); memory.Dispose(); disposed = true;
+            widget?.Dispose(); nativeDay?.Dispose(); nativeMenu?.Dispose(); runtime.Dispose(); memory.Dispose(); disposed = true;
             TrayTrace.Log("Native host and UI completed coordinated exit");
             dispatcher.Stop();
         }
@@ -228,7 +266,7 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
         if (disposed) return;
         foreach (var server in qa) server.Dispose();
         runtime.SnapshotChanged -= PublishSnapshot; runtime.SettingsPreviewInvalidated -= PublishSnapshot; runtime.UpdateReleaseRequested -= OpenRelease;
-        nativeDay?.Dispose(); nativeMenu?.Dispose(); runtime.Dispose(); memory.Dispose(); disposed = true;
+        widget?.Dispose(); nativeDay?.Dispose(); nativeMenu?.Dispose(); runtime.Dispose(); memory.Dispose(); disposed = true;
         // Ordinary exit uses ExitAsync. This final path also disconnects an owned child on startup/pump failure.
         _ = child.DisposeAsync();
     }

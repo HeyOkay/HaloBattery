@@ -64,8 +64,13 @@ public sealed class Phase4ProfileCompatibilityTests : IDisposable
         Assert.False(expected.ContainsKey("update_auto")); // The1.18 fixture remains unchanged.
         expected["update_auto"] = false; // Explicit opt-in defaults added since 1.18: Python #631 ...
         expected["enabled_providers"] = new JsonArray(); // ... and the opt-in device types (#40, Python #699).
+        expected["display_mode"] = "tray"; // 2.1.0 widget settings: a 1.18 profile keeps the tray.
+        expected["widget_display"] = "one_ring";
+        expected["widget_size"] = "medium";
+        expected["widget_animation"] = "focus";
+        expected["widget_order"] = new JsonArray();
         var loaded = Load118();
-        Assert.Equal(24, ConfigStore.CreateDefaults().Count);
+        Assert.Equal(29, ConfigStore.CreateDefaults().Count);
         Assert.False(ConfigStore.CreateDefaults()["update_auto"]!.GetValue<bool>());
         foreach (var key in ConfigStore.CreateDefaults().Select(p => p.Key))
             Assert.True(JsonNode.DeepEquals(expected[key], loaded[key]), key);

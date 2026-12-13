@@ -73,6 +73,7 @@ internal sealed partial class UnifiedTrayHost : ITrayPresentation,IDisposable
  }
  private void OnSnapshot() {
   bridge?.RefreshDirectState();
+  if(whatsNewWindow is { IsClosed:false, HasWidgetOffer:true } notes)notes.SyncWidgetMode(WidgetMode);
   if(dayWindow is {IsClosing:false} card && dayKey is { } key && DayModel(key) is { } model)ApplyDay(card,model);
  }
  private void ApplyDay(BatteryDayWindow card,BatteryDayModel model) {
@@ -214,7 +215,7 @@ internal sealed partial class UnifiedTrayHost : ITrayPresentation,IDisposable
     SettingsFallback=settingsFallback,
     Preferences=settingsFallback?BuildPreferencesFallback():[]
    };
-  var entries=TrayMenuModel.Build(localizer,runtime.Config["language"]?.GetValue<string>()??"en",runtime.Config,"2.0.0",()=>runtime.FindTrayDevice(device.Key),detail,actions);
+  var entries=TrayMenuModel.Build(localizer,runtime.Config["language"]?.GetValue<string>()??"en",runtime.Config,HaloBattery.Core.Metadata.ApplicationVersion.Current,()=>runtime.FindTrayDevice(device.Key),detail,actions);
   await ShowMenuCore(position,entries,generation);
   }catch(Exception e){if(generation==dayGeneration)trayMenu.Hide();Log("menu preparation failed "+e);ReportHost("menu-error",e.ToString());}
  }

@@ -27,8 +27,10 @@ public sealed class UiState
     public List<ProviderState> Providers { get; set; } = new();
     public UiOptions Options { get; set; } = new();
     public UpdateState Update { get; set; } = new();
+    // Keep the persisted "icons" page ID and deep links stable.
+    internal static string PageLabel(string id) => id == "icons" ? "settings.appearance" : "settings." + id;
     public IReadOnlyList<UiPage> Pages => PageIds.Select(id => new UiPage(id,
-        Labels.GetValueOrDefault("settings."+id, id))).ToArray();
+        Labels.GetValueOrDefault(PageLabel(id), id))).ToArray();
     public static readonly string[] PageIds = { "general", "devices", "icons", "notifications", "advanced", "about" };
     public static UiState Empty => new();
 }
