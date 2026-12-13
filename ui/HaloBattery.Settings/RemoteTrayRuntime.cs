@@ -126,7 +126,9 @@ internal sealed partial class RemoteTrayRuntime : IDisposable
         lock(pendingGate)pending.Remove(task);
         dispatcher.TryEnqueue(()=>ActivityChanged?.Invoke());
     }
-    public void SetSetting(string key,JsonNode? value)=>Queue("SetSetting",new(){["key"]=key,["value"]=value?.DeepClone()});
+    private static JsonObject SettingArgs(string key,JsonNode? value)=>new(){["key"]=key,["value"]=value?.DeepClone()};
+    public void SetSetting(string key,JsonNode? value)=>Queue("SetSetting",SettingArgs(key,value));
+    public Task SetSettingAsync(string key,JsonNode? value)=>RunTrackedCommandAsync("SetSetting",SettingArgs(key,value));
     public void SetDeviceSetting(string map,string key,JsonNode? value)=>Queue("SetDeviceSetting",new(){["map"]=map,["key"]=key,["value"]=value?.DeepClone()});
     public void SetDevicePreference(string key,string field,JsonNode? value)=>Queue("SetDevicePreference",new(){["key"]=key,["field"]=field,["value"]=value?.DeepClone()});
     public void SetProviderEnabled(string name,bool enabled)=>Queue("SetProviderEnabled",new(){["name"]=name,["enabled"]=enabled});

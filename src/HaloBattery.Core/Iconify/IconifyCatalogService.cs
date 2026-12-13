@@ -265,7 +265,7 @@ public sealed partial class IconifyCatalogService : IDisposable
             try
             {
                 await httpLane.WaitAsync(timeout.Token).ConfigureAwait(false);held=true;
-                using var request = new HttpRequestMessage(HttpMethod.Get, uri); request.Headers.UserAgent.ParseAdd("HaloBattery/2.0.0");
+                using var request = new HttpRequestMessage(HttpMethod.Get, uri); request.Headers.UserAgent.ParseAdd("HaloBattery/" + HaloBattery.Core.Metadata.ApplicationVersion.Current);
                 Interlocked.Increment(ref httpRequests);
                 int concurrent=Interlocked.Increment(ref activeHttpRequests);
                 int previous;do{previous=Volatile.Read(ref maximumHttpRequests);if(previous>=concurrent)break;}while(Interlocked.CompareExchange(ref maximumHttpRequests,concurrent,previous)!=previous);
