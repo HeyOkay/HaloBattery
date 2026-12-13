@@ -66,6 +66,10 @@ public sealed partial class PulsarProvider
             [0x1085] = "ATK VXE R1 SE+ (2.4 GHz)",
             [0x101a] = "ATK X1 Pro (2.4 GHz)",
             [0x101b] = "ATK Fire X 8K (2.4 GHz dongle)",
+            // VXE MAD R+ 8K receiver and USB cable (NasirA1991/atk-control docs/PROTOCOL.md,
+            // atk_control/devices.py; confirmed on hardware).
+            [0x1040] = "VXE MAD R+ (8K receiver)",
+            [0x104b] = "VXE MAD R+ (wired)",
             [0x1273] = "VXE R1 Pro Max (wired)",
             // #571: 8K Compx dongle, shared by the F1 V3 Ultimate+ and the A9 Air+. Its
             // firmware refuses the interrupt-OUT write, so it goes through SET_REPORT.
@@ -133,6 +137,7 @@ public sealed partial class PulsarProvider
         ["pulsar:373b1273"] = "pulsar:3554f58a",
         ["pulsar:3554fb2d"] = "pulsar:3554f5bc",
         ["pulsar:37103524"] = "pulsar:37105502",
+        ["pulsar:373b104b"] = "pulsar:373b1040",
     };
     public static IReadOnlyDictionary<(ushort Vid, ushort Pid), string> Kinds { get; } = new Dictionary<(ushort, ushort), string>
     {
