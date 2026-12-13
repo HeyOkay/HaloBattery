@@ -1212,8 +1212,11 @@ diagnostics in [#720](https://github.com/HeyOkay/HaloBattery/issues/720) show
 the A870 receiver with `ffff:0000` on interface 2, like the Sword X 8K receiver,
 and no heartbeat on its other vendor pages: like the Sword X, it showed nothing
 because it was not on the list. The owner confirmed the receiver with a 1.18
-test build that sent this query; the cable is unverified. The receiver and the
-cable share one icon, and a charging cable wins.
+test build that sent this query, and that the icon shows charging with the
+charging cable plugged in (97 %, charging). Whether that reading came from the
+`A871` cable id or from the receiver's own charging byte isn't known, so the
+cable id itself is still unverified. The receiver and the cable share one icon,
+and a charging cable wins.
 
 ### Akko Verge S9 Ultra
 
