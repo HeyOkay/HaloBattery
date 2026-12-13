@@ -8,7 +8,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// wired USB); independent of the MCHOSE mouse protocols.
 /// Sources: providers/mchose_v9.py; JoaoKSS/MCHOSE_v9_PRO_Controller mchose_qt.py
 /// HIDService.query_status at 79724bf9c9f4405bbf08d5522f6006f5a044b257:146-179;
-/// MCHOSE HUB BLK decoder (parseBatteryResponse$1 / resolveChargeStatus) and live HUB UI;
+/// MCHOSE HUB BLK decoder (parseBatteryResponse$1 / resolveChargeStatus);
 /// hardware captures in #326 and PR #248; tests/test_device_pr248_mchose_v9.py.
 /// Exactly one 64-byte output status request; a refused write has NO 65-byte or
 /// feature-report fallback, no EQ request, chosen-collection cache or persistent
@@ -19,6 +19,9 @@ public sealed class MchoseV9Provider(IHidTransport transport, IClock? clock = nu
     private const ushort WiredVendorId = 0x0d8c, WiredProductId = 0x0343;
     private const ushort ControlUsagePage = 0xff90, ControlUsage = 0x0001;
     private const string WiredProductName = "MCHOSE V9 PRO HEADSET";
+    private const string ReceiverDisplayName = "MCHOSE V9 Pro";
+    private const string WiredDisplayName = "MCHOSE V9 Pro (wired)";
+    private const double KeptReadingMaxAgeSeconds = 300;
     private static readonly (ushort VendorId, ushort ProductId)[] Targets =
     [
         (WiredVendorId, WiredProductId),
@@ -29,7 +32,7 @@ public sealed class MchoseV9Provider(IHidTransport transport, IClock? clock = nu
     private readonly IClock clock = clock ?? new SystemClock();
     private readonly SemaphoreSlim pollGate = new(1, 1);
     private readonly List<string> diagnostics = [];
-    private (int Level, string Name)? lastLive;
+    private (int Level, double When)? lastLive;
     public string Name => "mchose_v9";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public static byte[] MakeRequest() { var result = new byte[64]; result[0] = 0x55; result[1] = 0x65; result[2] = 1; return result; }
@@ -75,9 +78,10 @@ public sealed class MchoseV9Provider(IHidTransport transport, IClock? clock = nu
                     bool wired = vendorId == WiredVendorId;
                     // Gate C-Media 0D8C:0343 tightly to exact product string AND FF90:0001 so
                     // unrelated C-Media audio devices are never written to.
-                    // On 291D:385D, when FF90:0001 is present open only FF90:0001 (never touch
-                    // FF82/FF21/FF22 even when the headset is off); keep >= FF00 fallback only
-                    // when no FF90:0001 collection is enumerated (frozen legacy fixtures).
+                    // Real 291D:385D receivers always list FF90:0001 alongside sibling vendor pages
+                    // FF82/FF21/FF22 (#326 inventory), so when FF90:0001 is present open only it
+                    // (never touch siblings even when the headset is off). The >= FF00 fallback
+                    // exists only for frozen legacy fixtures; do not widen it.
                     HidDeviceInfo[] columns;
                     if (wired)
                     {
@@ -90,8 +94,7 @@ public sealed class MchoseV9Provider(IHidTransport transport, IClock? clock = nu
                     }
                     if (columns.Length == 0) continue;
                     anyPresent = true;
-                    string product = (columns[0].Product ?? "").Trim();
-                    string displayName = product.Length == 0 ? "MCHOSE V9 Pro" : product;
+                    string displayName = wired ? WiredDisplayName : ReceiverDisplayName;
                     foreach (var info in columns)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
@@ -103,21 +106,30 @@ public sealed class MchoseV9Provider(IHidTransport transport, IClock? clock = nu
                         {
                             if (lastLive is { } kept)
                             {
-                                diagnostics.Add($"  -> mchose_v9 asleep (status=0x{status:x2}); keeping {kept.Level}% greyed");
-                                return [new("mchose_v9", kept.Name, kept.Level, false, false, Name, Kind: "headset", Asleep: true)];
+                                double age = clock.UnixSeconds - kept.When;
+                                if (age >= 0 && age < KeptReadingMaxAgeSeconds)
+                                {
+                                    diagnostics.Add($"  -> mchose_v9 asleep (status=0x{status:x2}); keeping {kept.Level}% greyed");
+                                    return [new("mchose_v9", displayName, kept.Level, false, false, Name, Kind: "headset", Asleep: true)];
+                                }
+                                lastLive = null;
+                                diagnostics.Add($"  -> mchose_v9 asleep (status=0x{status:x2}); prior {kept.Level}% expired");
+                                break;
                             }
                             diagnostics.Add($"  -> mchose_v9 asleep (status=0x{status:x2}); no prior reading");
                             break;
                         }
-                        // MCHOSE HUB BLK decoder (parseBatteryResponse$1 / resolveChargeStatus)
-                        // and live HUB UI on 55 65 64 00: 0x02 discharging, 0x03 charging,
-                        // 0x04 full, 0x00 and other codes unknown charging state.
+                        // Status byte mapping: PR #248 and #326 observed 0x00 on external power over
+                        // the receiver (20% -> 60% rising; 02 -> 00 -> 02 on cable plug/unplug), and
+                        // Halo shows 100% charging as Full; MCHOSE HUB's BLK decoder maps 0x02
+                        // discharging, 0x03 charging, and 0x04 full. Other codes (such as 0x01)
+                        // report unknown charging state.
                         bool full = status == 0x04;
-                        bool charging = status is 0x03 or 0x04;
-                        bool chargingKnown = status is 0x02 or 0x03 or 0x04;
+                        bool charging = status is 0x00 or 0x03 or 0x04;
+                        bool chargingKnown = status is 0x00 or 0x02 or 0x03 or 0x04;
                         string stateNote = full ? " (full)" : charging ? " (charging)" : !chargingKnown ? " (charging unknown)" : "";
                         diagnostics.Add($"  -> mchose_v9 {got.Value.Level}% status=0x{status:x2}{stateNote}");
-                        lastLive = (got.Value.Level, displayName);
+                        lastLive = (got.Value.Level, clock.UnixSeconds);
                         return [new("mchose_v9", displayName, got.Value.Level, charging, true, Name, Kind: "headset", ChargingKnown: chargingKnown, Full: full)];
                     }
                 }

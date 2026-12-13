@@ -9,8 +9,8 @@ namespace HaloBattery.Tests;
 public sealed class MchoseV9Tests
 {
     [Theory]
-    [InlineData(0, 0x00, false, false, false)]
-    [InlineData(100, 0x00, false, false, false)] // Real dongle + cable capture: 55 65 64 00 (HUB shows no charging icon)
+    [InlineData(0, 0x00, true, true, false)]
+    [InlineData(100, 0x00, true, true, false)] // External power over receiver (PR #248 / #326); Halo shows 100% charging as Full
     [InlineData(46, 0x01, false, false, false)]
     [InlineData(80, 0x02, false, true, false)]   // Real dongle capture: 55 65 50 02
     [InlineData(90, 0x02, false, true, false)]   // Real dongle capture: 55 65 5a 02
@@ -23,7 +23,7 @@ public sealed class MchoseV9Tests
         var steps = new List<HidReplayStep> { Enumerate(0x0d8c), Enumerate(0x291d, info), Open(info), Send(Packet(64, 0x55, 0x65, 1)), Read(64, 500, Packet(64, 0x55, 0x65, (byte)level, (byte)state)), Close() };
         var test = new MchoseTestTransport(steps); var status = Assert.Single(await new MchoseV9Provider(test, test.Clock).PollAsync());
         Assert.Equal(level, status.Level); Assert.Equal(charging, status.Charging); Assert.Equal(chargingKnown, status.ChargingKnown); Assert.Equal(full, status.Full);
-        Assert.Equal("MCHOSE V9 PRO", status.Name); Assert.Equal("mchose_v9", status.Key); Assert.Equal("headset", status.Kind);
+        Assert.Equal("MCHOSE V9 Pro", status.Name); Assert.Equal("mchose_v9", status.Key); Assert.Equal("headset", status.Kind);
         Assert.Equal(new[] { 50d }, test.Clock.Delays); test.Complete();
     }
 
@@ -55,7 +55,7 @@ public sealed class MchoseV9Tests
         var test = new MchoseTestTransport(steps);
         var provider = new MchoseV9Provider(test, test.Clock);
         var status = Assert.Single(await provider.PollAsync());
-        Assert.Equal(("mchose_v9", "MCHOSE V9 PRO", (int?)80, false, true, false, "headset"),
+        Assert.Equal(("mchose_v9", "MCHOSE V9 Pro", (int?)80, false, true, false, "headset"),
             (status.Key, status.Name, status.Level, status.Charging, status.ChargingKnown, status.Full, status.Kind));
         Assert.Empty(await provider.PollAsync());
         test.Complete();
@@ -76,7 +76,7 @@ public sealed class MchoseV9Tests
         };
         var test = new MchoseTestTransport(steps);
         var status = Assert.Single(await new MchoseV9Provider(test, test.Clock).PollAsync());
-        Assert.Equal(("mchose_v9", "MCHOSE V9 PRO HEADSET", (int?)80, true, true, false, "headset"),
+        Assert.Equal(("mchose_v9", "MCHOSE V9 Pro (wired)", (int?)80, true, true, false, "headset"),
             (status.Key, status.Name, status.Level, status.Charging, status.ChargingKnown, status.Full, status.Kind));
         test.Complete();
     }
@@ -121,7 +121,7 @@ public sealed class MchoseV9Tests
         };
         var test = new MchoseTestTransport(steps);
         var status = Assert.Single(await new MchoseV9Provider(test, test.Clock).PollAsync());
-        Assert.Equal(("mchose_v9", "MCHOSE V9 PRO", (int?)90, false, true, false),
+        Assert.Equal(("mchose_v9", "MCHOSE V9 Pro", (int?)90, false, true, false),
             (status.Key, status.Name, status.Level, status.Charging, status.ChargingKnown, status.Full));
         test.Complete();
     }
@@ -138,14 +138,20 @@ public sealed class MchoseV9Tests
             // Poll 2: live reading 80% discharging.
             Enumerate(0x0d8c), Enumerate(0x291d, ff90),
             Open(ff90, "p2"), Send(Packet(64, 0x55, 0x65, 1), "p2"), Read(64, 500, Packet(64, 0x55, 0x65, 0x50, 0x02), "p2"), Close("p2"),
-            // Poll 3: asleep with 0% byte -> keep last 80% greyed out, asleep, not charging.
+            // Poll 3: asleep with 0% byte within 300 s -> keep last 80% greyed out, asleep, not charging.
             Enumerate(0x0d8c), Enumerate(0x291d, ff90),
             Open(ff90, "p3"), Send(Packet(64, 0x55, 0x65, 1), "p3"), Read(64, 500, Packet(64, 0x55, 0x65, 0x00, 0x1a), "p3"), Close("p3"),
-            // Poll 4: dongle unplugged -> cache cleared.
-            Enumerate(0x0d8c), Enumerate(0x291d),
-            // Poll 5: dongle replugged while headset still asleep -> no stale icon.
+            // Poll 4: asleep after 300 s -> kept reading expires.
             Enumerate(0x0d8c), Enumerate(0x291d, ff90),
-            Open(ff90, "p5"), Send(Packet(64, 0x55, 0x65, 1), "p5"), Read(64, 500, Packet(64, 0x55, 0x65, 0x00, 0x1a), "p5"), Close("p5"),
+            Open(ff90, "p4"), Send(Packet(64, 0x55, 0x65, 1), "p4"), Read(64, 500, Packet(64, 0x55, 0x65, 0x00, 0x1a), "p4"), Close("p4"),
+            // Poll 5: fresh live reading 80% discharging.
+            Enumerate(0x0d8c), Enumerate(0x291d, ff90),
+            Open(ff90, "p5"), Send(Packet(64, 0x55, 0x65, 1), "p5"), Read(64, 500, Packet(64, 0x55, 0x65, 0x50, 0x02), "p5"), Close("p5"),
+            // Poll 6: dongle unplugged -> cache cleared immediately.
+            Enumerate(0x0d8c), Enumerate(0x291d),
+            // Poll 7: dongle replugged while headset still asleep -> no stale icon.
+            Enumerate(0x0d8c), Enumerate(0x291d, ff90),
+            Open(ff90, "p7"), Send(Packet(64, 0x55, 0x65, 1), "p7"), Read(64, 500, Packet(64, 0x55, 0x65, 0x00, 0x1a), "p7"), Close("p7"),
         };
         var test = new MchoseTestTransport(steps);
         var provider = new MchoseV9Provider(test, test.Clock);
@@ -156,13 +162,20 @@ public sealed class MchoseV9Tests
         var live = Assert.Single(await provider.PollAsync());
         Assert.Equal((80, true, false, false), (live.Level, live.Online, live.Charging, live.Asleep));
 
+        test.Clock.Milliseconds += 100_000;
         var asleep = Assert.Single(await provider.PollAsync());
-        Assert.Equal(("mchose_v9", "MCHOSE V9 PRO", (int?)80, false, false, false, true),
+        Assert.Equal(("mchose_v9", "MCHOSE V9 Pro", (int?)80, false, false, false, true),
             (asleep.Key, asleep.Name, asleep.Level, asleep.Online, asleep.Charging, asleep.Full, asleep.Asleep));
         Assert.Contains("  -> mchose_v9 asleep (status=0x1a); keeping 80% greyed", provider.Diagnostics);
 
+        test.Clock.Milliseconds += 200_000;
+        Assert.Empty(await provider.PollAsync());
+        Assert.Contains("  -> mchose_v9 asleep (status=0x1a); prior 80% expired", provider.Diagnostics);
+
+        Assert.Equal(80, Assert.Single(await provider.PollAsync()).Level);
         Assert.Empty(await provider.PollAsync());
         Assert.Empty(await provider.PollAsync());
+        Assert.Contains("  -> mchose_v9 asleep (status=0x1a); no prior reading", provider.Diagnostics);
         test.Complete();
     }
 
