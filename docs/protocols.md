@@ -545,6 +545,8 @@ HSK Pro / Plus / Lite, HSK Plus ACE, HTX, HTX ACE, HTX Mini, HTS Plus, HTS Plus 
 
 The same feature report exchange as the WLmouse mice (`00 00 02 02 00 83` out, `a1 ... 83 <charging> <battery%>` back), which G-Wolves' web driver mouse.xyz uses for every mouse on this receiver. The request goes only to the collection that Windows reports with a 64-byte feature report (HidP_GetCaps), as the web driver chooses it. A sleeping mouse keeps its last value on a greyed icon. **Unverified** - no G-Wolves mouse was on hand
 
+The 8K receiver itself (`33E4:3854`) has no collection with a 64-byte feature report, so the exchange above sends nothing to it. The receiver is read instead with the 17-byte Compx power query of the [Pulsar / ATK / VXE section](#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) on its `ff02:0002` collection. That comes from the WARG owner's own read-only probe: `08 04 00 … 49` was answered by `08 04 00 00 00 02 50 00 0f ad 00 … 3b`, which is 80 %, not charging, 4013 mV. The icon is named "G-Wolves mouse (8K receiver)" because the receiver serves several G-Wolves models. **Confirmed on hardware** with a WARG on this receiver ([#82](https://github.com/HeyOkay/HaloBattery/issues/82#issuecomment-7681644362)): the level matched mouse.xyz. The cable and the other models are still unverified.
+
 ### Hitscan Hyperlight
 
 **Connection:** 2.4 GHz receiver (3770:0200) or USB cable (3770:0100)

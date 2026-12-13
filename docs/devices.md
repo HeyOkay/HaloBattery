@@ -110,7 +110,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [EWEADN X23 Pro](protocols.md#eweadn-x23-pro) | 2.4 GHz receiver | Reported | Unverified | USB cable is not queried. |
 | [Fantech Helios Go XD5](protocols.md#fantech-helios-go-xd5-redragon-invader-pro) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Finalmouse UltralightX](protocols.md#finalmouse-ultralightx) | 2.4 GHz receiver | Reported | Verified | Voltage estimate can rise while charging. |
-| [G-Wolves 8K models (WARG / HTS Plus / HTS Plus Pro / HTXU / Lycan / Fenrir Pro / Fenrir Asym / HTX Mini)](protocols.md#g-wolves-warg-hts-plus-pro-htxu-lycan-fenrir-pro--asym-htx-mini) | 8K receiver; USB cable where supported | Reported | Unverified |  |
+| [G-Wolves 8K models (WARG / HTS Plus / HTS Plus Pro / HTXU / Lycan / Fenrir Pro / Fenrir Asym / HTX Mini)](protocols.md#g-wolves-warg-hts-plus-pro-htxu-lycan-fenrir-pro--asym-htx-mini) | 8K receiver; USB cable where supported | Reported | Partial | WARG confirmed on the 8K receiver; other models and the cable unverified. |
 | [G-Wolves dedicated-receiver models (HSK / HTS / HTX / HTR / HTM / Fenrir / VUK)](protocols.md#g-wolves-hsk-pro-ace-and-the-other-models-with-a-receiver-of-their-own) | Model's own receiver; USB cable where supported | Reported | Unverified |  |
 | [Glorious Model D / D- Wireless](protocols.md#glorious-model-o-o--d-and-d--wireless) | 2.4 GHz receiver | Reported | Likely |  |
 | [Glorious Model O / O- Wireless](protocols.md#glorious-model-o-o--d-and-d--wireless) | 2.4 GHz receiver | Reported | Verified |  |

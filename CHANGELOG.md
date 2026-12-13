@@ -4,6 +4,14 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- G-Wolves WARG on the 8K receiver (`33E4:3854`) confirmed on hardware: the level matches
+  G-Wolves' web driver. The docs now describe how this receiver is read (the Compx power query
+  on `ff02:0002`), and a test replays the owner's answer.
+
 ## [2.1.0] - Unreleased
 
 ### Changed
