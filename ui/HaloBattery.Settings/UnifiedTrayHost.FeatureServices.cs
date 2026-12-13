@@ -57,7 +57,16 @@ internal sealed partial class UnifiedTrayHost
         return result;
     }
     private Task OnFeatureUiAsync(Action operation,CancellationToken cancel)=>uiDispatcher.InvokeAsync(operation,cancel);
-    private void ShowWhatsNew(string? fromVersion=null)
+    private bool widgetOfferShown;
+    private bool WidgetMode => runtime.Config["display_mode"]?.GetValue<string>() == "widget";
+    private async Task SetWhatsNewWidgetAsync(bool enabled)
+    {
+        if (disposed || exiting) throw new InvalidOperationException("Settings are closing.");
+        using var durable = BeginDurableUiWork();
+        await runtime.SetSettingAsync("display_mode", enabled ? "widget" : "tray");
+    }
+
+    private void ShowWhatsNew(string? fromVersion=null, bool? offerWidget=null)
     {
         if(disposed||exiting)return;
         CancelUiIdle();
@@ -65,12 +74,17 @@ internal sealed partial class UnifiedTrayHost
         // builds then use bundled release notes, after startup classified target.
         runtime.ConsumeCachedWhatsNewNotes();
         string language=runtime.Config["language"]?.GetValue<string>()??"en";
-        if(whatsNewWindow is {IsClosed:false} existing && existing.Payload.Language==language)
+        bool enabled = WidgetMode;
+        bool offer = offerWidget ?? (widgetOfferShown || !enabled);
+        widgetOfferShown |= offer;
+        if(whatsNewWindow is {IsClosed:false} existing && existing.Payload.Language==language && existing.HasWidgetOffer==offer)
         {existing.Present();return;}
         CloseWhatsNewWindow();
         var payload=WhatsNewContent.Build(HaloBattery.Core.Metadata.ApplicationVersion.Current,language,fromVersion??whatsNewFromVersion??"");
         string surfaceId="whatsnew-"+Guid.NewGuid().ToString("N");
         memory.SurfaceOpened(surfaceId);
+        WhatsNewWindow.WidgetOffer? widget = offer ? new(T("whatsnew.widget_title"), T("whatsnew.widget_hint"),
+            T("whatsnew.widget_error"), enabled, SetWhatsNewWidgetAsync) : null;
         WhatsNewWindow? created=null;
         created=new(payload,()=>
         {
@@ -78,7 +92,7 @@ internal sealed partial class UnifiedTrayHost
             if(!disposed)memory.SurfaceClosed(surfaceId);
             Log("What's New closed");
             ReconsiderUiIdle();
-        });
+        },widget);
         whatsNewWindow=created;created.Present();Log("What's New shown "+payload.Version+" "+payload.Language);
     }
     private void CloseWhatsNewWindow() {var current=whatsNewWindow;whatsNewWindow=null;current?.CloseWindow();}

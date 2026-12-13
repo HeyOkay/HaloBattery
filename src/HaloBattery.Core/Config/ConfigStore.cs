@@ -83,6 +83,11 @@ public sealed partial class ConfigStore
         ["percent_in_icon"] = false,
         ["custom_icons"] = new JsonObject(),
         ["ring_style"] = "thin",
+        ["display_mode"] = "widget",
+        ["widget_display"] = "one_ring",
+        ["widget_size"] = "medium",
+        ["widget_animation"] = "focus",
+        ["widget_order"] = new JsonArray(),
         ["filled_icons"] = false,
         ["quiet_fullscreen"] = true,
         ["keep_disconnected"] = false,
@@ -97,12 +102,11 @@ public sealed partial class ConfigStore
             try
             {
                 data = TolerantJson.Parse(Utf8.GetString(File.ReadAllBytes(Path)));
+                // A valid older profile without a saved choice keeps the tray.
+                // New or recovered profiles use the current defaults.
+                if (data is JsonObject) config["display_mode"] = "tray";
             }
-            catch (FileNotFoundException)
-            {
-                data = new JsonObject();
-            }
-            catch (DirectoryNotFoundException)
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
             {
                 data = new JsonObject();
             }
@@ -295,6 +299,23 @@ public sealed partial class ConfigStore
             {
                 return false;
             }
+        }
+        else if (key == "widget_order")
+        {
+            if (!WidgetOrder.Valid(value)) return false;
+        }
+        else if (key is "display_mode" or "widget_display" or "widget_size" or "widget_animation")
+        {
+            if (!TryString(value, out var choice)) return false;
+            bool valid = key switch
+            {
+                "display_mode" => choice is "tray" or "widget",
+                "widget_display" => choice is "one_ring" or "all",
+                "widget_size" => choice is "standard" or "medium" or "large",
+                "widget_animation" => choice is "trace" or "rise" or "slide" or "focus",
+                _ => false
+            };
+            if (!valid) return false;
         }
         else if (key == "ring_style")
         {

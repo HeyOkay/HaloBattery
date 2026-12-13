@@ -39,6 +39,7 @@
        Release verification; Debug retains the harness by default. -->
   <HaloBatteryVerification Condition="'$(HaloBatteryVerification)' == '' and '$(Configuration)' == 'Debug'">true</HaloBatteryVerification>
   <HaloBatteryVerification Condition="'$(HaloBatteryVerification)' == ''">false</HaloBatteryVerification>
+  <AllowUnsafeBlocks Condition="'$(HaloBatteryVerification)' == 'true'">true</AllowUnsafeBlocks>
   <DefineConstants Condition="'$(HaloBatteryVerification)' == 'true'">$(DefineConstants);HALO_BATTERY_VERIFICATION</DefineConstants>
  </PropertyGroup>
  <ItemGroup Condition="'$(PublishAot)' == 'true'">
