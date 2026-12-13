@@ -186,8 +186,6 @@ public sealed partial class MainWindow
             root.UpdateLayout();
             await WaitForRestoredSettingsViewAsync();
             if(IsClosingSettings)return;
-            // The preview comes from Python, just as it does in the tray. A
-            // failed optional preview cannot leave the window loading forever.
             if(previewImage is not null && !Bridge.FixtureMode)
             {
                 startupPreviewReady=new(TaskCreationOptions.RunContinuationsAsynchronously);
