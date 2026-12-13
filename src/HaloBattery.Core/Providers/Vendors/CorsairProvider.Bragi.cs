@@ -106,6 +106,24 @@ public sealed partial class CorsairProvider
         }
         Note($"  {label}: no reply"); return null;
     }
+    // #729: the device on endpoint 1 of a Slipstream v2 receiver; level first, then charge and product id.
+    private (int Level, bool? Charging, ushort? Pid)? QuerySlipstreamV2(byte[] path, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
+            var battery = SabreAsk(dev, SabreV3Frame(15, 1, 65), 1, 2, "battery", token);
+            if (battery is null || battery.Value.Status != 0 || ParseSabreV3Level(battery.Value.Data) is not int level) return null;
+            var charging = SabreAsk(dev, SabreV3Frame(16, 1, 65), 1, 2, "charge", token);
+            bool? charge = charging is { } got && got.Status == 0 ? ParseSabreV3Charge(got.Data) : null;
+            var id = SabreAsk(dev, SabreV3Frame(0x12, 1, 65), 1, 2, "product id", token);
+            ushort? pid = id is { } p && p.Status == 0 ? ParseSlipstreamPid(p.Data) : null;
+            return (level, charge, pid);
+        }
+        catch (Exception e) when (IsIo(e)) { Note("  Slipstream v2 error: " + e.Message); return null; }
+        finally { Close(dev); }
+    }
     private (int Level, bool? Charging)? QuerySabreV3(byte[] path, int pid, CancellationToken token)
     {
         int endpoint = pid == 0x2b43 ? 0 : 1, size = pid == 0x2b43 ? 65 : 513; IHidDevice? dev = null;

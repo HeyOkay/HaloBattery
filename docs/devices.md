@@ -240,6 +240,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [AULA F99 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard; charging unconfirmed. |
 | [CHERRY MX 3.0S Wireless](protocols.md#cherry-mx-30s-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [Corsair K65 PLUS Wireless](protocols.md#corsair-k65-plus-wireless) | Slipstream receiver | Not reported | Unverified |  |
+| [Corsair VANGUARD 96 Wireless](protocols.md#corsair-slipstream-v2-receiver-1b1c2b1b) | Slipstream v2 receiver | Reported | Unverified |  |
 | [Epomaker G84 HE](protocols.md#royuan-24-ghz-keyboards-31514011) | 2.4 GHz receiver | USB-inferred | Partial | Sleeping or charging can distort cached level; USB level withheld. |
 | [Epomaker TH80 ISO and compatible ROYUAN keyboards](protocols.md#royuan-24-ghz-keyboards-31514011) | 2.4 GHz receiver or USB | USB-inferred | Partial | TH80 ISO level confirmed; receiver charging unknown. |
 | [GANSS GS3075T](protocols.md#ganss-gs3075t) | 2.4 GHz receiver | Reported | Verified |  |

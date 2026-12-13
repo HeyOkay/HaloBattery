@@ -111,6 +111,19 @@ public sealed partial class CorsairProvider : IDeviceProvider
             result.Add(new("corsair:sabre-v3", SabreV3Pids[pid], got.Level, charging ?? false, true, Name,
                 Kind: "mouse", Via: pid == 0x2b43 ? "USB cable" : "2.4 GHz receiver", ChargingKnown: charging.HasValue));
         }
+        var slip = infos.FirstOrDefault(i => i.ProductId == SlipstreamV2Receiver && !Seen(i) && i.UsagePage == 0xff42 && i.Usage == 1);
+        if (slip is not null)
+        {
+            token.ThrowIfCancellationRequested(); Mark(slip); Note($"[Corsair Slipstream v2] pid=2b1b iface={slip.InterfaceNumber}");
+            if (QuerySlipstreamV2(slip.Path, token) is { } got)
+            {
+                var (name, kind) = got.Pid is ushort p && SlipstreamV2Devices.TryGetValue(p, out var known) ? known : (SlipstreamV2Unknown, "");
+                Note("  paired product id: " + (got.Pid is ushort id ? id.ToString("x4") : "not answered"));
+                // The paired device on its own cable is charging even if the receiver doesn't say so.
+                bool? charging = got.Charging; if (charging is null && got.Pid is ushort own && infos.Any(i => i.ProductId == own)) charging = true;
+                result.Add(new("corsair:2b1b", name, got.Level, charging ?? false, true, Name, Kind: kind, Via: "2.4 GHz receiver", ChargingKnown: charging.HasValue));
+            }
+        }
         var found = new Dictionary<string, (int Level, bool Charging, string Name, string Kind)>(StringComparer.Ordinal);
         foreach (var (pid, name) in BragiPids)
         {

@@ -1627,6 +1627,12 @@ Source: OpenLinkHub (GPL-3.0), `src/devices/sabrev3proW/sabrev3proW.go`,
 transport, used as the protocol reference. The frames above are from the
 reporter's captures in #543.
 
+### Corsair Slipstream v2 receiver (1B1C:2B1B)
+
+**Connection:** `CORSAIR SLIPSTREAM v2 WIRELESS USB Receiver` `1B1C:2B1B`, collection `FF42:0001` on interface 1. OpenLinkHub (`slipstreamV2`) handles it as the generic Slipstream v2 receiver and lists the VANGUARD 96 WIRELESS (`2B0F`), VANGUARD 99 AIR (`2B21`) and NIGHTSWORD V2 (`2B1C`) behind it.
+
+It speaks the same routed frames as the SABRE v3 PRO's receiver above: 65-byte writes `00 01 01 01 02 <property>` to endpoint 1, answered by `01 .. .. 02 <status> <value lo> <value hi>`. Halo asks the battery (`0F`, per mille) first, then the charge state (`10`: 1 charging, 2/3 not) and the product id of the paired device (`12`, `BRAGI_PID` in ckb-next's `bragi_proto.h`), which names the icon; an unknown id gets the neutral name **Corsair wireless device (Slipstream)**. Nothing else is asked unless the battery answer has status 0 and a level of 1-100 %. No login or software-mode command is sent (OpenLinkHub sends both; the SABRE v3 PRO reads without them). When the receiver gives no charge state and the paired device is also plugged in by its own cable (its product id shows up on USB), it is shown as charging; the cable itself is not opened. **Unverified** - a test build is out for [#729](https://github.com/HeyOkay/HaloBattery/issues/729).
+
 ### 8BitDo Ultimate 2 Wireless (DInput)
 
 **Connection:** 2.4 GHz receiver or Bluetooth, after starting the controller with **B**

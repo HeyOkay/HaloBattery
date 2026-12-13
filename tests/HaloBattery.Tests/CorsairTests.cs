@@ -399,6 +399,53 @@ public sealed class CorsairTests
         Assert.Equal(81, CorsairProvider.ParseLevel(response)); Assert.Equal(1, api.Closed); Assert.Equal(4, api.ErrorReads);
         Assert.Empty(caps.ReceivedCalls()); script.AssertComplete();
     }
+    // #729: the CORSAIR SLIPSTREAM v2 WIRELESS USB Receiver 1B1C:2B1B, laid out as in the reporter's
+    // diagnostics; only its ff42:0001 collection on interface 1 is opened.
+    private static HidDeviceInfo[] Slipstream2() =>
+    [
+        Info(0x2b1b, 0, 0x0001, 0x02, "if0"), Info(0x2b1b, 1, 0xff42, 0x01, "if1"), Info(0x2b1b, 2, 0xff42, 0x02, "if2"),
+        Info(0x2b1b, 3, 0x000c, 0x01, "if3a"), Info(0x2b1b, 3, 0x0001, 0x06, "if3b"),
+    ];
+    private static void AddSlipAsk(List<HidReplayStep> steps, byte prop, byte[] reply)
+    { steps.Add(Read(513, 30)); steps.Add(Send(Sabre(1, 65, prop))); steps.Add(Read(513, 600, reply)); }
+    private static byte[] SlipReply(ushort value, byte status = 0) => Packet(7, 1, 0, 1, 2, status, (byte)value, (byte)(value >> 8));
+
+    [Theory]
+    [InlineData(0x2b0f, "Corsair VANGUARD 96 Wireless", "keyboard")]
+    [InlineData(0x2b1c, "Corsair NIGHTSWORD V2 Wireless", "mouse")]
+    [InlineData(0x2bff, "Corsair wireless device (Slipstream)", "")]
+    public async Task SlipstreamV2ReceiverReadsBatteryChargeThenProductIdOnEndpointOne(int pid, string name, string kind)
+    {
+        var d = Slipstream2(); var steps = new List<HidReplayStep> { Enumerate(d), Open(d[1]) };
+        AddSlipAsk(steps, 15, SlipReply(850)); AddSlipAsk(steps, 16, SlipReply(2)); AddSlipAsk(steps, 0x12, SlipReply((ushort)pid)); steps.Add(Close());
+        var test = new Replay(steps); var status = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(("corsair:2b1b", name, kind, (int?)85, false, true, "2.4 GHz receiver"), (status.Key, status.Name, status.Kind, status.Level, status.Charging, status.ChargingKnown, status.Via));
+        test.Complete();
+    }
+
+    [Fact]
+    public async Task SlipstreamV2KeyboardOnItsOwnCableCountsAsChargingWhenTheReceiverDoesNotSay()
+    {
+        // The reporter's second report: the VANGUARD 96 on its cable (2B0F) next to the receiver. The cable
+        // itself is not opened.
+        var d = Slipstream2(); var cable = Info(0x2b0f, 2, 0xff42, 0x01, "cable");
+        var steps = new List<HidReplayStep> { Enumerate([.. d, cable]), Open(d[1]) };
+        AddSlipAsk(steps, 15, SlipReply(640)); AddSlipAsk(steps, 16, SlipReply(0, 6)); AddSlipAsk(steps, 0x12, SlipReply(0x2b0f)); steps.Add(Close());
+        var test = new Replay(steps); var status = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((64, true, true), (status.Level ?? -1, status.Charging, status.ChargingKnown)); test.Complete();
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1001, 0)]
+    [InlineData(850, 6)]
+    public async Task SlipstreamV2WithoutAValidBatteryAnswerAsksNothingElse(int raw, byte ack)
+    {
+        var d = Slipstream2(); var steps = new List<HidReplayStep> { Enumerate(d), Open(d[1]) };
+        AddSlipAsk(steps, 15, SlipReply((ushort)raw, ack)); steps.Add(Close());
+        var test = new Replay(steps); Assert.Empty(await test.Provider().PollAsync()); test.Complete();
+    }
+
     private static HidDeviceInfo Info(int pid, int iface = 4, int page = 0xff42, int usage = 1, string path = "fixture") => new(Encoding.ASCII.GetBytes(path), 0x1b1c, (ushort)pid, null, 0, null, "Corsair fixture", (ushort)page, (ushort)usage, iface);
     private static byte[] Packet(int length, params byte[] prefix) { var bytes = new byte[length]; prefix.CopyTo(bytes, 0); return bytes; }
     private static byte[] Legacy(byte endpoint, byte command, bool reportId = false) => reportId ? Packet(65, 0, 2, endpoint, 2, command) : Packet(64, 2, endpoint, 2, command);
