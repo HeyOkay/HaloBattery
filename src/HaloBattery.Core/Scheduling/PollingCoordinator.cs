@@ -526,7 +526,7 @@ public sealed class PollingCoordinator : IDisposable
     public int SetProviderEnabled(string name, bool enabled)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        List<CancellationTokenSource> cancellations=[];PollSnapshot? changed=null;int matched=0;
+        List<CancellationTokenSource> cancellations=[];List<IBackgroundDeviceProvider> forget=[];PollSnapshot? changed=null;int matched=0;
         lock(_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed,this);
@@ -540,6 +540,8 @@ public sealed class PollingCoordinator : IDisposable
                     session.Accepting=false;session.FirstPublication.TrySetResult();session.Activity.TrySetResult();
                 }
                 if(slot.Cancellation is { } active)cancellations.Add(active);
+                // A finished lease leaves no token to cancel; the provider forgets its readings itself.
+                if(!enabled && slot.Registration.Provider is IBackgroundDeviceProvider background)forget.Add(background);
                 slot.Statuses=[];slot.Aliases=System.Collections.ObjectModel.ReadOnlyDictionary<string,string>.Empty;
                 slot.Diagnostics=[];slot.DiagnosticSnapshot=new(slot.Registration.Provider.Name,Array.Empty<string>());
                 _fresh.Clear();_revision++;changed=SnapshotLocked();
@@ -552,6 +554,7 @@ public sealed class PollingCoordinator : IDisposable
         }
         // Callbacks may enter provider/native code. Never invoke them under admission lock.
         foreach(var active in cancellations)_=CancelSafelyAsync(active);
+        foreach(var background in forget)ForgetSafely(background);
         if(changed is not null)Publish(changed);
         return matched;
     }
@@ -578,9 +581,18 @@ public sealed class PollingCoordinator : IDisposable
     public void Suspend()
     {
         CancellationTokenSource[] cancellations;
-        lock (_gate) { _suspended = true; _epoch++; _fresh.Clear(); cancellations = ActiveCancellations(); }
+        IBackgroundDeviceProvider[] background;
+        lock (_gate)
+        {
+            _suspended = true; _epoch++; _fresh.Clear(); cancellations = ActiveCancellations();
+            background = _slots.Select(slot => slot.Registration.Provider).OfType<IBackgroundDeviceProvider>().ToArray();
+        }
         foreach (var cancellation in cancellations) _ = CancelSafelyAsync(cancellation);
+        // Sleep ends every listening session; nothing heard before it is shown after it.
+        foreach (var provider in background) ForgetSafely(provider);
     }
+    private static void ForgetSafely(IBackgroundDeviceProvider provider)
+    { try { provider.ForgetReadings(); } catch (Exception) { /* the next lease still starts its own session */ } }
     public void Resume()
     {
         lock (_gate) { _suspended = false; foreach (Slot slot in _slots) { slot.Due = 0; slot.Failures = 0; } }

@@ -219,12 +219,23 @@ public abstract class AdvertBudsProvider : IBackgroundDeviceProvider
             if (ReferenceEquals(current, session)) current = null;
             state = "not listening";
             // Stopped by the app (the type turned off, sleep, exit): nothing heard is kept.
-            if (forget)
-            {
-                best.Clear(); cases.Clear(); weak.Clear(); ignored.Clear();
-                lastStatuses = [];
-            }
+            if (forget) ClearLocked();
         }
+    }
+
+    /// <summary>The coordinator turned this type off or the PC is going to sleep. A one-shot
+    /// poll (probe or fallback) that already finished, or a watch that ended on its own, has no
+    /// lease left to cancel, so what it heard is dropped here: turned on again, the reader shows
+    /// only what it hears from then on (review on #747).</summary>
+    public void ForgetReadings()
+    {
+        lock (gate) ClearLocked();
+    }
+
+    private void ClearLocked()
+    {
+        best.Clear(); cases.Clear(); weak.Clear(); ignored.Clear();
+        lastStatuses = []; diagnostics = [];
     }
 
     /// <summary>The entries to show now and which of them carry a reading heard since the last

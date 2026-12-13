@@ -19,7 +19,7 @@ public sealed class BackgroundSchedulingTests
     {
         public string Name => "fixture-background";
         public IReadOnlyList<string> Diagnostics => [];
-        public int Watches, Polls, Refreshes;
+        public int Watches, Polls, Refreshes, Forgets;
         public TimeSpan StallTimeout = TimeSpan.FromMinutes(3);
         public TimeSpan BackgroundStallTimeout => StallTimeout;
         public Func<Action<BackgroundDeviceUpdate>, CancellationToken, Task>? Body;
@@ -39,6 +39,22 @@ public sealed class BackgroundSchedulingTests
             await Task.Delay(Timeout.Infinite, token);
         }
         public void RequestBackgroundRefresh() => Interlocked.Increment(ref Refreshes);
+        public void ForgetReadings() => Interlocked.Increment(ref Forgets);
+    }
+    [Fact]
+    public async Task TurningATypeOffOrSleepingTellsAFinishedBackgroundProviderToForget()
+    {
+        // Review on #747: after a finished one-shot fallback there is no token left to cancel.
+        var provider = new Provider { Body = (_, _) => throw new IOException("fixture") }; var time = new Time();
+        using var scheduler = new PollingCoordinator([new(provider)], time);
+        for (int watches = 1; watches <= 3; watches++)
+        { time.Seconds += 61; await UntilAsync(async () => { await scheduler.PollOnceAsync(); return provider.Watches == watches; }); }
+        time.Seconds += 61; await UntilAsync(async () => { await scheduler.PollOnceAsync(); return provider.Polls == 1 && scheduler.Snapshot.Statuses.Count == 1; });
+        Assert.Equal(0, provider.Forgets);
+        scheduler.SetProviderEnabled(provider.Name, false); Assert.Equal(1, provider.Forgets);
+        scheduler.SetProviderEnabled(provider.Name, false); Assert.Equal(1, provider.Forgets);   // already off
+        scheduler.SetProviderEnabled(provider.Name, true); Assert.Equal(1, provider.Forgets);
+        scheduler.Suspend(); Assert.Equal(2, provider.Forgets);
     }
     [Fact]
     public async Task WatchStartsLazilyOnWorkerAndPollOnceWaitsOnlyForFirstPublication()

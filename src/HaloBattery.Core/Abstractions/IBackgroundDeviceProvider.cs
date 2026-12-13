@@ -11,4 +11,8 @@ public interface IBackgroundDeviceProvider : IDeviceProvider
     TimeSpan BackgroundStallTimeout => TimeSpan.FromMinutes(3);
     // Must only signal the existing session; do not perform I/O or start another reader here.
     void RequestBackgroundRefresh() { }
+    // The type was turned off, or the PC is going to sleep. A lease in flight is cancelled
+    // separately; this drops what an earlier, already finished watch or one-shot poll kept,
+    // so the next lease starts from nothing. Must not perform I/O.
+    void ForgetReadings() { }
 }

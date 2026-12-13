@@ -294,6 +294,27 @@ public sealed class EarbudProviderTests
         Assert.Equal(0, rig.Api.Running);
     }
 
+    [Fact]
+    public async Task AFinishedOneShotPollsReadingIsForgottenWhenTheTypeIsTurnedOff()
+    {
+        // Review on #747: a one-shot poll that finished has no lease left to cancel, so turning
+        // the type off reaches the reader only through ForgetReadings. Turned on again, the
+        // first publication must not show the earbuds heard before.
+        await using var rig = BudsRig.AirPods(listenFirst: TimeSpan.FromSeconds(5));
+        var poll = rig.Provider.PollAsync();
+        await rig.Api.Started.WaitAsync(TimeSpan.FromSeconds(5));
+        rig.Hear(Message(status: 0x75, pods: 0x99, flags: 0x76));     // earbuds and case
+        Assert.Equal(2, (await poll.WaitAsync(TimeSpan.FromSeconds(5))).Count);
+        await rig.Hub.Idle.WaitAsync(TimeSpan.FromSeconds(5));
+        rig.Provider.ForgetReadings();                                 // the type was turned off
+        Assert.Empty(rig.Provider.Diagnostics);
+        await rig.StartAsync();                                        // and on again: nothing heard yet
+        Assert.Empty(rig.Published[^1].Statuses);
+        Assert.Empty(rig.Rows());
+        rig.Hear(Capture);                                             // only what it hears from now on
+        Assert.Equal([("airpods:2013", "AirPods 3", 80, false, true)], rig.Rows());
+    }
+
     // ---- Fast Pair
 
     [Fact]
@@ -402,6 +423,51 @@ public sealed class EarbudProviderTests
         Assert.DoesNotContain(polling.Snapshot.Statuses, s => s.Key.StartsWith("airpods", StringComparison.Ordinal));   // nothing kept from before
         polling.SetProviderEnabled("airpods", false);
         await FakeBleWatcherApi.Until(() => !hub.Listening && api.Running == 0, "the watcher to stop again");
+    }
+
+    private sealed class Seconds : TimeProvider
+    {
+        public long Now = 100;
+        public override long TimestampFrequency => 1;
+        public override long GetTimestamp() => Volatile.Read(ref Now);
+    }
+
+    [Fact]
+    public async Task AFallbackPollsReadingIsNotShownAfterTheTypeIsTurnedOffAndOnAgain()
+    {
+        // Review on #747, end to end: three failed watches put AirPods on the coordinator's
+        // one-shot fallback; that poll hears the earbuds and finishes. Turned off and on again
+        // with no new advertisement, the restarted watch shows nothing from before.
+        var api = new FakeBleWatcherApi { FailStart = new IOException("The Bluetooth LE advertisement watcher is aborted (Bluetooth off?).") };
+        var hub = new BleAdvertisementHub(api);
+        var airPods = new AirPodsProvider(hub, listenFirst: TimeSpan.FromSeconds(5), republish: BudsRig.Quiet, coalesce: TimeSpan.Zero);
+        var time = new Seconds();
+        using var polling = new PollingCoordinator([new(airPods)], time);
+        for (int failed = 1; failed <= 3; failed++)
+        {
+            long revision = polling.Snapshot.Revision;
+            Interlocked.Add(ref time.Now, 61);                         // past any backoff
+            await polling.PollOnceAsync();
+            await FakeBleWatcherApi.Until(() => api.Runs == failed && api.Running == 0 && polling.Snapshot.Revision > revision, $"failed watch {failed}");
+        }
+        api.FailStart = null;
+        Interlocked.Add(ref time.Now, 61);
+        var fallback = polling.PollOnceAsync();
+        await api.Started.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(4, api.Runs);
+        api.Hear(FakeBleWatcherApi.Apple(Message(status: 0x75, pods: 0x99, flags: 0x76)));
+        await fallback.WaitAsync(TimeSpan.FromSeconds(10));
+        await FakeBleWatcherApi.Until(() => polling.Snapshot.Statuses.Count(s => s.Key.StartsWith("airpods", StringComparison.Ordinal)) == 2, "the fallback poll's reading");
+        await hub.Idle.WaitAsync(TimeSpan.FromSeconds(5));             // the one-shot listener has stopped
+        polling.SetProviderEnabled("airpods", false);
+        polling.SetProviderEnabled("airpods", true);
+        await polling.PollOnceAsync();                                 // a new watch and its first publication
+        await FakeBleWatcherApi.Until(() => api.Runs == 5 && hub.Listening, "the new watch");
+        Assert.DoesNotContain(polling.Snapshot.Statuses, s => s.Key.StartsWith("airpods", StringComparison.Ordinal));
+        api.Hear(FakeBleWatcherApi.Apple(Capture));
+        await FakeBleWatcherApi.Until(() => polling.Snapshot.Statuses.Any(s => s.Key == "airpods:2013" && s.Level == 80), "the new reading");
+        polling.SetProviderEnabled("airpods", false);
+        await FakeBleWatcherApi.Until(() => !hub.Listening && api.Running == 0, "the watcher to stop");
     }
 
     [Fact]
