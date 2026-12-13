@@ -1,6 +1,7 @@
 using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Providers.Vendors;
 using HaloBattery.Core.Providers.Vendors.Earbuds;
+using HaloBattery.Core.Providers.Vendors.Shared;
 using HaloBattery.Core.Providers.Generic;
 using HaloBattery.Core.Transport;
 
@@ -20,7 +21,7 @@ public sealed record ProviderRegistryOptions
 public static class ProviderRegistry
 {
     public static IReadOnlyList<string> AdmittedNames { get; } = Array.AsReadOnly(new[]
-        { "aula", "aula_f108", "crociris", "scyrox", "semico", "zebronics", "evga", "niceboy", "piao", "airpods", "fastpair", "pressplay", "ninjutso_sprime", "moondrop", "msi", "machenike", "arbiter", "areson", "alienware", "alienware_aw920h", "akg", "endorfy", "evision", "compx", "aula_a7pro", "pslink", "barracuda", "barracuda_x", "audeze", "razer", "wlmouse", "wraith", "mchose", "mchose_k99", "mchose_v9", "mchose_v9pro2", "vgn", "maono", "roccat", "bluetooth", "xinput", "flydigi", "logitech", "logitech_g435_rtk", "logitech_g325", "logitech_centurion", "logitech_g321", "steelseries", "steelseries_elite", "jbl", "jbl", "jbl", "keychron",
+        { "aula", "aula_f108", "crociris", "scyrox", "semico", "zebronics", "evga", "niceboy", "piao", "airpods", "fastpair", "huawei_buds", "pressplay", "ninjutso_sprime", "moondrop", "msi", "machenike", "arbiter", "areson", "alienware", "alienware_aw920h", "akg", "endorfy", "evision", "compx", "aula_a7pro", "pslink", "barracuda", "barracuda_x", "audeze", "razer", "wlmouse", "wraith", "mchose", "mchose_k99", "mchose_v9", "mchose_v9pro2", "vgn", "maono", "roccat", "bluetooth", "xinput", "flydigi", "logitech", "logitech_g435_rtk", "logitech_g325", "logitech_centurion", "logitech_g321", "steelseries", "steelseries_elite", "jbl", "jbl", "jbl", "keychron",
           "nuphy", "darkrim", "atk_extra",
           "pulsar", "dareu", "hyperx", "hyperx_alpha2", "hyperx_cloud3", "hyperx_cloud_core", "hyperx_cloud3s", "playstation", "8bitdo", "nintendo", "shield", "asus", "glorious", "gs3075t", "lamzu_sw", "akko_s9", "gwolves", "lofree", "astro", "corsair", "kraken_v4", "cherry", "coolermaster", "royal_kludge", "zowie", "dji", "darmoshark", "darmoshark_telink", "lamzu", "lamzu", "io_aurora", "vaxee", "am_infinity", "blackshark_mtk", "nzxt", "steam", "inphic", "attackshark_r5", "irocks", "turtlebeach", "urx", "waizowl", "skullcandy", "rapoo", "ajazz", "sony_inzone", "sony_h9ii", "atk_nearlink", "fantech", "finalmouse", "fractal", "atk_keyboard", "attackshark_x66", "attackshark_r11", "hyperx_alpha_wireless", "jabra", "hyperx_cloud_flight", "hyperx_ngenuity", "hyperx_haste", "monsgeek", "royuan", "eweadn", "eweadn_ydx", "mchose_kb", "endgame_we", "endgame_4k", "plantronics", "phone_link", "blackshark_v3x", "ninjutso_sora_v3", "redsquare", "atk_n9", "hid_battery" });
 
@@ -32,6 +33,10 @@ public static class ProviderRegistry
         options ??= new();
         var sharedHid = hid is HidEnumerationCache ? hid : new HidEnumerationCache(hid, clock: clock);
         var hyperXSessions = NativeHyperXSessionFactory.FromTransport(hid);
+        // The Bluetooth reader publishes which devices are connected here; the HUAWEI FreeBuds
+        // reader contacts only those (#663). One monotonic time source for both.
+        var monotonic = ProviderMonotonic.Resolve(null, clock);
+        var connectedBluetooth = new ConnectedBluetoothDevices(monotonic);
         List<IDeviceProvider> providers = [];
         void Admit(IDeviceProvider provider) { if (!options.DisabledProviders.Contains(provider.Name)) providers.Add(provider); }
         Admit(new GenericHidProtocolProvider("aula", sharedHid, clock));
@@ -47,6 +52,9 @@ public static class ProviderRegistry
         // one passive Bluetooth LE advertisement watcher, which runs only while one of them is on.
         Admit(new AirPodsProvider());
         Admit(new FastPairProvider());
+        // Experimental, off until turned on (#663): asks the user's own connected FreeBuds for their
+        // battery over Huawei's RFCOMM channel, at most once every 5 minutes.
+        Admit(new HuaweiBudsProvider(connectedBluetooth, monotonicSeconds: monotonic));
         Admit(new GenericHidProtocolProvider("pressplay", sharedHid, clock));
         Admit(new GenericHidProtocolProvider("ninjutso_sprime", sharedHid, clock));
         Admit(new MoondropProvider(sharedHid, clock));
@@ -75,7 +83,7 @@ public static class ProviderRegistry
         Admit(new VgnProvider(sharedHid));
         Admit(new MaonoProvider(sharedHid, clock));
         Admit(new RoccatProvider(sharedHid, clock));
-        if (options.BluetoothEnabled) Admit(new BluetoothPnpProvider(bluetooth, clock));
+        if (options.BluetoothEnabled) Admit(new BluetoothPnpProvider(bluetooth, clock, connectedBluetooth));
         Admit(new ControllerProvider(controllers, sharedHid, clock));
         Admit(new FlydigiProvider(sharedHid, clock));
         Admit(new LogitechProvider(sharedHid, clock));

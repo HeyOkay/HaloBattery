@@ -28,11 +28,11 @@ public sealed class ProviderPolicyTests
     [Fact]
     public void TheEarbudReadersAreOffUntilTurnedOn()
     {
-        Assert.Equal(["airpods", "fastpair"], ProviderPolicy.OptIn);
+        Assert.Equal(["airpods", "fastpair", "huawei_buds"], ProviderPolicy.OptIn);
         Assert.Empty((JsonArray)ConfigStore.CreateDefaults()["enabled_providers"]!);
-        Assert.Equal(["airpods", "fastpair"], ProviderPolicy.Disabled(Config()).Order(StringComparer.Ordinal));
-        Assert.Equal(["fastpair"], ProviderPolicy.Disabled(Config(enabled: """["airpods"]""")));
-        Assert.Empty(ProviderPolicy.Disabled(Config(enabled: """["fastpair","airpods","future"]""")));
+        Assert.Equal(["airpods", "fastpair", "huawei_buds"], ProviderPolicy.Disabled(Config()).Order(StringComparer.Ordinal));
+        Assert.Equal(["fastpair", "huawei_buds"], ProviderPolicy.Disabled(Config(enabled: """["airpods"]""")).Order(StringComparer.Ordinal));
+        Assert.Empty(ProviderPolicy.Disabled(Config(enabled: """["fastpair","airpods","huawei_buds","future"]""")));
         // a type also listed as turned off stays off
         Assert.Contains("airpods", ProviderPolicy.Disabled(Config(disabled: """["airpods"]""", enabled: """["airpods"]""")));
     }
@@ -40,8 +40,8 @@ public sealed class ProviderPolicyTests
     [Fact]
     public void MalformedListsCountAsNothing()
     {
-        Assert.Equal(["airpods", "fastpair", "xinput"], ProviderPolicy.Disabled(Config(disabled: """[7,{},"xinput"]""", enabled: "\"airpods\"")).Order(StringComparer.Ordinal));
-        Assert.Equal(["fastpair"], ProviderPolicy.Disabled(Config(disabled: "{}", enabled: """[null,"airpods",1]""")));
+        Assert.Equal(["airpods", "fastpair", "huawei_buds", "xinput"], ProviderPolicy.Disabled(Config(disabled: """[7,{},"xinput"]""", enabled: "\"airpods\"")).Order(StringComparer.Ordinal));
+        Assert.Equal(["fastpair", "huawei_buds"], ProviderPolicy.Disabled(Config(disabled: "{}", enabled: """[null,"airpods",1]""")).Order(StringComparer.Ordinal));
         Assert.True(ConfigStore.IsValidSetting("enabled_providers", JsonNode.Parse("""[1,null,"future-provider"]""")));
         Assert.False(ConfigStore.IsValidSetting("enabled_providers", JsonValue.Create("airpods")));
     }

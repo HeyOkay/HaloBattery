@@ -55,8 +55,8 @@ public sealed class PollingCoordinator : IDisposable
     { ["logitech"] = 45, ["xinput"] = 35, ["razer"] = 25, ["turtlebeach"] = 30, ["jbl"] = 15, ["dji"] = 15, ["discovery"] = 10 };
     private static readonly (string, string)[] Conflicts = [("razer", "barracuda"), ("razer", "barracuda_x"), ("pulsar", "gwolves"),
         ("logitech", "astro"), ("logitech", "logitech_centurion"), ("aula_f108", "lofree")];
-    // The app registers one instance per admitted provider (129 with the #40 earbud readers);
-    // a fixed bound keeps per-pump work predictable.
+    // The app registers one instance per admitted provider (130 with the #40 earbud readers and
+    // the #663 HUAWEI FreeBuds reader); a fixed bound keeps per-pump work predictable.
     public const int MaxRegistrations = 256;
     private readonly object _gate = new();
     private readonly Slot[] _slots;

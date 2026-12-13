@@ -308,7 +308,8 @@ public sealed partial class MainWindow
         Section(p, T("settings.compatibility"));
         p.Children.Add(Warning(T("settings.experimental"), T("settings.playstation_hint")));
         GlobalToggle(p, "playstation_full_mode", "preferences.playstation", icon: "info");
-        // Opt-in device types (the AirPods and Fast Pair earbud readers, #40): each gets its own
+        // Opt-in device types (the AirPods and Fast Pair earbud readers, #40, and HUAWEI FreeBuds,
+        // #663): each gets its own
         // experimental warning and toggle here rather than a row in the long family list, so that
         // turning one on is a visible, deliberate choice.
         foreach (var name in HaloBattery.Core.Config.ProviderPolicy.OptIn)

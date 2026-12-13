@@ -14,7 +14,7 @@ public sealed class TrayPreferencesTests
         Assert.Equal("Mouse", prefs.Name(status)); Assert.Equal("mouse", prefs.Kind(status));
         Assert.Equal(20, prefs.Low(status)); Assert.True(prefs.Hidden("a"));
         Assert.False(prefs.Hidden("absent")); // Python uses membership, even for hand-edited false/null values.
-        Assert.Equal(new[] { "airpods", "fastpair", "xinput" }, prefs.Disabled.Order(StringComparer.Ordinal));   // opt-in types: off (#40)
+        Assert.Equal(new[] { "airpods", "fastpair", "huawei_buds", "xinput" }, prefs.Disabled.Order(StringComparer.Ordinal));   // opt-in types: off (#40, #663)
         config["lows"] = new JsonObject { ["a"] = 101 }; Assert.Equal(20, prefs.Low(status));
         config["lows"] = new JsonObject { ["a"] = 0 }; Assert.Equal(0, prefs.Low(status));
         config["names"] = new JsonObject { ["a"] = "Custom" }; Assert.Equal("Custom", prefs.Name(status));

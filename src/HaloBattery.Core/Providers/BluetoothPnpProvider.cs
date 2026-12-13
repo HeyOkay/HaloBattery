@@ -6,9 +6,12 @@ using HaloBattery.Core.Transport;
 
 namespace HaloBattery.Core.Providers;
 
-public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null, IClock? clock = null) : IBackgroundDeviceProvider, IProviderHealth
+public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null, IClock? clock = null,
+    ConnectedBluetoothDevices? connectedDevices = null) : IBackgroundDeviceProvider, IProviderHealth
 {
     private readonly IBluetoothSnapshotSource source = source ?? new BluetoothNativeSource();
+    // Every valid snapshot's connected devices, for readers that contact a device directly (#663).
+    private readonly ConnectedBluetoothDevices? connectedDevices = connectedDevices;
     private readonly IClock clock = clock ?? new BluetoothMonotonicClock();
     private readonly SemaphoreSlim pollGate = new(1, 1);
     private readonly Dictionary<string, int> levels = new();
@@ -186,7 +189,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
     private sealed class GroupState
     {
         public int? Level;
-        public bool StatusOk, WinError, Audio;
+        public bool StatusOk, WinError, Audio, Classic;
         public bool? Pnp, Win;
         public object? RootName, NodeName, WinName;
         public string Kind = "";
@@ -203,10 +206,16 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
     private sealed record GroupNode(string Id, object? Name, string Status);
     // ChargeReported: the node has a System.Devices.ChargingState property, whatever its value.
     private sealed record GroupProperty(string Id, object? Battery, bool? Connected, bool ChargeReported = false, object? Charge = null);
-    private List<DeviceStatus> Group(BluetoothSnapshot snapshot) => GroupRows(
-        snapshot.Nodes.Select(node => new GroupNode(node.InstanceId, node.Name, node.Status)).ToArray(),
-        snapshot.Nodes.Select(node => new GroupProperty(node.InstanceId, node.Battery, node.Connected, node.ChargeState is not null, node.ChargeState)).ToArray(),
-        snapshot.Connections, levels, null);
+    private List<DeviceStatus> Group(BluetoothSnapshot snapshot)
+    {
+        var connected = connectedDevices is null ? null : new List<ConnectedBluetoothDevice>();
+        var result = GroupRows(
+            snapshot.Nodes.Select(node => new GroupNode(node.InstanceId, node.Name, node.Status)).ToArray(),
+            snapshot.Nodes.Select(node => new GroupProperty(node.InstanceId, node.Battery, node.Connected, node.ChargeState is not null, node.ChargeState)).ToArray(),
+            snapshot.Connections, levels, null, connected);
+        if (connected is not null) connectedDevices!.Publish(connected);
+        return result;
+    }
     // providers/bluetooth.py (#608): only an integer 0 (not charging) or 1 (charging) is a state.
     private static int? ChargeState(object? value) => value switch
     {
@@ -217,7 +226,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
 
     private static List<DeviceStatus> GroupRows(IReadOnlyList<GroupNode> nodes, IReadOnlyList<GroupProperty> properties,
         IReadOnlyList<BluetoothConnection> connections, IDictionary<string, int> savedLevels,
-        Action<string, IReadOnlyDictionary<string, object?>>? observeSlot)
+        Action<string, IReadOnlyDictionary<string, object?>>? observeSlot, List<ConnectedBluetoothDevice>? connectedOut = null)
     {
         var groups = new Dictionary<string, GroupState>();
         GroupState Slot(string mac)
@@ -232,6 +241,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             if (mac is null) continue;
             var state = Slot(mac);
             if (IsRoot(node.Id) && Truthy(node.Name)) state.RootName = node.Name;
+            if (node.Id.StartsWith(@"BTHENUM\", StringComparison.OrdinalIgnoreCase)) state.Classic = true;
             if (new[] { "0000110b-", "0000111e-", "00001108-", "00001131-" }.Any(service => node.Id.Contains(service, StringComparison.OrdinalIgnoreCase))) state.Audio = true;
         }
         var info = nodes.GroupBy(node => node.Id).ToDictionary(group => group.Key, group => group.Last());
@@ -262,10 +272,16 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             state.WinError |= connection.Error;
             if (!Truthy(state.WinName)) state.WinName = connection.Name;
             if (state.Kind.Length == 0) state.Kind = Kind(connection.Class, connection.LowEnergy);
+            if (!connection.LowEnergy) state.Classic = true;
         }
         var result = new List<DeviceStatus>();
         foreach (var (mac, state) in groups)
         {
+            // Connected devices are listed with or without a level, for direct readers (#663).
+            if (connectedOut is not null && (state.Win ?? state.Pnp ?? (!state.WinError && state.StatusOk)) &&
+                (Truthy(state.RootName) ? state.RootName : Truthy(state.WinName) ? state.WinName : state.NodeName) is string listed &&
+                listed.Trim().Length > 0)
+                connectedOut.Add(new(mac, listed.Trim(), state.Kind.Length > 0 ? state.Kind : state.Audio ? "headset" : "", state.Classic));
             bool cached = state.Level is null;
             int? level = state.Level;
             if (level is not null) savedLevels[mac] = level.Value;

@@ -19,6 +19,7 @@ public static class ProviderPolicy
     {
         "airpods",     // experimental: public advertisements, any pair nearby looks the same (#40)
         "fastpair",    // experimental, as airpods; Fast Pair advertisements do not even name the model
+        "huawei_buds", // experimental: connects to the user's own FreeBuds, whose channel holds one app at a time (#663)
     });
 
     public static bool IsOptIn(string name) => OptIn.Contains(name, StringComparer.Ordinal);

@@ -76,8 +76,8 @@ public sealed class Phase4ProfileCompatibilityTests : IDisposable
         Assert.True(preferences.Hidden(OldKey));
         Assert.Equal(0, preferences.Low(device));
         Assert.Equal("gamepad", preferences.Kind(device));
-        // The experimental earbud readers stay off until turned on (#40).
-        Assert.Equal(new[] { "airpods", "fastpair", "future-provider", "razer" }, preferences.Disabled.OrderBy(x => x, StringComparer.Ordinal));
+        // The experimental earbud readers stay off until turned on (#40, #663).
+        Assert.Equal(new[] { "airpods", "fastpair", "future-provider", "huawei_buds", "razer" }, preferences.Disabled.OrderBy(x => x, StringComparer.Ordinal));
         Assert.True(preferences.Flag("low_sound"));
         Assert.True(new ConfigStore(ConfigPath).Save(loaded));
         var reloaded = new ConfigStore(ConfigPath).Load();
