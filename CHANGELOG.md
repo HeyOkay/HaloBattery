@@ -25,6 +25,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Device cards and menus stay in front of other windows and slide behind the
   taskbar when dismissed. The widget keeps the active device highlighted
   while its card is open.
+- Device cards and tray menus no longer open behind an auto-hide taskbar.
 
 ## [2.0.0] - 2026-12-12
 

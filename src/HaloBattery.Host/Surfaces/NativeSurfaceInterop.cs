@@ -25,10 +25,23 @@ internal static class NativeSurfaceInterop
     [StructLayout(LayoutKind.Sequential)] private struct ACCENT {internal int State,Flags;internal uint Color;internal int Animation;}
     [StructLayout(LayoutKind.Sequential)] private struct COMPOSITION {internal int Attribute;internal nint Data;internal int Size;}
     [StructLayout(LayoutKind.Sequential)] internal struct MARGINS {internal int Left,Right,Top,Bottom;}
-    internal static RECT WorkArea(int x,int y){var info=new MONITORINFO{Size=(uint)Marshal.SizeOf<MONITORINFO>()};GetMonitorInfoW(MonitorFromPoint(new(x,y),2),ref info);return info.Work;}
+    internal static RECT WorkArea(int x,int y)=>PopupMonitor(x,y).Work;
+    internal static MONITORINFO PopupMonitor(int x,int y)
+    {
+        nint monitor=MonitorFromPoint(new(x,y),2);var info=new MONITORINFO{Size=(uint)Marshal.SizeOf<MONITORINFO>()};GetMonitorInfoW(monitor,ref info);
+        info.Work=NativeTaskbarGeometry.ExcludeTaskbar(info.Monitor,info.Work,TaskbarBounds(monitor));return info;
+    }
+    private static RECT? TaskbarBounds(nint monitor)
+    {
+        nint shell=FindWindowW("Shell_TrayWnd",null);
+        if(shell!=0&&IsWindowVisible(shell)&&MonitorFromWindow(shell,2)==monitor&&GetWindowRect(shell,out var primary))return primary;
+        for(nint next=FindWindowExW(0,0,"Shell_SecondaryTrayWnd",null);next!=0;next=FindWindowExW(0,next,"Shell_SecondaryTrayWnd",null))
+            if(IsWindowVisible(next)&&MonitorFromWindow(next,2)==monitor&&GetWindowRect(next,out var secondary))return secondary;
+        return null;
+    }
     internal static HaloBattery.Core.Presentation.TrayTaskbarEdge TaskbarEdge(int x,int y)
     {
-        var info=new MONITORINFO{Size=(uint)Marshal.SizeOf<MONITORINFO>()};GetMonitorInfoW(MonitorFromPoint(new(x,y),2),ref info);
+        var info=PopupMonitor(x,y);
         var m=info.Monitor;var w=info.Work;
         var margins=new[]{(HaloBattery.Core.Presentation.TrayTaskbarEdge.Left,(long)w.Left-m.Left),(HaloBattery.Core.Presentation.TrayTaskbarEdge.Top,(long)w.Top-m.Top),(HaloBattery.Core.Presentation.TrayTaskbarEdge.Right,(long)m.Right-w.Right),(HaloBattery.Core.Presentation.TrayTaskbarEdge.Bottom,(long)m.Bottom-w.Bottom)};
         var largest=margins.MaxBy(item=>item.Item2);if(largest.Item2>0)return largest.Item1;
