@@ -4,6 +4,15 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- GravaStar Mercury X Pro on its 4K receiver (`3554:F54B`) and cable (`3554:F549`),
+  read with the shared CompX power query (#526). The owner confirmed the level and
+  charging against GravaStar's software on a 1.18 test build. The cable reading
+  keeps the receiver's icon.
+
 ## [2.0.0] - 2026-12-12
 
 ### Changed
