@@ -149,7 +149,8 @@ internal sealed unsafe partial class NativeTrayShell : ITrayShellApi, IDisposabl
         return success;
     }
 
-    private nint GetBrandIcon()
+    // Borrowed by the native owner only. The Shell retains this handle until disposal.
+    internal nint GetBrandIcon()
     {
         if (brandAttempted) return brandIcon;
         brandAttempted = true;
