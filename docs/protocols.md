@@ -2561,6 +2561,10 @@ the bounded reader and its native-transport integration have offline coverage bu
 have not been freshly tested on H9 II hardware. Charging is source-based and its
 cable transition remains unconfirmed.
 
+### Sony INZONE Mouse-A
+
+**Connection:** the 2.4 GHz dongle `054C:0FAF` or the USB-C cable `054C:0FAE`, vendor collection `FF90:FF00` (interface 2 on the dongle): 64-byte input and output reports without a report ID. Reports are `<command> <index> <packet> <length> <data...>`; Halo sends only the two gets `A0 04` (current battery) and `A0 09` (charge status), one at a time. The battery answer is one of four steps, 0 low, 1 moderate, 2 good, 3 high; there is no percentage, so Halo shows it as about 15 / 40 / 65 / 90 % with the step's name. Charge status 1 is charging. The mouse also pushes `99 03` (battery) and `99 02` (charge) notifications with the same values, which count as answers. The dongle stays silent while the mouse is off, asleep or on its cable, so the last reading is kept as asleep for five minutes. When the cable is in, it is read first and counts as charging, because the mouse reports "not charging" there when nearly full. Source: [HAK5t0n/inzone-mac at `af57dd0`](https://github.com/HAK5t0n/inzone-mac/blob/af57dd0567ba7275dbd0d0c5f99ae2d03cd7265c/docs/PROTOCOL.md) (MIT; worked out from Sony's INZONE Hub apps and tested on the mouse). **Unverified** in Halo - a test build is out for [#730](https://github.com/HeyOkay/HaloBattery/issues/730).
+
 ### Sourced HID target review
 
 See [HID target safety](hid-target-safety.md) for exact collection gates, packet

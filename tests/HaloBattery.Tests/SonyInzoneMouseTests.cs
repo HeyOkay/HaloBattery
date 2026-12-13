@@ -1,0 +1,156 @@
+using System.Text;
+using HaloBattery.Core.Providers.Vendors;
+using HaloBattery.Core.Transport;
+using Xunit;
+
+namespace HaloBattery.Tests;
+
+// #730: Sony INZONE Mouse-A on its dongle 054C:0FAF (the reporter's layout) or its cable 054C:0FAE,
+// read with the two gets of HAK5t0n/inzone-mac (MIT, af57dd0) on the vendor collection FF90:FF00.
+public sealed class SonyInzoneMouseTests
+{
+    // A mouse that answers each get like the INZONE firmware: A0 <index> 00 01 <value>, after any
+    // reports queued before it.
+    private sealed class Mouse : IHidDevice
+    {
+        public int? Grade { get; set; } = 2;
+        public int? Charge { get; set; } = 0;
+        public Queue<byte[]> Before { get; } = new();
+        public List<byte[]> Sent { get; } = [];
+        private readonly Queue<byte[]> pending = new();
+        public int Write(ReadOnlySpan<byte> report)
+        {
+            Sent.Add(report.ToArray());
+            while (Before.TryDequeue(out var early)) pending.Enqueue(early);
+            int? value = report[2] == 0x04 ? Grade : report[2] == 0x09 ? Charge : null;
+            if (value is int v) pending.Enqueue(Report(0xa0, report[2], (byte)v));
+            return report.Length;
+        }
+        public byte[] Read(int length, int timeoutMilliseconds) => pending.TryDequeue(out var r) ? r : [];
+        public int SendFeatureReport(ReadOnlySpan<byte> report) => throw new InvalidOperationException("no feature reports");
+        public byte[] GetFeatureReport(byte reportId, int length) => throw new InvalidOperationException("no feature reports");
+        public void SetNonBlocking(bool nonBlocking) { }
+        public byte[]? GetReportDescriptor(int maximumLength = 4096) => null;
+        public HidReportLengths? GetReportLengths() => null;
+        public void Dispose() { }
+    }
+
+    private static byte[] Report(byte command, byte index, byte value) { var r = new byte[64]; r[0] = command; r[1] = index; r[3] = 1; r[4] = value; return r; }
+
+    private sealed class Transport : IHidTransport
+    {
+        public BhPortClock Clock { get; } = new();
+        public List<HidDeviceInfo> Infos { get; } = [];
+        public Dictionary<string, Mouse> Devices { get; } = [];
+        public List<string> Opened { get; } = [];
+        public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0) => Infos.Where(d => d.VendorId == vendorId).ToArray();
+        public IHidDevice OpenPath(byte[] path)
+        {
+            string key = Encoding.Latin1.GetString(path); Opened.Add(key);
+            return Devices.TryGetValue(key, out var d) ? d : throw new IOException("gone");
+        }
+        public void Add(ushort pid, string prefix, Mouse? vendor)
+        {
+            // The reporter's dongle (#730 diagnostics); the cable is assumed to have the same layout.
+            foreach (var (iface, page, usage) in new (int, ushort, ushort)[] { (0, 0x0001, 0x0002), (1, 0x0001, 0x0006), (2, 0xff90, 0xff00), (3, 0x000c, 0x0001) })
+            {
+                string path = $"{prefix}-if{iface}";
+                Infos.Add(new HidDeviceInfo(Encoding.Latin1.GetBytes(path), 0x054c, pid, "", 0, "Sony", "INZONE Mouse-A", page, usage, iface));
+                if (page == 0xff90 && vendor is not null) Devices[path] = vendor;
+            }
+        }
+    }
+
+    private static SonyInzoneMouseProvider Provider(Transport t) => new(t, t.Clock);
+
+    [Theory]
+    [InlineData(0, 15, "low")]
+    [InlineData(1, 40, "moderate")]
+    [InlineData(2, 65, "good")]
+    [InlineData(3, 90, "high")]
+    public async Task TheDongleIsAskedForBatteryThenChargeOnItsVendorCollectionOnly(int grade, int percent, string name)
+    {
+        var t = new Transport(); var mouse = new Mouse { Grade = grade }; t.Add(0x0faf, "dongle", mouse);
+        var got = Assert.Single(await Provider(t).PollAsync());
+        Assert.Equal(("sony:0faf", "Sony INZONE Mouse-A", (int?)percent, false, true, true, "mouse"),
+            (got.Key, got.Name, got.Level, got.Charging, got.ChargingKnown, got.Online, got.Kind));
+        Assert.True(got.IsCoarseReading);
+        Assert.Equal($"about {percent}% ({name})", got.Approx);
+        Assert.Equal(["dongle-if2"], t.Opened);
+        Assert.Equal(2, mouse.Sent.Count);
+        Assert.Equal(Convert.FromHexString("00A0040000"), mouse.Sent[0][..5]);
+        Assert.Equal(Convert.FromHexString("00A0090000"), mouse.Sent[1][..5]);
+        Assert.All(mouse.Sent, s => Assert.Equal(65, s.Length));
+    }
+
+    [Fact]
+    public async Task ChargingComesFromTheChargeGet()
+    {
+        var t = new Transport(); t.Add(0x0faf, "dongle", new Mouse { Grade = 1, Charge = 1 });
+        var got = Assert.Single(await Provider(t).PollAsync());
+        Assert.Equal((true, true), (got.Charging, got.ChargingKnown));
+    }
+
+    [Fact]
+    public async Task NoChargeAnswerLeavesChargingUnknown()
+    {
+        var t = new Transport(); t.Add(0x0faf, "dongle", new Mouse { Charge = null });
+        var got = Assert.Single(await Provider(t).PollAsync());
+        Assert.Equal((65, false, false), (got.Level ?? -1, got.Charging, got.ChargingKnown));
+    }
+
+    [Fact]
+    public async Task OtherReportsBeforeTheAnswerAreSkippedAndNotificationsCount()
+    {
+        var mouse = new Mouse { Grade = null };
+        mouse.Before.Enqueue(Report(0x99, 0x00, 2));        // profile notification
+        mouse.Before.Enqueue(Report(0xa0, 0x05, 3));        // an answer to something else
+        mouse.Before.Enqueue(Report(0x99, 0x03, 0));        // battery notification: low
+        var t = new Transport(); t.Add(0x0faf, "dongle", mouse);
+        var provider = Provider(t);
+        var got = Assert.Single(await provider.PollAsync());
+        Assert.Equal(15, got.Level);
+        Assert.Equal(2, string.Join("\n", provider.Diagnostics).Split("other report skipped").Length - 1);
+    }
+
+    [Theory]
+    [InlineData(4)] [InlineData(0xff)]
+    public void AStepOutsideZeroToThreeIsNotAReading(byte raw) => Assert.Null(SonyInzoneMouseProvider.Parse(Report(0xa0, 0x04, raw)));
+
+    [Fact]
+    public void AReadWithTheZeroReportIdIsParsedToo() =>
+        Assert.Equal(3, SonyInzoneMouseProvider.Parse([0, .. Report(0xa0, 0x04, 3)])!.Value.Grade);
+
+    [Fact]
+    public async Task TheCableIsPreferredAndCountsAsCharging()
+    {
+        // The dongle drops its link while the cable is in; the mouse says "not charging" there when nearly full.
+        var t = new Transport(); var dongle = new Mouse { Grade = null }; var cable = new Mouse { Grade = 3, Charge = 0 };
+        t.Add(0x0faf, "dongle", dongle); t.Add(0x0fae, "cable", cable);
+        var got = Assert.Single(await Provider(t).PollAsync());
+        Assert.Equal(("sony:0faf", (int?)90, true, true, "USB"), (got.Key, got.Level, got.Charging, got.ChargingKnown, got.Via));
+        Assert.Equal(["cable-if2"], t.Opened);
+    }
+
+    [Fact]
+    public async Task ASilentDongleKeepsTheLastReadingAsAsleepForFiveMinutes()
+    {
+        var t = new Transport(); var mouse = new Mouse { Grade = 2, Charge = 1 }; t.Add(0x0faf, "dongle", mouse);
+        var provider = Provider(t);
+        Assert.Single(await provider.PollAsync());
+        mouse.Grade = null; mouse.Charge = null;
+        var asleep = Assert.Single(await provider.PollAsync());
+        Assert.Equal((65, false, true, false, false), (asleep.Level ?? -1, asleep.Online, asleep.Asleep, asleep.Charging, asleep.ChargingKnown));
+        t.Clock.Now += 301;
+        Assert.Empty(await provider.PollAsync());
+    }
+
+    [Fact]
+    public async Task WithoutTheVendorCollectionNothingIsSent()
+    {
+        var t = new Transport(); t.Add(0x0faf, "dongle", null);
+        t.Infos.RemoveAll(d => d.UsagePage == 0xff90);
+        Assert.Empty(await Provider(t).PollAsync());
+        Assert.Empty(t.Opened);
+    }
+}

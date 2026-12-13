@@ -4,6 +4,14 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Sony INZONE Mouse-A on its 2.4 GHz dongle (`054C:0FAF`) or USB-C cable (`054C:0FAE`, #730):
+  the mouse's four battery steps are shown as an approximate level, with its charging state.
+  Unverified on hardware.
+
 ## [2.1.0] - Unreleased
 
 ### Changed
