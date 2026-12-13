@@ -219,7 +219,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | Device | Connection | Charging | Status | Notes |
 |---|---|---|---|---|
 | [AJAZZ AK820 Max Plus](protocols.md#semico) | 2.4 GHz receiver or USB | USB-inferred | Unverified |  |
-| [AJAZZ AK980 PRO](protocols.md#ajazz-ak980-pro) | 2.4 GHz receiver | Not reported | Unverified |  |
+| [AJAZZ AK980 PRO](protocols.md#ajazz-ak980-pro) | 2.4 GHz receiver | Not reported | Verified |  |
 | [AJAZZ AK992](protocols.md#evision-family-receivers) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Alienware Pro Wireless Gaming Keyboard](protocols.md#alienware-pro-wireless-gaming-keyboard) | 2.4 GHz receiver | Reported | Verified |  |
 | [ASUS ROG Azoth](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Verified |  |
