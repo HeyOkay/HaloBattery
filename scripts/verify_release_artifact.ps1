@@ -35,7 +35,7 @@ function Read-NativeReleasePe([string]$Path) {
 }
 [xml]$props = [IO.File]::ReadAllText((Join-Path $repository 'Directory.Build.props'))
 $version = $props.SelectSingleNode('/Project/PropertyGroup/HaloBatteryReleaseVersion').InnerText
-if ($version -notmatch '^\d+\.\d+\.\d+$' -or $version -cne '2.0.0') { throw 'Stage 4.4 requires canonical version 2.0.0.' }
+if ($version -notmatch '^\d+\.\d+\.\d+$' -or $version -cne '2.1.0') { throw 'Release verification requires canonical version 2.1.0.' }
 $whatsNew = & (Join-Path $PSScriptRoot 'verify_whats_new.ps1') -RepositoryRoot $repository -Version $version
 $PublishDirectory = [IO.Path]::GetFullPath($PublishDirectory).TrimEnd('\','/')
 Assert-NoReleaseLink $PublishDirectory
@@ -47,7 +47,7 @@ $exe = Join-Path $PublishDirectory 'HaloBattery.exe'
 if ($executables.Count -ne 1 -or $executables[0].Name -cne 'HaloBattery.exe' -or -not $executables[0].DirectoryName.Equals($PublishDirectory,[StringComparison]::OrdinalIgnoreCase)) { throw 'Release must contain exactly one root HaloBattery.exe.' }
 $pe = Read-NativeReleasePe $exe
 $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
-if ($info.FileMajorPart -ne 2 -or $info.FileMinorPart -ne 0 -or $info.FileBuildPart -ne 0 -or $info.FilePrivatePart -ne 0) { throw "EXE version differs from $version.0." }
+if ($info.FileVersionRaw -ne [version]"$version.0") { throw "EXE version differs from $version.0." }
 $bad = @($files | Where-Object {
     $_.Name -match '(?i)^(coreclr|clrjit|hostfxr|hostpolicy|python\d*|pythonw\d*)\.(dll|exe)$' -or
     $_.Extension -match '(?i)^\.(pdb|py|pyw|pyc|pyo|spec|trx|etl|dmp)$' -or

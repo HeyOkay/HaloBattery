@@ -14,9 +14,9 @@ public sealed class WhatsNewTests
     {
         var payload = WhatsNewContent.Build(ApplicationVersion.Current, language);
         var localizer = new Localizer();
-        Assert.Equal("2.0.0", payload.Version); Assert.Equal(language, payload.Language);
+        Assert.Equal("2.1.0", payload.Version); Assert.Equal(language, payload.Language);
         Assert.Empty(payload.Subtitle); // Version is already displayed beside the wordmark.
-        Assert.Contains("Halo Battery v2.0.0", payload.Title);
+        Assert.Contains($"Halo Battery v{ApplicationVersion.Current}", payload.Title);
         Assert.Contains(localizer.Translate("whatsnew.title", language), payload.Title);
         Assert.Equal(localizer.Translate("whatsnew.title", language), payload.Heading);
         Assert.Equal(localizer.Translate("settings.close", language), payload.CloseLabel);
@@ -24,12 +24,17 @@ public sealed class WhatsNewTests
         Assert.Equal(localizer.Translate("whatsnew.full_notes", language), payload.FullNotesLabel);
         Assert.Equal(new[] { localizer.Translate("whatsnew.changed", language), localizer.Translate("whatsnew.fixed", language) }, payload.Sections.Select(section => section.Heading));
         Assert.All(payload.Sections, section => Assert.All(section.Items, item => Assert.False(string.IsNullOrWhiteSpace(item))));
-        Assert.Contains("C#", string.Join(" ", payload.Sections.SelectMany(section => section.Items)));
+        Assert.Contains(language == "ru" ? "виджет" : "widget", payload.Sections[0].Items[0], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(language == "ru" ? "кольцо" : "ring", payload.Sections[0].Items[1], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(language == "ru" ? "Внешний вид" : "Appearance", payload.Sections[0].Items[2]);
         Assert.DoesNotContain("1.18.0", string.Join(" ", payload.Sections.SelectMany(section => section.Items)));
         Assert.Equal(new Uri(WhatsNewContent.NotesUrl), payload.NotesUri);
         Assert.Equal("https", payload.NotesUri.Scheme);
         Assert.Contains("/HeyOkay/HaloBattery/", payload.NotesUri.AbsoluteUri);
-        Assert.Equal("https://github.com/HeyOkay/HaloBattery/releases/tag/v" + ApplicationVersion.Current, payload.NotesUri.AbsoluteUri);
+        Assert.Equal(ApplicationVersion.Channel == "pre-release"
+            ? "https://github.com/HeyOkay/HaloBattery/blob/pre-release/CHANGELOG.md#210---unreleased"
+            : "https://github.com/HeyOkay/HaloBattery/releases/tag/v" + ApplicationVersion.Current,
+            payload.NotesUri.AbsoluteUri);
     }
 
     [Fact]
@@ -60,7 +65,9 @@ public sealed class WhatsNewTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("1.18.0")]
+    [InlineData("2.0.0")]
     [InlineData("2.0.1")]
+    [InlineData("2.1.1")]
     public void ContentNeverRelabelsTheCurrentNotesAsAnUnbundledVersion(string? version) =>
         Assert.Throws<ArgumentException>(() => WhatsNewContent.Build(version!, "en"));
 
@@ -84,11 +91,13 @@ public sealed class WhatsNewTests
     [Theory]
     [InlineData(false, null, "stable", "stable", false, true)]
     [InlineData(true, null, "stable", "stable", true, true)]
-    [InlineData(true, "2.0.0", "stable", "stable", false, false)]
+    [InlineData(true, ApplicationVersion.Current, "stable", "stable", false, false)]
+    [InlineData(true, "2.0.0", "stable", "stable", true, true)]
+    [InlineData(true, "2.0.0", "stable", "pre-release", true, true)]
     [InlineData(true, "1.18.0", "stable", "stable", true, true)]
-    [InlineData(true, "2.1.0", "stable", "stable", false, true)]
-    [InlineData(true, "2.0.0", "pre-release", "stable", true, true)]
-    [InlineData(true, "2.0.0", "stable", "pre-release", false, true)]
+    [InlineData(true, "2.2.0", "stable", "stable", false, true)]
+    [InlineData(true, ApplicationVersion.Current, "pre-release", "stable", true, true)]
+    [InlineData(true, ApplicationVersion.Current, "stable", "pre-release", false, true)]
     [InlineData(true, "1.18.0", "pre-release", "pre-release", true, true)]
     [InlineData(true, "malformed", "stable", "stable", false, true)]
     public void StartupMatchesFreshLegacyUpgradeRepeatDowngradeAndChannelSemantics(bool existed, string? previous,
@@ -122,8 +131,10 @@ public sealed class WhatsNewTests
     }
 
     [Theory]
-    [InlineData("2.1.0", "stable", true)]
-    [InlineData("2.0.0", "pre-release", true)]
+    [InlineData("2.2.0", "stable", true)]
+    [InlineData(ApplicationVersion.Current, "pre-release", true)]
+    [InlineData(ApplicationVersion.Current, "stable", false)]
+    [InlineData("2.0.0", "pre-release", false)]
     [InlineData("2.0.0", "stable", false)]
     public void UpdateAttemptsAreConsumedAndUncompletedTargetsCannotShowSuccessNotes(string target, string channel, bool failed)
     {
@@ -143,9 +154,9 @@ public sealed class WhatsNewTests
     [Fact]
     public void HistoricalCachedTargetParticipatesOnlyWhenThereWasAnUpdateAttempt()
     {
-        var config = JsonNode.Parse("""{"last_version":"1.18.0","update_from":"1.18.0","whats_new_notes":{"version":"2.1.0","notes":"future"}}""")!.AsObject();
+        var config = JsonNode.Parse("""{"last_version":"1.18.0","update_from":"1.18.0","whats_new_notes":{"version":"2.2.0","notes":"future"}}""")!.AsObject();
         var failed = WhatsNewContent.Plan(true, config, ApplicationVersion.Current);
-        Assert.Equal("2.1.0", failed.FailedUpdateTarget); Assert.False(failed.ShouldShow);
+        Assert.Equal("2.2.0", failed.FailedUpdateTarget); Assert.False(failed.ShouldShow);
         config.Remove("update_from");
         var ordinary = WhatsNewContent.Plan(true, config, ApplicationVersion.Current);
         Assert.Null(ordinary.FailedUpdateTarget); Assert.True(ordinary.ShouldShow);
