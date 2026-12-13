@@ -1594,7 +1594,9 @@ slots, and on the #553 reporter's PC `XInputGetCapabilitiesEx` returned no ids e
 slot's own XInput answer identifies the pad instead: the dongle presents it as battery type
 "wired", while a pad on a wireless adapter or on Bluetooth reports its battery type
 (alkaline/NiMH). So the 3C+ is the one slot whose battery query answers "wired" - used only
-when more than one slot is connected, exactly one says "wired", Windows lists exactly one
+when more than one slot is connected, exactly one says "wired", every other slot's query
+succeeds with a real battery type (alkaline/NiMH; a failed query or an unknown type names
+nothing, so a USB pad can't take the 3C+'s name when the 3C+'s own query fails), Windows lists exactly one
 `2dc8:2069` dongle (a pad on it; idle it is `2dc8:207d`) and no other 8BitDo device. A pad on
 a USB cable also says "wired": with two "wired" slots neither is named and nothing is sent to
 the dongle. When exactly one other slot and one other Windows report are left and that report

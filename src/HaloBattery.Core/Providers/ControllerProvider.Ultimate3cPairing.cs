@@ -15,6 +15,9 @@ public sealed partial class ControllerProvider
 {
     /// <summary>XInput's BATTERY_TYPE_WIRED.</summary>
     public const byte XInputWiredType = 1;
+    /// <summary>XInput's BATTERY_TYPE_ALKALINE and BATTERY_TYPE_NIMH: a pad that reports a real
+    /// battery, so it is not on a cable. DISCONNECTED (0) and UNKNOWN (0xFF) prove nothing.</summary>
+    public static bool IsKnownBatteryType(byte type) => type is 2 or 3;
 
     /// <summary>
     /// With several pads, Windows.Gaming.Input's list cannot be lined up with the XInput slots,
@@ -25,6 +28,10 @@ public sealed partial class ControllerProvider
     /// <list type="bullet">
     /// <item>more than one slot is connected (one slot is the exact single-pad pairing instead);</item>
     /// <item>exactly one slot answered its battery query with "wired" - two name neither;</item>
+    /// <item>every other slot answered its battery query with a real battery type (alkaline or
+    /// NiMH). A failed query or an unknown type is not evidence of a wireless pad: a 3C+ whose
+    /// query failed next to a USB pad would otherwise make the USB pad the only "wired" slot
+    /// and give it the 3C+'s name and dongle level (review on #746);</item>
     /// <item>Windows lists exactly one 3C+ dongle with a pad on it (2dc8:2069; idle it is 2dc8:207d);</item>
     /// <item>no other 8BitDo device is listed, whose own pad could be the "wired" slot.</item>
     /// </list>
@@ -41,6 +48,7 @@ public sealed partial class ControllerProvider
         if (wired.Length != 1 || dongles.Length != 1 || other8bitdo) return Ultimate3cPairing.None;
         int ultimate3cSlot = wired[0].Slot;
         var otherSlots = slots.Where(s => s.Slot != ultimate3cSlot).ToArray();
+        if (!otherSlots.All(s => s.BatteryAvailable && IsKnownBatteryType(s.BatteryType))) return Ultimate3cPairing.None;
         var otherReports = reports.Where(r => !IsUltimate3cDongle(r)).ToArray();
         if (otherSlots.Length == 1 && otherReports.Length == 1 && otherReports[0].VendorId is 0x045E or 0x3537
             && otherReports[0].DisplayName is { Length: > 0 } name)

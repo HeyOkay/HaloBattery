@@ -299,6 +299,34 @@ public sealed class Device553EightbitdoUltimate3cTests
     }
 
     [Fact]
+    public async Task The3csQueryFailingNextToAUsbPadNamesNeither()
+    {
+        // Review on #746: the 3C+'s battery query fails while an Xbox pad on a USB cable answers
+        // "wired". The USB pad is then the only "wired" slot, but nothing shows the other slot is
+        // wireless, so neither gets the 3C+'s name or its dongle's level.
+        var (res, _, hid) = await PollPads([new(0, true, Wired, 3, BatteryAvailable: false), Slot(1, Wired, 3)],
+            [Dongle3c, Named(0x045E, 0x0B12, "Xbox Wireless Controller")]);
+        Assert.Empty(hid.Opened);
+        Assert.Equal(new[] { "Gamepad 1", "Gamepad 2" }, res.Select(r => r.Name));
+        Assert.DoesNotContain(57, res.Select(r => r.Level));
+    }
+
+    [Theory]
+    [InlineData(true, (byte)0)]      // battery query answered "disconnected"
+    [InlineData(true, (byte)0xFF)]   // battery query answered "unknown"
+    [InlineData(false, (byte)2)]     // battery query failed: its type byte means nothing
+    public void AnOtherSlotWithoutAKnownBatteryTypeNamesNothing(bool available, byte type) =>
+        Assert.Equal(Ultimate3cPairing.None, ControllerProvider.PairUltimate3c(
+            [Slot(0, Wired, 3), new(1, true, type, 3, BatteryAvailable: available)], [Dongle3c, XboxPad]));
+
+    [Theory]
+    [InlineData(Alkaline)]
+    [InlineData(Nimh)]
+    public void EveryOtherSlotWithARealBatteryTypeLetsThe3cBeNamed(byte type) =>
+        Assert.Equal(0, ControllerProvider.PairUltimate3c([Slot(0, Wired, 3), Slot(1, type, 2), Slot(2, Nimh, 1)],
+            [Dongle3c, XboxPad, Named(0x045E, 0x0B13, "Xbox Wireless Controller")]).Ultimate3cSlot);
+
+    [Fact]
     public void PairingNeedsMoreThanOneSlot() =>
         Assert.Equal(Ultimate3cPairing.None, ControllerProvider.PairUltimate3c([Slot(0, Wired, 3)], [Dongle3c]));
 
