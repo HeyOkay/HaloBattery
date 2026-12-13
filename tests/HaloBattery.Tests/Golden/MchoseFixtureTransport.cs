@@ -49,7 +49,10 @@ public static partial class MchoseAdapters
             Assert.Equal(0, productId);
             if (Name == "mchose") Assert.Contains(vendorId, new ushort[] { 0x5253, 0x3837, 0xa8a5, 0x2023 });
             else if (Name == "mchose_kb") Assert.Contains(vendorId, new ushort[] { 0x3554, 0x41e4 });
-            else Assert.Equal(0x291d, vendorId);
+            // Deliberate addition (#326): MchoseV9Provider also polls wired USB 0D8C:0343 before 291D:385D.
+            // Frozen mchose_v9 fixtures only contain 291D entries, so 0D8C returns empty and leaves
+            // recorded enumerations unchanged.
+            else Assert.Contains(vendorId, new ushort[] { 0x0d8c, 0x291d });
             var entries = Entries.Where(entry => (int)entry["vendor_id"]! == vendorId).ToArray();
             if (entries.Length != 0)
             {

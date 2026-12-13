@@ -4,6 +4,12 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- MCHOSE V9 Pro: restrict receiver writes to `FF90:0001` when present, add direct USB cable readings (`0D8C:0343` gated to `MCHOSE V9 PRO HEADSET` + `FF90:0001`), decode `0x03` (charging), `0x04` (full), and `0x1A` (keep last reading greyed as asleep), and treat `0x00` and other unknown status bytes as unknown charging state (matching MCHOSE HUB; intentional change from the 1.18 Python behavior).
+
 ## [2.0.0] - 2026-12-12
 
 ### Changed

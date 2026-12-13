@@ -2387,14 +2387,28 @@ disconnect behavior still need field confirmation; UI translations do not make
 an unsupported cache format supported.
 ### MCHOSE V9 Pro
 
-**Target:** `291d:385d`; Halo writes only vendor-page collections.
+**Target:** `291d:385d` (2.4 GHz receiver, opening only `ff90:0001` when present) and `0d8c:0343` (direct USB cable, gated to exact product string `MCHOSE V9 PRO HEADSET` and collection `ff90:0001`).
 [JoaoKSS's controller at `79724bf`](https://github.com/JoaoKSS/MCHOSE_v9_PRO_Controller/blob/79724bf9c9f4405bbf08d5522f6006f5a044b257/mchose_qt.py#L146-L165)
-opens that exact VID/PID, sends a 64-byte output report `55 65 01 00 ...`,
+opens `291d:385d`, sends a 64-byte output report `55 65 01 00 ...`,
 and accepts `55 65 <percentage> <status>`. Halo does not send the reference's
-separate EQ query. [PR #248](https://github.com/HeyOkay/HaloBattery/pull/248)
-records the level rising from 20% to 60% and charging following the cable;
-the `00` charging / `02` battery status interpretation comes from that run,
-not the reference's UI.
+separate EQ query. Hardware confirmation in
+[#326](https://github.com/HeyOkay/HaloBattery/issues/326#issuecomment-7676157494)
+verified both transports on Windows: on `ff90:0001`, the receiver answered `55 65 50 02`
+(80%, discharging), `55 65 5a 02` (90%, discharging), and `55 65 64 00` (100%, `0x00`)
+with a charging cable attached, and timed out silently when powered off; direct USB
+(`0d8c:0343`, previously treated as audio-only in [#378](https://github.com/HeyOkay/HaloBattery/issues/378))
+answered the same `55 65 01` query on `ff90:0001` (`55 65 50 00`, then `55 65 50 03`)
+while the dongle remained silent. Polling `0d8c:0343` first lets a live cable reading win
+under the same `mchose_v9` key, gating `0d8c:0343` to exact `MCHOSE V9 PRO HEADSET` +
+`ff90:0001` avoids touching unrelated C-Media audio devices, and restricting `291d:385d`
+to `ff90:0001` avoids writing to sibling `ff82`, `ff21`, and `ff22` vendor collections
+even when the headset is off.
+Status byte mapping follows MCHOSE HUB's BLK decoder (`parseBatteryResponse$1` /
+`resolveChargeStatus`) and live MCHOSE HUB UI verification on `55 65 64 00` (which displays
+a plain battery icon without a charging indicator): `0x02` is discharging, `0x03` is
+charging, `0x04` is full (`Charging` and `Full`), `0x1A` (26) is asleep (keeps the last
+live reading greyed out as asleep, or omits the icon before any live reading), and `0x00`
+or other codes report unknown charging state (`ChargingKnown = false`).
 Only the reference's `hid_write` output-report transport is used. A refused
 write, including "Incorrect function", ends the read without a feature-report
 retry. The former retry was based on another HyperX protocol; neither the
