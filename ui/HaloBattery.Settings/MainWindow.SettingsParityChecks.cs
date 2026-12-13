@@ -32,6 +32,8 @@ public sealed partial class MainWindow
         var control = SettingsParityControls().FirstOrDefault(item => AutomationProperties.GetName(item) == label ||
             item is Button { Content: string content } && content == label)
             ?? throw new InvalidOperationException("No current control for " + labelKey);
+        if (!IsParityControlVisible(control) || control is Control { IsEnabled: false })
+            throw new InvalidOperationException("The selected control is not available: " + labelKey);
         switch (control)
         {
             case ToggleButton toggle:
@@ -64,6 +66,13 @@ public sealed partial class MainWindow
         activeCatalogDialog?.Hide();
     }
 
+    private static bool IsParityControlVisible(FrameworkElement control)
+    {
+        for (DependencyObject? node = control; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (node is UIElement { Visibility: Visibility.Collapsed }) return false;
+        return true;
+    }
+
     private IEnumerable<FrameworkElement> SettingsParityControls()
     {
         var pending = new Queue<DependencyObject>();
@@ -85,7 +94,11 @@ public sealed partial class MainWindow
             string name = AutomationProperties.GetName(control);
             if (name.Length == 0 && control is Button { Content: string label }) name = label;
             if (name.Length == 0) continue;
-            var item = new JsonObject { ["Name"] = name, ["Visible"] = control.Visibility == Visibility.Visible };
+            var item = new JsonObject
+            {
+                ["Name"] = name, ["Visible"] = IsParityControlVisible(control),
+                ["Enabled"] = control is Control { IsEnabled: true }
+            };
             if (control is ToggleButton toggle) { item["Kind"] = "Toggle"; item["Checked"] = toggle.IsChecked; }
             else if (control is ComboBox combo)
             {
@@ -97,8 +110,11 @@ public sealed partial class MainWindow
         }
         return new()
         {
-            ["Page"] = current, ["Language"] = State.Language, ["Hidden"] = IsSettingsWindowHidden,
+            ["Page"] = current, ["PageTitle"] = T(UiState.PageLabel(current)),
+            ["Language"] = State.Language, ["Hidden"] = IsSettingsWindowHidden,
             ["Error"] = lastError, ["Controls"] = controls,
+            ["PreviewVisible"] = previewImage is not null && IsParityControlVisible(previewImage),
+            ["PreviewReady"] = previewImage?.Source is not null,
             ["LicenseDialogOpen"] = iconCatalogDialogOpen,
             ["Animation"] = SettingsAnimationSnapshot(),
             ["LicenseText"] = FeatureVerificationGuard.Allowed ? activeCatalogNoticeText : null,

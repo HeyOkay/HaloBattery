@@ -51,7 +51,8 @@ internal sealed partial class UnifiedTrayHost
                         else {ShowSettings(RemoteDevice(key));if(showingSettings is {} opening)await opening;}
                         break;
                     case "whatsnew":
-                        whatsNewFromVersion=payload["fromVersion"]?.GetValue<string>();ShowWhatsNew(whatsNewFromVersion);break;
+                        whatsNewFromVersion=payload["fromVersion"]?.GetValue<string>();
+                        ShowWhatsNew(whatsNewFromVersion,payload["offerWidget"]?.GetValue<bool>()==true);break;
                     case "notification":
                         var notification=payload["notification"]?.AsObject()??throw new InvalidDataException("Notification required.");
                         Notify(new BatteryNotification(notification["deviceKey"]?.GetValue<string>()??"",notification["kind"]?.GetValue<string>()??"",
