@@ -47,6 +47,9 @@ public sealed partial class PulsarProvider
             [0xf523] = "Teevolution Terra Pro (2.4 GHz)",
             [0xf526] = "Zaopin Z2 4K (wired)",
             [0xf527] = "Zaopin Z2 4K (2.4 GHz)",
+            // #744: "Compx" / "incott 2K receiver", with the CompX ff02:0002 collection on
+            // interface 1 next to ff03-ff06, like the other 3554 receivers read here.
+            [0xf53e] = "INCOTT mouse (2K receiver)",
         },
         [0x35bb] = new Dictionary<ushort, string>
         {
