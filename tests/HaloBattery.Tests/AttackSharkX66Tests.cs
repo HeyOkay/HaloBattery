@@ -1,3 +1,4 @@
+using HaloBattery.Core.Transport;
 using HaloBattery.Core.Providers.Vendors;
 using HaloBattery.Tests.Golden;
 using Xunit;
@@ -52,5 +53,56 @@ public sealed class AttackSharkX66Tests
     {
         var a = X66(); var s = new List<HidReplayStep> { Enum(0x0c45, a) }; X66Query(s, a, 62); s.Add(Enum(0x0c45, a)); X66Query(s, a, 90); var t = new KeyboardTransactionsTransport(s); var p = new AttackSharkX66Provider(t, t.Clock); await p.PollAsync(); var old = p.SnapshotLast(); using var c = new CancellationTokenSource(); t.AfterClose = c.Cancel;
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => p.PollAsync(c.Token)); Assert.Equal(old, p.SnapshotLast()); t.Complete();
+    }
+    // ---------------------------------------------------------------- #723 AJAZZ AK980 PRO
+
+    // The reporter's whole 0c45:fefe dongle, from the #723 diagnostics: five interfaces, the
+    // Sonix battery collection on interface 3 and the unused ff59:0061 one on interface 4.
+    private static HidDeviceInfo[] Ak980Dongle(string product = "AJAZZ AK980 PRO 2.4G") =>
+    [
+        Info(0x0c45, 0xfefe, "if0", 0x0001, 0x06, 0, product), Info(0x0c45, 0xfefe, "if1", 0x0001, 0x02, 1, product),
+        Info(0x0c45, 0xfefe, "if2a", 0x000c, 0x01, 2, product), Info(0x0c45, 0xfefe, "if2b", 0x0001, 0x80, 2, product),
+        Info(0x0c45, 0xfefe, "if2c", 0x0001, 0x0e, 2, product), Info(0x0c45, 0xfefe, "if2d", 0xffff, 0x01, 2, product),
+        Info(0x0c45, 0xfefe, "if2e", 0x0001, 0x06, 2, product), Info(0x0c45, 0xfefe, "if3", 0xff60, 0x61, 3, product),
+        Info(0x0c45, 0xfefe, "if4", 0xff59, 0x61, 4, product),
+    ];
+
+    [Fact]
+    public async Task Ak980ProDongleIsAskedOnlyOnItsSonixCollectionUnderItsOwnKey()
+    {
+        var dongle = Ak980Dongle(); var s = new List<HidReplayStep> { Enum(0x0c45, dongle) }; X66Query(s, dongle[7], 71); var t = new KeyboardTransactionsTransport(s);
+        var r = Assert.Single(await new AttackSharkX66Provider(t, t.Clock).PollAsync());
+        Assert.Equal(("ajazz:ak980", "AJAZZ AK980 PRO", (int?)71, "keyboard", false), (r.Key, r.Name, r.Level, r.Kind, r.ChargingKnown)); t.Complete();
+    }
+
+    [Fact]
+    public async Task X66AndAk980DonglesTogetherGiveTwoIconsAndKeepSeparateHistory()
+    {
+        var x66 = X66("x66"); var dongle = Ak980Dongle(); var s = new List<HidReplayStep> { Enum(0x0c45, [x66, .. dongle]) }; X66Query(s, x66, 40); X66Query(s, dongle[7], 80);
+        s.Add(Enum(0x0c45, [x66, .. dongle])); X66Query(s, x66, 39); s.Add(Open(dongle[7])); s.Add(Write(SonixRequest(), result: -1)); s.Add(Close());
+        var t = new KeyboardTransactionsTransport(s); var p = new AttackSharkX66Provider(t, t.Clock);
+        Assert.Equal(new (string, int?)[] { ("attackshark:x66", 40), ("ajazz:ak980", 80) }, (await p.PollAsync()).Select(d => (d.Key, d.Level)));
+        var second = await p.PollAsync(); Assert.Equal(new (string, int?, bool)[] { ("attackshark:x66", 39, true), ("ajazz:ak980", 80, false) }, second.Select(d => (d.Key, d.Level, d.Online)));
+        Assert.Equal(80, p.SnapshotLast("ajazz:ak980")!.Value.Level); Assert.Equal(39, p.SnapshotLast()!.Value.Level); t.Complete();
+    }
+
+    [Theory]
+    [InlineData("AJAZZ AK980 PRO 2.4G", "ajazz:ak980", "AJAZZ AK980 PRO")]
+    [InlineData("ak980 v2 2.4g", "ajazz:ak980", "ak980 v2")]
+    [InlineData("X66 2.4G", "attackshark:x66", "ATTACKSHARK X66")]
+    [InlineData("GS3075T 2.4G", null, "")]
+    [InlineData(null, null, "")]
+    public void OnlyX66AndAk980ReceiversAreClaimedAndTheAk980KeepsItsOwnName(string? product, string? key, string name)
+    {
+        Assert.Equal(key, AttackSharkX66Provider.KeyOf(product)); Assert.Equal(name, AttackSharkX66Provider.DisplayName(product));
+        var gs = Info(0x0c45, 0xfefe, "gs", 0xff60, 0x61, 3, product); Assert.Equal(key is not null, AttackSharkX66Provider.Pick([gs]).Count == 1);
+    }
+
+    [Fact]
+    public async Task AReplyInAnotherLayoutIsLoggedOnceAndNotShown()
+    {
+        var dongle = Ak980Dongle(); var s = new List<HidReplayStep> { Open(dongle[7]), Write(SonixRequest()), Read(33, 300, [0x55, 0x10, 0x18, 0, 0x40]), Read(33, 300, [0x55, 0x10, 0x18, 0, 0x40]) };
+        for (int i = 0; i < 6; i++) s.Add(Read(33, 300)); s.Add(Close()); var t = new KeyboardTransactionsTransport(s); var p = new AttackSharkX66Provider(t, t.Clock);
+        Assert.Null(await p.AskAsync(dongle[7].Path)); Assert.Single(p.Diagnostics, line => line == "    other reply: 55 10 18 00 40"); t.Complete();
     }
 }

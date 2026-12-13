@@ -4,6 +4,15 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- AJAZZ AK980 PRO on its 2.4 GHz receiver (`0C45:FEFE`, #723), read with the same
+  Sonix `20 01` battery query as the ATTACKSHARK X66, which was measured on an AJAZZ
+  AK980 V2 with the same receiver. It gets its own icon; charging isn't reported.
+  A reply in another layout is written to the diagnostics. Unverified on hardware.
+
 ## [2.0.0] - 2026-12-12
 
 ### Changed

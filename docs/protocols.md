@@ -2180,6 +2180,12 @@ The receiver uses the Sonix 33-byte dongle reports documented and tested on an A
 
 The receiver is shared by several OEM keyboards; this provider claims it only when the product string contains `X66`. **Confirmed on hardware** by @VipexArtz in #446: the receiver read 41% (the software showed about 40%) and the Bluetooth reading was 47%; the level rose while charging, as it also does in the vendor software. The reply has no charging flag, so charging stays unknown by design.
 
+### AJAZZ AK980 PRO
+
+**Connection:** 2.4 GHz receiver (`0C45:FEFE`, product `AJAZZ AK980 PRO 2.4G`), interface 3, usage `FF60:0061`
+
+The reporter's receiver in #723 has the same five interfaces as the AK980 V2 dongle documented by YellowHearth1/ajazz-ak980-v2-linux (`docs/PROTOCOL.md`): the 33-byte Sonix battery collection `FF60:0061` on interface 3 and an unused `FF59:0061` on interface 4. So it is asked with the ATTACKSHARK X66 exchange above (`20 01`, level in byte 3), only on interface 3, and only when the product string contains `AK980`. It gets its own icon (`ajazz:ak980`), named from the receiver's product string without its `2.4G` suffix. The reply has no charging flag. If the keyboard answers in another layout, the first eight bytes of that reply are written to the diagnostics and nothing is shown. **Unverified** - a test build is out for [#723](https://github.com/HeyOkay/HaloBattery/issues/723).
+
 ### URX Core75 (2.4 GHz)
 
 **Connection:** 2.4 GHz dongle (36B0:3002, "URX Core75 Wireless")
