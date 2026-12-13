@@ -5,7 +5,7 @@ using static HaloBattery.Tests.PulsarTestWire;
 
 namespace HaloBattery.Tests;
 
-// VXE MAD R+ CompX tests (8K receiver 373B:1040 and wired USB 373B:104B).
+// ATK MAD R+ CompX tests (shared 8K dongle 373B:1040 and wired USB 373B:104B).
 // Protocol source: NasirA1991/atk-control (4822253b) atk_control/protocol.py,
 // atk_control/devices.py, docs/PROTOCOL.md, and Windows hardware captures.
 public sealed class DeviceVxeMadRPlusTests
@@ -23,8 +23,8 @@ public sealed class DeviceVxeMadRPlusTests
     [Fact]
     public void ClaimedIdsAndReceiverAliasMatchHardware()
     {
-        Assert.Equal("VXE MAD R+ (8K receiver)", PulsarProvider.Pids[0x373b][0x1040]);
-        Assert.Equal("VXE MAD R+ (wired)", PulsarProvider.Pids[0x373b][0x104b]);
+        Assert.Equal("ATK MAD 8K Dongle", PulsarProvider.Pids[0x373b][0x1040]);
+        Assert.Equal("ATK MAD R+ (wired)", PulsarProvider.Pids[0x373b][0x104b]);
         Assert.Equal("pulsar:373b1040", PulsarProvider.ReceiverOf["pulsar:373b104b"]);
     }
 
@@ -42,12 +42,12 @@ public sealed class DeviceVxeMadRPlusTests
         var provider = transport.Provider();
 
         var first = Assert.Single(await provider.PollAsync());
-        Assert.Equal(("pulsar:373b1040", "VXE MAD R+ (8K receiver)", (int?)55, false, true, "mouse"),
+        Assert.Equal(("pulsar:373b1040", "ATK MAD 8K Dongle", (int?)55, false, true, "mouse"),
             (first.Key, first.Name, first.Level, first.Charging, first.Online, first.Kind));
         Assert.Contains("  3900 mV", provider.Diagnostics);
 
         var second = Assert.Single(await provider.PollAsync());
-        Assert.Equal(("pulsar:373b1040", "VXE MAD R+ (8K receiver)", (int?)95, true, true, "mouse"),
+        Assert.Equal(("pulsar:373b1040", "ATK MAD 8K Dongle", (int?)95, true, true, "mouse"),
             (second.Key, second.Name, second.Level, second.Charging, second.Online, second.Kind));
         Assert.Contains("  4080 mV", provider.Diagnostics);
         transport.Complete();
@@ -84,18 +84,18 @@ public sealed class DeviceVxeMadRPlusTests
         var provider = transport.Provider();
 
         var wired = Assert.Single(await provider.PollAsync());
-        Assert.Equal(("pulsar:373b1040", "VXE MAD R+ (wired)", (int?)95, true, true),
+        Assert.Equal(("pulsar:373b1040", "ATK MAD R+ (wired)", (int?)95, true, true),
             (wired.Key, wired.Name, wired.Level, wired.Charging, wired.Online));
         Assert.Equal("pulsar:373b1040", provider.LegacyKeyAliases["pulsar:373b104b"]);
         Assert.Contains("    already read on its cable this poll; not used", provider.Diagnostics);
 
         var grey = Assert.Single(await provider.PollAsync());
-        Assert.Equal(("pulsar:373b1040", "VXE MAD R+ (8K receiver)", (int?)95, false, false, true),
+        Assert.Equal(("pulsar:373b1040", "ATK MAD 8K Dongle", (int?)95, false, false, true),
             (grey.Key, grey.Name, grey.Level, grey.Charging, grey.Online, grey.Asleep));
         Assert.Empty(provider.LegacyKeyAliases);
 
         var wireless = Assert.Single(await provider.PollAsync());
-        Assert.Equal(("pulsar:373b1040", "VXE MAD R+ (8K receiver)", (int?)55, false, true),
+        Assert.Equal(("pulsar:373b1040", "ATK MAD 8K Dongle", (int?)55, false, true),
             (wireless.Key, wireless.Name, wireless.Level, wireless.Charging, wireless.Online));
 
         Assert.Empty(await provider.PollAsync());

@@ -8,7 +8,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Battery readings for the VXE MAD R+ via its 8K wireless receiver and USB cable.
+- Battery readings for the ATK MAD R+ via the shared ATK MAD 8K dongle and its USB cable.
 
 ## [2.0.0] - 2026-12-12
 

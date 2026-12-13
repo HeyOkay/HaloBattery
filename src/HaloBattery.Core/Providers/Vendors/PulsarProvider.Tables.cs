@@ -66,10 +66,10 @@ public sealed partial class PulsarProvider
             [0x1085] = "ATK VXE R1 SE+ (2.4 GHz)",
             [0x101a] = "ATK X1 Pro (2.4 GHz)",
             [0x101b] = "ATK Fire X 8K (2.4 GHz dongle)",
-            // VXE MAD R+ 8K receiver and USB cable (NasirA1991/atk-control docs/PROTOCOL.md,
-            // atk_control/devices.py; confirmed on hardware).
-            [0x1040] = "VXE MAD R+ (8K receiver)",
-            [0x104b] = "VXE MAD R+ (wired)",
+            // Shared ATK MAD 8K dongle (MAD R / MAD R MAJOR / MAD R MAJOR+ / MAD R+) and MAD R+
+            // USB cable (NasirA1991/atk-control docs/PROTOCOL.md, atk_control/devices.py; confirmed).
+            [0x1040] = "ATK MAD 8K Dongle",
+            [0x104b] = "ATK MAD R+ (wired)",
             [0x1273] = "VXE R1 Pro Max (wired)",
             // #571: 8K Compx dongle, shared by the F1 V3 Ultimate+ and the A9 Air+. Its
             // firmware refuses the interrupt-OUT write, so it goes through SET_REPORT.
