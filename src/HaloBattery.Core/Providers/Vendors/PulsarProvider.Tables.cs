@@ -70,6 +70,9 @@ public sealed partial class PulsarProvider
             // #571: 8K Compx dongle, shared by the F1 V3 Ultimate+ and the A9 Air+. Its
             // firmware refuses the interrupt-OUT write, so it goes through SET_REPORT.
             [0x1278] = "ATK F1 V3 Ultimate+ (2.4 GHz)",
+            // Windows hardware test of the 8K dongle-H in docs/protocols.md.
+            [0x129d] = "ATK F1 V3 LEVIATAN+ (wired)",
+            [0x12cc] = "ATK F1 V3 LEVIATAN+ (2.4 GHz)",
             [0x12a7] = "ATK F1 V3 Ultimate+ (wired)",
         },
         [0x3770] = new Dictionary<ushort, string>
@@ -104,12 +107,12 @@ public sealed partial class PulsarProvider
     /// <summary>providers/pulsar.py PULSAR_SMOOTHED (#660): ids whose level is shown the way
     /// Pulsar's driver shows it (PulsarLevels, Me5Charge with a 60 s slow step, PulsarBattery).</summary>
     public static IReadOnlySet<(ushort Vid, ushort Pid)> PulsarSmoothed { get; } = new HashSet<(ushort, ushort)> { (0x3710, 0x5502), (0x3710, 0x3524) };
-    /// <summary>providers/pulsar.py SET_REPORT_PIDS (#571): this 8K dongle rejects WriteFile on its
-    /// vendor collection and only answers HID SET_REPORT (CompXProtocol.SetOutputQuery).</summary>
-    public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x1278) };
+    /// <summary>providers/pulsar.py SET_REPORT_PIDS (#571): these 8K dongles use SET_REPORT on their
+    /// vendor collection (CompXProtocol.SetOutputQuery).</summary>
+    public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x1278), (0x373b, 0x12cc) };
     /// <summary>providers/pulsar.py SET_REPORT_FALLBACK_PIDS (#571): the same mouse on its cable is
     /// a different id with the same collection; the normal write first, then SET_REPORT.</summary>
-    public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportFallbackPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x12a7) };
+    public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportFallbackPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x12a7), (0x373b, 0x129d) };
     public const string CableText = "on cable, charging";
     // #575 (BatteryHub ports), #668 (5402 confirmed with an Xlite V4; neutral name).
     public static IReadOnlyDictionary<ushort, (string Name, bool Wired)> SonixPids { get; } = new Dictionary<ushort, (string, bool)>
@@ -130,6 +133,7 @@ public sealed partial class PulsarProvider
     public static IReadOnlyDictionary<string, string> ReceiverOf { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["pulsar:3554f58c"] = "pulsar:3554f58a",
+        ["pulsar:373b129d"] = "pulsar:373b12cc",
         ["pulsar:373b1273"] = "pulsar:3554f58a",
         ["pulsar:3554fb2d"] = "pulsar:3554f5bc",
         ["pulsar:37103524"] = "pulsar:37105502",

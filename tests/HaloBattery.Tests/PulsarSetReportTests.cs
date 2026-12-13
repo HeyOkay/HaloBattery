@@ -25,6 +25,40 @@ public sealed class PulsarSetReportTests
     }
 
     [Fact]
+    public async Task LeviatanReceiverReadsPowerViaSetReport()
+    {
+        var receiver = Info(0x373b, 0x12cc, "leviatan-8k");
+        var reply = Power(53, 0, 3890);
+        var steps = OnePoll(receiver, s => SetReportQuery(s, receiver, reply));
+        var transport = new PulsarTestTransport(steps);
+        var d = Assert.Single(await transport.Provider().PollAsync());
+        Assert.Equal(("pulsar:373b12cc", "ATK F1 V3 LEVIATAN+ (2.4 GHz)", 53, false, "mouse"),
+            (d.Key, d.Name, d.Level, d.Charging, d.Kind));
+        Assert.Single(steps, s => s.Operation == HidReplayOperation.SetOutputReport);
+        Assert.DoesNotContain(steps, s => s.Operation == HidReplayOperation.Write);
+        transport.Complete();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LeviatanCableRetainsReceiverIdentityAndReportsCharging(bool fallback)
+    {
+        var cable = Info(0x373b, 0x129d, "leviatan-cable");
+        var reply = Power(81, 1, 4200);
+        var steps = OnePoll(cable, s =>
+        {
+            Query(s, cable, fallback ? null : reply);
+            if (fallback) SetReportQuery(s, cable, reply);
+        });
+        var transport = new PulsarTestTransport(steps);
+        var device = Assert.Single(await transport.Provider().PollAsync());
+        Assert.Equal(("pulsar:373b12cc", "ATK F1 V3 LEVIATAN+ (wired)", 81, true),
+            (device.Key, device.Name, device.Level, device.Charging));
+        transport.Complete();
+    }
+
+    [Fact]
     public async Task TheAtkF1V3EightKReceiverIsReadWithSetReport()
     {
         // test_the_atk_f1_v3_8k_receiver_is_read_with_set_report: 373b:1278 refuses WriteFile
@@ -69,8 +103,8 @@ public sealed class PulsarSetReportTests
         // providers/pulsar.py PIDS, SET_REPORT_PIDS and SET_REPORT_FALLBACK_PIDS (69a4376f).
         Assert.Equal("ATK F1 V3 Ultimate+ (2.4 GHz)", PulsarProvider.Pids[0x373b][0x1278]);
         Assert.Equal("ATK F1 V3 Ultimate+ (wired)", PulsarProvider.Pids[0x373b][0x12a7]);
-        Assert.Equal(new[] { ((ushort)0x373b, (ushort)0x1278) }, PulsarProvider.SetReportPids.ToArray());
-        Assert.Equal(new[] { ((ushort)0x373b, (ushort)0x12a7) }, PulsarProvider.SetReportFallbackPids.ToArray());
+        Assert.Equal(new[] { ((ushort)0x373b, (ushort)0x1278), ((ushort)0x373b, (ushort)0x12cc) }, PulsarProvider.SetReportPids.ToArray());
+        Assert.Equal(new[] { ((ushort)0x373b, (ushort)0x12a7), ((ushort)0x373b, (ushort)0x129d) }, PulsarProvider.SetReportFallbackPids.ToArray());
         Assert.DoesNotContain("pulsar:373b12a7", PulsarProvider.ReceiverOf.Keys);
     }
 

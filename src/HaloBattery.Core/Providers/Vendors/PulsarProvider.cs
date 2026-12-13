@@ -263,8 +263,8 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                         : await bitmouse.ReadPowerAsync(d.Path, diagnostics, token).ConfigureAwait(false);
                 else if (SetReportPids.Contains((vid, pid)))
                 {
-                    // providers/pulsar.py (#571): WriteFile is refused, so only HID SET_REPORT.
-                    Note("    sent with HID SET_REPORT (WriteFile is refused)");
+                    // Use the verified SET_REPORT path for these ATK 8K receivers.
+                    Note("    sent with HID SET_REPORT");
                     reply = CompXProtocol.SetOutputQuery(transport, d.Path, token: token);
                     if (reply is null) Note("    SET_REPORT was refused or the dongle did not answer");
                     parsed = CompXProtocol.ParsePower(reply);

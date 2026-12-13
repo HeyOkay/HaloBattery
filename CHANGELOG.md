@@ -4,6 +4,12 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Battery readings for the ATK F1 V3 LEVIATAN+ via its 8K wireless receiver and USB cable.
+
 ## [2.0.0] - 2026-12-12
 
 ### Changed
