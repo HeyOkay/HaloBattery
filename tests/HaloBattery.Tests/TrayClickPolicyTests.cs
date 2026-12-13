@@ -2,6 +2,40 @@ using HaloBattery.Tray.Shell;
 namespace HaloBattery.Tests;
 public sealed class TrayClickPolicyTests
 {
+ [Fact]public void ClicksAfterIdleStartANewSequenceAndRespectSystemInterval()
+ {
+  var p=new TrayClickPolicy();
+  Assert.Equal(TrayClickAction.Flyout,p.Handle("a",0x202,100,500));
+  Assert.Equal(TrayClickAction.None,p.Handle("a",0x400,101,500));
+  Assert.Equal(TrayClickAction.None,p.Handle("a",0x201,5100,500));
+  Assert.Equal(TrayClickAction.Flyout,p.Handle("a",0x202,5120,500));
+  Assert.Equal(TrayClickAction.Flyout,p.Handle("a",0x202,5621,500));
+  Assert.Equal(TrayClickAction.Settings,p.Handle("a",0x202,6121,500));
+ }
+ [Fact]public void CancelledGestureBreaksDoubleClickOnTheSameDevice()
+ {
+  var p=new TrayClickPolicy();
+  Assert.Equal(TrayClickAction.Flyout,p.Handle("a",0x202,100,500));
+  p.Reset();
+  Assert.Equal(TrayClickAction.Flyout,p.Handle("a",0x202,200,500));
+ }
+ [Theory]
+ [InlineData("a",5100)]
+ [InlineData("b",200)]
+ public void StaleOrUnrelatedDoubleClickMessageCannotOpenSettings(string key,long time)
+ {
+  var p=new TrayClickPolicy();
+  Assert.Equal(TrayClickAction.Flyout,p.Handle("a",0x202,100,500));
+  Assert.Equal(TrayClickAction.None,p.Handle(key,0x203,time,500));
+  Assert.Equal(TrayClickAction.Flyout,p.Handle(key,0x202,time+10,500));
+ }
+ [Fact]public void NextPhysicalPressSurvivesMissingDoubleClickRelease()
+ {
+  var p=new TrayClickPolicy();
+  Assert.Equal(TrayClickAction.Settings,p.Handle("a",0x203,100,500));
+  Assert.Equal(TrayClickAction.None,p.Handle("a",0x201,5200,500));
+  Assert.Equal(TrayClickAction.Flyout,p.Handle("a",0x202,5250,500));
+ }
  [Fact]public void ExactDoubleClickSequenceOpensSettingsAndSuppressesTrailingRelease()
  {
   var p=new TrayClickPolicy();

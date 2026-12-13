@@ -57,7 +57,12 @@ internal sealed class NativeSkiaDay : NativeSkiaSurface
         dismissal?.Dispose();
         dismissal = new(post,hwnd=>OwnsWindow(hwnd),(x,y)=>ContainsVisualPoint(x,y)||
             anchor is { } a && x >= a.Left && x < a.Right && y >= a.Top && y < a.Bottom, () => Hide());
-        if(activate){NativeSurfaceInterop.SetForegroundWindow(Handle);NativeSurfaceInterop.SetFocus(Handle);}
+        if (activate)
+        {
+            NativeSurfaceInterop.SetForegroundWindow(Handle);
+            NativeSurfaceInterop.SetFocus(Handle);
+            if (FromWidget) RestackLiveSurfaces();
+        }
         StartTimer(2, 60000); Changed?.Invoke();
     }
     protected override Action? TakePendingExitContinuation(double progress,byte alpha)

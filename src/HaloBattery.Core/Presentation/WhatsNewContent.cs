@@ -12,7 +12,10 @@ public sealed record WhatsNewPayload(string Version, string Language, string Tit
     public string CloseLabel { get; init; } = "";
 }
 public sealed record WhatsNewStartupPlan(bool ShouldShow, bool ShouldSave, string FromVersion,
-    JsonObject Settings, string? FailedUpdateTarget);
+    JsonObject Settings, string? FailedUpdateTarget)
+{
+    public bool OfferWidget { get; init; }
+}
 
 /// <summary>Version-bound bundled release notes and the startup-version policy. No external I/O.</summary>
 public static class WhatsNewContent
@@ -64,7 +67,16 @@ public static class WhatsNewContent
         bool upgraded = previous is null ? configExisted : TryVersion(previous, out var old) &&
             (current > old || current == old && previousChannel == "pre-release" && channel == "stable");
         bool enabled = config["whats_new"] is not JsonValue preference || !preference.TryGetValue<bool>(out bool show) || show;
-        return new(!failed && upgraded && enabled, save, from ?? previous ?? "", settings, failed ? target : null);
+        // Two builds may share the same application version. A separate marker
+        // lets existing tray users discover the widget once, even in that case.
+        string? mode = Text(config["display_mode"]);
+        bool firstWidgetBuild = !failed && mode is ("tray" or "widget") &&
+            config["widget_offer_seen"]?.GetValueKind() != System.Text.Json.JsonValueKind.True;
+        bool offer = firstWidgetBuild && configExisted && mode == "tray" && enabled &&
+            (upgraded || previous == currentVersion);
+        if (firstWidgetBuild) settings["widget_offer_seen"] = true;
+        return new(!failed && upgraded && enabled || offer, save || firstWidgetBuild,
+            from ?? previous ?? "", settings, failed ? target : null) { OfferWidget = offer };
     }
 
     private static string? Text(JsonNode? value) => value is JsonValue text && text.TryGetValue<string>(out string? result)

@@ -25,7 +25,7 @@ public sealed class SettingsPreviewRenderer : IDisposable
     private ZipArchive? archive;
     private readonly Dictionary<string, byte[]> artwork = new(StringComparer.Ordinal);
     private readonly Dictionary<FrameKey, SettingsPreviewFrame> frames = new();
-    private byte[]? highRing = new byte[256 * 256 * 4];
+    private byte[]? highRing;
     private bool disposed;
     private sealed record FrameKey(IconRenderOptions Options, bool Transition, string? Master,
         string? Mode, string? Builtin, string? Revision);
@@ -83,6 +83,21 @@ public sealed class SettingsPreviewRenderer : IDisposable
         }
     }
 
+    // The widget composites the same straight-alpha RGBA center over its own
+    // animated ring. The returned 80px artwork is immutable, including on eviction.
+    public ReadOnlyMemory<byte> Symbol(IconRenderOptions options, VerifiedPreviewGlyphData? custom)
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (options.Level is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(options));
+            bool active = options.Online && (options.Level.HasValue || options.Charging || options.ForceActive);
+            string? digest = custom is null ? null : Convert.ToHexString(SHA256.HashData(custom.MasterPng));
+            return Glyph(options, active, custom?.MasterPng, custom?.Mode, custom?.BuiltinKind,
+                custom?.RendererRevision, digest) ?? [];
+        }
+    }
+
     private static double Phase(double phase) => (phase % 1 + 1) % 1;
     private static Ink ArcInk(IconRenderOptions o)
     {
@@ -108,7 +123,7 @@ public sealed class SettingsPreviewRenderer : IDisposable
         // The unknown charging quarter arc has steady full opacity, independently
         // of the metadata's colour clock; only a known level breathes.
         if (o.Charging && o.Level is null) ink = new(16, 196, 80, 255);
-        var high = highRing!;
+        var high = highRing ??= new byte[256 * 256 * 4];
         for (int i = 0; i < mask.Length; i++)
         {
             Ink color = mask[i] == 2 ? ink : mask[i] == 1 ? new(fg, fg, fg, trackAlpha) : default;
