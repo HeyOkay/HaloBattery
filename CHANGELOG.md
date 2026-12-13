@@ -4,6 +4,14 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- COUGAR Revenger Pro 8K on its 8K receiver (`3554:F517`, #743), read with the same CompX
+  power query as the Revenger Pro 4K. The receiver id is shared by other brands, so only a
+  receiver named "Revenger" gets the Cougar name. Unverified on hardware.
+
 ## [2.1.0] - Unreleased
 
 ### Changed

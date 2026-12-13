@@ -255,6 +255,8 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 if (d is null) { Note($"[Pulsar] pid={vid:x4}:{pid:x4}: no collection to read among {mine.Length}"); continue; }
                 string name = product.Value;
                 if (vid == 0x3554 && pid == 0xf5d5 && (d.Product ?? "").ToUpperInvariant().Contains("TSG", StringComparison.Ordinal)) name = "Taidu TSG808";
+                // #743: the shared 8K dongle is named after the mouse only when its product string says Revenger.
+                if (vid == 0x3554 && pid == 0xf517 && (d.Product ?? "").ToUpperInvariant().Contains("REVENGER", StringComparison.Ordinal)) name = "Cougar Revenger Pro 8K";
                 Note($"[Pulsar] pid={vid:x4}:{pid:x4} '{name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4} output={LengthText(compx.OutputLength(d.Path, token))}");
                 byte[]? reply = null; (int Level, bool Charging)? parsed;
                 if (isBitMouse)

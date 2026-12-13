@@ -1048,6 +1048,8 @@ the bragi path. The Teevolution Terra Pro (3554:F523, #300) is the same exchange
 
 ### Attack Shark R5 Ultra
 
+The Compx 8K dongle `3554:F517` (interface 1 lists `ff02:0002` next to `ff03`-`ff06`) is read with the same frame. alexandrewillame/shark-deck (`docs/protocol/README.md`, GPL-3.0, cited only) documents the `08 04` power poll and its reply on that collection for this dongle id with an ATTACK SHARK V8. The id is shared by several brands, so the icon is named "Cougar Revenger Pro 8K" only when the receiver's product string contains "Revenger" ([#743](https://github.com/HeyOkay/HaloBattery/issues/743): "Revenger Pro 8K Wireless"); any other mouse on it shows as "Compx 8K receiver". **Unverified** - a test build is out for #743.
+
 **Connection:** 2.4 GHz receiver (373E:0047)
 
 The R5 Ultra uses the R6/R8/M5 Ultra feature-report protocol, recovered from the

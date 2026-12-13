@@ -23,6 +23,10 @@ public sealed partial class PulsarProvider
             [0xf5df] = "Cougar Revenger Pro 4K",
             [0xf5de] = "Cougar Revenger Pro 4K (wired)",
             [0xf5dc] = "Cougar Revenger Pro (2.4 GHz)",
+            // #743: the Compx 8K dongle shared by several brands (Cougar Revenger Pro 8K,
+            // ATTACK SHARK V8 / RS3 Ultra); same 08 04 power poll on ff02:0002 per
+            // alexandrewillame/shark-deck docs/protocol/README.md (GPL-3.0, cited only).
+            [0xf517] = "Compx 8K receiver",
             [0xf508] = "Pulsar X2 V2 Mini (wireless)",
             [0xf50d] = "Lamzu Atlantis V2 (2.4 GHz)",
             [0xf507] = "Pulsar X2 V2 Mini (wired)",
