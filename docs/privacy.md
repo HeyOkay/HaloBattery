@@ -64,6 +64,13 @@ advertisements are never written to settings, history, logs or diagnostics, sinc
 the earbuds heard may be a bystander's. Turning a reader off stops listening and
 forgets what it heard.
 
+The HUAWEI FreeBuds reader is off by default too. Turned on, it connects only to
+earbuds that Windows reports as connected to this PC and are named FreeBuds or
+HUAWEI, at most once every 5 minutes, and sends them one battery request; nothing
+else is written to them. The readings stay in memory and are forgotten when the
+earbuds disconnect, the reader is turned off or the PC goes to sleep. Diagnostics
+show only the last two bytes of the earbuds' Bluetooth address.
+
 ## Phone Link cache
 
 The Phone Link provider reads two existing local JSON files in the current

@@ -144,13 +144,17 @@ back, while the ring fades, slides and scales through native Composition animati
   updates at once; a queued low alert is dropped if charging has begun.
 - **Advanced**: supported device families,
   **PlayStation full mode (Bluetooth)**, **AirPods (experimental)**, **Fast Pair
-  earbuds (experimental)** and the status file integration. Disabled
+  earbuds (experimental)**, **HUAWEI FreeBuds (experimental)** and the status file
+  integration. Disabled
   families are not opened or queried. PlayStation full mode is off by default;
   some games may stop seeing the controller until it is turned off and on.
   The two earbud readers are off by default, each with its own warning and toggle:
   turned on, the app listens for the battery the earbuds broadcast over Bluetooth
   LE (earbuds and case; AirPods in 10% steps), and earbuds of the same kind nearby
   can show instead of yours. While both are off, no Bluetooth LE scan runs.
+  The HUAWEI FreeBuds reader, also off by default with its own warning and toggle,
+  asks FreeBuds connected to this PC for each earbud and the case over Bluetooth, at
+  most every 5 minutes; Windows' own single-level entry for them is then hidden.
   The optional `%APPDATA%\HaloBattery\status.json` is written after every poll
   for Rainmeter, Stream Deck and scripts. It includes device `name`, `level`,
   `charging`, `full`, `asleep`, `online`, `kind`, `seconds_left` and tooltip

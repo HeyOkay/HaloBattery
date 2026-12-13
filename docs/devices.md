@@ -55,7 +55,9 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 
 AirPods and Google Fast Pair earbuds give Windows no battery level. Two experimental
 readers, off until turned on in Settings > Advanced, take it from the advertisement
-the earbuds broadcast instead; see [Headsets & Audio](#headsets--audio).
+the earbuds broadcast instead; see [Headsets & Audio](#headsets--audio). For HUAWEI
+FreeBuds, which Windows shows with one level, an experimental reader (also off until
+turned on) asks the connected earbuds for each earbud and the case.
 
 ## Mice
 
@@ -300,6 +302,7 @@ the earbuds broadcast instead; see [Headsets & Audio](#headsets--audio).
 | [ENDORFY Viro Wireless](protocols.md#endorfy-viro-wireless) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [Fractal Design Scape](protocols.md#fractal-design-scape) | 2.4 GHz receiver or USB-C | Reported | Unverified |  |
 | [Google Fast Pair earbuds, e.g. Pixel Buds (experimental)](protocols.md#google-fast-pair-earbuds-experimental) | Bluetooth LE advertisement, listen only | Reported | Unverified | Off until turned on in Settings > Advanced. Shown as "Fast Pair earbuds"; other Fast Pair earbuds nearby can show instead of yours. |
+| [HUAWEI FreeBuds (experimental)](protocols.md#huawei-freebuds-experimental) | Bluetooth Classic, connected to this PC | Reported | Unverified | Off until turned on in Settings > Advanced. Earbuds and case, read from the connected earbuds at most every 5 minutes. Only the FreeBuds Pro 5 protocol is known; other models may show only Windows' own level. |
 | [HyperX Cloud Alpha 2](protocols.md#hyperx-cloud-alpha-2) | 2.4 GHz base station | Reported | Verified |  |
 | [HyperX Cloud Alpha Wireless](protocols.md#hyperx-cloud-alpha-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
 | [HyperX Cloud Core Wireless](protocols.md#hyperx-cloud-core-wireless) | 2.4 GHz receiver or USB-C | Reported | Unverified | Approximate voltage-derived level. |

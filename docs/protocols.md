@@ -2090,6 +2090,75 @@ pairing mode. The entries are therefore called "Fast Pair earbuds" and "Fast Pai
 case", and other Fast Pair earbuds nearby can show instead of yours; as with AirPods, signals
 weaker than -70 dBm are ignored and the strongest wins. Levels are whole percent.
 
+### HUAWEI FreeBuds (experimental)
+
+**Connection:** Bluetooth Classic, RFCOMM channel 1 to earbuds that are connected to this PC.
+**Off until turned on:** Settings > Advanced > Compatibility > HUAWEI FreeBuds (experimental).
+
+Windows shows one battery level for HUAWEI FreeBuds. The earbuds also answer Huawei's own
+control protocol on a Bluetooth Classic RFCOMM channel, which reports each earbud and the
+charging case. Halo Battery opens that channel with Winsock (`AF_BTH`, `BTHPROTO_RFCOMM`,
+channel 1; [`RfcommTransport.cs`](../src/HaloBattery.Core/Transport/RfcommTransport.cs)) and
+reads the battery
+([`HuaweiBudsProtocol.cs`](../src/HaloBattery.Core/Providers/Vendors/Earbuds/HuaweiBudsProtocol.cs),
+[`HuaweiBudsProvider.cs`](../src/HaloBattery.Core/Providers/Vendors/Earbuds/HuaweiBudsProvider.cs)).
+
+Frame, big endian, CRC-16/XMODEM (polynomial `0x1021`, start 0) over everything before the CRC:
+
+```
+5A <len:2> 00 <command:2> <type:1 length:1 value>... <crc:2>      len = 1 + 2 + length of the parameters
+```
+
+The only request ever sent is GET_BATTERY, command `0x0108`, asking for parameters 1, 2 and 3
+with empty values: `5A 00 09 00 01 08 01 00 02 00 03 00 FB B9`. The reply (command `0x0108`), or
+the battery notification `0x0127` that some firmware sends, carries:
+
+| Parameter | Meaning |
+|---|---|
+| 1 | overall level, 0-100 |
+| 2 | left, right, case, 0-100 each |
+| 3 | charging flags in the same order (left, right, case) |
+
+A level above 100, or a missing one, is unknown. Captured reply of a FreeBuds Pro 5:
+`5A 00 1B 00 01 08 01 01 53 02 03 53 53 45 03 03 01 01 01 04 02 0A 14 05 02 01 01 06 01 0A 9F 73`
+= overall 83 %, left 83 %, right 83 %, case 69 %, all three charging (parameters 4-6 are not
+used). Garbage before a frame, split reads and frames with a wrong CRC are skipped.
+
+Shown: one entry with the name Windows gives the earbuds, at the level of the earbud that runs
+out first (an earbud reported as 0 % next to a live one is taken as absent; with no earbud
+levels the overall level), charging when either earbud charges; and `<name> case` while
+the case reports a level above 0. Charging is only known when all three flags are sent. While
+these entries are shown, Windows' own single-level entry for the same Bluetooth address is
+hidden (matched by address, not by name), also while the reading is greyed.
+
+**Which devices are contacted.** Only devices that the Bluetooth reader's last snapshot (at
+most 4 minutes old) shows as connected to this PC, whose Windows Bluetooth name contains
+"FreeBuds" or "HUAWEI" (any case), and that Windows knows over Bluetooth Classic. A name with
+"HUAWEI" but not "FreeBuds" must also belong to an audio device, so a Huawei phone, watch or
+laptop is never contacted. The Python test build matched only "FreeBuds Pro 5", but Windows
+can name the earbuds just "FreeBuds" (issue #663), so it never tried. With the Bluetooth reader
+turned off, nothing is contacted.
+
+**How often.** One session per device at most every 5 minutes and one session at a time:
+connect (6 s timeout), send the request, wait up to 3 s for the reply, close at once. In
+practice only one app at a time can hold this channel, so the Huawei app may briefly lose the
+earbuds during a read. Between sessions the last reading is shown; it is greyed after 6 minutes
+and dropped after 30 minutes. It is forgotten when the earbuds disconnect, when the type is
+turned off and before sleep; after that the reader waits for a new snapshot of connected
+devices, and the 5-minute spacing still applies.
+
+**When it does not work.** Earbuds that refuse the connection, do not answer within the
+timeouts or send no valid battery frame get no entry from this reader; Windows' own entry
+stays. Diagnostics say which device (name and only the last two bytes of its address), the
+channel, what happened (for example `WSAECONNREFUSED 10061`) and the hex of what was received.
+
+Sources: hrbtnog/freebuds-client (MIT) `docs/PROTOCOL.md` and `src/freebuds/core/protocol.py`,
+validated there on a FreeBuds Pro 5 on channel 1, including the battery capture above;
+cross-checked with melianmiko/OpenFreebuds (GPL-3.0, protocol reference only; no code taken).
+**Unverified:** only the FreeBuds Pro 5 capture is known. Other FreeBuds models may use another
+channel or not answer, and the flag order is the source's reading of its captures. This C#
+reader has not yet been tried on hardware.
+
 ### Bluetooth devices, tested on the 1MORE SonoFlow headset
 
 **Connection:** Bluetooth (on by default, can be turned off in the menu)
