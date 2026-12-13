@@ -267,6 +267,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Red Square Alumix TKL](protocols.md#red-square-alumix-tkl-rsq-20055) | 2.4 GHz receiver | Not reported | Verified |  |
 | [URX Core75](protocols.md#urx-core75-24-ghz) | 2.4 GHz receiver | Not reported | Verified | Battery level only; EVO75 is not supported by this reader. |
 | [VGN N75 PRO](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Partial | Earlier level confirmation; one active ATK or VGN keyboard at a time. |
+| [WEIKAV NUT75](protocols.md#weikav-nut75) | 2.4 GHz receiver | Reported | Unverified |  |
 
 ## Headsets & Audio
 

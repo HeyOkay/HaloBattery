@@ -3,7 +3,8 @@
   "name": "gs3075t",
   "sources": [
     "providers/gs3075t.py: request, write_frame, parse_reply, Gs3075tProvider; reporter USB exchange and charge-state measurements in HaloBattery issue #379.",
-    "tests/test_device_379_gs3075t.py: exact report-id prefix, product gate, one-write policy and charge states; docs/protocols.md: GANSS GS3075T."
+    "tests/test_device_379_gs3075t.py: exact report-id prefix, product gate, one-write policy and charge states; docs/protocols.md: GANSS GS3075T.",
+    "#726 weikav:fef9: WEIKAV NUT75 on the SONiX receiver 0C45:FEF9 (the NUT65 V2 and MOX65 share it in WEIKAV's driver but their product strings are unknown, so they are not claimed), read with the same AJAZZ GET_DEVICE_INFO first packet (AA 10 18, level byte 25, charge byte 26) as WEIKAV's own web driver (weikav.driveall.cn) per battery-hub/battery-hub src/main/hid/drivers/table.js at 380f3ff5 (issue #364); protocol reference only."
   ],
   "vendorIds": [
     3141
@@ -32,6 +33,30 @@
       "deduplicatePaths": true,
       "nameFromProduct": true,
       "trimProductName": true,
+      "productAfterDedup": true
+    },
+    {
+      "key": "weikav:fef9",
+      "name": "WEIKAV NUT75",
+      "bindings": [
+        {
+          "pid": 65273,
+          "name": "WEIKAV NUT75",
+          "exchange": "status",
+          "filter": {
+            "page": 65376,
+            "usage": 97,
+            "productContains": "NUT75",
+            "productIgnoreCase": true,
+            "trimProduct": true
+          }
+        }
+      ],
+      "kind": "keyboard",
+      "order": "enumeration",
+      "selection": "all",
+      "emitAll": true,
+      "deduplicatePaths": true,
       "productAfterDedup": true
     }
   ],

@@ -4,6 +4,14 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- WEIKAV NUT75 on its 2.4 GHz receiver (`0C45:FEF9`, #726), read with the same SONiX
+  query as the GANSS GS3075T, as WEIKAV's own driver does. Only a receiver named
+  NUT75 is asked. Unverified on hardware.
+
 ## [2.1.0] - Unreleased
 
 ### Changed
