@@ -332,6 +332,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Razer BlackShark V2 Pro (2023)](protocols.md#razer-blackshark-v2-pro-2023) | 2.4 GHz receiver | Reported | Verified |  |
 | [Razer BlackShark V3](protocols.md#razer-blackshark-v3-blackshark-v3-pro) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Razer BlackShark V3 Pro](protocols.md#razer-blackshark-v3-blackshark-v3-pro) | 2.4 GHz receiver | Reported | Verified |  |
+| [Razer BlackShark V3 Pro Xbox](protocols.md#razer-blackshark-v3-blackshark-v3-pro) | 2.4 GHz receiver or USB | Reported | Verified | On USB, charging may start only after the headset is switched off, then back on. |
 | [Razer BlackShark V3 X HyperSpeed](protocols.md#razer-blackshark-v3-x-hyperspeed) | 2.4 GHz receiver or USB | Reported | Verified |  |
 | [Razer BlackShark V3 X Xbox](protocols.md#razer-blackshark-v3-x-hyperspeed) | 2.4 GHz receiver | Reported | Verified | USB mode on a PC does not provide battery data. |
 | [Razer Hammerhead V3 X HyperSpeed](protocols.md#razer-hammerhead-v3-x-hyperspeed) | Charging-case receiver | Not reported | Verified | Earbud level confirmed; charging and in-case behavior unconfirmed. |

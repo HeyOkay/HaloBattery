@@ -4,6 +4,12 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Razer BlackShark V3 Pro Xbox edition on its receiver (`1532:0A55`) or USB (`1532:0A4E`).
+
 ## [2.1.0] - Unreleased
 
 ### Changed
