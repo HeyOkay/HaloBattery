@@ -24,37 +24,51 @@ public sealed class PulsarSetReportTests
         return steps;
     }
 
-    [Fact]
-    public async Task LeviatanReceiverReadsPowerViaSetReport()
+    [Theory]
+    [InlineData(0x12cc, "ATK 8K Receiver (dongle-H)", false)]
+    [InlineData(0x129d, "ATK F1 V3 LEVIATAN+ (wired)", true)]
+    public async Task AtkNormalWriteAndFallbackKeepDistinctIdentities(int pid, string name, bool charging)
     {
-        var receiver = Info(0x373b, 0x12cc, "leviatan-8k");
-        var reply = Power(53, 0, 3890);
-        var steps = OnePoll(receiver, s => SetReportQuery(s, receiver, reply));
-        var transport = new PulsarTestTransport(steps);
-        var d = Assert.Single(await transport.Provider().PollAsync());
-        Assert.Equal(("pulsar:373b12cc", "ATK F1 V3 LEVIATAN+ (2.4 GHz)", 53, false, "mouse"),
-            (d.Key, d.Name, d.Level, d.Charging, d.Kind));
-        Assert.Single(steps, s => s.Operation == HidReplayOperation.SetOutputReport);
-        Assert.DoesNotContain(steps, s => s.Operation == HidReplayOperation.Write);
-        transport.Complete();
+        var info = Info(0x373b, (ushort)pid, "atk-compx");
+        foreach (bool fallback in new[] { false, true })
+        {
+            var reply = Power(81, (byte)(charging ? 1 : 0), 4200);
+            var steps = OnePoll(info, s =>
+            {
+                Query(s, info, fallback ? null : reply);
+                if (fallback) SetReportQuery(s, info, reply);
+            });
+            var transport = new PulsarTestTransport(steps);
+            var d = Assert.Single(await transport.Provider().PollAsync());
+            Assert.Equal(($"pulsar:373b{pid:x4}", name, 81, charging), (d.Key, d.Name, d.Level, d.Charging));
+            transport.Complete();
+        }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task LeviatanCableRetainsReceiverIdentityAndReportsCharging(bool fallback)
+    [Fact]
+    public async Task DongleHAndLeviatanCableCanRepresentDifferentMice()
     {
-        var cable = Info(0x373b, 0x129d, "leviatan-cable");
-        var reply = Power(81, 1, 4200);
-        var steps = OnePoll(cable, s =>
+        var receiver = Info(0x373b, 0x12cc, "dongle-h");
+        var cable = Info(0x373b, 0x129d, "leviatan");
+        var steps = new List<HidReplayStep>();
+        Poll(steps, [receiver, cable], (vid, sonix) =>
         {
-            Query(s, cable, fallback ? null : reply);
-            if (fallback) SetReportQuery(s, cable, reply);
+            if (vid != 0x373b || sonix) return;
+            Query(steps, cable, Power(81, 1));
+            Query(steps, receiver, Power(53));
+        });
+        Poll(steps, [receiver], (vid, sonix) =>
+        {
+            if (vid == 0x373b && !sonix) Query(steps, receiver, Power(52));
         });
         var transport = new PulsarTestTransport(steps);
-        var device = Assert.Single(await transport.Provider().PollAsync());
-        Assert.Equal(("pulsar:373b12cc", "ATK F1 V3 LEVIATAN+ (wired)", 81, true),
-            (device.Key, device.Name, device.Level, device.Charging));
+        var provider = transport.Provider();
+        var both = await provider.PollAsync();
+        Assert.Equal(2, both.Count);
+        Assert.Contains(both, d => d.Key == "pulsar:373b129d" && d.Level == 81 && d.Charging);
+        Assert.Contains(both, d => d.Key == "pulsar:373b12cc" && d.Level == 53 && !d.Charging);
+        var remaining = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pulsar:373b12cc", 52), (remaining.Key, remaining.Level));
         transport.Complete();
     }
 
@@ -103,8 +117,8 @@ public sealed class PulsarSetReportTests
         // providers/pulsar.py PIDS, SET_REPORT_PIDS and SET_REPORT_FALLBACK_PIDS (69a4376f).
         Assert.Equal("ATK F1 V3 Ultimate+ (2.4 GHz)", PulsarProvider.Pids[0x373b][0x1278]);
         Assert.Equal("ATK F1 V3 Ultimate+ (wired)", PulsarProvider.Pids[0x373b][0x12a7]);
-        Assert.Equal(new[] { ((ushort)0x373b, (ushort)0x1278), ((ushort)0x373b, (ushort)0x12cc) }, PulsarProvider.SetReportPids.ToArray());
-        Assert.Equal(new[] { ((ushort)0x373b, (ushort)0x12a7), ((ushort)0x373b, (ushort)0x129d) }, PulsarProvider.SetReportFallbackPids.ToArray());
+        Assert.Equal(new[] { ((ushort)0x373b, (ushort)0x1278) }, PulsarProvider.SetReportPids.ToArray());
+        Assert.Equal(new[] { ((ushort)0x373b, (ushort)0x12a7), ((ushort)0x373b, (ushort)0x129d), ((ushort)0x373b, (ushort)0x12cc) }, PulsarProvider.SetReportFallbackPids.ToArray());
         Assert.DoesNotContain("pulsar:373b12a7", PulsarProvider.ReceiverOf.Keys);
     }
 
