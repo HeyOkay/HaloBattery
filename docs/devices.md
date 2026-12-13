@@ -317,7 +317,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Logitech G435 LIGHTSPEED](protocols.md#logitech-g435-lightspeed-046d0acb-realtek-receiver) | LIGHTSPEED receiver | Not reported | Verified | Approximate level; updates can be up to 15 minutes apart. |
 | [Logitech G535](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED receiver | Reported | Verified | Approximate voltage-derived level. |
 | [MCHOSE R9](protocols.md#mchose-r9) | 2.4 GHz receiver | Reported | Verified |  |
-| [MCHOSE V9 Pro](protocols.md#mchose-v9-pro) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [MCHOSE V9 Pro](protocols.md#mchose-v9-pro) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [MCHOSE V9 Pro 2](protocols.md#mchose-v9-pro-2) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE X9](protocols.md#mchose-x9) | 2.4 GHz receiver | Reported | Verified | Cable mode retains last reported level; charging unconfirmed. |
 | [MOONDROP GM01 Pro](protocols.md#moondrop-gm01-pro) | 2.4 GHz receiver or USB | USB-inferred | Unverified | Cable charging inferred; last receiver level retained. |
