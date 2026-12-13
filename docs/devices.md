@@ -368,6 +368,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [GameSir G7 Pro](protocols.md#gamesir-g7-pro-flydigi-vader-pro) | 2.4 GHz receiver | Windows-dependent | Partial | Some modes provide a placeholder instead of usable battery data. |
 | [GameSir G7 Pro 8K (Aimlabs)](protocols.md#gamesir-g7-pro-8k) | 2.4 GHz receiver, USB or dock | Reported | Verified | Requires a single unambiguous controller. |
 | [GameSir G7 Pro 8K (other editions)](protocols.md#gamesir-g7-pro-8k) | 2.4 GHz receiver, USB or dock | Reported | Unverified | Requires a single unambiguous controller. |
+| [LeadJoy controllers (XInput)](protocols.md#leadjoy-controllers-xinput) | 2.4 GHz receiver or USB | Reported | Unverified | Requires a single unambiguous controller |
 | [Nintendo Switch Pro Controller / Joy-Con](protocols.md#nintendo-switch-pro-controller-joy-con-l--r) | Bluetooth | Reported | Unverified | Coarse battery levels; USB is not read. |
 | [NVIDIA SHIELD Controller (2017)](protocols.md#nvidia-shield-controller-2017) | USB or Bluetooth | Reported | Verified |  |
 | [Sony DualSense](protocols.md#sony-dualsense-ps5) | USB or Bluetooth | Reported | Verified | Bluetooth level requires full reports or the optional full-mode setting. |

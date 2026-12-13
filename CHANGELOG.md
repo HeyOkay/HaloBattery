@@ -4,6 +4,14 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- LeadJoy controllers such as the Saber Plus on their 2.4 GHz dongle in XInput mode
+  (`4131:3519`, #728): the level and charging state are read from the dongle with the
+  query LeadJoy's own tool uses, instead of Windows' "wired". Unverified on hardware.
+
 ## [2.1.0] - Unreleased
 
 ### Changed

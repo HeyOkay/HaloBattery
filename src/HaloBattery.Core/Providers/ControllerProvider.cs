@@ -116,6 +116,8 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
             bool ultimate = own is {VendorId:EightbitdoUltimate2BatteryReader.Vid,ProductId:EightbitdoUltimate2BatteryReader.Pid};
             // #553: same arrangement for the 8BitDo Ultimate 3C+ dongle - one slot, one WGI report.
             bool ultimate3c = own is {VendorId:Eightbitdo3cBatteryReader.Vid,ProductId:Eightbitdo3cBatteryReader.Pid};
+            // #728: a LeadJoy pad on its LiteEMF dongle - XInput says wired, WGI has only the placeholder.
+            bool leadjoy = own is {VendorId:LeadjoyBatteryReader.Vid,ProductId:LeadjoyBatteryReader.Pid};
             bool gamesir = own?.VendorId == GamesirBatteryReader.Vid && (GamesirBatteryReader.IsSupported(own.ProductId) || (own.ProductId == GamesirBatteryReader.WiredPid && hid is not null && new GamesirBatteryReader(hid).SupportedCollections().Count > 0));
             var eligible = snapshot.Reports.Where(r => r.VendorId is 0x045E or 0x3537 or FlydigiBatteryReader.Vid || (beitong && r.VendorId == BeitongBatteryReader.Vid && r.ProductId == BeitongBatteryReader.Pid)).ToArray();
             // #596 (providers/xinput.py, 1c030920): a third-party Xbox-protocol pad can report a real
@@ -140,6 +142,7 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                     else if (gamesir) vendor = new GamesirBatteryReader(hid).ReadConnected(diag);
                     else if (ultimate) vendor = new EightbitdoUltimate2BatteryReader(hid,clock).ReadConnected(diag);
                     else if (ultimate3c) vendor = new Eightbitdo3cBatteryReader(hid,clock).ReadConnected(diag);
+                    else if (leadjoy) vendor = new LeadjoyBatteryReader(hid,clock).ReadConnected(diag);
                 }
                 catch (Exception e) when (e is not OperationCanceledException) { diag.Add("[XInput] vendor battery: " + e.GetType().Name); }
             }
@@ -164,7 +167,7 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                 Dictionary<string,object?> parameters = [];
                 // #520/#553: an 8BitDo pad whose dongle gave no answer has only Windows' 1000/1000
                 // placeholder; neither a level nor a charging state is published.
-                if ((slots.Length > 1 && res?.Charging == true) || ((ultimate || ultimate3c) && vendor is null))
+                if ((slots.Length > 1 && res?.Charging == true) || ((ultimate || ultimate3c || leadjoy) && vendor is null))
                 { known = false; approx = "connected, battery level not reported"; message = "state.unreported"; }
                 else if (vendor is not null)
                 { level = vendor.Level; charging = vendor.Charging; known = vendor.ChargingKnown; approx = vendor.Approx; name = vendor.Name; waiting.Remove(slot.Slot); }
