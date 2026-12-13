@@ -19,10 +19,11 @@ internal sealed class NativeSkiaMenu : IDisposable
     private (string Level,string Entry)? pointerTargetForQa;
     internal string Language {get;set;}="en";
     internal bool NextShowIsNonActivatingResourceProbe {get;set;}
+    internal Func<int,int,bool>? ContextAnchor {get;init;}
     public bool IsVisible=>!closing&&levels.Count>0;
     internal bool IsOpen=>IsVisible;public event Action? Changed;public event Action? Hidden;
     internal NativeSkiaMenu(Action<Action> post,Action<string>? log=null){this.post=post;this.log=log??(_=>{});}
-    internal void Show(TrayAnchor anchor,IReadOnlyList<TrayMenuEntry> entries,bool light)
+    internal void Show(TrayAnchor anchor,IReadOnlyList<TrayMenuEntry> entries,bool light,bool fromWidget=false)
     {
         ObjectDisposedException.ThrowIf(disposed,this);showStart=Stopwatch.GetTimestamp();++shows;bool activate=!NextShowIsNonActivatingResourceProbe;NextShowIsNonActivatingResourceProbe=false;
         this.anchor=anchor;int cx=anchor.Left+(anchor.Right-anchor.Left)/2,cy=anchor.Top+(anchor.Bottom-anchor.Top)/2;
@@ -39,8 +40,9 @@ internal sealed class NativeSkiaMenu : IDisposable
         closing=false;Level root;long layoutStart=Stopwatch.GetTimestamp();double layoutShapeStart=NativeSurfaceText.TotalShapeMilliseconds;
         if(reuse){root=levels[0];root.Replace(entries,scale,work.Width/scale);}else {root=Create("root",entries,scale,work.Width/scale);levels.Add(root);}
         layoutMs=Stopwatch.GetElapsedTime(layoutStart).TotalMilliseconds;layoutShapingMs=NativeSurfaceText.TotalShapeMilliseconds-layoutShapeStart;
+        root.FromWidget=fromWidget;
         var position=NativeMenuGeometry.Root(anchor,work,root.Width,root.Height,scale,edge);root.SetMotionDirection(edge);root.SetWorkArea(work);root.ShowAt(position.Left,position.Top,position.Width,position.Height,light);
-        dismiss=new NativeSurfaceDismiss(post,hwnd=>owned.Any(level=>level.OwnsWindow(hwnd)),(x,y)=>levels.Any(level=>level.ContainsVisualPoint(x,y)),()=>Hide());
+        dismiss=new NativeSurfaceDismiss(post,hwnd=>owned.Any(level=>level.OwnsWindow(hwnd)),(x,y)=>levels.Any(level=>level.ContainsVisualPoint(x,y)),()=>Hide(),ContextAnchor);
         if(activate){NativeSurfaceInterop.SetForegroundWindow(root.Handle);NativeSurfaceInterop.SetFocus(root.Handle);}
         Restack();Changed?.Invoke();
     }

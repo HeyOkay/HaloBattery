@@ -4,10 +4,27 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.1.0] - Unreleased
+
+### Changed
+
+- Show a battery widget next to the system tray by default for new profiles.
+  Existing profiles keep their current display mode. Tray users can switch
+  directly from What's new.
+- In 1 Ring mode, the widget shows the device with the lowest charge. Hover
+  to reveal the rest. In All devices mode, drag icons to rearrange them.
+  The widget remembers the order across restarts.
+- Open Settings > Appearance to switch between tray icons and the widget,
+  preview shared icon settings, or choose the widget size and reveal animation.
 
 ### Fixed
 
+- Clicking the same icon again closes its card. Clicking another icon switches
+  cards immediately. Two clicks outside the Windows double-click interval
+  no longer open Settings.
+- Device cards and menus stay in front of other windows and slide behind the
+  taskbar when dismissed. The widget keeps the active device highlighted
+  while its card is open.
 - MCHOSE V9 Pro: only open the `FF90:0001` control collection on the receiver when present, avoiding write errors on sibling vendor collections.
 - MCHOSE V9 Pro: read direct USB cable connections (`0D8C:0343`, restricted to `MCHOSE V9 PRO HEADSET` on `FF90:0001`) under the same tray icon, using stable names (`MCHOSE V9 Pro` on the receiver and `MCHOSE V9 Pro (wired)` on the cable; intentional change from the 1.18 raw USB product string).
 - MCHOSE V9 Pro: decode status `0x03` (charging), `0x04` (full), and `0x1A` (asleep, keeping the last live level greyed out for up to 300 s), and treat unknown codes such as `0x01` as unknown charging state (intentional change from 1.18).
@@ -2250,6 +2267,7 @@ First public release.
   in or unplugged.
 - Settings and the autostart entry are migrated from the app's earlier name, Battery Tray.
 
+[2.1.0]: ../../compare/v2.0.0...pre-release
 [2.0.0]: ../../compare/v1.18.0...v2.0.0
 [1.18.0]: ../../compare/v1.17.0...v1.18.0
 [1.17.0]: ../../compare/v1.15.0...v1.17.0
