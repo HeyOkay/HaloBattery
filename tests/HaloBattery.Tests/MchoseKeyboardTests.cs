@@ -90,6 +90,18 @@ public sealed class MchoseKeyboardTests
     private static List<HidReplayStep> G75Start() => [Enumerate(0x3554, G75()), Enumerate(0x41e4), Open(G75()), Mode()];
 
     [Fact]
+    public async Task AnAulaF87ProOnItsCableShowsItsLevelAndCharging()
+    {
+        // #360: an AULA F87 Pro on the same 3554:FA09 receiver, captured on its charging cable:
+        // 0x52 = 82 % with the charge nibble 1 (flags 0x10). Owner-confirmed: the icon showed
+        // the level and charging (not grey) with the cable in.
+        var captured = Convert.FromHexString("134a0100025210" + new string('0', 24) + "c2"); Assert.Equal(KbReply(0x52, 0x10), captured);
+        var steps = G75Start(); steps.Add(Send(KbRequest())); steps.Add(Read(20, 100, captured)); steps.Add(Close());
+        var test = new MchoseTestTransport(steps); var status = Assert.Single(await new MchoseKbProvider(test, test.Clock, new Lengths(20)).PollAsync());
+        Assert.Equal(("mchose_kb:3554fa09", "Compx 2.4 GHz keyboard", (int?)82, true, true, true), (status.Key, status.Name, status.Level, status.Charging, status.ChargingKnown, status.Online)); test.Complete();
+    }
+
+    [Fact]
     public async Task G75ProOnTheCompxReceiverIsReadAndNamedAfterTheReceiver()
     {
         var captured = Convert.FromHexString("134a0100022f01" + new string('0', 24) + "90"); Assert.Equal(KbReply(0x2f), captured);
