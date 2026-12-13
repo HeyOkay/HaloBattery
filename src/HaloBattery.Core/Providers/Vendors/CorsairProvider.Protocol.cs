@@ -32,7 +32,7 @@ public sealed partial class CorsairProvider
     public static IReadOnlyDictionary<ushort, string> SabreV3Pids { get; } = new Dictionary<ushort, string>
     { [0x2b43] = "Corsair SABRE v3 PRO Ultralight", [0x2b42] = "Corsair SABRE v3 PRO Ultralight" };
     public static IReadOnlyDictionary<ushort, string> VoidPids { get; } = new Dictionary<ushort, string>
-    { [0x0a55] = "Corsair Void Elite Wireless" };
+    { [0x0a51] = "Corsair Void Elite Wireless", [0x0a55] = "Corsair Void Elite Wireless" };
     public static string BragiKey(int pid) => pid switch
     {
         0x1bb5 or 0x1ba6 => "corsair:m65", 0x0a40 or 0x0a3e or 0x0a3d => "corsair:virtuoso-se",

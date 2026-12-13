@@ -288,7 +288,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Corsair Virtuoso Max Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Unverified |  |
 | [Corsair Virtuoso RGB Wireless SE](protocols.md#corsair-virtuoso-rgb-wireless-se--xt) | Slipstream receiver or USB | Reported | Partial | Multi-device receiver verified; other revisions unconfirmed. |
 | [Corsair Virtuoso RGB Wireless XT](protocols.md#corsair-virtuoso-rgb-wireless-se--xt) | Slipstream receiver or USB | Reported | Unverified |  |
-| [Corsair Void Elite Wireless](protocols.md#corsair-void-elite-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Corsair Void Elite Wireless](protocols.md#corsair-void-elite-wireless) | 2.4 GHz receiver | Reported | Partial | One of the two receiver variants is confirmed; see protocol notes. |
 | [Corsair Void v2 Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Unverified |  |
 | [Dark Project HS6 PRO](protocols.md#bluetooth-only-headset-limits) | Bluetooth | Windows-dependent | Partial | Battery via Bluetooth only; USB receiver is unsupported. |
 | [DARKRIM SHADOW](protocols.md#darkrim-shadow) | USB receiver | Reported | Unverified | Coarse battery levels. |

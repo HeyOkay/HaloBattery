@@ -4,6 +4,13 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Corsair Void Elite Wireless** receiver `1b1c:0a51`, read with the same
+  `c9 64` exchange as `0a55`. Checked on hardware.
+
 ## [2.0.0] - 2026-12-12
 
 ### Changed
