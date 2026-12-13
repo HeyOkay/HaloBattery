@@ -34,6 +34,18 @@ public sealed class Device728LeadjoyTests
         Assert.Equal((77, false, true, "LeadJoy controller"), (got.Level, got.Charging, got.ChargingKnown, got.Name));
     }
 
+    // #728 confirmation (issuecomment-7681019508): the reporter's Saber Plus on its dongle with the
+    // cable in, from the [LeadJoy] answer line of their Diagnostics: mb 0x38 = 56 %, cs 1.
+    private static readonly byte[] ChargingCapture = H("A5 1A CC 83 A1 63 0E A1 65 00 A1 72 83 A2 6D 62 38 A2 73 62 00 A2 63 73 01 55");
+
+    [Fact]
+    public void TheReportersChargingAnswerIsAReading()
+    {
+        var got = LeadjoyBatteryReader.ParseAnswer([.. ChargingCapture, .. new byte[38]]);
+        Assert.NotNull(got);
+        Assert.Equal((56, true, true), (got.Level, got.Charging, got.ChargingKnown));
+    }
+
     [Fact]
     public void TheRequestIsTheBatteryQueryAfterReportIdZero()
     {
