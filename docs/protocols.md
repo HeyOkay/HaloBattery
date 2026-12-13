@@ -2152,6 +2152,16 @@ timeouts or send no valid battery frame get no entry from this reader; Windows' 
 stays. Diagnostics say which device (name and only the last two bytes of its address), the
 channel, what happened (for example `WSAECONNREFUSED 10061`) and the hex of what was received.
 
+**Confirmed on hardware** with a FreeBuds Pro 5 that Windows names just "FreeBuds"
+([#663](https://github.com/HeyOkay/HaloBattery/issues/663#issuecomment-7681134587)): the
+earbud and case entries appeared and matched Huawei's AI Life app, and the app kept working
+while the reader was on. The earbuds report their own levels only while they are out of the
+case or the case is open, as in Huawei's app. Charging was not seen: with the case on its
+cable the case level rose (87 % to 88 %), but the flags stayed `00 00 00`
+(`left 100%, right 100%, case 88%, overall 100%, charging flags 000000`), and the owner saw no
+charging indicator in Huawei's app either. So charging shows only when the earbuds send a
+non-zero flag, as in the capture above.
+
 Sources: hrbtnog/freebuds-client (MIT) `docs/PROTOCOL.md` and `src/freebuds/core/protocol.py`,
 validated there on a FreeBuds Pro 5 on channel 1, including the battery capture above;
 cross-checked with melianmiko/OpenFreebuds (GPL-3.0, protocol reference only; no code taken).

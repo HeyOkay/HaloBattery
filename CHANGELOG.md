@@ -20,7 +20,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   own battery answer over Bluetooth (#663). Tries connected earbuds whose Windows name
   contains "FreeBuds" or "HUAWEI", asks only for the battery, at most once every
   5 minutes, and closes the connection right after. Earbuds that don't answer keep
-  Windows' own Bluetooth level. Only the FreeBuds Pro 5 is known to answer.
+  Windows' own Bluetooth level. Confirmed with a FreeBuds Pro 5 (earbuds and case match
+  Huawei's app); charging was not seen with the case on its cable.
 - Both share one listen-only Bluetooth LE watcher (passive mode: nothing is sent,
   nothing connects). It runs only while at least one of them is on; turning a reader
   off stops it at once and forgets what it heard.
