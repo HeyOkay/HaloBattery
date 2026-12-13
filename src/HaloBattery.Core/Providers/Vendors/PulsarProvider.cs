@@ -23,6 +23,8 @@ internal sealed record TrackerSnapshot((double When, int Level)? Me5Anchor, Me5C
     Dictionary<string, Me5Charge> PulsarCharge, Dictionary<string, PulsarBattery> PulsarBattery);
 public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalProvider
 {
+    private const string LeviatanKey = "pulsar:373b129d";
+    private const string LeviatanWireless = "ATK F1 V3 LEVIATAN+ (2.4 GHz)";
     private readonly IHidTransport transport;
     private readonly IClock clock;
     private readonly bool nativeWriteErrorsAsNegative;
@@ -236,7 +238,8 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
             token.ThrowIfCancellationRequested();
             // A cable id before its receiver's (stable order): both may answer in one poll,
             // and the cable's reply decides before any shared level tracker is updated (#694).
-            foreach (var product in vendor.Value.OrderBy(p => !ReceiverOf.ContainsKey($"pulsar:{vendor.Key:x4}{p.Key:x4}")))
+            foreach (var product in vendor.Value.OrderBy(p => !ReceiverOf.ContainsKey($"pulsar:{vendor.Key:x4}{p.Key:x4}"))
+                .ThenBy(p => vendor.Key == 0x373b && p.Key == 0x12cc))
             {
                 ushort vid = vendor.Key, pid = product.Key; var mine = infos.Where(d => d.ProductId == pid).ToArray(); if (mine.Length == 0) continue;
                 bool redragon4k = IsRedragon4k(vid, pid);
@@ -288,6 +291,29 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                     if (redragon4k && parsed is { } redragon && (reply![7] is not (0 or 1) || redragon.Level < 1)) parsed = null;
                 }
                 token.ThrowIfCancellationRequested();
+                if (vid == 0x373b && pid == 0x12cc)
+                {
+                    // ATK HUB 3.2.36 mouseCidMid and Windows hardware checks (docs/protocols.md).
+                    // Recheck on each live sample: dongle-H can be re-paired without unplugging.
+                    if (parsed is not null)
+                    {
+                        var ids = ParseModel(await Query(d.Path, MakeModelRequest(), PulsarQueryKind.Model, token).ConfigureAwait(false));
+                        if (ids is (1, 60))
+                        {
+                            Note("    dongle-H model (1, 60): ATK F1 V3 LEVIATAN+");
+                            present.Remove(key);
+                            key = LeviatanKey;
+                            present.Add(key);
+                            if (found.Contains(key)) continue; // A live cable reading wins.
+                            name = LeviatanWireless;
+                        }
+                    }
+                    else if (last.TryGetValue(LeviatanKey, out var previous) && previous.Name == LeviatanWireless)
+                    {
+                        // Preserve only a previous wireless reading during sleep.
+                        present.Add(LeviatanKey);
+                    }
+                }
                 if (parsed is not { } reading) { if (reply is null || reply.Length == 0) Note("    no reply (asleep, or the mouse is idle)"); continue; }
                 if (zero && pid == BitMouseProtocol.ZeroCable) zeroCable = true;
                 if (!ReceiverOf.ContainsKey(key) && currentAliases.ContainsValue(key))

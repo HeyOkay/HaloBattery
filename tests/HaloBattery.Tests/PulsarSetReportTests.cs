@@ -37,6 +37,7 @@ public sealed class PulsarSetReportTests
             {
                 Query(s, info, fallback ? null : reply);
                 if (fallback) SetReportQuery(s, info, reply);
+                if (pid == 0x12cc) Query(s, info, null, model: true);
             });
             var transport = new PulsarTestTransport(steps);
             var d = Assert.Single(await transport.Provider().PollAsync());
@@ -56,10 +57,13 @@ public sealed class PulsarSetReportTests
             if (vid != 0x373b || sonix) return;
             Query(steps, cable, Power(81, 1));
             Query(steps, receiver, Power(53));
+            Query(steps, receiver, Model(1, 61), model: true);
         });
         Poll(steps, [receiver], (vid, sonix) =>
         {
-            if (vid == 0x373b && !sonix) Query(steps, receiver, Power(52));
+            if (vid != 0x373b || sonix) return;
+            Query(steps, receiver, Power(52));
+            Query(steps, receiver, Model(2, 60), model: true);
         });
         var transport = new PulsarTestTransport(steps);
         var provider = transport.Provider();
@@ -69,6 +73,42 @@ public sealed class PulsarSetReportTests
         Assert.Contains(both, d => d.Key == "pulsar:373b12cc" && d.Level == 53 && !d.Charging);
         var remaining = Assert.Single(await provider.PollAsync());
         Assert.Equal(("pulsar:373b12cc", 52), (remaining.Key, remaining.Level));
+        transport.Complete();
+    }
+
+    [Fact]
+    public async Task ConfirmedLeviatanPrefersCableThenReportsWirelessChargingAndRechecksModel()
+    {
+        var receiver = Info(0x373b, 0x12cc, "dongle-h");
+        var cable = Info(0x373b, 0x129d, "leviatan");
+        var steps = new List<HidReplayStep>();
+        void Sample(bool wired, byte level, byte[]? model)
+        {
+            Poll(steps, wired ? [receiver, cable] : [receiver], (vid, sonix) =>
+            {
+                if (vid != 0x373b || sonix) return;
+                if (wired) Query(steps, cable, Power(81, 1));
+                Query(steps, receiver, Power(level, 1));
+                Query(steps, receiver, model, model: true);
+            });
+        }
+        Sample(true, 79, Model(1, 60));
+        Sample(false, 82, Model(1, 60));
+        Sample(false, 55, Model(1, 61));
+        Sample(false, 54, null);
+        var transport = new PulsarTestTransport(steps);
+        var provider = transport.Provider();
+        var wired = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pulsar:373b129d", "ATK F1 V3 LEVIATAN+ (wired)", 81), (wired.Key, wired.Name, wired.Level));
+        var wireless = Assert.Single(await provider.PollAsync());
+        Assert.Equal((wired.Key, "ATK F1 V3 LEVIATAN+ (2.4 GHz)", 82, true),
+            (wireless.Key, wireless.Name, wireless.Level, wireless.Charging));
+        foreach (int level in new[] { 55, 54 })
+        {
+            var unknown = Assert.Single(await provider.PollAsync());
+            Assert.Equal(("pulsar:373b12cc", "ATK 8K Receiver (dongle-H)", level),
+                (unknown.Key, unknown.Name, unknown.Level));
+        }
         transport.Complete();
     }
 
