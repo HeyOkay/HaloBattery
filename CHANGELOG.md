@@ -4,23 +4,7 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
-
-### Added
-
-- The Corsair Scimitar Elite Wireless SE on its Slipstream receiver (`1b1c:2b00`, #764), read
-  with the same route-09 Bragi battery and charge properties as the M65 and M75 receivers.
-  Level and charging confirmed on hardware (iCUE shows no percentage to compare).
-- In Appearance, optionally show the battery level as digits below each
-  taskbar widget icon. Labels are off by default.
-
-### Fixed
-
-- Recover the taskbar widget when Explorer's content layer covers it and
-  the first attempt to restore its position has no effect.
-- Use white for active widget icons on a dark taskbar at every size and
-  restore contrast for Standard on a light taskbar. Antialiasing and stroke
-  widths are unchanged.
+See [pending changes](changelog.d/) for entries awaiting the next release review.
 
 ## [2.1.0] - Unreleased
 
