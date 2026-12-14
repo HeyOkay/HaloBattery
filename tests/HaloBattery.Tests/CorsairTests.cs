@@ -210,6 +210,24 @@ public sealed class CorsairTests
         Assert.Equal(Convert.FromHexString(hex).Select(value => (int)value), CorsairProvider.Routes(pid).Select(value => (int)value));
     }
 
+    // #764: the reporter's 2B00 receiver lists FF42:0001 on interface 1 and FF42:0002 on interface 2,
+    // with mouse/keyboard collections on 0, 3 and 4. Only FF42:0001 is opened; route 09 is asked the
+    // level twice and then the charge property 10 (2 = on battery).
+    [Fact]
+    public async Task ScimitarEliteSeReceiverIsReadOnItsFf42Collection()
+    {
+        HidDeviceInfo[] infos =
+        [
+            Info(0x2b00, 0, 0x0001, 0x0002, "mouse"), Info(0x2b00, 1, 0xff42, 1, "bragi"), Info(0x2b00, 2, 0xff42, 2, "notice"),
+            Info(0x2b00, 3, 0x0001, 0x0006, "kbd"), Info(0x2b00, 4, 0x000c, 0x0001, "consumer"),
+        ];
+        var steps = new List<HidReplayStep> { Enumerate(infos), Open(infos[1]), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply(780)),
+            Send(Bragi(9, 15)), Read(65, 500, BragiReply(781)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(2)), Close() };
+        var test = new Replay(steps); var result = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(("corsair:2b00", "Corsair Scimitar Elite Wireless SE", 78, false, "mouse"), (result.Key, result.Name, result.Level.GetValueOrDefault(), result.Charging, result.Kind));
+        test.Complete();
+    }
+
     [Fact]
     public async Task BragiConfirmationComparesDisplayedPercentAndClosesItsOnlyHandle()
     {
