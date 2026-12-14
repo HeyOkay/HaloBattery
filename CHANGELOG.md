@@ -8,8 +8,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- In Appearance, optionally show battery levels below taskbar widget icons
-  with or without a percent sign. Labels are off by default.
+- In Appearance, optionally show the battery level as digits below each
+  taskbar widget icon. Labels are off by default.
 
 ### Fixed
 

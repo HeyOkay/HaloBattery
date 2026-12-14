@@ -35,7 +35,6 @@ public sealed partial class ConfigStore
         "time_left",
         "percent_in_icon",
         "widget_caption",
-        "widget_percent_sign",
         "filled_icons",
         "quiet_fullscreen",
         "keep_disconnected",
@@ -89,7 +88,6 @@ public sealed partial class ConfigStore
         ["widget_display"] = "one_ring",
         ["widget_size"] = "medium",
         ["widget_caption"] = false,
-        ["widget_percent_sign"] = true,
         ["widget_animation"] = "focus",
         ["widget_order"] = new JsonArray(),
         ["filled_icons"] = false,
@@ -144,6 +142,7 @@ public sealed partial class ConfigStore
 
             foreach (var (key, value) in saved)
             {
+                if (key == "widget_percent_sign") continue; // Retired test-build option.
                 if (!config.ContainsKey(key))
                 {
                     config[key] = value?.DeepClone();

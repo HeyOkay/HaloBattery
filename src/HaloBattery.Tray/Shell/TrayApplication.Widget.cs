@@ -10,7 +10,6 @@ public sealed partial class TrayApplication
     public bool WidgetEnabled => preferences.Text("display_mode") == "widget";
     public bool ShowAllDevices => preferences.Text("widget_display") == "all";
     public bool WidgetCaption => preferences.Flag("widget_caption");
-    public bool WidgetPercentSign => preferences.Flag("widget_percent_sign", true);
     public int WidgetSizeDip => preferences.Text("widget_size") switch
     {
         "standard" => 16, "large" => 24, _ => 20
@@ -37,7 +36,7 @@ public sealed partial class TrayApplication
     // Never load or update a normal user's config.json from a demo.
     private readonly ConfigStore? demoWidgetStore;
     private static readonly string[] DemoWidgetFields =
-        ["widget_display", "widget_size", "widget_animation", "widget_order", "widget_caption", "widget_percent_sign"];
+        ["widget_display", "widget_size", "widget_animation", "widget_order", "widget_caption"];
 
     private bool SaveSettings(JsonObject candidate)
     {

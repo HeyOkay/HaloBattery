@@ -28,7 +28,10 @@ public sealed class WidgetCaptionTests
         Assert.Contains(white.Pixels, pixel => pixel.Alpha > 150 && pixel.Red == 255);
         Assert.Contains(black.Pixels, pixel => pixel.Alpha > 150 && pixel.Red == 0);
         Assert.Equal(white.Pixels.Select(p => p.Alpha), black.Pixels.Select(p => p.Alpha));
-        Assert.All(white.Pixels.Where((_, i) => i % 38 is 0 or 37), p => Assert.Equal(0, p.Alpha));
+        // Each digit fits in an 8 px cell at this size. A suffix would extend past the band.
+        int digits = level == 100 ? 3 : level >= 10 ? 2 : 1;
+        int inset = 19 - 4 * digits;
+        Assert.All(white.Pixels.Where((_, i) => i % 38 < inset || i % 38 >= 38 - inset), p => Assert.Equal(0, p.Alpha));
     }
 
     [Theory]
@@ -70,10 +73,10 @@ public sealed class WidgetCaptionTests
         using var glyphs = new WidgetGlyphs();
         using var image = new SKBitmap(100, 60);
         using var canvas = new SKCanvas(image);
-        int Ink(DeviceStatus? device, WidgetReveal reveal, bool percent = false, int x = 6, bool caption = true, bool sign = true)
+        int Ink(DeviceStatus? device, WidgetReveal reveal, bool percent = false, int x = 6, bool caption = true)
         {
             canvas.Clear(SKColors.Transparent);
-            var icon = new WidgetIcon(new(device?.Level, Online: device?.Online == true, Percentage: percent), default, false, caption, sign);
+            var icon = new WidgetIcon(new(device?.Level, Online: device?.Online == true, Percentage: percent), default, false, caption);
             glyphs.DrawButton(canvas, device, 25, grid, false, reveal, false, 20, icon, 0);
             canvas.Flush();
             int sum = 0;
@@ -90,10 +93,6 @@ public sealed class WidgetCaptionTests
         int normal = Ink(Mouse, new(1));
         Assert.True(normal > 0);
         Assert.Equal(0, Ink(Mouse, new(1), caption: false));
-        int digits = Ink(Mouse, new(1), sign: false);
-        Assert.InRange(digits, 1, normal - 1);
-        Assert.Equal(normal, Ink(Mouse, new(1)));
-        Assert.Equal(0, Ink(Mouse, new(1), caption: false, sign: false));
         Assert.True(Ink(Mouse with { Level = 0 }, new(1)) > 0);
         Assert.Equal(0, Ink(Mouse, new(1, X: 46)));
         Assert.Equal(normal, Ink(Mouse, new(1, X: 46), x: 52));

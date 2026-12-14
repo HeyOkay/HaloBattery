@@ -68,7 +68,7 @@ public sealed partial class IconRenderer
         var key = (o.Level!.Value, o.Size, (uint)color);
         if (!percentageImages.TryGetValue(key, out var cached))
         {
-            var image = RasterizePercentage(o.Level.Value.ToString(CultureInfo.InvariantCulture), o.Size, color, caption: false);
+            var image = RasterizePercentage(o.Level.Value, o.Size, color, caption: false);
             if (percentageImages.Count == 4)
             {
                 var oldest = percentageImages.MinBy(item => item.Value.Use);
@@ -81,7 +81,7 @@ public sealed partial class IconRenderer
     }
 
     /// <summary>Owned square bitmap with centered percentage text for a taskbar caption.</summary>
-    public SKBitmap RenderPercentageLabel(int level, int size, bool lightTaskbar, bool showPercentSign = true)
+    public SKBitmap RenderPercentageLabel(int level, int size, bool lightTaskbar)
     {
         if (level is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(level));
         if (size is < 1 or > 128) throw new ArgumentOutOfRangeException(nameof(size));
@@ -89,19 +89,19 @@ public sealed partial class IconRenderer
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             var ink = (lightTaskbar ? SKColors.Black : SKColors.White).WithAlpha(NeutralAlpha(255));
-            string number = level.ToString(CultureInfo.InvariantCulture);
-            return RasterizePercentage(showPercentSign ? number + "%" : number, size, ink, caption: true);
+            return RasterizePercentage(level, size, ink, caption: true);
         }
     }
 
-    private SKBitmap RasterizePercentage(string text, int size, SKColor color, bool caption)
+    private SKBitmap RasterizePercentage(int level, int size, SKColor color, bool caption)
     {
+        string text = level.ToString(CultureInfo.InvariantCulture);
         percentageFont ??= new SKFont(PercentageTypeface(), 168)
         {
             Hinting = SKFontHinting.None, Edging = SKFontEdging.Antialias,
             Subpixel = true, LinearMetrics = true
         };
-        // A fixed em keeps "0%" and "100%" on the same baseline below the icon.
+        // A fixed em keeps "0" and "100" on the same baseline below the icon.
         // The ring uses its original narrower fitting box and may shrink three digits.
         int fontSize = caption ? 84 : 168;
         SKRect box = default;

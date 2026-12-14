@@ -6,7 +6,7 @@ using SkiaSharp;
 namespace HaloBattery.Host.Surfaces;
 
 internal sealed record WidgetIcon(IconRenderOptions Options, ReadOnlyMemory<byte> Symbol, bool Animate,
-    bool ShowCaption = false, bool ShowPercentSign = true)
+    bool ShowCaption = false)
 {
     internal bool Pulses => Animate && Options is { Charging: true, Online: true, FullyCharged: false };
 }
@@ -51,11 +51,11 @@ internal sealed class WidgetGlyphs : IDisposable
     }
 
     private IconRenderer? numbers;
-    private readonly Dictionary<(int Level, int Size, bool Light, bool Sign), SKBitmap> captions = [];
+    private readonly Dictionary<(int Level, int Size, bool Light), SKBitmap> captions = [];
 
-    private SKBitmap Caption(int level, int size, bool light, bool sign)
+    private SKBitmap Caption(int level, int size, bool light)
     {
-        var key = (level, size, light, sign);
+        var key = (level, size, light);
         if (captions.TryGetValue(key, out var cached)) return cached;
         if (captions.Count >= 32)
         {
@@ -63,7 +63,7 @@ internal sealed class WidgetGlyphs : IDisposable
             captions.Remove(oldest.Key);
             oldest.Value.Dispose();
         }
-        var image = (numbers ??= new()).RenderPercentageLabel(level, size, light, sign);
+        var image = (numbers ??= new()).RenderPercentageLabel(level, size, light);
         captions.Add(key, image);
         return image;
     }
@@ -91,7 +91,7 @@ internal sealed class WidgetGlyphs : IDisposable
             cy = top + pixels / 2f;
             float left = MathF.Round(cx - size / 2f) + reveal.X * scale;
             float y = top + pixels + gap + (ink - size) / 2 + reveal.Y * scale;
-            var caption = Caption(device.Level.Value, size, light, icon.ShowPercentSign);
+            var caption = Caption(device.Level.Value, size, light);
             DrawBitmap(canvas, caption, SKRect.Create(left, y, size, size),
                 Opacity(reveal, pressed, light) * reveal.Symbol, reveal.Blur * scale, reveal.X != 0 || reveal.Y != 0);
         }

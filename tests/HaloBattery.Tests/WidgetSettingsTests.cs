@@ -94,16 +94,33 @@ public sealed class WidgetSettingsTests
         Assert.False(DeviceKeyMigration.Apply(config, aliases));
     }
 
-    [Theory]
-    [InlineData("widget_caption", false)]
-    [InlineData("widget_percent_sign", true)]
-    public void WidgetLabelsUseBooleanSettings(string key, bool expected)
+    [Fact]
+    public void WidgetCaptionIsAnOptInBoolean()
     {
-        Assert.Equal(expected, ConfigStore.CreateDefaults()[key]!.GetValue<bool>());
-        Assert.True(ConfigStore.IsValidSetting(key, JsonValue.Create(!expected)));
+        const string key = "widget_caption";
+        Assert.False(ConfigStore.CreateDefaults()[key]!.GetValue<bool>());
+        Assert.True(ConfigStore.IsValidSetting(key, JsonValue.Create(true)));
         Assert.False(ConfigStore.IsValidSetting(key, JsonValue.Create("true")));
         Assert.False(ConfigStore.IsValidSetting(key, JsonValue.Create(1)));
         Assert.False(ConfigStore.IsValidSetting(key, null));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LegacySignPreferenceIsDroppedWithoutDisablingCaptions(bool sign)
+    {
+        string directory = Directory.CreateTempSubdirectory("halo-widget-").FullName;
+        try
+        {
+            string path = Path.Combine(directory, "config.json");
+            var old = new JsonObject { ["widget_caption"] = true, ["widget_percent_sign"] = sign };
+            File.WriteAllText(path, old.ToJsonString());
+            var loaded = new ConfigStore(path).Load();
+            Assert.True(loaded["widget_caption"]!.GetValue<bool>());
+            Assert.False(loaded.ContainsKey("widget_percent_sign"));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
     }
 
     [Fact]
@@ -118,7 +135,6 @@ public sealed class WidgetSettingsTests
             next["widget_display"] = "all";
             next["widget_size"] = "standard";
             next["widget_caption"] = true;
-            next["widget_percent_sign"] = false;
             next["widget_animation"] = "slide";
             next["widget_order"] = WidgetOrder.Merge([], ["bt:мышь", "usb:keyboard", "gamepad"]);
             Assert.True(new ConfigStore(path).Save(next));

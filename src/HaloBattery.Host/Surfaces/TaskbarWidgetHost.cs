@@ -80,7 +80,7 @@ internal sealed class TaskbarWidgetHost : IDisposable
         // DeviceStatus is immutable. Resolve preferences, ETA and localization
         // before posting, since the runtime and its caches belong to the host.
         var devices = runtime.WidgetDevices;
-        bool caption = runtime.WidgetCaption, sign = runtime.WidgetPercentSign;
+        bool caption = runtime.WidgetCaption;
         var text = devices.ToDictionary(d => d.Key, d =>
         {
             var (options, custom, animate) = runtime.WidgetIcon(d);
@@ -93,7 +93,7 @@ internal sealed class TaskbarWidgetHost : IDisposable
                 try { symbol = (artwork ??= new()).Symbol(options, custom); }
                 catch (Exception error) { TrayTrace.Log("Widget symbol: " + error); }
             }
-            return (new WidgetIcon(options, symbol, animate, caption, sign), runtime.TooltipFor(d));
+            return (new WidgetIcon(options, symbol, animate, caption), runtime.TooltipFor(d));
         }, StringComparer.Ordinal);
         string fallback = runtime.TooltipFor(null);
         int size = runtime.WidgetSizeDip;
