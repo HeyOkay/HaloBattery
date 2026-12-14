@@ -27,6 +27,9 @@ public sealed partial class PulsarProvider
             // ATTACK SHARK V8 / RS3 Ultra); same 08 04 power poll on ff02:0002 per
             // alexandrewillame/shark-deck docs/protocol/README.md (GPL-3.0, cited only).
             [0xf517] = "Compx 8K receiver",
+            // #743: the same mouse on its USB cable ("Compx" / "Revenger Pro 8K"), with the same
+            // ff02:0002 collection on interface 1. It shares one icon with the F517 receiver.
+            [0xf515] = "Compx 8K mouse (wired)",
             [0xf508] = "Pulsar X2 V2 Mini (wireless)",
             [0xf50d] = "Lamzu Atlantis V2 (2.4 GHz)",
             [0xf507] = "Pulsar X2 V2 Mini (wired)",
@@ -137,6 +140,7 @@ public sealed partial class PulsarProvider
         ["pulsar:373b1273"] = "pulsar:3554f58a",
         ["pulsar:3554fb2d"] = "pulsar:3554f5bc",
         ["pulsar:37103524"] = "pulsar:37105502",
+        ["pulsar:3554f515"] = "pulsar:3554f517",
     };
     public static IReadOnlyDictionary<(ushort Vid, ushort Pid), string> Kinds { get; } = new Dictionary<(ushort, ushort), string>
     {

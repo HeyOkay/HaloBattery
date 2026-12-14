@@ -8,9 +8,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- COUGAR Revenger Pro 8K on its 8K receiver (`3554:F517`, #743), read with the same CompX
-  power query as the Revenger Pro 4K. The receiver id is shared by other brands, so only a
-  receiver named "Revenger" gets the Cougar name. Unverified on hardware.
+- COUGAR Revenger Pro 8K on its 8K receiver (`3554:F517`, #743) and its USB cable
+  (`3554:F515`), read with the same CompX power query as the Revenger Pro 4K. The receiver
+  id is shared by other brands, so only a receiver named "Revenger" gets the Cougar name.
+  Receiver confirmed on hardware; the cable is unverified.
 - In Appearance, optionally show the battery level as digits below each
   taskbar widget icon. Labels are off by default.
 
