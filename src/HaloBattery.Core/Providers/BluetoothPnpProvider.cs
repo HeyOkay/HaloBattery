@@ -81,7 +81,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
                     if (owner is not null || ownershipVersion != readVersion) return published.Values.ToArray();
                     ReadErrors = errors;
                     var fresh = snapshot.IsValid ? Group(snapshot) : null;
-                    Diagnostics = [$"[Bluetooth] native: {snapshot.Nodes.Count} nodes, {fresh?.Count ?? 0} shown"];
+                    Diagnostics = SnapshotDiagnostics(snapshot, fresh);
                     return MergeCore(fresh);
                 }
             }
@@ -190,6 +190,9 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
         public bool? Pnp, Win;
         public object? RootName, NodeName, WinName;
         public string Kind = "";
+        // #774: which Bluetooth transports this address has nodes or a connection on. Not part of
+        // the Python-parity Snapshot(); only used to fold a phone's hands-free copy into its LE copy.
+        public bool LowEnergy, Classic;
         // Every charging state a node of this address reported: 0, 1, or null for anything else.
         public readonly HashSet<int?> ChargeStates = [];
         public IReadOnlyDictionary<string, object?> Snapshot() => new Dictionary<string, object?>
@@ -203,10 +206,17 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
     private sealed record GroupNode(string Id, object? Name, string Status);
     // ChargeReported: the node has a System.Devices.ChargingState property, whatever its value.
     private sealed record GroupProperty(string Id, object? Battery, bool? Connected, bool ChargeReported = false, object? Charge = null);
-    private List<DeviceStatus> Group(BluetoothSnapshot snapshot) => GroupRows(
-        snapshot.Nodes.Select(node => new GroupNode(node.InstanceId, node.Name, node.Status)).ToArray(),
-        snapshot.Nodes.Select(node => new GroupProperty(node.InstanceId, node.Battery, node.Connected, node.ChargeState is not null, node.ChargeState)).ToArray(),
-        snapshot.Connections, levels, null);
+    private readonly List<string> groupNotes = [];
+    private List<DeviceStatus> Group(BluetoothSnapshot snapshot)
+    {
+        groupNotes.Clear();
+        return GroupRows(
+            snapshot.Nodes.Select(node => new GroupNode(node.InstanceId, node.Name, node.Status)).ToArray(),
+            snapshot.Nodes.Select(node => new GroupProperty(node.InstanceId, node.Battery, node.Connected, node.ChargeState is not null, node.ChargeState)).ToArray(),
+            snapshot.Connections, levels, null, groupNotes);
+    }
+    private string[] SnapshotDiagnostics(BluetoothSnapshot snapshot, IReadOnlyList<DeviceStatus>? fresh) =>
+        [$"[Bluetooth] native: {snapshot.Nodes.Count} nodes, {fresh?.Count ?? 0} shown", .. groupNotes];
     // providers/bluetooth.py (#608): only an integer 0 (not charging) or 1 (charging) is a state.
     private static int? ChargeState(object? value) => value switch
     {
@@ -217,7 +227,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
 
     private static List<DeviceStatus> GroupRows(IReadOnlyList<GroupNode> nodes, IReadOnlyList<GroupProperty> properties,
         IReadOnlyList<BluetoothConnection> connections, IDictionary<string, int> savedLevels,
-        Action<string, IReadOnlyDictionary<string, object?>>? observeSlot)
+        Action<string, IReadOnlyDictionary<string, object?>>? observeSlot, ICollection<string>? notes = null)
     {
         var groups = new Dictionary<string, GroupState>();
         GroupState Slot(string mac)
@@ -232,6 +242,8 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             if (mac is null) continue;
             var state = Slot(mac);
             if (IsRoot(node.Id) && Truthy(node.Name)) state.RootName = node.Name;
+            if (node.Id.StartsWith("BTHLE", StringComparison.OrdinalIgnoreCase)) state.LowEnergy = true;
+            else if (node.Id.StartsWith("BTHENUM", StringComparison.OrdinalIgnoreCase)) state.Classic = true;
             if (new[] { "0000110b-", "0000111e-", "00001108-", "00001131-" }.Any(service => node.Id.Contains(service, StringComparison.OrdinalIgnoreCase))) state.Audio = true;
         }
         var info = nodes.GroupBy(node => node.Id).ToDictionary(group => group.Key, group => group.Last());
@@ -262,6 +274,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             state.WinError |= connection.Error;
             if (!Truthy(state.WinName)) state.WinName = connection.Name;
             if (state.Kind.Length == 0) state.Kind = Kind(connection.Class, connection.LowEnergy);
+            if (connection.LowEnergy) state.LowEnergy = true; else state.Classic = true;
         }
         var result = new List<DeviceStatus>();
         foreach (var (mac, state) in groups)
@@ -283,7 +296,29 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             result.Add(new("bt:" + mac, text.Trim(), level, charging, Online: !cached, Source: "bluetooth",
                 Kind: state.Kind.Length > 0 ? state.Kind : state.Audio ? "headset" : "", ChargingKnown: known, PollingStale: cached));
         }
-        return result;
+        return FoldPhoneHandsFreeCopies(result, groups.ToDictionary(pair => "bt:" + pair.Key, pair => (pair.Value.LowEnergy, pair.Value.Classic)), notes);
+    }
+
+    /// <summary>#774: Windows lists an iPhone (or another phone) twice, once for its classic
+    /// hands-free link and once for its Bluetooth LE link. The hands-free copy only moves in five
+    /// steps (the HFP battery bars), so it sits at 80 or 100 % while the LE copy follows the real
+    /// level. When a live LE-only phone and a classic-only phone share a name, only the LE copy is
+    /// shown. Phones on one transport, other kinds, and differently named phones are unchanged.</summary>
+    public static List<DeviceStatus> FoldPhoneHandsFreeCopies(List<DeviceStatus> rows,
+        IReadOnlyDictionary<string, (bool LowEnergy, bool Classic)> transports, ICollection<string>? notes = null)
+    {
+        (bool LowEnergy, bool Classic) Of(DeviceStatus row) => transports.TryGetValue(row.Key, out var t) ? t : (false, false);
+        var le = rows.Where(row => row.Kind == "phone" && row.Online && !row.PollingStale && Of(row) is (true, false))
+            .Select(row => row.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (le.Count == 0) return rows;
+        var kept = new List<DeviceStatus>(rows.Count);
+        foreach (var row in rows)
+        {
+            if (row.Kind == "phone" && Of(row) is (false, true) && le.Contains(row.Name))
+            { notes?.Add($"[Bluetooth] {row.Name} ({row.Key[3..]}): hands-free copy of a phone also connected over Bluetooth LE, not shown"); continue; }
+            kept.Add(row);
+        }
+        return kept;
     }
     private static bool Truthy(object? value) => value is not null && value is not false && value is not "" && value is not 0;
 
@@ -314,7 +349,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             var fresh = snapshot.IsValid ? Group(snapshot) : null;
             ReadErrors = snapshot.IsValid ? snapshot.Connections.Where(connection => connection.Error && connection.Connected is null)
                 .Select(ConnectionError).ToArray() : ["Bluetooth native snapshot invalid."];
-            Diagnostics = snapshot.IsValid ? [$"[Bluetooth] native: {snapshot.Nodes.Count} nodes, {fresh?.Count ?? 0} shown"] : ["[Bluetooth] native snapshot invalid"];
+            Diagnostics = snapshot.IsValid ? SnapshotDiagnostics(snapshot, fresh) : ["[Bluetooth] native snapshot invalid"];
             return new(MergeCore(fresh), fresh?.Where(status => status.Online && !status.PollingStale && status.Level is not null)
                 .Select(status => status.Key).ToHashSet(StringComparer.Ordinal) ?? new HashSet<string>(StringComparer.Ordinal));
         }
