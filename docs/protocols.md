@@ -1811,6 +1811,20 @@ GetPower feature request on `FF02:0002` (interface 1), 17 bytes, checksum `0x55 
 
 Feature report `0x51`, command `0x06`, 21 bytes. The reply has the marker `8A 24 4E FF` at bytes 4-7, link bits in byte 10, level in byte 11 and charging in byte 12. Only this read is sent; the shared 248A vendor id is why the product string is required. **Unverified in this app.**
 
+### Delux M800 Pro, Ninjutso Sora and Machenike M7 Pro
+
+**Connection:** 2.4 GHz receiver `248A:5B2F` or USB cable `248A:5B2E`.
+
+Source: BatteryHub ([krisgfx9/Wireless-Device-Battery-Monitor](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor), GPL-3.0) at commit `2c90c5c0b35dce82df7c3b0258453d1f63767e13`, `src/drivers/misc_mice.cpp`, `PollDeluxM800` (added in `004d97c6`, "Add Delux M800 Pro wireless mouse support"; the Sora name in `f55a13e3`, BatteryHub issue #1070). Its README lists the Delux M800 Pro on this receiver. Halo's reader (`DeluxM800Provider`) is a clean-room rewrite from these protocol facts; no code was copied.
+
+Only the vendor collection `FF00:0001` is used, and only when its feature report is at least 33 bytes long (or Windows can't tell its length). It has no input or output report, so only feature reports are exchanged: SET_FEATURE `0C 01 20 00 <seq>`, zero-filled to the feature length, then about 20 ms later GET_FEATURE `0C`. The receiver wants the sequence number in byte 4 to grow with every request; Halo counts it up per request and wraps after 255. A valid reply starts `0C`, echoes `20` in byte 2 and is at least 20 bytes long. Byte 6 is the link (0 = no mouse linked), bytes 8-11 an ASCII model code (`M802` on the Delux M800 Pro), byte 15 the sensor, byte 18 the percentage (a value above 100 rejects the reply) and byte 19 the state: 0 discharging, 1 charging, 2 full. When the receiver's first reply has byte 6 = 0, Halo asks once more with the next sequence number and uses that reply if it is valid. The mouse counts as linked when byte 6 is not 0 or the percentage is above 0. Full shows 100 % and charging; charging shows the level when the mouse is linked with a level above 0, otherwise "charging" without a number; discharging shows the level under the same condition and nothing otherwise. Any other state value keeps the level with charging unknown (Halo's choice; BatteryHub treats it as discharging).
+
+The receiver and the cable share one icon. The cable is asked first; while it answers with the mouse linked, the receiver is not asked. When the mouse stops answering, the last level stays greyed (asleep) for 5 minutes, then the icon goes.
+
+Naming: a product string containing "Sora" (on the collection that answered, or on the receiver) names the icon Ninjutso Sora: per BatteryHub the original Sora is an M800 Pro based mouse whose receiver names itself that way. Otherwise model code `M802` names it Delux M800 Pro, and any other code gets the neutral name "Wireless mouse (248A:5B2F receiver)", since this receiver ships with other mice too. The reader's Diagnostics lines show every reply's first 20 bytes and its model code, sensor byte, byte 6, percentage and state.
+
+The [#792](https://github.com/HeyOkay/HaloBattery/issues/792) reporter's Machenike M7 Pro uses this receiver (product string `Wireless-Receiver`, manufacturer `SSCYPL`, `FF00:0001` on interface 1); its model code is not known yet, so it gets the neutral name. The other `248A` ids (the AJAZZ cable, Darmoshark Telink, Niceboy, Machenike L7) belong to other readers and are never opened by this one. **Unverified in this app.**
+
 ### MSI VERSA 300 ELITE, Clutch GM31 / GM41
 
 **Connection:** VERSA `0DB0:9E22`; GM31 receiver `0D3C` / cable `0D3B`; GM41 receiver `0D4C` / cable `0D4B`.

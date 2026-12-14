@@ -106,6 +106,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Dark Project ME5 Pro](protocols.md#dark-project-me5-pro) | 8K receiver; USB cable | Reported | Verified | Charging percentage is estimated. |
 | [Darmoshark N3 / M3 / M3S](protocols.md#darmoshark-n3--m3--m3s-telink) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Darmoshark N5](protocols.md#darmoshark-n5) | 2.4 GHz receiver; USB cable | Not reported | Partial | Receiver level confirmed; cable unverified. |
+| [Delux M800 Pro](protocols.md#delux-m800-pro-ninjutso-sora-and-machenike-m7-pro) | 2.4 GHz receiver; USB cable | Reported | Unverified | Ported from BatteryHub. |
 | [Delux M900 Pro](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Verified | Level and charging confirmed on a unit announcing model `30`. |
 | [Endgame Gear XM2we](protocols.md#endgame-gear-xm2we) | Original 2.4 GHz receiver | Reported | Verified |  |
 | [EVGA X20](protocols.md#evga) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
@@ -148,6 +149,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Logitech HID++ mice (other models)](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED, Unifying or Bolt receiver | Varies | Likely |  |
 | [Logitech MX Revolution](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | 2.4 GHz receiver | Reported | Verified |  |
 | [Machenike L7 Arctic / L7 Mix](protocols.md#machenike-l7) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Machenike M7 Pro](protocols.md#delux-m800-pro-ninjutso-sora-and-machenike-m7-pro) | 2.4 GHz receiver | Reported | Unverified | Same receiver as the Delux M800 Pro. |
 | [MCHOSE A5 Pro](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver; USB cable | Reported | Likely |  |
 | [MCHOSE A5 Pro Max](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver; USB cable | Reported | Partial | 1K receiver confirmed; 4K receiver and cable unconfirmed. |
 | [MCHOSE A7 V2 Pro](protocols.md#mchose-a7-v2-pro) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
@@ -160,6 +162,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [MSI VERSA 300 ELITE WIRELESS](protocols.md#msi-versa-300-elite-clutch-gm31--gm41) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MSI VERSA PRO WIRELESS](protocols.md#msi-versa-pro-wireless-and-strike-pro-wireless) | 2.4 GHz receiver | Reported | Verified | Shows external power. |
 | [Niceboy MW400](protocols.md#niceboy) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Ninjutso Sora](protocols.md#delux-m800-pro-ninjutso-sora-and-machenike-m7-pro) | 2.4 GHz receiver; USB cable | Reported | Unverified | Ported from BatteryHub. |
 | [Ninjutso Sora V2](protocols.md#ninjutso-sora-v2-sprime-pm1) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Ninjutso Sora V3](protocols.md#ninjutso-sora-v3-093aeb02) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [NZXT Lift Elite Wireless](protocols.md#nzxt-lift-elite-wireless-1e712101) | 2.4 GHz receiver; USB cable | Reported | Verified |  |

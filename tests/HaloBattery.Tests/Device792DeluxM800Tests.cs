@@ -1,0 +1,384 @@
+using System.Text;
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Providers.Generic;
+using HaloBattery.Core.Providers.Vendors;
+using HaloBattery.Core.Transport;
+
+namespace HaloBattery.Tests;
+
+// #792: the 248A:5B2F receiver (Delux M800 Pro / original Ninjutso Sora / the reporter's Machenike
+// M7 Pro) and its 248A:5B2E cable. The receiver layout is the reporter's own HID list; the feature
+// and input lengths are the ones BatteryHub owner dumps show for the same receiver (FF00:0001 has a
+// 33-byte feature report only). Replies are built from the field positions documented in
+// docs/protocols.md, not captured bytes.
+public sealed class Device792DeluxM800Tests
+{
+    private const ushort Vid = 0x248a, ReceiverPid = 0x5b2f, CablePid = 0x5b2e;
+    private const string Status = "rx-if1-ff00", CableStatus = "cable-ff00";
+
+    private sealed class Caps : IGenericHidReportCaps
+    {
+        public Dictionary<string, HidReportLengths> Lengths { get; } = new(StringComparer.Ordinal);
+        public HidReportLengths? Get(byte[] path) => Lengths.GetValueOrDefault(Encoding.Latin1.GetString(path));
+    }
+
+    /// <summary>A feature-only collection: every SET_FEATURE is recorded, GET_FEATURE answers from the
+    /// script with the sequence number of the request it follows; input/output I/O fails the test.</summary>
+    private sealed class Dongle(Func<byte, byte[]?> answer) : IHidDevice
+    {
+        public List<byte[]> Sent { get; } = [];
+        public List<(byte ReportId, int Length)> Gets { get; } = [];
+        public byte[] Sequences => Sent.Select(s => s[4]).ToArray();
+        public bool Disposed { get; private set; }
+        public int SendFeatureReport(ReadOnlySpan<byte> report) { Sent.Add(report.ToArray()); return report.Length; }
+        public byte[] GetFeatureReport(byte reportId, int length)
+        {
+            Gets.Add((reportId, length));
+            var reply = Sent.Count == 0 ? null : answer(Sent[^1][4]);
+            return reply is null ? [] : reply[..Math.Min(reply.Length, length)];
+        }
+        public int Write(ReadOnlySpan<byte> report) => throw new InvalidOperationException("output report written");
+        public byte[] Read(int length, int timeoutMilliseconds) => throw new InvalidOperationException("input report read");
+        public void SetNonBlocking(bool nonBlocking) { }
+        public byte[]? GetReportDescriptor(int maximumLength = 4096) => null;
+        public HidReportLengths? GetReportLengths() => null;
+        public void Dispose() => Disposed = true;
+    }
+
+    private sealed class Hid : IHidTransport
+    {
+        public List<HidDeviceInfo> Infos { get; } = [];
+        public Dictionary<string, Dongle> Devices { get; } = new(StringComparer.Ordinal);
+        public List<string> Opened { get; } = [];
+        /// <summary>Return every entry whatever vendor id is asked for, so the reader's own id gate is tested.</summary>
+        public bool AllVendors { get; set; }
+        public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0) =>
+            Infos.Where(d => (AllVendors || vendorId == 0 || d.VendorId == vendorId) && (productId == 0 || d.ProductId == productId)).ToArray();
+        public IHidDevice OpenPath(byte[] path)
+        {
+            string key = Encoding.Latin1.GetString(path); Opened.Add(key);
+            return Devices.TryGetValue(key, out var device) ? device : throw new IOException("no fake device at " + key);
+        }
+    }
+
+    private static HidDeviceInfo Info(string path, ushort pid, ushort page, ushort usage, int iface, string product = "Wireless-Receiver", ushort vid = Vid) =>
+        new(Encoding.Latin1.GetBytes(path), vid, pid, null, 0, "SSCYPL", product, page, usage, iface);
+
+    /// <summary>The reporter's receiver: if0 0001:0002, if1 0001:0006 / 0001:0080 / 000c:0001 /
+    /// ff00:0001 / 0001:0000 / 0001:0000, if2 ffef:0000.</summary>
+    private static void AddReceiver(Hid hid, Caps caps, string product = "Wireless-Receiver", int feature = 33)
+    {
+        hid.Infos.AddRange([
+            Info("rx-if0-0001-0002", ReceiverPid, 0x0001, 0x0002, 0, product),
+            Info("rx-if1-0001-0006", ReceiverPid, 0x0001, 0x0006, 1, product),
+            Info("rx-if1-0001-0080", ReceiverPid, 0x0001, 0x0080, 1, product),
+            Info("rx-if1-000c-0001", ReceiverPid, 0x000c, 0x0001, 1, product),
+            Info(Status, ReceiverPid, 0xff00, 0x0001, 1, product),
+            Info("rx-if1-0001-0000a", ReceiverPid, 0x0001, 0x0000, 1, product),
+            Info("rx-if1-0001-0000b", ReceiverPid, 0x0001, 0x0000, 1, product),
+            Info("rx-if2-ffef-0000", ReceiverPid, 0xffef, 0x0000, 2, product),
+        ]);
+        caps.Lengths[Status] = new(0, 0, feature);
+        caps.Lengths["rx-if2-ffef-0000"] = new(33, 0, 0);
+        foreach (var d in hid.Infos.Where(d => d.ProductId == ReceiverPid))
+        {
+            string path = Encoding.Latin1.GetString(d.Path);
+            caps.Lengths.TryAdd(path, new(8, 0, 0));
+            hid.Devices.TryAdd(path, new Dongle(_ => throw new InvalidOperationException("wrong collection asked: " + path)));
+        }
+    }
+
+    private static void AddCable(Hid hid, Caps caps, string product = "USB Gaming Mouse")
+    {
+        hid.Infos.Add(Info("cable-if0-0001-0002", CablePid, 0x0001, 0x0002, 0, product));
+        hid.Infos.Add(Info(CableStatus, CablePid, 0xff00, 0x0001, 1, product));
+        caps.Lengths[CableStatus] = new(0, 0, 33);
+        caps.Lengths["cable-if0-0001-0002"] = new(8, 0, 0);
+        hid.Devices["cable-if0-0001-0002"] = new Dongle(_ => throw new InvalidOperationException("wrong cable collection asked"));
+    }
+
+    private static byte[] Reply(int percent = 80, byte state = 0, byte link = 1, string model = "M802", byte sensor = 0x3a,
+        byte r0 = 0x0c, byte r2 = 0x20, int length = 33)
+    {
+        var r = new byte[length];
+        r[0] = r0; r[1] = 0x01; r[2] = r2; r[6] = link;
+        for (int i = 0; i < 4 && i < model.Length; i++) r[8 + i] = (byte)model[i];
+        r[15] = sensor; r[18] = (byte)percent; r[19] = state;
+        return r;
+    }
+
+    private static (Hid Hid, Caps Caps, BhPortClock Clock) Setup() => (new Hid(), new Caps(), new BhPortClock());
+
+    private static DeluxM800Provider Provider(Hid hid, Caps caps, BhPortClock clock) => new(hid, clock, caps, nativeWriteErrorsAsNegative: false);
+
+    private static Dongle Answer(Hid hid, string path, Func<byte, byte[]?> answer) { var d = new Dongle(answer); hid.Devices[path] = d; return d; }
+
+    [Fact]
+    public async Task ReporterLayoutAsksOnlyTheFeatureCollectionOnceAndReadsTheLevel()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        var dongle = Answer(hid, Status, _ => Reply(80, 0, model: "M7PX", sensor: 0x3a));
+        var provider = Provider(hid, caps, clock);
+
+        var status = Assert.Single(await provider.PollAsync());
+
+        Assert.Equal([Status], hid.Opened);
+        var sent = Assert.Single(dongle.Sent);
+        var expected = new byte[33]; expected[0] = 0x0c; expected[1] = 0x01; expected[2] = 0x20; expected[4] = 1;
+        Assert.Equal(expected, sent);
+        Assert.Equal([((byte)0x0c, 33)], dongle.Gets);
+        Assert.True(dongle.Disposed);
+        Assert.Equal("delux_m800:5b2f", status.Key);
+        Assert.Equal("Wireless mouse (248A:5B2F receiver)", status.Name);
+        Assert.Equal(80, status.Level);
+        Assert.False(status.Charging); Assert.True(status.ChargingKnown); Assert.True(status.Online); Assert.False(status.Asleep);
+        Assert.Equal("2.4 GHz receiver", status.Via); Assert.Equal("mouse", status.Kind); Assert.Equal("delux_m800", status.Source);
+        Assert.Contains("  model='M7PX' sensor=0x3a link=1 percent=80 state=0", provider.Diagnostics);
+        Assert.Contains(provider.Diagnostics, l => l.StartsWith("  reply seq=1: 0c 01 20 00 00 00 01 00 4d 37 50 58", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ChargingKeepsTheLevel()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        Answer(hid, Status, _ => Reply(55, 1));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal(55, status.Level); Assert.True(status.Charging); Assert.True(status.ChargingKnown); Assert.False(status.Full); Assert.True(status.Online);
+    }
+
+    [Fact]
+    public async Task FullShowsOneHundredChargingAndFull()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        Answer(hid, Status, _ => Reply(97, 2));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal(100, status.Level); Assert.True(status.Charging); Assert.True(status.Full); Assert.True(status.Online);
+    }
+
+    [Fact]
+    public async Task ChargingWithoutALinkedLevelShowsChargingWithNoNumber()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        Answer(hid, Status, _ => Reply(0, 1, link: 0));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Null(status.Level); Assert.True(status.Charging); Assert.Equal("state.charging_level_unknown", status.UiMessage);
+    }
+
+    [Fact]
+    public async Task AnUndocumentedStateKeepsTheLevelWithChargingUnknown()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        Answer(hid, Status, _ => Reply(61, 3));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal(61, status.Level); Assert.False(status.Charging); Assert.False(status.ChargingKnown);
+    }
+
+    [Fact]
+    public async Task NoLinkOnTheFirstReceiverAnswerAsksOnceMoreWithTheNextSequence()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        var dongle = Answer(hid, Status, seq => seq == 1 ? Reply(0, 0, link: 0) : Reply(64, 0, link: 1));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal(new byte[] { 1, 2 }, dongle.Sequences);
+        Assert.Equal(64, status.Level);
+    }
+
+    [Fact]
+    public async Task AnInvalidSecondAnswerKeepsTheFirst()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        // [6] = 0 but a level: the mouse counts as linked; the second answer is not a status frame
+        var dongle = Answer(hid, Status, seq => seq == 1 ? Reply(50, 0, link: 0) : Reply(70, r2: 0x21));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal(new byte[] { 1, 2 }, dongle.Sequences);
+        Assert.Equal(50, status.Level);
+    }
+
+    [Fact]
+    public async Task ALinkWithoutALevelIsNoReading()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        var dongle = Answer(hid, Status, _ => Reply(0, 0, link: 1));
+        Assert.Empty(await Provider(hid, caps, clock).PollAsync());
+        Assert.Single(dongle.Sent);
+    }
+
+    [Fact]
+    public async Task TheSequenceNumberGrowsOnEveryRequestAcrossPolls()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        var dongle = Answer(hid, Status, seq => seq == 2 ? Reply(0, 0, link: 0) : Reply(80));
+        var provider = Provider(hid, caps, clock);
+        for (int i = 0; i < 3; i++) Assert.Single(await provider.PollAsync());
+        // poll 1: seq 1; poll 2: seq 2 had no link, so seq 3 was asked; poll 3: seq 4
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, dongle.Sequences);
+    }
+
+    [Theory]
+    [InlineData("Wireless-Receiver", "M802", "Delux M800 Pro")]
+    [InlineData("Ninjutso Sora", "M802", "Ninjutso Sora")]
+    [InlineData("NINJUTSO SORA Receiver", "XY12", "Ninjutso Sora")]
+    [InlineData("Wireless-Receiver", "M7P1", "Wireless mouse (248A:5B2F receiver)")]
+    [InlineData("Wireless-Receiver", "m802", "Wireless mouse (248A:5B2F receiver)")]
+    public async Task TheNameComesFromTheProductStringThenTheModelCode(string product, string model, string name)
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps, product);
+        Answer(hid, Status, _ => Reply(80, model: model));
+        Assert.Equal(name, Assert.Single(await Provider(hid, caps, clock).PollAsync()).Name);
+    }
+
+    [Fact]
+    public async Task TheCableWinsOverTheReceiverOnOneIcon()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps); AddCable(hid, caps);
+        var cable = Answer(hid, CableStatus, _ => Reply(72, 1, link: 0));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal([CableStatus], hid.Opened);
+        Assert.Equal(new byte[] { 1 }, cable.Sequences);   // no second ask on the cable
+        Assert.Equal("delux_m800:5b2f", status.Key);
+        Assert.Equal(72, status.Level); Assert.True(status.Charging); Assert.Equal("USB cable", status.Via);
+        Assert.Equal("Delux M800 Pro", status.Name);
+    }
+
+    [Fact]
+    public async Task AnUnlinkedCableLeavesTheReceiverToAnswer()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps); AddCable(hid, caps);
+        var cable = Answer(hid, CableStatus, _ => Reply(0, 0, link: 0));
+        var receiver = Answer(hid, Status, _ => Reply(44));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal([CableStatus, Status], hid.Opened);
+        Assert.Equal(new byte[] { 1 }, cable.Sequences);
+        Assert.Equal(new byte[] { 2 }, receiver.Sequences);
+        Assert.Equal(44, status.Level); Assert.Equal("2.4 GHz receiver", status.Via); Assert.Equal("delux_m800:5b2f", status.Key);
+    }
+
+    [Fact]
+    public async Task TheReceiversSoraNameCarriesOverToTheCable()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps, "Ninjutso Sora"); AddCable(hid, caps, "USB Gaming Mouse");
+        Answer(hid, CableStatus, _ => Reply(90, 1, model: "M802"));
+        Assert.Equal("Ninjutso Sora", Assert.Single(await Provider(hid, caps, clock).PollAsync()).Name);
+    }
+
+    [Fact]
+    public async Task TheCableAloneIsReadWithItsOwnName()
+    {
+        var (hid, caps, clock) = Setup(); AddCable(hid, caps, "Ninjutso Sora");
+        Answer(hid, CableStatus, _ => Reply(33, 1, model: "ABCD"));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal("Ninjutso Sora", status.Name); Assert.Equal(33, status.Level); Assert.Equal("delux_m800:5b2f", status.Key);
+    }
+
+    public static TheoryData<string, byte[]> Malformed => new()
+    {
+        { "wrong report id", Reply(80, r0: 0x0b) },
+        { "wrong echo", Reply(80, r2: 0x21) },
+        { "percent above 100", Reply(101) },
+        { "short frame", Reply(80)[..19] },
+    };
+
+    [Theory]
+    [MemberData(nameof(Malformed))]
+    public async Task AMalformedReplyIsRejected(string why, byte[] reply)
+    {
+        _ = why;
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        // link 1 in every frame, so no second ask is involved
+        Answer(hid, Status, _ => reply);
+        Assert.Empty(await Provider(hid, caps, clock).PollAsync());
+    }
+
+    [Fact]
+    public async Task AFrameAtTheShortestLengthIsAccepted()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        Answer(hid, Status, _ => Reply(100)[..20]);
+        Assert.Equal(100, Assert.Single(await Provider(hid, caps, clock).PollAsync()).Level);
+    }
+
+    [Fact]
+    public async Task ALongerFeatureReportIsAskedAtItsOwnLength()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps, feature: 65);
+        var dongle = Answer(hid, Status, _ => Reply(80, length: 65));
+        Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal(65, Assert.Single(dongle.Sent).Length);
+        Assert.Equal([((byte)0x0c, 65)], dongle.Gets);
+    }
+
+    [Fact]
+    public async Task OtherIdsAndCollectionsAreNeverOpened()
+    {
+        var (hid, caps, clock) = Setup();
+        // the reporter's receiver, but its FF00:0001 collection says an 8-byte feature report
+        AddReceiver(hid, caps, feature: 8);
+        // collections on the right ids with a long enough feature report, one usage page and one usage off
+        foreach (var (path, pid, page, usage) in new (string, ushort, ushort, ushort)[] { ("rx-ff01-0001", ReceiverPid, 0xff01, 0x0001), ("cable-ff00-0002", CablePid, 0xff00, 0x0002) })
+        {
+            hid.Infos.Add(Info(path, pid, page, usage, 1));
+            caps.Lengths[path] = new(0, 0, 33);
+        }
+        // other 248A receivers Halo reads elsewhere, a sibling id, and 5B2F under another vendor id
+        foreach (var (vid, pid) in new (ushort, ushort)[] { (Vid, 0x5d2e), (Vid, 0xfa02), (Vid, 0xff30), (Vid, 0xff4c), (Vid, 0x5b2d), (Vid, 0x5b30), (0x249a, ReceiverPid), (0x248b, CablePid) })
+        {
+            string path = $"other-{vid:x4}-{pid:x4}";
+            hid.Infos.Add(Info(path, pid, 0xff00, 0x0001, 1, vid: vid));
+            caps.Lengths[path] = new(0, 0, 33);
+        }
+        hid.AllVendors = true;
+        var provider = Provider(hid, caps, clock);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Empty(hid.Opened);
+    }
+
+    [Fact]
+    public async Task AnUnknownFeatureLengthIsTriedAt33Bytes()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        caps.Lengths.Remove(Status);
+        var dongle = Answer(hid, Status, _ => Reply(80));
+        Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal(33, Assert.Single(dongle.Sent).Length);
+    }
+
+    [Fact]
+    public async Task ASilentMouseKeepsItsLastLevelGreyedForFiveMinutes()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        bool awake = true;
+        Answer(hid, Status, _ => awake ? Reply(80, model: "M802") : Reply(0, 0, link: 0));
+        var provider = Provider(hid, caps, clock);
+        Assert.Equal(80, Assert.Single(await provider.PollAsync()).Level);
+
+        awake = false; clock.Now = 299;
+        var held = Assert.Single(await provider.PollAsync());
+        Assert.Equal("delux_m800:5b2f", held.Key); Assert.Equal("Delux M800 Pro", held.Name);
+        Assert.Equal(80, held.Level); Assert.False(held.Online); Assert.True(held.Asleep); Assert.False(held.Charging); Assert.False(held.ChargingKnown);
+
+        clock.Now = 301;
+        Assert.Empty(await provider.PollAsync());
+    }
+
+    [Fact]
+    public async Task UnpluggingTheReceiverForgetsTheHeldLevel()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        bool awake = true;
+        Answer(hid, Status, _ => awake ? Reply(80) : Reply(0, 0, link: 0));
+        var provider = Provider(hid, caps, clock);
+        Assert.Single(await provider.PollAsync());
+        var infos = hid.Infos.ToList(); hid.Infos.Clear();
+        Assert.Empty(await provider.PollAsync());
+        hid.Infos.AddRange(infos); awake = false;
+        Assert.Empty(await provider.PollAsync());
+    }
+
+    [Fact]
+    public void TheProviderIsRegisteredUnderItsOwnFamily()
+    {
+        var providers = HaloBattery.Core.Providers.ProviderRegistry.Create(hid: new Hid());
+        Assert.Single(providers.OfType<DeluxM800Provider>());
+        Assert.Contains("delux_m800", HaloBattery.Core.Presentation.SettingsParityCatalog.FamilyNames);
+    }
+}
