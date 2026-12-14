@@ -80,9 +80,16 @@ if ($PullRequestEvent) {
         # Promotion consumes previously reviewed notes. No label may bypass this guard.
         $CheckRelease = $true
     } elseif (!($pr.labels | Where-Object { $_.name -ceq 'skip-changelog' })) {
-        # GitHub checks out a synthetic merge. Compare with its exact base, including on forks.
+        # A PR event can name an older base than the synthetic merge GitHub checked out.
+        # Only the latter's parents are available at depth two. For a direct head
+        # checkout (local validation), keep comparing with the event base.
         $base = $pr.base.sha
         if ($base -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid pull request base SHA.' }
+        $parents = git -C $root log -1 --format=%P HEAD
+        if ($LASTEXITCODE) { throw 'Cannot compare changelog fragments without the checked-out commit.' }
+        if ($parents -cmatch '^([0-9a-f]{40}) ([0-9a-f]{40})$' -and $Matches[2] -ceq $pr.head.sha) {
+            $base = $Matches[1]
+        }
         $added = @(git -C $root diff --name-only --diff-filter=A --find-renames $base HEAD -- changelog.d/)
         if ($LASTEXITCODE) { throw 'Cannot compare changelog fragments with the pull request base.' }
         $new = @($inputs.Keys | Where-Object { "changelog.d/$([IO.Path]::GetFileName($_))" -cin $added })
