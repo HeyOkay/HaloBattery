@@ -71,32 +71,111 @@ public sealed class LamzuDongleV2Tests
         Info(0x37b0, 0x0044, "c-if2", 0xffff, 0x00, 2, "LAMZU Maya X V2"),
     ];
 
+    // Another LM20 cable with the same layout (only the id, the paths and the product differ).
+    private static HidDeviceInfo[] Cable(int pid, string tag, string product) =>
+    [
+        Info(0x37b0, pid, tag + "-if0", 0x0001, 0x02, 0, product),
+        Info(0x37b0, pid, tag + "-if1c", 0xffff, 0x01, 1, product),
+        Info(0x37b0, pid, tag + "-if2", 0xffff, 0x00, 2, product),
+    ];
+
+    private static (string Key, string Name, int Level, bool Charging, bool Online, bool Asleep) Row(HaloBattery.Core.Abstractions.DeviceStatus r) =>
+        (r.Key, r.Name, r.Level ?? -1, r.Charging, r.Online, r.Asleep);
+
     [Fact]
-    public async Task MayaXV2CableWinsAndKeepsTheOrbitalIcon()
+    public async Task ReportersHandoffKeepsOneOrbitalIconThroughout()
     {
-        var o = Orbital(); var c = MayaXCable(); HidDeviceInfo[] all = [.. o, .. c];
-        var s = new List<HidReplayStep> { Enum(0x37b0, all) }; MayaQuery(s, c[4], AuroraReply(96, 1));
-        var t = new AuroraMouseTransport(s); var r = Assert.Single(await new LamzuDongleV2Provider(t, t.Clock).PollAsync());
-        Assert.Equal(("lamzu:37b00048", "LAMZU Maya X V2 (wired)", (int?)96, true, true), (r.Key, r.Name, r.Level, r.Charging, r.Online)); t.Complete();
+        // #766 reporter's sequence: on the dongle, cable in (the dongle goes silent, charging),
+        // cable out with the mouse not yet back on the dongle, then the dongle answers again.
+        var o = Orbital(); var c = MayaXCable(); HidDeviceInfo[] both = [.. o, .. c];
+        var s = new List<HidReplayStep> { Enum(0x37b0, o) }; MayaQuery(s, o[6], AuroraReply(80));
+        s.Add(Enum(0x37b0, both)); MayaQuery(s, c[4], AuroraReply(81, 1)); MayaQuery(s, o[6], null);
+        s.Add(Enum(0x37b0, both)); MayaQuery(s, c[4], AuroraReply(83, 1)); MayaQuery(s, o[6], null);
+        s.Add(Enum(0x37b0, o)); MayaQuery(s, o[6], null);
+        s.Add(Enum(0x37b0, o)); MayaQuery(s, o[6], AuroraReply(84));
+        var t = new AuroraMouseTransport(s); var p = new LamzuDongleV2Provider(t, t.Clock);
+        Assert.Equal(("lamzu:37b00048", "LAMZU Orbital 8K Dongle", 80, false, true, false), Row(Assert.Single(await p.PollAsync())));
+        Assert.Equal(("lamzu:37b00048", "LAMZU Maya X V2 (wired)", 81, true, true, false), Row(Assert.Single(await p.PollAsync())));
+        Assert.Equal(("lamzu:37b00048", "LAMZU Maya X V2 (wired)", 83, true, true, false), Row(Assert.Single(await p.PollAsync())));
+        Assert.Equal(("lamzu:37b00048", "LAMZU Maya X V2 (wired)", 83, true, false, true), Row(Assert.Single(await p.PollAsync())));
+        Assert.Equal(("lamzu:37b00048", "LAMZU Orbital 8K Dongle", 84, false, true, false), Row(Assert.Single(await p.PollAsync()))); t.Complete();
     }
 
     [Fact]
-    public async Task BackOnTheDongleAfterTheCableTheDongleReadingReturns()
+    public async Task TwoDifferentCablesWithoutTheDongleAreBothReadUnderTheirOwnIcons()
     {
-        // The #766 reporter's test-build-2 sequence: cable in (charging), then unplugged and back on the dongle.
-        var o = Orbital(); var c = MayaXCable(); HidDeviceInfo[] all = [.. o, .. c];
-        var s = new List<HidReplayStep> { Enum(0x37b0, all) }; MayaQuery(s, c[4], AuroraReply(96, 1));
-        s.Add(Enum(0x37b0, o)); MayaQuery(s, o[6], AuroraReply(97));
-        var t = new AuroraMouseTransport(s); var p = new LamzuDongleV2Provider(t, t.Clock); await p.PollAsync();
-        var r = Assert.Single(await p.PollAsync());
-        Assert.Equal(("lamzu:37b00048", "LAMZU Orbital 8K Dongle", (int?)97, false, true), (r.Key, r.Name, r.Level, r.Charging, r.Online)); t.Complete();
+        // Review on #810: a wired Maya X must not hide a wired Maya next to it.
+        var c = MayaXCable(); var m = Cable(0x0050, "maya", "LAMZU Maya"); HidDeviceInfo[] both = [.. c, .. m];
+        var s = new List<HidReplayStep> { Enum(0x37b0, both) }; MayaQuery(s, c[4], AuroraReply(61, 1)); MayaQuery(s, m[2], AuroraReply(62));
+        var t = new AuroraMouseTransport(s); var r = await new LamzuDongleV2Provider(t, t.Clock).PollAsync();
+        Assert.Equal([("lamzu:37b00044", "LAMZU Maya X V2 (wired)", 61, true, true, false), ("lamzu:37b00050", "LAMZU Maya (wired)", 62, false, true, false)],
+            r.Select(Row).OrderBy(x => x.Key, StringComparer.Ordinal)); t.Complete();
+    }
+
+    [Fact]
+    public async Task LoneCableWithoutTheDongleKeepsItsOwnIcon()
+    {
+        var c = MayaXCable(); var s = new List<HidReplayStep> { Enum(0x37b0, c) }; MayaQuery(s, c[4], AuroraReply(96, 1));
+        var t = new AuroraMouseTransport(s); var r = Assert.Single(await new LamzuDongleV2Provider(t, t.Clock).PollAsync());
+        Assert.Equal(("lamzu:37b00044", "LAMZU Maya X V2 (wired)", 96, true, true, false), Row(r)); t.Complete();
+    }
+
+    [Fact]
+    public async Task CableNextToAnAnsweringDongleIsAnotherMouse()
+    {
+        // The dongle is asked even though the cable answered, and its reply keeps both icons.
+        var o = Orbital(); var c = MayaXCable(); HidDeviceInfo[] both = [.. o, .. c];
+        var s = new List<HidReplayStep> { Enum(0x37b0, both) }; MayaQuery(s, c[4], AuroraReply(96, 1)); MayaQuery(s, o[6], AuroraReply(40));
+        var t = new AuroraMouseTransport(s); var r = await new LamzuDongleV2Provider(t, t.Clock).PollAsync();
+        Assert.Equal([("lamzu:37b00044", "LAMZU Maya X V2 (wired)", 96, true, true, false), ("lamzu:37b00048", "LAMZU Orbital 8K Dongle", 40, false, true, false)],
+            r.Select(Row).OrderBy(x => x.Key, StringComparer.Ordinal)); t.Complete();
+    }
+
+    [Fact]
+    public async Task TwoCablesAndASilentDongleAreNotFolded()
+    {
+        // Which cable left the dongle is unknown, so each keeps its own icon.
+        var o = Orbital(); var c = MayaXCable(); var m = Cable(0x0050, "maya", "LAMZU Maya"); HidDeviceInfo[] all = [.. o, .. c, .. m];
+        var s = new List<HidReplayStep> { Enum(0x37b0, all) }; MayaQuery(s, c[4], AuroraReply(61, 1)); MayaQuery(s, m[2], AuroraReply(62)); MayaQuery(s, o[6], null);
+        var t = new AuroraMouseTransport(s); var r = await new LamzuDongleV2Provider(t, t.Clock).PollAsync();
+        Assert.Equal([("lamzu:37b00044", "LAMZU Maya X V2 (wired)", 61, true, true, false), ("lamzu:37b00050", "LAMZU Maya (wired)", 62, false, true, false)],
+            r.Select(Row).OrderBy(x => x.Key, StringComparer.Ordinal)); t.Complete();
+    }
+
+    [Fact]
+    public async Task CableMovingOntoTheOrbitalIconLeavesNoGreyedCopy()
+    {
+        // Cable alone (own icon), then the dongle is plugged in and stays silent: one Orbital icon,
+        // without the cable's own reading held greyed next to it.
+        var o = Orbital(); var c = MayaXCable(); HidDeviceInfo[] both = [.. o, .. c];
+        var s = new List<HidReplayStep> { Enum(0x37b0, c) }; MayaQuery(s, c[4], AuroraReply(70, 1));
+        s.Add(Enum(0x37b0, both)); MayaQuery(s, c[4], AuroraReply(71, 1)); MayaQuery(s, o[6], null);
+        var t = new AuroraMouseTransport(s); var p = new LamzuDongleV2Provider(t, t.Clock);
+        Assert.Equal("lamzu:37b00044", Assert.Single(await p.PollAsync()).Key);
+        Assert.Equal(("lamzu:37b00048", "LAMZU Maya X V2 (wired)", 71, true, true, false), Row(Assert.Single(await p.PollAsync()))); t.Complete();
+    }
+
+    [Fact]
+    public async Task CableLeavingTheOrbitalIconLeavesNoGreyedCopy()
+    {
+        // Folded cable, then a second cable answers too (no fold): the first cable goes back to its own
+        // icon, and its reading is not held greyed on the silent dongle's icon.
+        var o = Orbital(); var c = MayaXCable(); var m = Cable(0x0050, "maya", "LAMZU Maya");
+        HidDeviceInfo[] two = [.. o, .. c], three = [.. o, .. c, .. m];
+        var s = new List<HidReplayStep> { Enum(0x37b0, two) }; MayaQuery(s, c[4], AuroraReply(70, 1)); MayaQuery(s, o[6], null);
+        s.Add(Enum(0x37b0, three)); MayaQuery(s, c[4], AuroraReply(71, 1)); MayaQuery(s, m[2], AuroraReply(62)); MayaQuery(s, o[6], null);
+        var t = new AuroraMouseTransport(s); var p = new LamzuDongleV2Provider(t, t.Clock);
+        Assert.Equal("lamzu:37b00048", Assert.Single(await p.PollAsync()).Key);
+        Assert.Equal(["lamzu:37b00044", "lamzu:37b00050"], (await p.PollAsync()).Select(r => r.Key).OrderBy(k => k, StringComparer.Ordinal)); t.Complete();
     }
 
     [Theory]
-    [InlineData(0x0044)] [InlineData(0x0050)] [InlineData(0x0052)] [InlineData(0x0056)] [InlineData(0x0058)] [InlineData(0x005a)]
-    public void Lm20CablesShareTheOrbitalKey(int pid)
+    [InlineData(0x0044, "lamzu:37b00044")] [InlineData(0x0050, "lamzu:37b00050")] [InlineData(0x0052, "lamzu:37b00052")]
+    [InlineData(0x0056, "lamzu:37b00056")] [InlineData(0x0058, "lamzu:37b00058")] [InlineData(0x005a, "lamzu:37b0005a")]
+    public void Lm20CablesHaveTheirOwnKeys(int pid, string key)
     {
-        Assert.Equal("lamzu:37b00048", LamzuDongleV2Provider.KeyFor((ushort)pid));
+        Assert.Equal(key, LamzuDongleV2Provider.KeyFor((ushort)pid));
+        Assert.Equal("lamzu:37b00048", LamzuDongleV2Provider.KeyFor(0x0048));
         Assert.True(LamzuDongleV2Provider.IsCable((ushort)pid));
         Assert.False(LamzuDongleV2Provider.IsCable(0x0048));
     }

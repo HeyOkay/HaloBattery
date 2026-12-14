@@ -16,8 +16,11 @@ namespace HaloBattery.Core.Providers.Vendors;
 // Tachi (37B0:000C) stays with LamzuSwProvider and its hold.
 // The same table gives each LM20 model's USB-cable id (PIDWired): Maya X 0044 (the #766
 // reporter's "LAMZU Maya X V2", same ffff:0000-on-interface-2 layout), Maya 0050, Maya M 0052,
-// Orcus V2 0056, LX11 0058 and Inca V2 005A. A cable is read with the same exchange, wins
-// while it answers, and shares the Orbital dongle's icon.
+// Orcus V2 0056, LX11 0058 and Inca V2 005A. A cable is read with the same exchange under its
+// own icon (lamzu:37b0<pid>). The dongle is always asked as well. No pairing bytes are known, so
+// a cable takes the Orbital icon only on the handoff the #766 reporter saw: exactly one cable
+// answers while an Orbital dongle is plugged in and gives no reply in the same poll. A dongle
+// that answers is another mouse; two answering cables can't say which one left the dongle.
 public sealed class LamzuDongleV2Provider(IHidTransport transport, IClock? clock = null) : IDeviceProvider
 {
     public const ushort VendorId = 0x37b0, OrbitalDongle = 0x0048;
@@ -31,16 +34,18 @@ public sealed class LamzuDongleV2Provider(IHidTransport transport, IClock? clock
         new Dictionary<ushort, string> { [OrbitalDongle] = "LAMZU Orbital 8K Dongle" }
             .Concat(Lm20Cables));
     public static bool IsCable(ushort pid) => Lm20Cables.ContainsKey(pid);
-    // The LM20 cables share the Orbital dongle's icon.
-    public static string KeyFor(ushort pid) => OrbitalKey;
+    // Each id has its own icon; a cable moves onto the Orbital icon only on the handoff (Poll).
+    public static string KeyFor(ushort pid) => $"lamzu:37b0{pid:x4}";
     private readonly IClock clock = clock ?? new SystemClock();
     private readonly IHyperXSessionFactory sessions = AuroraHidBackend.Sessions(transport);
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
-    private readonly Dictionary<string, (string Name, int Level, bool Charging, double When)> last = new(StringComparer.Ordinal);
+    // From: the id whose reading this is, so a cable moving between its own icon and the Orbital one
+    // leaves no greyed copy behind.
+    private readonly Dictionary<string, (string Name, int Level, bool Charging, double When, ushort From)> last = new(StringComparer.Ordinal);
     public string Name => "lamzu";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
-    public (string Name, int Level, bool Charging, double When)? SnapshotState(string key = OrbitalKey) => last.TryGetValue(key, out var v) ? v : null;
+    public (string Name, int Level, bool Charging, double When)? SnapshotState(string key = OrbitalKey) => last.TryGetValue(key, out var v) ? (v.Name, v.Level, v.Charging, v.When) : null;
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
     {
         await gate.WaitAsync(token).ConfigureAwait(false); var before = last.ToArray();
@@ -78,16 +83,24 @@ public sealed class LamzuDongleV2Provider(IHidTransport transport, IClock? clock
         try { infos = transport.Enumerate(VendorId); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested(); var groups = infos.Where(d => Names.ContainsKey(d.ProductId)).GroupBy(d => d.ProductId).ToArray();
         if (groups.Length == 0) return [];
-        var result = new List<DeviceStatus>();
-        // The cable wins while it answers, as for the Maya X; both share the receiver's icon.
+        var result = new List<DeviceStatus>(); var answered = new List<(ushort Pid, int Level, bool Charging)>(); bool dongleSilent = false;
+        // Every id is asked, the dongle too: a cable answering says nothing about the dongle's mouse.
         foreach (var group in groups.OrderBy(g => !IsCable(g.Key)).ThenBy(g => g.Key))
         {
-            string name = Names[group.Key], key = KeyFor(group.Key); if (result.Any(r => r.Key == key)) continue;
             diagnostics.Add($"[Lamzu Orbital] pid=37b0:{group.Key:x4} '{(group.First().Product ?? "").Trim()}'");
             var endpoint = LamzuProvider.VendorCollection(group.ToArray()); if (endpoint is null) { diagnostics.Add("  no interface 2 collection with usage page ffff: nothing sent"); continue; }
-            if (await Read(endpoint.Path, token).ConfigureAwait(false) is not { } reading) continue;
-            token.ThrowIfCancellationRequested(); last[key] = (name, reading.Level, reading.Charging, clock.UnixSeconds);
-            result.Add(new(key, name, reading.Level, reading.Charging, true, Name, Kind: "mouse"));
+            var reading = await Read(endpoint.Path, token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
+            if (reading is { } r) answered.Add((group.Key, r.Level, r.Charging)); else if (!IsCable(group.Key)) dongleSilent = true;
+        }
+        // The observed same-mouse handoff (#766): the one answering cable takes the silent dongle's icon.
+        bool fold = dongleSilent && answered.Count(a => IsCable(a.Pid)) == 1;
+        if (fold) diagnostics.Add("  one cable answered and the Orbital dongle went silent: the cable is shown on the dongle's icon");
+        foreach (var (pid, level, charging) in answered)
+        {
+            string name = Names[pid], key = fold && IsCable(pid) ? OrbitalKey : KeyFor(pid);
+            if (IsCable(pid)) { string left = key == OrbitalKey ? KeyFor(pid) : OrbitalKey; if (last.TryGetValue(left, out var gone) && gone.From == pid) last.Remove(left); }
+            last[key] = (name, level, charging, clock.UnixSeconds, pid);
+            result.Add(new(key, name, level, charging, true, Name, Kind: "mouse"));
         }
         token.ThrowIfCancellationRequested();
         foreach (var key in groups.Select(g => KeyFor(g.Key)).Distinct())
