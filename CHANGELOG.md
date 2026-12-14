@@ -8,6 +8,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The ARDOR GAMING Impact PRO's 2.4 GHz receiver (`3554:F53C`, #761), read with the same
+  CompX power query as the other `3554` receivers. Unverified on hardware.
 - In Appearance, optionally show the battery level as digits below each
   taskbar widget icon. Labels are off by default.
 
@@ -18,13 +20,6 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Use white for active widget icons on a dark taskbar at every size and
   restore contrast for Standard on a light taskbar. Antialiasing and stroke
   widths are unchanged.
-
-## [Unreleased]
-
-### Added
-
-- The ARDOR GAMING Impact PRO's 2.4 GHz receiver (`3554:F53C`, #761), read with the same
-  CompX power query as the other `3554` receivers. Unverified on hardware.
 
 ## [2.1.0] - Unreleased
 
