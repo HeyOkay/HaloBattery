@@ -17,3 +17,9 @@
 - Finalmouse Starlight X dongles. Unverified on hardware; ported from BatteryHub.
 - VGN Dragonfly Turbo mice (3 Turbo, F1 V5 Turbo, 3 MINI Turbo, F1 V5 Air Turbo,
   3 RT+) on their receivers. Unverified on hardware; ported from BatteryHub.
+
+### Fixed
+
+- The VGN reader now reads each collection's report sizes from Windows. The
+  Dragonfly Turbo query is sent only when the receiver's reports are known to be
+  64 bytes, and the OMNISOUND dongle is skipped when its reports are too short.

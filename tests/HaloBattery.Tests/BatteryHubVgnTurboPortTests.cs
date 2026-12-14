@@ -1,5 +1,6 @@
 using System.Text;
 using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Providers;
 using HaloBattery.Core.Providers.Generic;
 using HaloBattery.Core.Providers.Vendors;
 using HaloBattery.Core.Transport;
@@ -63,17 +64,59 @@ public sealed class BatteryHubVgnTurboPortTests
         Assert.Empty(await new VgnProvider(hid, hid, hid).PollAsync()); Assert.Empty(hid.Opened);
     }
 
+    // Review on #786: built the way ProviderRegistry builds it (shared HidEnumerationCache, no caps
+    // argument). The fake path has no Windows metadata, so only the opened handle can vouch for the
+    // sizes; a handle reporting other sizes, or none (as HidApiNative's does), gets no write.
+    [Theory]
+    [InlineData(32, 64, false)]
+    [InlineData(64, 32, false)]
+    [InlineData(65, 65, false)]
+    [InlineData(-1, -1, false)] // handle reports nothing
+    [InlineData(64, 64, true)]
+    public async Task RegistryBuiltProviderWritesOnlyWhenTheLiveCollectionIs64BytesEachWay(int input, int output, bool asked)
+    {
+        var hid = new Hid(0x1a20) { Lengths = input < 0 ? null : new(input, output, 0) };
+        hid.Replies.Enqueue(Reply(55));
+        var cache = new HidEnumerationCache(hid, new NoPresence(), hid);
+        var vgn = Assert.IsType<VgnProvider>(Assert.Single(ProviderRegistry.Create(hid: cache), x => x.Name == "vgn"));
+        Assert.IsType<GenericWindowsReportCaps>(vgn.ReportCaps);
+        var found = await vgn.PollAsync();
+        if (asked) { Assert.Equal(55, Assert.Single(found).Level); Assert.Single(hid.Sent); return; }
+        Assert.Empty(found); Assert.Empty(hid.Sent);
+        Assert.Contains(vgn.Diagnostics, line => line.Contains("nothing sent", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task UnknownMetadataAndASilentHandleSendNothingWithInjectedCaps()
+    {
+        var hid = new Hid(0x1a20) { Lengths = null }; hid.Replies.Enqueue(Reply(55));
+        Assert.Empty(await new VgnProvider(hid, hid, hid).PollAsync()); Assert.Empty(hid.Sent);
+        var noCaps = new Hid(0x1a20) { Lengths = null }; noCaps.Replies.Enqueue(Reply(55));
+        Assert.Empty(await new VgnProvider(noCaps, clock: noCaps).PollAsync()); Assert.Empty(noCaps.Sent);
+    }
+
+    [Fact]
+    public async Task HandleReportingOtherSizesWinsOverMatchingMetadata()
+    {
+        var hid = new Hid(0x1a20) { HandleLengths = new(32, 64, 0) }; hid.Replies.Enqueue(Reply(55));
+        Assert.Empty(await new VgnProvider(hid, hid, hid).PollAsync()); Assert.Equal(["vendor"], hid.Opened); Assert.Empty(hid.Sent);
+    }
+
+    private sealed class NoPresence : IHidPresenceSource { public IReadOnlySet<string>? InterfacePaths() => null; }
+
     private sealed class Hid(ushort pid, int page = 0xffc1) : IHidTransport, IGenericHidReportCaps, IClock
     {
         public double Now { get; set; } = 1000;
         public double UnixSeconds => Now;
         public ValueTask DelayAsync(TimeSpan delay, CancellationToken cancellationToken = default) { Now += delay.TotalSeconds; return ValueTask.CompletedTask; }
         public bool Present { get; set; } = true;
-        public HidReportLengths Lengths { get; set; } = new(64, 64, 0);
+        public HidReportLengths? Lengths { get; set; } = new(64, 64, 0);
+        public HidReportLengths? HandleLengths { get; set; }
+        public bool MetadataKnown { get; set; } = true;
         public Queue<byte[]> Replies { get; } = new();
         public List<string> Opened { get; } = [];
         public List<byte[]> Sent { get; } = [];
-        public HidReportLengths? Get(byte[] path) => Encoding.ASCII.GetString(path) == "vendor" ? Lengths : new(8, 0, 0);
+        public HidReportLengths? Get(byte[] path) => !MetadataKnown ? null : Encoding.ASCII.GetString(path) == "vendor" ? Lengths : new(8, 0, 0);
         public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0) => vendorId != 0x391d || !Present ? [] :
             [new("mouse"u8.ToArray(), 0x391d, pid, null, 0, null, "", 0x0001, 2, 0), new("vendor"u8.ToArray(), 0x391d, pid, null, 0, null, "", (ushort)page, 1, 1)];
         public IHidDevice OpenPath(byte[] path) { Opened.Add(Encoding.ASCII.GetString(path)); return new Device(this); }
@@ -85,7 +128,7 @@ public sealed class BatteryHubVgnTurboPortTests
             public byte[] Read(int length, int timeoutMilliseconds) { if (owner.Replies.TryDequeue(out var r)) return r; owner.Now += timeoutMilliseconds / 1000d; return []; }
             public void SetNonBlocking(bool nonBlocking) { }
             public byte[]? GetReportDescriptor(int maximumLength = 4096) => null;
-            public HidReportLengths? GetReportLengths() => owner.Lengths;
+            public HidReportLengths? GetReportLengths() => owner.HandleLengths ?? owner.Lengths;
             public void Dispose() { }
         }
     }

@@ -23,6 +23,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// untested on hardware there): vendor collection FFC1:0001 with 64-byte numbered reports,
 ///     write  B3 06 00 ...            (device info, read only)
 ///     read   B4 06 .. [20]           bits 0-6 = battery %, 0 = asleep; no charging state.
+/// The Turbo query is written only when the opened collection's input and output reports are
+/// known to be 64 bytes (the handle's own lengths, else Windows' read-only metadata); unknown
+/// or other sizes send nothing.
 /// A vendor class rather than a declarative definition: Python ignores a failing pre-write
 /// drain, while the definition engine's drain aborts the exchange.</summary>
 public sealed class VgnProvider : IDeviceProvider
@@ -49,12 +52,18 @@ public sealed class VgnProvider : IDeviceProvider
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
 
-    /// <param name="caps">Optional read-only report lengths; unknown is accepted as in Python.</param>
+    /// <param name="caps">Read-only report lengths. Defaults to Windows' collection metadata on the
+    /// native (or shared cached) transport, as the other vendor readers do. OMNISOUND accepts
+    /// unknown lengths as in Python; the Turbo path needs them known.</param>
     public VgnProvider(IHidTransport transport, IGenericHidReportCaps? caps = null, IClock? clock = null)
     {
         this.transport = transport ?? throw new ArgumentNullException(nameof(transport));
-        this.caps = caps; monotonic = ProviderMonotonic.Resolve(null, clock);
+        this.caps = caps ?? (transport is HidApiNative or HidEnumerationCache ? new GenericWindowsReportCaps() : null);
+        monotonic = ProviderMonotonic.Resolve(null, clock);
     }
+
+    /// <summary>The report-length source in use (the registry wiring is pinned by tests).</summary>
+    internal IGenericHidReportCaps? ReportCaps => caps;
 
     public static byte[] MakeTurboRequest() { var r = new byte[ReportLength]; r[0] = TurboRequestId; r[1] = TurboCommand; return r; }
 
@@ -88,12 +97,20 @@ public sealed class VgnProvider : IDeviceProvider
     private static bool IsIo(Exception error) => error is IOException or ArgumentException or Win32Exception;
     private static int? Known(int? length) => length is > 0 ? length : null;
 
+    /// <summary>Windows' metadata for a collection, or null when there is no source or it fails.</summary>
+    private HidReportLengths? Lengths(HidDeviceInfo d)
+    {
+        if (caps is null) return null;
+        try { return caps.Get(d.Path); }
+        catch (Exception error) when (error is not OperationCanceledException) { diagnostics.Add("  report sizes: " + error.Message); return null; }
+    }
+
     private HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos)
     {
         foreach (var d in infos)
         {
             if (d.VendorId != Vid || d.ProductId != Pid || d.UsagePage != 0x000c || d.Usage != 0x0001) continue;
-            var lengths = caps?.Get(d.Path);
+            var lengths = Lengths(d);
             if ((Known(lengths?.Input) ?? ReadLength) < 3 || (Known(lengths?.Output) ?? ReportLength) < ReportLength - 1) continue;
             return d;
         }
@@ -135,10 +152,18 @@ public sealed class VgnProvider : IDeviceProvider
         {
             var mine = infos.Where(x => x.VendorId == TurboVid && x.ProductId == pid).ToArray();
             if (mine.Length == 0) { turboLast.Remove(pid); continue; }
-            var d = mine.FirstOrDefault(x => x.UsagePage == 0xffc1 && x.Usage == 0x0001 && TurboLengthsFit(x));
+            HidDeviceInfo? d = null; HidReportLengths? metadata = null;
+            foreach (var x in mine)
+            {
+                if (x.UsagePage != 0xffc1 || x.Usage != 0x0001) continue;
+                token.ThrowIfCancellationRequested(); var lengths = Lengths(x);
+                // Known other sizes rule the collection out before it is opened; unknown waits for the handle.
+                if (Known(lengths?.Input) is int i && i != ReportLength || Known(lengths?.Output) is int o && o != ReportLength) continue;
+                d = x; metadata = lengths; break;
+            }
             if (d is null) { diagnostics.Add($"[VGN Turbo] pid={pid:x4}: no 64-byte ffc1:0001 collection; nothing opened"); continue; }
             diagnostics.Add($"[VGN Turbo] pid={pid:x4} '{name}' iface={d.InterfaceNumber}");
-            int? level = QueryTurbo(d.Path, token); token.ThrowIfCancellationRequested();
+            int? level = QueryTurbo(d.Path, metadata, token); token.ThrowIfCancellationRequested();
             string key = $"vgn:{pid:x4}";
             if (level is > 0) { turboLast[pid] = (level.Value, monotonic()); result.Add(new(key, name, level, false, true, "vgn", Kind: "mouse", ChargingKnown: false)); continue; }
             if (level == 0) diagnostics.Add("  the mouse is asleep");
@@ -148,19 +173,23 @@ public sealed class VgnProvider : IDeviceProvider
         }
     }
 
-    private bool TurboLengthsFit(HidDeviceInfo d)
-    {
-        var lengths = caps?.Get(d.Path);
-        return (Known(lengths?.Input) ?? ReportLength) == ReportLength && (Known(lengths?.Output) ?? ReportLength) == ReportLength;
-    }
-
-    private int? QueryTurbo(byte[] path, CancellationToken token)
+    private int? QueryTurbo(byte[] path, HidReportLengths? metadata, CancellationToken token)
     {
         IHidDevice dev;
         try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); }
         catch (Exception error) when (IsIo(error)) { diagnostics.Add("  open: " + error.Message); return null; }
         try
         {
+            // The live sizes must be known and exactly 64 bytes each way before anything is written:
+            // the opened handle's own lengths first, else Windows' metadata for the path. Never assumed.
+            HidReportLengths? live;
+            try { token.ThrowIfCancellationRequested(); live = dev.GetReportLengths() ?? metadata; }
+            catch (Exception error) when (IsIo(error)) { live = metadata; }
+            if (live is not { Input: ReportLength, Output: ReportLength })
+            {
+                diagnostics.Add(live is null ? "  report sizes unknown; nothing sent" : $"  report sizes in={live.Input} out={live.Output}, not 64; nothing sent");
+                return null;
+            }
             int written;
             try { token.ThrowIfCancellationRequested(); written = dev.Write(MakeTurboRequest()); }
             catch (Exception error) when (IsIo(error)) { diagnostics.Add("  write: " + error.Message); return null; }

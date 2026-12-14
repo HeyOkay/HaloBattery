@@ -3183,6 +3183,9 @@ From `src/drivers/ajazz_aula_receivers.cpp` PollVgnTurbo (protocol from MyFinder
     write  B3 06 00 ...
     read   B4 06 .. [20]    bits 0-6 = percent, 0 = the mouse is asleep
 
+The query is written only when the collection's input and output reports are
+known to be 64 bytes: the opened handle's own sizes, else the sizes Windows reports
+for the collection. A collection whose sizes are unknown or different gets nothing.
 No charging state is known. An asleep or silent mouse keeps its last level greyed
 for 300 seconds.
 
