@@ -582,12 +582,68 @@ public sealed class BhHeadsetBrandsTests
         transport.Clock.Now += 30;
         Assert.Equal(statuses.Select(s => s.Key).Order(StringComparer.Ordinal), (await provider.PollAsync()).Select(s => s.Key).Order(StringComparer.Ordinal));
         Assert.Equal(6, factory.Writes.Count);
-        // Receiver A unplugged: B is the only receiver now and its repeated reading takes the plain key.
-        transport.Infos.RemoveAll(info => info.Path.SequenceEqual(System.Text.Encoding.Latin1.GetBytes(Stinger2A)) || info.Path.SequenceEqual(System.Text.Encoding.Latin1.GetBytes(Stinger2A2)));
+    }
+
+    private static void UnplugStinger2(BhPortTransport transport, params string[] paths) =>
+        transport.Infos.RemoveAll(info => paths.Any(path => info.Path.SequenceEqual(System.Text.Encoding.Latin1.GetBytes(path))));
+    private static (string Key, int Level)[] Stinger2Keys(IEnumerable<DeviceStatus> statuses) =>
+        [.. statuses.Select(s => (s.Key, s.Level ?? -1)).OrderBy(s => s.Key, StringComparer.Ordinal)];
+
+    [Fact]
+    public async Task Stinger2KeysStayWithTheirReceiverWhenTheOtherIsUnpluggedAndReplugged()
+    {
+        // Review on #788: the key used to follow the receiver's sort position, so with A unplugged B took A's plain
+        // key (and A's settings and history). Two receivers, then one, then two again.
+        var transport = new BhPortTransport(Info(0x03f0, 0x0d93, Stinger2A, 0xff90, 0x303, 3), Info(0x03f0, 0x0d93, Stinger2A2, 0xff90, 0x303, 3), Info(0x03f0, 0x0d93, Stinger2B, 0xff90, 0x303, 3));
+        var factory = Stinger2ByPath(transport.Clock, path => path == Stinger2B ? (byte)55 : (byte)80);
+        var provider = new HyperXProvider(transport, transport.Clock, factory);
+        Assert.Equal([("hyperx:0d93", 80), ("hyperx:0d93:8&5e6f7a8b&0", 55)], Stinger2Keys(await provider.PollAsync()));
+        // A unplugged: B's repeated reading, and its next fresh one, keep B's own key.
+        UnplugStinger2(transport, Stinger2A, Stinger2A2);
         transport.Clock.Now += 10;
-        var left = Assert.Single(await provider.PollAsync());
-        Assert.Equal(("hyperx:0d93", 55), (left.Key, left.Level));
-        Assert.Equal(6, factory.Writes.Count);
+        Assert.Equal([("hyperx:0d93:8&5e6f7a8b&0", 55)], Stinger2Keys(await provider.PollAsync()));
+        transport.Clock.Now += 61; int writes = factory.Writes.Count;
+        Assert.Equal([("hyperx:0d93:8&5e6f7a8b&0", 55)], Stinger2Keys(await provider.PollAsync()));
+        Assert.Equal(writes + 3, factory.Writes.Count);
+        // A plugged back in: it settles for 15 s, then takes its plain key again; B keeps its own.
+        transport.Infos.Add(Info(0x03f0, 0x0d93, Stinger2A, 0xff90, 0x303, 3));
+        Assert.Equal([("hyperx:0d93:8&5e6f7a8b&0", 55)], Stinger2Keys(await provider.PollAsync()));
+        transport.Clock.Now += 16;
+        Assert.Equal([("hyperx:0d93", 80), ("hyperx:0d93:8&5e6f7a8b&0", 55)], Stinger2Keys(await provider.PollAsync()));
+    }
+
+    [Fact]
+    public async Task Stinger2ReceiverPluggedInLaterGetsItsOwnKeyEvenWhenItSortsFirst()
+    {
+        var transport = new BhPortTransport(Info(0x03f0, 0x0d93, Stinger2B, 0xff90, 0x303, 3));
+        var factory = Stinger2ByPath(transport.Clock, path => path == Stinger2B ? (byte)55 : (byte)80);
+        var provider = new HyperXProvider(transport, transport.Clock, factory);
+        Assert.Equal([("hyperx:0d93", 55)], Stinger2Keys(await provider.PollAsync()));
+        // A's instance sorts before B's, but B already holds the plain key and keeps it (A settles for 15 s first).
+        transport.Infos.Add(Info(0x03f0, 0x0d93, Stinger2A, 0xff90, 0x303, 3));
+        Assert.Equal([("hyperx:0d93", 55)], Stinger2Keys(await provider.PollAsync()));
+        transport.Clock.Now += 16;
+        Assert.Equal([("hyperx:0d93", 55), ("hyperx:0d93:8&1a2b3c4d&0", 80)], Stinger2Keys(await provider.PollAsync()));
+        // And once a receiver has its own key, it keeps it when the plain-key holder is gone.
+        UnplugStinger2(transport, Stinger2B);
+        transport.Clock.Now += 61;
+        Assert.Equal([("hyperx:0d93:8&1a2b3c4d&0", 80)], Stinger2Keys(await provider.PollAsync()));
+    }
+
+    [Fact]
+    public async Task Stinger2LoneReceiverMovedToAnotherPortKeepsThePlainKey()
+    {
+        // Another USB port gives the same receiver a new instance; with no other receiver around it is still the plain key.
+        var transport = new BhPortTransport(Info(0x03f0, 0x0d93, Stinger2A, 0xff90, 0x303, 3));
+        var factory = Stinger2ByPath(transport.Clock, _ => 64);
+        var provider = new HyperXProvider(transport, transport.Clock, factory);
+        Assert.Equal([("hyperx:0d93", 64)], Stinger2Keys(await provider.PollAsync()));
+        UnplugStinger2(transport, Stinger2A);
+        Assert.Empty(await provider.PollAsync());
+        transport.Infos.Add(Info(0x03f0, 0x0d93, Stinger2B, 0xff90, 0x303, 3));
+        Assert.Empty(await provider.PollAsync()); // settling
+        transport.Clock.Now += 16;
+        Assert.Equal([("hyperx:0d93", 64)], Stinger2Keys(await provider.PollAsync()));
     }
 
     [Fact]

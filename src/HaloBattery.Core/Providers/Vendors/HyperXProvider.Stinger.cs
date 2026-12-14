@@ -117,6 +117,9 @@ public sealed partial class HyperXProvider
     public const ushort Stinger2ProductId = 0x0d93;
     // The round limits live in Shared/GatedReceivers (shared with the Razer Barracuda X (2022) YS-Tech receivers).
     private readonly GatedReceivers stinger2 = new();
+    // Which receiver holds the plain key, and every receiver that was given a suffixed key (see PollStinger2).
+    private string? stinger2PlainReceiver;
+    private readonly HashSet<string> stinger2Suffixed = new(StringComparer.Ordinal);
     private byte[]? AskStinger2(IHyperXSession dev, int cmd, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -161,17 +164,24 @@ public sealed partial class HyperXProvider
     }
     private void PollStinger2(IReadOnlyList<HidDeviceInfo> infos, List<DeviceStatus> output, CancellationToken token)
     {
-        // One collection per physical receiver, each behind its own gate. The first receiver (ordinal order of its
-        // instance) keeps the plain key, so a single receiver's key is the same as before; any other receiver gets
-        // its instance appended, so two receivers never share a key.
+        // One collection per physical receiver, each behind its own gate. Keys follow the receiver, not its place in
+        // the list (review on #788): one receiver holds the plain key, so a single receiver's key is the same as
+        // before, and every other receiver gets its instance appended and keeps that key for as long as the app runs,
+        // also after the plain-key holder is unplugged, so it never takes over the holder's settings or history.
+        // While the holder is gone, the plain key goes to a receiver that has no key yet (the same receiver in
+        // another USB port gets a new instance); the holder gets it back when it returns and nobody took it.
+        // Only the instance identifies a receiver, so after a restart the first receiver seen holds the plain key.
         var receivers = infos.Where(d => d.ProductId == Stinger2ProductId && d.UsagePage == 0xff90 && d.Usage == 0x303)
             .GroupBy(d => Stinger2Receiver(d.Path), StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).ToArray();
         bool appRunning = stinger2.StartPoll(receivers.Select(g => g.Key));
+        if (stinger2PlainReceiver is null || !receivers.Any(g => g.Key == stinger2PlainReceiver))
+            stinger2PlainReceiver = receivers.Select(g => g.Key).FirstOrDefault(r => !stinger2Suffixed.Contains(r)) ?? stinger2PlainReceiver;
         for (int i = 0; i < receivers.Length; i++)
         {
             token.ThrowIfCancellationRequested();
             var d = receivers[i].First(); string receiver = receivers[i].Key;
-            string key = i == 0 ? $"hyperx:{Stinger2ProductId:x4}" : $"hyperx:{Stinger2ProductId:x4}:{receiver}";
+            bool plain = receiver == stinger2PlainReceiver; if (!plain) stinger2Suffixed.Add(receiver);
+            string key = plain ? $"hyperx:{Stinger2ProductId:x4}" : $"hyperx:{Stinger2ProductId:x4}:{receiver}";
             double now = monotonic();
             diagnostics.Add($"[HyperX] pid={Stinger2ProductId:x4} 'HyperX Cloud Stinger 2 Wireless' receiver={receiver} iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
             // A repeated reading carries the key this receiver has now (another receiver may have come or gone).
