@@ -11,6 +11,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - In Appearance, optionally show battery levels below taskbar widget icons
   with or without a percent sign. Labels are off by default.
 
+### Fixed
+
+- Restore contrast for active Standard widget icons in both themes while
+  keeping the same antialiasing and stroke widths.
+
 ## [2.1.0] - Unreleased
 
 ### Changed

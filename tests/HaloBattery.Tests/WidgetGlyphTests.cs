@@ -193,13 +193,22 @@ public sealed class WidgetGlyphTests
         using var glyphs = new WidgetGlyphs();
         using var bitmap = new SKBitmap(pixels, pixels, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var canvas = new SKCanvas(bitmap);
-        byte[] Render(bool light, WidgetReveal reveal)
+        byte[] Render(bool light, WidgetReveal reveal, int dip = 20)
         {
             canvas.Clear(SKColors.Transparent);
-            glyphs.Draw(canvas, Mouse, pixels / 2f, pixels / 2f, pixels, light, reveal, 20, 1, false);
+            glyphs.Draw(canvas, Mouse, pixels / 2f, pixels / 2f, pixels, light, reveal, 20, 1, false, dip);
             canvas.Flush();
             return bitmap.Bytes;
         }
+
+        var standardLight = Render(true, new(1), 16);
+        Assert.All(bitmap.Pixels, pixel => Assert.Equal(0, pixel.Red));
+        var standardDark = Render(false, new(1), 16);
+        Assert.All(bitmap.Pixels.Where(pixel => pixel.Alpha > 0), pixel => Assert.Equal(255, pixel.Red));
+        Assert.Equal(standardLight.Where((_, i) => i % 4 == 3), standardDark.Where((_, i) => i % 4 == 3));
+        Assert.Contains(bitmap.Pixels, pixel => pixel.Alpha is > 0 and < 135);
+        Assert.NotEqual(standardLight, Render(true, new(1, Sweep: .55f, Symbol: .4f), 16));
+        Assert.Equal(standardLight, Render(true, new(1), 16));
 
         var bright = Render(true, new(1));
         Assert.Contains(bitmap.Pixels, p => p.Alpha > 135 && p.Red is >= 26 and <= 34);
@@ -208,6 +217,9 @@ public sealed class WidgetGlyphTests
         Assert.Equal(bright.Where((_, i) => i % 4 == 3), dark.Where((_, i) => i % 4 == 3));
         Assert.NotEqual(bright, Render(true, new(1, Sweep: .55f, Symbol: .4f)));
         Assert.Equal(bright, Render(true, new(1)));
+        Assert.Equal(bright, Render(true, new(1), 24));
+        Assert.Equal(dark, Render(false, new(1), 24));
+        Assert.Equal(standardDark, Render(false, new(1), 16));
     }
 
     [Theory]
