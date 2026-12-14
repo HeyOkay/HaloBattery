@@ -11,6 +11,16 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - COUGAR Revenger Pro 8K on its 8K receiver (`3554:F517`, #743), read with the same CompX
   power query as the Revenger Pro 4K. The receiver id is shared by other brands, so only a
   receiver named "Revenger" gets the Cougar name. Unverified on hardware.
+- In Appearance, optionally show the battery level as digits below each
+  taskbar widget icon. Labels are off by default.
+
+### Fixed
+
+- Recover the taskbar widget when Explorer's content layer covers it and
+  the first attempt to restore its position has no effect.
+- Use white for active widget icons on a dark taskbar at every size and
+  restore contrast for Standard on a light taskbar. Antialiasing and stroke
+  widths are unchanged.
 
 ## [2.1.0] - Unreleased
 
