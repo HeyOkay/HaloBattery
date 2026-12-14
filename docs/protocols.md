@@ -1095,7 +1095,7 @@ Captured examples: `09 04 00 00 00 02 37 00 ... 0f` = 55 %, not charging; `09 04
 
 **Confirmed on hardware** by @jimchen5209 in #309, on the receiver and on the cable: the level matched the vendor app (80 %), charging showed 90 % and cleared to 85 % when unplugged, the sleeping receiver greyed out and came back, and with both transports connected the wired mouse was shown while the wireless one was greyed until the cable came out.
 
-The **iRocks M49R** receiver `14A5:C018` ("Compx" / "Wireless mouse 2K", [#748](https://github.com/HeyOkay/HaloBattery/issues/748)) has no `ff01` collection: interface 1 lists the standard CompX `ff02:0002` next to `ff03`-`ff06`, like the `3554` receivers. So it is read by the Pulsar/CompX reader with the same read-only `08 04` power query, not by the M31R path above; the M31R ids stay with their own reader. **Unverified** - a test build is out for #748.
+The **iRocks M49R** receiver `14A5:C018` ("Compx" / "Wireless mouse 2K", [#748](https://github.com/HeyOkay/HaloBattery/issues/748)) has no `ff01` collection: interface 1 lists the standard CompX `ff02:0002` next to `ff03`-`ff06`, like the `3554` receivers. So it is read by the Pulsar/CompX reader with the same read-only `08 04` power query, not by the M31R path above; the M31R ids stay with their own reader. **Confirmed on hardware** by the reporter of #748 with the test build: the M49R icon now appears with its level. Charging over the cable is not confirmed yet.
 
 ### Razer Basilisk V3 Pro, Razer Basilisk Ultimate
 

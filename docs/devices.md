@@ -125,7 +125,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [IO Graphite 2 Pro Wireless](protocols.md#bluetooth-devices-tested-on-the-1more-sonoflow-headset) | Bluetooth | Windows-dependent | Verified |  |
 | [IPI PIAO](protocols.md#piao) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [iRocks M31R](protocols.md#irocks-m31r) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
-| [iRocks M49R](protocols.md#irocks-m31r) | 2.4 GHz receiver | Reported | Unverified |  |
+| [iRocks M49R](protocols.md#irocks-m31r) | 2.4 GHz receiver | Reported | Verified | Charging not confirmed yet. |
 | [Keychron 1K Link mice (M1 / M2 / M2 mini / M3 / M3 mini / M6 / M7)](protocols.md#keychron-additions) | 1K receiver | Reported | Unverified |  |
 | [Keychron 4K Link mice](protocols.md#keychron-additions) | 4K receiver | Reported | Unverified |  |
 | [Keychron G4 (Ultra-Link 8K)](protocols.md#keychron-ultra-link-8k-keychron-m5) | 8K receiver | Reported | Verified |  |

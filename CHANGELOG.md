@@ -9,7 +9,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - iRocks M49R on its receiver (`14A5:C018`, #748), read with the CompX power query on
-  `ff02:0002`. The M31R keeps its own reader. Unverified on hardware.
+  `ff02:0002`. The M31R keeps its own reader. Confirmed on hardware by the
+  reporter; charging not confirmed yet.
 
 ### Changed
 
