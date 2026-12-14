@@ -283,7 +283,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [ATK N9 Pro](protocols.md#atk-n9-pro) | 2.4 GHz receiver | Reported | Verified |  |
 | [Audeze Maxwell](protocols.md#audeze-maxwell) | 2.4 GHz receiver or USB-C | USB-inferred | Verified |  |
 | [AULA A7Pro](protocols.md#aula-a7pro) | 2.4 GHz receiver or USB | USB-inferred | Unverified |  |
-| [Corsair HS80 Max v2 Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Verified | Level read; iCUE shows no percentage to compare. Charging unverified. |
+| [Corsair HS80 Max v2 Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Verified | Level read; iCUE shows no percentage to compare. Charging confirmed. |
 | [Corsair HS80 Max Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Unverified |  |
 | [Corsair HS80 RGB Wireless (original)](protocols.md#corsair-hs80-rgb-wireless-original-direct-usb-and-wireless-receiver) | 2.4 GHz receiver or USB | USB-inferred | Verified |  |
 | [Corsair Virtuoso Max Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Unverified |  |
