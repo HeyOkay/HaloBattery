@@ -100,7 +100,7 @@ public sealed partial class TrayApplication
     }
     private void CommitSettings(JsonObject next)
     {
-        if (disposed || !SettingsConfigTransaction.TryCommit(config, next, value => options.Demo || configStore.Save(value)))
+        if (disposed || !SettingsConfigTransaction.TryCommit(config, next, SaveSettings))
             throw new IOException("Config save failed.");
     }
     private void RefreshSettingsPresentation()
@@ -116,7 +116,7 @@ public sealed partial class TrayApplication
     }
     private void ApplyGlobalSetting(string key, JsonNode? value)
     {
-        if (!ConfigStore.IsValidSetting(key, value) || key == "disabled_providers") throw new ArgumentException("Invalid setting: " + key);
+        if (!ConfigStore.IsValidSetting(key, value) || key is "disabled_providers" or "widget_order") throw new ArgumentException("Invalid setting: " + key);
         if (key == "icon_theme" && (value is not JsonValue theme || !theme.TryGetValue<string>(out string? name) || name is not ("auto" or "white" or "black" or "windows" or "topbar")))
             throw new ArgumentException("Invalid icon theme.");
         if (key is "interval" or "low" && value is JsonValue number && number.TryGetValue<string>(out string? numeric))
@@ -230,7 +230,7 @@ public sealed partial class TrayApplication
     });
     private void NotifyUpdate(UpdateNotice notice)
     {
-        if (options.Demo || !Flag("notify", true)) return;
+        if (options.Demo || options.TaskbarWidget || !Flag("notify", true)) return;
         if (Flag("quiet_fullscreen", true) && userState.FullscreenAppRunning())
         {
             if (!heldUpdates.ContainsKey(notice.Kind) && heldUpdates.Count >= 16) heldUpdates.Remove(heldUpdates.Keys.First());

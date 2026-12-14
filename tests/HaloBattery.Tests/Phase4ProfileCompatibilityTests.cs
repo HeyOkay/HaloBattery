@@ -62,9 +62,15 @@ public sealed class Phase4ProfileCompatibilityTests : IDisposable
     {
         var expected = JsonNode.Parse(Config118)!.AsObject();
         Assert.False(expected.ContainsKey("update_auto")); // The1.18 fixture remains unchanged.
-        expected["update_auto"] = false; // Exactly one explicit opt-in default added since 1.18 (Python #631).
+        expected["update_auto"] = false;
+        expected["display_mode"] = "tray";
+        expected["widget_display"] = "one_ring";
+        expected["widget_size"] = "medium";
+        expected["widget_caption"] = false;
+        expected["widget_animation"] = "focus";
+        expected["widget_order"] = new JsonArray();
         var loaded = Load118();
-        Assert.Equal(23, ConfigStore.CreateDefaults().Count);
+        Assert.Equal(29, ConfigStore.CreateDefaults().Count);
         Assert.False(ConfigStore.CreateDefaults()["update_auto"]!.GetValue<bool>());
         foreach (var key in ConfigStore.CreateDefaults().Select(p => p.Key))
             Assert.True(JsonNode.DeepEquals(expected[key], loaded[key]), key);

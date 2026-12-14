@@ -53,9 +53,39 @@ scenarios using recorded 100 ns clock inputs via the existing awake-time
 injection. This checks how those dependencies affect provider behavior; it does
 not assert that the live Windows uptime clock equals a recorded value.
 Deliberate bug fixes may differ from a recorded Python result; document each changed expectation at
-the adapter and in `CHANGELOG.md` rather than weakening the reference corpus.
+the adapter and in a [changelog fragment](../changelog.d/README.md).
 
 ## Clean release publication and packaging
+
+### Prepare the changelog
+
+Each user-visible PR adds one [Markdown file](../changelog.d/README.md).
+The Tests job validates these files and shows combined pending notes in its
+summary. PRs must add exactly one new fragment unless a maintainer applies
+`skip-changelog` for internal work. Pre-release builds append pending entries to the candidate's release notes.
+Neither operation changes the checkout.
+
+On the release branch, start with committed fragments and set the intended
+`HaloBatteryReleaseVersion` in `Directory.Build.props`. Run from the repository root:
+
+```powershell
+./tools/changelog.ps1              # read-only preview
+./tools/changelog.ps1 -Prepare     # fold entries into the versioned candidate
+git diff -- CHANGELOG.md changelog.d
+```
+
+Preparation creates or extends the leading `## [X.Y.Z] - Unreleased` section.
+It preserves previous releases and removes the consumed fragments from the
+working tree. Include their deletions in the release preparation PR into
+`pre-release` and label that PR `skip-changelog`. Re-run preparation
+if more fragments arrive before the release date is set.
+
+Review the bundled summary and translations below, update the reviewed pin
+and run `./scripts/verify_whats_new.ps1`. When finalizing, replace the heading's
+`Unreleased` marker with the release date and point its comparison link at
+the release tag. The integration PR into main and the stable release-notes
+generator both reject pending fragments. The same-repository `pre-release`
+to `main` PR needs no new fragment and cannot bypass that check with a label.
 
 ### Bundled What's new
 
@@ -63,7 +93,8 @@ the adapter and in `CHANGELOG.md` rather than weakening the reference corpus.
 embedded in the application. Review its five items in every registered locale
 when preparing a release. Its release and locale versions must match the canonical
 version; an ordinary build fails if they are left behind during a version bump.
-The summary links to `releases/tag/v<version>` in the canonical repository.
+Stable builds link to `releases/tag/v<version>`. Pre-release builds link to the
+versioned changelog section on `pre-release` before a stable tag exists.
 
 `scripts/verify_whats_new.ps1` also validates the locale/section structure and the
 SHA-256 of the corresponding changelog body (UTF-8, LF, trimmed plus one final LF).
@@ -113,8 +144,8 @@ The artifact contract remains compatible with 1.18.0:
 | --- | --- |
 | Stable ZIP | `HaloBattery-2.0.0.zip` |
 | Stable installer | `HaloBattery-2.0.0-setup.exe` |
-| Pre-release ZIP | `HaloBattery-2.0.0-pre-<7-hex-commit>.zip` |
-| Pre-release installer | `HaloBattery-2.0.0-pre-<7-hex-commit>-setup.exe` |
+| Pre-release ZIP | `HaloBattery-2.1.0-pre-<7-hex-commit>.zip` |
+| Pre-release installer | `HaloBattery-2.1.0-pre-<7-hex-commit>-setup.exe` |
 | Checksums | `SHA256SUMS.txt`, ASCII `sha256 *filename`, ZIP then installer |
 
 The ZIP retains one `HaloBattery/` root. Entries have sorted names and fixed
@@ -166,7 +197,7 @@ The application pins runtime/targeting pack 10.0.15 and Windows SDK package
 as a separate dependency update. Do not pass AssemblyName, global RID or global
 AOT overrides into library projects. Keep dynamic XAML and generated JSON roots.
 `HaloBatteryReleaseVersion` in `Directory.Build.props` is the canonical version
-(currently 2.0.0); change it only through a release PR.
+for packaging. Change it only through a release PR.
 
 ## Installer verification and upgrades
 
@@ -215,7 +246,7 @@ changed or checked by a local build.
 
 Pushes to `pre-release` build artifacts without publishing. A maintainer can
 explicitly select `publish_prerelease=true` for that branch to publish a unique
-`pre-2.0.0-<commit>-<run>-<attempt>` tag/release. The publisher refuses existing
+`pre-2.1.0-<commit>-<run>-<attempt>` tag/release. The publisher refuses existing
 tags/releases and never rewrites old candidates. The normal stable updater
 continues to consume the latest stable release. Interrupted drafts are retained
 for inspection rather than automatically overwritten or deleted.
