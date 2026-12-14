@@ -294,6 +294,10 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [NuPhy Kick75](protocols.md#nuphy-kick75-io-24-ghz-dongle) | 2.4 GHz receiver | Reported | Unverified |  |
 | [NuPhy WH80](protocols.md#nuphy) | USB | Reported | Unverified |  |
 | [NUT65](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [PMO 80](protocols.md#pmo-hub-keyboards-pmo-wave-75-aurora-80-pmo-p75-pmo-80) | 2.4 GHz receiver or USB | Not reported | Unverified |  |
+| [PMO Aurora 80](protocols.md#pmo-hub-keyboards-pmo-wave-75-aurora-80-pmo-p75-pmo-80) | 2.4 GHz receiver or USB | Not reported | Unverified |  |
+| [PMO P75](protocols.md#pmo-hub-keyboards-pmo-wave-75-aurora-80-pmo-p75-pmo-80) | 2.4 GHz receiver or USB | Not reported | Unverified |  |
+| [PMO Wave 75](protocols.md#pmo-hub-keyboards-pmo-wave-75-aurora-80-pmo-p75-pmo-80) | 2.4 GHz receiver or USB | Not reported | Unverified |  |
 | [Razer BlackWidow V3 Mini / V4 Mini / V4 Tenkeyless HyperSpeed](protocols.md#razer-deathstalker-v2-pro-blackwidow-v3-mini-v4-mini-and-v4-tenkeyless-hyperspeed) | HyperSpeed receiver or USB | Reported | Unverified |  |
 | [Razer BlackWidow V3 Pro](protocols.md#razer-blackwidow-v3-pro) | HyperSpeed receiver or USB | Reported | Unverified |  |
 | [Razer BlackWidow V4 Low-profile HyperSpeed](protocols.md#razer-deathstalker-v2-pro-blackwidow-v3-mini-v4-mini-and-v4-tenkeyless-hyperspeed) | HyperSpeed receiver or USB | Reported | Partial | Receiver level confirmed; cable and charging unconfirmed. |

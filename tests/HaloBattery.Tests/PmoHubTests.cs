@@ -1,0 +1,102 @@
+using HaloBattery.Core.Providers.Vendors;
+using HaloBattery.Core.Transport;
+using static HaloBattery.Tests.BhFixtures;
+
+namespace HaloBattery.Tests;
+
+// PMO Hub keyboards: BatteryHub 1.1.4 src/drivers/via_dongle.cpp (1f964ae1). BatteryHub has no test
+// file for this driver; the frames follow its documented exchange (pmohub.cn protocol 1, Wave 75 RGB
+// capture): START reply AA 10 00 00 .. .. .. 55 00 B0 36 09 30, GET_BATTERY reply AA 30 00 00 .. 55 <pct>.
+public sealed class PmoHubTests
+{
+    private static byte[] Reply(int length, byte command, int status, params int[] tail)
+    {
+        var r = new byte[length]; r[1] = 0xaa; r[2] = command; r[8] = (byte)status;
+        for (int i = 0; i < tail.Length; i++) r[9 + i] = (byte)tail[i];
+        return r;
+    }
+    private static byte[] Start(int length, bool paired = true) => paired ? Reply(length, 0x10, 0x55, 0x00, 0xb0, 0x36, 0x09, 0x30) : Reply(length, 0x10, 0x55);
+    private static byte[] Battery(int length, int level) => Reply(length, 0x30, 0x55, level);
+    private static byte[] Stop(int length) => Reply(length, 0x11, 0x55);
+
+    private static HidDeviceInfo[] Layout(ushort pid, string prefix, string product = "Wireless 2.4G Dongle") =>
+    [
+        Info(0x36b0, pid, prefix + "-kbd", 0x0001, 0x0006, 0, product),
+        Info(0x36b0, pid, prefix + "-con", 0x000c, 0x0001, 1, product),
+        Info(0x36b0, pid, prefix, 0xff60, 0x0061, 1, product),
+    ];
+
+    [Fact]
+    public async Task DongleOpensASessionReadsTheBatteryAndNamesThePairedBoard()
+    {
+        var clock = new BhFakeClock(); var dongle = new BhScriptHid(clock, [Start(33)], [Battery(33, 78)], [Stop(33)]);
+        var hid = new BhPathTransport(Layout(0x3002, "rx"), new Dictionary<string, IHidDevice> { ["rx"] = dongle });
+        var s = Assert.Single(await new PmoHubProvider(hid, clock).PollAsync());
+        Assert.Equal(("pmo:36b0:3009", "PMO Wave 75", 78, false, "2.4 GHz receiver", "keyboard"), (s.Key, s.Name, s.Level, s.ChargingKnown, s.Via, s.Kind));
+        Assert.Equal([PmoHubProvider.Frame(33, 0x10, 0x18), PmoHubProvider.Frame(33, 0x30, 0x18), PmoHubProvider.Frame(33, 0x11, 0x18)], dongle.Sent);
+        Assert.Equal(Pad(Bytes(0, 0xaa, 0x10, 0, 0, 0x18), 33), PmoHubProvider.Frame(33, 0x10, 0x18));
+        Assert.Equal(["rx"], hid.Opened);
+    }
+
+    [Fact]
+    public async Task CableUsesTheLongSessionLengthAndTheDongleIsThenLeftAlone()
+    {
+        var clock = new BhFakeClock();
+        var cable = new BhScriptHid(clock, [Start(65, paired: false)], [Battery(65, 64)], [Stop(65)]); var dongle = new BhScriptHid(clock);
+        var hid = new BhPathTransport([.. Layout(0x3002, "rx"), .. Layout(0x3009, "cable", "WAVE 75")], new Dictionary<string, IHidDevice> { ["rx"] = dongle, ["cable"] = cable });
+        var s = Assert.Single(await new PmoHubProvider(hid, clock).PollAsync());
+        Assert.Equal(("pmo:36b0:3009", "PMO Wave 75", 64, "USB cable"), (s.Key, s.Name, s.Level, s.Via));
+        Assert.Equal(PmoHubProvider.Frame(65, 0x10, 0x38), cable.Sent[0]);
+        Assert.Equal(["cable"], hid.Opened);
+    }
+
+    [Fact]
+    public async Task RefusedStartIsClosedAndNoBatteryIsAsked()
+    {
+        var clock = new BhFakeClock(); var dongle = new BhScriptHid(clock, [Reply(33, 0x10, 0x0f)], [Stop(33)]);
+        var hid = new BhPathTransport(Layout(0x3002, "rx"), new Dictionary<string, IHidDevice> { ["rx"] = dongle });
+        Assert.Empty(await new PmoHubProvider(hid, clock).PollAsync());
+        Assert.Equal([PmoHubProvider.Frame(33, 0x10, 0x18), PmoHubProvider.Frame(33, 0x11, 0x18)], dongle.Sent);
+    }
+
+    [Fact]
+    public async Task UrxDongleIsNeverSentPmoFrames()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Layout(0x3002, "rx", "URX Core75 Wireless"), new Dictionary<string, IHidDevice> { ["rx"] = new BhScriptHid(clock) });
+        Assert.Empty(await new PmoHubProvider(hid, clock).PollAsync());
+        Assert.Empty(hid.Opened);
+    }
+
+    [Fact]
+    public async Task SilentDongleBacksOffAndKeepsTheLastLevelAsleep()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Layout(0x3002, "rx"), new Dictionary<string, IHidDevice> { ["rx"] = new BhScriptHid(clock, [Start(33)], [Battery(33, 50)], [Stop(33)]) });
+        var provider = new PmoHubProvider(hid, clock);
+        Assert.Single(await provider.PollAsync());
+        var silent = new BhScriptHid(clock);
+        hid.Devices = new Dictionary<string, IHidDevice> { ["rx"] = silent };
+        var kept = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pmo:36b0:3009", 50, false, true), (kept.Key, kept.Level, kept.Online, kept.Asleep));
+        int sent = silent.Sent.Count;   // two STARTs, then the closing STOP without waiting
+        Assert.Equal(3, sent);
+        Assert.Single(await provider.PollAsync());
+        Assert.Equal(sent, silent.Sent.Count);   // backing off: not asked again within 30 s
+        clock.UnixSeconds += PmoHubProvider.AsleepKeepSeconds + 1;
+        Assert.Empty(await provider.PollAsync());
+    }
+
+    [Fact]
+    public async Task OtherCollectionsAndImplausibleLevelsAreRefused()
+    {
+        var clock = new BhFakeClock();
+        HidDeviceInfo[] wrongInterface = [Info(0x36b0, 0x3002, "rx2", 0xff60, 0x0061, 2)];
+        var hid = new BhPathTransport(wrongInterface, new Dictionary<string, IHidDevice>());
+        Assert.Empty(await new PmoHubProvider(hid, clock).PollAsync());
+        Assert.Empty(hid.Opened);
+        Assert.Null(PmoHubProvider.ParseBattery(Battery(33, 101), 33));
+        Assert.Null(PmoHubProvider.ParseBattery(Reply(33, 0x30, 0x0f, 50), 33));
+        Assert.Null(PmoHubProvider.PairedPid(Reply(33, 0x10, 0x55, 0x00, 0x5d, 0x34, 0x09, 0x30), 33));
+    }
+}

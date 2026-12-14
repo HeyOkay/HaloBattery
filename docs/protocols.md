@@ -3197,6 +3197,30 @@ BatteryHub reads the dongle through its layout auto-detect pass, covered only
 by a unit test (66 %); neither BatteryHub nor Halo has tested it on hardware.
 Source: BatteryHub `src/drivers/nuphy.cpp` and `src/drivers/autodetect.cpp`.
 
+### PMO Hub keyboards (PMO Wave 75, Aurora 80, PMO P75, PMO 80)
+
+**Connection:** the shared "Wireless 2.4G Dongle" `36B0:3002`, or the
+keyboard's USB cable (`36B0:3009` Wave 75, `3004` Aurora 80, `302B` PMO P75,
+`3012` PMO 80). Interface 1, vendor collection `FF60:0061`, equal input and
+output reports: 33 bytes on the dongle, 65 on the cable (report id 0 + payload).
+
+    START_COMM   00 | AA 10 00 00 <len> ..   len = payload - 8 (18 dongle, 38 cable)
+                 reply AA 10 00 00 .. .. .. 55 00 B0 36 <pid lo> <pid hi>   paired keyboard (dongle)
+    GET_BATTERY  00 | AA 30 00 00 18 ..      reply AA 30 00 00 .. .. .. 55 <percent>
+    STOP_COMM    00 | AA 11 00 00 <len> ..   always sent to close the session
+
+`0F` instead of `55` is an error (GET_BATTERY without START answers it). The
+byte after the percent is not a usable charging flag. The first START is
+repeated once while the link wakes up. A keyboard on its cable leaves the
+dongle silent, so the dongle is not asked while a cable answers; a silent
+dongle is asked again after 30 s doubling to 300 s, and its last level stays
+greyed as asleep for up to 30 minutes. The dongle and the cable share the key
+of the paired keyboard. A dongle whose product string names URX or Core75 is
+left to the [URX Core75](#urx-core75-24-ghz) VIA reader and never gets these
+frames. Source: BatteryHub `src/drivers/via_dongle.cpp` (from a reverse
+engineering of pmohub.cn's web driver, protocol 1); BatteryHub tested the
+Wave 75 RGB on the dongle and the cable, not the other boards.
+
 ## Additional enabled device protocols
 
 ### Standard HID battery
