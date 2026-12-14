@@ -25,19 +25,20 @@ internal static class NativeSurfaceInterop
     [StructLayout(LayoutKind.Sequential)] private struct ACCENT {internal int State,Flags;internal uint Color;internal int Animation;}
     [StructLayout(LayoutKind.Sequential)] private struct COMPOSITION {internal int Attribute;internal nint Data;internal int Size;}
     [StructLayout(LayoutKind.Sequential)] internal struct MARGINS {internal int Left,Right,Top,Bottom;}
+    [StructLayout(LayoutKind.Sequential)] private struct APPBARDATA {internal uint Size;internal nint Window;internal uint CallbackMessage,Edge;internal RECT Rect;internal nint LParam;}
+    [DllImport("shell32",ExactSpelling=true)] private static extern nuint SHAppBarMessage(uint message,ref APPBARDATA data);
     internal static RECT WorkArea(int x,int y)=>PopupMonitor(x,y).Work;
     internal static MONITORINFO PopupMonitor(int x,int y)
     {
-        nint monitor=MonitorFromPoint(new(x,y),2);var info=new MONITORINFO{Size=(uint)Marshal.SizeOf<MONITORINFO>()};GetMonitorInfoW(monitor,ref info);
-        info.Work=NativeTaskbarGeometry.ExcludeTaskbar(info.Monitor,info.Work,TaskbarBounds(monitor));return info;
+        nint monitor=MonitorFromPoint(new(x,y),2);var info=new MONITORINFO{Size=(uint)Marshal.SizeOf<MONITORINFO>()};
+        if(!GetMonitorInfoW(monitor,ref info))return info;
+        info.Work=NativeTaskbarGeometry.ExcludeAutoHideBars(info.Monitor,info.Work,AutoHideBarBounds);return info;
     }
-    private static RECT? TaskbarBounds(nint monitor)
+    private static RECT? AutoHideBarBounds(RECT monitor,HaloBattery.Core.Presentation.TrayTaskbarEdge edge)
     {
-        nint shell=FindWindowW("Shell_TrayWnd",null);
-        if(shell!=0&&IsWindowVisible(shell)&&MonitorFromWindow(shell,2)==monitor&&GetWindowRect(shell,out var primary))return primary;
-        for(nint next=FindWindowExW(0,0,"Shell_SecondaryTrayWnd",null);next!=0;next=FindWindowExW(0,next,"Shell_SecondaryTrayWnd",null))
-            if(IsWindowVisible(next)&&MonitorFromWindow(next,2)==monitor&&GetWindowRect(next,out var secondary))return secondary;
-        return null;
+        var data=new APPBARDATA{Size=(uint)Marshal.SizeOf<APPBARDATA>(),Edge=NativeTaskbarGeometry.AppBarEdge(edge),Rect=monitor};
+        nint bar=(nint)SHAppBarMessage(11,ref data); // ABM_GETAUTOHIDEBAREX
+        return bar!=0&&IsWindowVisible(bar)&&GetWindowRect(bar,out var rect)?rect:null;
     }
     internal static HaloBattery.Core.Presentation.TrayTaskbarEdge TaskbarEdge(int x,int y)
     {
