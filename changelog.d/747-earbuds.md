@@ -10,4 +10,5 @@
   names no model, so the entries are called "Fast Pair earbuds".
 - Both share one listen-only Bluetooth LE watcher (passive mode: nothing is sent,
   nothing connects). It runs only while at least one of them is on; turning a reader
-  off stops it at once and forgets what it heard.
+  off stops it at once and forgets what it heard, and nothing heard before the PC
+  went to sleep is shown after it wakes.

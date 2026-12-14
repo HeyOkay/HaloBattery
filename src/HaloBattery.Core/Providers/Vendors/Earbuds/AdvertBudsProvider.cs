@@ -232,6 +232,9 @@ public abstract class AdvertBudsProvider : IBackgroundDeviceProvider
         lock (gate) ClearLocked();
     }
 
+    /// <summary>Sleep also drops the rows the coordinator already shows for this reader.</summary>
+    public bool ForgetsReadings => true;
+
     private void ClearLocked()
     {
         best.Clear(); cases.Clear(); weak.Clear(); ignored.Clear();

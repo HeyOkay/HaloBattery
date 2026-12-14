@@ -471,6 +471,46 @@ public sealed class EarbudProviderTests
     }
 
     [Fact]
+    public async Task AFallbackPollsReadingIsNotShownAfterSleepAndResume()
+    {
+        // Review on #747: Suspend made the provider forget, but the coordinator still merged the
+        // rows that poll had published. After resume, with no new advertisement and the next
+        // publication held back, the earbuds and case must be gone; a watch that then fails
+        // must not bring them back as stale rows either.
+        var api = new FakeBleWatcherApi { FailStart = new IOException("The Bluetooth LE advertisement watcher is aborted (Bluetooth off?).") };
+        var hub = new BleAdvertisementHub(api);
+        var airPods = new AirPodsProvider(hub, listenFirst: TimeSpan.FromSeconds(5), republish: BudsRig.Quiet, coalesce: TimeSpan.Zero);
+        var time = new Seconds();
+        using var polling = new PollingCoordinator([new(airPods)], time);
+        for (int failed = 1; failed <= 3; failed++)
+        {
+            long revision = polling.Snapshot.Revision;
+            Interlocked.Add(ref time.Now, 61);
+            await polling.PollOnceAsync();
+            await FakeBleWatcherApi.Until(() => api.Runs == failed && api.Running == 0 && polling.Snapshot.Revision > revision, $"failed watch {failed}");
+        }
+        api.FailStart = null;
+        Interlocked.Add(ref time.Now, 61);
+        var fallback = polling.PollOnceAsync();
+        await api.Started.WaitAsync(TimeSpan.FromSeconds(5));
+        api.Hear(FakeBleWatcherApi.Apple(Message(status: 0x75, pods: 0x99, flags: 0x76)));
+        await fallback.WaitAsync(TimeSpan.FromSeconds(10));
+        await FakeBleWatcherApi.Until(() => polling.Snapshot.Statuses.Count(s => s.Key.StartsWith("airpods", StringComparison.Ordinal)) == 2, "the fallback poll's reading");
+        await hub.Idle.WaitAsync(TimeSpan.FromSeconds(5));             // the one-shot listener has stopped
+        long before = polling.Snapshot.Revision;
+        polling.Suspend();
+        polling.Resume();                                              // no poll yet: the next publication is held back
+        var resumed = polling.Snapshot;
+        Assert.DoesNotContain(resumed.Statuses, s => s.Key.StartsWith("airpods", StringComparison.Ordinal));
+        Assert.True(resumed.Revision > before);                        // the tray's next snapshot copy sees the change
+        api.FailStart = new IOException("The Bluetooth LE advertisement watcher is aborted (Bluetooth off?).");
+        int runs = api.Runs;
+        await polling.PollOnceAsync();                                 // the first watch after resume fails
+        await FakeBleWatcherApi.Until(() => api.Runs == runs + 1 && api.Running == 0 && polling.Snapshot.Errors.Count == 1, "the failed watch after resume");
+        Assert.DoesNotContain(polling.Snapshot.Statuses, s => s.Key.StartsWith("airpods", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TheWholeRegistryFitsOneCoordinator()
     {
         var providers = ProviderRegistry.Create(hid: Substitute.For<IHidTransport>());

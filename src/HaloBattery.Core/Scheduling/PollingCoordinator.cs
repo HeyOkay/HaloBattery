@@ -582,10 +582,23 @@ public sealed class PollingCoordinator : IDisposable
     {
         CancellationTokenSource[] cancellations;
         IBackgroundDeviceProvider[] background;
+        // Provider instances never change; read the opt-in outside the admission lock.
+        var forgetting = _slots.Select(slot => slot.Registration.Provider is IBackgroundDeviceProvider provider && ForgetsSafely(provider)).ToArray();
         lock (_gate)
         {
             _suspended = true; _epoch++; _fresh.Clear(); cancellations = ActiveCancellations();
             background = _slots.Select(slot => slot.Registration.Provider).OfType<IBackgroundDeviceProvider>().ToArray();
+            // The provider forgets its cache below; its rows already published here go too, or
+            // a finished one-shot read would stay on screen after resume until the next
+            // publication, and a failed watch would keep it as stale (review on #747).
+            bool dropped = false;
+            for (int index = 0; index < _slots.Length; index++)
+                if (forgetting[index] && _slots[index].Statuses.Length > 0)
+                {
+                    _slots[index].Statuses = []; _slots[index].Aliases = System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+                    dropped = true;
+                }
+            if (dropped) _revision++;
         }
         foreach (var cancellation in cancellations) _ = CancelSafelyAsync(cancellation);
         // Sleep ends every listening session; nothing heard before it is shown after it.
@@ -593,6 +606,8 @@ public sealed class PollingCoordinator : IDisposable
     }
     private static void ForgetSafely(IBackgroundDeviceProvider provider)
     { try { provider.ForgetReadings(); } catch (Exception) { /* the next lease still starts its own session */ } }
+    private static bool ForgetsSafely(IBackgroundDeviceProvider provider)
+    { try { return provider.ForgetsReadings; } catch (Exception) { return false; } }
     public void Resume()
     {
         lock (_gate) { _suspended = false; foreach (Slot slot in _slots) { slot.Due = 0; slot.Failures = 0; } }

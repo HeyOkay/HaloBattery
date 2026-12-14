@@ -40,6 +40,30 @@ public sealed class BackgroundSchedulingTests
         }
         public void RequestBackgroundRefresh() => Interlocked.Increment(ref Refreshes);
         public void ForgetReadings() => Interlocked.Increment(ref Forgets);
+        public bool Forgetting;
+        public bool ForgetsReadings => Forgetting;
+    }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SleepDropsAFinishedFallbacksRowsOnlyForAReaderThatForgets(bool forgetting)
+    {
+        // Review on #747: Suspend told the provider to forget, but its rows already published
+        // here stayed in the snapshot after resume until the next publication. A background
+        // reader that keeps its readings across sleep (the default) keeps its rows.
+        var provider = new Provider { Body = (_, _) => throw new IOException("fixture"), Forgetting = forgetting }; var time = new Time();
+        using var scheduler = new PollingCoordinator([new(provider)], time);
+        for (int watches = 1; watches <= 3; watches++)
+        { time.Seconds += 61; await UntilAsync(async () => { await scheduler.PollOnceAsync(); return provider.Watches == watches; }); }
+        time.Seconds += 61; await UntilAsync(async () => { await scheduler.PollOnceAsync(); return provider.Polls == 1 && scheduler.Snapshot.Statuses.Count == 1; });
+        long before = scheduler.Snapshot.Revision;
+        scheduler.Suspend(); scheduler.Resume();                    // no poll after resume yet
+        var resumed = scheduler.Snapshot;
+        if (forgetting) { Assert.Empty(resumed.Statuses); Assert.Equal(before + 1, resumed.Revision); Assert.NotNull(scheduler.SnapshotIfNewerThan(before)); }
+        else { Assert.Equal("one", Assert.Single(resumed.Statuses).Key); Assert.Equal(before, resumed.Revision); }
+        // The first watch after resume fails: an opted-in reader's old row does not come back as stale.
+        await UntilAsync(async () => { await scheduler.PollOnceAsync(); return provider.Watches == 4 && scheduler.Snapshot.Errors.Count == 1; });
+        Assert.Equal(forgetting ? 0 : 1, scheduler.Snapshot.Statuses.Count);
     }
     [Fact]
     public async Task TurningATypeOffOrSleepingTellsAFinishedBackgroundProviderToForget()
