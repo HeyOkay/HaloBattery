@@ -12,6 +12,13 @@ namespace HaloBattery.Core.Providers.Vendors;
 // protocol above was measured on, so a receiver whose product string contains
 // "AK980" is asked too, under its own key. Other boards on this dongle (GANSS
 // GS3075T, which answers a different query) are still left alone.
+// #781 review: the AK980 PRO and the AK980 V2 share the key `ajazz:ak980`, so a kept
+// reading remembers the product string of the receiver that answered and is only shown
+// greyed while a receiver with that same product string is present. Swapping the PRO for a
+// silent V2 (with or without a poll in between that sees no receiver) leaves the V2 icon
+// empty instead of showing the PRO's level. Absence alone still keeps the reading, so the
+// same receiver plugged back within 300 s shows it greyed as before. With both receivers
+// plugged in, the icon is named after the receiver whose level it shows.
 public sealed class AttackSharkX66Provider : IDeviceProvider
 {
     private sealed record Model(string Match, string Key, string Fallback);
@@ -30,12 +37,12 @@ public sealed class AttackSharkX66Provider : IDeviceProvider
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
-    private Dictionary<string, (int Level, double When)> last = new(StringComparer.Ordinal);
+    private Dictionary<string, (int Level, double When, string? Product)> last = new(StringComparer.Ordinal);
     public string Name => "attackshark_x66";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public AttackSharkX66Provider(IHidTransport transport, IClock? clock = null, bool? nativeWriteErrorsAsNegative = null)
     { this.transport = transport; this.clock = clock ?? new SystemClock(); this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative; }
-    public (int Level, double When)? SnapshotLast(string key = "attackshark:x66") => last.TryGetValue(key, out var value) ? value : null;
+    public (int Level, double When)? SnapshotLast(string key = "attackshark:x66") => last.TryGetValue(key, out var value) ? (value.Level, value.When) : null;
     public static byte[] MakeRequest() { var r = new byte[33]; r[1] = 0x20; r[2] = 1; r[32] = 0x21; return r; }
     public static byte[] StripId(ReadOnlySpan<byte> data) => data.Length == 33 && data[0] == 0 ? data[1..].ToArray() : data.ToArray();
     public static int? ParseReply(ReadOnlySpan<byte> r)
@@ -44,7 +51,7 @@ public sealed class AttackSharkX66Provider : IDeviceProvider
     private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
     private async Task<T> Guarded<T>(Func<T> operation, CancellationToken token)
     {
-        await gate.WaitAsync(token).ConfigureAwait(false); var before = new Dictionary<string, (int Level, double When)>(last, StringComparer.Ordinal);
+        await gate.WaitAsync(token).ConfigureAwait(false); var before = new Dictionary<string, (int Level, double When, string? Product)>(last, StringComparer.Ordinal);
         try { token.ThrowIfCancellationRequested(); var result = operation(); token.ThrowIfCancellationRequested(); return result; }
         catch { last = before; throw; } finally { gate.Release(); }
     }
@@ -87,11 +94,13 @@ public sealed class AttackSharkX66Provider : IDeviceProvider
             foreach (var d in group)
             {
                 var level = Ask(d.Path, token); token.ThrowIfCancellationRequested(); if (level is null) continue;
-                double when = clock.UnixSeconds; token.ThrowIfCancellationRequested(); last[key] = (level.Value, when);
-                result.Add(new(key, name, level, false, true, "attackshark", Kind: "keyboard", WakeOnInput: true, ChargingKnown: false)); read = true; break;
+                double when = clock.UnixSeconds; token.ThrowIfCancellationRequested(); last[key] = (level.Value, when, d.Product);
+                result.Add(new(key, DisplayName(d.Product), level, false, true, "attackshark", Kind: "keyboard", WakeOnInput: true, ChargingKnown: false)); read = true; break;
             }
             if (read) continue;
-            double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); bool keep = last.TryGetValue(key, out var old) && now - old.When < 300;
+            double now = clock.UnixSeconds; token.ThrowIfCancellationRequested();
+            bool keep = last.TryGetValue(key, out var old) && now - old.When < 300 && group.Any(d => string.Equals(d.Product, old.Product, StringComparison.Ordinal));
+            if (keep) name = DisplayName(old.Product);
             result.Add(new(key, name, keep ? old.Level : null, false, false, "attackshark", Kind: "keyboard", WakeOnInput: keep, ChargingKnown: false));
         }
         return result;

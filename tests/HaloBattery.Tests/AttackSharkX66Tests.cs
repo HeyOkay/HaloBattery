@@ -105,4 +105,44 @@ public sealed class AttackSharkX66Tests
         for (int i = 0; i < 6; i++) s.Add(Read(33, 300)); s.Add(Close()); var t = new KeyboardTransactionsTransport(s); var p = new AttackSharkX66Provider(t, t.Clock);
         Assert.Null(await p.AskAsync(dongle[7].Path)); Assert.Single(p.Diagnostics, line => line == "    other reply: 55 10 18 00 40"); t.Complete();
     }
+
+    // #781 review: the AK980 PRO and the AK980 V2 share the key ajazz:ak980. A silent receiver
+    // whose answer is refused (write -1) must not show the level another receiver gave.
+    private static void Silent(List<HidReplayStep> s, HidDeviceInfo a) { s.Add(Open(a)); s.Add(Write(SonixRequest(), result: -1)); s.Add(Close()); }
+
+    [Fact]
+    public async Task UnpluggingTheProAndPluggingInASilentV2DoesNotShowTheProLevelButTheProReplugStillDoes()
+    {
+        var pro = Ak980Dongle(); var v2 = Ak980Dongle("AJAZZ AK980 V2 2.4G"); var s = new List<HidReplayStep> { Enum(0x0c45, pro) }; X66Query(s, pro[7], 54);
+        s.Add(Enum(0x0c45)); s.Add(Enum(0x0c45, v2)); Silent(s, v2[7]); s.Add(Enum(0x0c45, pro)); Silent(s, pro[7]);
+        var t = new KeyboardTransactionsTransport(s); var p = new AttackSharkX66Provider(t, t.Clock);
+        Assert.Equal(54, Assert.Single(await p.PollAsync()).Level); t.Clock.Milliseconds = 15000; Assert.Empty(await p.PollAsync()); t.Clock.Milliseconds = 30000;
+        var v = Assert.Single(await p.PollAsync()); Assert.Equal(("ajazz:ak980", "AJAZZ AK980 V2", (int?)null, false, false), (v.Key, v.Name, v.Level, v.Online, v.WakeOnInput));
+        t.Clock.Milliseconds = 45000; var back = Assert.Single(await p.PollAsync()); Assert.Equal(("AJAZZ AK980 PRO", (int?)54, false, true), (back.Name, back.Level, back.Online, back.WakeOnInput)); t.Complete();
+    }
+
+    [Fact]
+    public async Task SwappingTheProForASilentV2BetweenTwoPollsDoesNotShowTheProLevel()
+    {
+        var pro = Ak980Dongle(); var v2 = Ak980Dongle("AJAZZ AK980 V2 2.4G"); var s = new List<HidReplayStep> { Enum(0x0c45, pro) }; X66Query(s, pro[7], 54); s.Add(Enum(0x0c45, v2)); Silent(s, v2[7]);
+        var t = new KeyboardTransactionsTransport(s); var p = new AttackSharkX66Provider(t, t.Clock); await p.PollAsync(); t.Clock.Milliseconds = 15000;
+        var v = Assert.Single(await p.PollAsync()); Assert.Equal(("AJAZZ AK980 V2", (int?)null), (v.Name, v.Level)); Assert.Equal(54, p.SnapshotLast("ajazz:ak980")!.Value.Level); t.Complete();
+    }
+
+    [Fact]
+    public async Task AFailedEnumerationKeepsTheProReadingForTheSameReceiver()
+    {
+        var pro = Ak980Dongle(); var s = new List<HidReplayStep> { Enum(0x0c45, pro) }; X66Query(s, pro[7], 54); s.Add(Enum(0x0c45) with { Failure = new IOException("enumerate") }); s.Add(Enum(0x0c45, pro)); Silent(s, pro[7]);
+        var t = new KeyboardTransactionsTransport(s); var p = new AttackSharkX66Provider(t, t.Clock); await p.PollAsync(); var old = p.SnapshotLast("ajazz:ak980");
+        Assert.Empty(await p.PollAsync()); Assert.Equal(old, p.SnapshotLast("ajazz:ak980")); var r = Assert.Single(await p.PollAsync()); Assert.Equal(("AJAZZ AK980 PRO", (int?)54, false), (r.Name, r.Level, r.Online)); t.Complete();
+    }
+
+    [Fact]
+    public async Task WithBothReceiversPluggedInTheIconIsNamedAfterTheReceiverWhoseLevelItShows()
+    {
+        var v2 = Ak980Dongle("AJAZZ AK980 V2 2.4G").Select(d => d with { Path = [.. d.Path, (byte)'2'] }).ToArray(); var pro = Ak980Dongle(); var s = new List<HidReplayStep> { Enum(0x0c45, [.. v2, .. pro]) }; Silent(s, v2[7]); X66Query(s, pro[7], 54);
+        s.Add(Enum(0x0c45, [.. v2, .. pro])); Silent(s, v2[7]); Silent(s, pro[7]); var t = new KeyboardTransactionsTransport(s); var p = new AttackSharkX66Provider(t, t.Clock);
+        var live = Assert.Single(await p.PollAsync()); Assert.Equal(("AJAZZ AK980 PRO", (int?)54, true), (live.Name, live.Level, live.Online));
+        var held = Assert.Single(await p.PollAsync()); Assert.Equal(("AJAZZ AK980 PRO", (int?)54, false), (held.Name, held.Level, held.Online)); t.Complete();
+    }
 }
