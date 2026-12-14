@@ -406,8 +406,7 @@ internal sealed class TaskbarWidget : IDisposable
             var icon = device is null ? null : iconFor(device);
             if (previewLight is bool theme && icon is not null)
                 icon = icon with { Options = icon.Options with { LightTaskbar = theme } };
-            glyphs.Draw(target.Canvas, device, cx, bar.Height / 2f, grid.Glyph, light,
-                reveal, icon?.Options.LowThreshold ?? 20, scale,
+            glyphs.DrawButton(target.Canvas, device, cx, grid, light, reveal,
                 drag is not { Active: true } && pressed == slot && hover == slot, sizeDip,
                 icon, Math.Max(0, chargeFrame) / (double)IconRenderer.ChargingFrames);
         }
