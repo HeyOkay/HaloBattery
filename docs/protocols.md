@@ -3051,6 +3051,24 @@ capture). The shared receivers `05AC:024F`, `0C45:FEFE` and `342D:E411` stay
 with their existing Halo readers. Source: BatteryHub `src/drivers/sonix.cpp`
 and `tests/sonix_driver_test.cpp`.
 
+### CHERRY MX-LP 2.1 Compact Wireless
+
+**Connection:** 2.4 GHz dongle `046A:01B7` or USB cable `046A:01B2`, the same
+64-byte `FF1C:0092` collection and read-only status query as the
+[CHERRY MX 3.0S Wireless](#cherry-mx-30s-wireless) (report `04`, 16-bit sum of
+bytes 3..63 in bytes 1-2, type `1A`, payload `03 00 00 55`). The reply keeps type
+`1A` in byte 3, the level in byte 8 and a nonzero byte 9 while the keyboard is
+USB powered, shown as charging. A second `FF1C:0092` collection with 9-byte
+reports is not used. BatteryHub reports both ids tested on hardware: on the
+dongle an acknowledgement (type `AA`) came before the status reply
+`04 72 00 1A 03 00 00 55 21 00` (33 %), and the cable returned the same level
+with byte 9 = 1. The cable is asked first and wins when both are present; the
+model has its own key next to the MX 3.0S. A silent keyboard keeps its last level
+greyed as asleep for up to 30 minutes. The CHERRY PIXIU 75 receiver (`01E4`),
+where the community tool first verified this query, is not read by BatteryHub
+and is not claimed. Source: BatteryHub `src/drivers/cherry.cpp`,
+`tests/cherry_driver_test.cpp`.
+
 ## Additional enabled device protocols
 
 ### Standard HID battery

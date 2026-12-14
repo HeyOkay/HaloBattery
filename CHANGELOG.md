@@ -17,6 +17,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   SKN Qinglong, Spade65, Vortex NS75, W-SOFLE, WEIKAV Lucky65 V2 and MAX102, and
   the generic Wireless Link and wireless 2.4G dongles. Battery level only.
   Unverified on hardware; ported from BatteryHub.
+- CHERRY MX-LP 2.1 Compact Wireless on its 2.4 GHz dongle or USB cable, with
+  the USB-powered state shown as charging. Unverified on hardware in Halo;
+  ported from BatteryHub, which tested both connections.
 
 ## [2.1.0] - Unreleased
 

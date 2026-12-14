@@ -243,6 +243,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [AULA F87 Pro V2C](protocols.md#aula-keyboards) | 2.4 GHz receiver | Not reported | Verified |  |
 | [AULA F99 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard; charging unconfirmed. |
 | [CHERRY MX 3.0S Wireless](protocols.md#cherry-mx-30s-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |
+| [CHERRY MX-LP 2.1 Compact Wireless](protocols.md#cherry-mx-lp-21-compact-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [CIDOO QK104 PRO](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [CIDOO QK61](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [CM81 Zeno](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
