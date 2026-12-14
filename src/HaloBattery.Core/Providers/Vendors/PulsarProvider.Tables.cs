@@ -51,6 +51,9 @@ public sealed partial class PulsarProvider
             // confirmed by the owner against GravaStar's software on a 1.18 test build.
             [0xf54b] = "GravaStar Mercury X Pro (4K receiver)",
             [0xf549] = "GravaStar Mercury X Pro (wired)",
+            // #744: "Compx" / "incott 2K receiver", with the CompX ff02:0002 collection on
+            // interface 1 next to ff03-ff06, like the other 3554 receivers read here.
+            [0xf53e] = "INCOTT mouse (2K receiver)",
         },
         [0x35bb] = new Dictionary<ushort, string>
         {
