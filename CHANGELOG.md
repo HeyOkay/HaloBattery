@@ -4,29 +4,7 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
-
-### Added
-
-- iRocks M49R on its receiver (`14A5:C018`, #748), read with the CompX power query on
-  `ff02:0002`. The M31R keeps its own reader. Confirmed on hardware: the level is
-  within 4 % of the iRocks app and charging shows.
-- In Appearance, optionally show the battery level as digits below each
-  taskbar widget icon. Labels are off by default.
-
-### Changed
-
-- Tests: the Pulsar/CompX reader enumerates eight vendor ids instead of seven (iRocks `14A5`
-  added last), so the enumeration-count and cancellation tests expect 10 skipped lookups
-  and cancel after `14A5`.
-
-### Fixed
-
-- Recover the taskbar widget when Explorer's content layer covers it and
-  the first attempt to restore its position has no effect.
-- Use white for active widget icons on a dark taskbar at every size and
-  restore contrast for Standard on a light taskbar. Antialiasing and stroke
-  widths are unchanged.
+See [pending changes](changelog.d/) for entries awaiting the next release review.
 
 ## [2.1.0] - Unreleased
 
