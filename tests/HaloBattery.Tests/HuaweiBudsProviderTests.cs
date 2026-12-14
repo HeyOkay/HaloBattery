@@ -256,6 +256,24 @@ public sealed class HuaweiBudsProviderTests
     }
 
     [Fact]
+    public async Task AReadingShownBeforeSleepIsGoneAfterResume()
+    {
+        // Review on #780: Suspend made the reader forget, but the coordinator still showed the
+        // rows it had published. After resume, with the next publication held back (no poll
+        // yet), the earbuds and case must not be shown.
+        var rig = new Rig();
+        rig.Rfcomm.Next = () => FakeRfcomm.Replying(Rx);
+        rig.FreeBuds();
+        using var polling = new PollingCoordinator([new(rig.Provider)]);
+        var before = await polling.PollOnceAsync();                 // the watch's first publication
+        Assert.Equal(2, before.Statuses.Count(s => s.Key.StartsWith("huawei:", StringComparison.Ordinal)));
+        polling.Suspend();
+        polling.Resume();
+        Assert.DoesNotContain(polling.Snapshot.Statuses, s => s.Key.StartsWith("huawei:", StringComparison.Ordinal));
+        Assert.NotNull(polling.SnapshotIfNewerThan(before.Revision));
+    }
+
+    [Fact]
     public async Task AnOldListOfConnectedDevicesCountsAsNone()
     {
         var rig = new Rig();

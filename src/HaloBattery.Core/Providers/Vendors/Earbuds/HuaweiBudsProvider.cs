@@ -123,6 +123,9 @@ public sealed class HuaweiBudsProvider : IBackgroundDeviceProvider
         }
     }
 
+    /// <summary>Sleep also drops the rows the coordinator already shows for this reader.</summary>
+    public bool ForgetsReadings => true;
+
     // ---- one check: who is connected, at most one session, the entries
     internal async Task<(IReadOnlyList<DeviceStatus> Statuses, IReadOnlySet<string> Fresh)> CycleAsync(CancellationToken cancellationToken)
     {

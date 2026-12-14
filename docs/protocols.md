@@ -2196,8 +2196,9 @@ connect (6 s timeout), send the request, wait up to 3 s for the reply, close at 
 practice only one app at a time can hold this channel, so the Huawei app may briefly lose the
 earbuds during a read. Between sessions the last reading is shown; it is greyed after 6 minutes
 and dropped after 30 minutes. It is forgotten when the earbuds disconnect, when the type is
-turned off and before sleep; after that the reader waits for a new snapshot of connected
-devices, and the 5-minute spacing still applies.
+turned off and before sleep (the entries already shown go too, so none from before sleep is
+shown after it); after that the reader waits for a new snapshot of connected devices, and the
+5-minute spacing still applies.
 
 **When it does not work.** Earbuds that refuse the connection, do not answer within the
 timeouts or send no valid battery frame get no entry from this reader; Windows' own entry
