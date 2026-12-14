@@ -3165,3 +3165,231 @@ covered level agreement, cable charging and updates after unplugging. This
 does not verify every transmitter revision or the current C# build. Stealth
 600X Gen 3 (`2232`) remains release-held and is never opened by ordinary
 polling; enabled siblings do not establish its protocol compatibility.
+
+## Ported BatteryHub 1.1.4 mouse readers
+
+These readers and ids are clean-room ports of BatteryHub 1.1.4
+(krisgfx9/Wireless-Device-Battery-Monitor, commit `1f964ae1`, GPL-3.0), used as a
+protocol reference only: no BatteryHub code or comments are copied. Each section
+names the BatteryHub driver file, what BatteryHub reports as hardware-tested, and
+the replies the Halo tests replay. Every request is a read; nothing writes a
+device setting. Halo has not tested any of these devices on hardware, so all of
+them are listed as Unverified. Readers that hear nothing keep the last reading
+greyed (asleep) for at most 300 s; a receiver that says the mouse is not linked
+gives no device.
+
+### Glorious Model O 2 Wireless and Model D 2 PRO
+
+**Connection:** Model O 2 Wireless receiver `258a:2033`; Model D 2 PRO receivers
+`258a:2034` / `258a:2036` and cable `258a:201a`.
+
+Source: `src/drivers/glorious.cpp`. The same report-0 feature query as the
+Model O Wireless (`00 00 00 02 02 00 83`, 65-byte report; reply status `a1`,
+charging at byte 7, percentage at byte 8), added to the
+[GloriousProvider](../src/HaloBattery.Core/Providers/Vendors/GloriousProvider.cs)
+model table. Only the receiver is queried; the Model D 2 PRO cable marks the mouse
+as charging, as for the other Glorious models. BatteryHub hardware-tested only the
+Model O Wireless; these ids are untested there.
+
+### ASUS ROG mice on their own receiver
+
+**Connection:** interface 0, vendor page, unnumbered `00 12 07` query:
+Keris II Ace `0b05:1b16`, Harpe Ace Mini `0b05:1b63`, Harpe Ace Extreme
+`0b05:1b67`, Keris II Origin `0b05:1c0c`, Keris II Origin KJP `0b05:1d4c`.
+
+Source: `src/drivers/rog.cpp` (its model table comes from peripheral-battery-tray
+and G-Helper). These are the receiver/cable ids of mice Halo already reads through
+the OMNI receiver; they join the
+[AsusProvider](../src/HaloBattery.Core/Providers/Vendors/AsusProvider.Protocol.cs)
+`Known` table with a percentage level (scale 1) and keep the OMNI name, so the
+mouse has one icon on either receiver. Untested in BatteryHub and Halo. The
+Gladius II Wireless (`18a0`, interface 2) and Strix Carry (`18b4`, interface 1,
+byte 7) use other interfaces and are not ported.
+
+### HyperX Pulsefire Haste 2 Core Mini Saga Pro and Dart
+
+**Connection:** Haste 2 Core Wireless dongle `03f0:0ab5`, Haste 2 Mini dongle
+`03f0:0da0`, Pulsefire Saga Pro `03f0:06bf` (vendor collection, interface 2);
+Pulsefire Dart Kingston dongle `0951:16e1` (`ff00:0001`, interface 2, 65-byte
+reports).
+
+Source: `src/drivers/hyperx.cpp`. The Haste 2 Core, Mini and Saga Pro take the
+same NGENUITY `52 01` link / `50 02` battery pair as the Haste 2 Wireless, so they
+are new groups in
+[`hyperx_ngenuity.json`](../src/HaloBattery.Core/Providers/Definitions/hyperx_ngenuity.json).
+BatteryHub hardware-tested the Core Wireless and the Mini; a BatteryHub user tested
+the Saga Pro. BatteryHub also ignores the first ~6 s of readings after the Core
+Wireless powers on (it reports 40 % then); Halo does not port that settle window.
+The Dart uses the heartbeat output report `00 51`, answered by
+`51 00 00 03 <percent> <1 = charging>`; any other heartbeat reply (such as the
+`51 00 02 ec 05` BatteryHub saw for minutes on real hardware) ends the exchange
+without a level. It lives in
+[`hyperx_dart.json`](../src/HaloBattery.Core/Providers/Definitions/hyperx_dart.json)
+under the same HyperX Pulsefire Settings toggle. BatteryHub read the Dart's level
+on hardware; charging was not observed.
+
+### Rapoo VT mice from Rapoo HUB manifests
+
+**Connection:** interface 1, `ff00:0002`, passive status reports.
+
+Source: `src/drivers/rapoo.cpp`, `rapoo_protocol.h` and `docs/rapoo.md`. Nordic 54L
+VT mice push report `07` (state at byte 7, percentage at byte 8; state 1 on
+battery, 2 charging), the format the
+[RapooProvider](../src/HaloBattery.Core/Providers/Vendors/RapooProvider.cs)
+already reads for the VT7 Gen 2. Added receiver / cable pairs (one icon per mouse,
+keyed by the receiver id): VT0 `1410`/`4610`, VT0 Max `1420`/`4620`, VT1
+`1415`/`4615`, VT1 Max `1444`/`4644`, VT2 `1422`/`4622`, VT2 Max `1423`/`4623`, VT3
+`1412`/`4612`, VT3 Max Gen 2 `1417`/`4617`, VT3 Max V2 `1b06`/`4b06`, VT3S
+`1411`/`4611`, VT3S Max `1421`/`4621`, VT7 Max `1416`/`4616`, VT9 Gen 2
+`1414`/`4614`, VT9 Max `1418`/`4618`, and the "Rapoo Gaming Device" receiver
+`1214` (shown as a generic Rapoo wireless mouse). Older firmware pushes the
+7-byte `bb b0 <mode> <dpi> <dpi> <state> <percent>` report instead; it is parsed
+only for the VT3 Pro `1215`/`4415`, VT1 Pro Max `1233`/`4433`, VT3 Pro Max `1244`
+and VT9 Air `1200` (a level above 100, such as `7f` while charging, is not a
+reading). The tests replay BatteryHub's captured frames: VT3 Max Gen 2 receiver
+`07 20 03 20 03 20 03 01 19 ...` (25 %) and cable `... 02 19 ...` (charging),
+VT9 Gen 2 `07 10 03 40 06 40 06 01 64 ...`, and the VT1 Pro Max owner's
+`bb b0 71 84 03 01 64` / `bb b0 71 84 03 02 5f`. BatteryHub hardware-tested the
+VT3 Max Gen 2 and the VT9 Gen 2; the others are untested there. The VT3SE
+(`189f`, a feature-report trigger) is not ported.
+
+### Xenta receivers Inphic IN10 MAX family Attack Shark X8 Pro V6 X6 and IO Nova SE
+
+**Connection:** `1d57:fa65`, `1d57:fa60` and `1d57:fa61` status collection
+(`000a:0000`, or `ff00:0001` on the FA65 "8K HS Receiver" variant), passive
+`03 <model> <event> <state> <level>` frames.
+
+Source: `src/drivers/misc_mice.cpp` (PollXenta, its model table) and
+`docs/inphic.md`. New model codes in the
+[InphicProvider](../src/HaloBattery.Core/Providers/Vendors/InphicProvider.cs):
+FA65 `73` Inphic IN10R MAX (`03 73 41 01 64`, hardware-tested in BatteryHub), `74`
+Inphic IN10 MAX (Inphic HUB's model table, untested), `08` Attack Shark X8 Pro
+(`03 08 40 01 41`, read by a BatteryHub user); FA60 `24` Attack Shark V6
+(`03 24 41 01 64`) and `47` IO Nova SE (`03 47 40 01 64`); FA61 `10` Attack Shark
+X6 (level in tens, a device request, untested). Event byte `41` is accepted only
+for the codes captured with it (`73`, `74`, `24`). As in BatteryHub, an on-battery
+level of these codes counts only when two frames in a row agree (within one
+listening window or across polls), because the first frame after a link-up can
+claim a false 100 %; charging and full frames need no second frame. Existing codes
+keep their previous behaviour. Not ported: the cable ids `fa55`, `2155` and the IO
+Nova SE cable `2015`, and BatteryHub's other Attack Shark codes whose receiver id
+is not recorded.
+
+### Thunderobot ML903 NearLink
+
+**Connection:** NearLink receiver `369b:0024`, `ffa0:0002`, 64-byte input and
+output reports.
+
+Source: `src/drivers/ml903_nearlink.cpp`, captured from Thunderobot's software.
+[`thunderobot.json`](../src/HaloBattery.Core/Providers/Definitions/thunderobot.json)
+sends the output report `a0 02` (report id `a0`, 64 bytes) and accepts only a
+64-byte `a1 02` reply with `02 25` at bytes 20-21; byte 22 is the percentage.
+No charging field. Hardware-tested in BatteryHub (three queries returned 73 %).
+
+### Ninjutso Ten and Ten Air
+
+**Connection:** receiver `093a:eb01`, USB cable `093a:e020`, `ff01:0001` with a
+16-byte feature report.
+
+Source: `src/drivers/ninjutso.cpp` (from NinjaForce and
+DrStopor/ninjutso-battery-tray).
+[`ninjutso_ten.json`](../src/HaloBattery.Core/Providers/Definitions/ninjutso_ten.json)
+sends feature report `06 <cmd> 00 00 01` and reads `GET_FEATURE 06` until it
+echoes the command; byte 8 is the value. Commands `13` (online, 1 = linked), `12`
+(percentage) and `11` (charging). It shares the Ninjutso / Sprime Settings
+toggle. Hardware-tested in BatteryHub on a Ten Air (receiver and cable).
+
+### Sinowealth receiver Redragon M690 Pro and M602-KS
+
+**Connection:** `258a:002f`, interface 1, `ff00:0001` with only an 8-byte
+feature report.
+
+Source: `src/drivers/sinowealth_receiver.cpp` (OpenMouse-Project mouse-protocol
+notes for the M690 Pro). [`sinowealth.json`](../src/HaloBattery.Core/Providers/Definitions/sinowealth.json)
+sends `05 80` and reads `GET_FEATURE 05` about 100 ms later (byte 2 = 1 while
+linked), then `05 90`, answered by `05 90 11 <percent>`. The product id is shared
+by other Sinowealth receivers, so only that exact collection layout and reply shape
+count. No charging field. BatteryHub verified it on an M602-KS.
+
+### FNATIC BOLT
+
+**Connection:** receiver `2f0e:0203`, interface 1, `00ff:0001`, 65-byte input and
+output reports.
+
+Source: `src/drivers/fnatic_eweadn_x23.cpp` (from USBPcap captures).
+[`fnatic.json`](../src/HaloBattery.Core/Providers/Definitions/fnatic.json) sends
+`00 0c` and reads the 64-byte reply `0c <percent>`. The USB cable `2f0e:0204` is
+never asked (BatteryHub notes its reply can say 100 % all along). BatteryHub infers
+charging from the cable's presence; Halo does not, so charging stays unknown.
+Not listed as hardware-tested in BatteryHub.
+
+### Fantech Raigor dongles
+
+**Connection:** `1ea7:0066` / `1ea7:0064`, `ffb5:0001`, 8-byte input and output
+reports (report id `b5`).
+
+Source: `src/drivers/raigor.cpp` (from tuttizpro218/t20-battery).
+[`fantech_raigor.json`](../src/HaloBattery.Core/Providers/Definitions/fantech_raigor.json)
+sends `b5 05 00 00 00 00 00 00`; the dongle streams its status page as
+`b5 05 <addr> 04 <4 bytes>` frames and the chunk at address `94` carries the
+percentage at byte 6 (BatteryHub's Raigor III: `35 09 40 38` = 64 %). A
+`b5 67 ... <percent>` wake/heartbeat push (level at byte 7) also counts. The name
+comes from the dongle's product string. The firmware reports no charging state.
+Hardware-tested in BatteryHub on a Raigor III (`0066`); `0064` (Raigor II WG10
+and other "2.4G Mouse" devices) is untested. BatteryHub also asks `32c2:0064` (an
+untested device request) and, from its opt-in auto-detect pass, `32c2:0018`; those
+are not ported. Shares the Fantech Settings toggle.
+
+### EWEADN S9 RK M3 and MACHENIKE L9 X1 BeiYing protocol
+
+**Connection:** VID `372e`, `ff00:0001` with a 64-byte feature report 3.
+EWEADN receivers `1026`, `1033`, `103d`, `1055`; S9 Ultra / Pro / Max / Ultra+
+cables `1027`, `1029`, `105e`, `108d`; RK M3 dongle `1019` and cable `102a`;
+MACHENIKE L9 X1 receiver `101f` and cables `1020` / `104f`.
+
+Source: `src/drivers/eweadn.cpp` (EWEADN's web driver, RK's web driver and
+BrimDeck for the L9 X1).
+[`eweadn_beiying.json`](../src/HaloBattery.Core/Providers/Definitions/eweadn_beiying.json)
+sends `03 <sum> 50 00 <sn> <cmd> <sub>` (sum = low byte of bytes 1-63) and reads
+`GET_FEATURE 03` up to three times, 100 ms apart (RK waits 200 ms first). The reply
+`03 50 00 <len> <sn> ...` carries data from byte 6. EWEADN receivers first ask
+`47 00` (byte 6 = 1 while linked), then `4f 81` (byte 6: charging in bit 7, the
+percentage in bits 0-6); EWEADN cables skip the link check. RK and MACHENIKE use
+sequence number 2 and accept the reply only when byte 5 is 1. This is a different
+receiver family from the EWEADN hub receiver `089d:062f` above. BatteryHub
+hardware-tested the S9 Pro 8K receiver `1026` (`4f 81` returned `5d`, 93 %) and
+the RK M3 dongle `1019`; the other ids are untested there. Shares the EWEADN
+Settings toggle.
+
+### ROCCAT Kone Pro Air
+
+**Connection:** dongle `1e7d:2c8e` (vendor page `ff00`), USB cable `1e7d:2c92`
+(`ff13`, interface 1), 64-byte unnumbered reports.
+
+Source: `src/drivers/roccat.cpp` (from eruption and OpenMouse-Project's Kone Pro Air
+notes). [`roccat_kone.json`](../src/HaloBattery.Core/Providers/Definitions/roccat_kone.json)
+sends `00 90 0a`; `90 0a 04 00 00 <percent>` is a reading, `90 0a 03` means
+asleep. The cable counts as charging. Not confirmed on hardware in BatteryHub. The
+Kone XP Air (`2cb2` / `2cb6`, feature report 06 behind a polled link check) is not
+ported. Shares the ROCCAT Settings toggle.
+
+### Motospeed X6
+
+**Connection:** Realtek receivers `0bda:ffe0` / `0bda:fff2`, interface 4.
+
+Source: `src/drivers/misc_mice.cpp` (from Jacobz888/LGSTrayBattery-MotospeedX6).
+[`motospeed.json`](../src/HaloBattery.Core/Providers/Definitions/motospeed.json)
+sends the output report `b5 06` (padded to the collection's output length) and
+reads input report `b4`; byte 20 is the percentage, plus 128 while charging. The
+cable `0bda:fff1` reports no battery and is not read. Not listed as
+hardware-tested in BatteryHub.
+
+### DAREU EM901X USB cable
+
+**Connection:** `260d:1090`, `ff02:0002` command and `ff01:0000` reply collections.
+
+Source: `src/drivers/dareu.cpp`. The cable takes the same feature `08 04` / input
+`09 04` exchange as the receiver the
+[DareuProvider](../src/HaloBattery.Core/Providers/Vendors/DareuProvider.cs)
+already reads, so the id joins its table under its own key. BatteryHub
+hardware-tested the battery reading on the cable.
