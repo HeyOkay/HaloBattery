@@ -281,6 +281,9 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [ASUS TUF Gaming H3 Wireless](protocols.md#asus-tuf-gaming-h3-wireless) | 2.4 GHz receiver | Reported | Verified | Coarse voltage-derived level. |
 | [ATK Mercury I / M1](protocols.md#atk-zero-8k-nano-mercury-and-z87) | USB receiver | Not reported | Unverified |  |
 | [ATK N9 Pro](protocols.md#atk-n9-pro) | 2.4 GHz receiver | Reported | Verified |  |
+| [ATK N9 Pro (USB cable)](protocols.md#atk-n9-pro-cable-and-n9-ultra) | USB cable | Reported | Unverified |  |
+| [ATK N9 Ultra](protocols.md#atk-n9-pro-cable-and-n9-ultra) | 2.4 GHz receiver; USB cable | Reported | Unverified | Level in 10% steps. |
+| [ATK N9 V2 Ultimate / PRO / Ultra](protocols.md#atk-n9-v2-ultimate--pro--ultra) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Audeze Maxwell](protocols.md#audeze-maxwell) | 2.4 GHz receiver or USB-C | USB-inferred | Verified |  |
 | [AULA A7Pro](protocols.md#aula-a7pro) | 2.4 GHz receiver or USB | USB-inferred | Unverified |  |
 | [Corsair HS80 Max Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Unverified |  |
@@ -294,6 +297,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [DARKRIM SHADOW](protocols.md#darkrim-shadow) | USB receiver | Reported | Unverified | Coarse battery levels. |
 | [ENDORFY Viro Wireless](protocols.md#endorfy-viro-wireless) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [Fractal Design Scape](protocols.md#fractal-design-scape) | 2.4 GHz receiver or USB-C | Reported | Unverified |  |
+| [HECATE G5 Max](protocols.md#hecate-g5-max) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [HyperX Cloud Alpha 2](protocols.md#hyperx-cloud-alpha-2) | 2.4 GHz base station | Reported | Verified |  |
 | [HyperX Cloud Alpha Wireless](protocols.md#hyperx-cloud-alpha-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
 | [HyperX Cloud Core Wireless](protocols.md#hyperx-cloud-core-wireless) | 2.4 GHz receiver or USB-C | Reported | Unverified | Approximate voltage-derived level. |
@@ -319,6 +323,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [MCHOSE R9](protocols.md#mchose-r9) | 2.4 GHz receiver | Reported | Verified |  |
 | [MCHOSE V9 Pro](protocols.md#mchose-v9-pro) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE V9 Pro 2](protocols.md#mchose-v9-pro-2) | 2.4 GHz receiver | Reported | Unverified |  |
+| [MCHOSE V9 Turbo / V9 Turbo Headset](protocols.md#mchose-v9-turbo-headset-and-v9-turbo) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE X9](protocols.md#mchose-x9) | 2.4 GHz receiver | Reported | Verified | Cable mode retains last reported level; charging unconfirmed. |
 | [MOONDROP GM01 Pro](protocols.md#moondrop-gm01-pro) | 2.4 GHz receiver or USB | USB-inferred | Unverified | Cable charging inferred; last receiver level retained. |
 | [ONIKUMA B2](protocols.md#bluetooth-only-headset-limits) | Bluetooth | Windows-dependent | Partial | Battery via Bluetooth only; USB and receiver are unsupported. |
@@ -350,6 +355,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Turtle Beach Stealth 700 Gen 3](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Several transmitter variants; individual variants have differing evidence. |
 | [Turtle Beach Stealth Pro II](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Includes Xbox variant; not every transmitter individually verified. |
 | [VGN OMNISOUND](protocols.md#vgn-omnisound) | 2.4 GHz receiver | Not reported | Unverified |  |
+| [XIBERIA K03S Wireless 7.1](protocols.md#xiberia-k03s-wireless-71) | 2.4 GHz receiver | Reported | Unverified | Level not shown while charging. |
 
 ## Controllers
 

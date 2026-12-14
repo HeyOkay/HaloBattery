@@ -3165,3 +3165,98 @@ covered level agreement, cable charging and updates after unplugging. This
 does not verify every transmitter revision or the current C# build. Stealth
 600X Gen 3 (`2232`) remains release-held and is never opened by ordinary
 polling; enabled siblings do not establish its protocol compatibility.
+
+## Ported BatteryHub 2.4 GHz OEM headsets
+
+Clean-room ports of BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0) at commit
+`1f964ae12d515db57d58ed150707927ab30bf7b9` (v1.1.4). BatteryHub is a protocol reference only:
+no code or comments were copied; the ids, collections, request and reply bytes and quirks below
+were re-implemented from its drivers, docs and tests. Every request is a single read-only battery
+or status query. Halo has not tested any of these devices on hardware.
+
+### XIBERIA K03S Wireless 7.1
+
+**Connection:** 2.4 GHz receiver `36F9:C001`, interface 0, product string exactly
+`XIBERIA K03S Wireless 7.1`, vendor collection `ff90:0001` with 64-byte input and output reports.
+
+Halo writes the BLK battery query `55 65 01` (zero-padded to 64 bytes) and reads at most 32 input
+reports within one second. A 64-byte `55 65 <level> 02` is the level on battery (BatteryHub's
+capture: `55 65 2D 02` = 45 %, matching the earcup display, not charging). `55 65 <level> 00` with a
+level above 1 means the headset is on the charger: BatteryHub's capture `55 65 34 00` came with
+charging power connected, but the number was never checked against the headset, so Halo shows
+"charging" and the last battery level from before the cable went in (or "level not reported while
+charging" when none is known), never that number. `55 65 00 00` and `55 65 01 00` are the receiver
+echoing a query, not 0 % or 1 %, and every other state (03, 04, 1A, ...) is refused because it was
+never seen on this receiver. A receiver that stops answering keeps the last level greyed for five
+minutes, then the icon is dropped.
+
+The receiver id is shared by other XIBERIA models (S21, K05S) and the K03S also ships with an
+`36F9:F016` receiver; none of those are read. Source: BatteryHub `src/drivers/xiberia.cpp` and
+`docs/xiberia-k03s.md`, hardware-tested there on Windows (discharging level and charging detection;
+full charge, power-off and reconnect untested there).
+
+Not ported: BatteryHub's `headset_chips.cpp` XIBERIA reader for `36F9:F001` (T10), `F002` (K06S),
+`F008` (T7) and `F016` (K03S). BatteryHub uses it only in its off-by-default "Try to read unknown
+devices" pass, from third-party sources, with two different query shapes and no hardware test of
+its own; its K03S capture also shows the T7-style query being echoed rather than answered. Halo has
+no equivalent opt-in pass, so these ids stay unread.
+
+### HECATE G5 Max
+
+**Connection:** USB cable `35BB:A211` or 2.4 GHz receiver `35BB:A00B`, vendor collection
+`ff02:0002` with 64-byte input and output reports.
+
+    cable     E0 35 BB 01 00 ...  ->  E0 35 BB 07 00 01 <level> <charging>
+    receiver  D0 35 BB 01 00 ...  ->  D0 35 BB 0A 00 01 <level> <charging>
+
+The level must be 1..100; a non-zero charging byte means charging. Both ids are one headset with
+one icon. When the cable id is present only the cable is asked, as BatteryHub does. A silent
+headset keeps its last level greyed for five minutes. HECATE's mice on other `35BB` ids stay with
+the Pulsar/CompX reader, and the G2 Wireless 7.1 dongle (`35BB:A009` / `A209`) is not read (BatteryHub
+lists no documented battery query for it). Source: BatteryHub `src/drivers/hecate_mojhon.cpp`
+(`PollHecateG5`), whose comment says the protocol was captured from HECATE's software by a user and
+verified on the headset over both connections; the file header itself says untested.
+
+### ATK N9 V2 Ultimate / PRO / Ultra
+
+**Connection:** 2.4 GHz dongles `373B:1262` (Ultimate), `373B:12D4` (PRO) and `373B:12D6` (Ultra),
+vendor collection `ff90:0001` with 64-byte input and output reports (the dongles also expose
+`ff82:0001`, which is never written).
+
+Halo writes `55 65 01` (zero-padded to 64 bytes) and waits up to 1.5 s for `55 65 <level> <state>`:
+state 02 on battery, 03 charging, 04 full (a level of 0 or above 100 then reads as 100), 1A headset
+gone. `55 0A` means the headset is off. Off or gone shows no icon; a dongle that stops answering
+keeps its last level greyed for five minutes. A dongle is listed only after a valid reply. The
+readers share the ATK N9 Settings toggle. Source: BatteryHub `src/drivers/hub_5565_headsets.cpp`,
+which takes the protocol from BrimDeck (`Brands/AtkHeadsets.cs`, after Voltide's provider, checked
+there on an Ultimate dongle) and marks its own port untested.
+
+Not ported from the same file: the VXE V1 (`10D6:0016`) and Havit H2039BG (`10D6:B011`), which
+BatteryHub itself calls experimental. They are Actions `10D6` dongles with the same `ff90` / `ff82`
+pair, and on that vendor's dongles a write to report `0x55` on `ff90` is a firmware-update trigger
+(see [Actions ATS28xx dongles](#actions-ats28xx-dongles)), so Halo never writes to them. The MCHOSE
+X9 and V9 Turbo+ from that file were already read by the MCHOSE reader.
+
+### ATK N9 Pro cable and N9 Ultra
+
+**Connection:** USB virtual COM port of the N9 Pro cable (`373B:11CA`), the first-generation N9 Ultra
+receiver (`373B:1204`) and its cable (`373B:1203`).
+
+The same serial exchange as the [ATK N9 Pro](#atk-n9-pro) receiver: 9600 baud 8N1, GET `02 00 04`
+(link), then GET `02 00 03` (battery, bits 0..6 the level, bit 7 charging) only while linked. These
+three ids are read by a second instance of the ATK N9 reader, so the N9 Pro receiver keeps its
+recorded behaviour; for them a receiver that says the headset is off shows no icon. The N9 Ultra
+reports its level in 10 % steps. Source: BatteryHub `src/drivers/atk_serial.cpp`, which takes the
+ids and serial settings from ATK HUB's `n9-pro` model; BatteryHub lists the N9 Ultra receiver as
+tested on hardware, the two cables are untested.
+
+### MCHOSE V9 Turbo Headset and V9 Turbo
+
+**Connection:** 2.4 GHz dongles `3837:6009` (V9 Turbo Headset) and `3837:600D` (V9 Turbo), vendor
+collections `ff90:0001` and `ff82:0001` (64-byte reports; `ff90` is asked first).
+
+M HUB registers both ids with the V9 Turbo+'s "bare" profile: only the BLK read `55 65 01`, no AA
+frame, decoded like the [MCHOSE X9](#mchose-x9) (2 on battery, 3 charging, 4 full, 26 asleep). They
+are read by the MCHOSE reader with their own keys and the product string as the name. Source:
+BatteryHub `src/drivers/mchose_v9turbo.cpp` (from M HUB's `audio.v9Turbo.readBattery`), where only
+the V9 Turbo+ is hardware-tested; these two ids are untested there.
