@@ -4,20 +4,7 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
-
-### Added
-
-- XIBERIA K03S Wireless 7.1 headset on its 2.4 GHz receiver: battery level, and charging while it is
-  on the charger (the level is not shown then). Unverified on hardware; ported from BatteryHub.
-- HECATE G5 Max headset on its 2.4 GHz receiver or USB cable: battery level and charging.
-  Unverified on hardware; ported from BatteryHub.
-- ATK N9 V2 Ultimate, PRO and Ultra headsets on their 2.4 GHz dongles: battery level and charging.
-  Unverified on hardware; ported from BatteryHub.
-- ATK N9 Ultra (first generation) on its receiver or USB cable, and the ATK N9 Pro on its USB
-  cable: battery level and charging. Unverified on hardware; ported from BatteryHub.
-- MCHOSE V9 Turbo and V9 Turbo Headset on their 2.4 GHz dongles: battery level and charging.
-  Unverified on hardware; ported from BatteryHub.
+See [pending changes](changelog.d/) for entries awaiting the next release review.
 
 ## [2.1.0] - Unreleased
 
