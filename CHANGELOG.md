@@ -9,8 +9,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - iRocks M49R on its receiver (`14A5:C018`, #748), read with the CompX power query on
-  `ff02:0002`. The M31R keeps its own reader. The reporter confirmed the icon
-  appears; level accuracy and charging are not confirmed yet.
+  `ff02:0002`. The M31R keeps its own reader. Confirmed on hardware: the level is
+  within 4 % of the iRocks app and charging shows.
 - In Appearance, optionally show the battery level as digits below each
   taskbar widget icon. Labels are off by default.
 
