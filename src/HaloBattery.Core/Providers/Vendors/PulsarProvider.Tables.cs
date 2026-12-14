@@ -92,6 +92,13 @@ public sealed partial class PulsarProvider
         {
             [0x3854] = "G-Wolves mouse (8K receiver)",
         },
+        // #748: iRocks M49R receiver ("Compx" / "Wireless mouse 2K"). Unlike the M31R (C009/C010,
+        // IRocksProvider: feature write on ff02, reply on ff01) it has no ff01 collection, only the
+        // standard CompX ff02:0002 next to ff03-ff06, so it is asked like the 3554 receivers.
+        [0x14a5] = new Dictionary<ushort, string>
+        {
+            [0xc018] = "iRocks M49R (2.4 GHz)",
+        },
     };
     /// <summary>Pulsar ids (vendor 0x3710) whose mouse is asked for its model, and how it is connected.</summary>
     public static IReadOnlyDictionary<ushort, string> ModelPids { get; } = new Dictionary<ushort, string>

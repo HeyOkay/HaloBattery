@@ -4,6 +4,19 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- iRocks M49R on its receiver (`14A5:C018`, #748), read with the CompX power query on
+  `ff02:0002`. The M31R keeps its own reader. Unverified on hardware.
+
+### Changed
+
+- Tests: the Pulsar/CompX reader enumerates eight vendor ids instead of seven (iRocks `14A5`
+  added last), so the enumeration-count and cancellation tests expect 10 skipped lookups
+  and cancel after `14A5`.
+
 ## [2.1.0] - Unreleased
 
 ### Changed
