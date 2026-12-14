@@ -8,6 +8,40 @@ namespace HaloBattery.Tests;
 public sealed class WidgetLayoutTests
 {
     [Fact]
+    public void WidgetKeepsItsPlaceAboveContentWhenAnotherWidgetIsInBetween()
+    {
+        WidgetTaskbar.EnsureAboveContent(1, 3, h => h - 1,
+            (_, _) => Assert.Fail("Already above Explorer"));
+    }
+
+    [Fact]
+    public void WidgetUsesSiblingWithoutRaisingToTopWhenPlacementWorks()
+    {
+        nint anchor = 2;
+        List<nint> placements = [];
+        WidgetTaskbar.EnsureAboveContent(1, 3, h => h == 3 ? anchor : 0,
+            (window, after) => { placements.Add(after); anchor = window; });
+        Assert.Equal([(nint)2], placements);
+    }
+
+    [Fact]
+    public void WidgetRecoversWhenSiblingPlacementLeavesItBehindExplorer()
+    {
+        List<nint> placements = [];
+        WidgetTaskbar.EnsureAboveContent(1, 3, h => h == 3 ? 2 : 0,
+            (_, after) => placements.Add(after));
+        Assert.Equal([(nint)2, 0], placements);
+    }
+
+    [Fact]
+    public void WidgetRaisesOnlyOnceWhenExplorerIsFirst()
+    {
+        List<nint> placements = [];
+        WidgetTaskbar.EnsureAboveContent(1, 3, _ => 0, (_, after) => placements.Add(after));
+        Assert.Equal([(nint)0], placements);
+    }
+
+    [Fact]
     public void OneRingStartsWithLowestReportedChargeEvenWhileCharging()
     {
         DeviceStatus[] devices = [

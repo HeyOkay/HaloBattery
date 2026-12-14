@@ -4,13 +4,7 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
-
-### Added
-
-- Delux M900 Pro units that announce model `30` on the 8K receiver (`1D57:FA65`, #741):
-  the passive listener only accepted the `3F` unit, so this mouse showed no icon.
-  Confirmed on hardware by the reporter, level and charging.
+See [pending changes](changelog.d/) for entries awaiting the next release review.
 
 ## [2.1.0] - Unreleased
 
