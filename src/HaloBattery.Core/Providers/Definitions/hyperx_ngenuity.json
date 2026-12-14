@@ -3,7 +3,8 @@
   "name": "hyperx_ngenuity",
   "sources": [
     "providers/hyperx_ngenuity.py: request, parse_battery/link, CHARGE, HyperXNgenuityProvider; PMarinov1994/ngenuity-linux-cli protocol reverse-engineered from NGENUITY 3.1.0, confirmed Pulsefire Haste 2 Wireless.",
-    "tests/test_hyperx_ngenuity.py; docs/protocols.md: HyperX Pulsefire NGENUITY universal HID."
+    "tests/test_hyperx_ngenuity.py; docs/protocols.md: HyperX Pulsefire NGENUITY universal HID.",
+    "BatteryHub src/drivers/hyperx.cpp @ 1f964ae1 (GPL-3.0; protocol reference only, clean-room port): the same 52 01 link / 50 02 battery pair on the dongle's vendor collection for the Pulsefire Haste 2 Core Wireless (03F0:0AB5, hardware-tested there), Haste 2 Mini (03F0:0DA0, hardware-tested there) and Pulsefire Saga Pro (03F0:06BF, tested by a BatteryHub user). Not tested on hardware in Halo."
   ],
   "vendorIds": [
     1008
@@ -61,6 +62,144 @@
       "bindings": [
         {
           "pid": 3992,
+          "exchange": "link",
+          "filter": {
+            "page": 65280
+          }
+        }
+      ],
+      "kind": "mouse",
+      "order": "ranked",
+      "ranking": {
+        "preferredInterface": 2,
+        "usage": 1,
+        "usageWeight": 1
+      },
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true,
+      "preserveOfflineChargingKnown": true,
+      "wakeOnInput": true,
+      "wakeOnlyOffline": true,
+      "markRetainedAsleep": true,
+      "clearOnNoIdentity": true,
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "continue",
+            "onSendFailure": "continue",
+            "onReadFailure": "noReading",
+            "onDisconnected": "noReading"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "noReading"
+          }
+        ]
+      }
+    },
+    {
+      "key": "hyperx_ngenuity:0ab5",
+      "name": "HyperX Pulsefire Haste 2 Core Wireless",
+      "bindings": [
+        {
+          "pid": 2741,
+          "exchange": "link",
+          "filter": {
+            "page": 65280
+          }
+        }
+      ],
+      "kind": "mouse",
+      "order": "ranked",
+      "ranking": {
+        "preferredInterface": 2,
+        "usage": 1,
+        "usageWeight": 1
+      },
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true,
+      "preserveOfflineChargingKnown": true,
+      "wakeOnInput": true,
+      "wakeOnlyOffline": true,
+      "markRetainedAsleep": true,
+      "clearOnNoIdentity": true,
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "continue",
+            "onSendFailure": "continue",
+            "onReadFailure": "noReading",
+            "onDisconnected": "noReading"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "noReading"
+          }
+        ]
+      }
+    },
+    {
+      "key": "hyperx_ngenuity:0da0",
+      "name": "HyperX Pulsefire Haste 2 Mini",
+      "bindings": [
+        {
+          "pid": 3488,
+          "exchange": "link",
+          "filter": {
+            "page": 65280
+          }
+        }
+      ],
+      "kind": "mouse",
+      "order": "ranked",
+      "ranking": {
+        "preferredInterface": 2,
+        "usage": 1,
+        "usageWeight": 1
+      },
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true,
+      "preserveOfflineChargingKnown": true,
+      "wakeOnInput": true,
+      "wakeOnlyOffline": true,
+      "markRetainedAsleep": true,
+      "clearOnNoIdentity": true,
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "continue",
+            "onSendFailure": "continue",
+            "onReadFailure": "noReading",
+            "onDisconnected": "noReading"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "noReading"
+          }
+        ]
+      }
+    },
+    {
+      "key": "hyperx_ngenuity:06bf",
+      "name": "HyperX Pulsefire Saga Pro",
+      "bindings": [
+        {
+          "pid": 1727,
           "exchange": "link",
           "filter": {
             "page": 65280
