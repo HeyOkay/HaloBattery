@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<WhatsNewRelease version="2.1.0" changelogSectionSha256="c8a0a001672073672da61a204dd17ab168884e14afff4e67c6873b4fafd741a5">
+<WhatsNewRelease version="2.1.0" changelogSectionSha256="d68debfda2c39c183f263c4bb7b03e58d5368269efb2c64b589fe6bdd7f9acaf">
   <Sections>
     <Section id="changed" headingKey="whatsnew.changed">
       <Item id="taskbar_widget" />

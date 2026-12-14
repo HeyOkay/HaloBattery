@@ -4,6 +4,12 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Device cards and tray menus no longer open behind an auto-hide taskbar.
+
 ## [2.1.0] - Unreleased
 
 ### Changed
@@ -25,7 +31,6 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Device cards and menus stay in front of other windows and slide behind the
   taskbar when dismissed. The widget keeps the active device highlighted
   while its card is open.
-- Device cards and tray menus no longer open behind an auto-hide taskbar.
 
 ## [2.0.0] - 2026-12-12
 
