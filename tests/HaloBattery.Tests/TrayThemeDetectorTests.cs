@@ -173,18 +173,103 @@ public sealed class TrayThemeDetectorTests
         Assert.Throws<ArgumentException>(() => TrayThemeDetector.WallpaperLuminance([0], 0, 1));
         Assert.Throws<ArgumentException>(() => TrayThemeDetector.WallpaperLuminance([0], 1, 2));
     }
+    // #650: a strip of bar background with some clock-glyph pixels on it.
+    internal static byte[] Strip(byte background, byte glyph, int pixels = 400, int glyphs = 40)
+    {
+        var bytes = new byte[pixels * 4];
+        for (int i = 0; i < pixels; i++)
+        {
+            byte value = i % (pixels / glyphs) == 0 ? glyph : background;
+            bytes[i * 4] = bytes[i * 4 + 1] = bytes[i * 4 + 2] = value; bytes[i * 4 + 3] = 255;
+        }
+        return bytes;
+    }
+    [Fact]
+    public void WhiteClockTextOverTheReportersMidToneWallpaperMeansWhiteIcons()
+    {
+        // #650: wallpaper mean 138 counts as light (black icons) by the wallpaper rule,
+        // while MyDockFinder drew its text white over it.
+        var source = new FakeSource { Names = ["dock_64.exe"], Wall = 138, Ink = Strip(165, 255) };
+        var detector = new TrayThemeDetector(source);
+        Assert.False(detector.Detect("auto", true));
+        Assert.Equal(0, source.WallReads); Assert.Equal(1, source.InkReads);
+        Assert.Contains("top bar colour from: the bar's text (light text)", detector.Report());
+    }
+    [Fact]
+    public void DarkClockTextMeansBlackIconsEvenOverADarkWallpaper()
+    {
+        var source = new FakeSource { Names = ["dock_64.exe"], Wall = 40, Ink = Strip(200, 10) };
+        Assert.True(new TrayThemeDetector(source).Detect("auto", false));
+        Assert.Equal(0, source.WallReads);
+    }
+    [Fact]
+    public void StartOrAltTabOverTheBarKeepsTheColourOnceTheTextWasRead()
+    {
+        // #650: Start/Alt+Tab made the window check fail and the wallpaper rule flip the icons
+        // black for a moment. With the text read once, an unreadable strip keeps the colour.
+        var source = new FakeSource { Names = ["dock_64.exe"], Covered = true, Bar = 60, Wall = 138, Ink = Strip(60, 255) };
+        var detector = new TrayThemeDetector(source);
+        Assert.False(detector.Detect("auto", true));
+        source.Covered = false; source.Ink = Strip(120, 120);
+        Assert.False(detector.Detect("auto", true));
+        Assert.Equal(0, source.WallReads); Assert.Equal(0, source.BarReads);
+        source.Fail = true;
+        Assert.False(detector.Detect("auto", true));
+    }
+    [Fact]
+    public void WithoutReadableTextTheOldBarAndWallpaperRulesStillApply()
+    {
+        var source = new FakeSource { Names = ["dock_64.exe"], Wall = 138, Ink = null };
+        var detector = new TrayThemeDetector(source);
+        Assert.True(detector.Detect("auto", false));
+        Assert.Equal(1, source.InkReads); Assert.Equal(1, source.WallReads);
+        Assert.Contains("top bar colour from: wallpaper, mean luminance 138", detector.Report());
+    }
+    [Fact]
+    public void LeavingMyDockFinderForgetsTheTextSoALaterStartUsesTheRulesAgain()
+    {
+        var source = new FakeSource { Names = ["dock_64.exe"], Wall = 200, Ink = Strip(60, 255) };
+        var detector = new TrayThemeDetector(source);
+        Assert.False(detector.Detect("auto", true));
+        source.Names = []; source.Now += 10; Assert.True(detector.Detect("auto", true));
+        source.Names = ["dock_64.exe"]; source.Now += 10; source.Ink = null;
+        Assert.True(detector.Detect("auto", false));
+        Assert.Equal(1, source.WallReads);
+    }
+    [Theory]
+    [InlineData(165, 255, false)] [InlineData(60, 255, false)] [InlineData(30, 200, false)]
+    [InlineData(200, 10, true)] [InlineData(138, 20, true)] [InlineData(240, 60, true)]
+    public void ClearTextPixelsDecideTheInk(byte background, byte glyph, bool expected) =>
+        Assert.Equal(expected, TrayThemeDetector.ClassifyInk(Strip(background, glyph)));
+    [Fact]
+    public void NoTextFaintTextOrMixedTextIsUndecided()
+    {
+        Assert.Null(TrayThemeDetector.ClassifyInk(Strip(138, 138)));
+        Assert.Null(TrayThemeDetector.ClassifyInk(Strip(165, 210)));   // too faint: mid-fade
+        Assert.Null(TrayThemeDetector.ClassifyInk(Strip(240, 255)));   // white text can't stand out on white
+        Assert.Null(TrayThemeDetector.ClassifyInk(Strip(165, 255, glyphs: 1))); // a single stray pixel
+        var mixed = Strip(130, 130);
+        for (int pixel = 0; pixel < 400; pixel += 10)
+        {
+            byte value = pixel % 20 == 0 ? (byte)255 : (byte)0;
+            mixed[pixel * 4] = mixed[pixel * 4 + 1] = mixed[pixel * 4 + 2] = value;
+        }
+        Assert.Null(TrayThemeDetector.ClassifyInk(mixed));
+    }
     private sealed class FakeSource : TrayThemeDetector.ISource
     {
         internal double Now = 100;
         internal bool Fail, FailProcesses, Covered;
         internal int? Bar = 255, Wall = 255;
         internal IReadOnlyCollection<string> Names = [];
-        internal int ProcessReads, WindowReads, BarReads, WallReads;
-        internal int Reads => ProcessReads + WindowReads + BarReads + WallReads;
+        internal byte[]? Ink;
+        internal int ProcessReads, WindowReads, BarReads, WallReads, InkReads;
+        internal int Reads => ProcessReads + WindowReads + BarReads + WallReads + InkReads;
         public double UtcSeconds => Now;
         public IReadOnlyCollection<string> RunningProcessNames() { ProcessReads++; if (Fail || FailProcesses) throw new IOException(); return Names; }
         public bool WindowsUnderBar() { WindowReads++; if (Fail) throw new IOException(); return Covered; }
         public int? TopBarMedian() { BarReads++; if (Fail) throw new IOException(); return Bar; }
         public int? WallpaperMean() { WallReads++; if (Fail) throw new IOException(); return Wall; }
+        public byte[]? BarInk() { InkReads++; if (Fail) throw new IOException(); return Ink; }
     }
 }

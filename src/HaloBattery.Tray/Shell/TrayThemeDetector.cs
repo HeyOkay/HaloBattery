@@ -12,6 +12,11 @@ public sealed class TrayThemeDetector
     private bool previous; // halo_battery.pyw:1617 initializes light_taskbar=False before compute_light.
     private double lastProcessCheck = double.NegativeInfinity;
     private bool shellRunning;
+    // #650: once the bar's own text has been read, an unreadable moment (MyDockFinder
+    // fading between light and dark) keeps the last colour instead of falling back to
+    // the wallpaper/window guess, which is what made the icons flash on Start or Alt+Tab.
+    private bool inkSeen;
+    private string lastRule = "not sampled yet";
     public TrayThemeDetector() : this(new WindowsSource()) { }
     internal TrayThemeDetector(ISource source) => this.source = source ?? throw new ArgumentNullException(nameof(source));
 
@@ -26,10 +31,28 @@ public sealed class TrayThemeDetector
             else
             {
                 bool topBar = mode == "topbar" || mode == "auto" && MyDockFinderRunning();
-                result = topBar ? SampleBar() ?? previous : windowsFallback;
+                if (!topBar) inkSeen = false;
+                result = topBar ? SampleInk() ?? SampleBar() ?? previous : windowsFallback;
             }
             return previous = result;
         }
+    }
+    /// <summary>Diagnostics lines for the last automatic decision. Cached; never samples the screen.</summary>
+    public IReadOnlyList<string> Report()
+    {
+        lock (gate) return [$"MyDockFinder detected: {shellRunning}", "top bar colour from: " + lastRule];
+    }
+    private bool? SampleInk()
+    {
+        try
+        {
+            byte[]? pixels = source.BarInk();
+            bool? ink = pixels is null ? null : ClassifyInk(pixels);
+            if (ink is { } light) { inkSeen = true; lastRule = light ? "the bar's text (dark text)" : "the bar's text (light text)"; return light; }
+            if (inkSeen) { lastRule = "the bar's text (unreadable now, colour kept)"; return previous; }
+            return null;
+        }
+        catch { return inkSeen ? previous : null; }
     }
     public bool NeedsMonitoring(string? mode)
     {
@@ -52,9 +75,13 @@ public sealed class TrayThemeDetector
         // not an unrelated switch back to the Windows setting.
         try
         {
-            return source.WindowsUnderBar()
-                ? ClassifyBar(source.TopBarMedian(), previous)
-                : ClassifyWallpaper(source.WallpaperMean(), previous);
+            if (source.WindowsUnderBar())
+            {
+                int? bar = source.TopBarMedian(); lastRule = $"windows under the bar, strip luminance {bar?.ToString() ?? "unreadable"}";
+                return ClassifyBar(bar, previous);
+            }
+            int? wall = source.WallpaperMean(); lastRule = $"wallpaper, mean luminance {wall?.ToString() ?? "unreadable"}";
+            return ClassifyWallpaper(wall, previous);
         }
         catch { return previous; }
     }
@@ -66,6 +93,31 @@ public sealed class TrayThemeDetector
         bool WindowsUnderBar();
         int? TopBarMedian();
         int? WallpaperMean();
+        /// <summary>BGRA strip over the right end of the top bar, where MyDockFinder draws its clock.</summary>
+        byte[]? BarInk();
+    }
+    /// <summary>
+    /// #650: MyDockFinder picks its own text colour, and over a mid-tone wallpaper its rule
+    /// and our luminance guess disagree. Its clock text is drawn in the colour our icons
+    /// should use, so read that: glyph pixels clearly brighter than the bar mean light text
+    /// (a dark bar, so false); clearly darker mean dark text (true). Null when there is no
+    /// clear text in the strip (clock hidden, mid-fade, or both kinds of pixel).
+    /// </summary>
+    internal static bool? ClassifyInk(ReadOnlySpan<byte> bgra)
+    {
+        int background = MedianLuminance(bgra), count = bgra.Length / 4;
+        int brightCut = Math.Max(background + 60, 175), darkCut = Math.Min(background - 60, 80);
+        int bright = 0, dark = 0;
+        for (int i = 0; i < bgra.Length; i += 4)
+        {
+            int value = Luminance(bgra[i + 2], bgra[i + 1], bgra[i]);
+            if (value >= brightCut) bright++;
+            else if (value <= darkCut) dark++;
+        }
+        int needed = Math.Max(6, count / 200);
+        if (bright >= needed && bright >= 3 * dark) return false;
+        if (dark >= needed && dark >= 3 * bright) return true;
+        return null;
     }
     internal static bool IsMyDockFinder(string name) => name.Equals("dock_64.exe", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("dock_32.exe", StringComparison.OrdinalIgnoreCase) || name.Equals("mydockfinder.exe", StringComparison.OrdinalIgnoreCase) ||
@@ -173,6 +225,14 @@ public sealed class TrayThemeDetector
             double scale = DpiScale(); int height = Math.Max(4, (int)Math.Round(16 * scale));
             byte[]? pixels = Capture(x, (int)Math.Round(4 * scale), width - x, height, Math.Min(width - x, 400), height);
             return pixels is null ? null : MedianLuminance(pixels);
+        }
+        public byte[]? BarInk()
+        {
+            // The right tenth of the bar: MyDockFinder's clock and control icon, left of
+            // which sit the tray icons (ours included), so our own colour isn't read back.
+            int width = GetSystemMetrics(0), x = (int)(width * .9), right = (int)(width * .995);
+            double scale = DpiScale(); int height = Math.Max(6, (int)Math.Round(18 * scale));
+            return Capture(x, (int)Math.Round(3 * scale), right - x, height, Math.Min(right - x, 400), height);
         }
         public int? WallpaperMean()
         {
