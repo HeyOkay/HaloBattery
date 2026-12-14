@@ -160,4 +160,66 @@ public sealed class Device728LeadjoyTests
         await new ControllerProvider(source, hid, clock).PollAsync();
         Assert.Empty(hid.Opened);
     }
+
+    // --- #778 review: the cable and the dongle share 4131:3519, so two devices can show FF80:0001
+    // while XInput has one pad. Windows-style paths: interface 4 of two devices (different parent
+    // instances), and two collections of one device (same parent instance, &colNN and index differ).
+    private const string Guid = "{4d1e55b2-f16f-11cf-88cb-001111000030}";
+    private const string DonglePath = @"\\?\hid#vid_4131&pid_3519&mi_04#8&1a2b3c4d&0&0000#" + Guid;
+    private const string CablePath = @"\\?\hid#vid_4131&pid_3519&mi_04#8&5e6f7a8b&0&0000#" + Guid;
+    private const string Col1Path = @"\\?\hid#vid_4131&pid_3519&mi_04&col01#8&1a2b3c4d&0&0000#" + Guid;
+    private const string Col2Path = @"\\?\hid#vid_4131&pid_3519&mi_04&col02#8&1a2b3c4d&0&0001#" + Guid;
+
+    private static (ControllerBatteryReading? Got, List<string> Diag, ScriptedHidTransport Hid) RunRouted(params (string Path, byte[][] Replies)[] endpoints)
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(endpoints.Select(e => Collection(e.Path)).ToArray()) { Clock = clock };
+        foreach (var (path, replies) in endpoints) hid.ByPath[path] = new ScriptedHidDevice([[], .. replies]);
+        var diag = new List<string>();
+        return (new LeadjoyBatteryReader(hid, clock).ReadConnected(diag), diag, hid);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OneSlotWithTwoAnsweringDevicesShowsNoLevel(bool swapped)
+    {
+        var clock = new ReceiverClock();
+        (string Path, byte[] Reply)[] endpoints = [(DonglePath, Answer(77, cs: 0)), (CablePath, Answer(23, cs: 1))];
+        if (swapped) Array.Reverse(endpoints);
+        var hid = new ScriptedHidTransport(endpoints.Select(e => Collection(e.Path)).ToArray()) { Clock = clock };
+        foreach (var (path, reply) in endpoints) hid.ByPath[path] = new ScriptedHidDevice([], reply);
+        var source = new Source(new([new(0, true, 1, 3)], [Placeholder()]));
+        var provider = new ControllerProvider(source, hid, clock);
+        var only = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("xinput:0", (int?)null, false, false), (only.Key, only.Level, only.Charging, only.ChargingKnown));
+        Assert.Equal("state.unreported", only.UiMessage);
+        Assert.Equal(endpoints.Select(e => e.Path), hid.Opened);
+        Assert.Contains("2 devices answered for one controller", string.Join("\n", provider.Diagnostics));
+    }
+
+    [Fact]
+    public void TwoCollectionsOfOneDongleAreOneDevice()
+    {
+        var (got, diag, hid) = RunRouted((Col1Path, [Answer(64)]), (Col2Path, [Answer(31)]));
+        Assert.Equal(64, got!.Level);
+        Assert.Equal(new[] { Col1Path }, hid.Opened);
+        Assert.DoesNotContain("devices", string.Join("\n", diag));
+    }
+
+    [Fact]
+    public void OfTwoDevicesTheOnlyOneThatAnswersIsUsed()
+    {
+        var (got, diag, hid) = RunRouted((DonglePath, []), (CablePath, [Answer(61, cs: 1)]));
+        Assert.Equal((61, true, true), (got!.Level, got.Charging, got.ChargingKnown));
+        Assert.Equal(new[] { DonglePath, CablePath }, hid.Opened);
+        Assert.Contains("2 devices with the vendor collection", string.Join("\n", diag));
+    }
+
+    [Theory]
+    [InlineData(Col1Path, Col2Path, true)]
+    [InlineData(DonglePath, CablePath, false)]
+    [InlineData(CablePath, Col2Path, false)]
+    public void EndpointGroupsCollectionsOfOneInterface(string a, string b, bool same) =>
+        Assert.Equal(same, LeadjoyBatteryReader.Endpoint(System.Text.Encoding.ASCII.GetBytes(a)) == LeadjoyBatteryReader.Endpoint(System.Text.Encoding.ASCII.GetBytes(b)));
 }

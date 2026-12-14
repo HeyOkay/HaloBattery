@@ -78,9 +78,36 @@ public sealed class LeadjoyBatteryReader(IHidTransport hid, IClock? clock = null
         catch (Exception e) when (ControllerHid.IsIo(e)) { return null; }
         var candidates = infos.Where(d => d.ProductId == Pid && d.UsagePage == Page && d.Usage == Usage).ToArray();
         if (candidates.Length == 0) { diag.Add("    [LeadJoy] no 0xFF80:0x0001 collection"); return null; }
-        foreach (var info in candidates)
-            if (Read(info.Path, diag) is { } reading) return reading;
+        // #778 review: the cable and the dongle share 4131:3519, so two devices can each show this
+        // collection while XInput has one pad, and nothing ties either of them to that slot. One
+        // device is asked as before (the first collection that answers wins). With several, each
+        // is asked; if more than one answers, the level is left unknown instead of letting
+        // enumeration order pick whose battery the tray shows.
+        var devices = candidates.GroupBy(d => Endpoint(d.Path), StringComparer.Ordinal).ToArray();
+        if (devices.Length > 1) diag.Add($"    [LeadJoy] {devices.Length} devices with the vendor collection");
+        ControllerBatteryReading? found = null;
+        int answered = 0;
+        foreach (var device in devices)
+            foreach (var info in device)
+                if (Read(info.Path, diag) is { } reading) { found ??= reading; answered++; break; }
+        if (answered <= 1) return found;
+        diag.Add($"    [LeadJoy] {answered} devices answered for one controller; level left unknown");
         return null;
+    }
+
+    /// <summary>The device a collection path belongs to. Windows names each collection of one
+    /// interface "...&amp;mi_04&amp;col02#&lt;parent instance&gt;&amp;0001#{class}", so dropping
+    /// "&amp;colNN" and the trailing collection index leaves one key per interface of one device.</summary>
+    public static string Endpoint(ReadOnlySpan<byte> path)
+    {
+        var parts = Encoding.Latin1.GetString(path).ToLowerInvariant().Split('#');
+        if (parts.Length < 4) return string.Join('#', parts);
+        string hardware = parts[1], instance = parts[2];
+        int col = hardware.LastIndexOf("&col", StringComparison.Ordinal);
+        if (col >= 0 && col + 6 == hardware.Length && hardware[(col + 4)..].All(char.IsAsciiHexDigit)) parts[1] = hardware[..col];
+        int index = instance.LastIndexOf('&');
+        if (index >= 0 && index + 5 == instance.Length && instance[(index + 1)..].All(char.IsAsciiHexDigit)) parts[2] = instance[..index];
+        return string.Join('#', parts);
     }
 
     public ControllerBatteryReading? Read(byte[] path, List<string> diag)
