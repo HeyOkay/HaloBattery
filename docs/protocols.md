@@ -1616,6 +1616,24 @@ drawn. Only the `ffa0:0001` collection is opened: the pad's XInput collection is
 touched, and the pairing rule is the one used for the Ultimate 2 (one XInput slot whose
 one Windows.Gaming.Input report is this dongle). Confirmed on hardware in #553.
 
+With other pads connected, Windows.Gaming.Input's list cannot be lined up with the XInput
+slots, and on the #553 reporter's PC `XInputGetCapabilitiesEx` returned no ids either. The
+slot's own XInput answer identifies the pad instead: the dongle presents it as battery type
+"wired", while a pad on a wireless adapter or on Bluetooth reports its battery type
+(alkaline/NiMH). So the 3C+ is the one slot whose battery query answers "wired" - used only
+when more than one slot is connected, exactly one says "wired", every other slot's query
+succeeds with a real battery type (alkaline/NiMH; a failed query or an unknown type names
+nothing, so a USB pad can't take the 3C+'s name when the 3C+'s own query fails), Windows lists exactly one
+`2dc8:2069` dongle (a pad on it; idle it is `2dc8:207d`) and no other 8BitDo device. A pad on
+a USB cable also says "wired": with two "wired" slots neither is named and nothing is sent to
+the dongle. When exactly one other slot and one other Windows report are left and that report
+is Microsoft's or GameSir's, that pair is unambiguous: the pad takes the report's name
+(normalised the way a single pad's is, so Windows' generic Xbox names read "Xbox controller");
+its level stays its own slot's. Names are numbered only where two would read the same
+("Gamepad 1", "Gamepad 2"). Confirmed on hardware in #553 (Python test build 3, the same rule)
+with an Xbox Series controller on its own wireless dongle next to the 3C+: each kept its name
+and level, and the 3C+ matched its Bluetooth reading.
+
 ### Corsair SABRE v3 PRO Ultralight
 
 **Connection:** 2.4 GHz receiver (`1B1C:2B42`); the mouse on its cable is

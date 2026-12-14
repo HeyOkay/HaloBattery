@@ -143,6 +143,18 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                 }
                 catch (Exception e) when (e is not OperationCanceledException) { diag.Add("[XInput] vendor battery: " + e.GetType().Name); }
             }
+            // #553 (Python PR #721): a 3C+ next to other pads is the one slot whose XInput answer
+            // says "wired" - a property of that slot, not a pairing of Windows' list with the slots.
+            var pairing = PairUltimate3c(slots, snapshot.Reports);
+            ControllerBatteryReading? ultimate3cReading = null;
+            if (pairing.Ultimate3cSlot is int u3)
+            {
+                diag.Add($"[XInput] slot {u3}: the 8BitDo Ultimate 3C+ (the only \"wired\" slot, with its dongle connected)");
+                if (pairing.NamedSlot is int other) diag.Add($"[XInput] slot {other}: the one other controller, named from the one other Windows.Gaming.Input report");
+                if (hid is not null)
+                    try { ultimate3cReading = new Eightbitdo3cBatteryReader(hid,clock).ReadConnected(diag); }
+                    catch (Exception e) when (e is not OperationCanceledException) { diag.Add("[XInput] 8BitDo Ultimate 3C+ battery: " + e.GetType().Name); }
+            }
             string[] paths = [];
             if (hid is not null)
                 try { paths = hid is IHidPresenceSource presence ? presence.InterfacePaths()?.ToArray() ?? [] : hid.Enumerate().Select(d => Encoding.ASCII.GetString(d.Path)).ToArray(); }
@@ -160,14 +172,21 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                 if (report is {Placeholder:true,Charging:false} && (report.VendorId == FlydigiBatteryReader.Vid || (vader4 && report.VendorId == 0x045E && report.ProductId == 0x028E))) report = null;
                 string via = report is null && baseVid is int bv && btOnly.Contains(bv) ? "bluetooth" : "";
                 string name = ultimate ? EightbitdoUltimate2BatteryReader.Name : report?.DisplayName is {Length:>0} display ? display : baseName;
+                // #553: the identified 3C+ slot is read from its dongle; the one other pad left over
+                // takes its report's name only - its level below stays its own slot's.
+                bool is3c = slot.Slot == pairing.Ultimate3cSlot;
+                var slotVendor = is3c ? ultimate3cReading : vendor;
+                if (is3c) name = Eightbitdo3cBatteryReader.Name;
+                else if (slot.Slot == pairing.NamedSlot && pairing.NamedSlotName is {Length:>0} pairedName) name = pairedName;
                 int? level = null; bool charging = false, known = true; string approx = "", message = "";
                 Dictionary<string,object?> parameters = [];
                 // #520/#553: an 8BitDo pad whose dongle gave no answer has only Windows' 1000/1000
-                // placeholder; neither a level nor a charging state is published.
-                if ((slots.Length > 1 && res?.Charging == true) || ((ultimate || ultimate3c) && vendor is null))
+                // placeholder (and XInput's "wired"); neither a level nor a charging state is published.
+                if (is3c && slotVendor is null) diag.Add($"[XInput] slot {slot.Slot}: the 8BitDo pad did not answer its dongle (on its cable, or switched off): no level");
+                if ((slots.Length > 1 && res?.Charging == true && !is3c) || ((ultimate || ultimate3c || is3c) && slotVendor is null))
                 { known = false; approx = "connected, battery level not reported"; message = "state.unreported"; }
-                else if (vendor is not null)
-                { level = vendor.Level; charging = vendor.Charging; known = vendor.ChargingKnown; approx = vendor.Approx; name = vendor.Name; waiting.Remove(slot.Slot); }
+                else if (slotVendor is not null)
+                { level = slotVendor.Level; charging = slotVendor.Charging; known = slotVendor.ChargingKnown; approx = slotVendor.Approx; name = slotVendor.Name; waiting.Remove(slot.Slot); }
                 else if (report is not null && (btIds.Contains((report.VendorId,report.ProductId)) || IsXboxBluetooth(report.VendorId,report.ProductId)))
                 {
                     via = "bluetooth";
@@ -185,10 +204,14 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                 else
                 { double now = clock.UnixSeconds; if (!waiting.TryGetValue(slot.Slot,out double since)) waiting[slot.Slot] = since = now; Pending |= now - since < 120; approx = "connected, battery level not reported yet"; message = "state.pending"; }
                 if (level is not null && !charging) lastWirelessLevels[slot.Slot] = level.Value;
-                if (slots.Length > 1) name += " " + (output.Count + 1);
                 output.Add(new("xinput:" + slot.Slot,name,level,charging,Source:Name,Approx:approx,Kind:"gamepad",Via:via,ChargingKnown:known,UiMessage:message,UiParams:parameters));
                 diag.Add($"[XInput] slot {slot.Slot}: type={slot.BatteryType} grade={slot.BatteryLevel} -> {level?.ToString() ?? "unknown"}");
             }
+            // Numbered only where two entries would read the same (#553). Every multi-slot name used
+            // to be the generic one, so this numbers exactly as before unless a pad has its own name.
+            string[] numbered = NumberCollidingNames(output.Select(d => d.Name).ToArray());
+            for (int i = 0; i < output.Count; i++)
+                if (!string.Equals(numbered[i], output[i].Name, StringComparison.Ordinal)) output[i] = output[i] with { Name = numbered[i] };
             Diagnostics = diag.ToArray(); return output;
         }
         finally { pollGate.Release(); }
