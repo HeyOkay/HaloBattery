@@ -47,12 +47,40 @@ public sealed partial class PulsarProvider
             [0xf523] = "Teevolution Terra Pro (2.4 GHz)",
             [0xf526] = "Zaopin Z2 4K (wired)",
             [0xf527] = "Zaopin Z2 4K (2.4 GHz)",
+            // BatteryHub 1.1.4 (krisgfx9/Wireless-Device-Battery-Monitor @ 1f964ae1, GPL-3.0;
+            // clean-room port, protocol reference only). Same 08 04 power frame on FF02:0002.
+            // src/drivers/chimera.cpp: Chimera V2 receiver (BatteryHub hardware-tested).
+            [0xf512] = "Chimera V2 (2.4 GHz)",
+            // src/drivers/kysona.cpp: VXE Dragonfly R1 receiver from BatteryHub issue #69 (untested there).
+            [0xf58e] = "VXE Dragonfly R1 (2.4 GHz)",
+            // src/drivers/kysona.cpp IsIoMouseFb40: IO (Red Square) Aurora Pro / Ergo Pro 8K receiver.
+            // The id is shared with BY keyboard receivers, so only the exact mouse layout is read
+            // (IoFb40Layout); renamed on the "Aurora Pro" product string.
+            [0xfb40] = "IO mouse (8K receiver)",
+            // src/drivers/vgn_table.inc + vgn_protocol.cpp (VGN VHUB 4.0.11 deviceList): "Da" family
+            // 2.4 GHz receivers. Their battery request (report 8, command 04, 0x55 checksum) and reply
+            // (level byte 6, charging byte 7, millivolts 8-9) are the CompX power frame. VGN's notes say
+            // these mice report nothing over the cable, so only the receiver ids are listed.
+            [0xf503] = "VGN mouse (2.4 GHz)",
+            [0xf50b] = "VGN mouse (2.4 GHz)",
+            [0xfb3e] = "VGN Y2 Ultra (2.4 GHz)",
+            [0xfb49] = "VGN mouse (USB receiver)",
+            [0xfb4a] = "VGN UFO Pro (2.4 GHz)",
+            [0xfb4b] = "VGN UFO Ultra (2.4 GHz)",
+            [0xfb50] = "VGN F1 SE (2.4 GHz)",
+            [0xfb52] = "VGN Y2 Master (2.4 GHz)",
+            [0xfb54] = "VGN Y2 Pro Max (2.4 GHz)",
+            [0xfb56] = "VGN F2 Master (2.4 GHz)",
+            [0xfb58] = "VGN mouse (USB receiver)",
         },
         [0x35bb] = new Dictionary<ushort, string>
         {
             [0xd3fa] = "HECATE mouse (wired)",
             [0xd3fc] = "HECATE mouse (wired)",
             [0xd3fd] = "HECATE mouse (wired)",
+            // BatteryHub 1.1.4 src/drivers/kysona.cpp @ 1f964ae1: the HECATE G5M PRO dongle
+            // (HECATE Connect Config.ini; BatteryHub hardware-tested).
+            [0xd3fb] = "HECATE mouse (2.4 GHz)",
         },
         [0x1b1c] = new Dictionary<ushort, string>
         {
@@ -71,6 +99,9 @@ public sealed partial class PulsarProvider
             // firmware refuses the interrupt-OUT write, so it goes through SET_REPORT.
             [0x1278] = "ATK F1 V3 Ultimate+ (2.4 GHz)",
             [0x12a7] = "ATK F1 V3 Ultimate+ (wired)",
+            // BatteryHub 1.1.4 src/drivers/kysona.cpp @ 1f964ae1 kR1Links: the R1 Pro on its cable,
+            // paired with the 3554:F58A receiver (a user's device dump, BatteryHub issue #364).
+            [0x1272] = "VXE R1 Pro (wired)",
         },
         [0x3770] = new Dictionary<ushort, string>
         {
@@ -91,6 +122,29 @@ public sealed partial class PulsarProvider
         [0x33e4] = new Dictionary<ushort, string>
         {
             [0x3854] = "G-Wolves mouse (8K receiver)",
+        },
+        // Vendor ids below were added after the original seven; each appends one Enumerate
+        // at the end of the poll (tests pin the order).
+        // BatteryHub 1.1.4 src/drivers/vgn_table.inc @ 1f964ae1: VGN "Da" family 2.4 GHz
+        // receivers on VGN's own vendor id (see the 3554 VGN block above).
+        [0x391d] = new Dictionary<ushort, string>
+        {
+            [0x102d] = "VGN Dragonfly F2 MasterGT (2.4 GHz)",
+            [0x1039] = "VGN Dragonfly 3 MINI SE+ (2.4 GHz)",
+            [0x1a05] = "VGN mouse (USB receiver)",
+            [0x1a1a] = "VGN Dragonfly 3 MasterGT (2.4 GHz)",
+            [0x1a2f] = "VGN Dragonfly Y2 V2 MasterGT (2.4 GHz)",
+            [0x1a30] = "VGN Dragonfly F2 Turbo (2.4 GHz)",
+            [0x1a31] = "VGN Dragonfly F2 Turbo+ (2.4 GHz)",
+            [0x1a32] = "VGN Dragonfly F1 V2 SE+ (2.4 GHz)",
+        },
+        // BatteryHub 1.1.4 src/drivers/kysona.cpp @ 1f964ae1: only these three HATOR ids get the
+        // CompX frame (the other 379A ids are Rongyuan receivers and keyboards). Untested there.
+        [0x379a] = new Dictionary<ushort, string>
+        {
+            [0x3328] = "HATOR Quasar 3 PRO",
+            [0x0cec] = "HATOR Quasar 3 Ultra",
+            [0x3319] = "HATOR Quasar 3 Ultima",
         },
     };
     /// <summary>Pulsar ids (vendor 0x3710) whose mouse is asked for its model, and how it is connected.</summary>
@@ -131,6 +185,8 @@ public sealed partial class PulsarProvider
     {
         ["pulsar:3554f58c"] = "pulsar:3554f58a",
         ["pulsar:373b1273"] = "pulsar:3554f58a",
+        ["pulsar:373b1272"] = "pulsar:3554f58a",
+        ["pulsar:373b124c"] = "pulsar:373b1216",
         ["pulsar:3554fb2d"] = "pulsar:3554f5bc",
         ["pulsar:37103524"] = "pulsar:37105502",
     };

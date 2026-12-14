@@ -239,6 +239,8 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
             foreach (var product in vendor.Value.OrderBy(p => !ReceiverOf.ContainsKey($"pulsar:{vendor.Key:x4}{p.Key:x4}")))
             {
                 ushort vid = vendor.Key, pid = product.Key; var mine = infos.Where(d => d.ProductId == pid).ToArray(); if (mine.Length == 0) continue;
+                if (vid == 0x3554 && pid == IoFb40Pid && !IoFb40Layout(mine, token))
+                { Note($"[Pulsar] pid={vid:x4}:{pid:x4}: not the IO mouse receiver layout (shared with BY keyboards); nothing sent"); continue; }
                 bool redragon4k = IsRedragon4k(vid, pid);
                 // The refresh re-reads every receiver this provider covers,
                 // so it is slower than the ATK N9 Pro's single serial port.
@@ -255,6 +257,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 if (d is null) { Note($"[Pulsar] pid={vid:x4}:{pid:x4}: no collection to read among {mine.Length}"); continue; }
                 string name = product.Value;
                 if (vid == 0x3554 && pid == 0xf5d5 && (d.Product ?? "").ToUpperInvariant().Contains("TSG", StringComparison.Ordinal)) name = "Taidu TSG808";
+                if (vid == 0x3554 && pid == IoFb40Pid && (d.Product ?? "").Contains("Aurora Pro", StringComparison.OrdinalIgnoreCase)) name = "IO Aurora Pro (8K receiver)";
                 Note($"[Pulsar] pid={vid:x4}:{pid:x4} '{name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4} output={LengthText(compx.OutputLength(d.Path, token))}");
                 byte[]? reply = null; (int Level, bool Charging)? parsed;
                 if (isBitMouse)
@@ -363,6 +366,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 ushort vid = Convert.ToUInt16(key.Substring(7, 4), 16), pid = Convert.ToUInt16(key.Substring(11, 4), 16);
                 if (models.TryGetValue(key, out string? model) && model.Length > 0) name = model;
                 else if (Pids.TryGetValue(vid, out var ids) && ids.TryGetValue(pid, out string? receiverName)) name = receiverName;
+                else if (BitMouseProtocol.Pids.TryGetValue((vid, pid), out string? bitName)) name = bitName;   // the R1 NK's NANO dongle
                 charging = false; last[key] = cached = cached with { Name = name, Charging = false }; viaCable.Remove(key);
             }
             if (present.Contains(key) || pluggedCables.Contains(key))
@@ -377,4 +381,24 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
         token.ThrowIfCancellationRequested(); return output;
     }
     private static string MvText(int? mv) => mv?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "None";
+
+    /// <summary>3554:FB40, shared by IO (Red Square) Aurora Pro / Ergo Pro mouse receivers and BY
+    /// keyboard receivers.</summary>
+    public const ushort IoFb40Pid = 0xfb40;
+    /// <summary>The IO mouse receiver layout, from BatteryHub 1.1.4 src/drivers/kysona.cpp
+    /// IsIoMouseFb40 @ 1f964ae1 (GPL-3.0; clean-room port): interface 1 has FF02:0002 with 17-byte
+    /// input and output reports and an FF04:0002 collection with only an 8-byte feature report.
+    /// BY keyboards use 20-byte or larger FF02 reports. Unknown lengths never match, so no
+    /// mouse frame reaches a keyboard receiver.</summary>
+    private bool IoFb40Layout(IReadOnlyList<HidDeviceInfo> mine, CancellationToken token)
+    {
+        bool mouse = false, feature = false;
+        foreach (var d in mine)
+        {
+            if (d.InterfaceNumber != 1 || d.Usage != 2) continue;
+            if (d.UsagePage == 0xff02) mouse |= compx.QueryReportLengths(d.Path, token) is { Input: 17, Output: 17 };
+            else if (d.UsagePage == 0xff04) feature |= compx.QueryReportLengths(d.Path, token) is { Input: 0, Output: 0, Feature: 8 };
+        }
+        return mouse && feature;
+    }
 }
