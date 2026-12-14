@@ -116,6 +116,26 @@ public sealed class ChangelogFragmentTests : IDisposable
     }
 
     [Fact]
+    public async Task SyntheticMergeUsesItsActualBaseWhenEventIsStale()
+    {
+        await Git("init", "--quiet", "-b", "target");
+        string stale = await Snapshot();
+        await Git("switch", "-c", "topic");
+        Add("topic.md", "### Added\n- From the contributor.");
+        string head = await Snapshot();
+        await Git("switch", "target");
+        Add("concurrent.md", "### Fixed\n- Already on the target branch.");
+        await Snapshot();
+        await Git("merge", "--no-ff", "--quiet", "-m", "Synthetic merge", "topic");
+        WriteEvent(stale, fork: true, headSha: head);
+        Assert.Contains("From the contributor.", await Run("pr"));
+        WriteEvent(new string('f', 40), fork: true, headSha: head);
+        Assert.Contains("From the contributor.", await Run("pr"));
+        WriteEvent(stale, fork: true, headSha: await Git("rev-parse", "HEAD"));
+        Assert.Contains("Add exactly one", await Run("pr", failure: true));
+    }
+
+    [Fact]
     public async Task OnlySameRepositoryPromotionUsesReleaseGateEvenWithSkipLabel()
     {
         string sha = new('a', 40);
@@ -139,12 +159,12 @@ public sealed class ChangelogFragmentTests : IDisposable
                     workflow.IndexOf("dotnet build", StringComparison.Ordinal));
     }
 
-    private void WriteEvent(string sha, string? label = null, bool promotion = false, bool fork = false)
+    private void WriteEvent(string sha, string? label = null, bool promotion = false, bool fork = false, string? headSha = null)
     {
         var pull_request = new
         {
             @base = new { sha, @ref = promotion ? "main" : "pre-release", repo = new { id = 1 } },
-            head = new { @ref = promotion ? "pre-release" : "feat/device", repo = new { id = fork ? 2 : 1 } },
+            head = new { sha = headSha, @ref = promotion ? "pre-release" : "feat/device", repo = new { id = fork ? 2 : 1 } },
             labels = label == null ? [] : new[] { new { name = label } }
         };
         File.WriteAllText(Path.Combine(root, "event.json"), System.Text.Json.JsonSerializer.Serialize(new { pull_request }));
