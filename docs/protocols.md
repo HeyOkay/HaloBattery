@@ -2843,11 +2843,11 @@ preferred and both share one icon (`lenovo:m410`).
 
 Source: Lenovo Accessories and Display Manager (LADM) v2.0.1.1
 (`ThirdPartyAccessoriesPlugins/ThirdPartySupportList.json`, `TA_1005/LenovoAPI_Ms.dll`
-`ByDev_GetBattery_0x4190` / `OpenInit_0x4D20`, `TA_1005/K510.dll`, and
-`dist/js/1151.7102988b.js` `handleThirdBattery`). **Receiver confirmed on owner
-hardware (`17EF:6198`)**: reply `04 32 00 1a 18 00 00 00 38 ...` reported 56%
-discharging; USB cable `17EF:6197` (`0x38`) and charging transitions are sourced
-from LADM without direct hardware verification.
+`ByDev_GetBattery_0x4190` / `LNV_GetBattery_0x7020` / `OpenInit_0x4D20`, `TA_1005/K510.dll`, and
+`dist/js/1151.7102988b.js` `handleThirdBattery`). **Confirmed on owner hardware:**
+`17EF:6198` 2.4 GHz receiver (`04 32 00 1a 18 00 00 00 38 00 ...`, 56% discharging) and
+`17EF:6197` USB cable (`04 52 00 1a 38 00 00 00 52 01 ...`, 82% charging; also matched
+LADM v2.0.1.1 UI side-by-side at 83% charging).
 
 ### ATK Zero, 8K Nano, Mercury and Z87
 

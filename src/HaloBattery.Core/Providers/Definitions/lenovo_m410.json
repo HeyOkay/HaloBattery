@@ -4,7 +4,7 @@
   "sources": [
     "Lenovo Accessories and Display Manager (LADM) v2.0.1.1 (ThirdPartyAccessoriesPlugins/ThirdPartySupportList.json, TA_1005/LenovoAPI_Ms.dll ByDev_GetBattery_0x4190 / LNV_GetBattery_0x7020 / ByDev_Open_0x4300 / OpenInit_0x4D20, TA_1005/K510.dll, dist/js/1151.7102988b.js handleThirdBattery): 17EF:6197 (wired) and 17EF:6198 (2.4 GHz receiver) on mi_01&col04 FF1C:0092 (64/64/0), report ID 0x04 command 0x1A with flag 0x38 (wired) / 0x18 (receiver) and 16-bit LE byte sum of bytes 3..63 in bytes 1..2; reply byte 7 != 0xFE/0xFF, byte 8 = percentage 0..100, byte 9 = charging (1 = charging).",
     "Byte 9 = 2 behavior: LenovoAPI_Ms.dll!LNV_GetBattery and K510.dll pass (byte[8] << 8) | byte[9] verbatim to handleThirdBattery(e) in dist/js/1151.7102988b.js, which checks t = 1 == s (s = 255 & e); LADM therefore treats only byte 9 == 1 as charging and treats 0 and 2 as not charging.",
-    "docs/protocols.md: Lenovo Legion M410; hardware-confirmed on 17EF:6198 receiver."
+    "docs/protocols.md: Lenovo Legion M410; hardware-confirmed on 17EF:6198 receiver and 17EF:6197 USB cable (matched LADM at 83% charging)."
   ],
   "vendorIds": [
     6127
