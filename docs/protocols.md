@@ -3221,6 +3221,15 @@ frames. Source: BatteryHub `src/drivers/via_dongle.cpp` (from a reverse
 engineering of pmohub.cn's web driver, protocol 1); BatteryHub tested the
 Wave 75 RGB on the dongle and the cable, not the other boards.
 
+### ENDORFY Celeris 1800
+
+The Celeris 1800 keyboard's 2.4 GHz receiver (`3738:00BB`) is read by the
+[Evision](#evision-family-receivers) reader with the seq frame and flag `00` on its
+64-byte `FF1C:0092` collection: `04 <id lo> <id hi> 1A 00 ..`; the reply echoes
+the id and command, byte 8 is the level and byte 9 the charge state (1 or 2 =
+charging). Source: BatteryHub `src/drivers/endorfy.cpp`, which does not mark
+it hardware-tested; Halo has not tested it either.
+
 ## Additional enabled device protocols
 
 ### Standard HID battery

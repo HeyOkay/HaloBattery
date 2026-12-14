@@ -42,6 +42,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - PMO Wave 75, Aurora 80, PMO P75 and PMO 80 keyboards on the shared 2.4 GHz
   dongle or their USB cable (level only). Unverified on hardware in Halo;
   ported from BatteryHub, which tested the Wave 75.
+- ENDORFY Celeris 1800 keyboard on its 2.4 GHz receiver, with charging.
+  Unverified on hardware; ported from BatteryHub.
 
 ## [2.1.0] - Unreleased
 
