@@ -2021,7 +2021,7 @@ Charging-state reporting on this headset is unconfirmed. The 2.4 GHz receiver
 and the USB audio connection did not return a battery level in the upstream tests.
 [Bluetooth report](https://github.com/HeyOkay/HaloBattery/issues/490) and [USB and receiver tests](https://github.com/HeyOkay/HaloBattery/issues/537).
 
-**Phones listed twice.** Windows can list one phone (seen with an iPhone 15 Pro in [#774](https://github.com/HeyOkay/HaloBattery/issues/774)) as two devices: its classic hands-free link (`BTHENUM`), whose level only moves in the five HFP battery steps and so sits at 80 or 100 %, and its Bluetooth LE link (`BTHLE`), which follows the real level. When a connected LE-only phone and a classic-only phone have the same name, only the LE copy is shown and the hands-free copy is noted in the diagnostics. Phones on one transport, differently named phones and other kinds of device are unchanged. **Unverified** - a test build is out for #774.
+**Phones listed twice.** Windows can list one phone (seen with an iPhone 15 Pro in [#774](https://github.com/HeyOkay/HaloBattery/issues/774)) as two devices: its classic hands-free link (`BTHENUM`), whose level only moves in the five HFP battery steps and so sits at 80 or 100 %, and its Bluetooth LE link (`BTHLE`), which follows the real level. When a connected LE-only phone and a classic-only phone have the same name, only the LE copy is shown and the hands-free copy is noted in the diagnostics. Phones on one transport, differently named phones and other kinds of device are unchanged. **Confirmed on hardware** by the [#774](https://github.com/HeyOkay/HaloBattery/issues/774#issuecomment-7701038740) reporter: one iPhone icon, and its level follows the phone's real battery.
 
 ## Others
 
