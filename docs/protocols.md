@@ -2062,9 +2062,9 @@ Byte 3 is the charger state: `0x00` on battery and `0x04` with the cable in, the
 
 ### Razer BlackShark V3, BlackShark V3 Pro
 
-**Connection:** 2.4 GHz receiver (`1532:057A` for the V3, `1532:0577` for the V3 Pro)
+**Connection:** 2.4 GHz receiver (`1532:057A` for the V3, `1532:0577` for the V3 Pro, `1532:0A55` for the V3 Pro Xbox) or USB cable (`1532:0A4E`, V3 Pro Xbox only)
 
-Both publish the same four collections on interface 5 - `000c:0001`, `ff13:0001`,
+All of them publish the same four collections on interface 5 - `000c:0001`, `ff13:0001`,
 `000b:0005` and `ff14:0001` - and are read with the same frames on `ff14:0001`:
 64-byte output reports, report id `0x02`, transaction byte `0x60`, class `0x21` for the
 battery and `0x2a` for the charging state, with an XOR checksum in byte 62. The format
@@ -2076,7 +2076,7 @@ push, or after minutes of silence, because this dongle resets its radio link whe
 polled continuously. The V3 Pro identity was added from the identical collection shape
 in [#519](https://github.com/HeyOkay/HaloBattery/issues/519). The reporter confirmed
 that the test build made the headset appear in the tray and display its charging
-animation on their hardware.
+animation on their hardware. The V3 Pro Xbox switches from its receiver to its USB mode (`1532:0A4E`) when plugged into a PC; both answer the same frames. The id pair comes from krisgfx9/Wireless-Device-Battery-Monitor `src/drivers/razer_headset.cpp` at `1f964ae` (lines 3, 88, 92 and 598), which reads both with this exchange, and A1mAssist/OpenSynapse `docs/SUPPORTED_DEVICES.md` at `c699f7d` (line 360). The two ids share one icon when they report the same serial, and the cable is read first. On the tested unit both report `0000000000000000`. It is not the BlackShark V3 X Xbox, which has an `ff82` collection and its own protocol.
 
 ### Razer BlackShark V3 X HyperSpeed
 
