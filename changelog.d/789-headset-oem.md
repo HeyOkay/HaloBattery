@@ -8,5 +8,7 @@
   Unverified on hardware; ported from BatteryHub.
 - ATK N9 Ultra (first generation) on its receiver or USB cable, and the ATK N9 Pro on its USB
   cable: battery level and charging. Unverified on hardware; ported from BatteryHub.
+  With the cable and the receiver plugged in together, each shows its own icon: the headset
+  reports no serial that would tie the two to one headset.
 - MCHOSE V9 Turbo and V9 Turbo Headset on their 2.4 GHz dongles: battery level and charging.
   Unverified on hardware; ported from BatteryHub.

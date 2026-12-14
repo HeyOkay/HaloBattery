@@ -18,6 +18,13 @@ namespace HaloBattery.Core.Providers.Vendors;
 // model. BatteryHub lists the N9 Ultra receiver as hardware-tested; the cables are untested.
 // Those models live in a second registry instance (ExtraModels) so the N9 Pro receiver reader
 // keeps its recorded behaviour; the Ultra reports its level in 10 % steps.
+//
+// Cable and receiver plugged in together: both answer, and the exchange (GETs 4 and 3) carries no
+// headset serial or other identity, so nothing ties the two ports to one headset. The only ids are
+// the COM port name and the USB serial string of the port's own device (the receiver's or the
+// cable's, not the headset's). Halo does not merge them: each port keeps its own icon, and the
+// ported ids put their product id in the key so a receiver and a cable reporting the same USB
+// serial string (a fixed vendor string, say) can't collide into one key that flips between them.
 public sealed record AtkN9Model(ushort Pid, string Name, string Via);
 
 public sealed class AtkN9Provider : IDeviceProvider, IRefreshIntervalProvider
@@ -121,7 +128,10 @@ public sealed class AtkN9Provider : IDeviceProvider, IRefreshIntervalProvider
                 using var port = serial.Open(info.Device, BaudRate, ReadTimeoutMilliseconds, WriteTimeoutMilliseconds);
                 var link = Query(port, 4, token);
                 if (link is null || ParseLink(link) is not bool connected) continue;
-                string key = "atk_n9:" + (string.IsNullOrEmpty(info.SerialNumber) ? info.Device : info.SerialNumber);
+                string id = string.IsNullOrEmpty(info.SerialNumber) ? info.Device : info.SerialNumber;
+                // The N9 Pro receiver keeps its recorded key; the ported ids add their product id
+                // (no headset identity to merge cable and receiver on, see the header).
+                string key = model.Pid == ProductId ? "atk_n9:" + id : $"atk_n9:{model.Pid:x4}:{id}";
                 if (!connected)
                 {
                     // The recorded N9 Pro receiver reader lists a greyed entry; the ported models

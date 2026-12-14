@@ -289,8 +289,8 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [ASUS TUF Gaming H3 Wireless](protocols.md#asus-tuf-gaming-h3-wireless) | 2.4 GHz receiver | Reported | Verified | Coarse voltage-derived level. |
 | [ATK Mercury I / M1](protocols.md#atk-zero-8k-nano-mercury-and-z87) | USB receiver | Not reported | Unverified |  |
 | [ATK N9 Pro](protocols.md#atk-n9-pro) | 2.4 GHz receiver | Reported | Verified |  |
-| [ATK N9 Pro (USB cable)](protocols.md#atk-n9-pro-cable-and-n9-ultra) | USB cable | Reported | Unverified |  |
-| [ATK N9 Ultra](protocols.md#atk-n9-pro-cable-and-n9-ultra) | 2.4 GHz receiver; USB cable | Reported | Unverified | Level in 10% steps. |
+| [ATK N9 Pro (USB cable)](protocols.md#atk-n9-pro-cable-and-n9-ultra) | USB cable | Reported | Unverified | With the receiver also plugged in, each shows its own icon. |
+| [ATK N9 Ultra](protocols.md#atk-n9-pro-cable-and-n9-ultra) | 2.4 GHz receiver; USB cable | Reported | Unverified | Level in 10% steps. With both plugged in, each shows its own icon. |
 | [ATK N9 V2 Ultimate / PRO / Ultra](protocols.md#atk-n9-v2-ultimate--pro--ultra) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Audeze Maxwell](protocols.md#audeze-maxwell) | 2.4 GHz receiver or USB-C | USB-inferred | Verified |  |
 | [AULA A7Pro](protocols.md#aula-a7pro) | 2.4 GHz receiver or USB | USB-inferred | Unverified |  |

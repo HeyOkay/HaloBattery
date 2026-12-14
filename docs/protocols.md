@@ -3327,6 +3327,18 @@ reports its level in 10 % steps. Source: BatteryHub `src/drivers/atk_serial.cpp`
 ids and serial settings from ATK HUB's `n9-pro` model; BatteryHub lists the N9 Ultra receiver as
 tested on hardware, the two cables are untested.
 
+**Cable and receiver plugged in together:** both ports answer, and nothing in the exchange identifies
+the headset: GETs 4 and 3 return only the link state and the battery byte, and no serial query is
+known for these models. The only ids Halo has are the COM port name and the USB serial string of
+the port's own device, which belongs to the receiver or the cable, not to the headset. So Halo does
+not merge the two readings: the same headset then shows two icons, one per port (the N9 Pro receiver
+from its own reader, the cable from the second instance). The keys of the three ported ids include
+their product id (`atk_n9:11ca:<USB serial or COM port>`), so a receiver and a cable that report the
+same USB serial string still get separate keys instead of sharing one that flips between the two
+readings; the N9 Pro receiver keeps its recorded key `atk_n9:<USB serial or COM port>`. BatteryHub
+also keeps them apart (it keys by product id). No one has tested the two connections together on
+hardware.
+
 ### MCHOSE V9 Turbo Headset and V9 Turbo
 
 **Connection:** 2.4 GHz dongles `3837:6009` (V9 Turbo Headset) and `3837:600D` (V9 Turbo), vendor

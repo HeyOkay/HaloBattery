@@ -113,13 +113,51 @@ public sealed class RedragonAtkN9Tests
         Assert.Equal(new[] { "COM4", "COM5", "COM6" }, serial.Opens.Select(o => o.Device));    // never COM3 (the N9 Pro receiver's own reader) or COM7
         Assert.Equal(new[]
         {
-            ("atk_n9:com4", "ATK N9 Ultra", (int?)70, false, "2.4 GHz receiver"),
-            ("atk_n9:com5", "ATK N9 Pro", (int?)50, true, "USB cable"),
-            ("atk_n9:com6", "ATK N9 Ultra", (int?)50, true, "USB cable"),
+            ("atk_n9:1204:com4", "ATK N9 Ultra", (int?)70, false, "2.4 GHz receiver"),
+            ("atk_n9:11ca:com5", "ATK N9 Pro", (int?)50, true, "USB cable"),
+            ("atk_n9:1203:com6", "ATK N9 Ultra", (int?)50, true, "USB cable"),
         }, found.Select(s => (s.Key, s.Name, s.Level, s.Charging, s.Via)));
         Assert.All(found, s => Assert.Equal(("headset", "atk_n9", true), (s.Kind, s.Source, s.Online)));
         Assert.Equal(new[] { AtkN9Provider.MakeRequest(4), AtkN9Provider.MakeRequest(3) }, ultra.Writes);
         Assert.True(ultra.Closed && proCable.Closed && ultraCable.Closed);
+    }
+
+    // Review on #789: cable and receiver of one headset plugged in together. GETs 4 and 3 carry no
+    // headset serial, so the two ports can't be tied to one headset: Halo keeps two icons rather
+    // than guess, even when both ports report the same USB serial string ("n9") or none at all
+    // (the key then falls back to the COM name). Without the product id in the ported keys, a
+    // shared USB serial would give both readings one key that flips between 70 % and 50 %.
+    [Theory]
+    [InlineData("n9")] [InlineData("")]
+    public async Task ProCableAndReceiverTogetherStayTwoIcons(string usbSerial)
+    {
+        AtkN9SerialPort[] ports = [new("COM3", 0x373B, 0x11CB, usbSerial), new("COM5", 0x373B, 0x11CA, usbSerial)];
+        // The registry's two instances: the recorded N9 Pro receiver reader and the ported ids.
+        var receiver = new FakePort(battery: 0x46); var cable = new FakePort(battery: 0xB2);
+        var receiverSerial = new FakeSerial(ports, receiver); var cableSerial = new FakeSerial(ports, cable);
+        var found = (await new AtkN9Provider(receiverSerial, new ReceiverClock()).PollAsync())
+            .Concat(await new AtkN9Provider(cableSerial, new ReceiverClock(), models: AtkN9Provider.ExtraModels).PollAsync()).ToArray();
+        string id = usbSerial == "" ? "COM3" : "n9", cableId = usbSerial == "" ? "COM5" : "n9";
+        Assert.Equal(new[]
+        {
+            ("atk_n9:" + id, "ATK N9 Pro", (int?)70, false, ""),
+            ("atk_n9:11ca:" + cableId, "ATK N9 Pro", (int?)50, true, "USB cable"),
+        }, found.Select(s => (s.Key, s.Name, s.Level, s.Charging, s.Via ?? "")));
+        Assert.Equal(new[] { "COM3" }, receiverSerial.Opens.Select(o => o.Device));
+        Assert.Equal(new[] { "COM5" }, cableSerial.Opens.Select(o => o.Device));
+    }
+
+    [Fact]
+    public async Task UltraCableAndReceiverWithOneUsbSerialStayTwoIcons()
+    {
+        var receiver = new FakePort(battery: 0x46); var cable = new FakePort(battery: 0xB2);
+        var serial = new FakeSerial([new("COM4", 0x373B, 0x1204, "n9"), new("COM6", 0x373B, 0x1203, "n9")], receiver, cable);
+        var found = await new AtkN9Provider(serial, new ReceiverClock(), models: AtkN9Provider.ExtraModels).PollAsync();
+        Assert.Equal(new[]
+        {
+            ("atk_n9:1204:n9", (int?)70, "2.4 GHz receiver"),
+            ("atk_n9:1203:n9", (int?)50, "USB cable"),
+        }, found.Select(s => (s.Key, s.Level, s.Via)));
     }
 
     [Fact]
