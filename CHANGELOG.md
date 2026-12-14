@@ -4,12 +4,7 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
-
-### Added
-
-- INCOTT 2K receiver (`3554:F53E`, #744), read with the same CompX power query as the
-  other `3554` receivers. Confirmed on hardware with an HPC02M PRO 2K, level and charging.
+See [pending changes](changelog.d/) for entries awaiting the next release review.
 
 ## [2.1.0] - Unreleased
 

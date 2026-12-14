@@ -372,6 +372,7 @@
     "settings.widget_all": "Todos los dispositivos",
     "settings.widget_all_hint": "Arrastra los dispositivos en la barra de tareas para cambiar el orden.",
     "settings.widget_animation": "Animaci\u00f3n al desplegar",
+    "settings.widget_caption": "Mostrar la carga debajo de cada icono",
     "settings.widget_display": "Dispositivos visibles",
     "settings.widget_focus": "Enfocar",
     "settings.widget_large": "Grande",
