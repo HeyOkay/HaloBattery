@@ -44,6 +44,7 @@ public sealed class CorsairTests
     [InlineData(0x1b7f, 4, 0xff42, 2)]
     [InlineData(0x1ba6, 4, 0xff42, 2)]
     [InlineData(0x1bb5, 4, 0xff00, 1)]
+    [InlineData(0x0a51, 3, 0xffc5, 2)]
     [InlineData(0x0a55, 3, 0xffc5, 2)]
     [InlineData(0x2b42, 1, 0xff42, 2)]
     public async Task UnclaimedPidOrNoticeCollectionNeverReceivesARequest(int pid, int iface, int page, int usage)
@@ -149,6 +150,14 @@ public sealed class CorsairTests
         var steps = Start(Info(0x0a55, 3, 0xffc5)); steps.Add(Send([0xc9, 0x64])); steps.Add(Read(64, 500, [0x64, 0, (byte)raw, 0xb1, (byte)state])); steps.Add(Close());
         var test = new Replay(steps); var status = Assert.Single(await test.Provider().PollAsync());
         Assert.Equal(level, status.Level); Assert.Equal(charging, status.Charging); Assert.Equal("corsair:void:0a55", status.Key); test.Complete();
+    }
+
+    [Fact]
+    public async Task VoidEliteReceiver0a51UsesTheSameC964Exchange()
+    {
+        var steps = Start(Info(0x0a51, 3, 0xffc5)); steps.Add(Send([0xc9, 0x64])); steps.Add(Read(64, 500, [0x64, 0, 0x16, 0xb1, 1])); steps.Add(Close());
+        var test = new Replay(steps); var status = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(22, status.Level); Assert.False(status.Charging); Assert.Equal("corsair:void:0a51", status.Key); test.Complete();
     }
 
     [Fact]
