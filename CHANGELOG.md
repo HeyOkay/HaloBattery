@@ -37,6 +37,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   in Halo; ported from BatteryHub, which tested all of them.
 - MCHOSE G3 V2 on its 2.4 GHz receiver or USB cable, with charging.
   Unverified on hardware in Halo; ported from BatteryHub, which tested both.
+- NuPhy Kick75 on its 2.4 GHz IO dongle, with charging. Unverified on
+  hardware; ported from BatteryHub.
 
 ## [2.1.0] - Unreleased
 

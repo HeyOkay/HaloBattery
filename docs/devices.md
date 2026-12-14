@@ -291,6 +291,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [NuPhy Air75 V2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [NuPhy Halo75 V2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [NuPhy Halo96 V2](protocols.md#nuphy) | 2.4 GHz receiver | Reported | Unverified | Requires compatible custom QMK firmware. |
+| [NuPhy Kick75](protocols.md#nuphy-kick75-io-24-ghz-dongle) | 2.4 GHz receiver | Reported | Unverified |  |
 | [NuPhy WH80](protocols.md#nuphy) | USB | Reported | Unverified |  |
 | [NUT65](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Razer BlackWidow V3 Mini / V4 Mini / V4 Tenkeyless HyperSpeed](protocols.md#razer-deathstalker-v2-pro-blackwidow-v3-mini-v4-mini-and-v4-tenkeyless-hyperspeed) | HyperSpeed receiver or USB | Reported | Unverified |  |

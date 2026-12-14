@@ -3185,6 +3185,18 @@ charging reading is shown. BatteryHub took the protocol from Jstdi001/MCHOSE-Mon
 (MIT) and tested both ids. Its tests have no frame, so Halo's test uses the G7
 reply layout captured by a Halo owner. Source: BatteryHub `src/drivers/mchose_g3.cpp`.
 
+### NuPhy Kick75 IO 2.4 GHz dongle
+
+The Kick75 IO dongle (`19F5:2620`) exposes the same unnumbered 64-byte
+`0001:0000` collection as the [NuPhy WH80](#nuphy) cable, on interface 3, and
+answers NuPhyIO's read-only `getBatteryState` query
+`55 05 00 21 01 20 00 00` with `AA 05 00 <sum> 01 20 00 00 <value>` (bits 0..6
+percent, bit 7 charging, checksum = low byte of bytes 4..63). Halo asks only
+that interface-3 collection and shows it as "NuPhy Kick75" on its receiver.
+BatteryHub reads the dongle through its layout auto-detect pass, covered only
+by a unit test (66 %); neither BatteryHub nor Halo has tested it on hardware.
+Source: BatteryHub `src/drivers/nuphy.cpp` and `src/drivers/autodetect.cpp`.
+
 ## Additional enabled device protocols
 
 ### Standard HID battery
