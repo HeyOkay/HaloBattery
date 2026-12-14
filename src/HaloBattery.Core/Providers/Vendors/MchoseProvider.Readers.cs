@@ -4,7 +4,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 
 public sealed partial class MchoseProvider
 {
-    private async Task<(int Level, int Charging, int Model, int Flags)?> ReadCollection(byte[] path, CancellationToken token)
+    private async Task<(int Level, int Charging, int Model, int Flags)?> ReadCollection(byte[] path, CancellationToken token, bool realtekDongle = false)
     {
         IHidDevice? dev = null;
         try
@@ -20,7 +20,7 @@ public sealed partial class MchoseProvider
                     await Delay(120, token).ConfigureAwait(false); byte[] response;
                     try { response = Feature(dev, channel.Report, channel.Length + 1, token); }
                     catch (Exception e) when (IsIo(e)) { continue; }
-                    if (ParseStatus(response) is { } got) return got;
+                    if (ParseStatus(response, realtekDongle) is { } got) return got;
                 }
             }
             return null;

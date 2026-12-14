@@ -143,10 +143,14 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Machenike L7 Arctic / L7 Mix](protocols.md#machenike-l7) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [MCHOSE A5 Pro](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver; USB cable | Reported | Likely |  |
 | [MCHOSE A5 Pro Max](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver; USB cable | Reported | Partial | 1K receiver confirmed; 4K receiver and cable unconfirmed. |
+| [MCHOSE A5 V2 Ultra](protocols.md#mchose-a5-v2-ultra-k7-ultra-and-k7-v2-ultra-batteryhub-ids) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE A7 V2 Pro](protocols.md#mchose-a7-v2-pro) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [MCHOSE A7 V2 Ultra](protocols.md#mchose-a7-v2-ultra) | 2.4 GHz receiver | Reported | Unverified |  |
+| [MCHOSE G3 V2](protocols.md#mchose-g3-v2) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [MCHOSE G7](protocols.md#mchose-g7) | USB | Reported | Verified |  |
+| [MCHOSE K7 Ultra](protocols.md#mchose-a5-v2-ultra-k7-ultra-and-k7-v2-ultra-batteryhub-ids) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE K7 V2 Ultra+](protocols.md#mchose-k7-v2-ultra) | 2.4 GHz receiver | Reported | Partial |  |
+| [MCHOSE K7 V2 Ultra+ (newer receiver and cable)](protocols.md#mchose-a5-v2-ultra-k7-ultra-and-k7-v2-ultra-batteryhub-ids) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [MCHOSE M7 Ultra](protocols.md#mchose-m7-ultra) | 2.4 GHz receiver | Reported | Verified |  |
 | [MSI Clutch GM31 Lightweight Wireless](protocols.md#msi-versa-300-elite-clutch-gm31--gm41) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [MSI Clutch GM41 Lightweight Wireless](protocols.md#msi-versa-300-elite-clutch-gm31--gm41) | 2.4 GHz receiver; USB cable | Not reported | Unverified |  |
@@ -248,6 +252,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [CIDOO QK104 PRO](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [CIDOO QK61](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [CM81 Zeno](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [Compx BY receiver keyboards (second receiver id)](protocols.md#compx-by-keyboard-receiver-3554fb40) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Corsair K65 PLUS Wireless](protocols.md#corsair-k65-plus-wireless) | Slipstream receiver | Not reported | Unverified |  |
 | [DAREU A84](protocols.md#dareu-ek75-pro-and-a84) | Wired or 2.4 GHz | Not reported | Unverified |  |
 | [DAREU EK75 Pro](protocols.md#dareu-ek75-pro-and-a84) | 2.4 GHz receiver or USB | Reported | Unverified |  |

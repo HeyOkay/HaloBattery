@@ -29,6 +29,14 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - DAREU EK75 Pro keyboard on its 2.4 GHz receiver or USB cable, with charging,
   and the DAREU A84 keyboard (level only). Unverified on hardware in Halo;
   ported from BatteryHub, which tested the EK75 Pro on both connections.
+- AULA, MCHOSE and Redragon "BY" keyboards on the second Compx receiver id,
+  read like the existing Compx keyboard receiver. Unverified on hardware;
+  ported from BatteryHub.
+- MCHOSE A5 V2 Ultra and K7 Ultra on their 2.4 GHz receivers, and the
+  K7 V2 Ultra+ on its newer receiver and its USB cable. Unverified on hardware
+  in Halo; ported from BatteryHub, which tested all of them.
+- MCHOSE G3 V2 on its 2.4 GHz receiver or USB cable, with charging.
+  Unverified on hardware in Halo; ported from BatteryHub, which tested both.
 
 ## [2.1.0] - Unreleased
 

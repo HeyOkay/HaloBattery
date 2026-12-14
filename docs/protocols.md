@@ -3135,6 +3135,56 @@ Source: BatteryHub `src/drivers/eightbitdo.cpp`, `docs/8bitdo_retro87.md`.
 Source: BatteryHub `src/drivers/dareu.cpp`. BatteryHub's tests have no frames for
 these two paths, so Halo's tests build the replies from its parser.
 
+### Compx BY keyboard receiver 3554:FB40
+
+BatteryHub's AULA/MCHOSE "BY" keyboard reader (`src/drivers/aula.cpp`,
+`kReceivers`) lists `3554:FB40` next to `3554:FA09`. Halo reads it with the same
+read-only M HUB battery frame as [FA09](#mchose-g75-pro-or-aula-f99-pro): a 20-byte
+output report `13 4A 01 00 .. 5E` on the interface-1 `FF02:0002` collection; the
+reply `13 4A 01 00 .. <level> <flags> .. <sum>` carries the level in byte 5 and
+the charging nibble in byte 6. The id is shared with IO by Red Square mice
+(Aurora Pro 8K) that take 17-byte Compx frames on the same collection, so, as on
+FA09, the frame is sent only when Windows reports the 20-byte output report, and
+a silent receiver gets no placeholder icon. It is named "Compx 2.4 GHz keyboard",
+like FA09. BatteryHub does not mark FB40 tested for keyboards; Halo has not
+tested it. Source: BatteryHub `src/drivers/aula.cpp`, `src/drivers/kysona.cpp`
+(the FB40 layout notes).
+
+### MCHOSE A5 V2 Ultra, K7 Ultra and K7 V2 Ultra+ (BatteryHub ids)
+
+- **A5 V2 Ultra** (2.4 GHz receiver `3837:100C`) and **K7 Ultra** (receiver
+  `3837:1001`) take the inverted feature-report status query the existing MCHOSE
+  reader already sends to the Realtek `3837` dongles: report `11` (20 bytes) or
+  `12` (64 bytes), command `06`, every byte inverted; the reply's inverted
+  payload is paired vid, model, firmware, flags, level and charging. The A5 V2
+  Ultra answers with the vid field `41E4` instead of `3837`; that value is
+  accepted only from a `3837` dongle, never from a `5253` receiver. BatteryHub
+  tested both (the A5 V2 Ultra level against the vendor software).
+- **K7 V2 Ultra+** on its receiver `3837:1014` or USB cable `3837:4028` takes
+  the M HUB device-info frame (output report `4D`, command `0900`) that Halo
+  already reads on the `1018` receiver; data byte 11 is the charge state
+  (1 = charging) and byte 12 the level. BatteryHub tested both ids (29 % on the
+  receiver matching M HUB, 25 % with charge status 1 on the cable).
+
+All four are read on their `FF01:0001` collection on any interface, as
+BatteryHub matches them (the older `3837` ids stay on interface 2). They share
+the `mchose:3837` key with the other `3837` mice. M HUB's other new receiver ids
+(`1016`, `102C`, `102D`) and `1012` stay unopened: BatteryHub lists them without
+a test, and Halo's own fixtures keep `1016` closed. Source: BatteryHub
+`src/drivers/mchose.cpp`, `src/drivers/mchose_modern.cpp` and their tests.
+
+### MCHOSE G3 V2
+
+**Connection:** 2.4 GHz receiver `3837:4245` or USB cable `3837:418C`, vendor
+collection `FF01:0010` (65-byte input and output reports). The request is the
+[MCHOSE G7](#mchose-g7)'s own read-only frame, `00 55 30 A5 0B 2E 01 01 01`
+(report id 0, zero padded); the reply starts `AA 30`, byte 8 is the level and
+byte 9 is 1 while charging. Receiver and cable share the key
+`mchose:3837:g3v2` (kept apart from the other `3837` mice); when both answer, the
+charging reading is shown. BatteryHub took the protocol from Jstdi001/MCHOSE-Monitor
+(MIT) and tested both ids. Its tests have no frame, so Halo's test uses the G7
+reply layout captured by a Halo owner. Source: BatteryHub `src/drivers/mchose_g3.cpp`.
+
 ## Additional enabled device protocols
 
 ### Standard HID battery

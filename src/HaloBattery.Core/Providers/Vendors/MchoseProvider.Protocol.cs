@@ -11,6 +11,13 @@ namespace HaloBattery.Core.Providers.Vendors;
 // Headset/MC: M HUB main-DQZs6ZzX.js SHA256
 // 52b25bf9cdb449b84c69f50970c1612a2e33b3c98b7caffd03c1c8e9dca1ce1a,
 // JoaoKSS/MCHOSE_v9_PRO_Controller; owner #193/#458 and PR403 c4eb9eeb.
+// BatteryHub 1.1.4 (1f964ae1, GPL-3.0, protocol reference only; Halo has not tested these):
+// src/drivers/mchose.cpp reads the same inverted 06 status on the Realtek 3837 dongles of the
+// A5 V2 Ultra (100C) and K7 Ultra (1001), both tested there; the A5 V2 Ultra answers with the
+// vid field 41E4 instead of 3837. src/drivers/mchose_modern.cpp reads the 0900 device-info frame
+// on the K7 V2 Ultra+ receiver 1014 and its USB cable 4028 (both tested there), on FF01:0001.
+// src/drivers/mchose_g3.cpp reads the G3 V2 (receiver 4245, cable 418C; tested there, from
+// Jstdi001/MCHOSE-Monitor) with the G7's own 55 30 A5 0B 2E frame on FF01:0010.
 public sealed partial class MchoseProvider
 {
     public static IReadOnlyList<ushort> VendorIds { get; } = Array.AsReadOnly(new ushort[] { 0x5253, 0x3837, 0xa8a5, 0x2023 });
@@ -21,11 +28,12 @@ public sealed partial class MchoseProvider
         var result = new byte[length + 1]; result[0] = checked((byte)report);
         result.AsSpan(1).Fill(0xff); if (length > 0) result[1] = (byte)(checked((byte)cmd) ^ 0xff); return result;
     }
-    public static (int Level, int Charging, int Model, int Flags)? ParseStatus(ReadOnlySpan<byte> response)
+    public static (int Level, int Charging, int Model, int Flags)? ParseStatus(ReadOnlySpan<byte> response, bool realtekDongle = false)
     {
         if (response.Length < 13 || response[0] is not (0x11 or 0x12) || response[1] != 0xf9) return null;
         int vid = (response[2] ^ 255) | (response[3] ^ 255) << 8;
-        if (vid is not (0x5253 or 0x3837)) return null;
+        // BatteryHub mchose.cpp: a 3837 dongle may report the vid field 41E4 (A5 V2 Ultra).
+        if (vid is not (0x5253 or 0x3837) && !(realtekDongle && vid == 0x41e4)) return null;
         int level = response[11] ^ 255;
         return level <= 100 ? (level, response[12] ^ 255, (response[4] ^ 255) | (response[5] ^ 255) << 8, response[10] ^ 255) : null;
     }
@@ -77,16 +85,22 @@ public sealed partial class MchoseProvider
     }
     // mchose.py HEADSET_PIDS / HEADSET_PAIR: R9 (3837:6013, #618) joins the V9 pair and the X9.
     private static bool IsHeadset(int pid) => pid is 0x6008 or 0x600a or 0x6045 or R9Pid;
-    private static bool IsNewMouse(int pid) => pid is 0x100b or 0x100a or 0x4018;
+    private static bool IsNewMouse(int pid) => pid is 0x100b or 0x100a or 0x4018 or 0x100c or 0x1001;
     // mchose.py A5_PIDS: A5 Pro (wired) F017 and A5 Pro Max (1K receiver) F018 (1759c059).
     private static bool IsA5(int pid) => pid is 0xf013 or 0xf015 or 0xf017 or 0xf018 or 0xf019;
     // mchose.py MC_TARGETS / MC_KINDS: the K87 V3 keyboard receiver (3837:1015, #618) answers
     // the same no-data 0900 read on interface 2 ff80:0001; every other MC target is a mouse.
     public const int K87Pid = 0x1015, R9Pid = 0x6013;
-    private static bool IsMcTarget(int pid) => pid is 0x1018 or K87Pid;
+    private static bool IsMcTarget(int pid) => pid is 0x1018 or K87Pid or 0x1014 or 0x4028;
+    // The BatteryHub ids (1014/4028 0900 frame, 100C/1001 06 status) are read on FF01:0001 on any
+    // interface, as BatteryHub matches them; M HUB's other new receiver ids (1016, 102C, 102D) stay held.
+    private static bool IsAnyInterface3837(int pid) => pid is 0x1014 or 0x4028 or 0x100c or 0x1001;
+    // G3 V2 receiver and cable: one icon of its own, read with the G7 frame.
+    public const int G3V2ReceiverPid = 0x4245, G3V2CablePid = 0x418c;
+    private static bool IsG3V2(int pid) => pid is G3V2ReceiverPid or G3V2CablePid;
     private static bool IsMcKeyboard(int pid) => pid == K87Pid;
     private static int McTargetPage(int pid) => pid == K87Pid ? 0xff80 : 0xff01;
     public static string DeviceKey(int vid, int pid) => vid == 0x5253 ? "mchose"
         : IsHeadset(pid) ? $"mchose:{vid:x4}:{(pid == 0x600a ? 0x6008 : pid):x4}"
-        : IsMcKeyboard(pid) ? $"mchose:{vid:x4}:{pid:x4}" : $"mchose:{vid:x4}";
+        : IsMcKeyboard(pid) ? $"mchose:{vid:x4}:{pid:x4}" : vid == 0x3837 && IsG3V2(pid) ? "mchose:3837:g3v2" : $"mchose:{vid:x4}";
 }
