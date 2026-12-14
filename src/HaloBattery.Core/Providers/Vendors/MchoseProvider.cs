@@ -77,6 +77,8 @@ public sealed partial class MchoseProvider : IDeviceProvider
         if (vid == 0xa8a5) cols = cols.Where(d => d.UsagePage == 0xff01);
         else if (vid == 0x2023) cols = cols.Where(d => d.UsagePage == 0xffff);
         else if (pid == 0x6045) cols = cols.Where(d => d.UsagePage == 0xff90 && d.Usage == 1);
+        // V9 Turbo Headset / V9 Turbo: only the two 64-byte vendor collections carry the read
+        else if (IsV9TurboBare(pid)) cols = cols.Where(d => d.UsagePage is 0xff90 or 0xff82 && d.Usage == 1).OrderBy(d => d.UsagePage != 0xff90);
         // the R9's ff07:0222 collection is the only one that answered (measured, #618)
         else if (pid == R9Pid) cols = cols.Where(d => d.UsagePage == 0xff07 && d.Usage == 0x0222);
         else if (IsHeadset(pid)) cols = cols.OrderBy(d => d.UsagePage != 0xff00);

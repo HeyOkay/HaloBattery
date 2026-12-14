@@ -114,7 +114,7 @@ public sealed partial class MchoseProvider
         {
             token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
             // BLK (X9) has no AA frame; the R9 answers the AA frame only (mchose.py, #618)
-            int[] protocols = pid == 0x6045 ? [1] : pid == R9Pid ? [0] : [0, 1];
+            int[] protocols = pid == 0x6045 || IsV9TurboBare(pid) ? [1] : pid == R9Pid ? [0] : [0, 1];
             foreach (int protocol in protocols)
             {
                 var request = protocol == 0 ? AudioRequest() : Status55Request();

@@ -76,7 +76,13 @@ public sealed partial class MchoseProvider
         return r[3] is 2 or 3 or 4 && r[2] <= 100 ? (r[2], r[3] == 3) : null;
     }
     // mchose.py HEADSET_PIDS / HEADSET_PAIR: R9 (3837:6013, #618) joins the V9 pair and the X9.
-    private static bool IsHeadset(int pid) => pid is 0x6008 or 0x600a or 0x6045 or R9Pid;
+    private static bool IsHeadset(int pid) => pid is 0x6008 or 0x600a or 0x6045 or R9Pid || IsV9TurboBare(pid);
+    // V9 Turbo Headset (3837:6009) and V9 Turbo (3837:600D): M HUB registers them with the
+    // V9 Turbo+'s "bare" profile (55 65 01 on ff90:0001 or ff82:0001, no AA frame). Clean-room
+    // port of BatteryHub src/drivers/mchose_v9turbo.cpp @ 1f964ae1 (GPL-3.0; protocol reference
+    // only). BatteryHub tested only the Turbo+; these two ids are unverified on hardware.
+    public const int V9TurboHeadsetPid = 0x6009, V9TurboPid = 0x600d;
+    private static bool IsV9TurboBare(int pid) => pid is V9TurboHeadsetPid or V9TurboPid;
     private static bool IsNewMouse(int pid) => pid is 0x100b or 0x100a or 0x4018;
     // mchose.py A5_PIDS: A5 Pro (wired) F017 and A5 Pro Max (1K receiver) F018 (1759c059).
     private static bool IsA5(int pid) => pid is 0xf013 or 0xf015 or 0xf017 or 0xf018 or 0xf019;
