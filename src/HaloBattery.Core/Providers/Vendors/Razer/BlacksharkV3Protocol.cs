@@ -11,7 +11,10 @@ namespace HaloBattery.Core.Providers.Vendors.Razer;
 public static class BlacksharkV3Protocol
 {
     public const double RefreshSeconds = 300;
-    public static bool IsPid(ushort pid) => pid is 0x057a or 0x0577;
+    // 0579 / 0576: the V3 / V3 Pro on their USB cables, read with the same exchange by BatteryHub
+    // (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0) src/drivers/razer_headset.cpp at 1f964ae1
+    // (untested there and here). Only the receivers' ff14:0001 collection is ever written.
+    public static bool IsPid(ushort pid) => pid is 0x057a or 0x0577 or 0x0579 or 0x0576;
     public static bool IsCandidate(HidDeviceInfo info) => info.UsagePage == 0xff14 && info.Usage == 1;
     public static byte Checksum(ReadOnlySpan<byte> frame) { byte result = 0; foreach (var value in frame[..Math.Min(62, frame.Length)]) result ^= value; return result; }
     public static byte[] MakeFrame(byte command, byte direction = 0x80)
