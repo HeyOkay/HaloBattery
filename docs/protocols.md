@@ -59,9 +59,10 @@ The receiver and both cables expose a vendor collection on interface 3, usage pa
 
 ### Corsair Void Elite Wireless
 
-**Connection:** 2.4 GHz receiver (1b1c:0a55)
+**Connection:** 2.4 GHz receiver (1b1c:0a55 or 1b1c:0a51)
 
-The older Void exchange, from HeadsetControl's Void device: the battery collection is the vendor page `ffc5:0001` (interface 3), and a single output report asks for it - `c9 64` - with the answer arriving as a five-byte input report `64 00 <level> b1 <status>`. Bit 7 of the level byte is the microphone-lifted flag and is masked off; the status byte is 0 when the receiver has no headset on it, 1 normal, 2 low, 4 or 5 charging. No session and no framing are involved, unlike the family above. **Unverified** - read from HeadsetControl, a test build is out for [#330](https://github.com/HeyOkay/HaloBattery/issues/330).
+The older Void exchange, from HeadsetControl's Void device: the battery collection is the vendor page `ffc5:0001` (interface 3), and a single output report asks for it - `c9 64` - with the answer arriving as a five-byte input report `64 00 <level> b1 <status>`. Bit 7 of the level byte is the microphone-lifted flag and is masked off; the status byte is 0 when the receiver has no headset on it, 1 normal, 2 low, 4 or 5 charging. No session and no framing are involved, unlike the family above. Both receiver ids come from HeadsetControl's Void family ([`corsair_void_rich.hpp`](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/corsair_void_rich.hpp)). **Verified** on hardware for both receivers: `0a55` in [#330](https://github.com/HeyOkay/HaloBattery/issues/330#issuecomment-6836872002), where the level matched and the icon switched to charging with the cable in; `0a51` in [#768](https://github.com/HeyOkay/HaloBattery/pull/768), where `c9 64` answered `64 00 16 b1 01` (22 %, normal) and the icon also switched to charging with the cable in. While the cable is in, the headset itself reports a fixed 100 % (HeadsetControl sees the same), so the level jumping to 100 % on the charger is expected.
+
 ### Corsair HS80 RGB Wireless (original), direct USB and wireless receiver
 
 The powered-on headset identifies as `1b1c:0a69` by direct USB; when switched off but charging it re-enumerates as `1b1c:0a6a`; its receiver is `1b1c:0a6b`. The powered-on device and receiver expose the control HID collection on interface 3, usage page `ff42`. Halo Battery sends the 64-byte battery query `02 <target> 02 0f`: target `08` in direct USB mode and `09` through the receiver. It accepts only a matching response report `01 <channel> 02 00`, where channel is target minus `08`, with a little-endian battery value in tenths of a percent at bytes 4-5 (0..1000). The `0a6a` charging identity has no battery-control collection, so when only it is present Halo Battery keeps an unknown-level headset icon and infers charging from that USB identity; if a receiver reading is available, it reuses the level and adds the charging animation. This is distinct from the HS80 Max protocol. Reference: [ST1CKEL/HS80_Control PR #2](https://github.com/ST1CKEL/HS80_Control/pull/2).
@@ -521,6 +522,8 @@ MX 3.0S through the dongle; the cable path is assumed. **Unverified in this app.
 **Connection:** 2.4 GHz dongle (1B1C:1B7F)
 
 The newer routed exchange that ckb-next calls "bragi" and OpenLinkHub "slipstream": 64-byte frames behind report id 0, route `0x09` asks the mouse behind the receiver (the receiver itself is `0x08`), command `0x02` "get property", property `0x0F` battery. The answer `01 02 00 <value:2 LE> ...` carries the level in tenths of a percent (`26 02` = 550 = 55 %). Frames that are not exactly that shape - the receiver's device records, its notices - are not levels. The M75 Wireless (`1B1C:1BDC`, the "SLIPSTREAM WIRELESS USB Receiver") answers the same exchange and is confirmed on hardware by @SpaceJesusCosmic in #301. The request and the answer were captured from the reporter's dongle in #56 and the exchange is confirmed on hardware: KKiruano's test build run showed the same level SignalRGB does. Because the answer echoes the command and not the property, a second app on the same dongle (iCUE, SignalRGB) can put an answer for another property on the channel; the provider asks twice and takes only two equal answers, waits in a time window (traffic frames end a read early) and holds a per-dongle budget. No charging state is reported. The wired id 1B1C:1B7E is left out.
+
+The Scimitar Elite Wireless SE's receiver (`1B1C:2B00`, also "SLIPSTREAM WIRELESS USB Receiver", [#764](https://github.com/HeyOkay/HaloBattery/issues/764)) publishes the same `FF42:0001` (interface 1) / `FF42:0002` (interface 2) pair and gets the same route-`0x09` exchange. BatteryHub (`1f964ae1`, `src/drivers/corsair.cpp`) lists `2B00` with this unnumbered framing. Like the M65 receiver it is also asked the charge property `0x10` (`1` charging, `2` on battery). **Confirmed on hardware** by the [#764](https://github.com/HeyOkay/HaloBattery/issues/764#issuecomment-7701055574) reporter: the icon appears with a level (65 %), and it switches to charging as soon as the cable is plugged in. iCUE shows no percentage for this mouse, so the level couldn't be compared.
 
 ### Corsair M65 RGB Ultra Wireless
 
@@ -1036,15 +1039,23 @@ level. [Manufacturer's ME5 Pro software download](https://darkproject.ru/product
 
 ### Pulsar X2 V2 Mini, Pulsar X2 CrazyLight Mini, ATK VXE R1 SE+, VXE R1 Pro Max
 
-**Connection:** 2.4 GHz dongle (3554:F508, 373B:1085, 3554:F58A, 3554:F505, 3710:5406) and USB cable (3554:F507, 3554:F58F, 3554:F58C, 373B:1273, 3554:F506, 3710:3414)
+**Connection:** 2.4 GHz dongle (3554:F508, 373B:1040, 373B:1085, 3554:F58A, 3554:F505, 3710:5406) and USB cable (3554:F507, 3554:F58F, 3554:F58C, 373B:104B, 373B:1273, 3554:F506, 3710:3414)
 
 17-byte big-endian frames, report id 0x08: command 0x04 asks for the power details and answers with the level in byte 6, the on-cable flag in byte 7 and millivolts in bytes 8-9, with a checksum (0x55 minus the sum of the first 16 bytes) in byte 16. From andrewrabert/python-pulsar-mouse-tool, which also backs the "HID: pulsar" driver in review for Linux; the Kysona M600 and VXE Dragonfly R1 Pro use the same protocol but their ids are not claimed here. The ATK/VXE control panel of the OpenMouse project (@openmouse/protocol, drivers/atk) lists the R1 Pro Max receiver as 3554:f58a and reads it with the same command 0x04 frame, opening the collection with usage page 0xFF02 and usage 0x0002 - the R1 Pro Max dongle has five other interface-1 collections and the first of them is not the one that answers, so that collection is now preferred; a collection whose output report cannot carry the 17-byte frame is skipped, because Windows refuses that write and the refusal looks exactly like a device that is switched off. The framing is also in G-Wolves' own web driver (mouse.xyz), whose Compx class sends the same report-0x08 frame with a checksum of 0x55 minus the sum of the payload. The R1 Pro Max is confirmed on hardware on both of its transports, by the reporter of #87: this provider read the mouse on its stock 1 kHz receiver, on the `ff02:0002` collection, and on its cable the level agreed with ATK's own panel (hub.atk.pro) with the charging flag following the cable in both directions, so the cable id (3554:F58C) is read on hardware as well rather than only claimed from their report. Some R1 Pro Max units enumerate on their cable under ATK's vendor id as 373B:1273 ('VXE R1 PRO MAX') with the same collections; one such unit answered the same frame on its cable (40 %, charging, 3783 mV, valid checksum), so that id is read as the same wired mouse. On either cable id the R1 Pro Max is reported under its receiver's key, so it stays one icon that turns to charging on the cable and back when the cable is out (the old cable keys are offered as aliases, so a saved name, hidden choice or history moves with it). A frame whose checksum does not match is refused rather than shown. The X2 CrazyLight Mini (#164) was tested by its reporter on both of its transports with this same frame - the dongle and the cable both answered command 0x04 with valid checksums, the cable reporting charging - so both of its ids (3710:5406, 3710:3414) are claimed from that report; the app-side reading was confirmed on their run of this branch in #164 - the dongle read 20 %, the same raw level as their own test, and the cable read while charging.
 
 VGN's Dragonfly 4K receiver (`3554:f505`) and the same mouse on its cable (`3554:f506`) follow the same exchange - the receiver lists six vendor pages on interface 1 with `ff02:0002` among them. The receiver is **confirmed on hardware by @TweaknFreak** ([owner confirmation](https://github.com/HeyOkay/HaloBattery/issues/323#issuecomment-6637051514)): the level it showed agreed with the vendor tool's 53 %, so the id is claimed from a working read rather than from the collection shape; the owner later [confirmed the cable and return to the receiver](https://github.com/HeyOkay/HaloBattery/issues/323#issuecomment-6704340833). The maintainer [recorded both ids as confirmed](https://github.com/HeyOkay/HaloBattery/issues/323#issuecomment-6879098152).
 
+ATK HUB 3.2.36 lists `373B:129D` as ATK F1 V3 LEVIATAN+ and `373B:12CC` as Wireless mouse 8k dongle-H. [Windows tests on both connections](https://github.com/HeyOkay/HaloBattery/pull/756#issuecomment-7675335155) confirmed the CompX power query on `ff02:0002` via normal writes and HID `SET_REPORT`. The normal write runs first. Report `08`, command `04` carries the percentage in byte 6 and charging flag in byte 7. [A power-bank test and model queries](https://github.com/HeyOkay/HaloBattery/pull/756#issuecomment-7675696826) confirmed wireless charging status and the LEVIATAN+ model code.
+
+After a live power sample, dongle-H uses the same transport for the CompX model query (report `08`, command `0x10`). Only a valid CID/MID of `(1, 60)` matches the ATK HUB `mouseCidMid` for the LEVIATAN+. This pairing shares the wired key, with a live cable reading taking precedence. The receiver retains its confirmed identity through missed or invalid replies until another valid model answers or the receiver disconnects. Unidentified receivers have a neutral label and a separate key.
+
+The ATK MAD R+ uses the same 17-byte report `08`, command `04` frame on interface 1 (`ff02:0002`) across the shared ATK MAD 8K dongle (`373B:1040`, `MAD 8K DONGLE`) and its USB cable (`373B:104B`, `MAD R+`), sourced from [NasirA1991/atk-control at `4822253`](https://github.com/NasirA1991/atk-control/blob/4822253b0b02036f727c130bddf4d6db156e880b/docs/PROTOCOL.md) (`atk_control/protocol.py`, `atk_control/devices.py`). Because `373B:1040` is shared across the MAD R 8K family (MAD R, MAD R MAJOR, MAD R MAJOR+, MAD R+), the receiver uses the neutral name `ATK MAD 8K Dongle`, while the MAD R+ cable maps to the receiver key (`pulsar:373b104b` -> `pulsar:373b1040`) so both transports share one tray icon. Confirmed on Windows hardware: the 8K receiver answered `08 04 00 00 00 02 37 00 0f 3c ... c5` on battery (55%, flag 0, 3900 mV) and `08 04 00 00 00 02 5f 01 0f f0 ... e8` with external power (95%, flag 1, 4080 mV), and the wired USB interface answered `08 04 00 00 00 02 5f 01 0f ec ... ec` (95%, flag 1, 4076 mV). On external power, the mouse firmware jumps to around 95% and drops back to 55-60% after unplugging; Halo Battery shows that reading raw without smoothing.
+
 The ATK X1 Pro 1K dongle (373B:101A, #230), the ATK Fire X 8K (373B:101B) and the Compx keyboard receivers (3554:FA09 - seen on the AULA F75 in #247 and the LEOBOG Hi75C Pro in #257) list the same ff02:0002 control collection and are read with the same frame; the receiver id is shared by those keyboards, so the tray name is the receiver's, not one model's. The 8K CompX dongle `373B:1278` ("Wireless mouse 8k dongle-L", shared by the ATK F1 V3 Ultimate+ and the A9 Air+) publishes the same `ff02:0002` collection and carries the same level/flag/millivolt bytes, but its firmware **refuses WriteFile** on that collection: the query is sent as HID `SET_REPORT` (`HidD_SetOutputReport`) and the reply is read from the same handle. That transport was measured on this receiver id by [sdparklab/Voltide's ATK provider](https://github.com/sdparklab/Voltide/blob/HEAD/src/Providers/ATKA9AiraddProvider.cs) (MIT); it also found that the checksum, 0x4D over bytes 1-15, is the family's 0x55 rule with the report id counted in. Reported in [#571](https://github.com/HeyOkay/HaloBattery/issues/571): test build 1 read the level on hardware. The same mouse on its USB cable enumerates as `373B:12A7` with the same `ff02:0002` collection and frame - the normal write is tried first, `SET_REPORT` if it is refused - and that is where its charging state comes from: the dongle disappears while the cable is in, so it cannot report the charger. The Corsair Sabre v2 Pro Ultralight (1B1C:2B2A, #290) is the same exchange too:
 its receiver publishes ff02:0002 and no ff42 at all, so it is read here rather than by
-the bragi path. The Teevolution Terra Pro (3554:F523, #300) is the same exchange behind the 'RapidSync' product string, with its vendor collection on interface 2. Its 1K sibling `3554:F520` is the same reader and is now claimed too; **confirmed on hardware** by @7-1ME in #448 at 100% (4235 mV). The ATK X1 Pro is [confirmed on hardware by @gnrlk3nobi](https://github.com/HeyOkay/HaloBattery/issues/230#issuecomment-6631717770) in #230: it read immediately, the level stayed within about 5 % of ATK HUB in both states (the two apps sample at different moments, so the sign flips), and the charging state followed the cable. The keyboard receiver and the Fire X 8K are still waiting for their testers.
+the bragi path. The Teevolution Terra Pro (3554:F523, #300) is the same exchange behind the 'RapidSync' product string, with its vendor collection on interface 2. Its 1K sibling `3554:F520` is the same reader and is now claimed too; **confirmed on hardware** by @7-1ME in #448 at 100% (4235 mV). The ATK X1 Pro is [confirmed on hardware by @gnrlk3nobi](https://github.com/HeyOkay/HaloBattery/issues/230#issuecomment-6631717770) in #230: it read immediately, the level stayed within about 5 % of ATK HUB in both states (the two apps sample at different moments, so the sign flips), and the charging state followed the cable. The keyboard receiver and the Fire X 8K are still waiting for their testers. The GravaStar Mercury X Pro (#526) is the same exchange: its 4K receiver is `3554:F54B` and the mouse on its cable is `3554:F549`, both from the owner's GravaStar firmware tool log. The owner confirmed it on a 1.18 test build that sent this frame: the level matched GravaStar's software and the charging state followed the cable. In the C# app the cable reading is shown under the receiver's icon, like the R1 Pro Max and the ME5 Pro.
+
+INCOTT's 2K receiver `3554:F53E` ("Compx" / "incott 2K receiver", [#744](https://github.com/HeyOkay/HaloBattery/issues/744)) lists the same CompX `ff02:0002` collection on interface 1 next to `ff03`-`ff06`, so it gets the same read-only power query. This is separate from the INCOTT mice on the PixArt ids `093A:522C`/`622C`, which use feature report `09`. **Confirmed on hardware** by the #744 reporter with an INCOTT HPC02M PRO 2K: the level matches INCOTT's software and charging shows within a minute.
 
 The ARDOR GAMING Impact PRO's receiver `3554:F53C` ("Compx" / "2.4G Wireless Receiver", [#761](https://github.com/HeyOkay/HaloBattery/issues/761)) lists the same CompX `ff02:0002` collection on interface 1 next to `ff03`-`ff05`, so it gets the same read-only power query. Its product string names no brand, so the icon is called "Compx 2.4 GHz mouse". **Unverified** - a test build is out for #761.
 
@@ -1096,6 +1107,8 @@ The same 17-byte Compx frame (command 0x04, level byte 6, on-cable byte 7, check
 Captured examples: `09 04 00 00 00 02 37 00 ... 0f` = 55 %, not charging; `09 04 00 00 00 02 4b 01 ... fa` = 75 %, charging; `09 03 00 00 00 01 01 ... 47` = online, `... 01 00 ... 48` = offline.
 
 **Confirmed on hardware** by @jimchen5209 in #309, on the receiver and on the cable: the level matched the vendor app (80 %), charging showed 90 % and cleared to 85 % when unplugged, the sleeping receiver greyed out and came back, and with both transports connected the wired mouse was shown while the wireless one was greyed until the cable came out.
+
+The **iRocks M49R** receiver `14A5:C018` ("Compx" / "Wireless mouse 2K", [#748](https://github.com/HeyOkay/HaloBattery/issues/748)) has no `ff01` collection: interface 1 lists the standard CompX `ff02:0002` next to `ff03`-`ff06`, like the `3554` receivers. So it is read by the Pulsar/CompX reader with the same read-only `08 04` power query, not by the M31R path above; the M31R ids stay with their own reader. **Confirmed on hardware** by the reporter of #748 with the test build: the M49R icon appears, its level is within 4 % of the iRocks app ([comment](https://github.com/HeyOkay/HaloBattery/issues/748#issuecomment-7705795828)), and it shows charging within a minute of plugging in the cable. Halo shows the mouse's own percentage byte. A slow reappearance after Windows resumes from sleep was also reported and is tracked in #748; it is not yet known whether the receiver or Halo's polling is late.
 
 ### Razer Basilisk V3 Pro, Razer Basilisk Ultimate
 
@@ -1200,6 +1213,25 @@ that list to restore querying of this receiver. The receiver is passive - it sen
 no heartbeat of its own - so an unlisted identity showed nothing at all rather
 than a stale level. Charging has not been observed on this model, and its cable
 identity is unknown.
+
+### WLmouse Beast X Pro
+
+**Connection:** 8K receiver (`36A7:A870`) or USB cable (`36A7:A871`).
+
+The same report-0 feature query as the Beast X Max on `ffff:0000`, sent only to
+these two listed PIDs. The ids come from WL MOUSE HUB 1.0.47's own model table
+(`gm.wlmouse.gg/Config/env-models.json`, entry `BEAST X PRO`: `PIDWireless4K8K`
+`A870`, `PIDWired` `A871`), which describes it with the same entry shape and
+`IsNewProtocol` flag as the confirmed `BEAST MAX` and `SWORD X`. The 1.18.0
+diagnostics in [#720](https://github.com/HeyOkay/HaloBattery/issues/720) show
+the A870 receiver with `ffff:0000` on interface 2, like the Sword X 8K receiver,
+and no heartbeat on its other vendor pages: like the Sword X, it showed nothing
+because it was not on the list. The owner confirmed the receiver with a 1.18
+test build that sent this query, and that the icon shows charging with the
+charging cable plugged in (97 %, charging). Whether that reading came from the
+`A871` cable id or from the receiver's own charging byte isn't known, so the
+cable id itself is still unverified. The receiver and the cable share one icon,
+and a charging cable wins.
 
 ### Akko Verge S9 Ultra
 
@@ -1590,6 +1622,24 @@ battery byte and the CRC changed - so the charging state stays unknown and no ri
 drawn. Only the `ffa0:0001` collection is opened: the pad's XInput collection is never
 touched, and the pairing rule is the one used for the Ultimate 2 (one XInput slot whose
 one Windows.Gaming.Input report is this dongle). Confirmed on hardware in #553.
+
+With other pads connected, Windows.Gaming.Input's list cannot be lined up with the XInput
+slots, and on the #553 reporter's PC `XInputGetCapabilitiesEx` returned no ids either. The
+slot's own XInput answer identifies the pad instead: the dongle presents it as battery type
+"wired", while a pad on a wireless adapter or on Bluetooth reports its battery type
+(alkaline/NiMH). So the 3C+ is the one slot whose battery query answers "wired" - used only
+when more than one slot is connected, exactly one says "wired", every other slot's query
+succeeds with a real battery type (alkaline/NiMH; a failed query or an unknown type names
+nothing, so a USB pad can't take the 3C+'s name when the 3C+'s own query fails), Windows lists exactly one
+`2dc8:2069` dongle (a pad on it; idle it is `2dc8:207d`) and no other 8BitDo device. A pad on
+a USB cable also says "wired": with two "wired" slots neither is named and nothing is sent to
+the dongle. When exactly one other slot and one other Windows report are left and that report
+is Microsoft's or GameSir's, that pair is unambiguous: the pad takes the report's name
+(normalised the way a single pad's is, so Windows' generic Xbox names read "Xbox controller");
+its level stays its own slot's. Names are numbered only where two would read the same
+("Gamepad 1", "Gamepad 2"). Confirmed on hardware in #553 (Python test build 3, the same rule)
+with an Xbox Series controller on its own wireless dongle next to the 3C+: each kept its name
+and level, and the 3C+ matched its Bluetooth reading.
 
 ### Corsair SABRE v3 PRO Ultralight
 
@@ -2039,9 +2089,9 @@ Byte 3 is the charger state: `0x00` on battery and `0x04` with the cable in, the
 
 ### Razer BlackShark V3, BlackShark V3 Pro
 
-**Connection:** 2.4 GHz receiver (`1532:057A` for the V3, `1532:0577` for the V3 Pro)
+**Connection:** 2.4 GHz receiver (`1532:057A` for the V3, `1532:0577` for the V3 Pro, `1532:0A55` for the V3 Pro Xbox) or USB cable (`1532:0A4E`, V3 Pro Xbox only)
 
-Both publish the same four collections on interface 5 - `000c:0001`, `ff13:0001`,
+All of them publish the same four collections on interface 5 - `000c:0001`, `ff13:0001`,
 `000b:0005` and `ff14:0001` - and are read with the same frames on `ff14:0001`:
 64-byte output reports, report id `0x02`, transaction byte `0x60`, class `0x21` for the
 battery and `0x2a` for the charging state, with an XOR checksum in byte 62. The format
@@ -2053,7 +2103,7 @@ push, or after minutes of silence, because this dongle resets its radio link whe
 polled continuously. The V3 Pro identity was added from the identical collection shape
 in [#519](https://github.com/HeyOkay/HaloBattery/issues/519). The reporter confirmed
 that the test build made the headset appear in the tray and display its charging
-animation on their hardware.
+animation on their hardware. The V3 Pro Xbox switches from its receiver to its USB mode (`1532:0A4E`) when plugged into a PC; both answer the same frames. The id pair comes from krisgfx9/Wireless-Device-Battery-Monitor `src/drivers/razer_headset.cpp` at `1f964ae` (lines 3, 88, 92 and 598), which reads both with this exchange, and A1mAssist/OpenSynapse `docs/SUPPORTED_DEVICES.md` at `c699f7d` (line 360). The two ids share one icon when they report the same serial, and the cable is read first. On the tested unit both report `0000000000000000`. It is not the BlackShark V3 X Xbox, which has an `ff82` collection and its own protocol.
 
 ### Razer BlackShark V3 X HyperSpeed
 
@@ -2467,6 +2517,12 @@ flag as 100%; unknown charging remains unknown.
 `03 3f 40 01 4a` (74%) for Delux `1d57:fa65`. The existing Inphic listener accepts
 model `3F` only on that PID; it sends no command. The longer twelve-read window
 is limited to FA65; FA60 keeps its previous five reads and model allowlist.
+Another M900 Pro on the same receiver announces model `30` instead
+([#741](https://github.com/HeyOkay/HaloBattery/issues/741): `03 30 40 01 4f`, 79%), the byte
+coderlife-book/delux-m900-pro-battery (MIT, `mouse_battery.py`) also records for this
+receiver, so FA65 accepts `30` too and names it Delux M900 Pro. **Confirmed on hardware**
+by the #741 reporter with the 2.1 test build: the level matches the Delux software, and while
+charging the icon shows charging and keeps the last level instead of jumping to 100%.
 
 VGN N75 PRO is an exact `VGN N75 PRO 2.4G Dongle` product alias on `320f:5088`,
 using the existing ATK `FF1C:0092` interface-1 output `04`/command `1A` exchange
@@ -2829,6 +2885,27 @@ Sources: BatteryHub 1.1.2 `src/drivers/redragon_evision.cpp` (M999, from a USB
 capture of the vendor software), `ajazz_ak992.cpp`, and `akko.cpp` (checksum
 variant, verified by its author on both Akko receivers). **Unverified in Halo
 Battery** - none of the four was on hand.
+
+### Lenovo Legion M410
+
+**Connection:** USB cable (`17EF:6197`) or 2.4 GHz receiver (`17EF:6198`), interface 1, vendor collection `FF1C:0092` (64-byte input/output reports).
+
+The [Lenovo Legion M410 definition](../src/HaloBattery.Core/Providers/Definitions/lenovo_m410.json)
+uses the [Evision-family](#evision-family-receivers) 64-byte `FF1C:0092` output/input exchange on report ID `0x04`:
+bytes 1-2 hold the little-endian 16-bit sum of bytes 3..63, byte 3 is command `0x1A`,
+and byte 4 is the transport target flag (`0x38` on the wired `6197` device, `0x18` on
+the `6198` receiver). Replies match `04 .. .. 1A <flag> 00 00`; byte 7 values `0xFE`
+and `0xFF` indicate asleep/offline, byte 8 is the 0-100% battery level, and byte 9 is
+charging (`1` = charging). When both cable and receiver are connected, the cable is
+preferred and both share one icon (`lenovo:m410`).
+
+Source: Lenovo Accessories and Display Manager (LADM) v2.0.1.1
+(`ThirdPartyAccessoriesPlugins/ThirdPartySupportList.json`, `TA_1005/LenovoAPI_Ms.dll`
+`ByDev_GetBattery_0x4190` / `LNV_GetBattery_0x7020` / `OpenInit_0x4D20`, `TA_1005/K510.dll`, and
+`dist/js/1151.7102988b.js` `handleThirdBattery`). **Confirmed on owner hardware:**
+`17EF:6198` 2.4 GHz receiver (`04 32 00 1a 18 00 00 00 38 00 ...`, 56% discharging) and
+`17EF:6197` USB cable (`04 52 00 1a 38 00 00 00 52 01 ...`, 82% charging; also matched
+LADM v2.0.1.1 UI side-by-side at 83% charging).
 
 ### ATK Zero, 8K Nano, Mercury and Z87
 
