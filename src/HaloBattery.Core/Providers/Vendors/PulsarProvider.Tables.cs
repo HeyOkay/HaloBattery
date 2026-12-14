@@ -47,6 +47,10 @@ public sealed partial class PulsarProvider
             [0xf523] = "Teevolution Terra Pro (2.4 GHz)",
             [0xf526] = "Zaopin Z2 4K (wired)",
             [0xf527] = "Zaopin Z2 4K (2.4 GHz)",
+            // #526: ids from the owner's GravaStar firmware tool log; level and charging
+            // confirmed by the owner against GravaStar's software on a 1.18 test build.
+            [0xf54b] = "GravaStar Mercury X Pro (4K receiver)",
+            [0xf549] = "GravaStar Mercury X Pro (wired)",
         },
         [0x35bb] = new Dictionary<ushort, string>
         {
@@ -135,6 +139,8 @@ public sealed partial class PulsarProvider
         ["pulsar:373b1273"] = "pulsar:3554f58a",
         ["pulsar:3554fb2d"] = "pulsar:3554f5bc",
         ["pulsar:37103524"] = "pulsar:37105502",
+        // #526: the Mercury X Pro on its cable keeps the 4K receiver's icon.
+        ["pulsar:3554f549"] = "pulsar:3554f54b",
     };
     public static IReadOnlyDictionary<(ushort Vid, ushort Pid), string> Kinds { get; } = new Dictionary<(ushort, ushort), string>
     {
