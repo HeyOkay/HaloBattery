@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 1,
+  "name": "lenovo_m410",
+  "sources": [
+    "Lenovo Accessories and Display Manager (LADM) v2.0.1.1 (ThirdPartyAccessoriesPlugins/ThirdPartySupportList.json, TA_1005/LenovoAPI_Ms.dll ByDev_GetBattery_0x4190 / ByDev_Open_0x4300 / OpenInit_0x4D20, TA_1005/K510.dll, dist/js/1151.7102988b.js handleThirdBattery): 17EF:6197 (wired) and 17EF:6198 (2.4 GHz receiver) on mi_01&col04 FF1C:0092 (64/64/0), report ID 0x04 command 0x1A with flag 0x38 (wired) / 0x18 (receiver) and 16-bit LE byte sum of bytes 3..63 in bytes 1..2; reply byte 7 != 0xFE/0xFF, byte 8 = percentage 0..100, byte 9 = charging (1 = charging).",
+    "docs/protocols.md: Lenovo Legion M410; hardware-confirmed on 17EF:6198 receiver."
+  ],
+  "vendorIds": [
+    6127
+  ],
+  "groups": [
+    {
+      "key": "lenovo:m410",
+      "name": "Lenovo Legion M410",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 24983,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "interface": 1,
+            "page": 65308,
+            "usage": 146,
+            "inputLength": {
+              "allowUnknown": true,
+              "exact": 64
+            },
+            "outputLength": {
+              "allowUnknown": true,
+              "exact": 64
+            }
+          }
+        },
+        {
+          "pid": 24984,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "interface": 1,
+            "page": 65308,
+            "usage": 146,
+            "inputLength": {
+              "allowUnknown": true,
+              "exact": 64
+            },
+            "outputLength": {
+              "allowUnknown": true,
+              "exact": 64
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "preserveOfflineCharging": false,
+      "preserveOfflineChargingKnown": false,
+      "offlineChargingKnown": false,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "04 32 00 1A 18",
+        "length": 64,
+        "patches": [
+          {
+            "offset": 1,
+            "cableValue": 82,
+            "receiverValue": 50
+          },
+          {
+            "offset": 4,
+            "cableValue": 56,
+            "receiverValue": 24
+          }
+        ]
+      },
+      "sendKind": "output",
+      "readKind": "input",
+      "readLength": 64,
+      "readTimeoutMs": 100,
+      "readsPerAttempt": 5,
+      "attempts": 2,
+      "retryDelayMs": 100,
+      "negativeSendFails": false,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "stopAfterReplyChecks": {
+        "minLength": 10,
+        "checks": [
+          {
+            "offset": 0,
+            "allowedValues": [
+              4
+            ]
+          },
+          {
+            "offset": 3,
+            "allowedValues": [
+              26
+            ]
+          },
+          {
+            "offset": 4,
+            "allowedValues": [
+              24
+            ],
+            "cableValues": [
+              56
+            ]
+          },
+          {
+            "offset": 5,
+            "allowedValues": [
+              0
+            ]
+          },
+          {
+            "offset": 6,
+            "allowedValues": [
+              0
+            ]
+          }
+        ]
+      },
+      "parser": "reply"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 10,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                4
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                26
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                24
+              ],
+              "cableValues": [
+                56
+              ]
+            },
+            {
+              "offset": 5,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 6,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 7,
+              "allowedValues": [
+                254,
+                255
+              ],
+              "negate": true
+            },
+            {
+              "offset": 9,
+              "allowedValues": [
+                0,
+                1,
+                2
+              ]
+            }
+          ],
+          "level": {
+            "offset": 8,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "offset": 9,
+            "values": [
+              1
+            ]
+          },
+          "chargingKnown": true
+        }
+      ]
+    }
+  ]
+}

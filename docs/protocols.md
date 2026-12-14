@@ -2828,6 +2828,27 @@ capture of the vendor software), `ajazz_ak992.cpp`, and `akko.cpp` (checksum
 variant, verified by its author on both Akko receivers). **Unverified in Halo
 Battery** - none of the four was on hand.
 
+### Lenovo Legion M410
+
+**Connection:** USB cable (`17EF:6197`) or 2.4 GHz receiver (`17EF:6198`), interface 1, vendor collection `FF1C:0092` (64-byte input/output reports).
+
+The [Lenovo Legion M410 definition](../src/HaloBattery.Core/Providers/Definitions/lenovo_m410.json)
+uses the Evision-family 64-byte `FF1C:0092` output/input exchange on report ID `0x04`:
+bytes 1-2 hold the little-endian 16-bit sum of bytes 3..63, byte 3 is command `0x1A`,
+and byte 4 is the transport target flag (`0x38` on the wired `6197` device, `0x18` on
+the `6198` receiver). Replies match `04 .. .. 1A <flag> 00 00`; byte 7 values `0xFE`
+and `0xFF` indicate asleep/offline, byte 8 is the 0-100% battery level, and byte 9 is
+charging (`1` = charging). When both cable and receiver are connected, the cable is
+preferred and both share one icon (`lenovo:m410`).
+
+Source: Lenovo Accessories and Display Manager (LADM) v2.0.1.1
+(`ThirdPartyAccessoriesPlugins/ThirdPartySupportList.json`, `TA_1005/LenovoAPI_Ms.dll`
+`ByDev_GetBattery_0x4190` / `OpenInit_0x4D20`, `TA_1005/K510.dll`, and
+`dist/js/1151.7102988b.js` `handleThirdBattery`). **Receiver confirmed on owner
+hardware (`17EF:6198`)**: reply `04 32 00 1a 18 00 00 00 38 ...` reported 56%
+discharging; USB cable `17EF:6197` (`0x38`) and charging transitions are sourced
+from LADM without direct hardware verification.
+
 ### ATK Zero, 8K Nano, Mercury and Z87
 
 - **Zero, `373b:1154` cable and `124f` / `1155` receivers.** The same 64-byte
