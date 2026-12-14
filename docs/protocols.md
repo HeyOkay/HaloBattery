@@ -3201,7 +3201,10 @@ charging, 02 full). BatteryHub reports that bursts of queries knock the headset 
 so the limits are ported exactly: at most one round a minute, a receiver that appears while the
 app runs is left alone for 15 seconds, and failed rounds back off 2, 4, 8, 16, then 30
 minutes. Between rounds the last reading is shown; while backing off it is shown asleep for at
-most 300 seconds after it was read. Source: BatteryHub `src/drivers/hyperx.cpp` and
+most 300 seconds after it was read. With two or more receivers plugged in, each physical
+receiver (grouped by the device instance in its HID path) has its own limits and one
+`ff90:0303` collection asked; the first receiver keeps the plain device key and the others
+get their instance appended. Source: BatteryHub `src/drivers/hyperx.cpp` and
 `hyperx_stinger2_gate.h`; untested there.
 
 ### HyperX ids on existing readers

@@ -540,6 +540,67 @@ public sealed class BhHeadsetBrandsTests
         Assert.Equal(new byte[] { 1 }, factory.Writes.Select(write => write.Frame[3])); // link byte 00: headset off, nothing more asked
     }
 
+    // Two Stinger 2 receivers: Windows HID paths whose device instance (without the collection field) differs.
+    private const string Stinger2A = @"\\?\hid#vid_03f0&pid_0d93&mi_03&col02#8&1a2b3c4d&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+    private const string Stinger2A2 = @"\\?\hid#vid_03f0&pid_0d93&mi_03&col03#8&1a2b3c4d&0&0002#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+    private const string Stinger2B = @"\\?\hid#vid_03f0&pid_0d93&mi_03&col02#8&5e6f7a8b&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+    private static HxFactory Stinger2ByPath(BhPortClock clock, Func<string, byte?> level) => new((path, frame) =>
+    {
+        if (level(path) is not { } value) return (52, []);
+        byte[] r = frame[3] switch { 1 => Frame(20, 6, 0xff, 0xbb, 1, 1), 2 => Frame(20, 6, 0xff, 0xbb, 2, 0, 0x0f, 0x12, value), _ => Frame(20, 6, 0xff, 0xbb, 3, 0) };
+        return (52, [r]);
+    }, clock);
+
+    [Fact]
+    public async Task Stinger2SecondReceiverIsReadWhenTheFirstIsSilentAndEachHasItsOwnGate()
+    {
+        // Review on #788: only the first collection used to reach the gate, so a headset on a second receiver
+        // stayed invisible while the first receiver gave no answer.
+        var transport = new BhPortTransport(Info(0x03f0, 0x0d93, Stinger2A, 0xff90, 0x303, 3), Info(0x03f0, 0x0d93, Stinger2B, 0xff90, 0x303, 3));
+        var factory = Stinger2ByPath(transport.Clock, path => path == Stinger2B ? (byte)55 : null);
+        var provider = new HyperXProvider(transport, transport.Clock, factory);
+        var status = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("hyperx:0d93:8&5e6f7a8b&0", "HyperX Cloud Stinger 2 Wireless", 55, true), (status.Key, status.Name, status.Level, status.Online));
+        Assert.Equal([Stinger2A, Stinger2B], factory.Opened.Distinct());
+        // A minute later the silent receiver is backing off (2 minutes) and is not asked; the other one is.
+        transport.Clock.Now += 61; factory.Opened.Clear();
+        Assert.Equal(55, Assert.Single(await provider.PollAsync()).Level);
+        Assert.Equal([Stinger2B], factory.Opened.Distinct());
+    }
+
+    [Fact]
+    public async Task Stinger2TwoAnsweringReceiversGiveTwoKeysAndOneCollectionEachIsAsked()
+    {
+        var transport = new BhPortTransport(Info(0x03f0, 0x0d93, Stinger2B, 0xff90, 0x303, 3), Info(0x03f0, 0x0d93, Stinger2A, 0xff90, 0x303, 3), Info(0x03f0, 0x0d93, Stinger2A2, 0xff90, 0x303, 3));
+        var factory = Stinger2ByPath(transport.Clock, path => path == Stinger2B ? (byte)55 : (byte)80);
+        var provider = new HyperXProvider(transport, transport.Clock, factory);
+        var statuses = await provider.PollAsync();
+        Assert.Equal([("hyperx:0d93", 80), ("hyperx:0d93:8&5e6f7a8b&0", 55)], statuses.Select(s => (s.Key, s.Level ?? -1)).OrderBy(s => s.Key, StringComparer.Ordinal));
+        Assert.DoesNotContain(Stinger2A2, factory.Opened); // the receiver's second collection is never asked
+        Assert.Equal(6, factory.Writes.Count);
+        // Between rounds both readings are repeated with the same keys, without asking.
+        transport.Clock.Now += 30;
+        Assert.Equal(statuses.Select(s => s.Key).Order(StringComparer.Ordinal), (await provider.PollAsync()).Select(s => s.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(6, factory.Writes.Count);
+        // Receiver A unplugged: B is the only receiver now and its repeated reading takes the plain key.
+        transport.Infos.RemoveAll(info => info.Path.SequenceEqual(System.Text.Encoding.Latin1.GetBytes(Stinger2A)) || info.Path.SequenceEqual(System.Text.Encoding.Latin1.GetBytes(Stinger2A2)));
+        transport.Clock.Now += 10;
+        var left = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("hyperx:0d93", 55), (left.Key, left.Level));
+        Assert.Equal(6, factory.Writes.Count);
+    }
+
+    [Fact]
+    public async Task Stinger2SingleReceiverKeepsThePlainKey()
+    {
+        var transport = new BhPortTransport(Info(0x03f0, 0x0d93, Stinger2B, 0xff90, 0x303, 3), Info(0x03f0, 0x0d93, Stinger2A2.Replace("8&1a2b3c4d", "8&5e6f7a8b"), 0xff13, 1, 3));
+        var factory = Stinger2ByPath(transport.Clock, _ => 64);
+        var status = Assert.Single(await new HyperXProvider(transport, transport.Clock, factory).PollAsync());
+        Assert.Equal(("hyperx:0d93", 64), (status.Key, status.Level));
+        Assert.Equal(HyperXProvider.Stinger2Receiver(System.Text.Encoding.Latin1.GetBytes(Stinger2A)), HyperXProvider.Stinger2Receiver(System.Text.Encoding.Latin1.GetBytes(Stinger2A2)));
+        Assert.Equal("8&1a2b3c4d&0", HyperXProvider.Stinger2Receiver(System.Text.Encoding.Latin1.GetBytes(Stinger2A)));
+    }
+
     // ---- Logitech G735 (report F2 on FF03) ------------------------------------------------------------
 
     private static readonly byte[] G735ReplyHeader = [0xf2, 0, 0, 0x0c, 0x1e, 0x82, 0x40, 0, 0, 0xf2, 0, 8, 0, 0, 0, 0];

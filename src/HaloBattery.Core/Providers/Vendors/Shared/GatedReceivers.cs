@@ -5,7 +5,7 @@ namespace HaloBattery.Core.Providers.Vendors.Shared;
 /// <summary>BatteryHub's query-round gate for receivers that misbehave when they are asked too
 /// often (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0, src/drivers/hyperx_stinger2_gate.h
 /// and src/drivers/razer_barracuda_gate.h at 1f964ae1, which use the same numbers; protocol
-/// reference only). Per receiver collection: at most one query round a minute, a receiver first
+/// reference only). Per receiver: at most one query round a minute, a receiver first
 /// seen while the app is already running is left alone for 15 s, and failed rounds back off 2, 4,
 /// 8, 16, then 30 minutes. Halo's bound on top: between rounds the last reading is shown again;
 /// while backing off it is shown asleep, and only for 300 s after it was read. Times are
@@ -35,7 +35,8 @@ internal sealed class GatedReceivers
     private readonly Dictionary<string, Receiver> receivers = new(StringComparer.Ordinal);
     private bool polled;
 
-    /// <summary>Starts a poll with the keys (HID paths) of every gated receiver collection present.
+    /// <summary>Starts a poll with the keys of every gated receiver present (one key per receiver: its
+    /// chosen collection's HID path, or the receiver's device instance).
     /// Receivers no longer present are forgotten, so a replugged receiver starts over. Returns
     /// whether the app had polled before: a receiver seen for the first time then settles.</summary>
     public bool StartPoll(IEnumerable<string> present)

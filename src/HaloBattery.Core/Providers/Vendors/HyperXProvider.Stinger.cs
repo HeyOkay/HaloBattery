@@ -150,24 +150,42 @@ public sealed partial class HyperXProvider
         catch (Exception e) when (IsIo(e)) { diagnostics.Add("  error: " + e.Message); return null; }
         finally { Close(dev); }
     }
+    /// <summary>Which physical receiver a Stinger 2 collection belongs to: in a Windows HID path
+    /// (<c>\\?\hid#vid_..&amp;pid_..&amp;mi_..&amp;col..#&lt;instance&gt;&amp;&lt;collection&gt;#{guid}</c>) the instance without its last
+    /// field, which every collection of one USB interface shares. A path of another shape stands for itself.</summary>
+    public static string Stinger2Receiver(byte[] path)
+    {
+        string text = System.Text.Encoding.Latin1.GetString(path).ToLowerInvariant(); var parts = text.Split('#');
+        if (parts.Length < 3) return text;
+        int cut = parts[2].LastIndexOf('&'); return cut > 0 ? parts[2][..cut] : parts[2];
+    }
     private void PollStinger2(IReadOnlyList<HidDeviceInfo> infos, List<DeviceStatus> output, CancellationToken token)
     {
-        var collections = infos.Where(d => d.ProductId == Stinger2ProductId && d.UsagePage == 0xff90 && d.Usage == 0x303).ToArray();
-        bool appRunning = stinger2.StartPoll(collections.Select(d => Convert.ToHexString(d.Path)));
-        if (collections.Length == 0) return;
-        var d = collections[0]; string key = Convert.ToHexString(d.Path);
-        double now = monotonic();
-        diagnostics.Add($"[HyperX] pid={Stinger2ProductId:x4} 'HyperX Cloud Stinger 2 Wireless' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
-        if (!stinger2.TryBegin(key, now, appRunning, diagnostics, out var shown)) { if (shown is not null) output.Add(shown); return; }
-        var round = QueryStinger2(d.Path, token);
-        bool answered = round is { } value && (!value.Linked || value.Level is not null);
-        DeviceStatus? reading = null;
-        if (answered && round!.Value.Linked)
+        // One collection per physical receiver, each behind its own gate. The first receiver (ordinal order of its
+        // instance) keeps the plain key, so a single receiver's key is the same as before; any other receiver gets
+        // its instance appended, so two receivers never share a key.
+        var receivers = infos.Where(d => d.ProductId == Stinger2ProductId && d.UsagePage == 0xff90 && d.Usage == 0x303)
+            .GroupBy(d => Stinger2Receiver(d.Path), StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).ToArray();
+        bool appRunning = stinger2.StartPoll(receivers.Select(g => g.Key));
+        for (int i = 0; i < receivers.Length; i++)
         {
-            int? state = round.Value.State;
-            reading = new($"hyperx:{Stinger2ProductId:x4}", "HyperX Cloud Stinger 2 Wireless", round.Value.Level, state is 1 or 2, true, Name, Kind: "headset", ChargingKnown: state is not null, Full: state == 2);
+            token.ThrowIfCancellationRequested();
+            var d = receivers[i].First(); string receiver = receivers[i].Key;
+            string key = i == 0 ? $"hyperx:{Stinger2ProductId:x4}" : $"hyperx:{Stinger2ProductId:x4}:{receiver}";
+            double now = monotonic();
+            diagnostics.Add($"[HyperX] pid={Stinger2ProductId:x4} 'HyperX Cloud Stinger 2 Wireless' receiver={receiver} iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
+            // A repeated reading carries the key this receiver has now (another receiver may have come or gone).
+            if (!stinger2.TryBegin(receiver, now, appRunning, diagnostics, out var shown)) { if (shown is not null) output.Add(shown with { Key = key }); continue; }
+            var round = QueryStinger2(d.Path, token);
+            bool answered = round is { } value && (!value.Linked || value.Level is not null);
+            DeviceStatus? reading = null;
+            if (answered && round!.Value.Linked)
+            {
+                int? state = round.Value.State;
+                reading = new(key, "HyperX Cloud Stinger 2 Wireless", round.Value.Level, state is 1 or 2, true, Name, Kind: "headset", ChargingKnown: state is not null, Full: state == 2);
+            }
+            else if (answered) diagnostics.Add("  the headset is off or out of range");
+            if (stinger2.Complete(receiver, now, answered, reading, diagnostics) is { } status) output.Add(status with { Key = key });
         }
-        else if (answered) diagnostics.Add("  the headset is off or out of range");
-        if (stinger2.Complete(key, now, answered, reading, diagnostics) is { } status) output.Add(status);
     }
 }

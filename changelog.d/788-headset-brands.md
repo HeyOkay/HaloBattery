@@ -13,8 +13,8 @@
   the #763 reporter, level and charging).
 - Logitech ASTRO A20 X and Logitech G735 (ported from BatteryHub; Unverified
   on hardware).
-- HyperX Cloud Stinger Core Wireless, Cloud Stinger 2 Wireless (read at most
-  once a minute), Cloud Stinger 3 Wireless, Cloud Flight for PlayStation,
+- HyperX Cloud Stinger Core Wireless, Cloud Stinger 2 Wireless (each receiver
+  read at most once a minute), Cloud Stinger 3 Wireless, Cloud Flight for PlayStation,
   Cloud Flight S and another Cloud II Core Wireless receiver (ported from
   BatteryHub; Unverified on hardware).
 - Razer Barracuda X Chroma, BlackShark V3 and V3 Pro on their USB cables,
