@@ -16,4 +16,5 @@
   Huawei's app); charging was not seen with the case on its cable.
 - Both share one listen-only Bluetooth LE watcher (passive mode: nothing is sent,
   nothing connects). It runs only while at least one of them is on; turning a reader
-  off stops it at once and forgets what it heard.
+  off stops it at once and forgets what it heard, and nothing heard before the PC
+  went to sleep is shown after it wakes.
