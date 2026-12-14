@@ -218,6 +218,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 
 | Device | Connection | Charging | Status | Notes |
 |---|---|---|---|---|
+| [8BitDo Retro 87 Mechanical Keyboard](protocols.md#8bitdo-retro-87-mechanical-keyboard) | 2.4 GHz receiver or USB | USB-inferred | Unverified |  |
 | [AJAZZ AK820 Max Plus](protocols.md#semico) | 2.4 GHz receiver or USB | USB-inferred | Unverified |  |
 | [AJAZZ AK820 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Varies | Unverified | Charging only from the AJAZZ device-info reply. |
 | [AJAZZ AK992](protocols.md#evision-family-receivers) | 2.4 GHz receiver | Reported | Unverified |  |

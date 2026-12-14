@@ -23,6 +23,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Keyboards on the I-CHIP 2.4 GHz receiver (Yunzii B87, MageGee Light87 and
   others). Battery level only, as last reported by the keyboard. Unverified on
   hardware; ported from BatteryHub.
+- 8BitDo Retro 87 Mechanical Keyboard on its 2.4 GHz receiver or USB cable
+  (shown charging on the cable). Unverified on hardware in Halo; ported from
+  BatteryHub, which tested both connections.
 
 ## [2.1.0] - Unreleased
 

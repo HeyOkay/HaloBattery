@@ -3087,6 +3087,27 @@ from jordan-lee-code/yunzii-applet `battery_reader.py` (confirmed there on a
 Yunzii B87) and did not test it itself. Source: BatteryHub
 `src/drivers/ichip_keyboard.cpp`, `tests/ichip_keyboard_driver_test.cpp`.
 
+### 8BitDo Retro 87 Mechanical Keyboard
+
+**Connection:** 2.4 GHz receiver `2DC8:202E` ("8BitDo Retro 87 Adapter X") or
+USB cable `2DC8:2028` ("8BitDo Retro 87 Keyboard X"), vendor collection
+`FFA0:0001` with 64-byte input and output reports. The receiver id is also the
+8BitDo Ultimate 3-mode controller's, so a product is read only when it has a
+keyboard collection (`0001:0006`) and no gamepad or joystick collection.
+
+    request  81 04 0B   reply  02 04 03 0B 01 00 00 00 00 00 <linked>          receiver only
+    request  81 04 0A   reply  02 04 03 0A 06 00 00 00 00 00 <percent> 6B ..
+
+`02 04 C0` means "not available" (seen while the keyboard is on its cable);
+`02 04 03 09 ..` pushes are ignored; each request waits up to 300 ms. The cable
+is asked first and wins; it powers the keyboard, so it is shown charging (full
+at 100 %). When the receiver says the keyboard is not linked nothing is shown;
+when it is silent the last level stays greyed as asleep for up to 30 minutes.
+Both share the key `8bitdo:retro87`. BatteryHub took the requests from a USB
+capture of 8BitDo Ultimate Software V2 and tested both ids on Windows 11. The
+Retro 18 Numpad (`5204`) did not answer these requests there and is not read.
+Source: BatteryHub `src/drivers/eightbitdo.cpp`, `docs/8bitdo_retro87.md`.
+
 ## Additional enabled device protocols
 
 ### Standard HID battery
