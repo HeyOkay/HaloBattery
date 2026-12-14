@@ -163,9 +163,12 @@ public sealed partial class PulsarProvider
         // #526: the Mercury X Pro on its cable keeps the 4K receiver's icon.
         ["pulsar:3554f549"] = "pulsar:3554f54b",
         ["pulsar:373b104b"] = "pulsar:373b1040",
-        // #743: the Revenger Pro 8K on its cable keeps the 8K receiver's icon.
-        ["pulsar:3554f515"] = "pulsar:3554f517",
+        // #743: the Revenger Pro 8K on its cable keeps the 8K receiver's icon, but F517 is shared
+        // by other brands, so CableReceiver() applies this one only when no F517 receiver is
+        // plugged in or the one plugged in is a Revenger too (review on #809).
+        [RevengerCable] = "pulsar:3554f517",
     };
+    private const string RevengerCable = "pulsar:3554f515";
     public static IReadOnlyDictionary<(ushort Vid, ushort Pid), string> Kinds { get; } = new Dictionary<(ushort, ushort), string>
     {
         [(0x3554, 0xfa09)] = "keyboard",

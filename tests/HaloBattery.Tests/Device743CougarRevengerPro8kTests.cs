@@ -10,7 +10,7 @@ namespace HaloBattery.Tests;
 // The id is shared by several brands, so the icon is the mouse's name only for a Revenger.
 public sealed class Device743CougarRevengerPro8kTests
 {
-    private static HidDeviceInfo[] Receiver(string product) =>
+    private static HidDeviceInfo[] Receiver(string? product) =>
     [
         Info(0x3554, 0xf517, "ff05", page: 0xff05, usage: 0, iface: 1, product: product),
         Info(0x3554, 0xf517, "ff03", page: 0xff03, usage: 0, iface: 1, product: product),
@@ -51,6 +51,82 @@ public sealed class Device743CougarRevengerPro8kTests
         var t = new PulsarTestTransport(steps); var p = t.Provider(); var r = Assert.Single(await p.PollAsync());
         Assert.Equal(("pulsar:3554f517", name, 95, true, true), (r.Key, r.Name, r.Level.GetValueOrDefault(), r.Charging, r.Online));
         Assert.Equal("pulsar:3554f517", p.LegacyKeyAliases["pulsar:3554f515"]);
+        t.Complete();
+    }
+
+    private static (string, string, int, bool, bool) Row(HaloBattery.Core.Abstractions.DeviceStatus r) => (r.Key, r.Name, r.Level.GetValueOrDefault(), r.Charging, r.Online);
+
+    // Review on #809: F517 is shared by several brands. A mouse on its cable next to an F517
+    // receiver that names another model, both answering, keeps two icons: the cable must not
+    // take the receiver's key and hide the other mouse. A receiver with no product string is
+    // not known to be a Revenger, so it keeps its own icon too.
+    [Theory]
+    [InlineData("Revenger Pro 8K", "ATTACK SHARK Mouse", "Cougar Revenger Pro 8K", "Compx 8K receiver")]
+    [InlineData("Revenger Pro 8K", null, "Cougar Revenger Pro 8K", "Compx 8K receiver")]
+    [InlineData("8K Mouse", "Revenger Pro 8K Wireless", "Compx 8K mouse (wired)", "Cougar Revenger Pro 8K")]
+    public async Task ACableNextToAnotherModelsF517ReceiverKeepsBothIcons(string cableProduct, string? receiverProduct, string cableName, string receiverName)
+    {
+        var cable = Cable(cableProduct); var receiver = Receiver(receiverProduct); var steps = new List<HidReplayStep>();
+        Poll(steps, [.. cable, .. receiver], (vid, sonix) =>
+        {
+            if (vid != 0x3554 || sonix) return;
+            Query(steps, cable[2], Power(95, 1, 4099), id: "cable");
+            Query(steps, receiver[2], Power(16, 0, 3640));
+        });
+        var t = new PulsarTestTransport(steps); var p = t.Provider(); var rows = await p.PollAsync();
+        Assert.Equal(
+            [("pulsar:3554f515", cableName, 95, true, true), ("pulsar:3554f517", receiverName, 16, false, true)],
+            rows.Select(Row).OrderBy(r => r.Item1, StringComparer.Ordinal).ToArray());
+        Assert.Empty(p.LegacyKeyAliases);
+        t.Complete();
+    }
+
+    // The reporter's setup: the Revenger's own receiver stays plugged in while the mouse is on its
+    // cable. Both name a Revenger, so the cable's reading takes the receiver's icon (the receiver's
+    // reply in the same poll is not used); unplugged, the receiver's reading shows again.
+    [Fact]
+    public async Task ARevengerCableNextToItsOwnReceiverKeepsOneIconAndReturnsToWireless()
+    {
+        var cable = Cable("Revenger Pro 8K"); var receiver = Receiver("Revenger Pro 8K Wireless"); var steps = new List<HidReplayStep>();
+        Poll(steps, [.. cable, .. receiver], (vid, sonix) =>
+        {
+            if (vid != 0x3554 || sonix) return;
+            Query(steps, cable[2], Power(95, 1, 4099), id: "cable");
+            Query(steps, receiver[2], Power(94, 0, 4000));
+        });
+        Poll(steps, receiver, (vid, sonix) => { if (vid == 0x3554 && !sonix) Query(steps, receiver[2], Power(94, 0, 4000)); });
+        var t = new PulsarTestTransport(steps); var p = t.Provider();
+        Assert.Equal(("pulsar:3554f517", "Cougar Revenger Pro 8K", 95, true, true), Row(Assert.Single(await p.PollAsync())));
+        Assert.Equal("pulsar:3554f517", p.LegacyKeyAliases["pulsar:3554f515"]);
+        Assert.Contains("    already read on its cable this poll; not used", p.Diagnostics);
+        Assert.Equal(("pulsar:3554f517", "Cougar Revenger Pro 8K", 94, false, true), Row(Assert.Single(await p.PollAsync())));
+        Assert.Empty(p.LegacyKeyAliases);
+        t.Complete();
+    }
+
+    // Review on #809: the key follows what is plugged in. Cable alone: the receiver's key. Another
+    // brand's F517 receiver plugged in with its mouse asleep: the cable moves to its own key, and
+    // the receiver's icon does not keep the Revenger's cable reading as the other mouse's. Both
+    // answering: two icons. That receiver unplugged again: one icon, no greyed F515 left behind.
+    [Fact]
+    public async Task TheRevengerCableMovesOffTheSharedKeyWhileAnotherBrandsReceiverIsPluggedIn()
+    {
+        var cable = Cable("Revenger Pro 8K"); var shark = Receiver("ATTACK SHARK Mouse"); var steps = new List<HidReplayStep>();
+        void CableOnly(byte level) => Poll(steps, cable, (vid, sonix) => { if (vid == 0x3554 && !sonix) Query(steps, cable[2], Power(level, 1, 4099), id: "cable"); });
+        void Both(byte level, byte[]? sharkReply) => Poll(steps, [.. cable, .. shark], (vid, sonix) =>
+        {
+            if (vid != 0x3554 || sonix) return;
+            Query(steps, cable[2], Power(level, 1, 4099), id: "cable");
+            Query(steps, shark[2], sharkReply);
+        });
+        CableOnly(90); Both(91, null); Both(92, Power(16, 0, 3640)); CableOnly(93);
+        var t = new PulsarTestTransport(steps); var p = t.Provider();
+        Assert.Equal(("pulsar:3554f517", "Cougar Revenger Pro 8K", 90, true, true), Row(Assert.Single(await p.PollAsync())));
+        Assert.Equal(("pulsar:3554f515", "Cougar Revenger Pro 8K", 91, true, true), Row(Assert.Single(await p.PollAsync())));
+        Assert.Equal(
+            [("pulsar:3554f515", "Cougar Revenger Pro 8K", 92, true, true), ("pulsar:3554f517", "Compx 8K receiver", 16, false, true)],
+            (await p.PollAsync()).Select(Row).OrderBy(r => r.Item1, StringComparer.Ordinal).ToArray());
+        Assert.Equal(("pulsar:3554f517", "Cougar Revenger Pro 8K", 93, true, true), Row(Assert.Single(await p.PollAsync())));
         t.Complete();
     }
 }
