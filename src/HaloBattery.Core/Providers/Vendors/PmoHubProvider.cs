@@ -22,7 +22,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 // silent, so the dongle is skipped while the cable of the board it last named answers; a cable of
 // another model doesn't stop it (two PMO boards, one per link). Until the dongle has named its board
 // it is asked, and a reply naming a board whose cable answered is dropped (the cable wins: both
-// would share that board's key). The URX Core75 owns this dongle through
+// would share that board's key). The named board is tied to the dongle's HID path: a poll without
+// the dongle, or with it at another path, forgets it, so a dongle that comes back paired with
+// another board is asked again. The URX Core75 owns this dongle through
 // its VIA reader (urx.json); a dongle whose product string names URX or Core75 is never sent these
 // frames. A dongle that stays silent is asked less and less often (30 s doubling to 300 s).
 public sealed class PmoHubProvider : IDeviceProvider
@@ -44,6 +46,7 @@ public sealed class PmoHubProvider : IDeviceProvider
     private readonly Dictionary<string, (int Level, string Name, string Via, double When)> last = new(StringComparer.Ordinal);
     private readonly Dictionary<ushort, (int Misses, double NextTry)> backoff = [];
     private ushort pairedBoard;
+    private byte[]? pairedPath;   // the dongle collection that named pairedBoard
     public string Name => "pmo";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
 
@@ -171,6 +174,13 @@ public sealed class PmoHubProvider : IDeviceProvider
         output.Add(new(key, old.Name, old.Level, false, false, Name, Kind: "keyboard", Via: old.Via, WakeOnInput: true, ChargingKnown: false, Asleep: true));
     }
 
+    // The pairing belongs to one dongle: a removed or replaced dongle may come back with another board.
+    private void ForgetPairing(string why)
+    {
+        if (pairedBoard != 0) diagnostics.Add($"[PMO] {why}: pairing with {pairedBoard:x4} forgotten");
+        pairedBoard = 0; pairedPath = null;
+    }
+
     private IReadOnlyList<DeviceStatus> Poll(CancellationToken token)
     {
         diagnostics.Clear(); token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
@@ -195,17 +205,18 @@ public sealed class PmoHubProvider : IDeviceProvider
         }
 
         var dongles = infos.Where(d => d.ProductId == DonglePid && Matches(d, DongleReportLength, token)).ToArray();
-        if (dongles.Length == 0) { backoff.Remove(DonglePid); return output; }
+        if (dongles.Length == 0) { backoff.Remove(DonglePid); ForgetPairing("dongle gone"); return output; }
+        var dongle = dongles[0];
+        if (pairedPath is not null && !pairedPath.AsSpan().SequenceEqual(dongle.Path)) ForgetPairing("dongle at another path");
         if (dongles.Any(NamesUrx)) { diagnostics.Add("[PMO] dongle names URX/Core75: left to the URX reader"); return output; }
         string dongleKey = KeyOf(pairedBoard != 0 ? pairedBoard : DonglePid);
         if (cableAnswered.Contains(pairedBoard)) { diagnostics.Add($"[PMO] cable {pairedBoard:x4} answered: its dongle not asked"); return output; }
         if (!Due(DonglePid)) { Kept(output, dongleKey); return output; }
-        var dongle = dongles[0];
         diagnostics.Add($"[PMO] dongle iface={dongle.InterfaceNumber}");
         if (Query(dongle.Path, DongleReportLength, token) is { } got2)
         {
             backoff.Remove(DonglePid);
-            if (got2.Paired is { } paired) pairedBoard = paired;
+            if (got2.Paired is { } paired) { pairedBoard = paired; pairedPath = dongle.Path.ToArray(); }
             if (cableAnswered.Contains(pairedBoard)) { diagnostics.Add($"[PMO] dongle names {pairedBoard:x4}, which answered on its cable: cable kept"); return output; }
             ushort board = pairedBoard != 0 ? pairedBoard : DonglePid;
             Remember(output, KeyOf(board), Boards.TryGetValue(board, out var n) ? n : "PMO Hub keyboard", "2.4 GHz receiver", got2.Level);

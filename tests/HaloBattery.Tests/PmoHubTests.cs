@@ -102,6 +102,63 @@ public sealed class PmoHubTests
         Assert.Empty(silent.Sent);
     }
 
+    // Review on #790: the dongle named the Wave 75, is unplugged, and comes back paired with an
+    // Aurora 80 while the Wave 75 answers on its cable. The old pairing must not hide the Aurora 80.
+    [Fact]
+    public async Task PairingIsForgottenWhenTheDongleIsRemovedAndItsNewBoardShows()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Layout(0x3002, "rx"), new Dictionary<string, IHidDevice>
+        {
+            ["rx"] = new BhScriptHid(clock, [StartNaming(33, 0x3009)], [Battery(33, 70)], [Stop(33)]),
+        });
+        var provider = new PmoHubProvider(hid, clock);
+        var first = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pmo:36b0:3009", "2.4 GHz receiver"), (first.Key, first.Via));
+
+        // Dongle unplugged, the Wave 75 on its cable.
+        hid.Infos = Layout(0x3009, "cable", "WAVE 75");
+        hid.Devices = new Dictionary<string, IHidDevice>
+        {
+            ["cable"] = new BhScriptHid(clock, [Start(65, paired: false)], [Battery(65, 71)], [Stop(65)]),
+        };
+        Assert.Equal("USB cable", Assert.Single(await provider.PollAsync()).Via);
+
+        // Dongle back at the same path, now paired with an Aurora 80; the Wave 75 cable still answers.
+        hid.Infos = [.. Layout(0x3002, "rx"), .. Layout(0x3009, "cable", "WAVE 75")];
+        hid.Devices = new Dictionary<string, IHidDevice>
+        {
+            ["rx"] = new BhScriptHid(clock, [StartNaming(33, 0x3004)], [Battery(33, 42)], [Stop(33)]),
+            ["cable"] = new BhScriptHid(clock, [Start(65, paired: false)], [Battery(65, 72)], [Stop(65)]),
+        };
+        var third = (await provider.PollAsync()).Select(s => (s.Key, s.Name, s.Level, s.Via, s.Online)).ToArray();
+        Assert.Equal([("pmo:36b0:3009", "PMO Wave 75", 72, "USB cable", true), ("pmo:36b0:3004", "PMO Aurora 80", 42, "2.4 GHz receiver", true)], third);
+        Assert.Equal(["rx", "cable", "cable", "rx"], hid.Opened);
+    }
+
+    // Same, without a poll that misses the dongle: it reappears at another HID path (another port).
+    [Fact]
+    public async Task PairingIsForgottenWhenTheDongleMovesToAnotherPath()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Layout(0x3002, "rx"), new Dictionary<string, IHidDevice>
+        {
+            ["rx"] = new BhScriptHid(clock, [StartNaming(33, 0x3009)], [Battery(33, 70)], [Stop(33)]),
+        });
+        var provider = new PmoHubProvider(hid, clock);
+        Assert.Equal("pmo:36b0:3009", Assert.Single(await provider.PollAsync()).Key);
+
+        hid.Infos = [.. Layout(0x3002, "rx2"), .. Layout(0x3009, "cable", "WAVE 75")];
+        hid.Devices = new Dictionary<string, IHidDevice>
+        {
+            ["rx2"] = new BhScriptHid(clock, [StartNaming(33, 0x3004)], [Battery(33, 43)], [Stop(33)]),
+            ["cable"] = new BhScriptHid(clock, [Start(65, paired: false)], [Battery(65, 71)], [Stop(65)]),
+        };
+        var second = (await provider.PollAsync()).Select(s => (s.Key, s.Level, s.Via)).ToArray();
+        Assert.Equal([("pmo:36b0:3009", 71, "USB cable"), ("pmo:36b0:3004", 43, "2.4 GHz receiver")], second);
+        Assert.Equal(["rx", "cable", "rx2"], hid.Opened);
+    }
+
     [Fact]
     public async Task DongleNamingABoardWhoseCableAnsweredIsDroppedForTheCable()
     {
