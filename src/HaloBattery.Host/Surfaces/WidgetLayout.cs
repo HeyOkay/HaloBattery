@@ -4,6 +4,7 @@ namespace HaloBattery.Host.Surfaces;
 
 internal readonly record struct WidgetLayout(int Glyph, int Pitch, int Inset, int Radius, int Fade, int Height)
 {
+    internal int CaptionSize { get; private init; }
     internal int PillWidth => Math.Min(Pitch, Height - 2 * Inset);
 
     internal static WidgetLayout Measure(int dip, uint dpi, int height)
@@ -19,8 +20,12 @@ internal readonly record struct WidgetLayout(int Glyph, int Pitch, int Inset, in
         // A square highlight is the upper bound. Keep any space left
         // between adjacent highlights within the shell's 4 DIP gutter.
         pitch = Math.Min(pitch, height - 2 * inset + Pixels(4));
+        int caption = Math.Min(128, Math.Min(Pixels(30), Math.Min(pitch, height - 2 * inset) - Pixels(2)));
         return new(glyph, pitch, inset,
-            Math.Min(Pixels(4), (height - 2 * inset) / 2), Pixels(20), height);
+            Math.Min(Pixels(4), (height - 2 * inset) / 2), Pixels(20), height)
+        {
+            CaptionSize = caption >= 22 ? caption : 0
+        };
     }
 
     // Slot zero sits beside the tray. Only One Ring follows charge changes.
