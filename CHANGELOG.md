@@ -11,12 +11,22 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - iRocks M49R on its receiver (`14A5:C018`, #748), read with the CompX power query on
   `ff02:0002`. The M31R keeps its own reader. The reporter confirmed the icon
   appears; level accuracy and charging are not confirmed yet.
+- In Appearance, optionally show the battery level as digits below each
+  taskbar widget icon. Labels are off by default.
 
 ### Changed
 
 - Tests: the Pulsar/CompX reader enumerates eight vendor ids instead of seven (iRocks `14A5`
   added last), so the enumeration-count and cancellation tests expect 10 skipped lookups
   and cancel after `14A5`.
+
+### Fixed
+
+- Recover the taskbar widget when Explorer's content layer covers it and
+  the first attempt to restore its position has no effect.
+- Use white for active widget icons on a dark taskbar at every size and
+  restore contrast for Standard on a light taskbar. Antialiasing and stroke
+  widths are unchanged.
 
 ## [2.1.0] - Unreleased
 
