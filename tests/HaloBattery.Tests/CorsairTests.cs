@@ -60,7 +60,6 @@ public sealed class CorsairTests
     [InlineData(0x2a08)]
     [InlineData(0x2a02)]
     [InlineData(0x0a97)]
-    [InlineData(0x2a1a, 3)]
     public async Task OrdinaryLegacyPollUsesOnlyFirmwareHeartbeatAndBatteryWithoutModeOrCaps(int pid, int iface = 4)
     {
         var info = Info(pid, iface); var steps = Start(info); AddLegacyHandshake(steps);
@@ -68,6 +67,53 @@ public sealed class CorsairTests
         var caps = Substitute.For<IGenericHidReportCaps>(); var test = new Replay(steps); var result = Assert.Single(await test.Provider(caps).PollAsync());
         Assert.Equal(81, result.Level); Assert.False(result.Charging); Assert.True(result.Online);
         Assert.Empty(caps.ReceivedCalls()); test.Complete();
+    }
+
+    // #783: the HS80 MAX v2 (interface 3) also asks property 0x10 after the level, on the same
+    // handle (OpenLinkHub hs80maxV2W updateStats; states from its stats.go).
+    [Theory]
+    [InlineData(0, false, false)]
+    [InlineData(1, true, false)]
+    [InlineData(2, false, false)]
+    [InlineData(3, true, true)]
+    public async Task Hs80MaxV2AsksTheChargeStateAfterTheLevel(int state, bool charging, bool full)
+    {
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps);
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(840)));
+        steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10))); steps.Add(Read(64, 500, LegacyReply((ushort)state))); steps.Add(Close());
+        var caps = Substitute.For<IGenericHidReportCaps>(); var test = new Replay(steps); var r = Assert.Single(await test.Provider(caps).PollAsync());
+        Assert.Equal((84, charging, full, true, true), (r.Level, r.Charging, r.Full, r.ChargingKnown, r.Online));
+        Assert.Empty(caps.ReceivedCalls()); test.Complete();
+    }
+
+    [Fact]
+    public async Task Hs80MaxV2KeepsTheLevelWithChargingUnknownWhenTheChargeAskGetsNoState()
+    {
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps);
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(840)));
+        steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10)));
+        steps.Add(Read(64, 500, LegacyReply(840))); steps.Add(Read(64, 500)); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((84, false, false), (r.Level, r.Charging, r.ChargingKnown)); test.Complete();
+    }
+
+    [Fact]
+    public async Task Hs80MaxV2ChargeReadErrorKeepsTheLevel()
+    {
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps);
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(840)));
+        steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10)) with { Failure = new IOException("removed") }); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((84, false), (r.Level, r.ChargingKnown)); test.Complete();
+    }
+
+    [Theory]
+    [InlineData(0, 0)] [InlineData(3, 3)] [InlineData(4, null)] [InlineData(840, null)]
+    public void LegacyChargeStateTakesOnlyTheFourStates(int raw, int? expected)
+    {
+        Assert.Equal(expected, CorsairProvider.ParseLegacyChargeState(LegacyReply((ushort)raw)));
+        var refused = LegacyReply((ushort)raw); refused[3] = 5; Assert.Null(CorsairProvider.ParseLegacyChargeState(refused));
+        Assert.False(CorsairProvider.HasLegacyCharge(0x0a97)); Assert.True(CorsairProvider.HasLegacyCharge(0x2a1a));
     }
 
     [Fact]

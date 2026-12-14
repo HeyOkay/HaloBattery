@@ -92,9 +92,14 @@ public sealed partial class CorsairProvider : IDeviceProvider
             if (mine.Length == 0) continue; var d = Pick(mine, ControlInterface(pid)); if (d is null) continue; Mark(d);
             Note($"[Corsair] pid={pid:x4} '{name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
             if (diagnostic) ProbeCaps(mine, token);
-            var reply = QueryLegacy(d.Path, diagnostic, token);
+            int? chargeState = null; bool askCharge = HasLegacyCharge(pid);
+            var reply = QueryLegacy(d.Path, diagnostic, token, askCharge ? dev => chargeState = QueryLegacyCharge(dev, diagnostic, token) : null);
             if (reply is null && diagnostic) ProbeMatrix(mine, ControlInterface(pid), token);
-            if (ParseLevel(reply) is int level) result.Add(new($"corsair:{pid:x4}", name, level, false, true, Name, Kind: "headset"));
+            if (ParseLevel(reply) is not int level) continue;
+            if (!askCharge) { result.Add(new($"corsair:{pid:x4}", name, level, false, true, Name, Kind: "headset")); continue; }
+            // State 3 is "full": on the cable and charged. No answer leaves charging unknown.
+            result.Add(new($"corsair:{pid:x4}", name, level, chargeState is 1 or 3, true, Name, Kind: "headset",
+                ChargingKnown: chargeState is not null, Full: chargeState == 3));
         }
         var sabre = new Dictionary<ushort, (int Level, bool? Charging)>();
         bool sabreCable = infos.Any(i => i.ProductId == 0x2b43);
@@ -166,7 +171,23 @@ public sealed partial class CorsairProvider : IDeviceProvider
     {
         for (int i = 0; i < 4; i++) { var r = Read(dev, 64, 30, token); if (r.Length == 0) return; if (diagnostic) Note($"  [drain{label}] {Hex(r)}"); }
     }
-    private byte[]? QueryLegacy(byte[] path, bool diagnostic, CancellationToken token)
+    private int? QueryLegacyCharge(IHidDevice dev, bool diagnostic, CancellationToken token)
+    {
+        // A failed charge ask must not cost the level that was already read.
+        try
+        {
+            Drain(dev, diagnostic, token, " before charge");
+            if (WriteLegacy(dev, 9, 2, 0x10, diagnostic, token) < 0) { Note("  charge: the write was refused"); return null; }
+            for (int i = 0; i < 3; i++)
+            {
+                var r = Read(dev, 64, 500, token); if (r.Length == 0) break;
+                Note($"  charge reply: {Hex(r)}"); if (ParseLegacyChargeState(r) is int state) return state;
+            }
+        }
+        catch (Exception e) when (IsIo(e)) { Note("  charge query error: " + e.Message); return null; }
+        Note("  charge: no usable answer"); return null;
+    }
+    private byte[]? QueryLegacy(byte[] path, bool diagnostic, CancellationToken token, Action<IHidDevice>? afterLevel = null)
     {
         IHidDevice? dev = null;
         try
@@ -191,7 +212,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
                 if (r.Length == 0) { Note($"  attempt {attempt + 1}: no reply"); continue; }
                 if (diagnostic) Note($"  attempt {attempt + 1} reply ({(Now() - t0) * 1000:0} ms): {Hex(r)}");
                 else Note($"  attempt {attempt + 1} reply: {Hex(r)}");
-                if (ParseLevel(r) is not null) return r;
+                if (ParseLevel(r) is not null) { afterLevel?.Invoke(dev); return r; }
                 if (diagnostic) Drain(dev, diagnostic, token, " between attempts");
             }
             Note("  no usable level in the replies"); return diagnostic ? ProbeFallback(dev, token) : null;

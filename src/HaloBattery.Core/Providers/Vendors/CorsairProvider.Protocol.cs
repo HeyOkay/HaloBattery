@@ -26,6 +26,15 @@ public sealed partial class CorsairProvider
     // interface 3 instead of 4 (OpenLinkHub devices.go / hs80maxV2dongle at cad8201d; same
     // 02 09 02 0F battery exchange as the HS80 MAX). The other receivers stay on interface 4.
     public static int ControlInterface(int pid) => pid == 0x2a1a ? 3 : 4;
+    // #783: OpenLinkHub asks these headsets' charge state with the same "get" on property 0x10
+    // (hs80maxV2W / hs80maxW / voidV2W / virtuosomaxW updateStats: 02 10 to endpoint 09, state
+    // in reply byte 4; stats.go: 0 and 2 not charging, 1 charging, 3 full). Only the HS80 MAX v2
+    // asks it for now, because its reporter can test it; the others keep the level-only poll.
+    public static bool HasLegacyCharge(int pid) => pid == 0x2a1a;
+    /// <summary>The 0x10 reply: the same <c>.. .. 02 00 &lt;value:2 LE&gt;</c> frame as the level,
+    /// accepted only for the four known states so a late level reply (raw 1-1000) is never one.</summary>
+    public static int? ParseLegacyChargeState(ReadOnlySpan<byte> r)
+    { if (r.Length < 6 || r[2] != 2 || r[3] != 0) return null; int v = r[4] | r[5] << 8; return v <= 3 ? v : null; }
     public static IReadOnlyDictionary<ushort, string> BragiPids { get; } = new Dictionary<ushort, string>
     {
         [0x1b7f] = "Corsair Dark Core RGB Pro SE", [0x1bb5] = "Corsair M65 RGB Ultra Wireless",
