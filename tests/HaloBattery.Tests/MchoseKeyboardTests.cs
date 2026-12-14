@@ -92,9 +92,10 @@ public sealed class MchoseKeyboardTests
     [Fact]
     public async Task AnAulaF87ProOnItsCableShowsItsLevelAndCharging()
     {
-        // #360: an AULA F87 Pro on the same 3554:FA09 receiver, captured on its charging cable:
-        // 0x52 = 82 % with the charge nibble 1 (flags 0x10). Owner-confirmed: the icon showed
-        // the level and charging (not grey) with the cable in.
+        // #360: an AULA F87 Pro on the same 3554:FA09 receiver, captured on its charging cable
+        // with test build 2: 0x52 = 82 % with the charge nibble 1 (flags 0x10). That build showed
+        // "no link", so this replay checks the frame decodes as level + charging; the charging
+        // icon itself was confirmed in a later pre-release run (73 %, comment 7624421451).
         var captured = Convert.FromHexString("134a0100025210" + new string('0', 24) + "c2"); Assert.Equal(KbReply(0x52, 0x10), captured);
         var steps = G75Start(); steps.Add(Send(KbRequest())); steps.Add(Read(20, 100, captured)); steps.Add(Close());
         var test = new MchoseTestTransport(steps); var status = Assert.Single(await new MchoseKbProvider(test, test.Clock, new Lengths(20)).PollAsync());

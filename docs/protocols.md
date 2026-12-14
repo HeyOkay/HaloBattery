@@ -837,12 +837,16 @@ G98 Pro meaning; a G75 on its cable was not observed.
 The same receiver ships with AULA keyboards: an AULA F99 Pro answered the frame and showed
 its level in [#636](https://github.com/HeyOkay/HaloBattery/issues/636). So does an AULA F87 Pro
 ([#360](https://github.com/HeyOkay/HaloBattery/issues/360)): with a test build asking the same question, one owner found the level in line
-with the keyboard's light bar, and on the charging cable another owner's receiver answered
+with the keyboard's light bar. Another owner captured the receiver's answer on the charging
+cable with test build 2 ([comment](https://github.com/HeyOkay/HaloBattery/issues/360#issuecomment-7577043763)):
 
     <- 13 4A 01 00 02 52 10 00 .. 00 C2       0x52 = 82 %, charge nibble 1
 
-which the icon showed as charging, still coloured, and back to the level once unplugged.
-That is the only cable observation on this receiver so far. The reply carries no
+That build still showed the keyboard as "no link" despite the charging flag, so the capture
+only confirms the frame, not the icon. A later pre-release run by the same owner
+([comment](https://github.com/HeyOkay/HaloBattery/issues/360#issuecomment-7624421451)) read
+`13 4A 01 00 02 49 10 ..` (73 %, charge nibble 1) on the cable and showed the icon charging, in
+green. Those two runs are the only cable observations on this receiver so far. The reply carries no
 model byte, so the icon is named after the receiver, "Compx 2.4 GHz keyboard", rather than
 after one of the keyboards it ships with; an AULA owner who saw "MCHOSE G75 Pro" there was
 seeing a name that belonged to another product.
