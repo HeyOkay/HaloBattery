@@ -2105,7 +2105,9 @@ only while at least one of them is turned on: with both off (the default) no wat
 created and no scan runs. A reader listens for exactly as long as the polling coordinator
 holds its watch lease, so turning the type off cancels the lease, which unsubscribes at once
 and forgets everything heard; turned on again, a new watcher starts only after the old one has
-ended. The Received handler Windows calls is a small reference-counted native COM object;
+ended. Going to sleep does the same: the reader forgets what it heard and the coordinator
+drops the entries it already showed, so after resume the earbuds and case appear only once a
+new advertisement arrives, also when the last reading came from a finished one-shot poll. The Received handler Windows calls is a small reference-counted native COM object;
 a call still on its way when a watcher stops finds the handler detached and delivers nothing.
 If Windows aborts the watcher (Bluetooth turned off), the reader reports a failure and the
 coordinator retries it with its usual back-off (5 s, 10 s, then every minute).
