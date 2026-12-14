@@ -19,6 +19,11 @@ namespace HaloBattery.Core.Providers.Vendors;
 // empty instead of showing the PRO's level. Absence alone still keeps the reading, so the
 // same receiver plugged back within 300 s shows it greyed as before. With both receivers
 // plugged in, the icon is named after the receiver whose level it shows.
+// Second #781 review: the product string tells a PRO from a V2 but not one PRO receiver from
+// another, so the kept reading also remembers the HID path of the collection that answered
+// and is shown greyed only while that same path (with that product string) is present. A
+// second, silent AK980 PRO replacing the first shows no level. Windows keeps a receiver's
+// path while it stays in the same USB port, so a replug there still shows the kept level.
 public sealed class AttackSharkX66Provider : IDeviceProvider
 {
     private sealed record Model(string Match, string Key, string Fallback);
@@ -37,7 +42,7 @@ public sealed class AttackSharkX66Provider : IDeviceProvider
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
-    private Dictionary<string, (int Level, double When, string? Product)> last = new(StringComparer.Ordinal);
+    private Dictionary<string, (int Level, double When, string? Product, byte[] Path)> last = new(StringComparer.Ordinal);
     public string Name => "attackshark_x66";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public AttackSharkX66Provider(IHidTransport transport, IClock? clock = null, bool? nativeWriteErrorsAsNegative = null)
@@ -51,7 +56,7 @@ public sealed class AttackSharkX66Provider : IDeviceProvider
     private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
     private async Task<T> Guarded<T>(Func<T> operation, CancellationToken token)
     {
-        await gate.WaitAsync(token).ConfigureAwait(false); var before = new Dictionary<string, (int Level, double When, string? Product)>(last, StringComparer.Ordinal);
+        await gate.WaitAsync(token).ConfigureAwait(false); var before = new Dictionary<string, (int Level, double When, string? Product, byte[] Path)>(last, StringComparer.Ordinal);
         try { token.ThrowIfCancellationRequested(); var result = operation(); token.ThrowIfCancellationRequested(); return result; }
         catch { last = before; throw; } finally { gate.Release(); }
     }
@@ -94,12 +99,12 @@ public sealed class AttackSharkX66Provider : IDeviceProvider
             foreach (var d in group)
             {
                 var level = Ask(d.Path, token); token.ThrowIfCancellationRequested(); if (level is null) continue;
-                double when = clock.UnixSeconds; token.ThrowIfCancellationRequested(); last[key] = (level.Value, when, d.Product);
+                double when = clock.UnixSeconds; token.ThrowIfCancellationRequested(); last[key] = (level.Value, when, d.Product, d.Path.ToArray());
                 result.Add(new(key, DisplayName(d.Product), level, false, true, "attackshark", Kind: "keyboard", WakeOnInput: true, ChargingKnown: false)); read = true; break;
             }
             if (read) continue;
             double now = clock.UnixSeconds; token.ThrowIfCancellationRequested();
-            bool keep = last.TryGetValue(key, out var old) && now - old.When < 300 && group.Any(d => string.Equals(d.Product, old.Product, StringComparison.Ordinal));
+            bool keep = last.TryGetValue(key, out var old) && now - old.When < 300 && group.Any(d => d.Path.AsSpan().SequenceEqual(old.Path) && string.Equals(d.Product, old.Product, StringComparison.Ordinal));
             if (keep) name = DisplayName(old.Product);
             result.Add(new(key, name, keep ? old.Level : null, false, false, "attackshark", Kind: "keyboard", WakeOnInput: keep, ChargingKnown: false));
         }

@@ -6,4 +6,5 @@
   A reply in another layout is written to the diagnostics. Confirmed on hardware: the
   level matched the AJAZZ software and the keyboard. The greyed level kept while the
   keyboard is silent is shown only while the same receiver is plugged in, so a silent
-  AK980 V2 on its own receiver never shows the PRO's level.
+  AK980 V2, or a second AK980 PRO, on its own receiver never shows the first one's
+  level.

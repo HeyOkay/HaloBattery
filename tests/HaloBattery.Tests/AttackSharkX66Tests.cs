@@ -145,4 +145,27 @@ public sealed class AttackSharkX66Tests
         var live = Assert.Single(await p.PollAsync()); Assert.Equal(("AJAZZ AK980 PRO", (int?)54, true), (live.Name, live.Level, live.Online));
         var held = Assert.Single(await p.PollAsync()); Assert.Equal(("AJAZZ AK980 PRO", (int?)54, false), (held.Name, held.Level, held.Online)); t.Complete();
     }
+
+    // Second #781 review: two AK980 PRO receivers have the same product string. A silent
+    // second receiver (other HID paths) must not show the level the first one gave.
+    private static HidDeviceInfo[] SecondPro() => Ak980Dongle().Select(d => d with { Path = [.. d.Path, (byte)'b'] }).ToArray();
+
+    [Fact]
+    public async Task SwappingOneProReceiverForASilentSecondProBetweenTwoPollsShowsNoLevel()
+    {
+        var first = Ak980Dongle(); var second = SecondPro(); var s = new List<HidReplayStep> { Enum(0x0c45, first) }; X66Query(s, first[7], 54); s.Add(Enum(0x0c45, second)); Silent(s, second[7]);
+        var t = new KeyboardTransactionsTransport(s); var p = new AttackSharkX66Provider(t, t.Clock); Assert.Equal(54, Assert.Single(await p.PollAsync()).Level); t.Clock.Milliseconds = 15000;
+        var r = Assert.Single(await p.PollAsync()); Assert.Equal(("ajazz:ak980", "AJAZZ AK980 PRO", (int?)null, false, false, false), (r.Key, r.Name, r.Level, r.Online, r.WakeOnInput, r.ChargingKnown)); t.Complete();
+    }
+
+    [Fact]
+    public async Task UnpluggingOneProAndPluggingInASilentSecondProShowsNoLevelButTheFirstProBackStillDoes()
+    {
+        var first = Ak980Dongle(); var second = SecondPro(); var s = new List<HidReplayStep> { Enum(0x0c45, first) }; X66Query(s, first[7], 54);
+        s.Add(Enum(0x0c45)); s.Add(Enum(0x0c45, second)); Silent(s, second[7]); s.Add(Enum(0x0c45, first)); Silent(s, first[7]);
+        var t = new KeyboardTransactionsTransport(s); var p = new AttackSharkX66Provider(t, t.Clock);
+        Assert.Equal(54, Assert.Single(await p.PollAsync()).Level); t.Clock.Milliseconds = 15000; Assert.Empty(await p.PollAsync()); t.Clock.Milliseconds = 30000;
+        var other = Assert.Single(await p.PollAsync()); Assert.Equal(("AJAZZ AK980 PRO", (int?)null, false, false), (other.Name, other.Level, other.Online, other.WakeOnInput));
+        t.Clock.Milliseconds = 45000; var back = Assert.Single(await p.PollAsync()); Assert.Equal(("AJAZZ AK980 PRO", (int?)54, false, true), (back.Name, back.Level, back.Online, back.WakeOnInput)); t.Complete();
+    }
 }
