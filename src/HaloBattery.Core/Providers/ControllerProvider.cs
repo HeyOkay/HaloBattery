@@ -113,7 +113,8 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
             WgiReading? own = slots.Length == 1 && snapshot.Reports.Count == 1 ? snapshot.Reports[0] : null;
             bool beitong = own is {VendorId:BeitongBatteryReader.Vid} && BeitongBatteryReader.IsSupported(own.ProductId);
             bool raikiri = own is {VendorId:RaikiriBatteryReader.Vid,ProductId:RaikiriBatteryReader.Pid};
-            bool ultimate = own is {VendorId:EightbitdoUltimate2BatteryReader.Vid,ProductId:EightbitdoUltimate2BatteryReader.Pid};
+            // #758: the Ultimate 2C receiver (310A) answers the Ultimate 2's vendor query as well.
+            bool ultimate = own is {VendorId:EightbitdoUltimate2BatteryReader.Vid} && EightbitdoUltimate2BatteryReader.IsSupported(own.ProductId);
             // #553: same arrangement for the 8BitDo Ultimate 3C+ dongle - one slot, one WGI report.
             bool ultimate3c = own is {VendorId:Eightbitdo3cBatteryReader.Vid,ProductId:Eightbitdo3cBatteryReader.Pid};
             // BatteryHub 1f964ae1 gamesir.cpp / gamesir_sapjoy.cpp: GameSir Nova, Nova Vision, T3XS, Cyclone 3,
@@ -143,7 +144,7 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                     else if (beitong) vendor = new BeitongBatteryReader(hid).ReadConnected(own!.ProductId,diag);
                     else if (gamesir) vendor = new GamesirBatteryReader(hid).ReadConnected(diag);
                     else if (gamesirVendor) vendor = new GamesirVendorBatteryReader(hid,clock).ReadConnected(devices,own!.ProductId,diag);
-                    else if (ultimate) vendor = new EightbitdoUltimate2BatteryReader(hid,clock).ReadConnected(diag);
+                    else if (ultimate) vendor = new EightbitdoUltimate2BatteryReader(hid,clock).ReadConnected(diag, own!.ProductId);
                     else if (ultimate3c) vendor = new Eightbitdo3cBatteryReader(hid,clock).ReadConnected(diag);
                 }
                 catch (Exception e) when (e is not OperationCanceledException) { diag.Add("[XInput] vendor battery: " + e.GetType().Name); }
@@ -167,7 +168,7 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                 if (gamesirVendor && report?.Placeholder == true) report = null;
                 if (report is {Placeholder:true,Charging:false} && (report.VendorId == FlydigiBatteryReader.Vid || (vader4 && report.VendorId == 0x045E && report.ProductId == 0x028E))) report = null;
                 string via = report is null && baseVid is int bv && btOnly.Contains(bv) ? "bluetooth" : "";
-                string name = ultimate ? EightbitdoUltimate2BatteryReader.Name : report?.DisplayName is {Length:>0} display ? display : baseName;
+                string name = ultimate ? EightbitdoUltimate2BatteryReader.NameFor(own!.ProductId) : report?.DisplayName is {Length:>0} display ? display : baseName;
                 int? level = null; bool charging = false, known = true; string approx = "", message = "";
                 Dictionary<string,object?> parameters = [];
                 // #520/#553: an 8BitDo pad whose dongle gave no answer has only Windows' 1000/1000

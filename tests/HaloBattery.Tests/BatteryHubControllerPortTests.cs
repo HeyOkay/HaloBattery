@@ -382,4 +382,68 @@ public sealed class BatteryHubControllerPortTests
         var (others, _, _) = await Poll8BitDo([EightBitDoState(0x03, 40), EightBitDoState(0x01, 0)], Info("gamepad", 0x2DC8, 0x202F, 0x0001, 0x0005));
         Assert.Null(Assert.Single(others).Level);
     }
+
+    // ---- #758: 8BitDo Ultimate 2C Wireless receiver in XInput mode (2DC8:310A). The collections are the
+    // reporter's Diagnostics: Windows' own gamepad collection on interface 0 (made by Microsoft, "&IG_00"
+    // in its path), keyboard/consumer/mouse on interface 1 and the vendor channel ff7a:0001 on interface 2.
+
+    private const string XInputPath = @"\\?\hid#vid_2dc8&pid_310a&ig_00#8&1a2b3c4d&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+    private static HidDeviceInfo[] Ultimate2cXInputLayout(ushort pid = 0x310A) =>
+    [
+        new(System.Text.Encoding.ASCII.GetBytes(XInputPath), 0x2DC8, pid, null, 0, "Microsoft", "Controller (8BitDo Ultimate 2C Wireless Controller)", 0x0001, 0x0005, 0),
+        ScriptedHidTransport.Info("keyboard", 0x2DC8, pid, 0x0001, 0x0006, 1, "8BitDo Ultimate 2C Wireless Controller"),
+        ScriptedHidTransport.Info("consumer", 0x2DC8, pid, 0x000C, 0x0001, 1, "8BitDo Ultimate 2C Wireless Controller"),
+        ScriptedHidTransport.Info("mouse", 0x2DC8, pid, 0x0001, 0x0002, 1, "8BitDo Ultimate 2C Wireless Controller"),
+        ScriptedHidTransport.Info("vendor", 0x2DC8, pid, 0xFF7A, 0x0001, 2, "8BitDo Ultimate 2C Wireless Controller"),
+    ];
+    // Answers in the Ultimate 2 layout the reader already parses: "device info" (internal id at 22..23)
+    // and the pad answer (byte 18 = percent).
+    private static byte[] UltimateAnswer(byte[] header, int offset, params byte[] values) { var r = new byte[64]; header.CopyTo(r, 0); values.CopyTo(r, offset); return r; }
+
+    [Fact]
+    public async Task Ultimate2cReceiverInXInputModeIsAskedOnItsVendorChannelOnly()
+    {
+        var (status, hid, device, _) = await PollOne(0x2DC8, 0x310A,
+            [UltimateAnswer(EightbitdoUltimate2BatteryReader.AnswerInfo, 22, 0x13, 0x60), [], UltimateAnswer(EightbitdoUltimate2BatteryReader.AnswerPad, 18, 64)],
+            Ultimate2cXInputLayout());
+        Assert.Equal(("8BitDo Ultimate 2C Wireless", (int?)64, false, "xinput:0"), (status.Name, status.Level, status.Charging, status.Key));
+        Assert.Equal(new[] { "vendor" }, hid.Opened);
+        Assert.Equal(new[] { EightbitdoUltimate2BatteryReader.Frame(H("81 04 00 01")), EightbitdoUltimate2BatteryReader.Frame(H("81 04 21 01 00 00 06")) }, device.Writes);
+    }
+
+    [Fact]
+    public async Task Ultimate2cWithoutAnAnswerKeepsWindowsPlaceholderOutOfTheTray()
+    {
+        var (status, hid, _, _) = await PollOne(0x2DC8, 0x310A, [], Ultimate2cXInputLayout());
+        Assert.Equal(("8BitDo Ultimate 2C Wireless", (int?)null, "state.unreported"), (status.Name, status.Level, status.UiMessage));
+        Assert.Equal(new[] { "vendor" }, hid.Opened);
+    }
+
+    [Fact]
+    public async Task OtherEightBitDoXInputIdsAreNotSentTheUltimateQuery()
+    {
+        var (status, hid, device, _) = await PollOne(0x2DC8, 0x310C, [UltimateAnswer(EightbitdoUltimate2BatteryReader.AnswerPad, 18, 64)], Ultimate2cXInputLayout(0x310C));
+        Assert.Empty(hid.Opened); Assert.Empty(device.Writes);
+        Assert.NotEqual((int?)64, status.Level);
+    }
+
+    [Fact]
+    public async Task TheDInputListenerNeverOpensWindowsOwnXInputCollection()
+    {
+        // Reading the receiver's XInput-facing collection makes XInput drop the pad (#461).
+        var (statuses, hid, _) = await Poll8BitDo([EightBitDoState(0x01, 50)], Ultimate2cXInputLayout());
+        Assert.Empty(statuses); Assert.Empty(hid.Opened);
+        // Same id with an 8BitDo-made gamepad collection (D-input mode) is still listened to.
+        var (dinput, _, _) = await Poll8BitDo([EightBitDoState(0x01, 50)], Info("gamepad", 0x2DC8, 0x310A, 0x0001, 0x0005, "8BitDo Ultimate 2C Wireless Controller"));
+        Assert.Equal((int?)50, Assert.Single(dinput).Level);
+    }
+
+    [Theory]
+    [InlineData(XInputPath, null)]                  // the "&IG_" path alone marks it
+    [InlineData("plain-path", "Microsoft")]         // so does Windows' manufacturer string alone
+    public void EitherMarkMakesACollectionXInputFacing(string path, string? manufacturer)
+    {
+        Assert.True(EightBitDoProvider.IsXInputFacing(new(System.Text.Encoding.ASCII.GetBytes(path), 0x2DC8, 0x310A, null, 0, manufacturer, null, 0x0001, 0x0005, 0)));
+        Assert.False(EightBitDoProvider.IsXInputFacing(new(System.Text.Encoding.ASCII.GetBytes("plain-path"), 0x2DC8, 0x310A, null, 0, "8BitDo", null, 0x0001, 0x0005, 0)));
+    }
 }

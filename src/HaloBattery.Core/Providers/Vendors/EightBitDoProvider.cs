@@ -47,6 +47,13 @@ public sealed class EightBitDoProvider(IHidTransport transport, IClock? clock = 
         return text.StartsWith("8BitDo", StringComparison.OrdinalIgnoreCase) ? text : "8BitDo " + text;
     }
 
+    // #758: a receiver in XInput mode (the Ultimate 2C's 310A) shows Windows' own gamepad collection
+    // ("&IG_" in its path, made by Microsoft). Reading it makes XInput drop the pad (#461), so the
+    // BatteryHub ids never listen on it; the XInput provider reads those pads instead.
+    public static bool IsXInputFacing(HidDeviceInfo info) =>
+        System.Text.Encoding.ASCII.GetString(info.Path).Contains("&ig_", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(info.Manufacturer?.Trim(), "Microsoft", StringComparison.OrdinalIgnoreCase);
+
     public static bool IsBluetooth(byte[] path) => VendorHid.IsBluetooth(path);
     public static int GamepadFirst(HidDeviceInfo info) => info.UsagePage == 1 && info.Usage is 4 or 5 ? 0 : 1;
     public static byte EnhancedReport(int pid, bool bluetooth) => pid switch { 0x6009 => 4, 0x6012 => 1, _ => bluetooth ? (byte)1 : (byte)4 };
@@ -71,7 +78,7 @@ public sealed class EightBitDoProvider(IHidTransport transport, IClock? clock = 
                 cancellationToken.ThrowIfCancellationRequested();
                 var (pid, serial, bluetooth) = group.Key;
                 bool ported = !Known.ContainsKey(pid);
-                var collections = ported ? group.Where(info => GamepadFirst(info) == 0).ToArray() : group.OrderBy(GamepadFirst).ToArray();
+                var collections = ported ? group.Where(info => GamepadFirst(info) == 0 && !IsXInputFacing(info)).ToArray() : group.OrderBy(GamepadFirst).ToArray();
                 if (collections.Length == 0) continue;   // a BatteryHub id without a gamepad collection (e.g. a keyboard receiver)
                 string name = ported ? BatteryHubName(pid, collections[0].Product) : Known[pid];
                 diagnostics.Add($"[8BitDo] {name} pid={pid:x4} {(bluetooth ? "Bluetooth" : "USB")} interfaces={group.Count()} (listen only, the controller is never switched)");

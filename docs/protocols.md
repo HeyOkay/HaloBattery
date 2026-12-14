@@ -1886,6 +1886,24 @@ The same SDL queries as the Vader 5 Pro, sent as output report `03`: architectur
 
 Source: BatteryHub at `1f964ae1`, `src/drivers/flydigi.cpp` and its README (clean-room port, protocol reference only); BatteryHub tested the Apex 5 on hardware over its receiver and a USB cable, and saw model id 135 on a real Apex 5. BatteryHub's table also lists the Apex 6 (`2502`), but its README says the Apex 6 is not covered, so Halo does not read it. **Unverified in this app.**
 
+### 8BitDo Ultimate 2C Wireless (XInput)
+
+**Connection:** 2.4 GHz receiver in XInput mode (`2dc8:310a`).
+
+The receiver poses as a wired Xbox pad: XInput says "wired" and Windows.Gaming.Input returns its
+`1000/1000` placeholder, so Windows has no level. Like the Ultimate 2's receiver it has the vendor
+collection `ff7a:0001` (interface 2, 64-byte reports), and the XInput provider sends it the same
+read-only questions as the Ultimate 2 (above): "device info", then the pad query, whose answer
+carries the percentage in byte 18. No charging state is in the answer. When the receiver doesn't
+answer, the pad keeps showing "battery level not reported" as before.
+
+Windows' own gamepad collection on interface 0 (made by Microsoft, `&IG_00` in its path) is never
+opened, by this reader or by the D-input listener below: reading it makes XInput drop the pad (#461).
+
+Source: BatteryHub at `1f964ae1`, `src/drivers/eightbitdo.cpp` (`PollVendorCollection`, which asks
+every 8BitDo vendor collection the same way); clean-room port, protocol reference only. BatteryHub
+lists the Ultimate 2C without marking it tested, and Halo has not tested it.
+
 ### 8BitDo D-input controllers from BatteryHub
 
 **Connection:** Bluetooth, USB or the 2.4 GHz receiver in D-input mode: Ultimate 3-mode `2DC8:202F` / `202E`, Ultimate 2C Wireless `301B` / `301A` / `310A`, Ultimate 2.4G `3012` / `3013`, Ultimate Bluetooth `6007`, and `3106` (Ultimate Wireless / Pro 2 wired), which is named by its USB product string.
