@@ -12,14 +12,14 @@ namespace HaloBattery.Tests;
 public sealed class PulsarTests
 {
     [Fact]
-    public async Task AuthoritativeAbsenceOfAllNineTargetVidsMakesZeroHidApiOrMetadataCalls()
+    public async Task AuthoritativeAbsenceOfAllTenTargetVidsMakesZeroHidApiOrMetadataCalls()
     {
         var native = Substitute.For<IHidTransport>(); var caps = Substitute.For<IGenericHidReportCaps>(); var presence = Substitute.For<IHidPresenceSource>();
         presence.InterfacePaths().Returns(new HashSet<string> { @"\\?\hid#vid_dead&pid_beef#fixture" }); var cache = new HidEnumerationCache(native, presence);
         Assert.Empty(await new PulsarProvider(cache, caps: caps).PollAsync()); Assert.Empty(native.ReceivedCalls()); Assert.Empty(caps.ReceivedCalls());
-        // #575: the Sonix and B4 readers each enumerate 0x3710 before the nine vendor ids
+        // #575: the Sonix and B4 readers each enumerate 0x3710 before the ten vendor ids
         // (BatteryHub ports added VGN 0x391d and HATOR 0x379a).
-        Assert.Equal(0, cache.NativeEnumerations); Assert.Equal(11, cache.AbsentSkips);
+        Assert.Equal(0, cache.NativeEnumerations); Assert.Equal(12, cache.AbsentSkips);
     }
     [Theory]
     [InlineData(null, 17, true)] [InlineData(17, 17, true)] [InlineData(16, 17, false)]

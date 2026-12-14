@@ -50,6 +50,11 @@ public sealed class WLmouseProvider : IDeviceProvider
         // #638: BatteryHub wlmouse.cpp table (providers/wlmouse.py KNOWN).
         0xa856 => "WLmouse Beast X V2",
         0xa860 or 0xa861 => "WLmouse Beast G",
+        // #720: WL MOUSE HUB 1.0.47 model table (gm.wlmouse.gg/Config/env-models.json,
+        // "BEAST X PRO": PIDWireless4K8K A870, PIDWired A871), the same entry shape as
+        // the confirmed BEAST MAX and SWORD X. #720's diagnostics: A870 has ffff:0000 on
+        // interface 2 and no heartbeat, so it showed nothing while it was unlisted.
+        0xa870 or 0xa871 => "WLmouse Beast X Pro",
         // BatteryHub 1.1.4 src/drivers/wlmouse.cpp kModels @ 1f964ae1 (krisgfx9/Wireless-Device-
         // Battery-Monitor, GPL-3.0; clean-room port, protocol reference only): the same 0x83
         // feature query on ffff:0000. Beast X 8K receiver A883 verified there (mouse-gauge), the
@@ -58,7 +63,6 @@ public sealed class WLmouseProvider : IDeviceProvider
         0xa879 => "WLmouse Sword X 8K",
         0xa883 or 0xa884 => "WLmouse Beast X 8K",
         0xa869 => "WLmouse Beast X Mini Pro",
-        0xa870 or 0xa871 => "WLmouse Beast X Pro",
         0xa885 or 0xa886 => "WLmouse Beast X Mini",
         0xa866 or 0xa867 => "WLmouse mouse",
         _ => null

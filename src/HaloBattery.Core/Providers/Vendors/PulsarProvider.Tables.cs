@@ -47,6 +47,13 @@ public sealed partial class PulsarProvider
             [0xf523] = "Teevolution Terra Pro (2.4 GHz)",
             [0xf526] = "Zaopin Z2 4K (wired)",
             [0xf527] = "Zaopin Z2 4K (2.4 GHz)",
+            // #526: ids from the owner's GravaStar firmware tool log; level and charging
+            // confirmed by the owner against GravaStar's software on a 1.18 test build.
+            [0xf54b] = "GravaStar Mercury X Pro (4K receiver)",
+            [0xf549] = "GravaStar Mercury X Pro (wired)",
+            // #744: "Compx" / "incott 2K receiver", with the CompX ff02:0002 collection on
+            // interface 1 next to ff03-ff06, like the other 3554 receivers read here.
+            [0xf53e] = "INCOTT mouse (2K receiver)",
             // BatteryHub 1.1.4 (krisgfx9/Wireless-Device-Battery-Monitor @ 1f964ae1, GPL-3.0;
             // clean-room port, protocol reference only). Same 08 04 power frame on FF02:0002.
             // src/drivers/chimera.cpp: Chimera V2 receiver (BatteryHub hardware-tested).
@@ -94,11 +101,18 @@ public sealed partial class PulsarProvider
             [0x1085] = "ATK VXE R1 SE+ (2.4 GHz)",
             [0x101a] = "ATK X1 Pro (2.4 GHz)",
             [0x101b] = "ATK Fire X 8K (2.4 GHz dongle)",
+            // Shared ATK MAD 8K dongle (MAD R / MAD R MAJOR / MAD R MAJOR+ / MAD R+) and MAD R+
+            // USB cable (NasirA1991/atk-control docs/PROTOCOL.md, atk_control/devices.py; confirmed).
+            [0x1040] = "ATK MAD 8K Dongle",
+            [0x104b] = "ATK MAD R+ (wired)",
             [0x1273] = "VXE R1 Pro Max (wired)",
             // #571: 8K Compx dongle, shared by the F1 V3 Ultimate+ and the A9 Air+. Its
             // firmware refuses the interrupt-OUT write, so it goes through SET_REPORT.
             [0x1278] = "ATK F1 V3 Ultimate+ (2.4 GHz)",
             [0x12a7] = "ATK F1 V3 Ultimate+ (wired)",
+            // ATK HUB 3.2.36 and Windows hardware tests (docs/protocols.md).
+            [0x129d] = "ATK F1 V3 LEVIATAN+ (wired)",
+            [0x12cc] = "ATK 8K Receiver (dongle-H)",
             // BatteryHub 1.1.4 src/drivers/kysona.cpp @ 1f964ae1 kR1Links: the R1 Pro on its cable,
             // paired with the 3554:F58A receiver (a user's device dump, BatteryHub issue #364).
             [0x1272] = "VXE R1 Pro (wired)",
@@ -123,7 +137,14 @@ public sealed partial class PulsarProvider
         {
             [0x3854] = "G-Wolves mouse (8K receiver)",
         },
-        // Vendor ids below were added after the original seven; each appends one Enumerate
+        // #748: iRocks M49R receiver ("Compx" / "Wireless mouse 2K"). Unlike the M31R (C009/C010,
+        // IRocksProvider: feature write on ff02, reply on ff01) it has no ff01 collection, only the
+        // standard CompX ff02:0002 next to ff03-ff06, so it is asked like the 3554 receivers.
+        [0x14a5] = new Dictionary<ushort, string>
+        {
+            [0xc018] = "iRocks M49R (2.4 GHz)",
+        },
+        // Vendor ids below were added after the first eight; each appends one Enumerate
         // at the end of the poll (tests pin the order).
         // BatteryHub 1.1.4 src/drivers/vgn_table.inc @ 1f964ae1: VGN "Da" family 2.4 GHz
         // receivers on VGN's own vendor id (see the 3554 VGN block above).
@@ -161,9 +182,8 @@ public sealed partial class PulsarProvider
     /// <summary>providers/pulsar.py SET_REPORT_PIDS (#571): this 8K dongle rejects WriteFile on its
     /// vendor collection and only answers HID SET_REPORT (CompXProtocol.SetOutputQuery).</summary>
     public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x1278) };
-    /// <summary>providers/pulsar.py SET_REPORT_FALLBACK_PIDS (#571): the same mouse on its cable is
-    /// a different id with the same collection; the normal write first, then SET_REPORT.</summary>
-    public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportFallbackPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x12a7) };
+    /// <summary>providers/pulsar.py SET_REPORT_FALLBACK_PIDS (#571): try the normal write first, then SET_REPORT.</summary>
+    public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportFallbackPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x12a7), (0x373b, 0x129d), (0x373b, 0x12cc) };
     public const string CableText = "on cable, charging";
     // #575 (BatteryHub ports), #668 (5402 confirmed with an Xlite V4; neutral name).
     public static IReadOnlyDictionary<ushort, (string Name, bool Wired)> SonixPids { get; } = new Dictionary<ushort, (string, bool)>
@@ -189,6 +209,9 @@ public sealed partial class PulsarProvider
         ["pulsar:373b124c"] = "pulsar:373b1216",
         ["pulsar:3554fb2d"] = "pulsar:3554f5bc",
         ["pulsar:37103524"] = "pulsar:37105502",
+        // #526: the Mercury X Pro on its cable keeps the 4K receiver's icon.
+        ["pulsar:3554f549"] = "pulsar:3554f54b",
+        ["pulsar:373b104b"] = "pulsar:373b1040",
     };
     public static IReadOnlyDictionary<(ushort Vid, ushort Pid), string> Kinds { get; } = new Dictionary<(ushort, ushort), string>
     {

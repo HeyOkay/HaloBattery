@@ -15,9 +15,11 @@ public sealed class InphicProvider : IDeviceProvider
 {
     // 0x07: an Attack Shark X11 revision on fa60; 0x41: the Inphic IN6 on fa60 and on its
     // charging cable fa41 (#691; Python 9d357b89 aeaa9405 0572a8f2 1fa5683b 5bb55e9e ee4ead0f).
+    // 0x30 on fa65: a Delux M900 Pro announcing 03 30 40 01 4f (#741), the model byte also
+    // recorded by coderlife-book/delux-m900-pro-battery (MIT) for this receiver.
     public static IReadOnlyDictionary<ushort, (string Name, int[] Models)> Pids { get; } = new Dictionary<ushort, (string, int[])>
     {
-        [0xfa65] = ("Inphic In9 Pro", [0x95, 0x90, 0x93, 0x99, 0x3f]), [0xfa60] = ("Attack Shark X11 / R1 / X3 Max", [0x55, 0x10, 0x4e, 0x07, 0x41]),
+        [0xfa65] = ("Inphic In9 Pro", [0x95, 0x90, 0x93, 0x99, 0x3f, 0x30]), [0xfa60] = ("Attack Shark X11 / R1 / X3 Max", [0x55, 0x10, 0x4e, 0x07, 0x41]),
         [0xfa41] = ("Inphic IN6", [0x41])
     };
     /// <summary>inphic.py CABLE_ICON: cable id -> (receiver id, the model code both must carry).</summary>
@@ -26,7 +28,7 @@ public sealed class InphicProvider : IDeviceProvider
     private static bool OneCodePerMouse(ushort icon) => CableIcons.Values.Any(cable => cable.Receiver == icon);
     public static IReadOnlyDictionary<(ushort Pid, int Model), string> ModelNames { get; } = new Dictionary<(ushort, int), string>
     {
-        [(0xfa65, 0x3f)] = "Delux M900 Pro", [(0xfa60, 0x07)] = "Attack Shark X11", [(0xfa60, 0x41)] = "Inphic IN6", [(0xfa41, 0x41)] = "Inphic IN6"
+        [(0xfa65, 0x3f)] = "Delux M900 Pro", [(0xfa65, 0x30)] = "Delux M900 Pro", [(0xfa60, 0x07)] = "Attack Shark X11", [(0xfa60, 0x41)] = "Inphic IN6", [(0xfa41, 0x41)] = "Inphic IN6"
     };
     private readonly IHidTransport transport;
     private readonly IClock clock;
