@@ -8,6 +8,7 @@ name: Tests
 on:
   pull_request:
     branches: [main, pre-release]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main, pre-release]
   workflow_dispatch:
@@ -34,6 +35,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # Include the PR merge commit's base parent for the fragment check.
+          fetch-depth: 2
+
+      - name: Validate changelog fragments and preview pending notes
+        shell: pwsh
+        run: |
+          $options = @{}
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            $options.PullRequestEvent = $env:GITHUB_EVENT_PATH
+          }
+          $pending = ./tools/changelog.ps1 @options
+          if ($pending) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $pending -Encoding utf8 }
 
       - name: Set up .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
