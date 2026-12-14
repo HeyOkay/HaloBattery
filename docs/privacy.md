@@ -35,8 +35,8 @@ requested diagnostics and selected icon artwork/licenses are kept in
 The settings companion also stores window position and view state locally.
 Temporary icon-gallery caches are cleared when Settings closes.
 
-Device identifiers can contain Bluetooth addresses, serial numbers, HID paths or
-hashes of those values. Diagnostics can include device inventory, names, paths,
+Device identifiers can contain Bluetooth addresses, Windows device container IDs,
+serial numbers, HID paths or hashes of those values. Diagnostics can include device inventory, names, paths,
 recent history/logs and theme/process context. Review a diagnostic report before
 posting it publicly; generating it does not upload it.
 

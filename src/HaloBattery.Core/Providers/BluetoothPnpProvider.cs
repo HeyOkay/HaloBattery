@@ -193,6 +193,9 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
         // #774: which Bluetooth transports this address has nodes or a connection on. Not part of
         // the Python-parity Snapshot(); only used to fold a phone's hands-free copy into its LE copy.
         public bool LowEnergy, Classic;
+        // #774: the Windows container ids (DEVPKEY_Device_ContainerId) of this address's nodes, without the
+        // empty and local-computer ids. Also outside Snapshot(); a shared one links the hands-free and LE copies.
+        public readonly HashSet<Guid> Containers = [];
         // Every charging state a node of this address reported: 0, 1, or null for anything else.
         public readonly HashSet<int?> ChargeStates = [];
         public IReadOnlyDictionary<string, object?> Snapshot() => new Dictionary<string, object?>
@@ -203,7 +206,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             ["charge_states"] = new Dictionary<string, object?> { ["set"] = ChargeStates.OrderBy(value => value is null ? "null" : value.Value.ToString(CultureInfo.InvariantCulture), StringComparer.Ordinal).ToArray() }
         };
     }
-    private sealed record GroupNode(string Id, object? Name, string Status);
+    private sealed record GroupNode(string Id, object? Name, string Status, Guid? Container = null);
     // ChargeReported: the node has a System.Devices.ChargingState property, whatever its value.
     private sealed record GroupProperty(string Id, object? Battery, bool? Connected, bool ChargeReported = false, object? Charge = null);
     private readonly List<string> groupNotes = [];
@@ -211,7 +214,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
     {
         groupNotes.Clear();
         return GroupRows(
-            snapshot.Nodes.Select(node => new GroupNode(node.InstanceId, node.Name, node.Status)).ToArray(),
+            snapshot.Nodes.Select(node => new GroupNode(node.InstanceId, node.Name, node.Status, node.ContainerId)).ToArray(),
             snapshot.Nodes.Select(node => new GroupProperty(node.InstanceId, node.Battery, node.Connected, node.ChargeState is not null, node.ChargeState)).ToArray(),
             snapshot.Connections, levels, null, groupNotes);
     }
@@ -244,6 +247,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             if (IsRoot(node.Id) && Truthy(node.Name)) state.RootName = node.Name;
             if (node.Id.StartsWith("BTHLE", StringComparison.OrdinalIgnoreCase)) state.LowEnergy = true;
             else if (node.Id.StartsWith("BTHENUM", StringComparison.OrdinalIgnoreCase)) state.Classic = true;
+            if (node.Container is Guid container && IsDeviceContainer(container)) state.Containers.Add(container);
             if (new[] { "0000110b-", "0000111e-", "00001108-", "00001131-" }.Any(service => node.Id.Contains(service, StringComparison.OrdinalIgnoreCase))) state.Audio = true;
         }
         var info = nodes.GroupBy(node => node.Id).ToDictionary(group => group.Key, group => group.Last());
@@ -296,26 +300,52 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             result.Add(new("bt:" + mac, text.Trim(), level, charging, Online: !cached, Source: "bluetooth",
                 Kind: state.Kind.Length > 0 ? state.Kind : state.Audio ? "headset" : "", ChargingKnown: known, PollingStale: cached));
         }
-        return FoldPhoneHandsFreeCopies(result, groups.ToDictionary(pair => "bt:" + pair.Key, pair => (pair.Value.LowEnergy, pair.Value.Classic)), notes);
+        return FoldPhoneHandsFreeCopies(result, groups.ToDictionary(pair => "bt:" + pair.Key,
+            pair => new PhoneLinks(pair.Value.LowEnergy, pair.Value.Classic, pair.Value.Containers)), notes);
+    }
+
+    // Windows gives nodes without a physical device of their own (the PC's radio and its services) the
+    // local-computer container; neither it nor the empty id says that two addresses are one phone.
+    private static readonly Guid LocalComputerContainer = new("00000000-0000-0000-FFFF-FFFFFFFFFFFF");
+    private static bool IsDeviceContainer(Guid container) => container != Guid.Empty && container != LocalComputerContainer;
+    private sealed record PhoneLinks(bool LowEnergy, bool Classic, IReadOnlySet<Guid> Containers)
+    {
+        public static readonly PhoneLinks None = new(false, false, new HashSet<Guid>());
     }
 
     /// <summary>#774: Windows lists an iPhone (or another phone) twice, once for its classic
     /// hands-free link and once for its Bluetooth LE link. The hands-free copy only moves in five
     /// steps (the HFP battery bars), so it sits at 80 or 100 % while the LE copy follows the real
-    /// level. When a live LE-only phone and a classic-only phone share a name, only the LE copy is
-    /// shown. Phones on one transport, other kinds, and differently named phones are unchanged.</summary>
-    public static List<DeviceStatus> FoldPhoneHandsFreeCopies(List<DeviceStatus> rows,
-        IReadOnlyDictionary<string, (bool LowEnergy, bool Classic)> transports, ICollection<string>? notes = null)
+    /// level. A classic-only phone is hidden only when a live LE-only phone has the same name AND
+    /// Windows puts both under one device container. A name alone can't tell one phone on two
+    /// transports from two different phones called "iPhone", so without a shared container both
+    /// stay. Phones on one transport, other kinds, and differently named phones are unchanged.</summary>
+    private static List<DeviceStatus> FoldPhoneHandsFreeCopies(List<DeviceStatus> rows,
+        IReadOnlyDictionary<string, PhoneLinks> links, ICollection<string>? notes)
     {
-        (bool LowEnergy, bool Classic) Of(DeviceStatus row) => transports.TryGetValue(row.Key, out var t) ? t : (false, false);
-        var le = rows.Where(row => row.Kind == "phone" && row.Online && !row.PollingStale && Of(row) is (true, false))
-            .Select(row => row.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (le.Count == 0) return rows;
+        PhoneLinks Of(DeviceStatus row) => links.TryGetValue(row.Key, out var value) ? value : PhoneLinks.None;
+        static string Ids(IEnumerable<Guid> ids) => ids.Any() ? string.Join(", ", ids.Select(id => id.ToString("B"))) : "none";
+        var le = rows.Where(row => row.Kind == "phone" && row.Online && !row.PollingStale && Of(row) is { LowEnergy: true, Classic: false }).ToArray();
+        if (le.Length == 0) return rows;
         var kept = new List<DeviceStatus>(rows.Count);
         foreach (var row in rows)
         {
-            if (row.Kind == "phone" && Of(row) is (false, true) && le.Contains(row.Name))
-            { notes?.Add($"[Bluetooth] {row.Name} ({row.Key[3..]}): hands-free copy of a phone also connected over Bluetooth LE, not shown"); continue; }
+            if (row.Kind == "phone" && Of(row) is { LowEnergy: false, Classic: true } classic)
+            {
+                var twins = le.Where(other => string.Equals(other.Name, row.Name, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (twins.Length > 0)
+                {
+                    var twin = twins.FirstOrDefault(other => Of(other).Containers.Overlaps(classic.Containers));
+                    if (twin is not null)
+                    {
+                        notes?.Add($"[Bluetooth] {row.Name} ({row.Key[3..]}): hands-free copy of the Bluetooth LE phone {twin.Key[3..]} " +
+                            $"(same Windows container {Ids(Of(twin).Containers.Intersect(classic.Containers))}), not shown");
+                        continue;
+                    }
+                    notes?.Add($"[Bluetooth] {row.Name} ({row.Key[3..]}): same name as the Bluetooth LE phone {string.Join(", ", twins.Select(other => other.Key[3..]))} " +
+                        $"but no shared Windows container (hands-free: {Ids(classic.Containers)}; LE: {Ids(twins.SelectMany(other => Of(other).Containers).Distinct())}), both shown");
+                }
+            }
             kept.Add(row);
         }
         return kept;
