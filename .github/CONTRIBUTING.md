@@ -81,7 +81,8 @@ AI coding agents: read [AGENTS.md](../AGENTS.md) first.
   dotnet test HaloBattery.sln --no-build --configuration Release --settings tests/native-accounting.runsettings
   ```
 
-- Add user-visible changes to `CHANGELOG.md`, creating an `[Unreleased]` section for changes after the latest release. For a device, also add a row to `docs/devices.md` and a section to `docs/protocols.md` that explains how the device is read and names the source.
+- For a user-visible change, add one [changelog fragment](../changelog.d/README.md) such as `changelog.d/lenovo-legion-m410.md`. Leave `CHANGELOG.md` and the reviewed What's New hash to the release PR. For a device, also add a row to `docs/devices.md` and a section to `docs/protocols.md` that explains how the device is read and names the source.
+- The Tests job requires exactly one new fragment. For documentation, tests or other internal work with no user-visible change, ask a maintainer to add `skip-changelog`. Adding or removing it reruns CI. All fragments still undergo format checks.
 - `src/HaloBattery.App/` publishes the single NativeAOT `HaloBattery.exe`. Core, Tray and Host stay WinUI-free; the native tray process launches the same EXE with `--settings` for the on-demand WinUI child implemented in `ui/HaloBattery.Settings/`. Keep the complete native dependency/resource folder. Tests and builds require no Python interpreter or source tree.
 - SDK provisioning, native dependency locks, compiler pins and packaging are described in [Building](../docs/building.md). If SDK 10.0.404 is missing, explicitly run `scripts/install-dotnet-sdk.ps1` and select that SDK in the current shell. Ordinary builds must not install toolchains or regenerate locks. Keep NuGet graph and complete-archive hash pins consistent during a separately reviewed dependency update.
 - Do not change `HaloBatteryReleaseVersion` in `Directory.Build.props`; only a "Release X.Y.Z" pull request changes it.
@@ -110,8 +111,10 @@ versions through 1.18.0 retain their original MIT license.
 - `main`: stable, released code only. Tags `vX.Y.Z` are cut from `main`; `.github/workflows/release.yml` builds and publishes on a tag. The app's updater uses `/releases/latest`, so only `main` releases reach users.
 - `pre-release`: integration branch. **All contributions open pull requests against `pre-release`.** They need passing CI (no approval required); any maintainer with write access merges them. Squash merge.
 - Release preparation: a dedicated "Release X.Y.Z" pull request into `pre-release`
-  can set the next numeric `HaloBatteryReleaseVersion` in `Directory.Build.props` before testing candidates. For a versioned candidate, use
-  `## [X.Y.Z] - Unreleased` so the bundled notes can be verified before release.
+  sets the next numeric `HaloBatteryReleaseVersion` in `Directory.Build.props` if needed.
+  [Assemble the pending entries](../docs/building.md#prepare-the-changelog) with
+  `./tools/changelog.ps1 -Prepare` and review the bundled notes before release.
+  Apply `skip-changelog` to this preparation PR because it consumes existing entries.
 - Stable release: a maintainer opens a "Release X.Y.Z" pull request from
   `pre-release` into `main`. Set `HaloBatteryReleaseVersion` in `Directory.Build.props` if not already prepared, and replace the
   `Unreleased` marker on the versioned changelog heading with the release date. It needs passing CI and
