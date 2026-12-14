@@ -3068,6 +3068,13 @@ mouse may need the link poke and up to six 120 ms retries; while it sleeps the
 last reading stays greyed for up to 10 minutes. Only the four listed PIDs are
 claimed. Source: BatteryHub `src/drivers/piao.cpp`.
 
+Windows returns only the bytes the mouse sends. A `1014` receiver and a `1015`
+cable answered with 12-byte replies, for example `03 50 00 0b 00 01 e4 21 07 01
+90 65` to `4f 81` (100 %, charging). Their length byte (`0b`) counts from byte 1
+and runs past the end of the reply, so the data is cut to the bytes received;
+at least one data byte must be there. While the mouse is asleep the receiver
+answers with the 5-byte frame `03 00 02 00 00`, which is ignored.
+
 ## Additional enabled device protocols
 
 ### Standard HID battery
