@@ -2468,8 +2468,9 @@ is limited to FA65; FA60 keeps its previous five reads and model allowlist.
 Another M900 Pro on the same receiver announces model `30` instead
 ([#741](https://github.com/HeyOkay/HaloBattery/issues/741): `03 30 40 01 4f`, 79%), the byte
 coderlife-book/delux-m900-pro-battery (MIT, `mouse_battery.py`) also records for this
-receiver, so FA65 accepts `30` too and names it Delux M900 Pro. **Unverified** - a test
-build is out for #741.
+receiver, so FA65 accepts `30` too and names it Delux M900 Pro. **Confirmed on hardware**
+by the #741 reporter with the 2.1 test build: the level matches the Delux software, and while
+charging the icon shows charging and keeps the last level instead of jumping to 100%.
 
 VGN N75 PRO is an exact `VGN N75 PRO 2.4G Dongle` product alias on `320f:5088`,
 using the existing ATK `FF1C:0092` interface-1 output `04`/command `1A` exchange
