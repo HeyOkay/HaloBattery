@@ -359,15 +359,30 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [8BitDo Pro 3 (DInput)](protocols.md#8bitdo-pro-2-pro-3-sn30-pro-sf30-pro-in-d-input-mode) | Bluetooth or USB | Reported | Partial | Bluetooth level confirmed; no enhanced-report switch needed. |
 | [8BitDo Ultimate 2 Wireless (DInput)](protocols.md#8bitdo-ultimate-2-wireless-dinput) | 2.4 GHz receiver or Bluetooth | Not reported | Partial | Receiver level confirmed; enhanced reports required; USB forces XInput. |
 | [8BitDo Ultimate 2 Wireless (XInput)](protocols.md#8bitdo-ultimate-2-wireless-xinput) | 2.4 GHz receiver or Bluetooth | Windows-dependent | Verified | Receiver has no charging flag; USB does not provide battery data. |
+| [8BitDo Ultimate 2.4G (DInput)](protocols.md#8bitdo-d-input-controllers-from-batteryhub) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; listen only. |
+| [8BitDo Ultimate 2C Wireless (DInput)](protocols.md#8bitdo-d-input-controllers-from-batteryhub) | Bluetooth, USB or 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; listen only. |
+| [8BitDo Ultimate 3-mode (DInput)](protocols.md#8bitdo-d-input-controllers-from-batteryhub) | Bluetooth, USB or 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; listen only. |
 | [8BitDo Ultimate 3C+ (XInput)](protocols.md#8bitdo-ultimate-3c-xinput) | 2.4 GHz receiver or Bluetooth | Windows-dependent | Verified | Receiver has no charging flag; Bluetooth depends on Windows. |
+| [8BitDo Ultimate Bluetooth (DInput)](protocols.md#8bitdo-d-input-controllers-from-batteryhub) | Bluetooth | Reported | Unverified | Ported from BatteryHub; listen only. |
+| [8BitDo Ultimate Wireless (DInput)](protocols.md#8bitdo-d-input-controllers-from-batteryhub) | USB | Reported | Unverified | Ported from BatteryHub; named by its USB product string. |
 | [ASUS ROG Raikiri II](protocols.md#asus-rog-raikiri-ii) | 2.4 GHz receiver | Reported | Verified |  |
+| [BEITONG KP20](protocols.md#beitong-kp20-and-kp70) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; requires a single unambiguous controller. |
 | [BEITONG KP40D](protocols.md#beitong-kp40d) | 2.4 GHz receiver | Reported | Verified | Requires a single unambiguous controller; USB and Bluetooth not covered. |
+| [BEITONG KP70](protocols.md#beitong-kp20-and-kp70) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; requires a single unambiguous controller. |
+| [FlyDigi Apex 5](protocols.md#flydigi-apex-5) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; 20% steps. |
 | [FlyDigi Vader 5 Pro](protocols.md#flydigi-vader-5-pro) | Vendor HID receiver or USB | Reported | Verified | 20% steps; standalone HID is used only without connected XInput slots. |
 | [FlyDigi Vader Pro](protocols.md#gamesir-g7-pro-flydigi-vader-pro) | 2.4 GHz receiver | Windows-dependent | Verified | Windows battery report or coarse XInput fallback. |
 | [GameSir Cyclone 2](protocols.md#gamesir-g7-pro-8k) | 2.4 GHz receiver or charging connection | Reported | Verified | Requires a single unambiguous controller. |
+| [GameSir Cyclone 3](protocols.md#gamesir-nova-nova-vision-t3xs-cyclone-3-n3s) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; requires a single unambiguous controller. |
 | [GameSir G7 Pro](protocols.md#gamesir-g7-pro-flydigi-vader-pro) | 2.4 GHz receiver | Windows-dependent | Partial | Some modes provide a placeholder instead of usable battery data. |
 | [GameSir G7 Pro 8K (Aimlabs)](protocols.md#gamesir-g7-pro-8k) | 2.4 GHz receiver, USB or dock | Reported | Verified | Requires a single unambiguous controller. |
 | [GameSir G7 Pro 8K (other editions)](protocols.md#gamesir-g7-pro-8k) | 2.4 GHz receiver, USB or dock | Reported | Unverified | Requires a single unambiguous controller. |
+| [GameSir N3S](protocols.md#gamesir-nova-nova-vision-t3xs-cyclone-3-n3s) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; requires a single unambiguous controller. |
+| [GameSir Nova / Nova 2 / Nova 2 Lite](protocols.md#gamesir-nova-nova-vision-t3xs-cyclone-3-n3s) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; no level while charging. |
+| [GameSir Nova Vision](protocols.md#gamesir-nova-nova-vision-t3xs-cyclone-3-n3s) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; requires a single unambiguous controller. |
+| [GameSir NovaPro (Super Nova)](protocols.md#gamesir-novapro-and-tarantula-pro-sapjoy) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; no level while charging. |
+| [GameSir T3XS](protocols.md#gamesir-nova-nova-vision-t3xs-cyclone-3-n3s) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; requires a single unambiguous controller. |
+| [GameSir Tarantula Pro](protocols.md#gamesir-novapro-and-tarantula-pro-sapjoy) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; no level while charging. |
 | [Nintendo Switch Pro Controller / Joy-Con](protocols.md#nintendo-switch-pro-controller-joy-con-l--r) | Bluetooth | Reported | Unverified | Coarse battery levels; USB is not read. |
 | [NVIDIA SHIELD Controller (2017)](protocols.md#nvidia-shield-controller-2017) | USB or Bluetooth | Reported | Verified |  |
 | [Sony DualSense](protocols.md#sony-dualsense-ps5) | USB or Bluetooth | Reported | Verified | Bluetooth level requires full reports or the optional full-mode setting. |

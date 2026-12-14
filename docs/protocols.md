@@ -1854,6 +1854,46 @@ The **GameSir Cyclone 2** (`3537:100b`, #221) exposes the same `fff0:0040` colle
 
 The vendor collection on interface 1 (`00ff:0003`): a 64-byte output report `02 15` followed by zeros is answered by a report starting `02 15`, with the level in byte 2 and the charger state in byte 4 (`50` on battery, `51` charging). Source: the owner's USBPcap capture of BEITONG iControl 1.0.5 on 2026-11-10 (`beitong-battery-20261110.pcapng`). This is the controller's estimate, which rises during charging and settles after unplugging; levels above 100 and unknown charge states are refused. Only the status request is sent. The reading replaces Windows' `1000/1000` placeholder when one XInput controller and one matching receiver identify this pad. **Confirmed on hardware on Windows**, with iControl closed: receiver level, charging/unplugging transitions and wake after sleep.
 
+### GameSir Nova, Nova Vision, T3XS, Cyclone 3, N3S
+
+**Connection:** 2.4 GHz receiver or USB cable, XInput mode: Nova / Nova 2 / Nova 2 Lite receiver `3537:1098`, Nova Lite 2 receiver `1040`, Nova 2 Lite cable `100F`; NOVA VISION cable `1141` / receiver `10BD`; T3XS cable `105A` / receiver `10BE`; Cyclone 3 `10ED` / `10EF`; N3S `10E8` / `10E9`. Requires exactly one controller in XInput and Windows.Gaming.Input, like the other XInput vendor readers; the vendor collection is taken from the `3537` collections already enumerated for naming, so nothing else is enumerated.
+
+XInput lists these pads as wired Xbox 360 pads, so the level comes from their vendor collection on usage page `FF7A` (64-byte reports, no report id). Nova family: the "device info" request `00 01 01` (report id 0, then `01 01`) is answered by a frame starting `01` with the battery in byte 18: `0`-`100` percent or `FF` = charging with no percentage on the Nova / Nova 2 / Nova 2 Lite; on the NOVA VISION and T3XS bit 7 is the charging flag and the low 7 bits the percentage (a value above 100 is refused). Cyclone 3 / N3S: the "BaseInfo" request `00 20 00 04 24` is answered by `20 00 23 ...` with the percentage in byte 21 and `1` in byte 22 while on USB or the dock. Unsolicited `F4 00` state frames are skipped. When a pad says "charging" without a percentage, the slot keeps its last battery level with the charging state (or shows "charging, level not reported" before one is known). While the vendor query gets no answer, Windows' `1000/1000` placeholder for these ids is not shown as a level.
+
+Source: BatteryHub ([krisgfx9/Wireless-Device-Battery-Monitor](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor), GPL-3.0) at commit `1f964ae1`, `src/drivers/gamesir.cpp` and `tests/gamesir_driver_test.cpp`; a clean-room port, used as a protocol reference only. BatteryHub took the Nova query from two MIT tray apps (GamesirBatteryTray, Gamesir-Nova-2-Lite-Battery-Detection); the NOVA VISION / T3XS bit-7 layout and the Cyclone 3 / N3S query were read out of GameSir's client and are marked untested there, as is the `1040` receiver. Only these read-only queries are sent. **Unverified in this app**: no hardware was available.
+
+### GameSir NovaPro and Tarantula Pro (SAPJoy)
+
+**Connection:** NovaPro (Super Nova / T4NPro) or Tarantula Pro receiver `3537:103E`, NovaPro cable `100E`, Tarantula Pro `1050`; XInput mode, exactly one controller as above.
+
+Vendor collection on usage page `FFA0` (output report `07`, 32 bytes; input report `06`, 64 bytes). The read-only GetDeviceInfo request is `07 03 0A 01` zero padded to 32 bytes; the answer is `06 <len> 0A 01 <id> <firmware x2> <address x6> <battery> <type>`, where the length byte counts itself and must cover the type byte and fit in the read. Battery `0`-`100` is the percentage, `FF` means charging with no percentage (the last level is kept, as for the Nova), and anything else above 100 is shown as 100, as the vendor app clamps it. The address is written to Diagnostics only. The display name is the HID product string, since `103E` is shared by both models. Windows' `1000/1000` placeholder is not shown as a level.
+
+Source: BatteryHub at `1f964ae1`, `src/drivers/gamesir_sapjoy.cpp`, `gamesir_sapjoy_protocol.cpp`, `docs/gamesir_sapjoy.md` and its protocol test (clean-room port, protocol reference only). BatteryHub confirmed it on a NovaPro receiver (`103E`: 96 % against the vendor app's 96 %, `FF` while charging); the cable and the Tarantula Pro are untested there. **Unverified in this app.**
+
+### BEITONG KP20 and KP70
+
+**Connection:** KP20 / BTP-KP20 receiver `20BC:5128`, KP70 / BTP-KP70A receiver `20BC:5130` (XInput mode; the KP70 dongle's start-up id `20DD:5130` does not answer and is left alone). Exactly one controller and exactly one `00FF:0003` collection, as for the KP40D.
+
+The same report `02` "get base info" request as the KP40D, answered by `02 15 <level> 00 <charge>`. The KP20 scrambles every byte after the report id in both directions with a fixed nibble cipher, `enc(x) = S[x >> 4] << 4 | ((x & 0x0F) ^ 0x08)` with `S = 0 A 6 F 1 C 2 9 E 3 7 D 4 B 5 8`; zero padding stays plain, so the request goes out as `02 AD` followed by zeros. The KP70 uses plain bytes; its echo of the request (all zero after `15`) is skipped and only the low nibble of the charge byte counts. Charge `1` is charging and `0` on battery; any other charge value keeps the level with charging unknown. Levels above 100 are refused.
+
+Source: BatteryHub at `1f964ae1`, `src/drivers/beitong.cpp` (clean-room port, protocol reference only). BatteryHub reverse engineered the KP20 from BEITONG iControl 1.0.5 and a BTP-KP20 receiver's USB traffic and tested it on hardware; the KP70 comes from a user's measurement on a KP70. BatteryHub also scrambles the KP40D request, but Halo's KP40D owner capture shows plain bytes, so the KP40D reader above is unchanged. **Unverified in this app.**
+
+### FlyDigi Apex 5
+
+**Connection:** 2.4 GHz receiver or USB cable, `37D7:2501`, vendor collection `FFA0:0001`. Read through its XInput slot (one controller, Windows.Gaming.Input identity `37D7:2501`) or, with no XInput slot connected, by the standalone FlyDigi reader next to the Vader 5 Pro.
+
+The same SDL queries as the Vader 5 Pro, sent as output report `03`: architecture `03 5A A5 07 00 00`, then info `03 5A A5 01 02 00`. The answers may carry an input report id before `5A A5`. The info answer must name an Apex 5 model id in byte 5 (128, 129, 133, 134 or 135) and a link byte 6 that fits the architecture answer (`01 00` means a newer firmware where 0-1 is valid; otherwise 1-2). Byte 11 is the state (high nibble: 0 battery, 1 charging, 2 full) and a 0-5 step of 20 %; anything else is refused. Each answer is awaited for up to 0.8 s.
+
+Source: BatteryHub at `1f964ae1`, `src/drivers/flydigi.cpp` and its README (clean-room port, protocol reference only); BatteryHub tested the Apex 5 on hardware over its receiver and a USB cable, and saw model id 135 on a real Apex 5. BatteryHub's table also lists the Apex 6 (`2502`), but its README says the Apex 6 is not covered, so Halo does not read it. **Unverified in this app.**
+
+### 8BitDo D-input controllers from BatteryHub
+
+**Connection:** Bluetooth, USB or the 2.4 GHz receiver in D-input mode: Ultimate 3-mode `2DC8:202F` / `202E`, Ultimate 2C Wireless `301B` / `301A` / `310A`, Ultimate 2.4G `3012` / `3013`, Ultimate Bluetooth `6007`, and `3106` (Ultimate Wireless / Pro 2 wired), which is named by its USB product string.
+
+Listened to, never written, like the Pro 2 / Pro 3 reader above: byte 14 of the gamepad collection's (`0001:0004` / `0005`) input report `01` or `04` holds the percentage in bits 0-6 and charging in bit 7; zero and values above 100 are refused. BatteryHub reads these ids without the feature `06` switch, so a silent pad is shown as "connected, battery level not reported yet". Only a device with a gamepad collection is read: the Retro 87 keyboard receiver shares `202E` and has none, so it is left to the keyboard readers.
+
+Source: BatteryHub at `1f964ae1`, `src/drivers/eightbitdo.cpp` (`kModels`, `PollDInputGamepad`) and `tests/eightbitdo_driver_test.cpp` (clean-room port, protocol reference only). BatteryHub's own test covers `3106`; it does not mark the others as tested. BatteryHub also sends vendor-channel queries (`81 04 ...` on `FF7A` / `FFA0`) to these ids and guesses "USB cable, charging" from the reported internal id; that guess is only established for the Ultimate 2, so Halo does not port it. **Unverified in this app.**
+
 ### Nintendo Switch Pro Controller, Joy-Con (L) / (R)
 
 **Connection:** Bluetooth (057E:2009, 2006, 2007)
