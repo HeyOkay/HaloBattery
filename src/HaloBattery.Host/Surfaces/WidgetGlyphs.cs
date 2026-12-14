@@ -5,7 +5,8 @@ using SkiaSharp;
 
 namespace HaloBattery.Host.Surfaces;
 
-internal sealed record WidgetIcon(IconRenderOptions Options, ReadOnlyMemory<byte> Symbol, bool Animate)
+internal sealed record WidgetIcon(IconRenderOptions Options, ReadOnlyMemory<byte> Symbol, bool Animate,
+    bool ShowCaption = false, bool ShowPercentSign = true)
 {
     internal bool Pulses => Animate && Options is { Charging: true, Online: true, FullyCharged: false };
 }
@@ -50,11 +51,11 @@ internal sealed class WidgetGlyphs : IDisposable
     }
 
     private IconRenderer? numbers;
-    private readonly Dictionary<(int Level, int Size, bool Light), SKBitmap> captions = [];
+    private readonly Dictionary<(int Level, int Size, bool Light, bool Sign), SKBitmap> captions = [];
 
-    private SKBitmap Caption(int level, int size, bool light)
+    private SKBitmap Caption(int level, int size, bool light, bool sign)
     {
-        var key = (level, size, light);
+        var key = (level, size, light, sign);
         if (captions.TryGetValue(key, out var cached)) return cached;
         if (captions.Count >= 32)
         {
@@ -62,7 +63,7 @@ internal sealed class WidgetGlyphs : IDisposable
             captions.Remove(oldest.Key);
             oldest.Value.Dispose();
         }
-        var image = (numbers ??= new()).RenderPercentageLabel(level, size, light);
+        var image = (numbers ??= new()).RenderPercentageLabel(level, size, light, sign);
         captions.Add(key, image);
         return image;
     }
@@ -78,8 +79,8 @@ internal sealed class WidgetGlyphs : IDisposable
         int pixels = grid.Glyph;
         float cy = grid.Height / 2f;
         int size = grid.CaptionSize;
-        if (size > 0 && device is { Online: true, Level: >= 0 and <= 100 } &&
-            icon?.Options is not { Percentage: true, RingOnly: false })
+        if (size > 0 && icon is { ShowCaption: true } && device is { Online: true, Level: >= 0 and <= 100 } &&
+            icon.Options is not { Percentage: true, RingOnly: false })
         {
             // Reserve the ink band only. The transparent square shares the ring's
             // translation, sampling, press and focus effects, including during drag.
@@ -90,7 +91,7 @@ internal sealed class WidgetGlyphs : IDisposable
             cy = top + pixels / 2f;
             float left = MathF.Round(cx - size / 2f) + reveal.X * scale;
             float y = top + pixels + gap + (ink - size) / 2 + reveal.Y * scale;
-            var caption = Caption(device.Level.Value, size, light);
+            var caption = Caption(device.Level.Value, size, light, icon.ShowPercentSign);
             DrawBitmap(canvas, caption, SKRect.Create(left, y, size, size),
                 Opacity(reveal, pressed, light) * reveal.Symbol, reveal.Blur * scale, reveal.X != 0 || reveal.Y != 0);
         }

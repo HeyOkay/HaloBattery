@@ -8,8 +8,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Show the battery percentage below each taskbar widget icon when a charge
-  is available and the ring does not already display the percentage.
+- In Appearance, optionally show battery levels below taskbar widget icons
+  with or without a percent sign. Labels are off by default.
 
 ## [2.1.0] - Unreleased
 

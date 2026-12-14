@@ -66,10 +66,12 @@ public sealed class Phase4ProfileCompatibilityTests : IDisposable
         expected["display_mode"] = "tray";
         expected["widget_display"] = "one_ring";
         expected["widget_size"] = "medium";
+        expected["widget_caption"] = false;
+        expected["widget_percent_sign"] = true;
         expected["widget_animation"] = "focus";
         expected["widget_order"] = new JsonArray();
         var loaded = Load118();
-        Assert.Equal(28, ConfigStore.CreateDefaults().Count);
+        Assert.Equal(30, ConfigStore.CreateDefaults().Count);
         Assert.False(ConfigStore.CreateDefaults()["update_auto"]!.GetValue<bool>());
         foreach (var key in ConfigStore.CreateDefaults().Select(p => p.Key))
             Assert.True(JsonNode.DeepEquals(expected[key], loaded[key]), key);

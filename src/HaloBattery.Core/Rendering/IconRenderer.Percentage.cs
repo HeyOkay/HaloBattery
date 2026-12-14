@@ -81,7 +81,7 @@ public sealed partial class IconRenderer
     }
 
     /// <summary>Owned square bitmap with centered percentage text for a taskbar caption.</summary>
-    public SKBitmap RenderPercentageLabel(int level, int size, bool lightTaskbar)
+    public SKBitmap RenderPercentageLabel(int level, int size, bool lightTaskbar, bool showPercentSign = true)
     {
         if (level is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(level));
         if (size is < 1 or > 128) throw new ArgumentOutOfRangeException(nameof(size));
@@ -89,7 +89,8 @@ public sealed partial class IconRenderer
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             var ink = (lightTaskbar ? SKColors.Black : SKColors.White).WithAlpha(NeutralAlpha(255));
-            return RasterizePercentage(level.ToString(CultureInfo.InvariantCulture) + "%", size, ink, caption: true);
+            string number = level.ToString(CultureInfo.InvariantCulture);
+            return RasterizePercentage(showPercentSign ? number + "%" : number, size, ink, caption: true);
         }
     }
 

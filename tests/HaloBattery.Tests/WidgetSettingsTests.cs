@@ -94,6 +94,18 @@ public sealed class WidgetSettingsTests
         Assert.False(DeviceKeyMigration.Apply(config, aliases));
     }
 
+    [Theory]
+    [InlineData("widget_caption", false)]
+    [InlineData("widget_percent_sign", true)]
+    public void WidgetLabelsUseBooleanSettings(string key, bool expected)
+    {
+        Assert.Equal(expected, ConfigStore.CreateDefaults()[key]!.GetValue<bool>());
+        Assert.True(ConfigStore.IsValidSetting(key, JsonValue.Create(!expected)));
+        Assert.False(ConfigStore.IsValidSetting(key, JsonValue.Create("true")));
+        Assert.False(ConfigStore.IsValidSetting(key, JsonValue.Create(1)));
+        Assert.False(ConfigStore.IsValidSetting(key, null));
+    }
+
     [Fact]
     public void AppearanceAndDeviceOrderSurviveProfileRestart()
     {
@@ -105,6 +117,8 @@ public sealed class WidgetSettingsTests
             next["display_mode"] = "widget";
             next["widget_display"] = "all";
             next["widget_size"] = "standard";
+            next["widget_caption"] = true;
+            next["widget_percent_sign"] = false;
             next["widget_animation"] = "slide";
             next["widget_order"] = WidgetOrder.Merge([], ["bt:мышь", "usb:keyboard", "gamepad"]);
             Assert.True(new ConfigStore(path).Save(next));

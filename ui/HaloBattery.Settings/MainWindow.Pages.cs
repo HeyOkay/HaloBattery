@@ -370,8 +370,13 @@ public sealed partial class MainWindow
         ], () => WidgetSelected && OneRing());
         var animationCard = Card(T("settings.widget_animation"), "", animation, "loader-circle");
         p.Children.Add(animationCard);
+        var caption = GlobalToggle(p, "widget_caption", "settings.widget_caption", icon: "eye");
+        var sign = GlobalToggle(p, "widget_percent_sign", "settings.widget_percent_sign", icon: "sliders-horizontal");
         pageBindings.Add(() =>
         {
+            bool canCaption = ContentMode != "percent";
+            caption.Visibility = canCaption ? Visibility.Visible : Visibility.Collapsed;
+            sign.Visibility = canCaption && BoolCfg("widget_caption") ? Visibility.Visible : Visibility.Collapsed;
             var text = T(OneRing() ? "settings.widget_one_ring_hint" : "settings.widget_all_hint");
             if (hint.Text != text)
             {
