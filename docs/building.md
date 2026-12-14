@@ -53,9 +53,39 @@ scenarios using recorded 100 ns clock inputs via the existing awake-time
 injection. This checks how those dependencies affect provider behavior; it does
 not assert that the live Windows uptime clock equals a recorded value.
 Deliberate bug fixes may differ from a recorded Python result; document each changed expectation at
-the adapter and in `CHANGELOG.md` rather than weakening the reference corpus.
+the adapter and in a [changelog fragment](../changelog.d/README.md).
 
 ## Clean release publication and packaging
+
+### Prepare the changelog
+
+Each user-visible PR adds one [Markdown file](../changelog.d/README.md).
+The Tests job validates these files and shows combined pending notes in its
+summary. PRs must add exactly one new fragment unless a maintainer applies
+`skip-changelog` for internal work. Pre-release builds append pending entries to the candidate's release notes.
+Neither operation changes the checkout.
+
+On the release branch, start with committed fragments and set the intended
+`HaloBatteryReleaseVersion` in `Directory.Build.props`. Run from the repository root:
+
+```powershell
+./tools/changelog.ps1              # read-only preview
+./tools/changelog.ps1 -Prepare     # fold entries into the versioned candidate
+git diff -- CHANGELOG.md changelog.d
+```
+
+Preparation creates or extends the leading `## [X.Y.Z] - Unreleased` section.
+It preserves previous releases and removes the consumed fragments from the
+working tree. Include their deletions in the release preparation PR into
+`pre-release` and label that PR `skip-changelog`. Re-run preparation
+if more fragments arrive before the release date is set.
+
+Review the bundled summary and translations below, update the reviewed pin
+and run `./scripts/verify_whats_new.ps1`. When finalizing, replace the heading's
+`Unreleased` marker with the release date and point its comparison link at
+the release tag. The integration PR into main and the stable release-notes
+generator both reject pending fragments. The same-repository `pre-release`
+to `main` PR needs no new fragment and cannot bypass that check with a label.
 
 ### Bundled What's new
 

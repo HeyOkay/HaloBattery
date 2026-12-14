@@ -27,28 +27,32 @@ public sealed partial class CorsairProvider
         [0x1ba6] = "Corsair M65 RGB Ultra Wireless", [0x2b07] = "Corsair K65 PLUS Wireless",
         [0x1bdc] = "Corsair M75 Wireless", [0x0a40] = "Corsair Virtuoso RGB Wireless SE",
         [0x0a3e] = "Corsair Virtuoso RGB Wireless SE", [0x0a3d] = "Corsair Virtuoso RGB Wireless SE",
-        [0x0a64] = "Corsair Virtuoso RGB Wireless XT", [0x0a62] = "Corsair Virtuoso RGB Wireless XT"
+        [0x0a64] = "Corsair Virtuoso RGB Wireless XT", [0x0a62] = "Corsair Virtuoso RGB Wireless XT",
+        // #764: the Scimitar Elite Wireless SE's "SLIPSTREAM WIRELESS USB Receiver" publishes the same
+        // FF42:0001/FF42:0002 pair as the M75 receiver. BatteryHub (1f964ae1) reads it with the same
+        // unnumbered route-09 GET and the charge property 10.
+        [0x2b00] = "Corsair Scimitar Elite Wireless SE"
     };
     public static IReadOnlyDictionary<ushort, string> SabreV3Pids { get; } = new Dictionary<ushort, string>
     { [0x2b43] = "Corsair SABRE v3 PRO Ultralight", [0x2b42] = "Corsair SABRE v3 PRO Ultralight" };
     public static IReadOnlyDictionary<ushort, string> VoidPids { get; } = new Dictionary<ushort, string>
-    { [0x0a55] = "Corsair Void Elite Wireless" };
+    { [0x0a51] = "Corsair Void Elite Wireless", [0x0a55] = "Corsair Void Elite Wireless" };
     // The rest of the Void / Void Pro / Void Elite / HS70 family as BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor,
     // GPL-3.0) src/drivers/corsair.cpp at 1f964ae1 lists it (kVoidPids, the same list as HeadsetControl
     // lib/devices/corsair_void_rich.hpp SUPPORTED_PRODUCT_IDS); the same C9 64 request on FFC5:0001. Neither names the
     // models per id, so the headset is named by its USB product string. Untested there and here. 1B1C (the vendor id
     // repeated as a product id in both lists) is left out.
     public static IReadOnlySet<ushort> VoidFamilyPids { get; } = new HashSet<ushort>
-    { 0x1b27, 0x0a14, 0x0a16, 0x0a17, 0x0a1d, 0x0a1a, 0x1b2a, 0x1b23, 0x1b29, 0x0a51, 0x0a52, 0x0a38, 0x0a4f, 0x0a2b, 0x0a75, 0x0a56 };
+    { 0x1b27, 0x0a14, 0x0a16, 0x0a17, 0x0a1d, 0x0a1a, 0x1b2a, 0x1b23, 0x1b29, 0x0a52, 0x0a38, 0x0a4f, 0x0a2b, 0x0a75, 0x0a56 };
     public const string VoidFamilyName = "Corsair wireless headset";
     public static string BragiKey(int pid) => pid switch
     {
         0x1bb5 or 0x1ba6 => "corsair:m65", 0x0a40 or 0x0a3e or 0x0a3d => "corsair:virtuoso-se",
         0x0a64 or 0x0a62 => "corsair:virtuoso-xt", _ => $"corsair:{pid:x4}"
     };
-    public static string BragiKind(int pid) => pid switch { 0x1b7f or 0x1bb5 or 0x1ba6 or 0x1bdc => "mouse", 0x2b07 => "keyboard", _ => "headset" };
+    public static string BragiKind(int pid) => pid switch { 0x1b7f or 0x1bb5 or 0x1ba6 or 0x1bdc or 0x2b00 => "mouse", 0x2b07 => "keyboard", _ => "headset" };
     private static bool IsBare(int pid) => pid is 0x0a40 or 0x0a3e or 0x0a3d or 0x0a64 or 0x0a62;
-    private static bool HasCharge(int pid) => IsBare(pid) || pid is 0x1bb5 or 0x1ba6;
+    private static bool HasCharge(int pid) => IsBare(pid) || pid is 0x1bb5 or 0x1ba6 or 0x2b00;
     public static bool InProbe(string? value) => value == "1";
     public static byte[] MakeRequest(int endpoint, int sub, int command)
     { var r = new byte[65]; r[1] = 2; r[2] = checked((byte)endpoint); r[3] = checked((byte)sub); r[4] = checked((byte)command); return r; }

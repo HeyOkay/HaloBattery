@@ -53,6 +53,8 @@ public class RazerProvider : IDeviceProvider, IDisposable
         [0x0557] = ("Razer BlackShark V2 Pro (2023)", 0x3f),
         [0x057a] = ("Razer BlackShark V3", 0x3f),
         [0x0577] = ("Razer BlackShark V3 Pro", 0x3f),
+        [BlacksharkV3Protocol.XboxReceiver] = ("Razer BlackShark V3 Pro Xbox", 0x3f),
+        [BlacksharkV3Protocol.XboxCable] = ("Razer BlackShark V3 Pro Xbox", 0x3f),
         // BatteryHub ports (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0, src/drivers/razer_headset.cpp
         // at 1f964ae1; protocol reference only, none tested by Halo): the V3 / V3 Pro on their USB cables
         // (0579 / 0576) take the receivers' V3 exchange; the V2 Pro for Xbox receiver (0A49) takes the PA
@@ -300,13 +302,18 @@ public class RazerProvider : IDeviceProvider, IDisposable
         var present = infos.Select(info => PathKey(info.Path)).ToHashSet(StringComparer.Ordinal);
         foreach (var path in v3.Keys.Where(path => !present.Contains(path)).ToArray()) { v3.Remove(path, out var session); session!.Dispose(); }
         var output = new List<DeviceStatus>();
-        foreach (var (group, ifaces) in groups)
+        foreach (var (group, ifaces) in groups.OrderBy(entry => entry.Key.Pid == BlacksharkV3Protocol.XboxCable ? 0 : 1))
         {
             token.ThrowIfCancellationRequested();
             var pid = group.Pid; bool recognized = known.TryGetValue(pid, out var model);
             string name = recognized ? model.Name : (ifaces[0].Product is { Length: > 0 } product ? product : $"Razer {pid:x4}").Trim();
-            string key = $"razer:{pid:x4}:{group.Serial}", kind = keyboardInterfaces.ContainsKey(pid) ? "keyboard" : "";
+            string key = $"razer:{BlacksharkV3Protocol.KeyPid(pid):x4}:{group.Serial}", kind = keyboardInterfaces.ContainsKey(pid) ? "keyboard" : "";
             diagnostics.Add($"[Razer] {name} pid={pid:x4}, interfaces: {ifaces.Count}");
+            if (output.Any(status => status.Key == key))
+            {
+                // A kept receiver session would show the pre-cable level once the cable is unplugged.
+                diagnostics.Add("  skipped: read on its USB cable"); CloseV3(ifaces); continue;
+            }
             if (pid == HammerheadV3XProtocol.ProductId)
             {
                 // The Hammerhead receiver is read with its own verified HID format (#579).
@@ -470,6 +477,7 @@ public class RazerProvider : IDeviceProvider, IDisposable
         }
     }
     private void CloseV3() { foreach (var session in v3.Values) session.Dispose(); v3.Clear(); }
+    private void CloseV3(IEnumerable<HidDeviceInfo> ifaces) { foreach (var info in ifaces) if (v3.Remove(PathKey(info.Path), out var session)) session.Dispose(); }
     // No thread writes/no finalizer device commands. The host currently ends
     // this provider with the process; OS closes handles at Exit. Explicit owners
     // can dispose it; unplug/read error/cancel close persistent collections too.

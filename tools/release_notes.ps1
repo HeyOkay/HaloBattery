@@ -7,6 +7,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $Version=$Version.TrimStart('v')
+& (Join-Path $PSScriptRoot 'changelog.ps1') -CheckRelease
 $null = & (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts/verify_whats_new.ps1') -Version $Version -ChangelogPath $Changelog
 $text=[IO.File]::ReadAllText($Changelog).Replace("`r`n","`n")
 $head=[regex]::Match($text,'(?m)^## \['+[regex]::Escape($Version)+'\][^\n]*\n')
