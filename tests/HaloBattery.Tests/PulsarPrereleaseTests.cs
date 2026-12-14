@@ -298,6 +298,31 @@ public sealed class PulsarPrereleaseTests
         bus.Replies(infos[5], replies); return infos;
     }
 
+    // ---------------------------------------------------------------- #526 GravaStar Mercury X Pro
+
+    [Fact]
+    public async Task TheMercuryXProReceiverIsReadOnTheControlCollection()
+    {
+        // #526: 3554:f54b, the 4K dongle. The owner confirmed level and charging against
+        // GravaStar's software with the same report-8 query.
+        var bus = new Bus { OutputLength = 17 }; var infos = Plug(bus, 0x3554, 0xf54b, Reply(64, 0, 3950));
+        var d = Assert.Single(await bus.Provider().PollAsync());
+        Assert.Equal(("pulsar:3554f54b", "GravaStar Mercury X Pro (4K receiver)", "mouse", (int?)64, false), (d.Key, d.Name, d.Kind, d.Level, d.Charging));
+        Assert.Single(bus.Sent); Assert.Single(bus.SentTo(infos[5]));
+    }
+
+    [Fact]
+    public async Task TheMercuryXProOnItsCableKeepsTheReceiversIcon()
+    {
+        // #526: 3554:f549 is the same mouse on its cable; it shows under the receiver's key,
+        // charging, and the receiver's own reply is not shown next to it.
+        var bus = new Bus { OutputLength = 17 };
+        Plug(bus, 0x3554, 0xf54b, Reply(90, 0, 4100)); Plug(bus, 0x3554, 0xf549, Reply(91, 1, 4150));
+        var provider = bus.Provider(); var d = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pulsar:3554f54b", "GravaStar Mercury X Pro (wired)", (int?)91, true), (d.Key, d.Name, d.Level, d.Charging));
+        Assert.Equal("pulsar:3554f54b", provider.LegacyKeyAliases["pulsar:3554f549"]);
+    }
+
     [Fact]
     public async Task Me5ReceiverSkipsTheEchoAndANonBooleanFlag()
     {

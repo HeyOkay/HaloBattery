@@ -28,7 +28,7 @@ public sealed class CorsairTests
     {
         var hid = Substitute.For<IHidTransport>(); var bluetooth = Substitute.For<IBluetoothSnapshotSource>(); var controllers = Substitute.For<IControllerSnapshotSource>();
         var providers = ProviderRegistry.Create(hid: hid, bluetooth: bluetooth, controllers: controllers, phones: () => throw new InvalidOperationException("must remain lazy"));
-        Assert.Equal(134, providers.Count); Assert.Single(providers.OfType<CorsairProvider>());
+        Assert.Equal(135, providers.Count); Assert.Single(providers.OfType<CorsairProvider>());
         Assert.Single(providers, provider => provider.Name == "corsair");
         var names = providers.Select(provider => provider.Name).ToArray(); int position = Array.IndexOf(names, "corsair");
         Assert.Equal("astro", names[position - 1]); Assert.Equal("kraken_v4", names[position + 1]);
@@ -44,6 +44,7 @@ public sealed class CorsairTests
     [InlineData(0x1b7f, 4, 0xff42, 2)]
     [InlineData(0x1ba6, 4, 0xff42, 2)]
     [InlineData(0x1bb5, 4, 0xff00, 1)]
+    [InlineData(0x0a51, 3, 0xffc5, 2)]
     [InlineData(0x0a55, 3, 0xffc5, 2)]
     [InlineData(0x2b42, 1, 0xff42, 2)]
     public async Task UnclaimedPidOrNoticeCollectionNeverReceivesARequest(int pid, int iface, int page, int usage)
@@ -152,6 +153,14 @@ public sealed class CorsairTests
     }
 
     [Fact]
+    public async Task VoidEliteReceiver0a51UsesTheSameC964Exchange()
+    {
+        var steps = Start(Info(0x0a51, 3, 0xffc5)); steps.Add(Send([0xc9, 0x64])); steps.Add(Read(64, 500, [0x64, 0, 0x16, 0xb1, 1])); steps.Add(Close());
+        var test = new Replay(steps); var status = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(22, status.Level); Assert.False(status.Charging); Assert.Equal("corsair:void:0a51", status.Key); test.Complete();
+    }
+
+    [Fact]
     public async Task VoidElitePaddedFallbackKeepsSameReadOnlyCommandAfterShortShapeRefusal()
     {
         var steps = Start(Info(0x0a55, 3, 0xffc5)); steps.Add(Send([0xc9, 0x64]) with { Failure = new IOException("wrong output length") });
@@ -208,6 +217,24 @@ public sealed class CorsairTests
     public void BragiRoutesAreTheExactSourcedPerPidOrder(int pid, string hex)
     {
         Assert.Equal(Convert.FromHexString(hex).Select(value => (int)value), CorsairProvider.Routes(pid).Select(value => (int)value));
+    }
+
+    // #764: the reporter's 2B00 receiver lists FF42:0001 on interface 1 and FF42:0002 on interface 2,
+    // with mouse/keyboard collections on 0, 3 and 4. Only FF42:0001 is opened; route 09 is asked the
+    // level twice and then the charge property 10 (2 = on battery).
+    [Fact]
+    public async Task ScimitarEliteSeReceiverIsReadOnItsFf42Collection()
+    {
+        HidDeviceInfo[] infos =
+        [
+            Info(0x2b00, 0, 0x0001, 0x0002, "mouse"), Info(0x2b00, 1, 0xff42, 1, "bragi"), Info(0x2b00, 2, 0xff42, 2, "notice"),
+            Info(0x2b00, 3, 0x0001, 0x0006, "kbd"), Info(0x2b00, 4, 0x000c, 0x0001, "consumer"),
+        ];
+        var steps = new List<HidReplayStep> { Enumerate(infos), Open(infos[1]), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply(780)),
+            Send(Bragi(9, 15)), Read(65, 500, BragiReply(781)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(2)), Close() };
+        var test = new Replay(steps); var result = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(("corsair:2b00", "Corsair Scimitar Elite Wireless SE", 78, false, "mouse"), (result.Key, result.Name, result.Level.GetValueOrDefault(), result.Charging, result.Kind));
+        test.Complete();
     }
 
     [Fact]
