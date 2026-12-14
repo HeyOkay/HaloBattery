@@ -79,6 +79,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [ATK 8K Nano](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 8K receiver | Reported | Unverified |  |
 | [ATK A9 SE](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Unverified |  |
 | [ATK A9 Ultimate](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [ATK F1 V3 LEVIATAN+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Verified | Receiver and cable confirmed. Charging shown on both. |
 | [ATK F1 V3 Ultimate+ / A9 Air+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Partial | Shared receiver level confirmed; cable unverified. |
 | [ATK Fire X 8K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver | Reported | Unverified |  |
 | [ATK NK 8K NANO (A9 Pro Max 3.0 NK)](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 8K receiver | Reported | Verified |  |
@@ -114,6 +115,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [G-Wolves dedicated-receiver models (HSK / HTS / HTX / HTR / HTM / Fenrir / VUK)](protocols.md#g-wolves-hsk-pro-ace-and-the-other-models-with-a-receiver-of-their-own) | Model's own receiver; USB cable where supported | Reported | Unverified |  |
 | [Glorious Model D / D- Wireless](protocols.md#glorious-model-o-o--d-and-d--wireless) | 2.4 GHz receiver | Reported | Likely |  |
 | [Glorious Model O / O- Wireless](protocols.md#glorious-model-o-o--d-and-d--wireless) | 2.4 GHz receiver | Reported | Verified |  |
+| [GravaStar Mercury X Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 4K receiver; USB cable | Reported | Verified | Level and charging confirmed on the receiver. |
 | [HECATE CompX mice](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | USB cable | Reported | Unverified |  |
 | [Hitscan Hyperlight / Hyperlight 8K](protocols.md#hitscan-hyperlight) | 2.4 GHz or 8K receiver; USB cable | Reported | Unverified |  |
 | [HP Professor 1](protocols.md#ajazz-aj159-pro) | 2.4 GHz receiver | Not reported | Verified |  |
@@ -207,6 +209,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [WLmouse Beast G](protocols.md#wlmouse-beast-x-and-beast-x-mini-pro) | 8K receiver; USB cable | Reported | Unverified |  |
 | [WLmouse Beast X / Beast X V2 / Beast X Mini Pro](protocols.md#wlmouse-beast-x-and-beast-x-mini-pro) | 8K or 1K receiver; supported USB cable | Reported | Likely |  |
 | [WLmouse Beast X Max](protocols.md#wlmouse-beast-x-max) | 8K receiver; USB cable | Reported | Verified |  |
+| [WLmouse Beast X Pro](protocols.md#wlmouse-beast-x-pro) | 8K receiver; USB cable | Reported | Partial | Receiver and charging confirmed; cable id unverified. |
 | [WLmouse Sword X 8K](protocols.md#wlmouse-sword-x-8k) | 8K receiver | Reported | Verified |  |
 | [Wraith W1 / W1 Freestyle](protocols.md#wraith-w1) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Xtrfy M4 RGB Wireless](protocols.md#areson--redragon-m915-m913) | 2.4 GHz receiver | Reported | Unverified |  |
