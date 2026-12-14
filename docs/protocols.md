@@ -3289,7 +3289,11 @@ output reports: 33 bytes on the dongle, 65 on the cable (report id 0 + payload).
 `0F` instead of `55` is an error (GET_BATTERY without START answers it). The
 byte after the percent is not a usable charging flag. The first START is
 repeated once while the link wakes up. A keyboard on its cable leaves the
-dongle silent, so the dongle is not asked while a cable answers; a silent
+dongle silent, so the dongle is not asked while the cable of the board it last
+named answers. A cable of another model doesn't stop it, so one PMO board on
+its cable and another on the dongle both show. Until the dongle has named its
+board it is asked, and a reply naming a board whose cable answered is dropped
+(the cable wins, since both would carry that board's key); a silent
 dongle is asked again after 30 s doubling to 300 s, and its last level stays
 greyed as asleep for up to 30 minutes. The dongle and the cable share the key
 of the paired keyboard. A dongle whose product string names URX or Core75 is

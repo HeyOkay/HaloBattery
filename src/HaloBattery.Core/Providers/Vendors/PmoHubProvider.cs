@@ -19,7 +19,10 @@ namespace HaloBattery.Core.Providers.Vendors;
 //   GET_BATTERY cmd 30, len 18; reply [8] = percent (the byte after it is not a usable charge flag)
 //   STOP_COMM   cmd 11, same len as START, always sent to close the session
 // Without START the keyboard answers GET_BATTERY with 0F. A keyboard on its cable leaves the dongle
-// silent, so the dongle is skipped while a cable answers. The URX Core75 owns this dongle through
+// silent, so the dongle is skipped while the cable of the board it last named answers; a cable of
+// another model doesn't stop it (two PMO boards, one per link). Until the dongle has named its board
+// it is asked, and a reply naming a board whose cable answered is dropped (the cable wins: both
+// would share that board's key). The URX Core75 owns this dongle through
 // its VIA reader (urx.json); a dongle whose product string names URX or Core75 is never sent these
 // frames. A dongle that stays silent is asked less and less often (30 s doubling to 300 s).
 public sealed class PmoHubProvider : IDeviceProvider
@@ -174,7 +177,7 @@ public sealed class PmoHubProvider : IDeviceProvider
         try { infos = transport.Enumerate(VendorId); }
         catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested();
-        var output = new List<DeviceStatus>(); bool cableAnswered = false;
+        var output = new List<DeviceStatus>(); var cableAnswered = new HashSet<ushort>();
         foreach (var (pid, boardName) in Boards)
         {
             var cols = infos.Where(d => d.ProductId == pid && Matches(d, CableReportLength, token)).ToArray();
@@ -187,7 +190,7 @@ public sealed class PmoHubProvider : IDeviceProvider
                 diagnostics.Add($"[PMO] cable {pid:x4} iface={d.InterfaceNumber}");
                 if ((got = Query(d.Path, CableReportLength, token)) is not null) break;
             }
-            if (got is { } reading) { backoff.Remove(pid); cableAnswered = true; Remember(output, key, boardName, "USB cable", reading.Level); }
+            if (got is { } reading) { backoff.Remove(pid); cableAnswered.Add(pid); Remember(output, key, boardName, "USB cable", reading.Level); }
             else Missed(pid);
         }
 
@@ -195,7 +198,7 @@ public sealed class PmoHubProvider : IDeviceProvider
         if (dongles.Length == 0) { backoff.Remove(DonglePid); return output; }
         if (dongles.Any(NamesUrx)) { diagnostics.Add("[PMO] dongle names URX/Core75: left to the URX reader"); return output; }
         string dongleKey = KeyOf(pairedBoard != 0 ? pairedBoard : DonglePid);
-        if (cableAnswered) { diagnostics.Add("[PMO] cable answered: dongle not asked"); return output; }
+        if (cableAnswered.Contains(pairedBoard)) { diagnostics.Add($"[PMO] cable {pairedBoard:x4} answered: its dongle not asked"); return output; }
         if (!Due(DonglePid)) { Kept(output, dongleKey); return output; }
         var dongle = dongles[0];
         diagnostics.Add($"[PMO] dongle iface={dongle.InterfaceNumber}");
@@ -203,6 +206,7 @@ public sealed class PmoHubProvider : IDeviceProvider
         {
             backoff.Remove(DonglePid);
             if (got2.Paired is { } paired) pairedBoard = paired;
+            if (cableAnswered.Contains(pairedBoard)) { diagnostics.Add($"[PMO] dongle names {pairedBoard:x4}, which answered on its cable: cable kept"); return output; }
             ushort board = pairedBoard != 0 ? pairedBoard : DonglePid;
             Remember(output, KeyOf(board), Boards.TryGetValue(board, out var n) ? n : "PMO Hub keyboard", "2.4 GHz receiver", got2.Level);
         }

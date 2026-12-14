@@ -32,8 +32,9 @@
 - NuPhy Kick75 on its 2.4 GHz IO dongle, with charging. Unverified on
   hardware; ported from BatteryHub.
 - PMO Wave 75, Aurora 80, PMO P75 and PMO 80 keyboards on the shared 2.4 GHz
-  dongle or their USB cable (level only). Unverified on hardware in Halo;
-  ported from BatteryHub, which tested the Wave 75.
+  dongle or their USB cable (level only); one board on its cable and another
+  on the dongle both show. Unverified on hardware in Halo; ported from
+  BatteryHub, which tested the Wave 75.
 - ENDORFY Celeris 1800 keyboard on its 2.4 GHz receiver, with charging.
   Unverified on hardware; ported from BatteryHub.
 - AULA HERO 68 Air keyboard on its 8K wireless receiver, with charging.

@@ -38,8 +38,10 @@ public sealed class PmoHubTests
         Assert.Equal(["rx"], hid.Opened);
     }
 
+    private static byte[] StartNaming(int length, ushort board) => Reply(length, 0x10, 0x55, 0x00, 0xb0, 0x36, board & 0xff, board >> 8);
+
     [Fact]
-    public async Task CableUsesTheLongSessionLengthAndTheDongleIsThenLeftAlone()
+    public async Task CableUsesTheLongSessionLengthAndADongleThatNeverNamedItsBoardIsStillAsked()
     {
         var clock = new BhFakeClock();
         var cable = new BhScriptHid(clock, [Start(65, paired: false)], [Battery(65, 64)], [Stop(65)]); var dongle = new BhScriptHid(clock);
@@ -47,7 +49,71 @@ public sealed class PmoHubTests
         var s = Assert.Single(await new PmoHubProvider(hid, clock).PollAsync());
         Assert.Equal(("pmo:36b0:3009", "PMO Wave 75", 64, "USB cable"), (s.Key, s.Name, s.Level, s.Via));
         Assert.Equal(PmoHubProvider.Frame(65, 0x10, 0x38), cable.Sent[0]);
-        Assert.Equal(["cable"], hid.Opened);
+        Assert.Equal(["cable", "rx"], hid.Opened);   // pairing unknown: the dongle may hold another board
+    }
+
+    // Review on #790: a Wave 75 (3009) on its cable must not hide an Aurora 80 (3004) on the dongle.
+    [Fact]
+    public async Task CableOfOneBoardDoesNotHideAnotherBoardOnTheDongle()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport([.. Layout(0x3002, "rx"), .. Layout(0x3009, "cable", "WAVE 75")], new Dictionary<string, IHidDevice>
+        {
+            ["rx"] = new BhScriptHid(clock, [StartNaming(33, 0x3004)], [Battery(33, 41)], [Stop(33)]),
+            ["cable"] = new BhScriptHid(clock, [Start(65, paired: false)], [Battery(65, 64)], [Stop(65)]),
+        });
+        var provider = new PmoHubProvider(hid, clock);
+        var first = (await provider.PollAsync()).Select(s => (s.Key, s.Name, s.Level, s.Via)).ToArray();
+        Assert.Equal([("pmo:36b0:3009", "PMO Wave 75", 64, "USB cable"), ("pmo:36b0:3004", "PMO Aurora 80", 41, "2.4 GHz receiver")], first);
+
+        // Pairing now known (Aurora 80): the Wave 75's cable still doesn't stop the dongle.
+        hid.Devices = new Dictionary<string, IHidDevice>
+        {
+            ["rx"] = new BhScriptHid(clock, [StartNaming(33, 0x3004)], [Battery(33, 40)], [Stop(33)]),
+            ["cable"] = new BhScriptHid(clock, [Start(65, paired: false)], [Battery(65, 63)], [Stop(65)]),
+        };
+        var second = (await provider.PollAsync()).Select(s => (s.Key, s.Level, s.Via, s.Online)).ToArray();
+        Assert.Equal([("pmo:36b0:3009", 63, "USB cable", true), ("pmo:36b0:3004", 40, "2.4 GHz receiver", true)], second);
+        Assert.Equal(["cable", "rx", "cable", "rx"], hid.Opened);
+    }
+
+    [Fact]
+    public async Task CableOfTheBoardTheDongleNamedIsPreferredAndTheDongleLeftAlone()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Layout(0x3002, "rx"), new Dictionary<string, IHidDevice>
+        {
+            ["rx"] = new BhScriptHid(clock, [StartNaming(33, 0x3009)], [Battery(33, 70)], [Stop(33)]),
+        });
+        var provider = new PmoHubProvider(hid, clock);
+        Assert.Equal("2.4 GHz receiver", Assert.Single(await provider.PollAsync()).Via);
+
+        // The same Wave 75 is plugged in: its dongle goes silent and is not asked.
+        var silent = new BhScriptHid(clock);
+        hid.Infos = [.. Layout(0x3002, "rx"), .. Layout(0x3009, "cable", "WAVE 75")];
+        hid.Devices = new Dictionary<string, IHidDevice>
+        {
+            ["rx"] = silent,
+            ["cable"] = new BhScriptHid(clock, [Start(65, paired: false)], [Battery(65, 71)], [Stop(65)]),
+        };
+        var s = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pmo:36b0:3009", 71, "USB cable", true), (s.Key, s.Level, s.Via, s.Online));
+        Assert.Equal(["rx", "cable"], hid.Opened);
+        Assert.Empty(silent.Sent);
+    }
+
+    [Fact]
+    public async Task DongleNamingABoardWhoseCableAnsweredIsDroppedForTheCable()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport([.. Layout(0x3002, "rx"), .. Layout(0x3009, "cable", "WAVE 75")], new Dictionary<string, IHidDevice>
+        {
+            ["rx"] = new BhScriptHid(clock, [StartNaming(33, 0x3009)], [Battery(33, 55)], [Stop(33)]),
+            ["cable"] = new BhScriptHid(clock, [Start(65, paired: false)], [Battery(65, 64)], [Stop(65)]),
+        });
+        var s = Assert.Single(await new PmoHubProvider(hid, clock).PollAsync());
+        Assert.Equal(("pmo:36b0:3009", 64, "USB cable"), (s.Key, s.Level, s.Via));
+        Assert.Equal(["cable", "rx"], hid.Opened);
     }
 
     [Fact]
