@@ -24,7 +24,8 @@ public sealed class MchoseBatteryHubIdsTests
     {
         var r = new byte[64]; r[0] = 0x4d; r[1] = 1; r[2] = 1; r[3] = 16; r[5] = 0x09; r[8] = 0x37; r[9] = 0x38; r[10] = 0x26; r[11] = 0x40;
         r[18] = (byte)link; r[19] = (byte)charge; r[20] = (byte)percent;
-        for (int i = 2; i <= 7 + 16; i++) r[8 + 16] ^= r[i];
+        // Checksum byte 24: XOR of bytes 2-23 (header after the id, then the 16-byte payload).
+        r[24] = r.AsSpan(2, 22).ToArray().Aggregate((byte)0, (sum, b) => (byte)(sum ^ b));
         return r;
     }
 
