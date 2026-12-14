@@ -4,13 +4,7 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
-
-### Added
-
-- AULA F87 Pro on its 2.4 GHz receiver confirmed by owners: the level, and charging
-  while the cable is in (#360). Like the other keyboards on this shared receiver it is
-  shown as "Compx 2.4 GHz keyboard"; the reader was already in the app.
+See [pending changes](changelog.d/) for entries awaiting the next release review.
 
 ## [2.1.0] - Unreleased
 

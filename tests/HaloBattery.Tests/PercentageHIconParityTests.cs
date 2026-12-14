@@ -177,8 +177,10 @@ public sealed class PercentageHIconParityTests(ITestOutputHelper output)
             var icon = renderer.RenderHIcon(options);
             Assert.False(icon.IsInvalid); icon.Dispose(); Assert.True(icon.IsClosed);
         }
-        Assert.InRange(GetGuiResources(GetCurrentProcess(), 0), gdi, gdi + 1);
-        Assert.InRange(GetGuiResources(GetCurrentProcess(), 1), user, user + 1);
+        // Only growth is a leak. Other objects in the test process (finalizers, other tests' windows)
+        // can free handles meanwhile, so a lower count passes, as in RenderingTests.
+        Assert.InRange(GetGuiResources(GetCurrentProcess(), 0), 0u, gdi + 1);
+        Assert.InRange(GetGuiResources(GetCurrentProcess(), 1), 0u, user + 1);
     }
 
     private static void AssertPremultiplied(RenderedIcon frame)
