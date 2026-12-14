@@ -98,6 +98,53 @@ public sealed class RedragonAtkN9Tests
         Assert.Equal(new[] { ("COM3", 9600, 100, 500) }, serial.Opens);
     }
 
+    // BatteryHub atk_serial.cpp @ 1f964ae1: N9 Pro cable 373b:11ca, N9 Ultra receiver 373b:1204 and
+    // cable 373b:1203 answer the same serial GETs. The frames are the ones this file already uses
+    // (reply length 4, category 0, command, value in byte 4); 0x46 = 70 % on battery, the N9 Ultra's
+    // 10 % steps; 0xB2 = 50 % charging.
+    [Fact]
+    public async Task ExtraModelsReadTheUltraAndTheCablesButNeverTheProReceiver()
+    {
+        AtkN9SerialPort Port(string device, ushort pid) => new(device, 0x373B, pid, device.ToLowerInvariant());
+        var ultra = new FakePort(battery: 0x46); var proCable = new FakePort(); var ultraCable = new FakePort();
+        var serial = new FakeSerial([Port("COM3", 0x11CB), Port("COM4", 0x1204), Port("COM5", 0x11CA), Port("COM6", 0x1203), Port("COM7", 0x1178)],
+            ultra, proCable, ultraCable);
+        var found = await new AtkN9Provider(serial, new ReceiverClock(), models: AtkN9Provider.ExtraModels).PollAsync();
+        Assert.Equal(new[] { "COM4", "COM5", "COM6" }, serial.Opens.Select(o => o.Device));    // never COM3 (the N9 Pro receiver's own reader) or COM7
+        Assert.Equal(new[]
+        {
+            ("atk_n9:com4", "ATK N9 Ultra", (int?)70, false, "2.4 GHz receiver"),
+            ("atk_n9:com5", "ATK N9 Pro", (int?)50, true, "USB cable"),
+            ("atk_n9:com6", "ATK N9 Ultra", (int?)50, true, "USB cable"),
+        }, found.Select(s => (s.Key, s.Name, s.Level, s.Charging, s.Via)));
+        Assert.All(found, s => Assert.Equal(("headset", "atk_n9", true), (s.Kind, s.Source, s.Online)));
+        Assert.Equal(new[] { AtkN9Provider.MakeRequest(4), AtkN9Provider.MakeRequest(3) }, ultra.Writes);
+        Assert.True(ultra.Closed && proCable.Closed && ultraCable.Closed);
+    }
+
+    [Fact]
+    public async Task ExtraModelWithTheHeadsetOffShowsNothing()
+    {
+        var port = new FakePort(connected: 0);
+        var serial = new FakeSerial([new("COM4", 0x373B, 0x1204, "u")], port);
+        Assert.Empty(await new AtkN9Provider(serial, new ReceiverClock(), models: AtkN9Provider.ExtraModels).PollAsync());
+        Assert.Single(port.Writes); Assert.True(port.Closed);
+    }
+
+    [Theory]
+    [InlineData(0x11CB, true)] [InlineData(0x11CA, true)] [InlineData(0x1204, true)] [InlineData(0x1203, true)] [InlineData(0x1178, false)]
+    public void TransportOpensOnlyKnownN9SerialIds(int pid, bool opens)
+    {
+        var discovery = new FixedDiscovery([new("COM9", 0x373B, (ushort)pid, "x")]); int opened = 0;
+        var transport = new AtkN9SerialTransport(discovery, (_, _, _, _) => { opened++; return new FakePort(); });
+        if (opens) transport.Open("COM9", 9600, 100, 500).Dispose();
+        else Assert.Throws<IOException>(() => transport.Open("COM9", 9600, 100, 500));
+        Assert.Equal(opens ? 1 : 0, opened);
+    }
+
+    private sealed class FixedDiscovery(IReadOnlyList<AtkN9SerialPort> ports) : IAtkN9PortDiscovery
+    { public IReadOnlyList<AtkN9SerialPort> Ports() => ports; }
+
     [Fact]
     public async Task OffDoesNotQueryBattery()
     {
