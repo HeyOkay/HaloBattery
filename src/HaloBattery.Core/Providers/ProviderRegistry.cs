@@ -78,7 +78,7 @@ public static class ProviderRegistry
         Admit(new GenericHidProtocolProvider("logitech_g325", sharedHid, clock));
         Admit(new LogitechCenturionProvider(sharedHid, clock));
         Admit(new LogitechG321Provider(sharedHid, clock));
-        Admit(new SteelSeriesProvider(sharedHid, clock, nativeWriteErrorsAsNegative: hid is null or HidApiNative));
+        Admit(new SteelSeriesProvider(sharedHid, clock, nativeWriteErrorsAsNegative: hid is null or HidApiNative, sessions: hyperXSessions));
         Admit(new SteelSeriesEliteProvider(sharedHid, clock));
         // Python --probe explicitly listens for ten seconds; ordinary Watch starts immediately.
         Admit(new JblProvider(sharedHid, clock, listenFirst: Environment.GetCommandLineArgs().Contains("--probe", StringComparer.Ordinal) ? JblProvider.ProbeListenSeconds : 0));

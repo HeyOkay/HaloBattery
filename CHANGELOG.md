@@ -8,6 +8,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- SteelSeries Apex Pro TKL Wireless on its 2.4 GHz receiver (`1038:1630`, #770), read
+  listen-only from the receiver's battery report. Unverified on hardware.
 - In Appearance, optionally show the battery level as digits below each
   taskbar widget icon. Labels are off by default.
 
