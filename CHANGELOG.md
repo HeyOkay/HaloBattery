@@ -4,12 +4,7 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
-
-### Fixed
-
-- Device cards and tray menus opened while an auto-hide taskbar is visible no
-  longer appear behind it.
+See [pending changes](changelog.d/) for entries awaiting the next release review.
 
 ## [2.1.0] - Unreleased
 

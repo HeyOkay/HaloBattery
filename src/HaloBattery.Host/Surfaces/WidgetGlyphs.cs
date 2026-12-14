@@ -5,7 +5,8 @@ using SkiaSharp;
 
 namespace HaloBattery.Host.Surfaces;
 
-internal sealed record WidgetIcon(IconRenderOptions Options, ReadOnlyMemory<byte> Symbol, bool Animate)
+internal sealed record WidgetIcon(IconRenderOptions Options, ReadOnlyMemory<byte> Symbol, bool Animate,
+    bool ShowCaption = false)
 {
     internal bool Pulses => Animate && Options is { Charging: true, Online: true, FullyCharged: false };
 }
@@ -49,6 +50,55 @@ internal sealed class WidgetGlyphs : IDisposable
         return (ring.StrokeWidth * pixels / 32, ring.Radius * pixels / 32);
     }
 
+    private IconRenderer? numbers;
+    private readonly Dictionary<(int Level, int Size, bool Light), SKBitmap> captions = [];
+
+    private SKBitmap Caption(int level, int size, bool light)
+    {
+        var key = (level, size, light);
+        if (captions.TryGetValue(key, out var cached)) return cached;
+        if (captions.Count >= 32)
+        {
+            var oldest = captions.First();
+            captions.Remove(oldest.Key);
+            oldest.Value.Dispose();
+        }
+        var image = (numbers ??= new()).RenderPercentageLabel(level, size, light);
+        captions.Add(key, image);
+        return image;
+    }
+
+    private static float Opacity(WidgetReveal reveal, bool pressed, bool light) =>
+        Math.Min(1, reveal.Opacity) * (pressed ? (light ? 158f / 228 : 197f / 255) : 1);
+
+    internal void DrawButton(SKCanvas canvas, DeviceStatus? device, float cx, WidgetLayout grid,
+        bool light, WidgetReveal reveal, bool pressed, int sizeDip, WidgetIcon? icon, double phase)
+    {
+        if (reveal.Opacity <= 0) return;
+        float scale = grid.Height / 60f;
+        int pixels = grid.Glyph;
+        float cy = grid.Height / 2f;
+        int size = grid.CaptionSize;
+        if (size > 0 && icon is { ShowCaption: true } && device is { Online: true, Level: >= 0 and <= 100 } &&
+            icon.Options is not { Percentage: true, RingOnly: false })
+        {
+            // Reserve the ink band only. The transparent square shares the ring's
+            // translation, sampling, press and focus effects, including during drag.
+            int ink = (size * 68 + 255) / 256;
+            int gap = Math.Max(1, grid.Radius / 2);
+            pixels = Math.Min(pixels, grid.Height - 2 * grid.Inset - ink - gap - 2);
+            int top = (grid.Height - pixels - gap - ink) / 2;
+            cy = top + pixels / 2f;
+            float left = MathF.Round(cx - size / 2f) + reveal.X * scale;
+            float y = top + pixels + gap + (ink - size) / 2 + reveal.Y * scale;
+            var caption = Caption(device.Level.Value, size, light);
+            DrawBitmap(canvas, caption, SKRect.Create(left, y, size, size),
+                Opacity(reveal, pressed, light) * reveal.Symbol, reveal.Blur * scale, reveal.X != 0 || reveal.Y != 0);
+        }
+        Draw(canvas, device, cx, cy, pixels, light, reveal, icon?.Options.LowThreshold ?? 20, scale,
+            pressed, sizeDip, icon, phase);
+    }
+
     internal void Draw(SKCanvas canvas, DeviceStatus? device, float cx, float cy, int pixels, bool light, float opacity, int low = 20) =>
         Draw(canvas, device, cx, cy, pixels, light, new WidgetReveal(opacity), low, 1, false);
 
@@ -57,9 +107,7 @@ internal sealed class WidgetGlyphs : IDisposable
         WidgetIcon? icon = null, double phase = 0)
     {
         if (pixels <= 0 || reveal.Opacity <= 0) return;
-        float opacity = Math.Min(1, reveal.Opacity);
-        // Apply the secondary/primary contrast ratio to the existing antialiased mask.
-        if (pressed) opacity *= light ? 158f / 228 : 197f / 255;
+        float opacity = Opacity(reveal, pressed, light);
         var options = icon?.Options ?? new IconRenderOptions(
             device is { Level: >= 0 and <= 100 } ? device.Level : null,
             device is { Online: true, ChargingKnown: true, Charging: true }, device?.Online ?? true,
@@ -120,7 +168,10 @@ internal sealed class WidgetGlyphs : IDisposable
         bool charging = options.Online && options.Charging;
         bool active = placeholder || level.HasValue || charging || options.Online && options.ForceActive;
         SKColor track = light ? SKColors.Black : SKColors.White;
-        SKColor foreground = light ? new SKColor(31, 29, 30) : new SKColor(224, 226, 225);
+        // Match tray white in the dark theme. On a light taskbar only Standard
+        // needs full black, since its antialiased strokes are the narrowest.
+        SKColor foreground = active && (!light || standard) ? track
+            : light ? new SKColor(31, 29, 30) : new SKColor(224, 226, 225);
         SKColor arc = placeholder ? foreground : IconRenderer.ArcColor(level, charging, options.LowThreshold, foreground);
         paint.Style = SKPaintStyle.Stroke;
         var (stroke, radius) = Ring(pixels, options.ClassicRing);
@@ -203,6 +254,9 @@ internal sealed class WidgetGlyphs : IDisposable
         paths.Clear();
         foreach (var icon in icons.Values) icon.Dispose();
         icons.Clear();
+        foreach (var caption in captions.Values) caption.Dispose();
+        captions.Clear();
+        numbers?.Dispose();
         symbol?.Dispose();
         bolt.Dispose();
         paint.Dispose();
