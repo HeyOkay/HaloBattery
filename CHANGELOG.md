@@ -8,6 +8,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Corsair HS80 MAX v2 Wireless on its receiver (`1b1c:2a1a`, #783): the HS80 MAX
+  battery read, on the receiver's interface 3. Unverified on hardware.
 - In Appearance, optionally show the battery level as digits below each
   taskbar widget icon. Labels are off by default.
 

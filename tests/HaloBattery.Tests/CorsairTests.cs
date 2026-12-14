@@ -46,6 +46,9 @@ public sealed class CorsairTests
     [InlineData(0x1bb5, 4, 0xff00, 1)]
     [InlineData(0x0a55, 3, 0xffc5, 2)]
     [InlineData(0x2b42, 1, 0xff42, 2)]
+    [InlineData(0x2a1a, 4, 0xff42, 1)]
+    [InlineData(0x2a1a, 3, 0xff42, 2)]
+    [InlineData(0x2a1a, 3, 0xff13, 1)]
     public async Task UnclaimedPidOrNoticeCollectionNeverReceivesARequest(int pid, int iface, int page, int usage)
     {
         var hid = Substitute.For<IHidTransport>(); var caps = Substitute.For<IGenericHidReportCaps>();
@@ -57,9 +60,10 @@ public sealed class CorsairTests
     [InlineData(0x2a08)]
     [InlineData(0x2a02)]
     [InlineData(0x0a97)]
-    public async Task OrdinaryLegacyPollUsesOnlyFirmwareHeartbeatAndBatteryWithoutModeOrCaps(int pid)
+    [InlineData(0x2a1a, 3)]
+    public async Task OrdinaryLegacyPollUsesOnlyFirmwareHeartbeatAndBatteryWithoutModeOrCaps(int pid, int iface = 4)
     {
-        var info = Info(pid); var steps = Start(info); AddLegacyHandshake(steps);
+        var info = Info(pid, iface); var steps = Start(info); AddLegacyHandshake(steps);
         steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(810))); steps.Add(Close());
         var caps = Substitute.For<IGenericHidReportCaps>(); var test = new Replay(steps); var result = Assert.Single(await test.Provider(caps).PollAsync());
         Assert.Equal(81, result.Level); Assert.False(result.Charging); Assert.True(result.Online);

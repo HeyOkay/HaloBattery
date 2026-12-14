@@ -70,7 +70,9 @@ The powered-on headset identifies as `1b1c:0a69` by direct USB; when switched of
 
 **Connection:** Wireless receiver (1B1C:2A08, 1B1C:2A02, 1B1C:0A97)
 
-The receiver's vendor collection on interface 4: 65-byte writes `00 02 <endpoint> 02 <cmd>`, endpoint 0x08 the receiver and 0x09 the headset, and 64-byte replies. After a minimal wake handshake (the one HeadsetControl uses, which avoids the pop of switching the headset into software mode), battery command 0x0F answers with a 16-bit value in hundredths of a percent at bytes 4-5. **Unverified** - no Corsair headset was on hand; the receiver sometimes answers with something other than a level, so that is retried and then refused rather than shown
+The receiver's vendor collection on interface 4: 65-byte writes `00 02 <endpoint> 02 <cmd>`, endpoint 0x08 the receiver and 0x09 the headset, and 64-byte replies. After a minimal wake handshake (the one HeadsetControl uses, which avoids the pop of switching the headset into software mode), battery command 0x0F answers with a 16-bit value in tenths of a percent (0-1000) at bytes 4-5. **Unverified** - no Corsair headset was on hand; the receiver sometimes answers with something other than a level, so that is retried and then refused rather than shown
+
+The HS80 MAX v2 receiver (`1B1C:2A1A`, "CORSAIR HS80 v2 MAX WIRELESS Gaming Receiver") has the same control collection (`FF42:0001`) on interface 3 instead of 4, and the same exchange; OpenLinkHub ([devices.go and hs80maxV2dongle](https://github.com/jurkovic-nikola/OpenLinkHub/tree/cad8201df2e44d5f2b2c4aa8e74715f12cd7ee1f/src/devices)) opens interface 3 for it and reads the level with the same `02 0F` command to endpoint `09`. **Unverified** - a test build is out for [#783](https://github.com/HeyOkay/HaloBattery/issues/783).
 
 ### Corsair Virtuoso RGB Wireless SE / XT
 

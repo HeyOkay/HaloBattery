@@ -19,8 +19,13 @@ public sealed partial class CorsairProvider
     public const ushort VendorId = 0x1b1c;
     public static IReadOnlyDictionary<ushort, string> Pids { get; } = new Dictionary<ushort, string>
     {
-        [0x2a08] = "Corsair Void v2 Wireless", [0x2a02] = "Corsair Virtuoso Max Wireless", [0x0a97] = "Corsair HS80 Max Wireless"
+        [0x2a08] = "Corsair Void v2 Wireless", [0x2a02] = "Corsair Virtuoso Max Wireless", [0x0a97] = "Corsair HS80 Max Wireless",
+        [0x2a1a] = "Corsair HS80 Max v2 Wireless"
     };
+    // #783: the HS80 MAX v2 receiver (1B1C:2A1A) carries the same control collection on
+    // interface 3 instead of 4 (OpenLinkHub devices.go / hs80maxV2dongle at cad8201d; same
+    // 02 09 02 0F battery exchange as the HS80 MAX). The other receivers stay on interface 4.
+    public static int ControlInterface(int pid) => pid == 0x2a1a ? 3 : 4;
     public static IReadOnlyDictionary<ushort, string> BragiPids { get; } = new Dictionary<ushort, string>
     {
         [0x1b7f] = "Corsair Dark Core RGB Pro SE", [0x1bb5] = "Corsair M65 RGB Ultra Wireless",
@@ -107,8 +112,8 @@ public sealed partial class CorsairProvider
     public static int? ParseSabreV3Level(ReadOnlySpan<byte> r)
     { if (r.Length < 2) return null; int v = r[0] | r[1] << 8; return v is >= 10 and <= 1000 ? v / 10 : null; }
     public static bool? ParseSabreV3Charge(ReadOnlySpan<byte> r) => r.IsEmpty ? null : r[0] switch { 1 => true, 2 or 3 => false, _ => null };
-    public static IReadOnlyList<HidDeviceInfo> ControlCollections(IReadOnlyList<HidDeviceInfo> infos) => infos.Where(i => i.InterfaceNumber == 4 && i.UsagePage == 0xff42 && i.Usage == 1).ToArray();
-    public static HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos) => ControlCollections(infos).FirstOrDefault();
+    public static IReadOnlyList<HidDeviceInfo> ControlCollections(IReadOnlyList<HidDeviceInfo> infos, int iface = 4) => infos.Where(i => i.InterfaceNumber == iface && i.UsagePage == 0xff42 && i.Usage == 1).ToArray();
+    public static HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos, int iface = 4) => ControlCollections(infos, iface).FirstOrDefault();
     public static IReadOnlyList<HidDeviceInfo> PickBragi(IReadOnlyList<HidDeviceInfo> infos) => infos.Where(i => i.UsagePage == 0xff42 && i.Usage == 1).OrderBy(i => i.InterfaceNumber == 0 ? 99 : i.InterfaceNumber).ToArray();
     public static int[] Routes(int pid) => pid switch { 0x1bb5 => [8], 0x0a3d or 0x0a62 => [8, 9], 0x0a3e or 0x0a64 => [9, 8], _ => [9] };
 }

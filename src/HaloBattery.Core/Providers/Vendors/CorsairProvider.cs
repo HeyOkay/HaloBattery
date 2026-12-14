@@ -89,11 +89,11 @@ public sealed partial class CorsairProvider : IDeviceProvider
         foreach (var (pid, name) in Pids)
         {
             token.ThrowIfCancellationRequested(); var mine = infos.Where(i => i.ProductId == pid && !Seen(i)).ToArray();
-            if (mine.Length == 0) continue; var d = Pick(mine); if (d is null) continue; Mark(d);
+            if (mine.Length == 0) continue; var d = Pick(mine, ControlInterface(pid)); if (d is null) continue; Mark(d);
             Note($"[Corsair] pid={pid:x4} '{name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
             if (diagnostic) ProbeCaps(mine, token);
             var reply = QueryLegacy(d.Path, diagnostic, token);
-            if (reply is null && diagnostic) ProbeMatrix(mine, token);
+            if (reply is null && diagnostic) ProbeMatrix(mine, ControlInterface(pid), token);
             if (ParseLevel(reply) is int level) result.Add(new($"corsair:{pid:x4}", name, level, false, true, Name, Kind: "headset"));
         }
         var sabre = new Dictionary<ushort, (int Level, bool? Charging)>();
