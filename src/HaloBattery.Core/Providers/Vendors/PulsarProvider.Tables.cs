@@ -47,6 +47,10 @@ public sealed partial class PulsarProvider
             [0xf523] = "Teevolution Terra Pro (2.4 GHz)",
             [0xf526] = "Zaopin Z2 4K (wired)",
             [0xf527] = "Zaopin Z2 4K (2.4 GHz)",
+            // #526: ids from the owner's GravaStar firmware tool log; level and charging
+            // confirmed by the owner against GravaStar's software on a 1.18 test build.
+            [0xf54b] = "GravaStar Mercury X Pro (4K receiver)",
+            [0xf549] = "GravaStar Mercury X Pro (wired)",
         },
         [0x35bb] = new Dictionary<ushort, string>
         {
@@ -75,6 +79,9 @@ public sealed partial class PulsarProvider
             // firmware refuses the interrupt-OUT write, so it goes through SET_REPORT.
             [0x1278] = "ATK F1 V3 Ultimate+ (2.4 GHz)",
             [0x12a7] = "ATK F1 V3 Ultimate+ (wired)",
+            // ATK HUB 3.2.36 and Windows hardware tests (docs/protocols.md).
+            [0x129d] = "ATK F1 V3 LEVIATAN+ (wired)",
+            [0x12cc] = "ATK 8K Receiver (dongle-H)",
         },
         [0x3770] = new Dictionary<ushort, string>
         {
@@ -111,9 +118,8 @@ public sealed partial class PulsarProvider
     /// <summary>providers/pulsar.py SET_REPORT_PIDS (#571): this 8K dongle rejects WriteFile on its
     /// vendor collection and only answers HID SET_REPORT (CompXProtocol.SetOutputQuery).</summary>
     public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x1278) };
-    /// <summary>providers/pulsar.py SET_REPORT_FALLBACK_PIDS (#571): the same mouse on its cable is
-    /// a different id with the same collection; the normal write first, then SET_REPORT.</summary>
-    public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportFallbackPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x12a7) };
+    /// <summary>providers/pulsar.py SET_REPORT_FALLBACK_PIDS (#571): try the normal write first, then SET_REPORT.</summary>
+    public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportFallbackPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x12a7), (0x373b, 0x129d), (0x373b, 0x12cc) };
     public const string CableText = "on cable, charging";
     // #575 (BatteryHub ports), #668 (5402 confirmed with an Xlite V4; neutral name).
     public static IReadOnlyDictionary<ushort, (string Name, bool Wired)> SonixPids { get; } = new Dictionary<ushort, (string, bool)>
@@ -137,6 +143,8 @@ public sealed partial class PulsarProvider
         ["pulsar:373b1273"] = "pulsar:3554f58a",
         ["pulsar:3554fb2d"] = "pulsar:3554f5bc",
         ["pulsar:37103524"] = "pulsar:37105502",
+        // #526: the Mercury X Pro on its cable keeps the 4K receiver's icon.
+        ["pulsar:3554f549"] = "pulsar:3554f54b",
         ["pulsar:373b104b"] = "pulsar:373b1040",
     };
     public static IReadOnlyDictionary<(ushort Vid, ushort Pid), string> Kinds { get; } = new Dictionary<(ushort, ushort), string>
