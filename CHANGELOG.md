@@ -13,8 +13,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- Restore contrast for active Standard widget icons in both themes while
-  keeping the same antialiasing and stroke widths.
+- Use white for active widget icons on a dark taskbar at every size and
+  restore contrast for Standard on a light taskbar. Antialiasing and stroke
+  widths are unchanged.
 
 ## [2.1.0] - Unreleased
 

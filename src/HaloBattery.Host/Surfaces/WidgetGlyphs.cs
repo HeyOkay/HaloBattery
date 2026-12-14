@@ -168,9 +168,9 @@ internal sealed class WidgetGlyphs : IDisposable
         bool charging = options.Online && options.Charging;
         bool active = placeholder || level.HasValue || charging || options.Online && options.ForceActive;
         SKColor track = light ? SKColors.Black : SKColors.White;
-        // Keep the original tray contrast on Standard's narrow, antialiased strokes.
-        // Opacity and coverage still come from the same 4x raster as the larger sizes.
-        SKColor foreground = standard && active ? track
+        // Match tray white in the dark theme. On a light taskbar only Standard
+        // needs full black, since its antialiased strokes are the narrowest.
+        SKColor foreground = active && (!light || standard) ? track
             : light ? new SKColor(31, 29, 30) : new SKColor(224, 226, 225);
         SKColor arc = placeholder ? foreground : IconRenderer.ArcColor(level, charging, options.LowThreshold, foreground);
         paint.Style = SKPaintStyle.Stroke;
