@@ -4,6 +4,24 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- In Appearance, optionally show the battery level as digits below each
+  taskbar widget icon. Labels are off by default.
+
+### Fixed
+
+- Recover the taskbar widget when Explorer's content layer covers it and
+  the first attempt to restore its position has no effect.
+- Use white for active widget icons on a dark taskbar at every size and
+  restore contrast for Standard on a light taskbar. Antialiasing and stroke
+  widths are unchanged.
+- MCHOSE V9 Pro: only open the `FF90:0001` control collection on the receiver when present, avoiding write errors on sibling vendor collections.
+- MCHOSE V9 Pro: read direct USB cable connections (`0D8C:0343`, restricted to `MCHOSE V9 PRO HEADSET` on `FF90:0001`) under the same tray icon, using stable names (`MCHOSE V9 Pro` on the receiver and `MCHOSE V9 Pro (wired)` on the cable; intentional change from the 1.18 raw USB product string).
+- MCHOSE V9 Pro: decode status `0x03` (charging), `0x04` (full), and `0x1A` (asleep, keeping the last live level greyed out for up to 300 s), and treat unknown codes such as `0x01` as unknown charging state (intentional change from 1.18).
+
 ## [2.1.0] - Unreleased
 
 ### Changed
@@ -25,9 +43,6 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Device cards and menus stay in front of other windows and slide behind the
   taskbar when dismissed. The widget keeps the active device highlighted
   while its card is open.
-- MCHOSE V9 Pro: only open the `FF90:0001` control collection on the receiver when present, avoiding write errors on sibling vendor collections.
-- MCHOSE V9 Pro: read direct USB cable connections (`0D8C:0343`, restricted to `MCHOSE V9 PRO HEADSET` on `FF90:0001`) under the same tray icon, using stable names (`MCHOSE V9 Pro` on the receiver and `MCHOSE V9 Pro (wired)` on the cable; intentional change from the 1.18 raw USB product string).
-- MCHOSE V9 Pro: decode status `0x03` (charging), `0x04` (full), and `0x1A` (asleep, keeping the last live level greyed out for up to 300 s), and treat unknown codes such as `0x01` as unknown charging state (intentional change from 1.18).
 
 ## [2.0.0] - 2026-12-12
 
