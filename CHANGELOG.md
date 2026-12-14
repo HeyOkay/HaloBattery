@@ -8,8 +8,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-All of these are ported from BatteryHub and Unverified on hardware: nobody
-on the Halo side has tested them yet.
+All of these are ported from BatteryHub and Unverified on hardware unless
+noted: nobody on the Halo side has tested the others yet.
 
 - ASTRO A50 X on its base station (ported from BatteryHub; Unverified on hardware).
 - SteelSeries Arctis Nova Pro Wireless on the newer base station, and the
@@ -18,8 +18,10 @@ on the Halo side has tested them yet.
   (ported from BatteryHub; Unverified on hardware).
 - The other Corsair Void, Void Pro, Void Elite and HS70 Wireless receivers
   (ported from BatteryHub; Unverified on hardware).
-- Logitech G522 LIGHTSPEED, Logitech ASTRO A20 X and Logitech G735
-  (ported from BatteryHub; Unverified on hardware).
+- Logitech G522 LIGHTSPEED (ported from BatteryHub; confirmed on hardware by
+  the #763 reporter, level and charging).
+- Logitech ASTRO A20 X and Logitech G735 (ported from BatteryHub; Unverified
+  on hardware).
 - HyperX Cloud Stinger Core Wireless, Cloud Stinger 2 Wireless (read at most
   once a minute), Cloud Stinger 3 Wireless, Cloud Flight for PlayStation,
   Cloud Flight S and another Cloud II Core Wireless receiver (ported from

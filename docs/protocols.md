@@ -3084,6 +3084,11 @@ disconnected headset gives no status. Unlike the PRO X 2 path there is no fixed-
 fallback. Source: BatteryHub `src/drivers/logitech_centurion.cpp` (after HeadsetControl);
 untested there.
 
+**Confirmed on hardware** for the G522 by its owner in
+[#763](https://github.com/HeyOkay/HaloBattery/issues/763): the level matched G HUB, charging
+showed within a minute of plugging the cable in, and the reporter's G913 TKL, PRO X SUPERLIGHT 2
+DEX and MX Vertical kept reading alongside it. The ASTRO A20 X is still unverified.
+
 ### Logitech G735
 
 The G735 LIGHTSPEED dongle (`046d:0ad8`) has no classic HID++ collections. Centurion-style

@@ -325,7 +325,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Logitech G321 LIGHTSPEED](protocols.md#logitech-g321-lightspeed) | LIGHTSPEED receiver or Bluetooth | Windows-dependent | Verified | Receiver supplies level only; Bluetooth charging depends on Windows. |
 | [Logitech G325 LIGHTSPEED](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED receiver | Reported | Verified |  |
 | [Logitech G435 LIGHTSPEED](protocols.md#logitech-g435-lightspeed-046d0acb-realtek-receiver) | LIGHTSPEED receiver | Not reported | Verified | Approximate level; updates can be up to 15 minutes apart. |
-| [Logitech G522 LIGHTSPEED](protocols.md#logitech-g522-lightspeed-and-astro-a20-x) | LIGHTSPEED receiver | Reported | Unverified |  |
+| [Logitech G522 LIGHTSPEED](protocols.md#logitech-g522-lightspeed-and-astro-a20-x) | LIGHTSPEED receiver | Reported | Verified | Level and charging confirmed. |
 | [Logitech G535](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED receiver | Reported | Verified | Approximate voltage-derived level. |
 | [Logitech G735](protocols.md#logitech-g735) | LIGHTSPEED receiver | Reported | Unverified |  |
 | [MCHOSE R9](protocols.md#mchose-r9) | 2.4 GHz receiver | Reported | Verified |  |
