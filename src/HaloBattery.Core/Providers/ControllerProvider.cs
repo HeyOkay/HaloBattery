@@ -111,13 +111,16 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                     try { devices.AddRange(hid.Enumerate(vid)); } catch (Exception e) when (e is not OperationCanceledException) { diag.Add("[XInput] HID naming: " + e.GetType().Name); }
             var (baseName, baseVid) = slots.Length > 1 ? ("Gamepad", (int?)null) : ControllerName(devices);
             WgiReading? own = slots.Length == 1 && snapshot.Reports.Count == 1 ? snapshot.Reports[0] : null;
-            bool beitong = own is {VendorId:BeitongBatteryReader.Vid,ProductId:BeitongBatteryReader.Pid};
+            bool beitong = own is {VendorId:BeitongBatteryReader.Vid} && BeitongBatteryReader.IsSupported(own.ProductId);
             bool raikiri = own is {VendorId:RaikiriBatteryReader.Vid,ProductId:RaikiriBatteryReader.Pid};
             bool ultimate = own is {VendorId:EightbitdoUltimate2BatteryReader.Vid,ProductId:EightbitdoUltimate2BatteryReader.Pid};
             // #553: same arrangement for the 8BitDo Ultimate 3C+ dongle - one slot, one WGI report.
             bool ultimate3c = own is {VendorId:Eightbitdo3cBatteryReader.Vid,ProductId:Eightbitdo3cBatteryReader.Pid};
+            // BatteryHub 1f964ae1 gamesir.cpp / gamesir_sapjoy.cpp: GameSir Nova, Nova Vision, T3XS, Cyclone 3,
+            // N3S, NovaPro and Tarantula Pro, read from the 3537 collections enumerated above for naming.
+            bool gamesirVendor = own?.VendorId == GamesirVendorBatteryReader.Vid && GamesirVendorBatteryReader.IsSupported(own.ProductId);
             bool gamesir = own?.VendorId == GamesirBatteryReader.Vid && (GamesirBatteryReader.IsSupported(own.ProductId) || (own.ProductId == GamesirBatteryReader.WiredPid && hid is not null && new GamesirBatteryReader(hid).SupportedCollections().Count > 0));
-            var eligible = snapshot.Reports.Where(r => r.VendorId is 0x045E or 0x3537 or FlydigiBatteryReader.Vid || (beitong && r.VendorId == BeitongBatteryReader.Vid && r.ProductId == BeitongBatteryReader.Pid)).ToArray();
+            var eligible = snapshot.Reports.Where(r => r.VendorId is 0x045E or 0x3537 or FlydigiBatteryReader.Vid || (beitong && r.VendorId == BeitongBatteryReader.Vid && r.ProductId == own!.ProductId)).ToArray();
             // #596 (providers/xinput.py, 1c030920): a third-party Xbox-protocol pad can report a real
             // Windows.Gaming.Input percentage under its own vendor id while XInput says "disconnected"
             // or only "medium". With one slot and one report the pairing is exact; a remain=full=1000
@@ -135,9 +138,11 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                 try
                 {
                     if (raikiri) vendor = new RaikiriBatteryReader(hid).ReadConnected(diag);
+                    else if (rep is {VendorId:FlydigiBatteryReader.Vid,ProductId:FlydigiBatteryReader.Apex5Pid}) vendor = new FlydigiBatteryReader(hid,clock).ReadApex5Connected(diag);
                     else if ((rep?.VendorId ?? baseVid) == FlydigiBatteryReader.Vid) vendor = new FlydigiBatteryReader(hid).ReadConnected(diag);
-                    else if (beitong) vendor = new BeitongBatteryReader(hid).ReadConnected(diag);
+                    else if (beitong) vendor = new BeitongBatteryReader(hid).ReadConnected(own!.ProductId,diag);
                     else if (gamesir) vendor = new GamesirBatteryReader(hid).ReadConnected(diag);
+                    else if (gamesirVendor) vendor = new GamesirVendorBatteryReader(hid,clock).ReadConnected(devices,own!.ProductId,diag);
                     else if (ultimate) vendor = new EightbitdoUltimate2BatteryReader(hid,clock).ReadConnected(diag);
                     else if (ultimate3c) vendor = new Eightbitdo3cBatteryReader(hid,clock).ReadConnected(diag);
                 }
@@ -157,6 +162,9 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                 var res = slot.BatteryAvailable ? Interpret(slot.BatteryType,slot.BatteryLevel,lastWirelessLevels.TryGetValue(slot.Slot,out int last) ? last : null) : null;
                 WgiReading? report = rep?.Level is not null ? rep : null;
                 if (beitong || gamesir) { if (report?.Placeholder == true) report = null; if (res?.Charging == true) res = null; }
+                // BatteryHub gamesir.cpp: these pads are wired Xbox 360 pads to Windows, so a 1000/1000 report is
+                // Windows' placeholder, never a level (the 1098 one was already refused by WgiLevel).
+                if (gamesirVendor && report?.Placeholder == true) report = null;
                 if (report is {Placeholder:true,Charging:false} && (report.VendorId == FlydigiBatteryReader.Vid || (vader4 && report.VendorId == 0x045E && report.ProductId == 0x028E))) report = null;
                 string via = report is null && baseVid is int bv && btOnly.Contains(bv) ? "bluetooth" : "";
                 string name = ultimate ? EightbitdoUltimate2BatteryReader.Name : report?.DisplayName is {Length:>0} display ? display : baseName;
@@ -167,7 +175,15 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                 if ((slots.Length > 1 && res?.Charging == true) || ((ultimate || ultimate3c) && vendor is null))
                 { known = false; approx = "connected, battery level not reported"; message = "state.unreported"; }
                 else if (vendor is not null)
-                { level = vendor.Level; charging = vendor.Charging; known = vendor.ChargingKnown; approx = vendor.Approx; name = vendor.Name; waiting.Remove(slot.Slot); }
+                {
+                    level = vendor.Level; charging = vendor.Charging; known = vendor.ChargingKnown; approx = vendor.Approx; name = vendor.Name; waiting.Remove(slot.Slot);
+                    // A pad that says "charging" without a percentage keeps the last level it reported on battery.
+                    if (level is null && charging)
+                    {
+                        if (lastWirelessLevels.TryGetValue(slot.Slot, out int before)) { level = before; approx = $"charging (about {before}% before it was plugged in)"; message = "state.charging_was"; parameters["level"] = before; }
+                        else { approx = "charging (level not reported while charging)"; message = "state.charging_level_unknown"; }
+                    }
+                }
                 else if (report is not null && (btIds.Contains((report.VendorId,report.ProductId)) || IsXboxBluetooth(report.VendorId,report.ProductId)))
                 {
                     via = "bluetooth";
