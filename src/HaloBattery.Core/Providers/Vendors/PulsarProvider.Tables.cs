@@ -47,6 +47,10 @@ public sealed partial class PulsarProvider
             [0xf523] = "Teevolution Terra Pro (2.4 GHz)",
             [0xf526] = "Zaopin Z2 4K (wired)",
             [0xf527] = "Zaopin Z2 4K (2.4 GHz)",
+            // #761: "Compx" / "2.4G Wireless Receiver" of an ARDOR GAMING Impact PRO, with the CompX
+            // ff02:0002 collection on interface 1 next to ff03-ff05. The product string names no
+            // brand, so the receiver may ship with other mice: a neutral name.
+            [0xf53c] = "Compx 2.4 GHz mouse",
         },
         [0x35bb] = new Dictionary<ushort, string>
         {

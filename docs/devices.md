@@ -61,6 +61,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [AJAZZ AJ179 V2 MAX](protocols.md#ajazz-aj159-pro) | 2.4 GHz receiver | Reported | Verified |  |
 | [AM Infinity 8K (Angry Miao)](protocols.md#am-infinity-8k-angry-miao) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [Arbiter Studio Akitsu / Akitsu 3950 / Akitsu Medium](protocols.md#arbiter-studio-akitsu) | 8K receiver; USB cable | Reported | Unverified |  |
+| [ARDOR GAMING Impact PRO](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Unverified |  |
 | [ASUS ROG Chakram / Chakram X](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable | Reported | Unverified | Chakram uses coarse levels. |
 | [ASUS ROG Gladius III Aimpoint / Eva 2 / Wireless](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Harpe Ace Aim Lab Edition](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz or OMNI receiver; USB cable | Reported | Unverified |  |

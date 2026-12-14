@@ -19,6 +19,13 @@ and the project follows [Semantic Versioning](https://semver.org/).
   restore contrast for Standard on a light taskbar. Antialiasing and stroke
   widths are unchanged.
 
+## [Unreleased]
+
+### Added
+
+- The ARDOR GAMING Impact PRO's 2.4 GHz receiver (`3554:F53C`, #761), read with the same
+  CompX power query as the other `3554` receivers. Unverified on hardware.
+
 ## [2.1.0] - Unreleased
 
 ### Changed
