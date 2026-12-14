@@ -17,12 +17,16 @@ public sealed record PulsarSnapshotState(IReadOnlyDictionary<string, PulsarCache
     IReadOnlyDictionary<string, string> Aliases, IReadOnlySet<string> ViaCable, IReadOnlyDictionary<string, int?> Caps)
 {
     public PulsarTrackerState? Trackers { get; init; }
+    internal string? LeviatanReceiverPath { get; init; }
     internal TrackerSnapshot? Saved { get; init; }
 }
 internal sealed record TrackerSnapshot((double When, int Level)? Me5Anchor, Me5Charge? Me5Charge, Dictionary<string, (double When, int Level)> PulsarAnchor,
     Dictionary<string, Me5Charge> PulsarCharge, Dictionary<string, PulsarBattery> PulsarBattery);
 public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalProvider
 {
+    private string? leviatanReceiverPath;
+    private const string LeviatanKey = "pulsar:373b129d";
+    private const string LeviatanWireless = "ATK F1 V3 LEVIATAN+ (2.4 GHz)";
     private readonly IHidTransport transport;
     private readonly IClock clock;
     private readonly bool nativeWriteErrorsAsNegative;
@@ -91,10 +95,11 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
             pulsarBattery.ToDictionary(item => item.Key, item => item.Value.Describe(), StringComparer.Ordinal));
         return new(new Dictionary<string, PulsarCachedReading>(last, StringComparer.Ordinal),
             new Dictionary<string, string>(models, StringComparer.Ordinal), new Dictionary<string, string>(aliases, StringComparer.Ordinal),
-            new HashSet<string>(viaCable, StringComparer.Ordinal), compx.SnapshotCaps()) { Trackers = trackers, Saved = saved };
+            new HashSet<string>(viaCable, StringComparer.Ordinal), compx.SnapshotCaps()) { Trackers = trackers, Saved = saved, LeviatanReceiverPath = leviatanReceiverPath };
     }
     private void Restore(PulsarSnapshotState state)
     {
+        leviatanReceiverPath = state.LeviatanReceiverPath;
         last.Clear(); foreach (var item in state.Last) last[item.Key] = item.Value;
         models.Clear(); foreach (var item in state.Models) models[item.Key] = item.Value;
         aliases = new(state.Aliases, StringComparer.Ordinal); viaCable.Clear(); viaCable.UnionWith(state.ViaCable); compx.RestoreCaps(state.Caps);
@@ -227,6 +232,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
         var protocols = Pids.ToDictionary(v => v.Key, v => v.Value.ToDictionary(p => p.Key, p => p.Value));
         foreach (var item in BitMouseProtocol.Pids)
         { if (!protocols.TryGetValue(item.Key.Vid, out var pids)) protocols[item.Key.Vid] = pids = []; pids[item.Key.Pid] = item.Value; }
+        bool leviatanWirelessPresent = false;
         bool zeroCable = false, me5WiredReply = false; (double When, int Level)? me5Wireless = null;
         foreach (var vendor in protocols)
         {
@@ -234,9 +240,13 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
             try { infos = transport.Enumerate(vendor.Key); }
             catch (Exception e) when (e is not OperationCanceledException) { Note($"enumerate({vendor.Key:x4}): {e.Message}"); continue; }
             token.ThrowIfCancellationRequested();
+            if (vendor.Key == 0x373b && leviatanReceiverPath is not null &&
+                !infos.Any(d => d.ProductId == 0x12cc && Convert.ToHexString(d.Path) == leviatanReceiverPath))
+                leviatanReceiverPath = null;
             // A cable id before its receiver's (stable order): both may answer in one poll,
             // and the cable's reply decides before any shared level tracker is updated (#694).
-            foreach (var product in vendor.Value.OrderBy(p => !ReceiverOf.ContainsKey($"pulsar:{vendor.Key:x4}{p.Key:x4}")))
+            foreach (var product in vendor.Value.OrderBy(p => !ReceiverOf.ContainsKey($"pulsar:{vendor.Key:x4}{p.Key:x4}"))
+                .ThenBy(p => vendor.Key == 0x373b && p.Key == 0x12cc))
             {
                 ushort vid = vendor.Key, pid = product.Key; var mine = infos.Where(d => d.ProductId == pid).ToArray(); if (mine.Length == 0) continue;
                 bool redragon4k = IsRedragon4k(vid, pid);
@@ -258,6 +268,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 // #743: the shared 8K dongle is named after the mouse only when its product string says Revenger.
                 if (vid == 0x3554 && pid is 0xf517 or 0xf515 && (d.Product ?? "").ToUpperInvariant().Contains("REVENGER", StringComparison.Ordinal)) name = "Cougar Revenger Pro 8K";
                 Note($"[Pulsar] pid={vid:x4}:{pid:x4} '{name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4} output={LengthText(compx.OutputLength(d.Path, token))}");
+                bool usedSetReport = false;
                 byte[]? reply = null; (int Level, bool Charging)? parsed;
                 if (isBitMouse)
                     parsed = BitMouseProtocol.ZeroPids.Contains(pid)
@@ -273,10 +284,11 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 }
                 else if (SetReportFallbackPids.Contains((vid, pid)))
                 {
-                    // providers/pulsar.py (#571): the cable id tries the normal write first.
+                    // providers/pulsar.py (#571): try the normal write first.
                     reply = await Query(d.Path, null, PulsarQueryKind.Power, token).ConfigureAwait(false);
                     if (reply is null)
                     {
+                        usedSetReport = true;
                         Note("    no interrupt-OUT reply; trying HID SET_REPORT");
                         reply = CompXProtocol.SetOutputQuery(transport, d.Path, token: token);
                     }
@@ -290,6 +302,35 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                     if (redragon4k && parsed is { } redragon && (reply![7] is not (0 or 1) || redragon.Level < 1)) parsed = null;
                 }
                 token.ThrowIfCancellationRequested();
+                if (vid == 0x373b && pid == 0x12cc)
+                {
+                    // ATK HUB 3.2.36 mouseCidMid and Windows hardware checks (docs/protocols.md).
+                    // Keep the pairing separate from the winning power sample. A missed frame
+                    // says nothing about a re-pair, even if the cable supplied the last level.
+                    string path = Convert.ToHexString(d.Path);
+                    if (parsed is not null)
+                    {
+                        var request = MakeModelRequest();
+                        var modelReply = usedSetReport
+                            ? CompXProtocol.SetOutputQuery(transport, d.Path, request, token: token)
+                            : await Query(d.Path, request, PulsarQueryKind.Model, token).ConfigureAwait(false);
+                        if (ParseModel(modelReply) is { } ids)
+                        {
+                            leviatanReceiverPath = ids is (1, 60) ? path : null;
+                            Note($"  model: ({ids.Cid}, {ids.Mid}) -> {(leviatanReceiverPath is null ? name : LeviatanWireless)}");
+                        }
+                        else Note("  model: no valid reply");
+                    }
+                    if (leviatanReceiverPath == path)
+                    {
+                        leviatanWirelessPresent = true;
+                        present.Remove(key);
+                        key = LeviatanKey;
+                        present.Add(key);
+                        if (found.Contains(key)) continue; // A live cable reading wins.
+                        name = LeviatanWireless;
+                    }
+                }
                 if (parsed is not { } reading) { if (reply is null || reply.Length == 0) Note("    no reply (asleep, or the mouse is idle)"); continue; }
                 if (zero && pid == BitMouseProtocol.ZeroCable) zeroCable = true;
                 if (!ReceiverOf.ContainsKey(key) && currentAliases.ContainsValue(key))
@@ -359,6 +400,8 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
         {
             token.ThrowIfCancellationRequested(); string key = entry.Key; var cached = entry.Value; if (found.Contains(key)) continue;
             string name = cached.Name; bool charging = cached.Charging;
+            if (key == LeviatanKey && leviatanWirelessPresent)
+                name = LeviatanWireless;
             if (viaCable.Contains(key) && !pluggedCables.Contains(key))
             {
                 // off the cable: the receiver's name (or the model it reported), not charging
