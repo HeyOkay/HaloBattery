@@ -276,6 +276,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Akko Verge S9 Ultra](protocols.md#akko-verge-s9-ultra) | 2.4 GHz receiver; USB cable | USB-inferred | Verified |  |
 | [Alienware AW920H](protocols.md#alienware-aw920h) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Astro A50 Gen 5](protocols.md#astro-a50-gen-5-logitech-046d0b1c) | Base station | Reported | Unverified |  |
+| [ASTRO A50 X](protocols.md#astro-a50-x) | Base station | Reported | Unverified |  |
 | [ASUS ROG Pelta](protocols.md#asus-rog-pelta) | 2.4 GHz receiver | Reported | Verified |  |
 | [ASUS ROG Strix Go 2.4](protocols.md#asus-rog-strix-go-24) | 2.4 GHz receiver or USB | Varies | Verified | Approximate voltage-derived level. |
 | [ASUS TUF Gaming H3 Wireless](protocols.md#asus-tuf-gaming-h3-wireless) | 2.4 GHz receiver | Reported | Verified | Coarse voltage-derived level. |
@@ -288,6 +289,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Corsair Virtuoso Max Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Unverified |  |
 | [Corsair Virtuoso RGB Wireless SE](protocols.md#corsair-virtuoso-rgb-wireless-se--xt) | Slipstream receiver or USB | Reported | Partial | Multi-device receiver verified; other revisions unconfirmed. |
 | [Corsair Virtuoso RGB Wireless XT](protocols.md#corsair-virtuoso-rgb-wireless-se--xt) | Slipstream receiver or USB | Reported | Unverified |  |
+| [Corsair Void / Void Pro / Void Elite / HS70 Wireless (other receivers)](protocols.md#corsair-void-wireless-family) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Corsair Void Elite Wireless](protocols.md#corsair-void-elite-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Corsair Void v2 Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Unverified |  |
 | [Dark Project HS6 PRO](protocols.md#bluetooth-only-headset-limits) | Bluetooth | Windows-dependent | Partial | Battery via Bluetooth only; USB receiver is unsupported. |
@@ -297,6 +299,8 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [HyperX Cloud Alpha 2](protocols.md#hyperx-cloud-alpha-2) | 2.4 GHz base station | Reported | Verified |  |
 | [HyperX Cloud Alpha Wireless](protocols.md#hyperx-cloud-alpha-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
 | [HyperX Cloud Core Wireless](protocols.md#hyperx-cloud-core-wireless) | 2.4 GHz receiver or USB-C | Reported | Unverified | Approximate voltage-derived level. |
+| [HyperX Cloud Flight (PlayStation)](protocols.md#hyperx-ids-on-existing-readers) | 2.4 GHz receiver | Reported | Unverified |  |
+| [HyperX Cloud Flight S](protocols.md#hyperx-ids-on-existing-readers) | 2.4 GHz receiver | Reported | Unverified |  |
 | [HyperX Cloud Flight Wireless](protocols.md#hyperx-cloud-flight-wireless) | 2.4 GHz receiver | Reported | Unverified | Approximate level; percentage unavailable while charging. |
 | [HyperX Cloud II Core Wireless](protocols.md#hyperx-cloud-ii-core-wireless) | 2.4 GHz receiver (both modes) | Reported | Verified |  |
 | [HyperX Cloud II Wireless (HP revision)](protocols.md#hyperx-cloud-ii-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -304,18 +308,26 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [HyperX Cloud III S Wireless](protocols.md#hyperx-cloud-iii-s-wireless) | 2.4 GHz receiver | Reported | Verified |  |
 | [HyperX Cloud III Wireless (confirmed receiver revision)](protocols.md#hyperx-cloud-iii-wireless) | 2.4 GHz receiver | Reported | Verified | Receiver revisions differ; see protocol notes to identify yours. |
 | [HyperX Cloud III Wireless (other receiver revisions)](protocols.md#hyperx-cloud-iii-wireless) | 2.4 GHz receiver | Reported | Unverified | Receiver revisions differ; see protocol notes to identify yours. |
+| [HyperX Cloud Stinger 2 Wireless](protocols.md#hyperx-cloud-stinger-2-wireless) | 2.4 GHz receiver | Reported | Unverified | Read at most once a minute. |
+| [HyperX Cloud Stinger 3 Wireless](protocols.md#hyperx-ids-on-existing-readers) | 2.4 GHz receiver | Reported | Unverified |  |
+| [HyperX Cloud Stinger Core Wireless](protocols.md#hyperx-cloud-stinger-core-wireless) | 2.4 GHz receiver | Reported | Unverified | Approximate voltage-derived level. |
 | [Jabra Evolve2 65 via Link 380](protocols.md#jabra-link-380--link-390) | Link 380 adapter | Reported | Verified | Level confirmed; charging transitions unconfirmed. |
+| [Jabra Evolve3 75 (USB cable)](protocols.md#jabra-link-390-variant-and-evolve3-75-cable) | USB cable | Reported | Unverified |  |
+| [Jabra Evolve3 75 via Link 390](protocols.md#jabra-link-390-variant-and-evolve3-75-cable) | Link 390 adapter | Reported | Unverified |  |
 | [Jabra headsets via other Link 380 / Link 390 variants](protocols.md#jabra-link-380--link-390) | Link 380 / Link 390 adapter | Reported | Likely | Individual adapter and headset combinations unconfirmed. |
 | [JBL Quantum 350 Wireless](protocols.md#jbl-quantum-350-wireless) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [JBL Quantum 360 / 610 / 810 Wireless](protocols.md#jbl-quantum-350-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
 | [JBL Quantum 520 / 650 / 850 / 950 Wireless and X variants](protocols.md#jbl-quantum-hidv3-520--650--850--950) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [JBL Quantum 910 Wireless](protocols.md#jbl-quantum-910-wireless) | 2.4 GHz receiver | Not reported | Verified | Updates arrive as device events; quiet readings are shown stale. |
+| [Logitech ASTRO A20 X](protocols.md#logitech-g522-lightspeed-and-astro-a20-x) | LIGHTSPEED receiver | Reported | Unverified |  |
 | [Logitech G PRO X 2 LIGHTSPEED](protocols.md#logitech-g-pro-x-2-lightspeed) | LIGHTSPEED receiver | Reported | Verified |  |
 | [Logitech G-series headsets (other HID++ models)](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED receiver | Reported | Likely |  |
 | [Logitech G321 LIGHTSPEED](protocols.md#logitech-g321-lightspeed) | LIGHTSPEED receiver or Bluetooth | Windows-dependent | Verified | Receiver supplies level only; Bluetooth charging depends on Windows. |
 | [Logitech G325 LIGHTSPEED](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED receiver | Reported | Verified |  |
 | [Logitech G435 LIGHTSPEED](protocols.md#logitech-g435-lightspeed-046d0acb-realtek-receiver) | LIGHTSPEED receiver | Not reported | Verified | Approximate level; updates can be up to 15 minutes apart. |
+| [Logitech G522 LIGHTSPEED](protocols.md#logitech-g522-lightspeed-and-astro-a20-x) | LIGHTSPEED receiver | Reported | Unverified |  |
 | [Logitech G535](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED receiver | Reported | Verified | Approximate voltage-derived level. |
+| [Logitech G735](protocols.md#logitech-g735) | LIGHTSPEED receiver | Reported | Unverified |  |
 | [MCHOSE R9](protocols.md#mchose-r9) | 2.4 GHz receiver | Reported | Verified |  |
 | [MCHOSE V9 Pro](protocols.md#mchose-v9-pro) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE V9 Pro 2](protocols.md#mchose-v9-pro-2) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -327,17 +339,22 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [PULSE Explore](protocols.md#pulse-explore) | PlayStation Link adapter | Not reported | Unverified | Shows the lower earbud level. |
 | [Razer Barracuda Pro](protocols.md#razer-barracuda-pro-24-ghz) | 2.4 GHz receiver | Reported | Verified |  |
 | [Razer Barracuda X (2022)](protocols.md#razer-barracuda-x-2022-24-ghz) | 2.4 GHz receiver | Varies | Verified | Approximate voltage-derived level and charging estimate. |
+| [Razer Barracuda X Chroma](protocols.md#razer-barracuda-x-chroma) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Razer BlackShark V2 HyperSpeed](protocols.md#razer-blackshark-v2-hyperspeed-mediatek) | 2.4 GHz receiver or USB-C | Reported | Partial | Battery confirmed; receiver and cable not separately verified. |
 | [Razer BlackShark V2 Pro (2020)](protocols.md#razer-blackshark-v2-pro-2020) | 2.4 GHz receiver | Reported | Verified | Charging can make the percentage unreliable. |
 | [Razer BlackShark V2 Pro (2023)](protocols.md#razer-blackshark-v2-pro-2023) | 2.4 GHz receiver | Reported | Verified |  |
+| [Razer BlackShark V2 Pro (Xbox)](protocols.md#razer-blackshark-v3-cables-v2-pro-xbox-and-nari) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Razer BlackShark V3](protocols.md#razer-blackshark-v3-blackshark-v3-pro) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Razer BlackShark V3 and V3 Pro (USB cable)](protocols.md#razer-blackshark-v3-cables-v2-pro-xbox-and-nari) | USB cable | Reported | Unverified |  |
 | [Razer BlackShark V3 Pro](protocols.md#razer-blackshark-v3-blackshark-v3-pro) | 2.4 GHz receiver | Reported | Verified |  |
 | [Razer BlackShark V3 X HyperSpeed](protocols.md#razer-blackshark-v3-x-hyperspeed) | 2.4 GHz receiver or USB | Reported | Verified |  |
 | [Razer BlackShark V3 X Xbox](protocols.md#razer-blackshark-v3-x-hyperspeed) | 2.4 GHz receiver | Reported | Verified | USB mode on a PC does not provide battery data. |
 | [Razer Hammerhead V3 X HyperSpeed](protocols.md#razer-hammerhead-v3-x-hyperspeed) | Charging-case receiver | Not reported | Verified | Earbud level confirmed; charging and in-case behavior unconfirmed. |
 | [Razer Kraken V4](protocols.md#razer-kraken-v4) | 2.4 GHz receiver or USB-C | Reported | Verified |  |
+| [Razer Nari](protocols.md#razer-blackshark-v3-cables-v2-pro-xbox-and-nari) | 2.4 GHz receiver | Reported | Unverified | Approximate level. |
 | [ROCCAT Syn Max Air](protocols.md#roccat-syn-max-air) | 2.4 GHz receiver | Reported | Unverified | Approximate level; percentage unavailable while charging. |
 | [Skullcandy PLYR / Crusher PLYR 720](protocols.md#skullcandy-plyr--crusher-plyr-720) | 2.4 GHz receiver | Reported | Partial | PLYR transport evidence does not verify every variant. |
+| [Sony INZONE Buds](protocols.md#sony-inzone-buds) | USB-C dongle | Not reported | Unverified | Shows the lower bud that is out of the case. |
 | [Sony INZONE H5](protocols.md#sony-inzone-h5) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Sony INZONE H9](protocols.md#sony-inzone-h9) | 2.4 GHz receiver | Reported | Verified |  |
 | [Sony INZONE H9 II](protocols.md#sony-inzone-h9-ii) | 2.4 GHz receiver | Reported | Partial | Earlier level confirmation; bounded reader and charging await retest. |
@@ -345,6 +362,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [SteelSeries Arctis Nova 3P Wireless](protocols.md#steelseries-arctis-and-gamebuds-other-models) | 2.4 GHz receiver | Reported | Verified |  |
 | [SteelSeries Arctis Nova 7](protocols.md#steelseries-arctis-nova-7) | 2.4 GHz receiver | Reported | Verified |  |
 | [SteelSeries Arctis Nova Elite](protocols.md#steelseries-arctis-nova-elite) | Wireless base station | Reported | Verified |  |
+| [SteelSeries Arctis Nova Pro Omni](protocols.md#steelseries-arctis-nova-pro-additions) | Wireless base station | Reported | Unverified |  |
 | [SteelSeries Arctis Nova Pro Wireless / X](protocols.md#steelseries-arctis-nova-pro-wireless-103812e0-103812e5-x) | Wireless base station | Reported | Unverified |  |
 | [Turtle Beach Atlas Air](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz receiver | Reported | Verified |  |
 | [Turtle Beach Stealth 700 Gen 3](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Several transmitter variants; individual variants have differing evidence. |

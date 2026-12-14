@@ -2991,6 +2991,145 @@ mouse may need the link poke and up to six 120 ms retries; while it sleeps the
 last reading stays greyed for up to 10 minutes. Only the four listed PIDs are
 claimed. Source: BatteryHub `src/drivers/piao.cpp`.
 
+## Ported BatteryHub headsets
+
+These readers are clean-room ports of BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor,
+GPL-3.0) at commit `1f964ae1`. Only the protocol facts were taken from its drivers, tests and
+README; no code was copied. Where BatteryHub's README marks a device as tested on hardware it
+is noted below. Halo has not tested any of these devices, so every row is Unverified. All
+exchanges are read-only: nothing writes a device setting.
+
+### ASTRO A50 X
+
+The A50 X base station (`046d:0b0b`) speaks the A50 Gen 5 status exchange on interface 8,
+collection `ff32:0074`, 64-byte reports: request `02 0c 03 00 06 0c`, reply
+`02 0c <len> 00 06 <handle> <percent> .. <charging>`. It is one more group in
+`Definitions/astro.json`. Source: BatteryHub `src/drivers/astro.cpp`; its README marks the
+A50 X as tested.
+
+### SteelSeries Arctis Nova Pro additions
+
+The Nova Pro Wireless base station `1038:225d` takes the existing Nova Pro `06 b0` exchange
+(coarse 0-8 level). BatteryHub's README marks the battery reading tested and charging untested.
+Source: BatteryHub `src/drivers/steelseries.cpp`.
+
+The Arctis Nova Pro Omni GameHub (`1038:2290`) is read on the interface-3 `ffc0` collection:
+a 64-byte output report `01 b0`, reply `01 b0 ..` with `[6]` the headset level (99 reads as
+100), `[14] = 08` when the headset is linked and `[15]` = `01` off, `02` charging. An unlinked
+or switched-off headset gives no status. BatteryHub also lists `2270` from a single source;
+Halo does not read it. Source: BatteryHub `src/drivers/steelseries_elite.cpp`
+(`PollSteelSeriesOmni`, after elegos/Linux-Arctis-Manager and HeadsetControl); untested there.
+
+### Jabra Link 390 variant and Evolve3 75 cable
+
+The Link 390 variant `0b0e:2e51` and the Evolve3 75 USB cable `0b0e:2548` carry GN Protocol on
+`ff00:0005` (falling back to `ff00:0001`), report 05, 64 bytes. The query is the same as for
+the Link 380 (`05 <dst> 00 <seq> 40|len <class> <op>`; battery class 12 op 02, name 02/00),
+addressed to `04` (headset behind the dongle) on the Link 390 and to `08` (the headset itself)
+on the cable. They are read in their own pass so the Link 380 / Link 390 exchanges recorded in
+the golden corpus stay unchanged. Source: BatteryHub `src/drivers/jabra.cpp` and
+`tests/jabra_driver_test.cpp`; its README marks the Evolve3 75 on a Link 390 (`2e51`) tested.
+
+### Corsair Void wireless family
+
+The rest of the Void / Void Pro / Void Elite / HS70 receivers (`1b1c:` `1b27`, `0a14`, `0a16`,
+`0a17`, `0a1d`, `0a1a`, `1b2a`, `1b23`, `1b29`, `0a51`, `0a52`, `0a38`, `0a4f`, `0a2b`, `0a75`,
+`0a56`) take the Void Elite exchange: `c9 64` on `ffc5:0001`, reply
+`64 .. <level | mic bit 7> b1 <status>` (status 1-2 on battery, 4-5 charging, 0 offline gives
+no status). The headset is named by its USB product string. Source: BatteryHub
+`src/drivers/corsair.cpp` (`kVoidPids`), matching HeadsetControl `corsair_void_rich.hpp`;
+untested there.
+
+### Logitech G522 LIGHTSPEED and ASTRO A20 X
+
+The G522 LIGHTSPEED (`046d:0b18`, interface 3) and ASTRO A20 X (`046d:0b35`, interface 5)
+receivers use the Centurion bridge on `ffa0:0001` with the `50 23 <len> 00` frame prefix:
+Root `getFeature(0003)` for the bridge index, then the bridged `getFeature(0104)` and battery
+function 0, which answers `[level][..][state]` (state 1 or 2 charging, 3 charged). A
+disconnected headset gives no status. Unlike the PRO X 2 path there is no fixed-request
+fallback. Source: BatteryHub `src/drivers/logitech_centurion.cpp` (after HeadsetControl);
+untested there.
+
+### Logitech G735
+
+The G735 LIGHTSPEED dongle (`046d:0ad8`) has no classic HID++ collections. Centurion-style
+HID++ 2.0 messages travel in vendor report `f2` (271 bytes each way) on `ff03:0001`:
+
+    request  f2 01 05 1e fa 82 40 ce 00 00 00 20 00 00 00 00 | index | fn<<4 | 0b | params
+    reply    f2 00 .. (16-byte header)                        | index | fn<<4 | 0b | data
+
+Root `getFeature(0104)` gives the battery feature; its function 0 answers
+`[level][next level][state]`, state 1 or 2 charging. Software id `0b` keeps the replies apart
+from G HUB's. An HID++ error, silence or a level above 100 gives no status. Source: BatteryHub
+`src/drivers/logitech_g735.cpp` (from a USB capture of G HUB); its README marks it tested.
+
+### HyperX Cloud Stinger Core Wireless
+
+Receivers `03f0:0a93`, `03f0:0a8e` (DTS), `03f0:0b93`, `0951:170b` and `0951:1713` are read
+with feature report `ff` on `ff00:0001`. The connection request is
+`ff 07 00 fd 04 00 00 02 82 03 05 29 0f 00 00 03 68 10 00 00` (byte 11 of the reply `01` =
+headset on); the battery request is `ff 07 00 fd 04 0c f1 02 01 04 f0 0c`, reply
+`ff 12 05 .. [9] state [11..12] millivolts` with state 03 on battery, 05 charging, 06 full.
+Each request is sent once and the reply read up to ten times 20 ms apart, skipping the stale
+`ff 01 00` replies the receivers return first. Millivolts map to a percentage through the
+source's 10 %-step curves (one charging, one on battery), so the level is approximate. A
+headset that is off gives no status. Source: BatteryHub `src/drivers/hyperx.cpp` (after
+davidsantanaalves/HyperBatteryMonitor) and `tests/hyperx_stinger_driver_test.cpp`; its README
+marks the DTS receiver and `0951:1713` tested.
+
+### HyperX Cloud Stinger 2 Wireless
+
+The receiver `03f0:0d93` takes the Cloud II Wireless request `06 ff bb <cmd>` on
+`ff90:0303`: `01` link (`[4] = 01` linked), `02` level (`[7]`), `03` charge state (`[4]` 01
+charging, 02 full). BatteryHub reports that bursts of queries knock the headset off its link,
+so the limits are ported exactly: at most one round a minute, a receiver that appears while the
+app runs is left alone for 15 seconds, and failed rounds back off 2, 4, 8, 16, then 30
+minutes. Between rounds the last reading is shown; while backing off it is shown asleep for at
+most 300 seconds after it was read. Source: BatteryHub `src/drivers/hyperx.cpp` and
+`hyperx_stinger2_gate.h`; untested there.
+
+### HyperX ids on existing readers
+
+- Cloud Flight for PlayStation `03f0:0c8c`: the Cloud II Wireless request on `ff90:0303`
+  (BatteryHub device request, untested).
+- Cloud Flight S `0951:16ea` / `16eb`: the Kingston Cloud II 62-byte frame on `ff13:0001`,
+  without the report-6 pre-read only the Cloud II dongle needs (after HyperHeadset; untested).
+- Cloud II Core Wireless `03f0:069f`: the Cloud II Core `66 <cmd>` exchange.
+- Cloud Stinger 3 Wireless `03f0:03c6`: the Cloud III S `0c` exchange (BatteryHub notes a user
+  confirmation in code; its README does not mark it tested).
+
+Source for all four: BatteryHub `src/drivers/hyperx.cpp`.
+
+### Razer Barracuda X Chroma
+
+The `1532:0574` headset is read on interface 3, collection `ff14:0001`, 64-byte reports:
+request `02 00 60 00 00 00 04 00 00 80 <cmd>` with the XOR of bytes 0..61 in byte 62, reply
+`02 02 60 00 00 00 05 00 80 80 <cmd> 01 01 <value>` with the XOR of bytes 1..61 in byte 62.
+`21` is the battery level, `2a` the charging flag. Every header byte and the checksum are
+checked. Sources: BatteryHub `src/drivers/razer_headset.cpp` and
+`tests/razer_barracuda_chroma_test.cpp` (untested in BatteryHub).
+
+### Razer BlackShark V3 cables, V2 Pro Xbox and Nari
+
+- BlackShark V3 (`1532:0579`) and V3 Pro (`1532:0576`) on their USB cables take the V3
+  receivers' exchange on `ff14:0001`.
+- BlackShark V2 Pro for Xbox (`1532:0a49`) takes the same `PA` exchange as the 2023 V2 Pro
+  receiver.
+- Nari (`1532:051c`) takes the 2020 Avnera feature report `ff` on interface 5 only
+  (request `ff 0a 00 fd 04 12 f1 02 05`), shown as an approximate level.
+
+Source: BatteryHub `src/drivers/razer_headset.cpp`; none is marked tested there.
+
+### Sony INZONE Buds
+
+The INZONE Buds USB-C dongle (`054c:0ec2`) takes the INZONE HCI battery GET (event 04 to the
+headset, address 41) as report 02 on the `ff04` collection. The reply payload holds three
+`[status][percent]` pairs, left bud, right bud and case; percent `ff` means that bud is in the
+case. The level shown is the lower of the buds that are out. With both buds in the case the
+dongle does not answer and no status is shown. Charging is not reported. Source: BatteryHub
+`src/drivers/sony_inzone.cpp` and `sony_inzone_protocol.h` (after HeadsetControl and the
+inzone-buds-battery-tray projects); not marked tested there.
+
 ## Additional enabled device protocols
 
 ### Standard HID battery
