@@ -228,6 +228,32 @@ public sealed class BatteryHubMiceTableTests
         Assert.Equal(((int?)null, true), (r.Level, r.Charging)); t.Complete();
     }
 
+    // PR #787 review: a frame confirmed before the receiver left (or before its HID path changed)
+    // must not confirm the new link's first frame, which can be the false 100 %.
+    [Theory]
+    [InlineData(true, "a")]    // absent for one poll, back on the same path
+    [InlineData(true, "b")]    // absent for one poll, back on another path
+    [InlineData(false, "b")]   // never seen absent, but the path changed between polls
+    public async Task XentaReconnectNeedsASecondFrameOnTheNewLink(bool absentPoll, string newPath)
+    {
+        var a = ReceiverSelectorsTestWire.Inphic("a", 0xfa65); var b = ReceiverSelectorsTestWire.Inphic(newPath, 0xfa65);
+        var s = new List<HidReplayStep> { KeyboardTransactionsWire.Enum(0x1d57, a) };
+        s.AddRange(XentaWindow(a, "03 73 41 01 64", "03 73 41 01 64"));
+        if (absentPoll) s.Add(KeyboardTransactionsWire.Enum(0x1d57));
+        s.Add(KeyboardTransactionsWire.Enum(0x1d57, b));
+        s.AddRange(XentaWindow(b, ["03 73 41 01 64", .. Enumerable.Repeat("", 11)]));
+        s.Add(KeyboardTransactionsWire.Enum(0x1d57, b));
+        s.AddRange(XentaWindow(b, "03 73 41 01 64"));
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false }; var p = new InphicProvider(t, t.Clock);
+        Assert.Equal(100, Assert.Single(await p.PollAsync()).Level);
+        if (absentPoll) Assert.Empty(await p.PollAsync());
+        t.Clock.Milliseconds = 400000;     // past the 300 s the old reading is kept for
+        Assert.Empty(await p.PollAsync());
+        Assert.Contains("    waiting for a second matching frame before showing this level", p.Diagnostics);
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:fa65", (int?)100, false, true), (r.Key, r.Level, r.Charging, r.Online)); t.Complete();
+    }
+
     [Theory]
     [InlineData("03 95 41 01 64")] // event 41 stays refused for the In9 Pro codes
     [InlineData("03 08 41 01 41")] // and for the X8 Pro, captured with 40

@@ -14,7 +14,8 @@
   receiver, and the older VT3 Pro, VT1 Pro Max, VT3 Pro Max and VT9 Air.
   Unverified on hardware; ported from BatteryHub.
 - Inphic IN10R MAX and IN10 MAX, Attack Shark X8 Pro, V6 and X6, and IO Nova
-  SE on their receivers. Their level shows once two status reports agree.
+  SE on their receivers. Their level shows once two status reports from the
+  same receiver connection agree.
   Unverified on hardware; ported from BatteryHub.
 - Thunderobot ML903 on its NearLink receiver. Unverified on hardware; ported
   from BatteryHub.

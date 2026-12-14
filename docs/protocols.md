@@ -3347,7 +3347,10 @@ X6 (level in tens, a device request, untested). Event byte `41` is accepted only
 for the codes captured with it (`73`, `74`, `24`). As in BatteryHub, an on-battery
 level of these codes counts only when two frames in a row agree (within one
 listening window or across polls), because the first frame after a link-up can
-claim a false 100 %; charging and full frames need no second frame. Existing codes
+claim a false 100 %; charging and full frames need no second frame. Both frames
+must come from the same HID path, and a receiver missing from one enumeration
+forgets its last frame, so a frame from before a reconnect never confirms the
+first one after it. Existing codes
 keep their previous behaviour. Not ported: the cable ids `fa55`, `2155` and the IO
 Nova SE cable `2015`, and BatteryHub's other Attack Shark codes whose receiver id
 is not recorded.

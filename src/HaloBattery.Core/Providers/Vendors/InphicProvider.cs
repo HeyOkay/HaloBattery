@@ -11,7 +11,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 public sealed record InphicSnapshot(IReadOnlyDictionary<ushort, (int? Level, double When)> Last, IReadOnlyDictionary<ushort, bool> Charging,
     IReadOnlyDictionary<ushort, byte[]> Chosen, IReadOnlyDictionary<ushort, string[]> History, IReadOnlyDictionary<ushort, double> Swept, IReadOnlyDictionary<ushort, int> Model,
     IReadOnlyDictionary<ushort, int> Owner, IReadOnlyDictionary<ushort, ushort> CableIcon, IReadOnlySet<ushort> OnCable,
-    IReadOnlyDictionary<ushort, byte[]>? LastFrame = null);
+    IReadOnlyDictionary<ushort, (byte[] Frame, byte[] Path)>? LastFrame = null);
 public sealed class InphicProvider : IDeviceProvider
 {
     // 0x07: an Attack Shark X11 revision on fa60; 0x41: the Inphic IN6 on fa60 and on its
@@ -64,12 +64,13 @@ public sealed class InphicProvider : IDeviceProvider
     private readonly Dictionary<ushort, int> owner = [];          // icon -> model shown
     private readonly Dictionary<ushort, ushort> cableIcon = [];   // cable id -> icon used
     private readonly HashSet<ushort> onCable = [];                // cable ids present
-    private readonly Dictionary<ushort, byte[]> lastFrame = [];   // pid -> newest frame of a ConfirmedModels code
+    // pid -> newest frame of a ConfirmedModels code and the HID path it came from
+    private readonly Dictionary<ushort, (byte[] Frame, byte[] Path)> lastFrame = [];
     public string Name => "inphic";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public InphicProvider(IHidTransport transport, IClock? clock = null) { this.transport = transport; this.clock = clock ?? new SystemClock(); }
     public InphicSnapshot SnapshotState() => new(new Dictionary<ushort, (int?, double)>(last), new Dictionary<ushort, bool>(charging), chosen.ToDictionary(p => p.Key, p => p.Value.ToArray()), history.ToDictionary(p => p.Key, p => p.Value.ToArray()), new Dictionary<ushort, double>(swept), new Dictionary<ushort, int>(model),
-        new Dictionary<ushort, int>(owner), new Dictionary<ushort, ushort>(cableIcon), new HashSet<ushort>(onCable), lastFrame.ToDictionary(p => p.Key, p => p.Value.ToArray()));
+        new Dictionary<ushort, int>(owner), new Dictionary<ushort, ushort>(cableIcon), new HashSet<ushort>(onCable), lastFrame.ToDictionary(p => p.Key, p => (p.Value.Frame.ToArray(), p.Value.Path.ToArray())));
     private void Restore(InphicSnapshot before)
     {
         last.Clear(); foreach (var p in before.Last) last[p.Key] = p.Value; charging.Clear(); foreach (var p in before.Charging) charging[p.Key] = p.Value;
@@ -77,7 +78,7 @@ public sealed class InphicProvider : IDeviceProvider
         swept.Clear(); foreach (var p in before.Swept) swept[p.Key] = p.Value; model.Clear(); foreach (var p in before.Model) model[p.Key] = p.Value;
         owner.Clear(); foreach (var p in before.Owner) owner[p.Key] = p.Value; cableIcon.Clear(); foreach (var p in before.CableIcon) cableIcon[p.Key] = p.Value;
         onCable.Clear(); onCable.UnionWith(before.OnCable);
-        lastFrame.Clear(); if (before.LastFrame is not null) foreach (var p in before.LastFrame) lastFrame[p.Key] = p.Value.ToArray();
+        lastFrame.Clear(); if (before.LastFrame is not null) foreach (var p in before.LastFrame) lastFrame[p.Key] = (p.Value.Frame.ToArray(), p.Value.Path.ToArray());
     }
     public static (int? Level, bool Charging)? ParseFrame(ReadOnlySpan<byte> frame, IReadOnlyCollection<int> models)
     {
@@ -127,11 +128,12 @@ public sealed class InphicProvider : IDeviceProvider
                 model[pid] = r[0] == 3 ? r[1] : r[0];
                 if (ConfirmedModels.Contains((pid, model[pid])))
                 {
-                    // The same five status bytes twice in a row (across polls too) confirm an
-                    // on-battery level; charging and full frames need no second frame.
+                    // The same five status bytes twice in a row (across polls too) on the same
+                    // HID path confirm an on-battery level; charging and full frames need no
+                    // second frame. A frame from another path is a new link (PR #787 review).
                     byte[] frame = (r[0] == 3 ? r : [3, .. r]).Take(5).ToArray();
-                    bool agreed = lastFrame.TryGetValue(pid, out var previous) && previous.AsSpan().SequenceEqual(frame);
-                    lastFrame[pid] = frame;
+                    bool agreed = lastFrame.TryGetValue(pid, out var previous) && previous.Path.AsSpan().SequenceEqual(info.Path) && previous.Frame.AsSpan().SequenceEqual(frame);
+                    lastFrame[pid] = (frame, info.Path.ToArray());
                     if (parsed.Level is not null && !parsed.Charging && !agreed)
                     {
                         diagnostics.Add("    waiting for a second matching frame before showing this level");
@@ -215,6 +217,9 @@ public sealed class InphicProvider : IDeviceProvider
         foreach (var cable in CableIcons.Values)
             // the model belongs to the receiver's current connection (PR #715 review)
             if (!present.Contains(cable.Receiver)) model.Remove(cable.Receiver);
+        // a receiver that left the enumeration starts a new link: its next frame needs a second
+        // agreeing one again, an old frame can't confirm it (PR #787 review)
+        foreach (ushort gone in lastFrame.Keys.Where(pid => !present.Contains(pid)).ToArray()) lastFrame.Remove(gone);
         var byKey = new Dictionary<string, DeviceStatus>(StringComparer.Ordinal); var order = new List<string>();
         foreach (var item in Pids)
         {
