@@ -2991,6 +2991,124 @@ mouse may need the link poke and up to six 120 ms retries; while it sleeps the
 last reading stays greyed for up to 10 minutes. Only the four listed PIDs are
 claimed. Source: BatteryHub `src/drivers/piao.cpp`.
 
+## Ported BatteryHub mice (1.1.4)
+
+These are clean-room ports of BatteryHub 1.1.4 (krisgfx9/Wireless-Device-Battery-Monitor
+at commit `1f964ae1`, GPL-3.0), using its driver code, notes and tests as protocol
+references only; no BatteryHub code or comments were copied. Halo has not tested any
+of these devices on hardware; whether BatteryHub reports a hardware test is noted
+for each one. All requests are reads; nothing that changes a device setting is sent.
+
+### CompX-layout receivers and cables (BatteryHub 1.1.4)
+
+These answer the CompX `08 04` power frame on the interface-1 `FF02:0002`
+collection (17-byte report 8, `0x55`-sum checksum), handled by the
+[Pulsar / CompX reader](#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max):
+
+- Chimera V2 receiver `3554:f512` (`src/drivers/chimera.cpp`; BatteryHub
+  hardware-tested from a device dump with `FF02:0002` 17/17/0).
+- VXE Dragonfly R1 receiver `3554:f58e` (`kysona.cpp`, from BatteryHub issue #69;
+  untested there).
+- VXE R1 Pro on its cable `373b:1272` (`kysona.cpp` R1 links, from a user's device
+  dump). It reports under the `3554:f58a` receiver's entry, like the R1 Pro Max
+  cable.
+- HECATE G5M PRO dongle `35bb:d3fb` (`kysona.cpp`, from HECATE Connect's
+  configuration; BatteryHub hardware-tested).
+- HATOR Quasar 3 PRO / Ultra / Ultima `379a:3328` / `0cec` / `3319` (`kysona.cpp`;
+  untested there). The other `379a` ids are Rongyuan receivers and keyboards and
+  are not opened.
+- IO (Red Square) Aurora Pro / Ergo Pro 8K receiver `3554:fb40` (`kysona.cpp`
+  IsIoMouseFb40). The id is shared with BY keyboard receivers, so a frame is sent
+  only when interface 1 has `FF02:0002` with 17-byte input and output reports and
+  an `FF04:0002` collection with only an 8-byte feature report. Unknown report
+  lengths never match. It is named Aurora Pro when the product string says so.
+- VGN "Da" family 2.4 GHz receivers (`vgn_table.inc` and `vgn_protocol.cpp`, from
+  VGN VHUB's device list): `3554:f503`, `f50b`, `fb3e`, `fb49`, `fb4a`, `fb4b`,
+  `fb50`, `fb52`, `fb54`, `fb56`, `fb58` and `391d:102d`, `1039`, `1a05`, `1a1a`,
+  `1a2f`, `1a30`, `1a31`, `1a32`. Their request (report 8, command 04) and reply
+  (level byte 6, charging byte 7, millivolts bytes 8-9) are the CompX power frame;
+  BatteryHub's test frame `08 04 00 00 00 00 57 00 0F 8C` decodes to 87 %. Halo
+  keeps the CompX checksum check. VGN's notes say these mice report nothing over
+  the cable, so the cable ids are not listed. Untested there.
+
+Attack Shark R11 Ultra on its USB cable `3554:fb43` (`kysona.cpp` IsR11Ultra,
+BatteryHub PR #3297): the same CompX query as the `fb44` receiver, asked first and
+reported under the receiver's entry. If the cable does not answer, the receiver
+is asked.
+
+### VXE R1 NK cable (BatteryHub 1.1.4)
+
+The VXE R1 NK on its USB-C cable `373b:124c` (`src/drivers/atk_bitmouse.cpp`,
+BatteryHub PR #100) answers the NANO dongle's NearLink frames on `FF05:0001`
+(64-byte output report 08, `[08][sum][72][02][00][01][cmd][01]`; command `07` =
+level, `0F` = charging; reply `[08][72][status][seq][00][cmd][01][value]`). It is
+asked first and reports under the `373b:1216` dongle's entry.
+
+### WLmouse Beast X 8K, Beast X Pro and Beast X Mini (BatteryHub 1.1.4)
+
+From `src/drivers/wlmouse.cpp` (model table from WLmouse's
+`gm.wlmouse.gg/Config/env-models.json`): the
+[WLmouse 0x83 feature query](#wlmouse-beast-x-and-beast-x-mini-pro) on `ffff:0000`
+(65-byte feature report 0, reply `[a1 .. 02 .. 83 <charging> <percent>]`) for the
+Beast X 8K (`36a7:a883` receiver, `a884` cable), Beast X Pro (`a870` / `a871`),
+Beast X Mini (`a885` / `a886`), Beast X Mini Pro cable `a869`, Sword X 8K cable
+`a879` and the unnamed `a866` / `a867`. A cable that answers wins over its
+receiver. BatteryHub notes the Beast X 8K receiver as verified, the Beast X Mini
+Pro cable as tested by an owner (BatteryHub issue #342) and the Beast X Pro cable as
+seen charging; the others are untested there.
+
+### G-Wolves HTX Mini Asym, Fenrir Max Asym and VUK Mini cables (BatteryHub 1.1.4)
+
+From `src/drivers/glorious.cpp` G-Wolves tables (names from mouse.xyz's
+`Config/env-models.json`): the cables `33e4:2619`, `1619` and `2119` join the
+[shared G-Wolves 8K exchange](#g-wolves-warg-hts-plus-pro-htxu-lycan-fenrir-pro--asym-htx-mini)
+on the 65-byte feature collection. Untested there.
+
+### LAMZU Maya X V2 (BatteryHub 1.1.4)
+
+From `src/drivers/lamzu.cpp` (ids from `lamzu.net/Config/env-models.json`): the
+Maya X V2 receiver `373e:0016` and the Maya X's other receiver `373e:001d` take the
+[Maya X feature query](#lamzu-maya-x). Untested there.
+
+### Darmoshark M3 PRO (BatteryHub 1.1.4)
+
+From `src/drivers/darmoshark.cpp` (frames from a USB capture of Darmoshark's
+software; untested on hardware there). On the 65-byte `FF0A:0001` collection:
+
+    receivers 1915:0725 / 0734   write 41 00 81 01 00 .. <sum>   reply 41 00 8C 01 00 <charging> <percent> .. <sum>
+    cable     1915:072d          write 01 00 81 01 00 .. <sum>   reply 01 00 8C 01 00 <charging> <percent>
+
+The 64 bytes of a receiver frame sum to `0xA1`; the cable reply has no checksum and
+a zero level is rejected. The cable is asked first and both share one entry. A
+silent mouse keeps its last level greyed for 300 seconds while a receiver or the
+cable is plugged in.
+
+### Finalmouse Starlight X (BatteryHub 1.1.4)
+
+From `src/drivers/finalmouse.cpp` (protocol from Finalmouse's xpanel web app;
+BatteryHub hardware-tested on a Starlight X dongle). Dongles `361d:0300` / `0301`,
+usage page `FF00` collection (usage 1 tried first). Two GETs on output report 01,
+`01 02 B9 00` (profile roster) and `01 02 E0 00` (wake / all), then the dongle
+pushes a status burst on input report 02, `[02][2 + n][command][n][payload]`:
+command 38 = `[percent][mV lo][mV hi]`, 37 = charging, 36 = link (0 = mouse off or
+asleep), 5 = millivolts. The burst is read for up to one second, and for 150 ms
+more once the percentage is in. Without a percentage the voltage goes through the
+xpanel curve already used for the UltralightX. The mouse on its own cable
+(`0310` / `0311`) is not covered by BatteryHub and is not opened.
+
+### VGN Dragonfly Turbo (BatteryHub 1.1.4)
+
+From `src/drivers/ajazz_aula_receivers.cpp` PollVgnTurbo (protocol from MyFinder's
+`vgn_kc2.py`; untested on hardware there). Receivers `391d:1a20`, `1a21`, `1a22`,
+`1a23`, `1a35`, `1a36`, `1a3b`, `1a3c`, `1a3e`, on the `FFC1:0001` collection with
+64-byte input and output reports:
+
+    write  B3 06 00 ...
+    read   B4 06 .. [20]    bits 0-6 = percent, 0 = the mouse is asleep
+
+No charging state is known. An asleep or silent mouse keeps its last level greyed
+for 300 seconds.
+
 ## Additional enabled device protocols
 
 ### Standard HID battery
