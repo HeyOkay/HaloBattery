@@ -33,6 +33,8 @@ internal sealed class FakeRfcommConnection(IEnumerable<byte[]> chunks, bool hang
     public readonly List<byte[]> Sent = [];
     public readonly TaskCompletionSource Receiving = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public volatile bool Disposed;
+    /// <summary>Holds every reply until it completes.</summary>
+    public Task? Hold { get; init; }
 
     public Task SendAsync(byte[] data, TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -45,6 +47,7 @@ internal sealed class FakeRfcommConnection(IEnumerable<byte[]> chunks, bool hang
     {
         ObjectDisposedException.ThrowIf(Disposed, this);
         Receiving.TrySetResult();
+        if (Hold is not null) await Hold.WaitAsync(cancellationToken);
         if (hang) await Task.Delay(Timeout.Infinite, cancellationToken);
         if (chunks.Count == 0) return closeAtEnd ? 0 : throw new TimeoutException();
         byte[] chunk = chunks.Dequeue();
@@ -235,6 +238,48 @@ public sealed class HuaweiBudsProviderTests
         rig.T += 10; rig.FreeBuds();
         Assert.Empty(await rig.Poll());                          // back, but not asked again before 300 s
         Assert.Single(rig.Rfcomm.Connects);
+    }
+
+    [Fact]
+    public async Task EarbudsThatDisconnectWhileTheReplyIsAwaitedGetNoEntry()
+    {
+        // Review on #780: Windows can publish a newer list without the earbuds while the session
+        // waits for the reply. That reply must not be shown or cached, and an earlier reading
+        // of the same earbuds must not be shown either.
+        var rig = new Rig();
+        rig.Rfcomm.Next = () => FakeRfcomm.Replying(Rx);
+        rig.FreeBuds();
+        Assert.Equal(2, (await rig.Poll()).Count);                   // an earlier reading
+        rig.T += 300; rig.FreeBuds();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connection = new FakeRfcommConnection([Rx]) { Hold = release.Task };
+        rig.Rfcomm.Next = () => connection;
+        var poll = rig.Poll();
+        await connection.Receiving.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        rig.Connected();                                             // the earbuds disconnect meanwhile
+        release.SetResult();                                         // then the reply arrives
+        Assert.Empty(await poll.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True(connection.Disposed);
+        Assert.Contains("FreeBuds (xx:xx:xx:xx:EE:FF): disconnected while the reply was awaited; reply dropped, " + NoEntry, rig.Diagnostics);
+        rig.T += 10; rig.FreeBuds();                                 // back before the next session is due
+        Assert.Empty(await rig.Poll());                              // nothing was cached
+        Assert.Equal(2, rig.Rfcomm.Connects.Count);
+    }
+
+    [Fact]
+    public async Task ANewerListThatStillHasTheEarbudsKeepsTheReply()
+    {
+        var rig = new Rig();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connection = new FakeRfcommConnection([Rx]) { Hold = release.Task };
+        rig.Rfcomm.Next = () => connection;
+        rig.FreeBuds();
+        var poll = rig.Poll();
+        await connection.Receiving.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        rig.Connected(new ConnectedBluetoothDevice("112233445566", "WH-1000XM5", "headset"),
+            new ConnectedBluetoothDevice(Address, "FreeBuds", "headset"));   // a newer list, earbuds still in it
+        release.SetResult();
+        Assert.Equal(2, (await poll.WaitAsync(TimeSpan.FromSeconds(5))).Count);
     }
 
     [Fact]

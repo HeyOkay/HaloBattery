@@ -179,6 +179,15 @@ public sealed class HuaweiBudsProvider : IBackgroundDeviceProvider
                 {
                     var battery = await SessionAsync(device, who, lines, cancellationToken).ConfigureAwait(false);
                     explained = battery is null;
+                    if (battery is not null && !StillConnected(snapshot!, device.Address))
+                    {
+                        // Windows published a newer list without these earbuds while the reply
+                        // was awaited: neither the reply nor an earlier reading is shown or kept
+                        // (review on #780).
+                        lock (gate) readings.Remove(device.Address);
+                        lines.Add($"{who}: disconnected while the reply was awaited; reply dropped, {NoEntry}");
+                        continue;
+                    }
                     if (battery is not null)
                         lock (gate)
                             if (generation == started)
@@ -228,6 +237,14 @@ public sealed class HuaweiBudsProvider : IBackgroundDeviceProvider
             }
         }
         finally { cycleGate.Release(); }
+    }
+
+    /// <summary>Whether the newest list of connected devices still has this address. A session
+    /// can outlast the list it started from; a newer list without the device means it left.</summary>
+    private bool StillConnected(ConnectedBluetoothSnapshot started, string address)
+    {
+        var latest = connected.Latest;
+        return latest is null || latest.Version == started.Version || latest.Devices.Any(d => d.Address == address);
     }
 
     /// <summary>One entry for the earbuds (the one that runs out first; charging if either
