@@ -2252,8 +2252,11 @@ and [nightdevx/barracuda-x-battery](https://github.com/nightdevx/barracuda-x-bat
 `0550` receiver), and says `054E` uses the same collection and protocol, verified on real
 hardware. Its README lists the Barracuda X (2022) on receivers `1532:054E` and `1532:0550` under
 "Tested on real hardware" with "battery level read, charging transitions untested". The reply frames in Halo's
-tests are built from that description, not captured; Halo has not tested either receiver yet
-(#760 has a `054E` owner). BatteryHub applies the same once-a-minute gate to the Macronix
+tests are built from that description, not captured. **Confirmed on hardware** on a `054E` receiver by the
+[#760](https://github.com/HeyOkay/HaloBattery/issues/760#issuecomment-7710179528) reporter: the level is
+right, and the audio didn't cut out over long use with the once-a-minute reads. Charging is **not** shown:
+with the cable in, that headset answered the cable question with `00` (`level 84%, cable 0`), so it was
+shown as not charging. The `0550` receiver is untested in Halo. BatteryHub applies the same once-a-minute gate to the Macronix
 `0552` receiver too; Halo's `0552` reader is verified on hardware without it and is unchanged.
 
 ### ATTACKSHARK X66

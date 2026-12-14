@@ -23,4 +23,5 @@
 - Sony INZONE Buds on their USB-C dongle (ported from BatteryHub; Unverified
   on hardware).
 - Razer Barracuda X (2022) on its earlier YS-Tech receivers, asked at most
-  once a minute (ported from BatteryHub; Unverified on hardware).
+  once a minute (ported from BatteryHub; the level is confirmed on hardware on
+  the `054E` receiver, charging isn't shown yet).

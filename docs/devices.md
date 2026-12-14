@@ -347,7 +347,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [PULSE Explore](protocols.md#pulse-explore) | PlayStation Link adapter | Not reported | Unverified | Shows the lower earbud level. |
 | [Razer Barracuda Pro](protocols.md#razer-barracuda-pro-24-ghz) | 2.4 GHz receiver | Reported | Verified |  |
 | [Razer Barracuda X (2022)](protocols.md#razer-barracuda-x-2022-24-ghz) | 2.4 GHz receiver | Varies | Verified | Approximate voltage-derived level and charging estimate. |
-| [Razer Barracuda X (2022) (earlier receiver revisions)](protocols.md#razer-barracuda-x-2022-24-ghz) | 2.4 GHz receiver | Reported | Unverified | Read at most once a minute; see protocol notes to identify your receiver. |
+| [Razer Barracuda X (2022) (earlier receiver revisions)](protocols.md#razer-barracuda-x-2022-24-ghz) | 2.4 GHz receiver | Reported | Partial | Level confirmed on the `054E` receiver; charging isn't shown yet. Read at most once a minute; see protocol notes to identify your receiver. |
 | [Razer Barracuda X Chroma](protocols.md#razer-barracuda-x-chroma) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Razer BlackShark V2 HyperSpeed](protocols.md#razer-blackshark-v2-hyperspeed-mediatek) | 2.4 GHz receiver or USB-C | Reported | Partial | Battery confirmed; receiver and cable not separately verified. |
 | [Razer BlackShark V2 Pro (2020)](protocols.md#razer-blackshark-v2-pro-2020) | 2.4 GHz receiver | Reported | Verified | Charging can make the percentage unreliable. |
