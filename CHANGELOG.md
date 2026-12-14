@@ -9,6 +9,38 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Battery readings for the ATK F1 V3 LEVIATAN+ via its 8K wireless receiver and USB cable.
+- In Appearance, optionally show the battery level as digits below each
+  taskbar widget icon. Labels are off by default.
+
+### Fixed
+
+- Recover the taskbar widget when Explorer's content layer covers it and
+  the first attempt to restore its position has no effect.
+- Use white for active widget icons on a dark taskbar at every size and
+  restore contrast for Standard on a light taskbar. Antialiasing and stroke
+  widths are unchanged.
+
+## [2.1.0] - Unreleased
+
+### Changed
+
+- Show a battery widget next to the system tray by default for new profiles.
+  Existing profiles keep their current display mode. Tray users can switch
+  directly from What's new.
+- In 1 Ring mode, the widget shows the device with the lowest charge. Hover
+  to reveal the rest. In All devices mode, drag icons to rearrange them.
+  The widget remembers the order across restarts.
+- Open Settings > Appearance to switch between tray icons and the widget,
+  preview shared icon settings, or choose the widget size and reveal animation.
+
+### Fixed
+
+- Clicking the same icon again closes its card. Clicking another icon switches
+  cards immediately. Two clicks outside the Windows double-click interval
+  no longer open Settings.
+- Device cards and menus stay in front of other windows and slide behind the
+  taskbar when dismissed. The widget keeps the active device highlighted
+  while its card is open.
 
 ## [2.0.0] - 2026-12-12
 
@@ -2248,6 +2280,7 @@ First public release.
   in or unplugged.
 - Settings and the autostart entry are migrated from the app's earlier name, Battery Tray.
 
+[2.1.0]: ../../compare/v2.0.0...pre-release
 [2.0.0]: ../../compare/v1.18.0...v2.0.0
 [1.18.0]: ../../compare/v1.17.0...v1.18.0
 [1.17.0]: ../../compare/v1.15.0...v1.17.0
