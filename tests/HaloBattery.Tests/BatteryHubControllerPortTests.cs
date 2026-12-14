@@ -9,7 +9,8 @@ namespace HaloBattery.Tests;
 // Controllers ported from BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor) at 1f964ae1 as a
 // protocol reference (GPL-3.0, clean-room): GameSir Nova / Nova Vision / T3XS / Cyclone 3 / N3S
 // (gamesir.cpp), GameSir NovaPro / Tarantula Pro (gamesir_sapjoy.cpp), BEITONG KP20 / KP70
-// (beitong.cpp) and FlyDigi Apex 5 (flydigi.cpp). None was tested on hardware by Halo.
+// (beitong.cpp), FlyDigi Apex 5 (flydigi.cpp) and more 8BitDo D-input ids (eightbitdo.cpp). None was
+// tested on hardware by Halo.
 public sealed class BatteryHubControllerPortTests
 {
     private static byte[] H(string text) => Convert.FromHexString(text.Replace(" ", ""));
@@ -325,5 +326,60 @@ public sealed class BatteryHubControllerPortTests
         Assert.Equal((FlydigiBatteryReader.Apex5Name, (int?)40, "flydigi", "gamepad"), (status.Name, status.Level, status.Source, status.Kind));
         Assert.StartsWith("flydigi:", status.Key, StringComparison.Ordinal);
         Assert.Equal(new[] { "vendor" }, hid.Opened);
+    }
+
+    // ---- 8BitDo D-input ids (eightbitdo.cpp; the 3106 frame is BatteryHub's eightbitdo_driver_test.cpp:
+    // a 34-byte report 01 with byte 14 = 0x80 | 60 on a 0001:0005 collection)
+
+    private static byte[] EightBitDoState(byte report, byte battery) { var r = new byte[34]; r[0] = report; r[14] = battery; return r; }
+    private static async Task<(IReadOnlyList<DeviceStatus> Statuses, ScriptedHidTransport Hid, ScriptedHidDevice Device)> Poll8BitDo(byte[][] reports, params HidDeviceInfo[] infos)
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(infos) { Clock = clock };
+        var device = new ScriptedHidDevice(reports);
+        hid.Next.Enqueue(device);
+        return (await new EightBitDoProvider(hid, clock).PollAsync(), hid, device);
+    }
+
+    [Fact]
+    public async Task EightBitDo3106IsReadFromItsGamepadReportAndNamedByItsProduct()
+    {
+        var (statuses, hid, device) = await Poll8BitDo([EightBitDoState(0x01, 0x80 | 60)],
+            Info("gamepad", 0x2DC8, 0x3106, 0x0001, 0x0005, "8BitDo Ultimate Wireless"), Info("vendor", 0x2DC8, 0x3106, 0xFF7A, 0x0001, "8BitDo Ultimate Wireless"));
+        var status = Assert.Single(statuses);
+        Assert.Equal(("8BitDo Ultimate Wireless", (int?)60, true, "gamepad"), (status.Name, status.Level, status.Charging, status.Kind));
+        Assert.Empty(device.Writes); Assert.Empty(device.Features);
+        Assert.Equal(new[] { "gamepad" }, hid.Opened);
+    }
+
+    [Theory]
+    [InlineData(0x202F, 0x04, "8BitDo Ultimate 3-mode")]
+    [InlineData(0x301B, 0x01, "8BitDo Ultimate 2C Wireless")]
+    [InlineData(0x3012, 0x04, "8BitDo Ultimate 2.4G")]
+    [InlineData(0x6007, 0x01, "8BitDo Ultimate Bluetooth")]
+    public async Task EightBitDoBatteryHubIdsAcceptReportOneOrFour(int pid, byte report, string name)
+    {
+        var (statuses, _, _) = await Poll8BitDo([EightBitDoState(report, 40)], Info("gamepad", 0x2DC8, (ushort)pid, 0x0001, 0x0005));
+        var status = Assert.Single(statuses);
+        Assert.Equal((name, (int?)40, false), (status.Name, status.Level, status.Charging));
+    }
+
+    [Fact]
+    public async Task TheRetro87ReceiverOnTheSharedIdIsNotTreatedAsAController()
+    {
+        var (statuses, hid, _) = await Poll8BitDo([EightBitDoState(0x01, 50)],
+            Info("keyboard", 0x2DC8, 0x202E, 0x0001, 0x0006, "8BitDo Retro 87 Adapter X"), Info("vendor", 0x2DC8, 0x202E, 0xFFA0, 0x0001, "8BitDo Retro 87 Adapter X"));
+        Assert.Empty(statuses); Assert.Empty(hid.Opened);
+    }
+
+    [Fact]
+    public async Task ASilentBatteryHubIdIsPendingNotSwitchedAndUnknownIdsAreIgnored()
+    {
+        var (statuses, _, _) = await Poll8BitDo([], Info("gamepad", 0x2DC8, 0x301A, 0x0001, 0x0005), Info("unknown", 0x2DC8, 0x3199, 0x0001, 0x0005));
+        var status = Assert.Single(statuses);
+        Assert.Equal(("8BitDo Ultimate 2C Wireless", (int?)null, "state.pending"), (status.Name, status.Level, status.UiMessage));
+        // A report other than 01 / 04, or a level of 0, is not a reading.
+        var (others, _, _) = await Poll8BitDo([EightBitDoState(0x03, 40), EightBitDoState(0x01, 0)], Info("gamepad", 0x2DC8, 0x202F, 0x0001, 0x0005));
+        Assert.Null(Assert.Single(others).Level);
     }
 }
