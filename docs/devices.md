@@ -247,6 +247,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [AULA F75](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | Compatible Compx receiver | Reported | Unverified | Only the compatible receiver variant is read. |
 | [AULA F87 Pro V2C](protocols.md#aula-keyboards) | 2.4 GHz receiver | Not reported | Verified |  |
 | [AULA F99 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard; charging unconfirmed. |
+| [AULA HERO 68 Air](protocols.md#aula-hero-68-air) | 2.4 GHz receiver | Reported | Unverified |  |
 | [CHERRY MX 3.0S Wireless](protocols.md#cherry-mx-30s-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [CHERRY MX-LP 2.1 Compact Wireless](protocols.md#cherry-mx-lp-21-compact-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [CIDOO QK104 PRO](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
@@ -281,6 +282,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [MCHOSE G75 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard; charging unconfirmed. |
 | [MCHOSE G98 Pro](protocols.md#mchose-k87--g98-pro) | 2.4 GHz receiver | Reported | Verified |  |
 | [MCHOSE K87](protocols.md#mchose-k87--g98-pro) | 2.4 GHz receiver | Reported | Verified | Charging transitions unconfirmed on this model. |
+| [MCHOSE K87 / K99 (receiver with Apple's id)](protocols.md#mchose-k87--k99-on-the-05ac024f-receiver) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE K87 V3](protocols.md#mchose-k87-v3-24-ghz-receiver) | 2.4 GHz receiver | Reported | Verified | Keyboard must be awake for fresh battery data. |
 | [MCHOSE K99 V3](protocols.md#mchose-k99-v3-24-ghz) | 2.4 GHz receiver | Reported | Verified |  |
 | [Meletrix Zoom64](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |

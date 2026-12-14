@@ -3230,6 +3230,46 @@ the id and command, byte 8 is the level and byte 9 the charge state (1 or 2 =
 charging). Source: BatteryHub `src/drivers/endorfy.cpp`, which does not mark
 it hardware-tested; Halo has not tested it either.
 
+### AULA HERO 68 Air
+
+**Connection:** "8K Wireless Receiver" `372E:106C`, vendor collection
+`FF60:0061` (interface 2), reports of at least 20 bytes. The receiver speaks an
+acknowledged framing:
+
+    frame     09 66 <c2> <c3> <c4> <14 payload bytes> <sum>
+              c3 & 7F = frame index 1..5, c4 & 7F = type (0E data, 00 ack, 08 host trailer, 07 keyboard trailer),
+              the top bits of c2, c3, c4 = a 3-bit counter that advances with each frame a side sends
+    data      byte 19 = sum of bytes 1..18
+    trailer   (host) byte 12 = FF - sum of the 56 message bytes, byte 13 = sum of bytes 1..12
+    ack       09 66 <c2> <c3> <c4 & 80> <sum of bytes 1..4>
+
+A message is four data frames (56 bytes) plus a trailer, each sent only after
+the previous one was acknowledged (resent after 150 ms); Halo acknowledges the
+keyboard's frames the same way. The read-only battery request is the message
+`09 87 00 00 01 00`; the reply message is `87 00 00 01 00 02 <level> <flags>`
+(flags `10` = charging). The keyboard may also push `FE 05 <level> <flags>`,
+which is used only if no reply arrives. The whole exchange has a 1 s
+deadline; a keyboard that does not answer keeps its last level greyed as
+asleep for up to 30 minutes. Bluetooth and wired modes are not read. Source:
+BatteryHub `src/drivers/aula.cpp` (from a USB capture of AULA Hub), which lists
+the HERO 68 Air as tested on real hardware; Halo has not tested it.
+
+### MCHOSE K87 / K99 on the 05AC:024F receiver
+
+Some MCHOSE K87 / K99 receivers enumerate as `05AC:024F` (Apple's vendor id,
+also used by SONiX dongles, the [AULA F108 Pro](#aula-f108-pro) and the
+[Lofree Flow Lite84](#lofree-flow-lite84)). They take the same read-only M HUB
+battery frame as the other [MCHOSE BY receivers](#mchose-g75-pro-or-aula-f99-pro):
+`13 4A 01 00 .. 5E` on the interface-1 `FF02:0002` collection; the 20-byte
+reply carries the level in byte 5 and the charging nibble in byte 6. Only the
+MCHOSE layout is asked: that collection must report a 20-byte output report and
+sit next to an interface-1 `FF04:0002` collection. Lofree's 17-byte `FF02`
+collection and the SONiX / F108 `FF60` collection never get the frame. A
+receiver that stops answering keeps its last level greyed as asleep for up to
+30 minutes. Source: BatteryHub `src/drivers/aula.cpp` (`kReceivers`, the MCHOSE
+layout check; from a MCHOSE K87 report), not marked hardware-tested there;
+Halo has not tested it.
+
 ## Additional enabled device protocols
 
 ### Standard HID battery

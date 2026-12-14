@@ -44,6 +44,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
   ported from BatteryHub, which tested the Wave 75.
 - ENDORFY Celeris 1800 keyboard on its 2.4 GHz receiver, with charging.
   Unverified on hardware; ported from BatteryHub.
+- AULA HERO 68 Air keyboard on its 8K wireless receiver, with charging.
+  Unverified on hardware in Halo; ported from BatteryHub, which tested it.
+- MCHOSE K87 and K99 keyboards whose receiver uses Apple's USB id, read only
+  when the receiver has MCHOSE's own layout. Unverified on hardware; ported
+  from BatteryHub.
 
 ## [2.1.0] - Unreleased
 

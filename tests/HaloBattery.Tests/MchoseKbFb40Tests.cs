@@ -47,4 +47,54 @@ public sealed class MchoseKbFb40Tests
         var hid = new BhPathTransport(Layout(), new Dictionary<string, IHidDevice> { ["by"] = new BhScriptHid(clock) });
         Assert.Empty(await new MchoseKbProvider(hid, clock, new BhBatch456Caps(new(20, 20, 0))).PollAsync());
     }
+
+    // MCHOSE K87 / K99 on 05AC:024F (BatteryHub aula.cpp, issue #1417 there): the BY collection on
+    // interface 1 next to an interface-1 FF04:0002 feature collection.
+    private static HidDeviceInfo[] AppleLayout(bool companion = true) =>
+    [
+        Info(0x05ac, 0x024f, "a-kbd", 0x0001, 0x0006, 0),
+        .. companion ? [Info(0x05ac, 0x024f, "a-feature", 0xff04, 0x0002, 1)] : Array.Empty<HidDeviceInfo>(),
+        Info(0x05ac, 0x024f, "a-by", 0xff02, 0x0002, 1, "MCHOSE K87"),
+    ];
+
+    [Fact]
+    public async Task MchoseLayoutOnTheAppleIdIsRead()
+    {
+        var clock = new BhFakeClock(); var by = new BhScriptHid(clock, [Reply()]);
+        var hid = new BhPathTransport(AppleLayout(), new Dictionary<string, IHidDevice> { ["a-by"] = by });
+        var s = Assert.Single(await new MchoseKbAppleProvider(hid, clock, new BhBatch456Caps(new(20, 20, 0))).PollAsync());
+        Assert.Equal(("mchose_kb:05ac024f", "MCHOSE wireless keyboard", 47, false, true, "mchose_kb"), (s.Key, s.Name, s.Level, s.Charging, s.ChargingKnown, s.Source));
+        Assert.Equal([MchoseKbProvider.Request()], by.Sent);
+        Assert.Equal(["a-by"], hid.Opened);
+        hid.Devices = new Dictionary<string, IHidDevice> { ["a-by"] = new BhScriptHid(clock) };
+        var provider = new MchoseKbAppleProvider(hid, clock, new BhBatch456Caps(new(20, 20, 0)));
+        hid.Devices = new Dictionary<string, IHidDevice> { ["a-by"] = new BhScriptHid(clock, [Reply()]) };
+        Assert.Single(await provider.PollAsync());
+        hid.Devices = new Dictionary<string, IHidDevice> { ["a-by"] = new BhScriptHid(clock) };
+        var kept = Assert.Single(await provider.PollAsync());
+        Assert.Equal((47, false, true), (kept.Level, kept.Online, kept.Asleep));
+        clock.UnixSeconds += MchoseKbAppleProvider.AsleepKeepSeconds + 1;
+        Assert.Empty(await provider.PollAsync());
+    }
+
+    [Fact]
+    public async Task TheMchoseKeyboardReaderItselfStillLeavesTheAppleIdAlone()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(AppleLayout(), new Dictionary<string, IHidDevice> { ["a-by"] = new BhScriptHid(clock, [Reply()]) });
+        Assert.Empty(await new MchoseKbProvider(hid, clock, new BhBatch456Caps(new(20, 20, 0))).PollAsync());
+        Assert.DoesNotContain((ushort)0x05ac, hid.Enumerated);
+    }
+
+    [Fact]
+    public async Task AppleIdWithoutTheCompanionOrWithLofreesSeventeenByteReportIsNotAsked()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(AppleLayout(companion: false), new Dictionary<string, IHidDevice> { ["a-by"] = new BhScriptHid(clock, [Reply()]) });
+        Assert.Empty(await new MchoseKbAppleProvider(hid, clock, new BhBatch456Caps(new(20, 20, 0))).PollAsync());
+        Assert.Empty(hid.Opened);
+        hid = new BhPathTransport(AppleLayout(), new Dictionary<string, IHidDevice> { ["a-by"] = new BhScriptHid(clock, [Reply()]) });
+        Assert.Empty(await new MchoseKbAppleProvider(hid, clock, new BhBatch456Caps(new(17, 17, 0))).PollAsync());
+        Assert.Empty(hid.Opened);
+    }
 }
