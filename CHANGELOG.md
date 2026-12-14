@@ -29,6 +29,8 @@ on the Halo side has tested them yet.
   Unverified on hardware).
 - Sony INZONE Buds on their USB-C dongle (ported from BatteryHub; Unverified
   on hardware).
+- Razer Barracuda X (2022) on its earlier YS-Tech receivers, asked at most
+  once a minute (ported from BatteryHub; Unverified on hardware).
 
 ## [2.1.0] - Unreleased
 

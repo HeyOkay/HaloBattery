@@ -11,11 +11,12 @@ public sealed class RazerRegistryTests
         { "barracuda", "barracuda_x", "razer", "kraken_v4", "blackshark_mtk", "blackshark_v3x" };
 
     [Fact]
-    public void ExactlySixConcreteProvidersAreAdmittedInPythonOrderWithoutHelperPollers()
+    public void ExactlySevenConcreteProvidersAreAdmittedInPythonOrderWithoutHelperPollers()
     {
         var native = Substitute.For<IHidTransport>();
         var providers = ProviderRegistry.Create(hid: native);
-        Assert.Equal(new[] { "barracuda", "barracuda_x", "razer", "kraken_v4", "blackshark_mtk", "blackshark_v3x" },
+        // Two barracuda_x readers: the Macronix receiver and the YS-Tech receivers (#760).
+        Assert.Equal(new[] { "barracuda", "barracuda_x", "barracuda_x", "razer", "kraken_v4", "blackshark_mtk", "blackshark_v3x" },
             providers.Where(provider => RazerNames.Contains(provider.Name)).Select(provider => provider.Name));
         Assert.DoesNotContain(providers, provider => provider.Name is "blackshark" or "blackshark2020" or "blackshark_v3");
         Assert.Contains(providers, provider => provider.Name == "steelseries");
@@ -40,10 +41,10 @@ public sealed class RazerRegistryTests
         presence.InterfacePaths().Returns(new HashSet<string> { @"\\?\hid#vid_046d&pid_c547#fixture" });
         var cache = new HidEnumerationCache(native, presence);
         var providers = ProviderRegistry.Create(hid: cache).Where(provider => RazerNames.Contains(provider.Name)).ToArray();
-        Assert.Equal(6, providers.Length);
+        Assert.Equal(7, providers.Length);
         foreach (IDeviceProvider provider in providers) Assert.Empty(await provider.PollAsync());
         Assert.Empty(native.ReceivedCalls());
-        Assert.Equal(6, cache.AbsentSkips);
+        Assert.Equal(7, cache.AbsentSkips);
     }
 }
 

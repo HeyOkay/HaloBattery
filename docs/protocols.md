@@ -2167,10 +2167,44 @@ lowest is at or above 4180 mV. The read takes about 2.5 s because of those sampl
 
 **Confirmed on hardware** in the test-build run: `3822 mV -> 38 %` on a Barracuda X (2022), the seven samples within 9 mV and reported as not charging. The charging inference itself still needs a run with the cable in.
 
-Only the Macronix bridge (`0552`) is read. The `0550` variant uses the YS-Tech bridge: the
-same RACE commands wrapped in `02 80 <len> <crcLo> <crcHi> payload` with a CRC-16/XMODEM
-over the whole report and an `'O'`/`'F'` input-report acknowledgement - documented in that
-project, not implemented here until a 0550 unit can test it.
+**Earlier receivers (`1532:054E` and `1532:0550`, YS-Tech bridge).** These are read by a
+separate reader in the same Settings family; the Macronix reader above never opens them, and
+the Razer reader leaves them alone. Only the vendor collection `FF00:0001` is opened (never the
+`000C` consumer collection on the same interface), with 64-byte input and output reports when
+Windows reports their lengths. The same Airoha commands travel in a different wrapper:
+
+    output report  02 80 <len> <crc lo> <crc hi> 50 41 <group> <seq> <body...>   (64 bytes)
+                   crc = CRC-16/XMODEM (poly 0x1021, init 0) over the whole report, crc bytes zero
+    status         GetInputReport(02) -> 02 'O' (taken) or 02 'F' (busy: up to 5 tries, 50 ms
+                   apart); anything else is a refusal and ends the round
+    input reports  02 <len> <stream...>; frames 50 49 <group> .. <len lo> <len hi> <payload>
+                   (10-byte header), possibly split across reports; other frames are skipped
+    remote on      group 0x0E, body 02 E1 01; ack [10] = 0E, [11] = 0x80|seq, [12] = 00 (800 ms)
+    GET level      group 0x08, body 03 21 00 00; reply [2] = 08, [10] = 21, [11] = 01, level 0-100
+                   at [13] when [12] >= 1 (1 s)
+    GET cable      the same with 2A, only after a valid level: 01 = cable in (shown as charging)
+    remote off     group 0x0E, body 02 E1 00
+
+Remote mode is switched off again whenever the request to switch it on was taken, acknowledged
+or not, and on every failure path. A headset that is off, out of range or in Bluetooth mode does
+not answer. BatteryHub links a receiver left forwarding to the headset, and queries on every
+refresh and around USB arrivals, to reports of the headset going mute until it was power-cycled
+and the receiver replugged, so these receivers are asked at most once a minute: a receiver that
+appears while the app runs is left alone for 15 seconds, and failed rounds back off 2, 4, 8, 16,
+then 30 minutes. Between rounds the last reading is shown; while backing off it is shown asleep
+for at most 300 seconds after it was read, then not at all.
+
+Source: BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0) `src/drivers/razer_headset.cpp`
+(Barracuda X (2022), YS-Tech receiver) and `src/drivers/razer_barracuda_gate.h` at `1f964ae1`,
+ported clean-room as a protocol reference only; BatteryHub took the protocol from
+[mehdibouchami/razer-barracuda-x-battery](https://github.com/mehdibouchami/razer-barracuda-x-battery)
+and [nightdevx/barracuda-x-battery](https://github.com/nightdevx/barracuda-x-battery) (checked on a
+`0550` receiver), and says `054E` uses the same collection and protocol, verified on real
+hardware. Its README lists the Barracuda X (2022) on receivers `1532:054E` and `1532:0550` under
+"Tested on real hardware" with "battery level read, charging transitions untested". The reply frames in Halo's
+tests are built from that description, not captured; Halo has not tested either receiver yet
+(#760 has a `054E` owner). BatteryHub applies the same once-a-minute gate to the Macronix
+`0552` receiver too; Halo's `0552` reader is verified on hardware without it and is unchanged.
 
 ### ATTACKSHARK X66
 

@@ -115,22 +115,8 @@ public sealed partial class HyperXProvider
     }
 
     public const ushort Stinger2ProductId = 0x0d93;
-    public const double Stinger2GapSeconds = 60, Stinger2SettleSeconds = 15, Stinger2BackoffBaseSeconds = 120, Stinger2BackoffMaxSeconds = 1800, Stinger2HoldSeconds = 300;
-    private sealed class Stinger2Gate
-    {
-        private bool seen, queried;
-        private double notBefore, lastQuery, retryAt;
-        public int Failures { get; private set; }
-        public void Seen(double now, bool appRunning) { if (seen) return; seen = true; notBefore = appRunning ? now + Stinger2SettleSeconds : now; }
-        public bool MayQuery(double now) => seen && now >= notBefore && now >= retryAt && (!queried || now - lastQuery >= Stinger2GapSeconds);
-        public bool BackingOff(double now) => Failures > 0 && now < retryAt;
-        public void Begin(double now) { queried = true; lastQuery = now; }
-        public void Succeeded() { Failures = 0; retryAt = 0; }
-        public void Failed(double now) { int shift = Math.Min(Failures, 4); Failures++; retryAt = now + Math.Min(Stinger2BackoffBaseSeconds * (1 << shift), Stinger2BackoffMaxSeconds); }
-    }
-    private sealed class Stinger2Receiver { public Stinger2Gate Gate { get; } = new(); public DeviceStatus? Last; public double LastAt; }
-    private readonly Dictionary<string, Stinger2Receiver> stinger2 = new(StringComparer.Ordinal);
-    private bool stinger2Polled;
+    // The round limits live in Shared/GatedReceivers (shared with the Razer Barracuda X (2022) YS-Tech receivers).
+    private readonly GatedReceivers stinger2 = new();
     private byte[]? AskStinger2(IHyperXSession dev, int cmd, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -166,37 +152,22 @@ public sealed partial class HyperXProvider
     }
     private void PollStinger2(IReadOnlyList<HidDeviceInfo> infos, List<DeviceStatus> output, CancellationToken token)
     {
-        bool appRunning = stinger2Polled; stinger2Polled = true;
         var collections = infos.Where(d => d.ProductId == Stinger2ProductId && d.UsagePage == 0xff90 && d.Usage == 0x303).ToArray();
-        var present = collections.Select(d => Convert.ToHexString(d.Path)).ToHashSet(StringComparer.Ordinal);
-        foreach (var gone in stinger2.Keys.Where(key => !present.Contains(key)).ToArray()) stinger2.Remove(gone); // a replugged receiver starts over
+        bool appRunning = stinger2.StartPoll(collections.Select(d => Convert.ToHexString(d.Path)));
         if (collections.Length == 0) return;
         var d = collections[0]; string key = Convert.ToHexString(d.Path);
-        if (!stinger2.TryGetValue(key, out var rx)) stinger2[key] = rx = new();
-        double now = monotonic(); rx.Gate.Seen(now, appRunning);
+        double now = monotonic();
         diagnostics.Add($"[HyperX] pid={Stinger2ProductId:x4} 'HyperX Cloud Stinger 2 Wireless' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
-        void ReportLast(bool stale)
-        {
-            if (rx.Last is not { } last) return;
-            if (!stale) { output.Add(last); return; }
-            if (now - rx.LastAt < Stinger2HoldSeconds) output.Add(last with { Online = false, Asleep = true, Charging = false, ChargingKnown = false, Full = false });
-        }
-        if (!rx.Gate.MayQuery(now))
-        {
-            diagnostics.Add(rx.Gate.BackingOff(now) ? "  backing off after a failed round; not asking the receiver" : "  asked less than a minute ago (or just plugged in); not asking the receiver");
-            ReportLast(rx.Gate.BackingOff(now)); return;
-        }
-        rx.Gate.Begin(now);
+        if (!stinger2.TryBegin(key, now, appRunning, diagnostics, out var shown)) { if (shown is not null) output.Add(shown); return; }
         var round = QueryStinger2(d.Path, token);
-        if (round is { } value && (!value.Linked || value.Level is not null))
+        bool answered = round is { } value && (!value.Linked || value.Level is not null);
+        DeviceStatus? reading = null;
+        if (answered && round!.Value.Linked)
         {
-            rx.Gate.Succeeded();
-            if (!value.Linked) { diagnostics.Add("  the headset is off or out of range"); rx.Last = null; return; }
-            int? state = value.State;
-            rx.Last = new($"hyperx:{Stinger2ProductId:x4}", "HyperX Cloud Stinger 2 Wireless", value.Level, state is 1 or 2, true, Name, Kind: "headset", ChargingKnown: state is not null, Full: state == 2);
-            rx.LastAt = now; output.Add(rx.Last); return;
+            int? state = round.Value.State;
+            reading = new($"hyperx:{Stinger2ProductId:x4}", "HyperX Cloud Stinger 2 Wireless", round.Value.Level, state is 1 or 2, true, Name, Kind: "headset", ChargingKnown: state is not null, Full: state == 2);
         }
-        rx.Gate.Failed(now); diagnostics.Add($"  no reading; next round in {Math.Min(Stinger2BackoffBaseSeconds * (1 << Math.Min(rx.Gate.Failures - 1, 4)), Stinger2BackoffMaxSeconds):F0} s");
-        ReportLast(true);
+        else if (answered) diagnostics.Add("  the headset is off or out of range");
+        if (stinger2.Complete(key, now, answered, reading, diagnostics) is { } status) output.Add(status);
     }
 }
