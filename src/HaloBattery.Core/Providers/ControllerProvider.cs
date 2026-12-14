@@ -14,6 +14,10 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
     private readonly IClock clock;
     private readonly SemaphoreSlim pollGate = new(1, 1);
     private readonly Dictionary<int, int> lastWirelessLevels = new();
+    // Level a vendor reader read on battery, with the pad identity that reader verified in the same
+    // answer (review on #791). The slot alone is not an identity: another pad can take it between
+    // two polls without the slot ever being seen empty.
+    private readonly Dictionary<int, (string Identity, int Level)> lastVendorLevels = new();
     private readonly Dictionary<int, double> waiting = new();
     private readonly HashSet<int> connected = [];
     private static readonly (int Percent, string Grade)[] Grades = [(5,"empty"),(20,"low"),(55,"medium"),(100,"full")];
@@ -80,7 +84,7 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
     public void RecordConnections(IEnumerable<int> slots)
     {
         var current = slots.Where(s => s is >= 0 and < 4).ToHashSet();
-        foreach (int slot in connected.Concat(lastWirelessLevels.Keys).Concat(waiting.Keys).Distinct().Except(current).ToArray()) { lastWirelessLevels.Remove(slot); waiting.Remove(slot); }
+        foreach (int slot in connected.Concat(lastWirelessLevels.Keys).Concat(lastVendorLevels.Keys).Concat(waiting.Keys).Distinct().Except(current).ToArray()) { lastWirelessLevels.Remove(slot); lastVendorLevels.Remove(slot); waiting.Remove(slot); }
         connected.Clear(); connected.UnionWith(current);
     }
     public async Task<IReadOnlySet<int>> ConnectedSlotsAsync(CancellationToken cancellationToken = default)
@@ -197,12 +201,17 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                 else if (slotVendor is not null)
                 {
                     level = slotVendor.Level; charging = slotVendor.Charging; known = slotVendor.ChargingKnown; approx = slotVendor.Approx; name = slotVendor.Name; waiting.Remove(slot.Slot);
-                    // A pad that says "charging" without a percentage keeps the last level it reported on battery.
+                    // A pad that says "charging" without a percentage keeps the last level it reported on battery,
+                    // but only when this answer names the same pad: the reader's own identity (the SAPJoy
+                    // controller address) under the same VID:PID. Without a verified identity the level stays unknown.
+                    string? identity = slotVendor.Identity is { Length: > 0 } id && own is not null ? $"{own.VendorId:x4}:{own.ProductId:x4}/{id}" : null;
                     if (level is null && charging)
                     {
-                        if (lastWirelessLevels.TryGetValue(slot.Slot, out int before)) { level = before; approx = $"charging (about {before}% before it was plugged in)"; message = "state.charging_was"; parameters["level"] = before; }
+                        if (identity is not null && lastVendorLevels.TryGetValue(slot.Slot, out var before) && before.Identity == identity) { level = before.Level; approx = $"charging (about {before.Level}% before it was plugged in)"; message = "state.charging_was"; parameters["level"] = before.Level; }
                         else { approx = "charging (level not reported while charging)"; message = "state.charging_level_unknown"; }
                     }
+                    if (identity is not null && slotVendor.Level is int onBattery && !slotVendor.Charging) lastVendorLevels[slot.Slot] = (identity, onBattery);
+                    else if (identity is null || (lastVendorLevels.TryGetValue(slot.Slot, out var kept) && kept.Identity != identity)) lastVendorLevels.Remove(slot.Slot);
                 }
                 else if (report is not null && (btIds.Contains((report.VendorId,report.ProductId)) || IsXboxBluetooth(report.VendorId,report.ProductId)))
                 {

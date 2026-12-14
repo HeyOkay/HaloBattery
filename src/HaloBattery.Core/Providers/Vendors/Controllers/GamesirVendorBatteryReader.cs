@@ -93,11 +93,21 @@ public sealed class GamesirVendorBatteryReader(IHidTransport hid, IClock? clock 
         if (frame.Length < 15 || frame[0] != 0x06 || frame[2] != 0x0A || frame[3] != 0x01) return null;
         if (frame[1] < 14 || frame[1] + 1 > frame.Length) return null;
         byte battery = frame[13];
-        if (battery == 0xFF) return new(null, true, "", name);
-        return new(Math.Min((int)battery, 100), false, "", name);
+        string? identity = SapjoyIdentity(frame);
+        if (battery == 0xFF) return new(null, true, "", name, Identity: identity);
+        return new(Math.Min((int)battery, 100), false, "", name, Identity: identity);
     }
 
     public static string SapjoyAddress(ReadOnlySpan<byte> frame) => frame.Length >= 13 ? Convert.ToHexString(frame[7..13]) : "";
+
+    /// <summary>The controller address as the pad's identity, so a kept level is only reused for the
+    /// pad that reported it. An all-zero or all-FF address names no pad.</summary>
+    public static string? SapjoyIdentity(ReadOnlySpan<byte> frame)
+    {
+        if (frame.Length < 13) return null;
+        var address = frame[7..13];
+        return address.IndexOfAnyExcept((byte)0x00) < 0 || address.IndexOfAnyExcept((byte)0xFF) < 0 ? null : "sapjoy:" + Convert.ToHexString(address);
+    }
 
     /// <summary>Reads the pad behind <paramref name="pid"/> from the collections the caller already
     /// enumerated for vendor 3537; nothing else is enumerated or opened.</summary>

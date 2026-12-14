@@ -3,7 +3,9 @@ using HaloBattery.Core.Transport;
 namespace HaloBattery.Core.Providers.Vendors.Controllers;
 
 // Level is null only when the pad says "charging" without a percentage (GameSir Nova / SAPJoy FF).
-public sealed record ControllerBatteryReading(int? Level, bool Charging, string Approx, string Name, bool ChargingKnown = true);
+// Identity is a per-pad identity read from the pad's own answer (the SAPJoy controller address), or
+// null when the answer names no pad; a kept level is only reused for the same identity.
+public sealed record ControllerBatteryReading(int? Level, bool Charging, string Approx, string Name, bool ChargingKnown = true, string? Identity = null);
 
 // Request source: owner's beitong-battery-20261110.pcapng, SHA256
 // ac71c6a2f6e4b012f97bb130ab4f05ca2ca2fc5b2b3415c143a063859536e9ec,

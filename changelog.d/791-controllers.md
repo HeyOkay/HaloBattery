@@ -5,6 +5,9 @@
   Unverified on hardware; ported from BatteryHub.
 - GameSir NovaPro (Super Nova) and Tarantula Pro on the receiver or cable.
   Unverified on hardware; ported from BatteryHub.
+- While a GameSir NovaPro or Tarantula Pro charges without reporting a percentage,
+  it keeps the level it had on battery only if it is the same controller (same
+  address); a Nova that charges without a percentage shows no level.
 - BEITONG KP20 and KP70 on their 2.4 GHz receivers. Unverified on hardware;
   ported from BatteryHub.
 - FlyDigi Apex 5 on its receiver or cable. Unverified on hardware; ported from

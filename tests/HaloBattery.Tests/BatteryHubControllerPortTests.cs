@@ -61,8 +61,10 @@ public sealed class BatteryHubControllerPortTests
     }
 
     [Fact]
-    public async Task NovaChargingByteKeepsTheLastLevelInsteadOfInventingOne()
+    public async Task NovaChargingByteNeverInventsOrCarriesOverALevel()
     {
+        // Review on #791: the Nova answer names no pad, so a level read on battery cannot be tied to the
+        // pad that later says "charging" in the same slot (another Nova may have taken it in between).
         var clock = new ReceiverClock();
         var hid = new ScriptedHidTransport(GameSirLayout(0x100F)) { Clock = clock };
         hid.Next.Enqueue(new ScriptedHidDevice([], NovaReply(0xFF)));
@@ -70,11 +72,12 @@ public sealed class BatteryHubControllerPortTests
         var first = Assert.Single(await provider.PollAsync());
         Assert.Null(first.Level); Assert.True(first.Charging); Assert.Equal("state.charging_level_unknown", first.UiMessage);
 
-        hid.Next.Enqueue(new ScriptedHidDevice([], NovaReply(57)));
-        Assert.Equal(57, Assert.Single(await provider.PollAsync()).Level);
+        hid.Next.Enqueue(new ScriptedHidDevice([], NovaReply(70)));
+        Assert.Equal(70, Assert.Single(await provider.PollAsync()).Level);
         hid.Next.Enqueue(new ScriptedHidDevice([], NovaReply(0xFF)));
         var charging = Assert.Single(await provider.PollAsync());
-        Assert.Equal((57, true, "state.charging_was"), (charging.Level, charging.Charging, charging.UiMessage));
+        Assert.Equal(((int?)null, true, "state.charging_level_unknown"), (charging.Level, charging.Charging, charging.UiMessage));
+        Assert.False(charging.UiParams.ContainsKey("level"));
     }
 
     [Theory]
@@ -177,6 +180,100 @@ public sealed class BatteryHubControllerPortTests
         Assert.All(write[4..], b => Assert.Equal(0, b));
         Assert.Equal(new[] { "vendor" }, hid.Opened);
         Assert.Contains(provider.Diagnostics, line => line.Contains("address AABBCCDDEEFF", StringComparison.Ordinal));
+    }
+
+    private static byte[] SapjoyReplyFrom(string address, byte battery)
+    {
+        var r = SapjoyReply(battery); H(address).CopyTo(r, 7); return r;
+    }
+
+    private sealed class SwappableSource(ControllerSnapshot snapshot) : IControllerSnapshotSource
+    {
+        public ControllerSnapshot Snapshot { get; set; } = snapshot;
+        public Task<ControllerSnapshot> ReadAsync(CancellationToken token) => Task.FromResult(Snapshot);
+    }
+
+    // Review on #791: pad A reads 70 % on battery in slot 0; pad B (another address) takes slot 0
+    // before any poll sees the slot empty and says "charging" with no percentage.
+    [Fact]
+    public async Task ACachedLevelIsNotShownForAnotherSapjoyPadInTheSameSlot()
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(GameSirLayout(0x103E, GamesirVendorBatteryReader.SapjoyPage, "GameSir-T4n Pro")) { Clock = clock };
+        var provider = new ControllerProvider(OneWiredPad(0x3537, 0x103E), hid, clock);
+        hid.Next.Enqueue(new ScriptedHidDevice([], SapjoyReplyFrom("aa bb cc dd ee ff", 70)));
+        Assert.Equal(70, Assert.Single(await provider.PollAsync()).Level);
+
+        hid.Next.Enqueue(new ScriptedHidDevice([], SapjoyReplyFrom("11 22 33 44 55 66", 0xFF)));
+        var other = Assert.Single(await provider.PollAsync());
+        Assert.Equal(((int?)null, true, "state.charging_level_unknown"), (other.Level, other.Charging, other.UiMessage));
+        Assert.False(other.UiParams.ContainsKey("level"));
+
+        // Pad A comes back charging: pad B's poll ended A's continuity, so nothing is carried over.
+        hid.Next.Enqueue(new ScriptedHidDevice([], SapjoyReplyFrom("aa bb cc dd ee ff", 0xFF)));
+        Assert.Null(Assert.Single(await provider.PollAsync()).Level);
+    }
+
+    [Fact]
+    public async Task TheSameSapjoyPadKeepsItsLevelWhileCharging()
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(GameSirLayout(0x103E, GamesirVendorBatteryReader.SapjoyPage, "GameSir-T4n Pro")) { Clock = clock };
+        var provider = new ControllerProvider(OneWiredPad(0x3537, 0x103E), hid, clock);
+        hid.Next.Enqueue(new ScriptedHidDevice([], SapjoyReplyFrom("aa bb cc dd ee ff", 70)));
+        Assert.Equal(70, Assert.Single(await provider.PollAsync()).Level);
+        hid.Next.Enqueue(new ScriptedHidDevice([], SapjoyReplyFrom("aa bb cc dd ee ff", 0xFF)));
+        var charging = Assert.Single(await provider.PollAsync());
+        Assert.Equal((70, true, "state.charging_was"), (charging.Level, charging.Charging, charging.UiMessage));
+        Assert.Equal(70, charging.UiParams["level"]);
+    }
+
+    [Fact]
+    public async Task ASlotSeenEmptyForgetsTheKeptLevel()
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(GameSirLayout(0x103E, GamesirVendorBatteryReader.SapjoyPage, "GameSir-T4n Pro")) { Clock = clock };
+        var pad = await OneWiredPad(0x3537, 0x103E).ReadAsync(default);
+        var source = new SwappableSource(pad);
+        var provider = new ControllerProvider(source, hid, clock);
+        hid.Next.Enqueue(new ScriptedHidDevice([], SapjoyReplyFrom("aa bb cc dd ee ff", 70)));
+        Assert.Equal(70, Assert.Single(await provider.PollAsync()).Level);
+        source.Snapshot = new([], []);
+        Assert.Empty(await provider.PollAsync());
+        source.Snapshot = pad;
+        hid.Next.Enqueue(new ScriptedHidDevice([], SapjoyReplyFrom("aa bb cc dd ee ff", 0xFF)));
+        Assert.Null(Assert.Single(await provider.PollAsync()).Level);
+    }
+
+    [Theory]
+    [InlineData("00 00 00 00 00 00")]
+    [InlineData("ff ff ff ff ff ff")]
+    public async Task AnAddressThatNamesNoPadKeepsNoLevel(string address)
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(GameSirLayout(0x103E, GamesirVendorBatteryReader.SapjoyPage, "GameSir-T4n Pro")) { Clock = clock };
+        var provider = new ControllerProvider(OneWiredPad(0x3537, 0x103E), hid, clock);
+        hid.Next.Enqueue(new ScriptedHidDevice([], SapjoyReplyFrom(address, 70)));
+        Assert.Equal(70, Assert.Single(await provider.PollAsync()).Level);
+        hid.Next.Enqueue(new ScriptedHidDevice([], SapjoyReplyFrom(address, 0xFF)));
+        Assert.Null(Assert.Single(await provider.PollAsync()).Level);
+    }
+
+    // A level another source read for an earlier pad in the slot (here an Xbox pad's Windows.Gaming.Input
+    // 70 %) is never this vendor pad's pre-charge level either.
+    [Fact]
+    public async Task ALevelFromAnotherPadsWindowsReportIsNotAVendorPadsPreChargeLevel()
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(GameSirLayout(0x103E, GamesirVendorBatteryReader.SapjoyPage, "GameSir-T4n Pro")) { Clock = clock };
+        var source = new SwappableSource(new([new(0, true, 3, 2)], [new(0x045E, 0x0B12, "Xbox Wireless Controller", true, "Discharging", 700, 1000, -100)]));
+        var provider = new ControllerProvider(source, hid, clock);
+        Assert.Equal(70, Assert.Single(await provider.PollAsync()).Level);
+
+        source.Snapshot = await OneWiredPad(0x3537, 0x103E).ReadAsync(default);
+        hid.Next.Enqueue(new ScriptedHidDevice([], SapjoyReplyFrom("aa bb cc dd ee ff", 0xFF)));
+        var pad = Assert.Single(await provider.PollAsync());
+        Assert.Equal(((int?)null, true, "state.charging_level_unknown"), (pad.Level, pad.Charging, pad.UiMessage));
     }
 
     [Fact]
