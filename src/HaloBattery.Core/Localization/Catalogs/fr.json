@@ -373,6 +373,7 @@
     "settings.widget_all": "Tous les appareils",
     "settings.widget_all_hint": "Faites glisser les appareils sur la barre des t\u00e2ches pour les r\u00e9organiser.",
     "settings.widget_animation": "Animation \u00e0 l\u2019ouverture",
+    "settings.widget_caption": "Afficher la charge sous chaque ic\u00f4ne",
     "settings.widget_display": "Appareils affich\u00e9s",
     "settings.widget_focus": "Mise au point",
     "settings.widget_large": "Grande",

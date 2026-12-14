@@ -373,6 +373,7 @@
     "settings.widget_all": "All devices",
     "settings.widget_all_hint": "Drag devices on the taskbar to reorder them.",
     "settings.widget_animation": "Reveal animation",
+    "settings.widget_caption": "Show battery level below each icon",
     "settings.widget_display": "Devices shown",
     "settings.widget_focus": "Focus",
     "settings.widget_large": "Large",

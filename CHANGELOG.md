@@ -4,11 +4,7 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
-
-### Added
-
-- Support for the Lenovo Legion M410 Wireless RGB Gaming Mouse (`17EF:6198` 2.4 GHz receiver and `17EF:6197` USB cable) using the official LADM `FF1C:0092` battery protocol.
+See [pending changes](changelog.d/) for entries awaiting the next release review.
 
 ## [2.1.0] - Unreleased
 
