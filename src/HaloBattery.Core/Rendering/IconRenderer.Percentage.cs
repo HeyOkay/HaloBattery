@@ -68,46 +68,7 @@ public sealed partial class IconRenderer
         var key = (o.Level!.Value, o.Size, (uint)color);
         if (!percentageImages.TryGetValue(key, out var cached))
         {
-            string text = o.Level.Value.ToString(CultureInfo.InvariantCulture);
-            percentageFont ??= new SKFont(PercentageTypeface(), 168)
-            {
-                Hinting = SKFontHinting.None, Edging = SKFontEdging.Antialias,
-                Subpixel = true, LinearMetrics = true
-            };
-            int fontSize = 168;
-            SKRect box = default;
-            Span<int> offsets = stackalloc int[3];
-            for (int step = 0; step < 6; step++)
-            {
-                percentageFont.Size = fontSize;
-                box = MeasurePercentageBasic(percentageFont, text, offsets);
-                double fit = Math.Min(160d / Math.Max(1, box.Width), 120d / Math.Max(1, box.Height));
-                if (fit >= .98) break;
-                fontSize = Math.Max(8, (int)(fontSize * fit));
-            }
-            percentageMaster ??= new SKBitmap(new SKImageInfo(PercentageMasterSize, PercentageMasterSize,
-                SKColorType.Alpha8, SKAlphaType.Premul));
-            percentageCanvas ??= new SKCanvas(percentageMaster);
-            percentageCanvas.Clear(SKColors.Transparent);
-            using (var ink = new SKPaint { IsAntialias = true, Color = SKColors.White })
-            {
-                float x = 128 - box.MidX, y = 128 - box.MidY;
-                for (int i = 0; i < text.Length; i++)
-                    percentageCanvas.DrawText(text[i].ToString(), x + offsets[i], y, SKTextAlign.Left, percentageFont, ink);
-            }
-            percentageCanvas.Flush();
-            byte[] mask = new byte[PercentageMasterSize * PercentageMasterSize];
-            Marshal.Copy(percentageMaster.GetPixels(), mask, 0, mask.Length);
-            // Apply semantic opacity before BOX, once; no gamma correction or
-            // artificial thinning. Premultiply final colour once after reduction.
-            for (int i = 0; i < mask.Length; i++) mask[i] = (byte)((mask[i] * color.Alpha + 127) / 255);
-            if (!percentageFilters.TryGetValue(o.Size, out var filters))
-                percentageFilters.Add(o.Size, filters = PercentageBoxRanges(o.Size));
-            var reduced = ReducePercentageMask(mask, o.Size, filters);
-            byte[] pixels = new byte[o.Size * o.Size * 4];
-            for (int i = 0; i < reduced.Length; i++) StorePixel(pixels, i, color, reduced[i]);
-            var image = new SKBitmap(new SKImageInfo(o.Size, o.Size, SKColorType.Bgra8888, SKAlphaType.Premul));
-            Marshal.Copy(pixels, 0, image.GetPixels(), pixels.Length);
+            var image = RasterizePercentage(o.Level.Value.ToString(CultureInfo.InvariantCulture), o.Size, color, caption: false);
             if (percentageImages.Count == 4)
             {
                 var oldest = percentageImages.MinBy(item => item.Value.Use);
@@ -117,6 +78,69 @@ public sealed partial class IconRenderer
         }
         else percentageImages[key] = (cached.Image, ++percentageUse);
         target.DrawBitmap(cached.Image, new SKRect(0, 0, o.Size, o.Size), new SKSamplingOptions(SKFilterMode.Nearest));
+    }
+
+    /// <summary>Owned square bitmap with centered percentage text for a taskbar caption.</summary>
+    public SKBitmap RenderPercentageLabel(int level, int size, bool lightTaskbar)
+    {
+        if (level is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(level));
+        if (size is < 1 or > 128) throw new ArgumentOutOfRangeException(nameof(size));
+        lock (renderGate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            var ink = (lightTaskbar ? SKColors.Black : SKColors.White).WithAlpha(NeutralAlpha(255));
+            return RasterizePercentage(level.ToString(CultureInfo.InvariantCulture) + "%", size, ink, caption: true);
+        }
+    }
+
+    private SKBitmap RasterizePercentage(string text, int size, SKColor color, bool caption)
+    {
+        percentageFont ??= new SKFont(PercentageTypeface(), 168)
+        {
+            Hinting = SKFontHinting.None, Edging = SKFontEdging.Antialias,
+            Subpixel = true, LinearMetrics = true
+        };
+        // A fixed em keeps "0%" and "100%" on the same baseline below the icon.
+        // The ring uses its original narrower fitting box and may shrink three digits.
+        int fontSize = caption ? 84 : 168;
+        SKRect box = default;
+        Span<int> offsets = stackalloc int[4];
+        for (int step = 0; step < 6; step++)
+        {
+            percentageFont.Size = fontSize;
+            box = MeasurePercentageBasic(percentageFont, text, offsets);
+            double fit = Math.Min((caption ? 244d : 160d) / Math.Max(1, box.Width),
+                (caption ? 68d : 120d) / Math.Max(1, box.Height));
+            if (fit >= .98) break;
+            fontSize = Math.Max(8, (int)(fontSize * fit));
+        }
+        percentageMaster ??= new SKBitmap(new SKImageInfo(PercentageMasterSize, PercentageMasterSize,
+            SKColorType.Alpha8, SKAlphaType.Premul));
+        percentageCanvas ??= new SKCanvas(percentageMaster);
+        percentageCanvas.Clear(SKColors.Transparent);
+        using (var ink = new SKPaint { IsAntialias = true, Color = SKColors.White })
+        {
+            float x = 128 - box.MidX, y = 128 - box.MidY;
+            for (int i = 0; i < text.Length; i++)
+                percentageCanvas.DrawText(text[i].ToString(), x + offsets[i], y, SKTextAlign.Left, percentageFont, ink);
+        }
+        percentageCanvas.Flush();
+        byte[] mask = new byte[PercentageMasterSize * PercentageMasterSize];
+        Marshal.Copy(percentageMaster.GetPixels(), mask, 0, mask.Length);
+        // Apply semantic opacity before BOX, once; no gamma correction or
+        // artificial thinning. Premultiply final colour once after reduction.
+        for (int i = 0; i < mask.Length; i++) mask[i] = (byte)((mask[i] * color.Alpha + 127) / 255);
+        if (!percentageFilters.TryGetValue(size, out var filters))
+        {
+            if (percentageFilters.Count >= 8) percentageFilters.Clear();
+            percentageFilters.Add(size, filters = PercentageBoxRanges(size));
+        }
+        var reduced = ReducePercentageMask(mask, size, filters);
+        byte[] pixels = new byte[size * size * 4];
+        for (int i = 0; i < reduced.Length; i++) StorePixel(pixels, i, color, reduced[i]);
+        var image = new SKBitmap(new SKImageInfo(size, size, SKColorType.Bgra8888, SKAlphaType.Premul));
+        Marshal.Copy(pixels, 0, image.GetPixels(), pixels.Length);
+        return image;
     }
 
     private static SKRect MeasurePercentageBasic(SKFont font, string text, Span<int> offsets)

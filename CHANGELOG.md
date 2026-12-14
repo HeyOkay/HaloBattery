@@ -4,6 +4,13 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Show the battery percentage below each taskbar widget icon when a charge
+  is available and the ring does not already display the percentage.
+
 ## [2.1.0] - Unreleased
 
 ### Changed
