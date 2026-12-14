@@ -127,6 +127,66 @@ public sealed class MchoseV9Tests
     }
 
     [Fact]
+    public async Task AsleepWiredReplyChecksReceiverFirstAndFallsBackToCachedGreyOnlyWhenReceiverIsSilent()
+    {
+        var wired = Info(0x0d8c, 0x0343, 0xff90, 1, iface: 0, path: "wired", product: "MCHOSE V9 PRO HEADSET");
+        var dongle = Info(0x291d, 0x385d, 0xff90, 1, iface: 0, path: "dongle", product: "MCHOSE V9 PRO");
+        var steps = new List<HidReplayStep>
+        {
+            // Poll 1: seed a recent live reading from the receiver (80%).
+            Enumerate(0x0d8c),
+            Enumerate(0x291d, dongle),
+            Open(dongle, "p1-dongle"),
+            Send(Packet(64, 0x55, 0x65, 1), "p1-dongle"),
+            Read(64, 500, Packet(64, 0x55, 0x65, 0x50, 0x02), "p1-dongle"),
+            Close("p1-dongle"),
+            // Poll 2: wired answers 0x1A (asleep), receiver answers live 85% -> live receiver wins.
+            Enumerate(0x0d8c, wired),
+            Open(wired, "p2-wired"),
+            Send(Packet(64, 0x55, 0x65, 1), "p2-wired"),
+            Read(64, 500, Packet(64, 0x55, 0x65, 0x00, 0x1a), "p2-wired"),
+            Close("p2-wired"),
+            Enumerate(0x291d, dongle),
+            Open(dongle, "p2-dongle"),
+            Send(Packet(64, 0x55, 0x65, 1), "p2-dongle"),
+            Read(64, 500, Packet(64, 0x55, 0x65, 0x55, 0x02), "p2-dongle"),
+            Close("p2-dongle"),
+            // Poll 3: wired answers 0x1A and receiver is silent -> fall back to cached 85% greyed row.
+            Enumerate(0x0d8c, wired),
+            Open(wired, "p3-wired"),
+            Send(Packet(64, 0x55, 0x65, 1), "p3-wired"),
+            Read(64, 500, Packet(64, 0x55, 0x65, 0x00, 0x1a), "p3-wired"),
+            Close("p3-wired"),
+            Enumerate(0x291d, dongle),
+            Open(dongle, "p3-dongle"),
+            Send(Packet(64, 0x55, 0x65, 1), "p3-dongle"),
+            Read(64, 500, id: "p3-dongle"),
+            Read(64, 500, id: "p3-dongle"),
+            Read(64, 500, id: "p3-dongle"),
+            Close("p3-dongle"),
+        };
+        var test = new MchoseTestTransport(steps);
+        var provider = new MchoseV9Provider(test, test.Clock);
+
+        var seed = Assert.Single(await provider.PollAsync());
+        Assert.Equal((80, true, false), (seed.Level, seed.Online, seed.Asleep));
+
+        test.Clock.Milliseconds += 60_000;
+        var liveReceiver = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("mchose_v9", "MCHOSE V9 Pro", (int?)85, true, false, true, false, false),
+            (liveReceiver.Key, liveReceiver.Name, liveReceiver.Level, liveReceiver.Online,
+             liveReceiver.Charging, liveReceiver.ChargingKnown, liveReceiver.Full, liveReceiver.Asleep));
+
+        test.Clock.Milliseconds += 60_000;
+        var fallbackAsleep = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("mchose_v9", "MCHOSE V9 Pro (wired)", (int?)85, false, false, false, true),
+            (fallbackAsleep.Key, fallbackAsleep.Name, fallbackAsleep.Level, fallbackAsleep.Online,
+             fallbackAsleep.Charging, fallbackAsleep.Full, fallbackAsleep.Asleep));
+        Assert.Contains("  -> mchose_v9 asleep (status=0x1a); keeping 85% greyed", provider.Diagnostics);
+        test.Complete();
+    }
+
+    [Fact]
     public async Task SleepStatus1AKeepsLastLiveReadingGreyedAndNeverInventsZeroWithoutPriorReading()
     {
         var ff90 = Info(0x291d, 0x385d, 0xff90, 1, iface: 0, path: "ff90", product: "MCHOSE V9 PRO");

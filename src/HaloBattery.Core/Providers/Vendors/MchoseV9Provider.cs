@@ -61,6 +61,7 @@ public sealed class MchoseV9Provider(IHidTransport transport, IClock? clock = nu
         {
             diagnostics.Clear(); cancellationToken.ThrowIfCancellationRequested();
             bool anyPresent = false;
+            string? asleepDisplayName = null;
             foreach (var (vendorId, productId) in Targets)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -104,19 +105,9 @@ public sealed class MchoseV9Provider(IHidTransport transport, IClock? clock = nu
                         int status = got.Value.Status;
                         if (status == 0x1a)
                         {
-                            if (lastLive is { } kept)
-                            {
-                                double age = clock.UnixSeconds - kept.When;
-                                if (age >= 0 && age < KeptReadingMaxAgeSeconds)
-                                {
-                                    diagnostics.Add($"  -> mchose_v9 asleep (status=0x{status:x2}); keeping {kept.Level}% greyed");
-                                    return [new("mchose_v9", displayName, kept.Level, false, false, Name, Kind: "headset", Asleep: true)];
-                                }
-                                lastLive = null;
-                                diagnostics.Add($"  -> mchose_v9 asleep (status=0x{status:x2}); prior {kept.Level}% expired");
-                                break;
-                            }
-                            diagnostics.Add($"  -> mchose_v9 asleep (status=0x{status:x2}); no prior reading");
+                            // Keep checking the remaining transport (e.g. receiver after an asleep
+                            // wired reply) so a live reading still wins over a greyed cached row.
+                            asleepDisplayName ??= displayName;
                             break;
                         }
                         // Status byte mapping: PR #248 and #326 observed 0x00 on external power over
@@ -134,8 +125,27 @@ public sealed class MchoseV9Provider(IHidTransport transport, IClock? clock = nu
                     }
                 }
             }
+            cancellationToken.ThrowIfCancellationRequested();
+            if (asleepDisplayName is not null)
+            {
+                if (lastLive is { } kept)
+                {
+                    double age = clock.UnixSeconds - kept.When;
+                    if (age >= 0 && age < KeptReadingMaxAgeSeconds)
+                    {
+                        diagnostics.Add($"  -> mchose_v9 asleep (status=0x1a); keeping {kept.Level}% greyed");
+                        return [new("mchose_v9", asleepDisplayName, kept.Level, false, false, Name, Kind: "headset", Asleep: true)];
+                    }
+                    lastLive = null;
+                    diagnostics.Add($"  -> mchose_v9 asleep (status=0x1a); prior {kept.Level}% expired");
+                }
+                else
+                {
+                    diagnostics.Add("  -> mchose_v9 asleep (status=0x1a); no prior reading");
+                }
+            }
             if (!anyPresent) lastLive = null;
-            cancellationToken.ThrowIfCancellationRequested(); return [];
+            return [];
         }
         finally { pollGate.Release(); }
     }
