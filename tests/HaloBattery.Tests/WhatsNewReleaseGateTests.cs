@@ -8,17 +8,17 @@ public sealed class WhatsNewReleaseGateTests
 {
     [Theory]
     [InlineData(null)]
-    [InlineData("v2.0.0")]
-    [InlineData("pre-2.0.0-abcdef1-123-1")]
+    [InlineData("v2.1.0")]
+    [InlineData("pre-2.1.0-abcdef1-123-1")]
     public async Task CurrentReviewedReleasePassesWithCanonicalSummary(string? tag)
     {
         using var fixture = new Fixture();
         var result = await fixture.Run(tag: tag);
         Assert.True(result.ExitCode == 0, result.Diagnostics);
         using var json = JsonDocument.Parse(result.Output);
-        Assert.Equal("2.0.0", json.RootElement.GetProperty("Version").GetString());
+        Assert.Equal("2.1.0", json.RootElement.GetProperty("Version").GetString());
         Assert.True(json.RootElement.GetProperty("Passed").GetBoolean());
-        Assert.Equal("https://github.com/HeyOkay/HaloBattery/releases/tag/v2.0.0",
+        Assert.Equal("https://github.com/HeyOkay/HaloBattery/releases/tag/v2.1.0",
             json.RootElement.GetProperty("NotesUrl").GetString());
         Assert.Equal(12, json.RootElement.GetProperty("Languages").GetArrayLength());
         Assert.Equal(2, json.RootElement.GetProperty("Sections").GetArrayLength());
@@ -58,10 +58,11 @@ public sealed class WhatsNewReleaseGateTests
     }
 
     [Theory]
-    [InlineData("v2.0.1", null)]
-    [InlineData("pre-2.0.1-abcdef1-123-1", null)]
-    [InlineData("pre-2.0.0-INVALID-123-1", null)]
-    [InlineData(null, "2.0.1")]
+    [InlineData("v2.0.0", null)]
+    [InlineData("v2.1.1", null)]
+    [InlineData("pre-2.1.1-abcdef1-123-1", null)]
+    [InlineData("pre-2.1.0-INVALID-123-1", null)]
+    [InlineData(null, "2.1.1")]
     public async Task RequestedVersionAndTagsMustAgreeWithCanonical(string? tag, string? version)
     {
         using var fixture = new Fixture();
@@ -140,11 +141,11 @@ public sealed class WhatsNewReleaseGateTests
                     File.WriteAllText(catalogPath, catalog.ToJsonString()); break;
                 case "stale-marker": item.Value = "The draft is ready"; break;
                 case "hash-change": File.WriteAllText(Path.Combine(directory, "CHANGELOG.md"),
-                        File.ReadAllText(Path.Combine(directory, "CHANGELOG.md")).Replace("## [2.0.0]", "## [2.0.0]\n\nChanged after review.")); break;
-                case "duplicate-changelog": File.AppendAllText(Path.Combine(directory, "CHANGELOG.md"), "\n## [2.0.0]\nDuplicate\n"); break;
+                        File.ReadAllText(Path.Combine(directory, "CHANGELOG.md")).Replace("## [2.1.0]", "## [2.1.0]\n\nChanged after review.")); break;
+                case "duplicate-changelog": File.AppendAllText(Path.Combine(directory, "CHANGELOG.md"), "\n## [2.1.0]\nDuplicate\n"); break;
                 case "future-canonical":
                     string props = Path.Combine(directory, "Directory.Build.props");
-                    File.WriteAllText(props, File.ReadAllText(props).Replace("<HaloBatteryReleaseVersion>2.0.0</HaloBatteryReleaseVersion>", "<HaloBatteryReleaseVersion>2.0.1</HaloBatteryReleaseVersion>")); break;
+                    File.WriteAllText(props, File.ReadAllText(props).Replace("<HaloBatteryReleaseVersion>2.1.0</HaloBatteryReleaseVersion>", "<HaloBatteryReleaseVersion>2.1.1</HaloBatteryReleaseVersion>")); break;
                 case "dtd":
                     File.WriteAllText(Manifest, "<!DOCTYPE WhatsNewRelease [<!ENTITY x 'unsafe'>]>" + root);
                     return;

@@ -29,7 +29,10 @@ public sealed class WhatsNewReleaseContractTests
         Assert.Equal(new[] { 3, 2 }, payload.Sections.Select(section => section.Items.Count));
         Assert.Equal(new[] { localizer.Translate("whatsnew.changed", language), localizer.Translate("whatsnew.fixed", language) },
             payload.Sections.Select(section => section.Heading));
-        Assert.Equal("https://github.com/HeyOkay/HaloBattery/releases/tag/v" + ApplicationVersion.Current, payload.NotesUri.AbsoluteUri);
+        Assert.Equal(ApplicationVersion.Channel == "pre-release"
+            ? "https://github.com/HeyOkay/HaloBattery/blob/pre-release/CHANGELOG.md#210---unreleased"
+            : "https://github.com/HeyOkay/HaloBattery/releases/tag/v" + ApplicationVersion.Current,
+            payload.NotesUri.AbsoluteUri);
         var items = payload.Sections.SelectMany(section => section.Items).ToArray();
         Assert.All(items, item =>
         {
@@ -91,9 +94,10 @@ public sealed class WhatsNewReleaseContractTests
     }
 
     [Theory]
-    [InlineData("2.0.0", true)]
-    [InlineData("2.0.1", false)]
-    [InlineData("2.1.0", false)]
+    [InlineData("2.1.0", true)]
+    [InlineData("2.0.0", false)]
+    [InlineData("2.1.1", false)]
+    [InlineData("2.2.0", false)]
     public async Task OrdinaryBuildGateRejectsAVersionBumpWithoutNewNotes(string version, bool success)
     {
         var start = new ProcessStartInfo("dotnet")
