@@ -8,7 +8,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- Device cards and tray menus no longer open behind an auto-hide taskbar.
+- Device cards and tray menus opened while an auto-hide taskbar is visible no
+  longer appear behind it.
 
 ## [2.1.0] - Unreleased
 
