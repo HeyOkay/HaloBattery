@@ -249,6 +249,8 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [CIDOO QK61](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [CM81 Zeno](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Corsair K65 PLUS Wireless](protocols.md#corsair-k65-plus-wireless) | Slipstream receiver | Not reported | Unverified |  |
+| [DAREU A84](protocols.md#dareu-ek75-pro-and-a84) | Wired or 2.4 GHz | Not reported | Unverified |  |
+| [DAREU EK75 Pro](protocols.md#dareu-ek75-pro-and-a84) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [Epomaker G84 HE](protocols.md#royuan-24-ghz-keyboards-31514011) | 2.4 GHz receiver | USB-inferred | Partial | Sleeping or charging can distort cached level; USB level withheld. |
 | [EPOMAKER Galaxy100](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [EPOMAKER P75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |

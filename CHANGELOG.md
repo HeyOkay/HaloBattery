@@ -26,6 +26,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - 8BitDo Retro 87 Mechanical Keyboard on its 2.4 GHz receiver or USB cable
   (shown charging on the cable). Unverified on hardware in Halo; ported from
   BatteryHub, which tested both connections.
+- DAREU EK75 Pro keyboard on its 2.4 GHz receiver or USB cable, with charging,
+  and the DAREU A84 keyboard (level only). Unverified on hardware in Halo;
+  ported from BatteryHub, which tested the EK75 Pro on both connections.
 
 ## [2.1.0] - Unreleased
 

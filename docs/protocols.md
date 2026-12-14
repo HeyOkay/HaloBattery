@@ -3108,6 +3108,33 @@ capture of 8BitDo Ultimate Software V2 and tested both ids on Windows 11. The
 Retro 18 Numpad (`5204`) did not answer these requests there and is not read.
 Source: BatteryHub `src/drivers/eightbitdo.cpp`, `docs/8bitdo_retro87.md`.
 
+### DAREU EK75 Pro and A84
+
+- **EK75 Pro**, 2.4 GHz receiver `260D:0042` or USB cable `260D:0046`. DAREU's
+  web-driver "Togran" protocol (dr.dareu.com, `js/device/ohiddevice.js`): a
+  65-byte feature report `0A` on the consumer-control collection `000C:0001`,
+  read only when exactly one such collection exists for the id.
+
+      request  0A <slot << 4> <len> <class> <cmd> 00 ..   then GET_FEATURE 0A, up to 15 times 30 ms apart,
+      reply    0A <x2> .. <class> <cmd> ..                until (byte 1 & 0F) = 2 and class/cmd echo
+      slot list   slot 0, len 6, class 00, cmd A0   reply [7] = count, then per slot from [8]: present, pid hi, pid lo
+      battery     slot n, len 4, class 07, cmd 80   reply [7] status (1 = charging), [8] level, [9] maximum (0 = 100)
+
+  The cable answers the battery request on slot 0 and is asked first; the
+  receiver lists its slots and only a slot holding device `0046` (the EK75 Pro)
+  is read, so other paired devices are left alone. Level = `[8] * 100 /
+  maximum`; a level above the maximum is refused. Both share one key.
+  BatteryHub tested battery and charging on both ids.
+- **A84**, `260D:0022` (BatteryHub: untested). The official "DAREU A84 THREE
+  MODE MECHANICAL KEYBOARD V1.6" driver's launcher sends one command on
+  interface 0's keyboard collection (`0001:0006`, 65-byte feature report):
+  `SET_FEATURE 00 04 F6 00 ..`, then discards three `GET_FEATURE 0` reads (10 ms
+  apart) and reads up to three more until byte 15 is nonzero; byte 5 is the
+  level in percent. No charging state.
+
+Source: BatteryHub `src/drivers/dareu.cpp`. BatteryHub's tests have no frames for
+these two paths, so Halo's tests build the replies from its parser.
+
 ## Additional enabled device protocols
 
 ### Standard HID battery
