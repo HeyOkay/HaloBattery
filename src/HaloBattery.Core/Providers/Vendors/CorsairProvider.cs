@@ -136,6 +136,17 @@ public sealed partial class CorsairProvider : IDeviceProvider
                 result.Add(new($"corsair:void:{pid:x4}", name, got.Value.Level, got.Value.Charging, true, Name, Kind: "headset")); break;
             }
         }
+        foreach (ushort pid in VoidFamilyPids)
+        {
+            var vend = infos.Where(i => i.ProductId == pid && !Seen(i) && i.UsagePage == 0xffc5 && i.Usage == 1).OrderBy(i => i.InterfaceNumber);
+            foreach (var d in vend)
+            {
+                token.ThrowIfCancellationRequested(); Mark(d); Note($"[Corsair] pid={pid:x4} Void family iface={d.InterfaceNumber}");
+                var got = QueryVoid(d.Path, token); if (got is null) continue;
+                string name = d.Product?.Trim() is { Length: > 0 } product ? product : VoidFamilyName;
+                result.Add(new($"corsair:void:{pid:x4}", name, got.Value.Level, got.Value.Charging, true, Name, Kind: "headset")); break;
+            }
+        }
         token.ThrowIfCancellationRequested(); return result;
     }
 
