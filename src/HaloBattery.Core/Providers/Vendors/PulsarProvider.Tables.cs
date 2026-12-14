@@ -58,6 +58,9 @@ public sealed partial class PulsarProvider
             // ff02:0002 collection on interface 1 next to ff03-ff05. The product string names no
             // brand, so the receiver may ship with other mice: a neutral name.
             [0xf53c] = "Compx 2.4 GHz mouse",
+            // #761: the same mouse on its USB cable ("Compx" / "2.4G Dual Mode Mouse"), with the same
+            // ff02:0002 collection on interface 1. It shares one icon with the F53C receiver.
+            [0xf59a] = "Compx 2.4 GHz mouse (wired)",
         },
         [0x35bb] = new Dictionary<ushort, string>
         {
@@ -160,6 +163,8 @@ public sealed partial class PulsarProvider
         // #526: the Mercury X Pro on its cable keeps the 4K receiver's icon.
         ["pulsar:3554f549"] = "pulsar:3554f54b",
         ["pulsar:373b104b"] = "pulsar:373b1040",
+        // #761: the ARDOR GAMING Impact PRO on its cable keeps the F53C receiver's icon.
+        ["pulsar:3554f59a"] = "pulsar:3554f53c",
     };
     public static IReadOnlyDictionary<(ushort Vid, ushort Pid), string> Kinds { get; } = new Dictionary<(ushort, ushort), string>
     {

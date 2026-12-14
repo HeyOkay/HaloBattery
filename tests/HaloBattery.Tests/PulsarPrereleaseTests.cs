@@ -323,6 +323,31 @@ public sealed class PulsarPrereleaseTests
         Assert.Equal("pulsar:3554f54b", provider.LegacyKeyAliases["pulsar:3554f549"]);
     }
 
+    // ---------------------------------------------------------------- #761 ARDOR GAMING Impact PRO
+
+    [Fact]
+    public async Task TheArdorImpactProOnItsCableKeepsTheReceiversIconLiveAndCharging()
+    {
+        // #761: with the cable in, the mouse is 3554:f59a ("2.4G Dual Mode Mouse") and its
+        // F53C receiver stops answering. The reporter's test build 1 showed the receiver's last
+        // level greyed ("asleep"); the cable's own reading now takes the receiver's icon.
+        var bus = new Bus { OutputLength = 17 };
+        var receiver = Plug(bus, 0x3554, 0xf53c, Reply(93, 0, 4110));
+        var provider = bus.Provider();
+        var first = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pulsar:3554f53c", "Compx 2.4 GHz mouse", (int?)93, false), (first.Key, first.Name, first.Level, first.Charging));
+
+        bus.Replies(receiver[5]); var cable = Plug(bus, 0x3554, 0xf59a, Reply(94, 1, 4150));
+        var onCable = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pulsar:3554f53c", "Compx 2.4 GHz mouse (wired)", (int?)94, true, true), (onCable.Key, onCable.Name, onCable.Level, onCable.Charging, onCable.Online));
+        Assert.Equal("pulsar:3554f53c", provider.LegacyKeyAliases["pulsar:3554f59a"]);
+
+        bus.Infos.RemoveAll(i => i.ProductId == 0xf59a); bus.Replies(receiver[5], Reply(92, 0, 4100));
+        var back = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pulsar:3554f53c", "Compx 2.4 GHz mouse", (int?)92, false, true), (back.Key, back.Name, back.Level, back.Charging, back.Online));
+        Assert.Single(bus.SentTo(cable[5]));
+    }
+
     [Fact]
     public async Task Me5ReceiverSkipsTheEchoAndANonBooleanFlag()
     {
