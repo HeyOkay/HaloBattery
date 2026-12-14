@@ -93,7 +93,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
             Note($"[Corsair] pid={pid:x4} '{name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
             if (diagnostic) ProbeCaps(mine, token);
             int? chargeState = null; bool askCharge = HasLegacyCharge(pid);
-            var reply = QueryLegacy(d.Path, diagnostic, token, askCharge ? dev => chargeState = QueryLegacyCharge(dev, diagnostic, token) : null);
+            var reply = QueryLegacy(d.Path, diagnostic, token, askCharge ? (dev, level) => chargeState = QueryLegacyCharge(dev, level, diagnostic, token) : null);
             if (reply is null && diagnostic) ProbeMatrix(mine, ControlInterface(pid), token);
             if (ParseLevel(reply) is not int level) continue;
             if (!askCharge) { result.Add(new($"corsair:{pid:x4}", name, level, false, true, Name, Kind: "headset")); continue; }
@@ -171,7 +171,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
     {
         for (int i = 0; i < 4; i++) { var r = Read(dev, 64, 30, token); if (r.Length == 0) return; if (diagnostic) Note($"  [drain{label}] {Hex(r)}"); }
     }
-    private int? QueryLegacyCharge(IHidDevice dev, bool diagnostic, CancellationToken token)
+    private int? QueryLegacyCharge(IHidDevice dev, byte[] level, bool diagnostic, CancellationToken token)
     {
         // A failed charge ask must not cost the level that was already read.
         try
@@ -181,13 +181,19 @@ public sealed partial class CorsairProvider : IDeviceProvider
             for (int i = 0; i < 3; i++)
             {
                 var r = Read(dev, 64, 500, token); if (r.Length == 0) break;
-                Note($"  charge reply: {Hex(r)}"); if (ParseLegacyChargeState(r) is int state) return state;
+                Note($"  charge reply: {Hex(r)}"); if (ParseLegacyChargeState(r) is not int state) continue;
+                // The 0x10 reply has the level reply's header and no property echo. A repeat of the
+                // level frame just read (raw 0-3) is most likely a second answer to a level ask that
+                // slipped past the drain, so it is skipped; a late level reply with another value
+                // can't be told apart and is taken as the state (docs/protocols.md, HS80 MAX v2).
+                if (RepeatsLevelReply(r, level)) { Note("  charge: repeats the level reply, skipped"); continue; }
+                return state;
             }
         }
         catch (Exception e) when (IsIo(e)) { Note("  charge query error: " + e.Message); return null; }
         Note("  charge: no usable answer"); return null;
     }
-    private byte[]? QueryLegacy(byte[] path, bool diagnostic, CancellationToken token, Action<IHidDevice>? afterLevel = null)
+    private byte[]? QueryLegacy(byte[] path, bool diagnostic, CancellationToken token, Action<IHidDevice, byte[]>? afterLevel = null)
     {
         IHidDevice? dev = null;
         try
@@ -212,7 +218,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
                 if (r.Length == 0) { Note($"  attempt {attempt + 1}: no reply"); continue; }
                 if (diagnostic) Note($"  attempt {attempt + 1} reply ({(Now() - t0) * 1000:0} ms): {Hex(r)}");
                 else Note($"  attempt {attempt + 1} reply: {Hex(r)}");
-                if (ParseLevel(r) is not null) { afterLevel?.Invoke(dev); return r; }
+                if (ParseLevel(r) is not null) { afterLevel?.Invoke(dev, r); return r; }
                 if (diagnostic) Drain(dev, diagnostic, token, " between attempts");
             }
             Note("  no usable level in the replies"); return diagnostic ? ProbeFallback(dev, token) : null;

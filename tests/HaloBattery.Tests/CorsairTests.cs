@@ -107,6 +107,32 @@ public sealed class CorsairTests
         Assert.Equal((84, false), (r.Level, r.ChargingKnown)); test.Complete();
     }
 
+    // Review on #805: the 0x10 reply has the level reply's header and no property echo, so a late
+    // level reply of raw 0-3 looks like a state. A repeat of the level frame just read (here raw 2,
+    // a 0 % level) is skipped, and the next read supplies the state.
+    [Fact]
+    public async Task Hs80MaxV2SkipsALateRepeatOfALowLevelReplyWhereTheChargeStateIsExpected()
+    {
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps);
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(2)));
+        steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10)));
+        steps.Add(Read(64, 500, LegacyReply(2))); steps.Add(Read(64, 500, LegacyReply(1))); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((0, true, false, true), (r.Level, r.Charging, r.Full, r.ChargingKnown)); test.Complete();
+    }
+
+    // The documented limit: a late level reply whose value differs from the one just read (raw 1
+    // after raw 3) can't be told from a charge reply, so this poll shows charging.
+    [Fact]
+    public async Task Hs80MaxV2TakesALateLowLevelReplyWithANewValueAsTheChargeState()
+    {
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps);
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(3)));
+        steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10))); steps.Add(Read(64, 500, LegacyReply(1))); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((0, true, false, true), (r.Level, r.Charging, r.Full, r.ChargingKnown)); test.Complete();
+    }
+
     [Theory]
     [InlineData(0, 0)] [InlineData(3, 3)] [InlineData(4, null)] [InlineData(840, null)]
     public void LegacyChargeStateTakesOnlyTheFourStates(int raw, int? expected)
@@ -114,6 +140,16 @@ public sealed class CorsairTests
         Assert.Equal(expected, CorsairProvider.ParseLegacyChargeState(LegacyReply((ushort)raw)));
         var refused = LegacyReply((ushort)raw); refused[3] = 5; Assert.Null(CorsairProvider.ParseLegacyChargeState(refused));
         Assert.False(CorsairProvider.HasLegacyCharge(0x0a97)); Assert.True(CorsairProvider.HasLegacyCharge(0x2a1a));
+    }
+
+    [Fact]
+    public void LegacyChargeRepeatCheckComparesTheWholeSixByteLevelFrame()
+    {
+        Assert.True(CorsairProvider.RepeatsLevelReply(LegacyReply(2), LegacyReply(2)));
+        Assert.False(CorsairProvider.RepeatsLevelReply(LegacyReply(1), LegacyReply(2)));
+        Assert.False(CorsairProvider.RepeatsLevelReply(LegacyReply(2), LegacyReply(0x0102)));
+        var other = LegacyReply(2); other[1] = 0; Assert.False(CorsairProvider.RepeatsLevelReply(other, LegacyReply(2)));
+        Assert.False(CorsairProvider.RepeatsLevelReply(LegacyReply(2).AsSpan(0, 5), LegacyReply(2)));
     }
 
     [Fact]

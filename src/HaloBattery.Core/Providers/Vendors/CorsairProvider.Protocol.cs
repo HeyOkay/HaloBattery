@@ -31,10 +31,19 @@ public sealed partial class CorsairProvider
     // in reply byte 4; stats.go: 0 and 2 not charging, 1 charging, 3 full). Only the HS80 MAX v2
     // asks it for now, because its reporter can test it; the others keep the level-only poll.
     public static bool HasLegacyCharge(int pid) => pid == 0x2a1a;
-    /// <summary>The 0x10 reply: the same <c>.. .. 02 00 &lt;value:2 LE&gt;</c> frame as the level,
-    /// accepted only for the four known states so a late level reply (raw 1-1000) is never one.</summary>
+    /// <summary>The 0x10 reply: the same <c>01 01 02 00 &lt;value:2 LE&gt;</c> frame as the level,
+    /// accepted only for the four known states (0-3).</summary>
+    /// <remarks>Limit: the reply doesn't echo the property (OpenLinkHub's transfer just reads byte 4
+    /// of whatever comes back), so nothing in it tells a charge state from a late level reply. A late
+    /// level reply of raw 4-1000 is refused here, but one of raw 0-3 (a level of 0 %) reads as a state.
+    /// <see cref="RepeatsLevelReply"/> skips the common case, a second answer to a level ask carrying
+    /// the value just read; a late reply whose value differs still passes (docs/protocols.md).</remarks>
     public static int? ParseLegacyChargeState(ReadOnlySpan<byte> r)
     { if (r.Length < 6 || r[2] != 2 || r[3] != 0) return null; int v = r[4] | r[5] << 8; return v <= 3 ? v : null; }
+    /// <summary>True when a charge candidate repeats the level reply's frame (header and value,
+    /// bytes 0-5): a late second answer to a level ask, not a charge state.</summary>
+    public static bool RepeatsLevelReply(ReadOnlySpan<byte> candidate, ReadOnlySpan<byte> level)
+        => candidate.Length >= 6 && level.Length >= 6 && candidate[..6].SequenceEqual(level[..6]);
     public static IReadOnlyDictionary<ushort, string> BragiPids { get; } = new Dictionary<ushort, string>
     {
         [0x1b7f] = "Corsair Dark Core RGB Pro SE", [0x1bb5] = "Corsair M65 RGB Ultra Wireless",
