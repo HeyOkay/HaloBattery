@@ -3069,6 +3069,24 @@ where the community tool first verified this query, is not read by BatteryHub
 and is not claimed. Source: BatteryHub `src/drivers/cherry.cpp`,
 `tests/cherry_driver_test.cpp`.
 
+### I-CHIP keyboard receiver
+
+**Connection:** 2.4 GHz receiver `056D:C077` (Yunzii B87, MageGee Light87 and
+other boards on the same I-CHIP dongle), interface 1, vendor collection
+`FF00:0001` with 64-byte input and output reports.
+
+    request  0A 05 00 .. 00            report id 0A, 64 bytes
+    reply    0A 05 .. <level> <volt>   level at byte 14 (1..100), voltage at byte 15 in 100 mV steps
+
+Other input reports are skipped for up to 500 ms. The receiver answers from the
+level the keyboard last reported when it connected, so the reading can be stale
+until the keyboard reconnects, and it says nothing about sleep or charging:
+charging is unknown, and a silent receiver shows nothing. The product string is
+used as the name unless it only says "receiver". BatteryHub took the protocol
+from jordan-lee-code/yunzii-applet `battery_reader.py` (confirmed there on a
+Yunzii B87) and did not test it itself. Source: BatteryHub
+`src/drivers/ichip_keyboard.cpp`, `tests/ichip_keyboard_driver_test.cpp`.
+
 ## Additional enabled device protocols
 
 ### Standard HID battery

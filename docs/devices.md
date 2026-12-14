@@ -255,6 +255,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [EPOMAKER TIDE 75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Essential75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [GANSS GS3075T](protocols.md#ganss-gs3075t) | 2.4 GHz receiver | Reported | Verified |  |
+| [I-CHIP receiver keyboards (Yunzii B87, MageGee Light87)](protocols.md#i-chip-keyboard-receiver) | 2.4 GHz receiver | Not reported | Unverified | The receiver repeats the level from the last reconnect. |
 | [IO Custom 68](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [JZM5](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Keychron K5 Max](protocols.md#keychron-additions) | Receiver or USB | Reported | Unverified |  |

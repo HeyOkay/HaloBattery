@@ -20,6 +20,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - CHERRY MX-LP 2.1 Compact Wireless on its 2.4 GHz dongle or USB cable, with
   the USB-powered state shown as charging. Unverified on hardware in Halo;
   ported from BatteryHub, which tested both connections.
+- Keyboards on the I-CHIP 2.4 GHz receiver (Yunzii B87, MageGee Light87 and
+  others). Battery level only, as last reported by the keyboard. Unverified on
+  hardware; ported from BatteryHub.
 
 ## [2.1.0] - Unreleased
 
