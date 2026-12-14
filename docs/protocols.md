@@ -2833,7 +2833,7 @@ Battery** - none of the four was on hand.
 **Connection:** USB cable (`17EF:6197`) or 2.4 GHz receiver (`17EF:6198`), interface 1, vendor collection `FF1C:0092` (64-byte input/output reports).
 
 The [Lenovo Legion M410 definition](../src/HaloBattery.Core/Providers/Definitions/lenovo_m410.json)
-uses the Evision-family 64-byte `FF1C:0092` output/input exchange on report ID `0x04`:
+uses the [Evision-family](#evision-family-receivers) 64-byte `FF1C:0092` output/input exchange on report ID `0x04`:
 bytes 1-2 hold the little-endian 16-bit sum of bytes 3..63, byte 3 is command `0x1A`,
 and byte 4 is the transport target flag (`0x38` on the wired `6197` device, `0x18` on
 the `6198` receiver). Replies match `04 .. .. 1A <flag> 00 00`; byte 7 values `0xFE`
