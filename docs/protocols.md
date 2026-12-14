@@ -2991,6 +2991,66 @@ mouse may need the link poke and up to six 120 ms retries; while it sleeps the
 last reading stays greyed for up to 10 minutes. Only the four listed PIDs are
 claimed. Source: BatteryHub `src/drivers/piao.cpp`.
 
+## Ported BatteryHub keyboards
+
+Clean-room ports of BatteryHub 1.1.4 (krisgfx9/Wireless-Device-Battery-Monitor,
+commit `1f964ae1`, GPL-3.0), used as a protocol reference only: no BatteryHub code
+or comments were copied. Each section says what BatteryHub reports as tested on
+hardware. **Halo has not tested any of these devices**; every row is Unverified
+until an owner confirms it.
+
+### SONiX keyboard dongles
+
+**Connection:** the keyboard's own 2.4 GHz dongle, vendor collection
+`FF60:0061` with 33-byte input and output reports (report id 0 + 32 bytes).
+The dongle ids are BatteryHub's `kDongles` table in `src/drivers/sonix.cpp`
+that no other Halo reader claims:
+
+- interface 3: `0C45:FDFD` AJAZZ AK820 Pro
+- interface 2: `342D:E489` EPOMAKER Galaxy100
+- any interface: `342D:E479` EPOMAKER P75, `E485` Royal Kludge R75, `E4BC`
+  Redragon Arlokks K742B, `E4C2` and `E4C5` M1 V5 VIA, `E407` WEIKAV Lucky65 V2,
+  `E51A` NUT65, `E487` RK 2.4G Dongle, `E537` WEIKAV MAX102, `E49F` Spade65,
+  `E471` EPOMAKER TIDE 75, `EA80` IO Custom 68; `388D:0003` Lofree Flow2;
+  `0DB0:0CA0` MSI FORGE TKL W FRIEREN EDITION, `0DB0:8A8F` MSI FORGE GK600 TKL
+  WIRELESS; `36B0:30BD` Essential75, `3122` CIDOO QK104 PRO, `3035` CIDOO QK61,
+  `3005` Linky87, `2003` "wireless 2.4G Dongle"; `19F5:3245` NuPhy Air75 V2,
+  `32F5` NuPhy Halo75 V2; `362D:D028` SKN Qinglong, `D030` Lemokey Link, `D101`
+  Wireless Link, `D107` JZM5; `373B:111F` ATK A87 Pro, `1053` MAD60, `1151`
+  ATK A98 Pro, `1193` REKT Hiro 60, `11FF` ATK YOGO 75 PRO; `55D4:0664`
+  W-SOFLE; `FFFE:003D` CM81 Zeno, `0047` Vortex NS75; `6D66:8888` Zoom75,
+  `8572` Meletrix Zoom64.
+
+One read-only request; the reply is recognised by its echoed first three bytes
+(the checksum is not checked), as BatteryHub and the AK820 tools do:
+
+    request  00 | 20 01 00 .. 00 21     byte 32 = byte sum of the 31 bytes before it
+    reply         20 01 00 <level> ...  level in percent
+
+A level of 0 means the keyboard is off, out of range or not in 2.4 GHz mode;
+then, or when the dongle stays silent for 500 ms (asked once more, because the
+first request after idle can be lost), nothing is shown, or the last level for
+up to 30 minutes, greyed as asleep. There is no charging field. On the AK820 Pro
+dongle only, a missing or zero level is followed by AJAZZ's web-driver
+`GET_DEVICE_INFO` on the same collection, two 24-byte reads:
+
+    request  00 | AA 10 18 <addr lo> <addr hi> 00 <last> 00 ..   addr 0, then addr 24 with last = 1
+    reply         55 10 18 <addr lo> <addr hi> .. .. .. <24 data bytes>
+
+In the 48 joined data bytes, byte 16 is the work mode (0..3), 17 the level
+(1..100) and 18 the charging flag.
+
+BatteryHub marks every one of these ids hardware untested. Most were added by its
+device-request bot because the dongle's HID layout matched and the vendor already
+had a SONiX entry; `FF60:0061` with 33-byte reports is also the generic QMK/VIA
+raw-HID channel, so an owner's confirmation matters more than usual here. The
+`20 01` exchange itself is confirmed on other SONiX dongles (AJAZZ AK820 MAX and
+EPOMAKER EA75 in BatteryHub, ATTACKSHARK X66 and AULA F108 Pro in Halo), and the
+GET_DEVICE_INFO fallback on an AK820 Max Plus (BatteryHub issue 2854, reporter's
+capture). The shared receivers `05AC:024F`, `0C45:FEFE` and `342D:E411` stay
+with their existing Halo readers. Source: BatteryHub `src/drivers/sonix.cpp`
+and `tests/sonix_driver_test.cpp`.
+
 ## Additional enabled device protocols
 
 ### Standard HID battery

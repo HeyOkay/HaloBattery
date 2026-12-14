@@ -219,6 +219,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | Device | Connection | Charging | Status | Notes |
 |---|---|---|---|---|
 | [AJAZZ AK820 Max Plus](protocols.md#semico) | 2.4 GHz receiver or USB | USB-inferred | Unverified |  |
+| [AJAZZ AK820 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Varies | Unverified | Charging only from the AJAZZ device-info reply. |
 | [AJAZZ AK992](protocols.md#evision-family-receivers) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Alienware Pro Wireless Gaming Keyboard](protocols.md#alienware-pro-wireless-gaming-keyboard) | 2.4 GHz receiver | Reported | Verified |  |
 | [ASUS ROG Azoth](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Verified |  |
@@ -229,7 +230,10 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [ASUS ROG Strix Morph 96 Wireless](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Verified |  |
 | [ASUS ROG Strix Scope II 96 / RX Wireless](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Likely |  |
 | [ASUS ROG Strix Scope RX TKL Wireless / Deluxe](protocols.md#asus-rog-keyboards-on-their-own-dongle) | 2.4 GHz receiver | Reported | Partial | Deluxe confirmed; cable is not a battery connection. |
+| [ATK A87 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [ATK A98 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [ATK V75X](protocols.md#atk-v75x) | 2.4 GHz receiver or USB | Reported | Verified | One active ATK or VGN keyboard is read at a time. |
+| [ATK YOGO 75 PRO](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [ATK Z87](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Attack Shark X66](protocols.md#attackshark-x66) | 2.4 GHz receiver | Not reported | Verified |  |
 | [Attack Shark X820 Ultra](protocols.md#attack-shark-r5-ultra) | 2.4 GHz receiver | Not reported | Verified |  |
@@ -239,25 +243,46 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [AULA F87 Pro V2C](protocols.md#aula-keyboards) | 2.4 GHz receiver | Not reported | Verified |  |
 | [AULA F99 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard; charging unconfirmed. |
 | [CHERRY MX 3.0S Wireless](protocols.md#cherry-mx-30s-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |
+| [CIDOO QK104 PRO](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [CIDOO QK61](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [CM81 Zeno](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Corsair K65 PLUS Wireless](protocols.md#corsair-k65-plus-wireless) | Slipstream receiver | Not reported | Unverified |  |
 | [Epomaker G84 HE](protocols.md#royuan-24-ghz-keyboards-31514011) | 2.4 GHz receiver | USB-inferred | Partial | Sleeping or charging can distort cached level; USB level withheld. |
+| [EPOMAKER Galaxy100](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [EPOMAKER P75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Epomaker TH80 ISO and compatible ROYUAN keyboards](protocols.md#royuan-24-ghz-keyboards-31514011) | 2.4 GHz receiver or USB | USB-inferred | Partial | TH80 ISO level confirmed; receiver charging unknown. |
+| [EPOMAKER TIDE 75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [Essential75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [GANSS GS3075T](protocols.md#ganss-gs3075t) | 2.4 GHz receiver | Reported | Verified |  |
+| [IO Custom 68](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [JZM5](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Keychron K5 Max](protocols.md#keychron-additions) | Receiver or USB | Reported | Unverified |  |
 | [Keychron Q6 Ultra 8K](protocols.md#keychron-additions) | Receiver or USB | Reported | Unverified |  |
+| [Lemokey Link receiver keyboards](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [LEOBOG Hi75C Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | Compatible Compx receiver | Reported | Unverified | Only the compatible receiver variant is read. |
+| [Linky87](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Lofree Flow Lite84](protocols.md#lofree-flow-lite84) | 2.4 GHz receiver | Reported | Verified |  |
+| [Lofree Flow2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Lofree Hyzen](protocols.md#lofree-hyzen) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [Logitech MK710 / M710 keyboard](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | Unifying receiver | Reported | Verified | Coarse battery levels. |
+| [M1 V5 VIA](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [MAD60](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [MCHOSE G75 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard; charging unconfirmed. |
 | [MCHOSE G98 Pro](protocols.md#mchose-k87--g98-pro) | 2.4 GHz receiver | Reported | Verified |  |
 | [MCHOSE K87](protocols.md#mchose-k87--g98-pro) | 2.4 GHz receiver | Reported | Verified | Charging transitions unconfirmed on this model. |
 | [MCHOSE K87 V3](protocols.md#mchose-k87-v3-24-ghz-receiver) | 2.4 GHz receiver | Reported | Verified | Keyboard must be awake for fresh battery data. |
 | [MCHOSE K99 V3](protocols.md#mchose-k99-v3-24-ghz) | 2.4 GHz receiver | Reported | Verified |  |
+| [Meletrix Zoom64](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [Meletrix Zoom75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [MonsGeek FUN60 Pro](protocols.md#monsgeek-fun60-pro) | 2.4 GHz receiver | Not reported | Verified |  |
+| [MSI FORGE GK600 TKL WIRELESS](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [MSI FORGE TKL W FRIEREN EDITION](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [MSI STRIKE PRO WIRELESS](protocols.md#msi-versa-pro-wireless-and-strike-pro-wireless) | 2.4 GHz receiver or USB | Reported | Verified | External power state is reported. |
+| [NuPhy Air75 V2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [NuPhy Halo75 V2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [NuPhy Halo96 V2](protocols.md#nuphy) | 2.4 GHz receiver | Reported | Unverified | Requires compatible custom QMK firmware. |
 | [NuPhy WH80](protocols.md#nuphy) | USB | Reported | Unverified |  |
+| [NUT65](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Razer BlackWidow V3 Mini / V4 Mini / V4 Tenkeyless HyperSpeed](protocols.md#razer-deathstalker-v2-pro-blackwidow-v3-mini-v4-mini-and-v4-tenkeyless-hyperspeed) | HyperSpeed receiver or USB | Reported | Unverified |  |
 | [Razer BlackWidow V3 Pro](protocols.md#razer-blackwidow-v3-pro) | HyperSpeed receiver or USB | Reported | Unverified |  |
 | [Razer BlackWidow V4 Low-profile HyperSpeed](protocols.md#razer-deathstalker-v2-pro-blackwidow-v3-mini-v4-mini-and-v4-tenkeyless-hyperspeed) | HyperSpeed receiver or USB | Reported | Partial | Receiver level confirmed; cable and charging unconfirmed. |
@@ -265,8 +290,19 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Razer DeathStalker V2 Pro TKL](protocols.md#razer-deathstalker-v2-pro-tkl) | HyperSpeed receiver or USB | Reported | Partial | Receiver confirmed; USB battery path unconfirmed. |
 | [Razer Pro Type Ultra](protocols.md#razer-pro-type-ultra) | HyperSpeed receiver | Reported | Unverified |  |
 | [Red Square Alumix TKL](protocols.md#red-square-alumix-tkl-rsq-20055) | 2.4 GHz receiver | Not reported | Verified |  |
+| [Redragon Arlokks K742B](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [REKT Hiro 60](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [Royal Kludge keyboards on the RK 2.4G Dongle](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [Royal Kludge R75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [SKN Qinglong](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [SONiX wireless keyboard dongles](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [Spade65](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [URX Core75](protocols.md#urx-core75-24-ghz) | 2.4 GHz receiver | Not reported | Verified | Battery level only; EVO75 is not supported by this reader. |
 | [VGN N75 PRO](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Partial | Earlier level confirmation; one active ATK or VGN keyboard at a time. |
+| [Vortex NS75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [W-SOFLE](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [WEIKAV Lucky65 V2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [WEIKAV MAX102](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 
 ## Headsets & Audio
 

@@ -4,6 +4,20 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Keyboards on their own SONiX 2.4 GHz dongles: AJAZZ AK820 Pro, ATK A87 Pro,
+  A98 Pro and YOGO 75 PRO, CIDOO QK104 PRO and QK61, CM81 Zeno, EPOMAKER P75,
+  Galaxy100 and TIDE 75, Essential75, IO Custom 68, JZM5, Lemokey Link, Linky87,
+  Lofree Flow2, M1 V5 VIA, MAD60, Meletrix Zoom64 and Zoom75, MSI FORGE GK600 TKL
+  WIRELESS and FORGE TKL W FRIEREN EDITION, NUT65, NuPhy Air75 V2 and Halo75 V2,
+  Redragon Arlokks K742B, REKT Hiro 60, Royal Kludge R75 and the RK 2.4G Dongle,
+  SKN Qinglong, Spade65, Vortex NS75, W-SOFLE, WEIKAV Lucky65 V2 and MAX102, and
+  the generic Wireless Link and wireless 2.4G dongles. Battery level only.
+  Unverified on hardware; ported from BatteryHub.
+
 ## [2.1.0] - Unreleased
 
 ### Changed
