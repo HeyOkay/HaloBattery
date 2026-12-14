@@ -369,6 +369,7 @@
     "settings.widget_all": "\u6240\u6709\u88dd\u7f6e",
     "settings.widget_all_hint": "\u5728\u5de5\u4f5c\u5217\u4e0a\u62d6\u66f3\u88dd\u7f6e\u5373\u53ef\u8abf\u6574\u9806\u5e8f\u3002",
     "settings.widget_animation": "\u5c55\u958b\u52d5\u756b",
+    "settings.widget_caption": "\u5728\u5716\u793a\u4e0b\u65b9\u986f\u793a\u96fb\u91cf",
     "settings.widget_display": "\u986f\u793a\u7684\u88dd\u7f6e",
     "settings.widget_focus": "\u805a\u7126",
     "settings.widget_large": "\u5927",

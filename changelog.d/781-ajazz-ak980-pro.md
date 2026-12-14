@@ -1,0 +1,7 @@
+### Added
+
+- AJAZZ AK980 PRO on its 2.4 GHz receiver (`0C45:FEFE`, #723), read with the same
+  Sonix `20 01` battery query as the ATTACKSHARK X66, which was measured on an AJAZZ
+  AK980 V2 with the same receiver. It gets its own icon; charging isn't reported.
+  A reply in another layout is written to the diagnostics. Confirmed on hardware: the
+  level matched the AJAZZ software and the keyboard.
