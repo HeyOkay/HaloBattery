@@ -481,6 +481,66 @@ public sealed class PulsarPrereleaseTests
         Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)95, true, true), Row(rows["pulsar:3554f59a"]));
     }
 
+    [Theory]
+    [InlineData(false)]   // the second cable listed last: the one that took the icon is the one read
+    [InlineData(true)]    // listed first: the second cable is the one read
+    public async Task ASecondImpactProCableAfterTheHandoffTakesTheCableOffTheF53cIcon(bool secondListedFirst)
+    {
+        // Review round 2 on #824: the #761 handoff, then a second F59A cable is plugged in while F53C
+        // stays silent. Which of the two is F53C's mouse can't be told, so no cable reading sits on the
+        // F53C key any more, whichever cable is read.
+        var bus = new Bus { OutputLength = 17 };
+        var receiver = Plug(bus, 0x3554, 0xf53c, Reply(93, 0, 4110)); var provider = bus.Provider();
+        Assert.Single(await provider.PollAsync());
+        bus.Replies(receiver[5]); var cable = Plug(bus, 0x3554, 0xf59a, Reply(94, 1, 4150));
+        var folded = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pulsar:3554f53c", (int?)94, true), (folded.Key, folded.Level, folded.Charging));
+
+        var second = Info(0x3554, 0xf59a, 15);
+        if (secondListedFirst) bus.Infos.Insert(0, second); else bus.Infos.Add(second);
+        bus.Replies(receiver[5]); bus.Replies(cable[5], Reply(95, 1, 4160)); bus.Replies(second, Reply(40, 1, 3800));
+        var split = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pulsar:3554f59a", "Compx 2.4 GHz mouse (wired)", secondListedFirst ? 40 : 95, true, true),
+            (split.Key, split.Name, split.Level ?? -1, split.Charging, split.Online));
+        Assert.False(provider.LegacyKeyAliases.ContainsKey("pulsar:3554f59a"));
+
+        // The second cable unplugged: the first one stays off the F53C icon while it stays plugged in.
+        bus.Infos.Remove(second); bus.Replies(receiver[5]); bus.Replies(cable[5], Reply(96, 1, 4170));
+        var alone = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pulsar:3554f59a", (int?)96, true, true), (alone.Key, alone.Level, alone.Charging, alone.Online));
+        Assert.False(provider.LegacyKeyAliases.ContainsKey("pulsar:3554f59a"));
+
+        // F53C's own mouse answering gets the F53C row; the cable keeps its own.
+        bus.Replies(receiver[5], Reply(60, 0, 3900)); bus.Replies(cable[5], Reply(97, 1, 4180));
+        var both = await Rows(provider);
+        Assert.Equal(2, both.Count);
+        Assert.Equal(("Compx 2.4 GHz mouse", (int?)60, false, true), Row(both["pulsar:3554f53c"]));
+        Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)97, true, true), Row(both["pulsar:3554f59a"]));
+    }
+
+    [Fact]
+    public async Task TheOtherOfTwoImpactProCablesStaysOffTheF53cIconWhenTheReadOneLeaves()
+    {
+        // Two F59A cables appear as F53C goes silent; only the first listed is read. When it is unplugged
+        // in the next poll, the other one is still one of the two, not a new cable inside the window.
+        var bus = new Bus { OutputLength = 17 };
+        var receiver = Plug(bus, 0x3554, 0xf53c, Reply(93, 0, 4110)); var provider = bus.Provider();
+        Assert.Single(await provider.PollAsync());
+        bus.Replies(receiver[5]); var cable = Plug(bus, 0x3554, 0xf59a, Reply(94, 1, 4150));
+        var second = Info(0x3554, 0xf59a, 15); bus.Infos.Add(second);
+        var rows = await Rows(provider);
+        Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)94, true, true), Row(rows["pulsar:3554f59a"]));
+        Assert.Empty(bus.SentTo(second));
+
+        bus.Infos.RemoveAll(i => i.ProductId == 0xf59a && !i.Path.SequenceEqual(second.Path));
+        bus.Replies(receiver[5]); bus.Replies(second, Reply(40, 1, 3800));
+        rows = await Rows(provider);
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(("Compx 2.4 GHz mouse", (int?)93, false, false), Row(rows["pulsar:3554f53c"]));
+        Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)40, true, true), Row(rows["pulsar:3554f59a"]));
+        Assert.False(provider.LegacyKeyAliases.ContainsKey("pulsar:3554f59a"));
+    }
+
     [Fact]
     public async Task AnF53cReceiverOnAnotherPathIsNotTheOneTheCableLeft()
     {

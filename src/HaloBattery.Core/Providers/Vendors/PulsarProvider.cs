@@ -23,7 +23,8 @@ public sealed record PulsarSnapshotState(IReadOnlyDictionary<string, PulsarCache
 }
 /// <summary>#761 review: handoff evidence for the cables in <c>HandoffCables</c>, by poll number. Per receiver
 /// key, its control collection's path and the last poll it answered on that path; per cable control path, the
-/// poll it first enumerated and whether it took the receiver's icon (null until its first answer). The
+/// poll it first enumerated and whether it took the receiver's icon (null until its first answer; false
+/// once a second cable of the id is enumerated next to it). The
 /// dictionaries are rebuilt every poll and never changed afterwards, so a snapshot can keep the reference.</summary>
 internal sealed record PulsarHandoff(long Poll, IReadOnlyDictionary<string, (string Path, long? Answered)> Receivers,
     IReadOnlyDictionary<string, (long Seen, bool? Handoff)> Cables)
@@ -319,8 +320,22 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                     bool sameReceiver = receiverSilent && handoff.Receivers.TryGetValue(receiverKey, out var was) && was.Path == rcv.Path;
                     if (cable.Handoff == true && !sameReceiver)
                     { cable = (cable.Seen, false); Note($"    its receiver {receiverKey} answered, left or changed: the cable keeps its own icon from now on"); }
-                    // Two cables of this id at once can't say which one left the receiver: neither takes it.
-                    bool single = mine.Count(x => x.InterfaceNumber == 1 && x.UsagePage == 0xff02 && x.Usage == 2) == 1;
+                    // Two cables of this id at once can't say which one left the receiver: neither takes it,
+                    // also when one of them already did (review round 2 on #824). Whichever path PickCore reads,
+                    // every cable enumerated keeps its own icon from then on, for as long as it stays plugged in.
+                    // Each path is carried, so the one not read this poll can't come back later as a new cable
+                    // inside the handoff window once the other is unplugged.
+                    var controls = mine.Where(x => x.InterfaceNumber == 1 && x.UsagePage == 0xff02 && x.Usage == 2)
+                        .Select(x => Convert.ToHexString(x.Path)).Distinct(StringComparer.Ordinal).ToArray();
+                    bool single = controls.Length == 1;
+                    if (!single)
+                    {
+                        if (controls.Append(cablePath).Any(p => handoff.Cables.TryGetValue(p, out var held) && held.Handoff == true))
+                            Note($"    {controls.Length} cables of this id are plugged in: none of them shows on {receiverKey}'s icon from now on");
+                        foreach (string other in controls)
+                            cablesNow[other] = handoff.Cables.TryGetValue(other, out var carried) ? (carried.Seen, false) : (poll, false);
+                        cable = (cable.Seen, false);
+                    }
                     // A receiver that answered this poll has Answered == poll, never before the cable's Seen.
                     bool fold = cable.Handoff ?? (single && rcv.Answered is long live && live < cable.Seen && cable.Seen - live <= 2);
                     cablesNow[cablePath] = cable;
