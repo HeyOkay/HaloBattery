@@ -44,7 +44,7 @@ internal sealed class TaskbarWidget : IDisposable
     private WidgetDrag? drag;
     private WidgetReorderMotion? reorder;
     private DeviceStatus[]? deferred;
-    private DeviceStatus[] devices = [];
+    private DeviceStatus[] devices = [], ordered = [];
     private WidgetTaskbar? location;
     private WidgetLayout grid;
     private WidgetSurface? surface;
@@ -185,7 +185,7 @@ internal sealed class TaskbarWidget : IDisposable
         if (pressed < 0 && deferred is not null)
         {
             previous = devices;
-            devices = deferred;
+            devices = ordered = deferred;
             deferred = null;
             tooltip.Invalidate();
             dirty = true;
@@ -202,6 +202,7 @@ internal sealed class TaskbarWidget : IDisposable
             reorder = null;
             clock.Stop();
             motion.ResetArrivals();
+            devices = ordered;
             motion.Update(now, false, false, false, false, count);
             hover = -1;
             Array.Clear(highlights);
@@ -318,8 +319,15 @@ internal sealed class TaskbarWidget : IDisposable
         double before = motion.Progress;
         if (over && !motion.Expanded) nextMeasure = 0;
         bool blocked = popup.Pinned;
-        dirty |= motion.Arriving; // Include the final, fully visible frame.
+        dirty |= motion.Arriving || motion.RevealingMore; // Include the final, fully visible frame.
         motion.Update(now, over, grid.Safe(x, y, strip), blocked, animate, count, showAll);
+        var displayed = motion.PreviewOrder ?? ordered;
+        if (devices != displayed)
+        {
+            devices = displayed;
+            tooltip.Invalidate();
+            dirty = true;
+        }
         if (!over) hit = -1;
         if (hit != hover)
         {
@@ -391,7 +399,8 @@ internal sealed class TaskbarWidget : IDisposable
     {
         // Highlights and hit targets stay anchored while the glyphs move.
         strip = motion.VisibleSlots(count) * grid.Pitch;
-        int width = count == 1 || motion.Progress == 0 ? grid.Pitch : target.Width;
+        int width = count == 1 || motion.Progress == 0 ? grid.Pitch
+            : motion.PairOnly ? Math.Min(target.Width, 2 * grid.Pitch + grid.Fade) : target.Width;
         target.Background(strip, grid.Pitch, count, free, light, motion);
         int lifted = reorder?.TopSlot ?? (drag is { Active: true } ? drag.Target : -1);
         for (int i = count - 1; i >= 0; i--)

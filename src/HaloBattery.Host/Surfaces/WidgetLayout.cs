@@ -140,16 +140,28 @@ internal sealed class WidgetMotion
     private int duration;
     internal bool Expanded { get; private set; }
     internal double Progress { get; private set; }
-    internal bool Moving => Progress != (Expanded ? 1 : 0) || Arriving;
+    internal bool Moving => Progress != (Expanded ? 1 : 0) || Arriving || RevealingMore;
     internal bool Arriving => arrivals.Count != 0;
     internal const int PreviewMs = 2000;
     private readonly Dictionary<string, double> arrivals = new(StringComparer.Ordinal);
     private double frameTime, previewUntil;
+    private double? moreSince;
+    private double moreUntil;
+    internal DeviceStatus[]? PreviewOrder { get; private set; }
+    internal bool PairOnly => PreviewOrder is not null && moreSince is null;
+    internal bool RevealingMore => frameTime < moreUntil;
+
+    private void EndPreview()
+    {
+        PreviewOrder = null;
+        moreSince = null;
+        moreUntil = previewUntil = 0;
+    }
 
     internal void ResetArrivals()
     {
         arrivals.Clear();
-        previewUntil = 0;
+        EndPreview();
     }
 
     private static bool Online(DeviceStatus[] devices, string key)
@@ -164,25 +176,48 @@ internal sealed class WidgetMotion
     internal bool ObserveDevices(double now, DeviceStatus[] previous, DeviceStatus[] next,
         int count, bool showAll, bool animate)
     {
-        if (showAll || count <= 1) previewUntil = 0;
+        if (showAll || count <= 1) EndPreview();
         if (Arriving)
         {
             foreach (string key in arrivals.Keys)
                 if (!Online(next, key)) arrivals.Remove(key);
         }
+        DeviceStatus? newcomer = null;
         int added = 0;
         for (int i = 0; i < count && i < next.Length; i++)
         {
             var device = next[i];
             if (!device.Online || Online(previous, device.Key)) continue;
+            newcomer ??= device;
             if (animate) arrivals[device.Key] = now + added * StaggerMs;
             added++;
         }
-        if (added > 0 && !showAll && count > 1)
+        if (!showAll && count > 1 && (PreviewOrder is not null || newcomer is not null && !Expanded))
         {
-            // Include the existing leave grace period in the two-second hold.
-            int reveal = animate ? FadeMs + Math.Max(added - 1, count - 2) * StaggerMs : 0;
-            previewUntil = now + reveal + PreviewMs - (animate ? CloseDelay : 0);
+            // Keep the existing anchor and the arriving device in the same slots
+            // for drawing, tooltips and clicks, even if a poll reorders the list.
+            var anchor = previous.Length == 0 ? next[0] : next.FirstOrDefault(d => d.Key == previous[0].Key);
+            var candidate = previous.Length == 0 ? next[1]
+                : moreSince.HasValue ? PreviewOrder?[1] : newcomer ?? PreviewOrder?[1];
+            var other = next.FirstOrDefault(d => d.Key == candidate?.Key && d.Online);
+            if (anchor is null || other is null || anchor.Key == other.Key)
+            {
+                if (PairOnly)
+                {
+                    Expanded = false;
+                    Progress = origin = 0;
+                }
+                EndPreview();
+            }
+            else
+            {
+                PreviewOrder = [anchor, other, .. next.Where(d => d.Key != anchor.Key && d.Key != other.Key)];
+                if (newcomer is not null && PairOnly)
+                {
+                    int reveal = animate ? FadeMs + (previous.Length == 0 ? StaggerMs : 0) : 0;
+                    previewUntil = now + reveal + PreviewMs - (animate ? CloseDelay : 0);
+                }
+            }
         }
         return added > 0;
     }
@@ -195,11 +230,19 @@ internal sealed class WidgetMotion
             foreach (var (key, startTime) in arrivals)
                 if (!animate || now >= startTime + FadeMs) arrivals.Remove(key);
         }
+        if (PairOnly && inside)
+        {
+            // Start the remaining slots only on an explicit hover. The preview
+            // pair stays put, so the button under the pointer does not change.
+            moreSince = animate ? now : double.NegativeInfinity;
+            if (animate && count > 2) moreUntil = now + FadeMs + (count - 3) * StaggerMs;
+            previewUntil = 0;
+        }
         bool open = showAll || inside || now < previewUntil || Expanded && (safe || pinned);
         if (open) leave = null;
         else if (Expanded && animate && now - (leave ??= now) < CloseDelay) open = true;
 
-        int nextDuration = FadeMs + Math.Max(0, count - 2) * StaggerMs;
+        int nextDuration = PairOnly ? FadeMs : FadeMs + Math.Max(0, count - 2) * StaggerMs;
         if (Expanded != open || duration != nextDuration)
         {
             // Reverse the same timeline from the last presented frame.
@@ -212,10 +255,15 @@ internal sealed class WidgetMotion
         {
             origin = Progress = open ? 1 : 0;
             start = now;
-            return;
+            if (moreSince.HasValue) moreSince = double.NegativeInfinity;
+            moreUntil = 0;
         }
-        double elapsed = (now - start) / duration;
-        Progress = Math.Clamp(origin + (open ? elapsed : -elapsed * 1.5), 0, 1);
+        else
+        {
+            double elapsed = (now - start) / duration;
+            Progress = Math.Clamp(origin + (open ? elapsed : -elapsed * 1.5), 0, 1);
+        }
+        if (!open && Progress == 0) EndPreview();
     }
 
     internal WidgetAnimation Animation { get; set; } = WidgetAnimation.Focus;
@@ -226,6 +274,11 @@ internal sealed class WidgetMotion
     internal WidgetReveal Sample(double slot, string? key = null)
     {
         float t = slot <= 0 ? 1 : (float)((Progress * duration - (slot - 1) * StaggerMs) / FadeMs);
+        if (slot >= 2 && PreviewOrder is not null)
+        {
+            if (moreSince is not double sinceHover) return new(0);
+            t = Math.Min(t, (float)((frameTime - sinceHover - (slot - 2) * StaggerMs) / FadeMs));
+        }
         // Use the slower timeline once, so a new glyph never fades twice
         // when a device connects during a normal hover expansion.
         if (key is not null && arrivals.TryGetValue(key, out double since))
