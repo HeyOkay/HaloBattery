@@ -44,6 +44,44 @@ public sealed class BatteryTrayVgnKeyboardTests
         Assert.Empty(await p.PollAsync()); Assert.Equal(0, activity.Starts); t.Complete();
     }
 
+    // Review on PR #834: the provider reads one 320F:5088 receiver at a time. An idle VGN S99 listed before an
+    // active VXE V87 is the one watched and asked; the V87 is never opened and its keyboard is not watched. That
+    // limit is documented, and Diagnostics names the receiver that is not read.
+    [Fact]
+    public async Task IdleReceiverListedFirstIsTheOneReadAndTheOtherIsNamedAsNotRead()
+    {
+        var s99 = Atk("s99", product: "VGN S99 2.4G Dongle"); var s99Keys = s99 with { Path = "s99-keys"u8.ToArray(), UsagePage = 1, Usage = 6 };
+        var v87 = Atk("v87", product: "VXE V87 2.4G Dongle"); var v87Keys = v87 with { Path = "v87-keys"u8.ToArray(), UsagePage = 1, Usage = 6 };
+        var t = new KeyboardTransactionsTransport([Enum(0x320f, s99, v87, s99Keys, v87Keys)]); var activity = new MchoseFakeActivity { IsActive = false }; using var p = Provider(t, activity);
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("atk_keyboard:320f:5088:vgn-s99", "VGN S99", true), (r.Key, r.Name, r.PollingPaused));
+        Assert.Equal("s99-keys"u8.ToArray(), Assert.Single(activity.Configured));
+        Assert.Contains("  VXE V87 receiver also connected: not watched or asked (one 320f:5088 receiver is read at a time)", p.Diagnostics);
+        Assert.DoesNotContain(p.Diagnostics, line => line.Contains("VGN S99 receiver also connected", StringComparison.Ordinal)); t.Complete();
+    }
+
+    [Fact]
+    public async Task SingleActiveReceiverIsReadWithNoNotReadLine()
+    {
+        var v87 = Atk("v87", product: "VXE V87 2.4G Dongle"); var keys = v87 with { Path = "v87-keys"u8.ToArray(), UsagePage = 1, Usage = 6 };
+        var s = new List<HidReplayStep> { Enum(0x320f, v87, keys) }; AtkQuery(s, v87, 64, 0);
+        var t = new KeyboardTransactionsTransport(s); var activity = new MchoseFakeActivity(); using var p = Provider(t, activity);
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("atk_keyboard:320f:5088:vxe-v87", "VXE V87", (int?)64, true), (r.Key, r.Name, r.Level, r.Online));
+        Assert.DoesNotContain(p.Diagnostics, line => line.Contains("not watched or asked", StringComparison.Ordinal)); t.Complete();
+    }
+
+    [Fact]
+    public async Task AtkCableNamesAnotherBoardsReceiverButNotItsOwn()
+    {
+        var cable = Atk("c", true); var own = Atk("own"); var v87 = Atk("v87", product: "VXE V87 2.4G Dongle");
+        var s = new List<HidReplayStep> { Enum(0x320f, own, cable, v87) }; AtkQuery(s, cable, 91, 1);
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false }; var activity = new MchoseFakeActivity(); using var p = Provider(t, activity);
+        var r = Assert.Single(await p.PollAsync()); Assert.Equal(("atk_keyboard:320f:5088", (int?)91), (r.Key, r.Level));
+        Assert.Equal(["  VXE V87 receiver also connected: not watched or asked (one 320f:5088 receiver is read at a time)"], p.Diagnostics.Where(line => line.Contains("not watched or asked", StringComparison.Ordinal)));
+        t.Complete();
+    }
+
     [Fact]
     public void EveryProductNameHasItsOwnKey()
     {

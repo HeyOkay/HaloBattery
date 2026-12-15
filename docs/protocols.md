@@ -2904,7 +2904,19 @@ Wireless-Device-Battery-Monitor and VGN HUB's device table): `VGN S99 2.4G Dongl
 `VGN V98 PRO 2.4G Dongle`, `VGN V98pro V2 2.4G Dongle`, `VGN VXE75 2.4G Dongle`,
 `VGN VXE75 V2 2.4G Dongle` and `VXE V87 2.4G Dongle`. Each board has its own
 `atk_keyboard:320f:5088:<board>` key and the N75 PRO's request, 1 s reply window
-and typing gate. BatteryTray asks VGN boards VGN HUB's way instead (request word
+and typing gate. The one-keyboard limit above applies to them too, and the
+distinct keys do not lift it: **only one of these receivers is read at a time.**
+The ATK cable wins, otherwise the first matching `320f:5088` receiver in Windows'
+list is the one whose typing is watched and which is asked, even while that
+keyboard is idle or does not answer. Any other receiver is neither watched nor
+asked; Diagnostics names it as "also connected: not watched or asked". With an
+idle VGN S99 listed before a VXE V87 in use, the V87 shows no reading until the
+S99's receiver is unplugged. Reading several at once would need the typing gate
+(shared with the MCHOSE K99 reader) to track activity and wake timing per
+keyboard, and a cache per receiver; two receivers of the same model also can't
+be matched to their own keyboard collection, since the product string is the
+only link and both report the same one. That is left until someone with two of
+these boards can test it. BatteryTray asks VGN boards VGN HUB's way instead (request word
 0, argument `06`, up to 2.5 s for the reply); that variant is not ported, since
 the N75 PRO answers the ATK request here. The same names without the dongle
 suffix, `VXE V87 RGB` and `Wireless Gaming Keyboard` are not claimed, and the cable id `320f:5055` stays ATK V75X only. Untested on hardware

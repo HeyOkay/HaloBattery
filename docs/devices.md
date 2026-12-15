@@ -399,9 +399,9 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [URX Core75](protocols.md#urx-core75-24-ghz) | 2.4 GHz receiver | Not reported | Verified | Battery level only; EVO75 is not supported by this reader. |
 | [VGN N75 PRO](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Partial | Earlier level confirmation; one active ATK or VGN keyboard at a time. |
 | [VGN N75 V2 / V108 / V87 V2 / V98 Pro V3](protocols.md#vgn-and-ilovbee-keyboard-receivers) | 2.4 GHz receiver | Reported | Unverified |  |
-| [VGN S99 / V98 PRO / V98 PRO V2 / VXE75 / VXE75 V2](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Unverified | One active ATK or VGN keyboard at a time. |
+| [VGN S99 / V98 PRO / V98 PRO V2 / VXE75 / VXE75 V2](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Unverified | Only one ATK / VGN / VXE receiver of this kind is read at a time, even if its keyboard is idle. |
 | [Vortex NS75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
-| [VXE V87](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Unverified | One active ATK or VGN keyboard at a time. |
+| [VXE V87](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Unverified | Only one ATK / VGN / VXE receiver of this kind is read at a time, even if its keyboard is idle. |
 | [W-SOFLE](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [WEIKAV Lucky65 V2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [WEIKAV MAX102](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
