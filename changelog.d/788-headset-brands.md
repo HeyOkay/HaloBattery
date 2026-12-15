@@ -2,7 +2,8 @@
 
 - All of these are ported from BatteryHub and Unverified on hardware unless
   noted: nobody on the Halo side has tested the others yet.
-- ASTRO A50 X on its base station (ported from BatteryHub; Unverified on hardware).
+- ASTRO A50 X on its base station (ported from BatteryHub; confirmed on
+  hardware by the #793 reporter, level and charging).
 - SteelSeries Arctis Nova Pro Wireless on the newer base station, and the
   Arctis Nova Pro Omni GameHub (ported from BatteryHub; Unverified on hardware).
 - Jabra Evolve3 75 on its USB cable and on the newer Link 390 adapter

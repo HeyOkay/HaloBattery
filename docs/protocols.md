@@ -12,7 +12,7 @@ what comes back, and where each protocol was taken from.
 
 **Connection:** Base station
 
-The station's own vendor collection (usage page 0xFF32 / usage 0x0074): 64-byte reports, report id 0x02, `02 0c <len> 00 <cmd> <handle>`. Battery command 0x06 answers with the level in byte 6 and byte 8 set while the headset sits on the dock (charging). The protocol is HeadsetControl's, reverse-engineered from G HUB captures and verified on this USB id; it is neither HID++ nor the A50 X's Centurion protocol. **Unverified** - no A50 was on hand, so a level out of 0..100 is refused rather than shown
+The station's own vendor collection (usage page 0xFF32 / usage 0x0074): 64-byte reports, report id 0x02, `02 0c <len> 00 <cmd> <handle>`. Battery command 0x06 answers with the level in byte 6 and byte 8 set while the headset sits on the dock (charging). The protocol is HeadsetControl's, reverse-engineered from G HUB captures and verified on this USB id; it is not HID++. The A50 X base station answers the same exchange (see [ASTRO A50 X](#astro-a50-x)). **Unverified** - no A50 was on hand, so a level out of 0..100 is refused rather than shown
 
 ### Skullcandy PLYR / Crusher PLYR 720
 
@@ -3110,7 +3110,7 @@ claimed. Source: BatteryHub `src/drivers/piao.cpp`.
 These readers are clean-room ports of BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor,
 GPL-3.0) at commit `1f964ae1`. Only the protocol facts were taken from its drivers, tests and
 README; no code was copied. Where BatteryHub's README marks a device as tested on hardware it
-is noted below. Halo has not tested any of these devices, so every row is Unverified. All
+is noted below. Rows are Unverified unless a Halo user confirmed them, as noted per device. All
 exchanges are read-only: nothing writes a device setting.
 
 ### ASTRO A50 X
@@ -3120,6 +3120,13 @@ collection `ff32:0074`, 64-byte reports: request `02 0c 03 00 06 0c`, reply
 `02 0c <len> 00 06 <handle> <percent> .. <charging>`. It is one more group in
 `Definitions/astro.json`. Source: BatteryHub `src/drivers/astro.cpp`; its README marks the
 A50 X as tested.
+
+**Confirmed on hardware** by its owner in
+[#793](https://github.com/HeyOkay/HaloBattery/issues/793#issuecomment-7719073586): the level
+matched G HUB (95 % in both; 100 % once while G HUB said 99 %), the icon showed charging with the
+headset on the base station, and it kept updating with G HUB open. That station has no
+`ffa0:0001` collection, so the Centurion transport (report `0x51`) that a HeadsetControl comment
+attributes to the A50 X isn't involved. The A50 Gen 5 (`046d:0b1c`) is still unverified.
 
 ### SteelSeries Arctis Nova Pro additions
 

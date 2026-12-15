@@ -284,7 +284,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Akko Verge S9 Ultra](protocols.md#akko-verge-s9-ultra) | 2.4 GHz receiver; USB cable | USB-inferred | Verified |  |
 | [Alienware AW920H](protocols.md#alienware-aw920h) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Astro A50 Gen 5](protocols.md#astro-a50-gen-5-logitech-046d0b1c) | Base station | Reported | Unverified |  |
-| [ASTRO A50 X](protocols.md#astro-a50-x) | Base station | Reported | Unverified |  |
+| [ASTRO A50 X](protocols.md#astro-a50-x) | Base station | Reported | Verified | Level and charging on the dock confirmed. |
 | [ASUS ROG Pelta](protocols.md#asus-rog-pelta) | 2.4 GHz receiver | Reported | Verified |  |
 | [ASUS ROG Strix Go 2.4](protocols.md#asus-rog-strix-go-24) | 2.4 GHz receiver or USB | Varies | Verified | Approximate voltage-derived level. |
 | [ASUS TUF Gaming H3 Wireless](protocols.md#asus-tuf-gaming-h3-wireless) | 2.4 GHz receiver | Reported | Verified | Coarse voltage-derived level. |
