@@ -248,6 +248,53 @@ public sealed class Device794PulsarEsTests
         hid.AssertComplete();
     }
 
+    // Review on #825 (round 2): one eS X2 moves from the dongle to its USB cable while the
+    // dongle stays plugged in but no longer answers. The dongle doesn't report which model is
+    // paired, so nothing ties its old row to the X2 cable: that row keeps its last level greyed
+    // (asleep) for 300 seconds after the dongle's last answer, next to the live cable row, and
+    // then disappears while the dongle is still listed.
+    [Fact]
+    public async Task EsX2MovedFromTheDongleToItsCableLeavesTheSilentDongleRowGreyedFor300Seconds()
+    {
+        var dongle = ReporterDongle(); var x2 = Cable(EsX2, "Pulsar eS X2");
+        var (provider, hid, clock) = Create([
+            Enumerate(Pulsar, dongle), .. Read(Vendor(dongle), "d1", Pair("d1", 11, 0)),
+            Enumerate(Pulsar, [.. dongle, .. x2]), .. Read(Vendor(dongle), "d2", Silent("d2")), .. Read(Vendor(x2), "x2", Pair("x2", 12, 1)),
+            Enumerate(Pulsar, [.. dongle, .. x2]), .. Read(Vendor(dongle), "d3", Silent("d3")), .. Read(Vendor(x2), "x3", Pair("x3", 12, 1)),
+            Enumerate(Pulsar, [.. dongle, .. x2]), .. Read(Vendor(dongle), "d4", Silent("d4")), .. Read(Vendor(x2), "x4", Pair("x4", 11, 1))]);
+
+        // Poll 1: only the dongle, with the X2 paired to it, answers under the shared key.
+        var paired = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pulsar_es", "Pulsar eS mouse", (int?)55, false, true, "2.4 GHz receiver"),
+            (paired.Key, paired.Name, paired.Level, paired.Charging, paired.Online, paired.Via));
+        double answered = clock.Now; // the fake clock also moves through the reader's retry waits
+
+        // Poll 2, 15 s later: the X2 is on its cable and answers; the dongle is still listed but silent.
+        clock.Now = answered + 15;
+        var moved = await provider.PollAsync();
+        Assert.Equal(new[] { "pulsar_es", "pulsar_es_x2" }, moved.Select(status => status.Key));
+        var old = moved[0]; var cable = moved[1];
+        Assert.Equal(("Pulsar eS mouse", (int?)55, false, true, false, false, ""),
+            (old.Name, old.Level, old.Online, old.Asleep, old.Charging, old.ChargingKnown, old.Via));
+        Assert.Equal(("Pulsar eS X2", (int?)60, true, true, false, "USB cable"),
+            (cable.Name, cable.Level, cable.Charging, cable.Online, cable.Asleep, cable.Via));
+
+        // Just under 300 s after the dongle's last answer (298 s plus the silent read's retry
+        // waits) its row is still greyed with 55 %.
+        clock.Now = answered + 298;
+        var stillGreyed = await provider.PollAsync();
+        Assert.Equal(new[] { "pulsar_es", "pulsar_es_x2" }, stillGreyed.Select(status => status.Key));
+        Assert.Equal(((int?)55, false, true), (stillGreyed[0].Level, stillGreyed[0].Online, stillGreyed[0].Asleep));
+        Assert.Equal(((int?)60, true), (stillGreyed[1].Level, stillGreyed[1].Online));
+
+        // At 300 s the dongle row is gone although the dongle is still listed; the cable row stays.
+        clock.Now = answered + 300;
+        var after = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pulsar_es_x2", "Pulsar eS X2", (int?)55, true, true, "USB cable"),
+            (after.Key, after.Name, after.Level, after.Charging, after.Online, after.Via));
+        hid.AssertComplete();
+    }
+
     [Fact]
     public void TheEsXliteCableAndTheDongleShareTheOriginalKeyAndTheEsX2HasItsOwn()
     {
