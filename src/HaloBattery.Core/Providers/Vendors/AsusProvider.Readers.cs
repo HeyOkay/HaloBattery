@@ -33,8 +33,9 @@ public sealed partial class AsusProvider
         return null;
     }
     /// <summary>asus.py _read_pelta: (level, charging); level null when no battery reply came,
-    /// charging null when its query got no state. Null only when the device cannot be opened.</summary>
-    private (int? Level, bool? Charging)? ReadPelta(byte[] path, CancellationToken token)
+    /// charging null when its query got no state. Null only when the device cannot be opened.
+    /// levelFallback (ROG Delta II, #800): when 07 gives no level, ask field 09 (level in byte 5).</summary>
+    private (int? Level, bool? Charging)? ReadPelta(byte[] path, bool levelFallback, CancellationToken token)
     {
         IHidDevice? dev = null;
         try
@@ -53,6 +54,12 @@ public sealed partial class AsusProvider
                 Note("    battery reply: " + Hex(r, 16));
                 level = ParsePeltaReply(r, PeltaCommandBattery);
                 if (level is null) Note("    not a battery reading (NAK, or out of range)");
+            }
+            if (level is null && levelFallback && PeltaExchange(dev, DeltaCommandLevel, token) is { } f)
+            {
+                Note("    level field 09 reply: " + Hex(f, 16));
+                level = ParsePeltaReply(f, DeltaCommandLevel);
+                if (level is null) Note("    not a level reading (NAK, or out of range)");
             }
             if (level is not null)
             {

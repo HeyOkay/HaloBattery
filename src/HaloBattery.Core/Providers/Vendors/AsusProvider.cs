@@ -189,22 +189,27 @@ public sealed partial class AsusProvider : IDeviceProvider
             Note($"  -> {got.Level}%{(charging == true ? " charging" : "")}{(charging is null ? " (charging unknown)" : "")}");
             output.Add(new("asus:" + name.ToLowerInvariant().Replace(' ', '-'), name, got.Level, charging ?? false, true, Name, Kind: "headset", ChargingKnown: charging.HasValue));
         }
-        // The ROG Pelta headset (#199): its own collection rule (usage page FF00); it keeps its
-        // icon without a level when no collection answers. A silent collection does not stop
-        // the search (8ddcdb19, PR #709 review).
-        var pelta = infos.Where(i => i.ProductId == PeltaProductId).ToArray();
-        if (pelta.Length != 0)
+        // The ROG Pelta headset (#199) and the ROG Delta II receivers (#800), one icon per key:
+        // their own collection rule (usage page FF00); each keeps its icon without a level when no
+        // collection answers. A silent collection does not stop the search (8ddcdb19, PR #709
+        // review); with both Delta II receivers present the first one answering wins.
+        foreach (var headset in PeltaHeadsets.GroupBy(row => row.Value.Key))
         {
+            var (headsetName, key, fallback) = headset.First().Value;
+            var pelta = infos.Where(i => headset.Any(row => row.Key == i.ProductId)).ToArray();
+            if (pelta.Length == 0) continue;
             int? level = null; bool? charging = null;
             var candidates = pelta.Where(i => i.UsagePage == 0xff00).ToArray();
-            if (candidates.Length == 0) Note($"[ASUS] {PeltaName} pid={PeltaProductId:x4}: no 0xFF00 vendor collection");
+            // The Delta II tries its FF00:0001 collection first (the Pelta order stays as listed).
+            if (fallback) candidates = candidates.OrderBy(i => i.Usage == 1 ? 0 : 1).ToArray();
+            if (candidates.Length == 0) Note($"[ASUS] {headsetName} pid={pelta[0].ProductId:x4}: no 0xFF00 vendor collection");
             foreach (var d in candidates)
             {
                 token.ThrowIfCancellationRequested();
-                Note($"[ASUS] {PeltaName} pid={PeltaProductId:x4} usage={d.UsagePage:x4}:{d.Usage:x4}");
-                if (ReadPelta(d.Path, token) is { Level: not null } got) { level = got.Level; charging = got.Charging; break; }
+                Note($"[ASUS] {headsetName} pid={d.ProductId:x4} usage={d.UsagePage:x4}:{d.Usage:x4}");
+                if (ReadPelta(d.Path, fallback, token) is { Level: not null } got) { level = got.Level; charging = got.Charging; break; }
             }
-            output.Add(new("asus:rog-pelta", PeltaName, level, charging ?? false, true, Name, Kind: "headset", ChargingKnown: charging.HasValue));
+            output.Add(new(key, headsetName, level, charging ?? false, true, Name, Kind: "headset", ChargingKnown: charging.HasValue));
         }
         token.ThrowIfCancellationRequested(); return output;
     }
