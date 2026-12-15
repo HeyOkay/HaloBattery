@@ -60,6 +60,13 @@ public sealed class PiaoProvider : IDeviceProvider
     }
 
     /// <summary>The data bytes from a reply to (command, sub), or null.</summary>
+    /// <remarks>
+    /// Windows hands back only the bytes the mouse sent, not the full 64-byte report: a
+    /// receiver and a cable in #659 answered with 12 bytes whose length byte says 11, which
+    /// counts from byte 1 rather than from the data. Requiring <c>offset + length</c> bytes
+    /// threw those real replies away, so the data is cut to the bytes received; at least one
+    /// data byte has to be there.
+    /// </remarks>
     public static byte[]? ParseData(ReadOnlySpan<byte> report, byte command, byte sub)
     {
         if (Payload(report) is not { } b) return null;
@@ -67,8 +74,8 @@ public sealed class PiaoProvider : IDeviceProvider
         if (b[5] == command) offset = 7;
         else if (b[5] == sub || b[5] == (sub & 0x0f) || b[5] == (sub & 0x7f)) offset = 6;
         if (offset == 0) return null;
-        int length = b[3];
-        if (length == 0 || offset + length > b.Length) return null;
+        int length = Math.Min(b[3], b.Length - offset);
+        if (length <= 0) return null;
         return b.AsSpan(offset, length).ToArray();
     }
 

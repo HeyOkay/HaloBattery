@@ -9,7 +9,10 @@ namespace HaloBattery.Core.Providers.Vendors;
 // 0C/02/03/01 requests. Feature reports are never a fallback for this device.
 public sealed class HyperXCloud3SProvider : IDeviceProvider
 {
-    public static IReadOnlyDictionary<ushort, string> Pids { get; } = new Dictionary<ushort, string> { [0x02cc] = "HyperX Cloud III S Wireless", [0x06be] = "HyperX Cloud III S Wireless" };
+    public static IReadOnlyDictionary<ushort, string> Pids { get; } = new Dictionary<ushort, string> { [0x02cc] = "HyperX Cloud III S Wireless", [0x06be] = "HyperX Cloud III S Wireless",
+        // 03C6: the Cloud Stinger 3 Wireless answers this same 0C exchange in BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor,
+        // GPL-3.0) src/drivers/hyperx.cpp at 1f964ae1 ("confirmed on the headset by a user" there); untested here.
+        [0x03c6] = "HyperX Cloud Stinger 3 Wireless" };
     private readonly IHidTransport transport;
     private readonly IClock clock;
     private readonly IHyperXSessionFactory sessions;

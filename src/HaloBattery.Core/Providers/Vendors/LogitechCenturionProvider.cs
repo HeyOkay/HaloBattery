@@ -46,6 +46,28 @@ public sealed class LogitechCenturionProvider(IHidTransport transport, IClock? c
             foreach (var info in infos)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (info.ProductId == G735ProductId && info.UsagePage == 0xff03 && info.Usage == 1)
+                {
+                    const string g735 = "logitech-centurion:0ad8";
+                    if (output.Any(status => status.Key == g735)) continue;
+                    diagnostics.Add($"[Logitech] pid={info.ProductId:x4} 'Logitech G735' iface={info.InterfaceNumber}");
+                    if (ReadG735(info.Path, cancellationToken) is { } g) output.Add(new(g735, "Logitech G735", g.Level, g.Charging, Source: "logitech", Kind: "headset", ChargingKnown: g.ChargingKnown));
+                    continue;
+                }
+                if (PrefixedModels.TryGetValue(info.ProductId, out var model) && info.UsagePage == 0xffa0 && info.Usage == 1)
+                {
+                    string key = $"logitech-centurion:{info.ProductId:x4}";
+                    if (output.Any(status => status.Key == key)) continue;
+                    try
+                    {
+                        diagnostics.Add($"[Logitech] pid={info.ProductId:x4} '{model}' iface={info.InterfaceNumber}");
+                        var value = await ReadPrefixedAsync(info.Path, cancellationToken).ConfigureAwait(false);
+                        output.Add(new(key, model, value.Level, value.Charging, Source: "logitech", Kind: "headset", ChargingKnown: value.ChargingKnown));
+                    }
+                    catch (OfflineException error) { diagnostics.Add(error.Message); }
+                    catch (Exception error) when (error is IOException or TimeoutException or ArgumentException or System.ComponentModel.Win32Exception) { diagnostics.Add(error.Message); }
+                    continue;
+                }
                 if (info.ProductId is not (0x0af7 or 0x0b45) || info.UsagePage != 0xffa0 || info.Usage != 1) continue;
                 if (info.ProductId == 0x0b45) { diagnostics.Add("[Logitech] pid=0b45: release hold; not opening"); continue; }
                 try
@@ -147,6 +169,87 @@ public sealed class LogitechCenturionProvider(IHidTransport transport, IClock? c
         }
         catch (Exception error) when (error is IOException or TimeoutException or ArgumentException) { diagnostics.Add(error.Message); return null; }
         finally { gate.Release(); }
+    }
+    // G735 on its LIGHTSPEED dongle (046D:0AD8): no classic HID++ collections; Centurion-style HID++ 2.0 messages are
+    // wrapped in vendor report F2 (271 bytes in and out) on FF03:0001. Clean-room port of BatteryHub
+    // (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0) src/drivers/logitech_g735.cpp at 1f964ae1, which comes from
+    // a USB capture of G HUB and is marked tested on hardware there; Halo has not tested it.
+    //   request  F2 01 05 1E FA 82 40 CE 00 00 00 20 00 00 00 00 | index | function << 4 | 0B | params
+    //   reply    F2 00 .. (16-byte header)                        | index | function << 4 | 0B | data
+    //   error    F2 00 ..                                         | FF | index | function << 4 | 0B | code
+    // Root getFeature(0104) gives the battery feature index; its function 0 answers [level][next level][state],
+    // state 1 / 2 = charging. Software id 0B keeps the replies apart from G HUB's (0D). Both requests share one
+    // 1-second deadline. An error, no answer or an implausible level (headset off) gives no status.
+    public const ushort G735ProductId = 0x0ad8;
+    public const int G735ReportLength = 271, G735PayloadOffset = 16;
+    public const byte G735SoftwareId = 0x0b;
+    private static readonly byte[] G735Header = [0xf2, 0x01, 0x05, 0x1e, 0xfa, 0x82, 0x40, 0xce, 0, 0, 0, 0x20, 0, 0, 0, 0];
+    public static byte[] G735Request(byte index, byte function, params byte[] parameters)
+    {
+        var report = new byte[G735ReportLength]; G735Header.CopyTo(report, 0);
+        report[16] = index; report[17] = (byte)(function << 4 | G735SoftwareId); parameters.CopyTo(report, 18); return report;
+    }
+    private (bool Error, byte[]? Data) G735Call(IHidDevice device, double deadline, byte index, byte function, byte[] parameters, CancellationToken token)
+    {
+        for (int i = 0; i < 16; i++) { token.ThrowIfCancellationRequested(); if (device.Read(G735ReportLength, 0).Length == 0) break; }
+        device.Write(G735Request(index, function, parameters)); byte fnsw = (byte)(function << 4 | G735SoftwareId);
+        var now = Shared.ProviderMonotonic.Resolve(null, clock);
+        while (true)
+        {
+            token.ThrowIfCancellationRequested(); int left = (int)Math.Ceiling((deadline - now()) * 1000); if (left <= 0) return (false, null);
+            var r = device.Read(G735ReportLength, left);
+            if (r.Length < G735PayloadOffset + 4 || r[0] != 0xf2 || r[1] != 0) continue;
+            if (r[16] == index && r[17] == fnsw) return (false, r[18..]);
+            if (r[16] == 0xff && r[17] == index && r[18] == fnsw) { diagnostics.Add($"  G735: HID++ error {r[19]:x2} for feature {index:x2}"); return (true, null); }
+        }
+    }
+    public (int Level, bool Charging, bool ChargingKnown)? ReadG735(byte[] path, CancellationToken cancellationToken = default)
+    {
+        IHidDevice device;
+        try { device = transport.OpenPath(path); }
+        catch (Exception error) when (error is IOException or ArgumentException or System.ComponentModel.Win32Exception) { diagnostics.Add("open: " + error.Message); return null; }
+        try
+        {
+            var caps = device.GetReportLengths();
+            if (caps is not null && (caps.Input != G735ReportLength || caps.Output != G735ReportLength)) { diagnostics.Add($"  G735: report lengths {caps.Input}/{caps.Output}, not {G735ReportLength}; not writing"); return null; }
+            double deadline = Shared.ProviderMonotonic.Resolve(null, clock)() + 1;
+            var (_, feature) = G735Call(device, deadline, 0, 0, [0x01, 0x04], cancellationToken);
+            if (feature is not { Length: > 0 } || feature[0] == 0) { diagnostics.Add("  G735: no battery feature (headset off or out of range)"); return null; }
+            var (_, data) = G735Call(device, deadline, feature[0], 0, [], cancellationToken);
+            if (data is not { Length: > 0 } || data[0] > 100) { diagnostics.Add("  G735: no battery reading (headset off or out of range)"); return null; }
+            bool known = data.Length >= 3;
+            return (data[0], known && data[2] is 1 or 2, known);
+        }
+        catch (Exception error) when (error is IOException or ArgumentException or System.ComponentModel.Win32Exception) { diagnostics.Add("  G735: " + error.Message); return null; }
+        finally { Close(device); }
+    }
+    // G522 LIGHTSPEED (0B18) and ASTRO A20 X (0B35): the Centurion exchange with the 50 23 prefix, read in normal
+    // polling. Clean-room port of BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0)
+    // src/drivers/logitech_centurion.cpp at 1f964ae1 (kModels: prefix 50 23, no PRO X 2 fixed-request fallback),
+    // which follows HeadsetControl logitech_g522_lightspeed.hpp / logitech_astro_a20x.hpp. Untested there and here.
+    // Three read-only exchanges: Root getFeature(0003) for the bridge, the headset's Root getFeature(0104), then
+    // battery function 0: [level][..][state], state 1 / 2 = charging, 3 = charged (on the cable). A headset that is
+    // off (bridge "disconnected", or no answer behind an acknowledged bridge) yields no status.
+    public static IReadOnlyDictionary<ushort, string> PrefixedModels { get; } = new Dictionary<ushort, string>
+    { [0x0b18] = "Logitech G522 LIGHTSPEED", [0x0b35] = "Logitech ASTRO A20 X" };
+    public static (int Level, bool Charging, bool ChargingKnown)? ParsePrefixedBattery(byte[] data) =>
+        data.Length == 0 || data[0] > 100 ? null : data.Length >= 3 && data[2] <= 3 ? (data[0], data[2] is 1 or 2 or 3, true) : (data[0], false, false);
+    public Task<(int Level, bool Charging, bool ChargingKnown)> ReadPrefixedAsync(byte[] path, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var device = transport.OpenPath(path);
+        try
+        {
+            var caps = device.GetReportLengths(); int input = caps?.Input ?? 64, output = caps?.Output ?? 64;
+            if (input is < 64 or > 32768 || output is < 64 or > 32768) throw new ArgumentException("collection cannot carry a 64-byte input/output report");
+            var bridgeInfo = X3Exchange(device, [0, 1, 0, 3], input, output, null, null, cancellationToken);
+            if (bridgeInfo.Length < 1 || bridgeInfo[0] is 0 or 255) throw new ArgumentException("receiver has no Centurion bridge");
+            var bridge = bridgeInfo[0]; var batteryInfo = X3Exchange(device, [bridge, 0x11, 0, 5, 0, 0, 1, 1, 4], input, output, bridge, 0, cancellationToken);
+            if (batteryInfo.Length < 1 || batteryInfo[0] is 0 or 255) throw new ArgumentException("headset has no battery feature 0104");
+            byte index = batteryInfo[0]; var data = X3Exchange(device, [bridge, 0x11, 0, 3, 0, index, 1], input, output, bridge, index, cancellationToken);
+            return Task.FromResult(ParsePrefixedBattery(data) ?? throw new ArgumentException("invalid battery percentage"));
+        }
+        finally { Close(device); }
     }
     public Task<(int Level, bool Charging, bool ChargingKnown)> ReadX3Async(byte[] path, CancellationToken cancellationToken = default)
     {

@@ -1,0 +1,207 @@
+{
+  "schemaVersion": 1,
+  "name": "ninjutso_ten",
+  "providerName": "ninjutso_sprime",
+  "sources": [
+    "BatteryHub src/drivers/ninjutso.cpp PollTen @ 1f964ae12d515db57d58ed150707927ab30bf7b9 (GPL-3.0; protocol reference only, clean-room port, no code copied), from NinjaForce and DrStopor/ninjutso-battery-tray. Ninjutso Ten / Ten Air on its receiver 093A:EB01 or USB cable 093A:E020: 16-byte feature report 06 on FF01:0001, request 06 <cmd> 00 00 01 read back with GET_FEATURE 06 until it echoes 06 <cmd>; the value is byte 8. Commands 13 (online, 1 = linked), 12 (level in percent) and 11 (charging, nonzero). Hardware-tested in BatteryHub on a Ten Air (receiver and cable).",
+    "Halo has not tested this on hardware. A receiver that says the mouse is offline gives no device; a mouse that stops answering keeps its last reading greyed for at most 300 s."
+  ],
+  "vendorIds": [
+    2362
+  ],
+  "groups": [
+    {
+      "key": "ninjutso:ten",
+      "name": "Ninjutso Ten / Ten Air",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 57376,
+          "cable": true,
+          "exchange": "battery",
+          "filter": {
+            "page": 65281,
+            "usage": 1,
+            "featureLength": {
+              "exact": 16,
+              "allowUnknown": true
+            }
+          }
+        },
+        {
+          "pid": 60161,
+          "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "page": 65281,
+            "usage": 1,
+            "featureLength": {
+              "exact": 16,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "sequence": {
+        "requireCharging": true,
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "noReading",
+            "onDisconnected": "omit"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "noReading"
+          },
+          {
+            "exchange": "charging",
+            "role": "charging",
+            "onMissing": "noReading"
+          }
+        ]
+      }
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "link",
+      "packet": {
+        "prefix": "06 13 00 00 01",
+        "length": 16
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 6,
+      "readLength": 16,
+      "readsPerAttempt": 3,
+      "readDelayMs": 30,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "parser": "link"
+    },
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "06 12 00 00 01",
+        "length": 16
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 6,
+      "readLength": 16,
+      "readsPerAttempt": 3,
+      "readDelayMs": 30,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "parser": "battery"
+    },
+    {
+      "id": "charging",
+      "packet": {
+        "prefix": "06 11 00 00 01",
+        "length": 16
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 6,
+      "readLength": 16,
+      "readsPerAttempt": 3,
+      "readDelayMs": 30,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "parser": "charging"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "link",
+      "cases": [
+        {
+          "exactLength": 16,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                6
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                19
+              ]
+            }
+          ],
+          "connected": {
+            "offset": 8,
+            "values": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "battery",
+      "cases": [
+        {
+          "exactLength": 16,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                6
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                18
+              ]
+            }
+          ],
+          "level": {
+            "offset": 8,
+            "min": 0,
+            "max": 100
+          }
+        }
+      ]
+    },
+    {
+      "id": "charging",
+      "cases": [
+        {
+          "exactLength": 16,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                6
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                17
+              ]
+            }
+          ],
+          "charging": {
+            "offset": 8
+          }
+        }
+      ]
+    }
+  ]
+}

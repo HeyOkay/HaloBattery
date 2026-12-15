@@ -12,7 +12,11 @@ namespace HaloBattery.Core.Providers.Vendors;
 public sealed record DareuSnapshot(IReadOnlyDictionary<string, (string Name, int Level, bool Charging)> Last, IReadOnlyDictionary<string, int?> Caps);
 public sealed class DareuProvider : IDeviceProvider
 {
-    public static IReadOnlyDictionary<ushort, string> Pids { get; } = new Dictionary<ushort, string> { [0x1074] = "DAREU A950 (2.4 GHz)", [0x1084] = "DAREU mouse (2.4 GHz)" };
+    public static IReadOnlyDictionary<ushort, string> Pids { get; } = new Dictionary<ushort, string> { [0x1074] = "DAREU A950 (2.4 GHz)", [0x1084] = "DAREU mouse (2.4 GHz)",
+        // The EM901X on its USB cable: same feature 08 / input 09 pair on FF02:0002 + FF01:0000.
+        // BatteryHub src/drivers/dareu.cpp @ 1f964ae1 (GPL-3.0, protocol reference only, clean-room
+        // port) reads it and lists it as hardware-tested on the cable; untested in Halo.
+        [0x1090] = "DAREU EM901X (USB cable)" };
     private readonly IHidTransport transport;
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly CompXProtocol compx;

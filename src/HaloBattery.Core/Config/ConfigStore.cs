@@ -80,6 +80,8 @@ public sealed partial class ConfigStore
         ["fluent_menu"] = true,
         ["playstation_full_mode"] = false,
         ["disabled_providers"] = new JsonArray(),
+        // device types that stay off until turned on (ProviderPolicy.OptIn, #40)
+        ["enabled_providers"] = new JsonArray(),
         ["time_left"] = true,
         ["percent_in_icon"] = false,
         ["custom_icons"] = new JsonObject(),
@@ -334,7 +336,7 @@ public sealed partial class ConfigStore
                 return false;
             }
         }
-        else if (key == "disabled_providers")
+        else if (key is "disabled_providers" or "enabled_providers")
         {
             if (value is not JsonArray)
             {

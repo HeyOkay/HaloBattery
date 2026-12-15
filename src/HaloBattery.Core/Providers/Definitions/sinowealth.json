@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 1,
+  "name": "sinowealth",
+  "sources": [
+    "BatteryHub src/drivers/sinowealth_receiver.cpp @ 1f964ae12d515db57d58ed150707927ab30bf7b9 (GPL-3.0; protocol reference only, clean-room port, no code copied), from the OpenMouse-Project/mouse-protocol notes docs/redragon-m690-pro-testing.md. Sinowealth 2.4 GHz receiver 258A:002F: interface 1, FF00:0001 with only an 8-byte feature report (no input or output report). Two read queries: SET_FEATURE 05 80 then, about 100 ms later, GET_FEATURE 05 echoing 05 80 with byte 2 = 1 while the mouse is linked; then 05 90 answered by 05 90 11 <percent>. The product id is shared by other Sinowealth receivers, so only that exact collection layout is asked and only replies of that exact shape count. BatteryHub verified it on an M602-KS; OpenMouse documented the M690 Pro. No charging field, so the charger state is unknown.",
+    "Halo has not tested this on hardware. A receiver whose mouse is not linked gives no device; a linked mouse that stops answering keeps its last reading greyed for at most 300 s."
+  ],
+  "vendorIds": [
+    9610
+  ],
+  "groups": [
+    {
+      "key": "sinowealth:258a:002f",
+      "name": "Sinowealth wireless mouse",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 47,
+          "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "interface": 1,
+            "page": 65280,
+            "usage": 1,
+            "featureLength": {
+              "exact": 8
+            },
+            "inputLength": {
+              "exact": 0,
+              "allowUnknown": true
+            },
+            "outputLength": {
+              "exact": 0,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "receiverVia": "2.4 GHz receiver",
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "noReading",
+            "onDisconnected": "omit"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "noReading"
+          }
+        ]
+      }
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "link",
+      "packet": {
+        "prefix": "05 80",
+        "length": 8
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 5,
+      "readLength": 8,
+      "attemptReadDelaysMs": [
+        100
+      ],
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "parser": "link"
+    },
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "05 90",
+        "length": 8
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 5,
+      "readLength": 8,
+      "attemptReadDelaysMs": [
+        100
+      ],
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "parser": "battery"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "link",
+      "cases": [
+        {
+          "exactLength": 8,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                5
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                128
+              ]
+            }
+          ],
+          "connected": {
+            "offset": 2,
+            "values": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "battery",
+      "cases": [
+        {
+          "exactLength": 8,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                5
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                144
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                17
+              ]
+            }
+          ],
+          "level": {
+            "offset": 3,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          },
+          "chargingKnown": false
+        }
+      ]
+    }
+  ]
+}
