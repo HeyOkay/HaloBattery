@@ -112,12 +112,14 @@ public sealed class LamzuDongleV2Provider(IHidTransport transport, IClock? clock
         // went silent or the next one (it was never plugged in while the dongle answered). A cable that was
         // already there while the dongle answered is another mouse (#810 review). Decided once, at the cable's
         // first answer; two such cables at once can't say which one left the dongle, so neither takes it.
+        // Every enumerated cable path in that window counts, answered or not (#810 review): a slow cable
+        // whose first reply comes a poll later still makes a faster new cable's claim ambiguous.
         var deciding = answered.Where(a => IsCable(a.Pid) && seen[a.Path].Handoff is null).Select(a => a.Path).ToArray();
-        var evidenced = deciding.Where(p => dongleSilent && live is { } l && l < seen[p].Seen && seen[p].Seen - l <= 2).ToArray();
+        var eligible = seen.Where(c => dongleSilent && live is { } l && l < c.Value.Seen && c.Value.Seen - l <= 2).Select(c => c.Key).ToArray();
         bool taken = seen.Values.Any(c => c.Handoff == true);
         foreach (var p in deciding)
         {
-            bool handoff = !taken && evidenced.Length == 1 && evidenced[0] == p; seen[p] = (seen[p].Seen, handoff);
+            bool handoff = !taken && eligible.Length == 1 && eligible[0] == p; seen[p] = (seen[p].Seen, handoff);
             diagnostics.Add(handoff ? "  a cable appeared as the Orbital dongle went silent: the cable is shown on the dongle's icon"
                 : "  a cable answered without a handoff from the Orbital dongle: it keeps its own icon");
         }

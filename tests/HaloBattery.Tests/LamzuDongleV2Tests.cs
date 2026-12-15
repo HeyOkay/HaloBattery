@@ -148,6 +148,28 @@ public sealed class LamzuDongleV2Tests
             (await p.PollAsync()).Select(Row).OrderBy(x => x.Key, StringComparer.Ordinal)); t.Complete();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TwoNewCablesWithStaggeredFirstRepliesFoldNeither(bool mayaXSlow)
+    {
+        // Review on #810: two cables appear as the dongle goes silent, but only one answers on that poll.
+        // Both were enumerated in the handoff window, so which one left the dongle is unknown: the faster
+        // cable doesn't take the Orbital icon, and the slower one doesn't take it a poll later either.
+        var o = Orbital(); var c = MayaXCable(); var m = Cable(0x0050, "maya", "LAMZU Maya"); HidDeviceInfo[] all = [.. o, .. c, .. m];
+        var s = new List<HidReplayStep> { Enum(0x37b0, o) }; MayaQuery(s, o[6], AuroraReply(40));
+        s.Add(Enum(0x37b0, all)); MayaQuery(s, c[4], mayaXSlow ? null : AuroraReply(61, 1)); MayaQuery(s, m[2], mayaXSlow ? AuroraReply(62) : null); MayaQuery(s, o[6], null);
+        s.Add(Enum(0x37b0, all)); MayaQuery(s, c[4], AuroraReply(60, 1)); MayaQuery(s, m[2], AuroraReply(63)); MayaQuery(s, o[6], null);
+        var t = new AuroraMouseTransport(s); var p = new LamzuDongleV2Provider(t, t.Clock); await p.PollAsync();
+        (string, string, int, bool, bool, bool) orbital = ("lamzu:37b00048", "LAMZU Orbital 8K Dongle", 40, false, false, true);
+        (string, string, int, bool, bool, bool) first = mayaXSlow ? ("lamzu:37b00050", "LAMZU Maya (wired)", 62, false, true, false)
+            : ("lamzu:37b00044", "LAMZU Maya X V2 (wired)", 61, true, true, false);
+        Assert.Equal([.. new[] { orbital, first }.OrderBy(x => x.Item1, StringComparer.Ordinal)], (await p.PollAsync()).Select(Row).OrderBy(x => x.Key, StringComparer.Ordinal));
+        Assert.Equal([("lamzu:37b00044", "LAMZU Maya X V2 (wired)", 60, true, true, false), orbital, ("lamzu:37b00050", "LAMZU Maya (wired)", 63, false, true, false)],
+            (await p.PollAsync()).Select(Row).OrderBy(x => x.Key, StringComparer.Ordinal));
+        Assert.Equal(("LAMZU Orbital 8K Dongle", 40, false), p.SnapshotState() is { } kept ? (kept.Name, kept.Level, kept.Charging) : default); t.Complete();
+    }
+
     [Fact]
     public async Task WiredMayaStaysOnItsOwnIconWhenTheWirelessMayaXSleeps()
     {
