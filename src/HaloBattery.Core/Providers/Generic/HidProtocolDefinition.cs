@@ -79,6 +79,9 @@ public sealed class HidDeviceGroupDefinition
     // #701: product ids (of the definition's vendors) that a headset shows up as only while it is on
     // the PC's USB cable. While one is listed, a reading from the group is shown as charging. Its
     // absence proves nothing (a wall charger), so the reading's own charging state is kept then.
+    // The listed id can't be tied to a receiver, so the rule applies only while exactly one physical
+    // receiver of the group is attached (one HID device instance; several collections of it count
+    // once). With two or more the reading's own charging state is kept (review on #828).
     public int[] ChargingWhilePresent { get; set; } = [];
 }
 

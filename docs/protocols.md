@@ -189,7 +189,10 @@ USB port, it also shows up as its own USB device, `0ecb:206a` "JBL Quantum 810" 
 `000c:0001` and `ff13:0001`), next to the receiver (the #701 reporter's Diagnostics). While that
 id is listed, the 810's reading is shown as charging; `206a` is only looked for in the device
 list, never opened or asked. Without it the charging state stays unknown, since a wall charger
-leaves no trace on the PC. **Confirmed on hardware** by the same reporter: with the test build the
+leaves no trace on the PC. The rule applies only while exactly one 810 receiver is attached: the
+`206a` device carries nothing that ties it to a particular receiver, so with two receivers (counted
+as physical receivers, i.e. HID device instances, not as their collections) the charging state stays
+unknown and Diagnostics say why. **Confirmed on hardware** by the same reporter: with the test build the
 icon showed charging while the 810 charged from the PC's USB port and went back to "charging
 status unknown" after unplugging.
 

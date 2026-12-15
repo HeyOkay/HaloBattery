@@ -66,4 +66,39 @@ public sealed class Device701JblQuantum810ChargingTests
         var status = Assert.Single(await provider.PollAsync());
         Assert.Equal((false, false), (status.Charging, status.ChargingKnown));
     }
+
+    // Review on #828: 206A says only that SOME 810 is on the PC's USB cable. Windows HID paths of two
+    // receivers (distinct device instances) and of a second collection of the first receiver's interface 5.
+    private const string ReceiverA1 = @"\\?\hid#vid_0ecb&pid_2069&mi_05&col01#8&1a2b3c4d&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+    private const string ReceiverA2 = @"\\?\hid#vid_0ecb&pid_2069&mi_05&col02#8&1a2b3c4d&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+    private const string ReceiverB1 = @"\\?\hid#vid_0ecb&pid_2069&mi_05&col01#8&5e6f7a8b&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+    private static HidDeviceInfo At(string path, ushort page = 0xff13) => BhPortTransport.Info(0x0ecb, 0x2069, path, page, 1, 5, "JBL Quantum810 Wireless");
+
+    [Fact]
+    public async Task WithTwoReceiversTheHeadsetOnUsbCantBeTiedToOneSoChargingStaysUnknown()
+    {
+        // The first receiver's headset is off the cable; the second receiver's headset is the one on USB.
+        var transport = new BhPortTransport([At(ReceiverA1), At(ReceiverB1), .. Headset()]);
+        transport.Device(ReceiverA1, featureReplies: [[0x68, 1], [0x49, 90]]);
+        transport.Device(ReceiverB1, featureReplies: [[0x68, 1], [0x49, 40]]);
+        var provider = new GenericHidProtocolProvider("jbl_quantum350", transport, transport.Clock);
+        var status = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("jbl:2069", (int?)90, false, false, true), (status.Key, status.Level, status.Charging, status.ChargingKnown, status.Online));
+        Assert.Equal([ReceiverA1], transport.Opened);
+        Assert.Contains(provider.Diagnostics, line => line.Contains("0ecb:206a is listed, but 2 receivers are attached", StringComparison.Ordinal));
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("PC's USB cable: charging", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task OneReceiverWithTwoCollectionsCountsOnceAndStillShowsCharging()
+    {
+        // Physical receivers are counted, not HID collections: two collections of one receiver's interface 5.
+        var transport = new BhPortTransport([At(ReceiverA1), At(ReceiverA2, 0xff14), .. Headset()]);
+        transport.Device(ReceiverA1, featureReplies: [[0x68, 1], [0x49, 90]]);
+        var provider = new GenericHidProtocolProvider("jbl_quantum350", transport, transport.Clock);
+        var status = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("jbl:2069", (int?)90, true, true), (status.Key, status.Level, status.Charging, status.ChargingKnown));
+        Assert.Equal([ReceiverA1], transport.Opened);
+        Assert.Contains(provider.Diagnostics, line => line.Contains("0ecb:206a is listed, so the headset is on the PC's USB cable: charging", StringComparison.Ordinal));
+    }
 }
