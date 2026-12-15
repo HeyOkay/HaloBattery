@@ -38,7 +38,21 @@ public sealed class PollStarvationTests
     private static async Task Settle(Func<int> total)
     {
         int last = -1;
-        for (int i = 0; i < 200 && total() != last; i++) { last = total(); await Task.Delay(10); }
+        for (int i = 0, stable = 0; i < 300 && stable < 5; i++)
+        {
+            int now = total();
+            stable = now == last ? stable + 1 : 0;
+            last = now;
+            await Task.Delay(10);
+        }
+    }
+
+    // A pump that leaves a gated reader running is not awaited: PollOnceAsync waits for its reads,
+    // and a gated read would end only at the 20 s timeout (real time) and count as a failure.
+    private static async Task Pump(PollingCoordinator coordinator, Func<int> total, bool force = false)
+    {
+        _ = coordinator.PollOnceAsync(force);
+        await Settle(total);
     }
 
     // The tray: one pump per second, 8 leases, a 15 s interval.
@@ -107,7 +121,7 @@ public sealed class PollStarvationTests
         Reader a = new("a") { Gate = new() }, b = new("b") { Gate = new() }, c = new("c") { Gate = new() };
         using var coordinator = new PollingCoordinator(new[] { a, b, c }.Select(r => new PollRegistration(r, TimeSpan.FromSeconds(1))), time, maxConcurrentReaders: 1);
 
-        await coordinator.PollOnceAsync();                       // a takes the only lease; b and c wait
+        await Pump(coordinator, () => a.Calls + b.Calls + c.Calls); // a takes the only lease; b and c wait
         Assert.Equal((1, 0, 0), (a.Calls, b.Calls, c.Calls));
 
         a.Gate.SetResult([]); a.Gate = new();                    // a frees it at t=0 and is due again at t=1
@@ -124,13 +138,78 @@ public sealed class PollStarvationTests
         Assert.Equal((2, 1, 1), (a.Calls, b.Calls, c.Calls));
     }
 
+    // Review of #837: the pass a freed lease starts is not forced, so a reader that a forced refresh
+    // left waiting for the only lease was skipped until its ordinary interval came round.
+    [Fact]
+    public async Task AForcedRefreshStillReachesTheReaderItLeftWaitingForALease()
+    {
+        var time = new Time();
+        Reader a = new("a") { Gate = new() }, b = new("b");
+        using var coordinator = new PollingCoordinator(new[] { a, b }.Select(r => new PollRegistration(r, TimeSpan.FromSeconds(15))), time, maxConcurrentReaders: 1);
+
+        int Total() => a.Calls + b.Calls;
+
+        await Pump(coordinator, Total);                          // a takes the lease, b waits
+        a.Gate.SetResult([]); a.Gate = new();                    // b starts on the freed lease
+        await Settle(Total);
+        Assert.Equal((1, 1), (a.Calls, b.Calls));                // both next due at t+15
+
+        await Pump(coordinator, Total, force: true);             // before either is due: a runs, b waits
+        Assert.Equal((2, 1), (a.Calls, b.Calls));
+        await Pump(coordinator, Total);                          // the tray's ordinary pump: lease still taken
+        Assert.Equal((2, 1), (a.Calls, b.Calls));
+
+        a.Gate.SetResult([]);                                    // a retires; the clock has not moved
+        await Settle(Total);
+        Assert.Equal((2, 2), (a.Calls, b.Calls));                // b is read now, a is not started again
+
+        await Pump(coordinator, Total);                          // the forced read was used up
+        Assert.Equal((2, 2), (a.Calls, b.Calls));
+        time.Advance(15);
+        await Pump(coordinator, Total);
+        Assert.Equal((3, 3), (a.Calls, b.Calls));                // and the ordinary interval goes on
+    }
+
+    [Fact]
+    public async Task AReaderAForcedRefreshLeftWaitingGoesBeforeAnOverdueOne()
+    {
+        var time = new Time();
+        Reader o = new("o") { Gate = new() }, l = new("l"), p = new("p");
+        var registrations = new[] { new PollRegistration(o, TimeSpan.FromSeconds(5)), new PollRegistration(l, TimeSpan.FromSeconds(60)), new PollRegistration(p, TimeSpan.FromSeconds(60)) };
+        using var coordinator = new PollingCoordinator(registrations, time, maxConcurrentReaders: 1);
+        int Total() => o.Calls + l.Calls + p.Calls;
+
+        await Pump(coordinator, Total);                          // t=100: o, then l and p on the freed lease
+        o.Gate.SetResult([]); o.Gate = new();
+        await Settle(Total);
+        Assert.Equal((1, 1, 1), (o.Calls, l.Calls, p.Calls));    // due: o at 105, l and p at 160
+
+        await Pump(coordinator, Total, force: true);             // o (due first) runs; l and p wait, forced
+        Assert.Equal((2, 1, 1), (o.Calls, l.Calls, p.Calls));
+        l.Gate = new();
+        o.Gate.SetResult([]); o.Gate = new();                    // o due again at 105; l takes the lease
+        await Settle(Total);
+        Assert.Equal((2, 2, 1), (o.Calls, l.Calls, p.Calls));
+
+        time.Advance(10);                                        // t=110: o is overdue, p is not due before 160
+        p.Gate = new();
+        l.Gate.SetResult([]);
+        await Settle(Total);
+        Assert.Equal((2, 2, 2), (o.Calls, l.Calls, p.Calls));    // the forced p first, o waits
+
+        p.Gate.SetResult([]);
+        await Settle(Total);
+        Assert.Equal((3, 2, 2), (o.Calls, l.Calls, p.Calls));
+        o.Gate.SetResult([]);
+    }
+
     [Fact]
     public async Task NoFreedLeaseAdmitsAnythingAfterDispose()
     {
         var time = new Time();
         Reader a = new("a") { Gate = new() }, b = new("b");
         var coordinator = new PollingCoordinator(new[] { a, b }.Select(r => new PollRegistration(r, TimeSpan.FromSeconds(1))), time, maxConcurrentReaders: 1);
-        await coordinator.PollOnceAsync();
+        await Pump(coordinator, () => a.Calls + b.Calls);
         coordinator.Dispose();
         a.Gate.SetResult([]);
         await Settle(() => a.Calls + b.Calls);

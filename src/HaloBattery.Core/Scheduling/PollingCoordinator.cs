@@ -40,6 +40,11 @@ public sealed class PollingCoordinator : IDisposable
         // halo/polling.py _Slot.refresh_interval/refresh_due (#604): optional targeted refresh.
         public double? RefreshInterval;
         public double RefreshDue;
+        // #816: a forced pass found every ordinary lease taken. The slot stays forced until it is
+        // admitted (by any pass, forced or not), so a freed lease starts it even before it is due,
+        // without forcing the other slots again. No other path clears it: turning the provider off
+        // or on, RequestRefresh and Resume all set Due = 0, which makes the slot due anyway.
+        public bool ForcePending;
     }
     private sealed class BackgroundSession(CancellationTokenSource cancellation, long epoch, long admissionVersion)
     {
@@ -219,14 +224,16 @@ public sealed class PollingCoordinator : IDisposable
             if (_suspended) return SnapshotLocked();
             _pumpToken = cancellationToken;
             _deferredForCapacity = false;
-            // #816: most overdue first (registry order among equals), so a full set of leases can
-            // only delay a reader, never skip the same readers on every pump.
-            foreach (Slot slot in _slots.OrderBy(AdmissionDueLocked))
+            // #816: readers a forced pass left waiting for a lease first, then most overdue first
+            // (registry order among equals), so a full set of leases can only delay a reader, never
+            // skip the same readers on every pump.
+            foreach (Slot slot in _slots.OrderBy(slot => !slot.ForcePending).ThenBy(AdmissionDueLocked))
             {
                 if (!slot.Enabled) continue;
                 if (force && slot.Failures == 0 && slot.Background is { Accepting: true } && slot.Registration.Provider is IBackgroundDeviceProvider active)
                     SignalRefresh(active);
-                if (slot.Operation is not null || (Now < slot.Due && !RefreshDueLocked(slot) && (!force || slot.Failures > 0))) continue;
+                bool forced = force || slot.ForcePending;
+                if (slot.Operation is not null || (Now < slot.Due && !RefreshDueLocked(slot) && (!forced || slot.Failures > 0))) continue;
                 if (_slots.Any(other => !ReferenceEquals(other, slot) && other.Operation is not null &&
                     (SameReceiver(slot, other) || Conflict(slot.Registration.Provider.Name, other.Registration.Provider.Name)))) continue;
                 bool watch = slot.Registration.Provider is IBackgroundDeviceProvider && slot.Failures < 3;
@@ -234,7 +241,8 @@ public sealed class PollingCoordinator : IDisposable
                 // including timed-out native calls, without queuing work behind a stuck call.
                 // A freed lease admits deferred slots at once (RetireAsync); deadlines start on admission.
                 if (!watch && _slots.Count(other => other.Operation is not null && other.Background is null) >= _maxConcurrentReaders)
-                { _deferredForCapacity = true; continue; }
+                { _deferredForCapacity = true; slot.ForcePending |= force; continue; }
+                slot.ForcePending = false;
                 slot.Cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 if (watch && slot.Registration.Provider is IBackgroundDeviceProvider background)
                 {
@@ -349,7 +357,8 @@ public sealed class PollingCoordinator : IDisposable
             token = _pumpToken;
         }
         cancellation.Dispose();
-        // #816: a lease just freed while due readers waited for one: admit them now.
+        // #816: a lease just freed while due readers waited for one: admit them now. The pass is
+        // not forced; a slot a forced pass deferred carries its own ForcePending.
         if (admitMore && !token.IsCancellationRequested) _ = AdmitDeferredAsync(token);
     }
 
