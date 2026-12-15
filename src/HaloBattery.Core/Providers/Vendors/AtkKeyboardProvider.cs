@@ -13,10 +13,26 @@ public sealed record AtkKeyboardObservationHooks(Action<ushort, IReadOnlyList<st
 public sealed record AtkKeyboardSnapshot(int Sequence, (int Level, bool Charging)? Cached, double? Fresh, double? Tried, byte[]? Path, bool? Paused, string Label, long Revision);
 public sealed class AtkKeyboardProvider : IBackgroundDeviceProvider, IDisposable
 {
+    // The other VGN / VXE receiver product strings on 320F:5088 read with the Evision 04 .. 1A battery command:
+    // qu1ncky/BatteryTray src/providers/devices/keyboards.rs @0d0cb99 (BOARDS_5088; MIT, facts only), from
+    // Wireless-Device-Battery-Monitor's list taken from VGN HUB's device table. Only the receiver strings are
+    // taken (the cable id 5055 stays ATK V75X only) and each board gets its own key. They get the request,
+    // 1 s reply window and typing gate the VGN N75 PRO answers here (PR #407); BatteryTray asks VGN boards
+    // VGN HUB's way instead (zero word, argument 06, 2.5 s), which is not ported. Untested on hardware there
+    // and in Halo.
     public static IReadOnlyDictionary<string, string> ProductNames { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
-    { ["ATK V75X 2.4G Dongle"] = "ATK V75X", ["VGN N75 PRO 2.4G Dongle"] = "VGN N75 PRO" };
+    {
+        ["ATK V75X 2.4G Dongle"] = "ATK V75X", ["VGN N75 PRO 2.4G Dongle"] = "VGN N75 PRO",
+        ["VGN S99 2.4G Dongle"] = "VGN S99", ["VGN V98 PRO 2.4G Dongle"] = "VGN V98 PRO", ["VGN V98pro V2 2.4G Dongle"] = "VGN V98 PRO V2",
+        ["VGN VXE75 2.4G Dongle"] = "VGN VXE75", ["VGN VXE75 V2 2.4G Dongle"] = "VGN VXE75 V2", ["VXE V87 2.4G Dongle"] = "VXE V87"
+    };
     public static IReadOnlyDictionary<string, string> ProductKeys { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
-    { ["ATK V75X"] = "atk_keyboard:320f:5088", ["VGN N75 PRO"] = "atk_keyboard:320f:5088:vgn-n75-pro" };
+    {
+        ["ATK V75X"] = "atk_keyboard:320f:5088", ["VGN N75 PRO"] = "atk_keyboard:320f:5088:vgn-n75-pro",
+        ["VGN S99"] = "atk_keyboard:320f:5088:vgn-s99", ["VGN V98 PRO"] = "atk_keyboard:320f:5088:vgn-v98-pro",
+        ["VGN V98 PRO V2"] = "atk_keyboard:320f:5088:vgn-v98-pro-v2", ["VGN VXE75"] = "atk_keyboard:320f:5088:vgn-vxe75",
+        ["VGN VXE75 V2"] = "atk_keyboard:320f:5088:vgn-vxe75-v2", ["VXE V87"] = "atk_keyboard:320f:5088:vxe-v87"
+    };
     private readonly IHidTransport transport;
     private readonly Func<double> monotonic;
     private readonly IKeyboardActivityGate activity;
