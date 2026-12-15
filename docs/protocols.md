@@ -3668,8 +3668,14 @@ checked. Sources: BatteryHub `src/drivers/razer_headset.cpp` and
 `tests/razer_barracuda_chroma_test.cpp` (untested in BatteryHub).
 
 **Confirmed on hardware** in [#757](https://github.com/HeyOkay/HaloBattery/issues/757) by two
-owners on the 2.4 GHz receiver: the level matched Razer Synapse, charging showed within about a
-minute of plugging in the USB-C cable, and audio kept working while Halo read the headset.
+owners on the 2.4 GHz receiver, both with the USB-C cable used only for charging:
+
+- a1171686-coder: a level was read (45%) and charging showed within about a minute of plugging
+  in the cable. No side-by-side comparison with Razer Synapse.
+- sebby-049: the level matched Razer Synapse and the charging icon showed with the cable in
+  (no time given).
+
+Both reported no audio problems while Halo read the headset.
 
 ### Razer BlackShark V3 cables, V2 Pro Xbox and Nari
 
