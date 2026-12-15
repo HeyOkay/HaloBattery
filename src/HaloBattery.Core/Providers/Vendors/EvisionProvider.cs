@@ -14,6 +14,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 // Only the read-only status request is sent. Sources: BatteryHub 1.1.2
 // src/drivers/redragon_evision.cpp (M999, USB capture of the vendor software), ajazz_ak992.cpp
 // and akko.cpp (checksum variant, verified by its author). Untried in this app.
+// ENDORFY Celeris 1800 keyboard receiver 3738:00BB: the same seq frame (flag 00) on its 64-byte
+// FF1C:0092 collection, per BatteryHub 1.1.4 src/drivers/endorfy.cpp at 1f964ae1 (GPL-3.0,
+// clean-room port, protocol reference only); untested there and in Halo.
 public sealed class EvisionProvider : IDeviceProvider
 {
     public const ushort UsagePage = 0xff1c, Usage = 0x0092;
@@ -28,6 +31,7 @@ public sealed class EvisionProvider : IDeviceProvider
         new((0x320f, 0x50c3), new("AJAZZ AK992", "keyboard", false, 0x00, 64, 1, "evision:320f:50c3")),
         new((0x38ee, 0x000c), new("Akko V9 Dash Pro", "mouse", true, 0x00, 64, null, "akko:38ee:000c")),
         new((0x38ee, 0x000f), new("Akko Dash V9 Ultra", "mouse", true, 0x00, 64, null, "akko:38ee:000f")),
+        new((0x3738, 0x00bb), new("ENDORFY Celeris 1800", "keyboard", false, 0x00, 64, null, "evision:3738:00bb")),
     ];
     private readonly IHidTransport transport;
     private readonly IClock clock;
@@ -130,7 +134,7 @@ public sealed class EvisionProvider : IDeviceProvider
     {
         diagnostics.Clear(); token.ThrowIfCancellationRequested();
         var infos = new List<HidDeviceInfo>();
-        try { infos.AddRange(transport.Enumerate(0x320f)); infos.AddRange(transport.Enumerate(0x38ee)); }
+        try { infos.AddRange(transport.Enumerate(0x320f)); infos.AddRange(transport.Enumerate(0x38ee)); infos.AddRange(transport.Enumerate(0x3738)); }
         catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         var output = new List<DeviceStatus>();
         var seen = new HashSet<string>(StringComparer.Ordinal);

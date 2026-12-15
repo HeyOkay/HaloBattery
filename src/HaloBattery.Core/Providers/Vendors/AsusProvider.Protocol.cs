@@ -48,7 +48,17 @@ public sealed partial class AsusProvider
         [0x1908] = ("ROG Pugio II", 25),
         [0x1906] = ("ROG Pugio II", 25),
         [0x1949] = ("ROG Strix Impact II Wireless", 25),
-        [0x1947] = ("ROG Strix Impact II Wireless", 25)
+        [0x1947] = ("ROG Strix Impact II Wireless", 25),
+        // Receiver/cable ids read with the same unnumbered 00 12 07 query on interface 0, level in
+        // percent: BatteryHub src/drivers/rog.cpp @ 1f964ae1 (GPL-3.0, protocol reference only,
+        // clean-room port; its model table comes from peripheral-battery-tray / G-Helper). Untested
+        // on hardware there and in Halo. The names match OmniMice, so a mouse read on its own
+        // receiver and through the Omni Receiver keeps one key.
+        [0x1b16] = ("ROG Keris II Ace", 1),
+        [0x1b63] = ("ROG Harpe Ace Mini", 1),
+        [0x1b67] = ("ROG Harpe Ace Extreme", 1),
+        [0x1c0c] = ("ROG Keris II Origin", 1),
+        [0x1d4c] = ("ROG Keris II Origin KJP", 1)
     };
     public static IReadOnlyDictionary<ushort, string> OmniMice { get; } = new Dictionary<ushort, string>
     {

@@ -22,6 +22,37 @@ public sealed class EightBitDoProvider(IHidTransport transport, IClock? clock = 
         [0x6003] = "8BitDo Pro 2", [0x6006] = "8BitDo Pro 2",
         [0x6009] = "8BitDo Pro 3", [0x6012] = "8BitDo Ultimate 2"
     };
+    // More D-input ids from BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0) at
+    // 1f964ae1, src/drivers/eightbitdo.cpp (kModels entries without the feature-06 switch, read by
+    // PollDInputGamepad): the gamepad collection's input report 01 or 04 carries byte 14 (bits 0-6
+    // percent, bit 7 charging) as SDL's layout. Clean-room port, protocol reference only; listened
+    // to, never written. Only a group with a gamepad collection (0001:0004/0005) is read, so the
+    // Retro 87 keyboard receiver that shares 202E is left alone. BatteryHub's own test covers 3106
+    // (34-byte report 01); the others are untested there, and Halo has tested none of them. A null
+    // name means the USB product string, as BatteryHub names 3106.
+    private static readonly IReadOnlyDictionary<int, string?> BatteryHubDInput = new Dictionary<int, string?>
+    {
+        [0x202F] = "8BitDo Ultimate 3-mode", [0x202E] = "8BitDo Ultimate 3-mode",
+        [0x301B] = "8BitDo Ultimate 2C Wireless", [0x301A] = "8BitDo Ultimate 2C Wireless", [0x310A] = "8BitDo Ultimate 2C Wireless",
+        [0x3012] = "8BitDo Ultimate 2.4G", [0x3013] = "8BitDo Ultimate 2.4G",
+        [0x6007] = "8BitDo Ultimate Bluetooth",
+        [0x3106] = null
+    };
+    public static bool IsBatteryHubDInput(int pid) => BatteryHubDInput.ContainsKey(pid);
+    public static string BatteryHubName(int pid, string? product)
+    {
+        if (BatteryHubDInput.GetValueOrDefault(pid) is { } name) return name;
+        string text = (product ?? "").Trim();
+        if (text.Length == 0) return "8BitDo controller";
+        return text.StartsWith("8BitDo", StringComparison.OrdinalIgnoreCase) ? text : "8BitDo " + text;
+    }
+
+    // #758: a receiver in XInput mode (the Ultimate 2C's 310A) shows Windows' own gamepad collection
+    // ("&IG_" in its path, made by Microsoft). Reading it makes XInput drop the pad (#461), so the
+    // BatteryHub ids never listen on it; the XInput provider reads those pads instead.
+    public static bool IsXInputFacing(HidDeviceInfo info) =>
+        System.Text.Encoding.ASCII.GetString(info.Path).Contains("&ig_", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(info.Manufacturer?.Trim(), "Microsoft", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsBluetooth(byte[] path) => VendorHid.IsBluetooth(path);
     public static int GamepadFirst(HidDeviceInfo info) => info.UsagePage == 1 && info.Usage is 4 or 5 ? 0 : 1;
@@ -42,32 +73,38 @@ public sealed class EightBitDoProvider(IHidTransport transport, IClock? clock = 
             try { infos = transport.Enumerate(0x2dc8); }
             catch (Exception error) when (error is not OperationCanceledException) { diagnostics.Add("enumerate: " + error.Message); return []; }
             List<DeviceStatus> output = [];
-            foreach (var group in infos.Where(info => Known.ContainsKey(info.ProductId)).GroupBy(info => (info.ProductId, Serial: info.SerialNumber ?? "", Bluetooth: IsBluetooth(info.Path))))
+            foreach (var group in infos.Where(info => Known.ContainsKey(info.ProductId) || IsBatteryHubDInput(info.ProductId)).GroupBy(info => (info.ProductId, Serial: info.SerialNumber ?? "", Bluetooth: IsBluetooth(info.Path))))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var (pid, serial, bluetooth) = group.Key;
-                diagnostics.Add($"[8BitDo] {Known[pid]} pid={pid:x4} {(bluetooth ? "Bluetooth" : "USB")} interfaces={group.Count()} (listen only, the controller is never switched)");
+                bool ported = !Known.ContainsKey(pid);
+                var collections = ported ? group.Where(info => GamepadFirst(info) == 0 && !IsXInputFacing(info)).ToArray() : group.OrderBy(GamepadFirst).ToArray();
+                if (collections.Length == 0) continue;   // a BatteryHub id without a gamepad collection (e.g. a keyboard receiver)
+                string name = ported ? BatteryHubName(pid, collections[0].Product) : Known[pid];
+                diagnostics.Add($"[8BitDo] {name} pid={pid:x4} {(bluetooth ? "Bluetooth" : "USB")} interfaces={group.Count()} (listen only, the controller is never switched)");
                 (int Level, bool Charging)? reading = null;
                 var end = clock.UnixSeconds + 1;
-                foreach (var info in group.OrderBy(GamepadFirst))
+                foreach (var info in collections)
                 {
                     diagnostics.Add($"  iface={info.InterfaceNumber} usage={info.UsagePage:x4}:{info.Usage:x4}");
                     var left = end - clock.UnixSeconds;
                     if (left <= 0) { diagnostics.Add("  out of time for this controller"); break; }
-                    reading = await ReadAsync(info.Path, EnhancedReport(pid, bluetooth), Math.Min(.4, left), cancellationToken).ConfigureAwait(false);
+                    reading = await ReadAsync(info.Path, EnhancedReport(pid, bluetooth), Math.Min(.4, left), cancellationToken, eitherReport: ported).ConfigureAwait(false);
                     if (reading is not null) break;
                 }
                 if (reading is { } valid) diagnostics.Add($"  -> {valid.Level}%{(valid.Charging ? " charging" : "")}");
-                output.Add(new($"8bitdo:{pid:x4}:{serial}", Known[pid], reading?.Level, reading?.Charging ?? false, Source: Name,
-                    Approx: reading is null ? pid == 0x6012 ? DInputWait : NotSwitched : "", Kind: "gamepad", Via: bluetooth ? "bluetooth" : "",
-                    UiMessage: reading is null ? pid == 0x6012 ? "state.pending" : "state.8bitdo_basic" : ""));
+                bool waits = pid == 0x6012 || ported;   // these send the level without a mode switch
+                output.Add(new($"8bitdo:{pid:x4}:{serial}", name, reading?.Level, reading?.Charging ?? false, Source: Name,
+                    Approx: reading is null ? waits ? DInputWait : NotSwitched : "", Kind: "gamepad", Via: bluetooth ? "bluetooth" : "",
+                    UiMessage: reading is null ? waits ? "state.pending" : "state.8bitdo_basic" : ""));
             }
             return output;
         }
         finally { pollGate.Release(); }
     }
 
-    public async Task<(int Level, bool Charging)?> ReadAsync(byte[] path, byte reportId, double window, CancellationToken cancellationToken = default)
+    /// <param name="eitherReport">BatteryHub's D-input read accepts report 01 or 04 (used for its ids only).</param>
+    public async Task<(int Level, bool Charging)?> ReadAsync(byte[] path, byte reportId, double window, CancellationToken cancellationToken = default, bool eitherReport = false)
     {
         IHidDevice device;
         try { device = transport.OpenPath(path); }
@@ -87,7 +124,7 @@ public sealed class EightBitDoProvider(IHidTransport transport, IClock? clock = 
                 if (data.Length == 0) { await clock.DelayAsync(TimeSpan.FromMilliseconds(5), cancellationToken).ConfigureAwait(false); continue; }
                 seen.TryAdd(data[0], data);
                 count++;
-                if (data[0] == reportId && data.Length > 14 && ParseBattery(data[14]) is { } reading)
+                if ((data[0] == reportId || (eitherReport && data[0] is 1 or 4)) && data.Length > 14 && ParseBattery(data[14]) is { } reading)
                 {
                     diagnostics.Add($"    report 0x{data[0]:x2} len={data.Length}: {VendorHid.Hex(data, 32)}");
                     return reading;

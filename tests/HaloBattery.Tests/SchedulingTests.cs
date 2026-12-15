@@ -444,6 +444,35 @@ public sealed class SchedulingTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => scheduler.PollOnceAsync());
     }
 
+    [Theory]
+    [InlineData(129)]
+    [InlineData(257)]
+    public async Task LargeRegistryPollsEverySlotWithinTheDefaultReaderBudget(int count)
+    {
+        var providers = Enumerable.Range(0, count).Select(i => Value($"device-{i}")).ToArray();
+        using var scheduler = new PollingCoordinator(providers.Select(p => new PollRegistration(p)), new Clock());
+
+        for (int polled = 0; polled < count; polled += 8)
+        {
+            var snapshot = await scheduler.PollOnceAsync();
+            Assert.Empty(snapshot.Errors);
+            Assert.Equal(Math.Min(polled + 8, count), snapshot.Statuses.Count);
+        }
+        Assert.All(providers, p => Assert.Equal(1, p.Calls));
+        Assert.Equal(count, scheduler.Snapshot.Diagnostics.Count);
+        Assert.Contains(scheduler.Snapshot.Statuses, s => s.Key == providers[^1].Name);
+    }
+
+    [Fact]
+    public void LargeRegistryAllowsSameFamilyButRejectsRepeatedInstances()
+    {
+        var slots = Enumerable.Range(0, 257).Select(i => new PollRegistration(Value(), DeviceKey: $"receiver-{i}")).ToArray();
+        using var scheduler = new PollingCoordinator(slots);
+        Assert.Equal(slots.Length, scheduler.Snapshot.Diagnostics.Count);
+        var duplicate = new PollRegistration(slots[0].Provider, DeviceKey: "another-receiver");
+        Assert.Throws<ArgumentException>("registrations", () => new PollingCoordinator(slots.Append(duplicate)));
+    }
+
     [Fact]
     public void ReusingStatefulProviderInstanceAndInvalidOptionsAreRejected()
     {

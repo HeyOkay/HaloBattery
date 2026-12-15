@@ -72,14 +72,18 @@ public sealed partial class MchoseProvider : IDeviceProvider
     public static IReadOnlyList<HidDeviceInfo> SelectCollections(int vid, int pid, IReadOnlyList<HidDeviceInfo> ifaces)
     {
         if (vid is < 0 or > 65535 || !VendorIds.Contains((ushort)vid)) return [];
-        if (vid == 0x3837 && !IsNewMouse(pid) && !IsMcTarget(pid) && !IsHeadset(pid) || vid == 0xa8a5 && pid != 0x2255 || vid == 0x2023 && !IsA5(pid) || vid == 0x3837 && pid == 0x6044) return [];
+        if (vid == 0x3837 && !IsNewMouse(pid) && !IsMcTarget(pid) && !IsHeadset(pid) && !IsG3V2(pid) || vid == 0xa8a5 && pid != 0x2255 || vid == 0x2023 && !IsA5(pid) || vid == 0x3837 && pid == 0x6044) return [];
         IEnumerable<HidDeviceInfo> cols = ifaces.Where(d => d.UsagePage >= 0xff00);
         if (vid == 0xa8a5) cols = cols.Where(d => d.UsagePage == 0xff01);
         else if (vid == 0x2023) cols = cols.Where(d => d.UsagePage == 0xffff);
         else if (pid == 0x6045) cols = cols.Where(d => d.UsagePage == 0xff90 && d.Usage == 1);
+        // V9 Turbo Headset / V9 Turbo: only the two 64-byte vendor collections carry the read
+        else if (IsV9TurboBare(pid)) cols = cols.Where(d => d.UsagePage is 0xff90 or 0xff82 && d.Usage == 1).OrderBy(d => d.UsagePage != 0xff90);
         // the R9's ff07:0222 collection is the only one that answered (measured, #618)
         else if (pid == R9Pid) cols = cols.Where(d => d.UsagePage == 0xff07 && d.Usage == 0x0222);
         else if (IsHeadset(pid)) cols = cols.OrderBy(d => d.UsagePage != 0xff00);
+        else if (vid == 0x3837 && IsG3V2(pid)) cols = cols.Where(d => d.UsagePage == 0xff01 && d.Usage == 0x0010);
+        else if (vid == 0x3837 && IsAnyInterface3837(pid)) cols = cols.Where(d => d.UsagePage == 0xff01 && d.Usage == 1);
         else if (vid == 0x3837) cols = cols.Where(d => d.InterfaceNumber == 2 && d.UsagePage == McTargetPage(pid) && d.Usage == 1);
         else cols = cols.OrderBy(d => d.UsagePage != 0xff01).ThenBy(d => d.Usage != 1);
         return cols.ToArray();
@@ -101,7 +105,7 @@ public sealed partial class MchoseProvider : IDeviceProvider
             if (vid == 0x3837 && pid == 0x6044) continue;
             string key = DeviceKey(vid, pid); kinds[key] = IsHeadset(pid) ? "headset" : IsMcKeyboard(pid) ? "keyboard" : "mouse";
             string product = (ifaces[0].Product ?? "").Trim();
-            if (vid == 0x3837 && !IsNewMouse(pid) && !IsMcTarget(pid) && !IsHeadset(pid)) { Note($"[MCHOSE] vid={vid:x4} pid={pid:x4}: legacy mouse query held; no sourced target for this product"); continue; }
+            if (vid == 0x3837 && !IsNewMouse(pid) && !IsMcTarget(pid) && !IsHeadset(pid) && !IsG3V2(pid)) { Note($"[MCHOSE] vid={vid:x4} pid={pid:x4}: legacy mouse query held; no sourced target for this product"); continue; }
             if (product.Length != 0 && (!names.ContainsKey(key) || product.Contains('+'))) names[key] = product;
             if (vid == 0xa8a5 && pid != 0x2255 || vid == 0x2023 && !IsA5(pid)) continue;
             var cols = SelectCollections(vid, pid, ifaces);
@@ -111,7 +115,7 @@ public sealed partial class MchoseProvider : IDeviceProvider
             foreach (var d in cols)
             {
                 Note($"[MCHOSE] vid={vid:x4} pid={pid:x4} product='{product}' iface={d.InterfaceNumber} usage={d.UsagePage:x4}:{d.Usage:x4}");
-                if (vid == 0xa8a5)
+                if (vid == 0xa8a5 || vid == 0x3837 && IsG3V2(pid))
                 { var got = await ReadGuarded(() => ReadG7(d.Path, token), token).ConfigureAwait(false); if (got is { } reading) Add(reading.Level, reading.Charging); }
                 else if (vid == 0x2023)
                 { var got = await ReadGuarded(() => ReadA5(d.Path, token), token).ConfigureAwait(false); if (got is { } reading) Add(reading.Level, reading.Charging); }
@@ -124,7 +128,7 @@ public sealed partial class MchoseProvider : IDeviceProvider
                 }
                 else
                 {
-                    var got = await ReadGuarded(() => readerOverrides?.Collection is { } reader ? reader(d.Path, token) : ReadCollection(d.Path, token), token).ConfigureAwait(false);
+                    var got = await ReadGuarded(() => readerOverrides?.Collection is { } reader ? reader(d.Path, token) : ReadCollection(d.Path, token, vid == 0x3837), token).ConfigureAwait(false);
                     if (got is { } reading) { models[key] = reading.Model; Add(reading.Level, reading.Charging != 0, reading.Model); }
                 }
                 token.ThrowIfCancellationRequested(); if (found.TryGetValue(key, out var done) && done.Count != 0) break;

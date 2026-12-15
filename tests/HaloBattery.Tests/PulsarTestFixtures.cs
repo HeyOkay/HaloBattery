@@ -25,12 +25,15 @@ internal sealed class PulsarTestClock : IClock
 internal sealed class PulsarTestCaps : IGenericHidReportCaps
 {
     public Dictionary<string, int?> Answers { get; } = new(StringComparer.Ordinal);
+    /// <summary>Full report lengths by path; wins over Answers (IO FB40 layout gate).</summary>
+    public Dictionary<string, HidReportLengths> Lengths { get; } = new(StringComparer.Ordinal);
     public List<byte[]> Calls { get; } = [];
     public Action? AfterGet { get; set; }
     public Exception? Failure { get; set; }
     public HidReportLengths? Get(byte[] path)
     {
         Calls.Add(path.ToArray()); if (Failure is not null) throw Failure;
+        if (Lengths.TryGetValue(Convert.ToHexString(path), out var full)) { AfterGet?.Invoke(); return full; }
         int? output = Answers.GetValueOrDefault(Convert.ToHexString(path)); AfterGet?.Invoke();
         return output is int value ? new(17, value, 0) : null;
     }
@@ -115,12 +118,15 @@ internal static class PulsarTestWire
     { steps.Add(Open(info, id)); steps.Add(FeatureSend(id)); steps.Add(FeatureRead(Sonix(level), id)); steps.Add(Close(id)); }
     public static void SonixChargingQuery(List<HidReplayStep> steps, HidDeviceInfo info, byte[]? reply, string id = "a")
     { steps.Add(Open(info, id)); steps.Add(FeatureSend(id, request: SonixChargingRequest())); steps.Add(FeatureRead(reply, id)); steps.Add(Close(id)); }
+    /// <summary>The CompX/BitMouse vendor ids in PulsarProvider's enumeration order.</summary>
+    public static readonly ushort[] Vids = [0x3554, 0x35bb, 0x1b1c, 0x373b, 0x3770, 0x3710, 0x33e4, 0x14a5, 0x391d, 0x379a];
     public static void Poll(List<HidReplayStep> steps, HidDeviceInfo[] infos, Action<ushort, bool>? queries = null)
     {
         steps.Add(Enum(0x3710, infos.Where(d => d.VendorId == 0x3710).ToArray())); queries?.Invoke(0x3710, true);
         // #575: the B4 status mailbox enumerates the Pulsar vendor id once more.
         steps.Add(Enum(0x3710, infos.Where(d => d.VendorId == 0x3710).ToArray()));
-        foreach (ushort vid in new ushort[] { 0x3554, 0x35bb, 0x1b1c, 0x373b, 0x3770, 0x3710, 0x33e4, 0x14a5 })
+        // BatteryHub ports: VGN 0x391d and HATOR 0x379a append one Enumerate each, after iRocks 0x14a5.
+        foreach (ushort vid in Vids)
         { steps.Add(Enum(vid, infos.Where(d => d.VendorId == vid).ToArray())); queries?.Invoke(vid, false); }
     }
 }

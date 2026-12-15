@@ -18,8 +18,45 @@ public sealed class RapooProvider : IDeviceProvider
         [0x1924] = ("Rapoo V700DIY-98", "keyboard", 0x4824), [0x4824] = ("Rapoo V700DIY-98", "keyboard", 0x4824),
         [0x14a9] = ("Rapoo VT9 Pro V2", "mouse", 0x14a9), [0x185a] = ("Rapoo VT9 Pro", "mouse", 0x185a),
         // The VT9 Pro on its charging cable shares the receiver's icon (#109, Python 3cd834d8).
-        [0x418a] = ("Rapoo VT9 Pro", "mouse", 0x185a)
+        [0x418a] = ("Rapoo VT9 Pro", "mouse", 0x185a),
+        // BatteryHub src/drivers/rapoo.cpp @ 1f964ae1 (GPL-3.0, protocol reference only,
+        // clean-room port; model names from Rapoo HUB's manifests): Nordic 54L VT mice that push
+        // the same passive report 07 on FF00:0002 (state at byte 7, percent at byte 8). Receiver
+        // and cable share one icon (the receiver id). BatteryHub tested the VT3 Max Gen 2
+        // (1417 / 4617) and the VT9 Gen 2 (1414 / 4614); the rest are untested there. 1214
+        // ("Rapoo Gaming Device") lists the same 13-byte FF00:0002 layout as the 1417 revision.
+        // None is hardware-tested in Halo.
+        [0x1410] = ("Rapoo VT0", "mouse", 0x1410), [0x4610] = ("Rapoo VT0", "mouse", 0x1410),
+        [0x1420] = ("Rapoo VT0 Max", "mouse", 0x1420), [0x4620] = ("Rapoo VT0 Max", "mouse", 0x1420),
+        [0x1415] = ("Rapoo VT1", "mouse", 0x1415), [0x4615] = ("Rapoo VT1", "mouse", 0x1415),
+        [0x1444] = ("Rapoo VT1 Max", "mouse", 0x1444), [0x4644] = ("Rapoo VT1 Max", "mouse", 0x1444),
+        [0x1422] = ("Rapoo VT2", "mouse", 0x1422), [0x4622] = ("Rapoo VT2", "mouse", 0x1422),
+        [0x1423] = ("Rapoo VT2 Max", "mouse", 0x1423), [0x4623] = ("Rapoo VT2 Max", "mouse", 0x1423),
+        [0x1412] = ("Rapoo VT3", "mouse", 0x1412), [0x4612] = ("Rapoo VT3", "mouse", 0x1412),
+        [0x1417] = ("Rapoo VT3 Max (Gen-2)", "mouse", 0x1417), [0x4617] = ("Rapoo VT3 Max (Gen-2)", "mouse", 0x1417),
+        [0x1b06] = ("Rapoo VT3 Max V2", "mouse", 0x1b06), [0x4b06] = ("Rapoo VT3 Max V2", "mouse", 0x1b06),
+        [0x1411] = ("Rapoo VT3S", "mouse", 0x1411), [0x4611] = ("Rapoo VT3S", "mouse", 0x1411),
+        [0x1421] = ("Rapoo VT3S Max", "mouse", 0x1421), [0x4621] = ("Rapoo VT3S Max", "mouse", 0x1421),
+        [0x1416] = ("Rapoo VT7 Max", "mouse", 0x1416), [0x4616] = ("Rapoo VT7 Max", "mouse", 0x1416),
+        [0x1414] = ("Rapoo VT9 (Gen-2)", "mouse", 0x1414), [0x4614] = ("Rapoo VT9 (Gen-2)", "mouse", 0x1414),
+        [0x1418] = ("Rapoo VT9 Max", "mouse", 0x1418), [0x4618] = ("Rapoo VT9 Max", "mouse", 0x1418),
+        [0x1214] = ("Rapoo wireless mouse", "mouse", 0x1214),
+        // Older firmware with the 7-byte BB B0 status report (LegacyBbPids below), same source.
+        [0x1215] = ("Rapoo VT3 Pro", "mouse", 0x1215), [0x4415] = ("Rapoo VT3 Pro", "mouse", 0x1215),
+        [0x1233] = ("Rapoo VT1 Pro Max", "mouse", 0x1233), [0x4433] = ("Rapoo VT1 Pro Max", "mouse", 0x1233),
+        [0x1244] = ("Rapoo VT3 Pro Max", "mouse", 0x1244),
+        [0x1200] = ("Rapoo VT9 Air", "mouse", 0x1200)
     };
+    /// <summary>Ids whose firmware pushes the 7-byte BB B0 status report instead of report 07
+    /// (BatteryHub rapoo.cpp / rapoo_protocol.h @ 1f964ae1: VT3 Pro, the VT1 Pro Max from its
+    /// owner's USB captures, the VT3 Pro Max from zbndev/rapoo_battery, the VT9 Air from
+    /// wjyugutou/mouse_tool). Only these ids get that parser.</summary>
+    public static IReadOnlySet<ushort> LegacyBbPids { get; } = new HashSet<ushort> { 0x1215, 0x4415, 0x1233, 0x4433, 0x1244, 0x1200 };
+    /// <summary>BB B0 mode dpi-lo dpi-hi state percent: state 1 = on battery, 2 = charging; any
+    /// other state (0 = transition) or a level above 100 (older firmware sends 7F while charging)
+    /// is not a reading.</summary>
+    public static (int Level, bool Charging)? ParseLegacyBb(ReadOnlySpan<byte> r) =>
+        r.Length < 7 || r[0] != 0xbb || r[1] != 0xb0 || r[5] is not (1 or 2) || r[6] > 100 ? null : (r[6], r[5] == 2);
     public const ushort Vt9ProReceiver = 0x185a, Vt9ProCable = 0x418a;
     /// <summary>VT9 Pro paths listened to per poll, shared by the receiver (185a) and the cable
     /// (418a). Each path is 16 reads of 250 ms (~4 s), so a budget per id let one poll block ~24 s
@@ -79,7 +116,7 @@ public sealed class RapooProvider : IDeviceProvider
         catch { Restore(before); throw; } finally { gate.Release(); }
     }
     public Task<(int Level, bool Charging)?> ListenAsync(byte[] path, int attempts = 12, bool vt9Pro = false, CancellationToken cancellationToken = default) => Guarded(() => Listen(path, attempts, vt9Pro, cancellationToken), cancellationToken);
-    private async Task<(int Level, bool Charging)?> Listen(byte[] path, int attempts, bool vt9Pro, CancellationToken token)
+    private async Task<(int Level, bool Charging)?> Listen(byte[] path, int attempts, bool vt9Pro, CancellationToken token, bool legacyBb = false)
     {
         IHidDevice? dev = null;
         try
@@ -89,7 +126,7 @@ public sealed class RapooProvider : IDeviceProvider
             for (int i = 0; i < attempts; i++)
             {
                 token.ThrowIfCancellationRequested(); var r = dev.Read(64, 250); token.ThrowIfCancellationRequested(); if (r.Length == 0) continue;
-                var reading = vt9Pro ? ParseVt9Pro(r) : ParseReport(r); diagnostics.Add("    report: " + string.Join(" ", r.Take(12).Select(b => b.ToString("x2"))) + (reading is null ? "  (not a battery shape)" : ""));
+                var reading = vt9Pro ? ParseVt9Pro(r) : legacyBb ? ParseLegacyBb(r) : ParseReport(r); diagnostics.Add("    report: " + string.Join(" ", r.Take(12).Select(b => b.ToString("x2"))) + (reading is null ? "  (not a battery shape)" : ""));
                 if (reading is not null) return reading;
                 token.ThrowIfCancellationRequested(); await clock.DelayAsync(TimeSpan.FromSeconds(.02), token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
             }
@@ -125,7 +162,7 @@ public sealed class RapooProvider : IDeviceProvider
             for (int n = 0; n < budget.Length; n++)
             {
                 var d = budget[n]; diagnostics.Add($"  listening on iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
-                got = await Listen(d.Path, vt9 ? 16 : n == 0 ? 12 : 4, vt9, token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
+                got = await Listen(d.Path, vt9 ? 16 : n == 0 ? 12 : 4, vt9, token, LegacyBbPids.Contains(pid)).ConfigureAwait(false); token.ThrowIfCancellationRequested();
                 if (got is null) continue; chosen[pid] = d.Path.ToArray(); break;
             }
             if (got is { } reading)
