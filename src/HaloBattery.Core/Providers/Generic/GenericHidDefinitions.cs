@@ -14,7 +14,8 @@ public static class GenericHidDefinitions
         "hyperx_alpha_wireless", "hyperx_cloud_flight", "hyperx_ngenuity", "jbl_hidv3", "jbl_quantum350", "nzxt", "urx", "vaxee",
         "zebronics",
         "pressplay",
-        "lenovo_m410"
+        "lenovo_m410",
+        "pulsar_es"
     });
     private static readonly IReadOnlyDictionary<string, Lazy<HidProtocolDefinition>> Definitions =
         new Dictionary<string, Lazy<HidProtocolDefinition>>(StringComparer.Ordinal)
@@ -45,7 +46,8 @@ public static class GenericHidDefinitions
             ["vaxee"] = new(() => Load("vaxee")),
             ["zebronics"] = new(() => Load("zebronics")),
             ["pressplay"] = new(() => Load("pressplay")),
-            ["lenovo_m410"] = new(() => Load("lenovo_m410"))
+            ["lenovo_m410"] = new(() => Load("lenovo_m410")),
+            ["pulsar_es"] = new(() => Load("pulsar_es"))
         };
 
     public static HidProtocolDefinition Get(string name) => Definitions.TryGetValue(name, out var item)
