@@ -140,11 +140,62 @@ internal sealed class WidgetMotion
     private int duration;
     internal bool Expanded { get; private set; }
     internal double Progress { get; private set; }
-    internal bool Moving => Progress != (Expanded ? 1 : 0);
+    internal bool Moving => Progress != (Expanded ? 1 : 0) || Arriving;
+    internal bool Arriving => arrivals.Count != 0;
+    internal const int PreviewMs = 2000;
+    private readonly Dictionary<string, double> arrivals = new(StringComparer.Ordinal);
+    private double frameTime, previewUntil;
+
+    internal void ResetArrivals()
+    {
+        arrivals.Clear();
+        previewUntil = 0;
+    }
+
+    private static bool Online(DeviceStatus[] devices, string key)
+    {
+        foreach (var device in devices)
+            if (device.Online && device.Key == key) return true;
+        return false;
+    }
+
+    // Compare the applied snapshots, never the slot numbers. Charge changes,
+    // a saved order and a poll during a drag can all move the same device.
+    internal bool ObserveDevices(double now, DeviceStatus[] previous, DeviceStatus[] next,
+        int count, bool showAll, bool animate)
+    {
+        if (showAll || count <= 1) previewUntil = 0;
+        if (Arriving)
+        {
+            foreach (string key in arrivals.Keys)
+                if (!Online(next, key)) arrivals.Remove(key);
+        }
+        int added = 0;
+        for (int i = 0; i < count && i < next.Length; i++)
+        {
+            var device = next[i];
+            if (!device.Online || Online(previous, device.Key)) continue;
+            if (animate) arrivals[device.Key] = now + added * StaggerMs;
+            added++;
+        }
+        if (added > 0 && !showAll && count > 1)
+        {
+            // Include the existing leave grace period in the two-second hold.
+            int reveal = animate ? FadeMs + Math.Max(added - 1, count - 2) * StaggerMs : 0;
+            previewUntil = now + reveal + PreviewMs - (animate ? CloseDelay : 0);
+        }
+        return added > 0;
+    }
 
     internal void Update(double now, bool inside, bool safe, bool pinned, bool animate, int count, bool showAll = false)
     {
-        bool open = showAll || inside || Expanded && (safe || pinned);
+        frameTime = now;
+        if (Arriving)
+        {
+            foreach (var (key, startTime) in arrivals)
+                if (!animate || now >= startTime + FadeMs) arrivals.Remove(key);
+        }
+        bool open = showAll || inside || now < previewUntil || Expanded && (safe || pinned);
         if (open) leave = null;
         else if (Expanded && animate && now - (leave ??= now) < CloseDelay) open = true;
 
@@ -172,10 +223,13 @@ internal sealed class WidgetMotion
     private static float Smooth(float t) => t * t * (3 - 2 * t);
 
     // One reversible timeline for the glyph, its hit area and the background.
-    internal WidgetReveal Sample(double slot)
+    internal WidgetReveal Sample(double slot, string? key = null)
     {
-        if (slot <= 0) return new(1);
-        float t = (float)((Progress * duration - (slot - 1) * StaggerMs) / FadeMs);
+        float t = slot <= 0 ? 1 : (float)((Progress * duration - (slot - 1) * StaggerMs) / FadeMs);
+        // Use the slower timeline once, so a new glyph never fades twice
+        // when a device connects during a normal hover expansion.
+        if (key is not null && arrivals.TryGetValue(key, out double since))
+            t = Math.Min(t, (float)((frameTime - since) / FadeMs));
         if (t <= 0) return new(0);
         if (t >= 1) return new(1);
         float fade = Smooth(t);
