@@ -107,27 +107,64 @@ public sealed class CorsairTests
         Assert.Equal((84, false), (r.Level, r.ChargingKnown)); test.Complete();
     }
 
-    // Review on #805: the 0x10 reply has the level reply's header and no property echo, so a late
-    // level reply of raw 0-3 looks like a state. A repeat of the level frame just read (here raw 2,
-    // a 0 % level) is skipped, and the next read supplies the state.
-    [Fact]
-    public async Task Hs80MaxV2SkipsALateRepeatOfALowLevelReplyWhereTheChargeStateIsExpected()
+    // The level ask on the first try got no reply (null) or a reply that isn't a level (raw 0), so the
+    // provider asked again; the late answer to the first ask can still arrive.
+    private static void AddRetriedLevel(List<HidReplayStep> steps, int? firstRaw, ushort raw)
+    {
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, firstRaw is int f ? LegacyReply((ushort)f) : null));
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(raw)));
+    }
+
+    // Review on #805: with the level answered on the first ask no level answer is outstanding, so a
+    // charge reply whose frame matches the level frame (raw level 1-3, state 1-3) is the state and is
+    // taken. Raw level 1 with state 1 is a nearly empty headset that just started charging.
+    [Theory]
+    [InlineData(1, true, false)]
+    [InlineData(2, false, false)]
+    [InlineData(3, true, true)]
+    public async Task Hs80MaxV2TakesAChargeStateMatchingALevelAnsweredOnTheFirstAsk(int value, bool charging, bool full)
     {
         var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps);
-        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(2)));
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply((ushort)value)));
+        steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10))); steps.Add(Read(64, 500, LegacyReply((ushort)value))); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((0, charging, full, true), (r.Level, r.Charging, r.Full, r.ChargingKnown)); test.Complete();
+    }
+
+    // Review on #805: the 0x10 reply has the level reply's header and no property echo, so a late
+    // level reply of raw 1-3 looks like a state. After a retried level ask, a repeat of the level frame
+    // just read (here raw 2, a 0 % level) is skipped, and the next read supplies the state.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    public async Task Hs80MaxV2SkipsALateRepeatOfALowLevelReplyAfterARetriedLevelAsk(int? firstRaw)
+    {
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps); AddRetriedLevel(steps, firstRaw, 2);
         steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10)));
         steps.Add(Read(64, 500, LegacyReply(2))); steps.Add(Read(64, 500, LegacyReply(1))); steps.Add(Close());
         var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
         Assert.Equal((0, true, false, true), (r.Level, r.Charging, r.Full, r.ChargingKnown)); test.Complete();
     }
 
-    // The documented limit: a late level reply whose value differs from the one just read (raw 1
-    // after raw 3) can't be told from a charge reply, so this poll shows charging.
+    // The documented false negative: after a retried level ask, a real charge state equal to the raw
+    // level (state 1 after raw 1) is skipped as a possible late level reply; with nothing after it,
+    // charging is unknown for this poll.
+    [Fact]
+    public async Task Hs80MaxV2LeavesChargingUnknownWhenTheStateMatchesARetriedLevel()
+    {
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps); AddRetriedLevel(steps, null, 1);
+        steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10)));
+        steps.Add(Read(64, 500, LegacyReply(1))); steps.Add(Read(64, 500)); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((0, false, false), (r.Level, r.Charging, r.ChargingKnown)); test.Complete();
+    }
+
+    // The documented limit: after a retried level ask, a late level reply whose value differs from the
+    // one just read (raw 1 after raw 3) can't be told from a charge reply, so this poll shows charging.
     [Fact]
     public async Task Hs80MaxV2TakesALateLowLevelReplyWithANewValueAsTheChargeState()
     {
-        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps);
-        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(3)));
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps); AddRetriedLevel(steps, null, 3);
         steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10))); steps.Add(Read(64, 500, LegacyReply(1))); steps.Add(Close());
         var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
         Assert.Equal((0, true, false, true), (r.Level, r.Charging, r.Full, r.ChargingKnown)); test.Complete();

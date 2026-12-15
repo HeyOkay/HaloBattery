@@ -93,7 +93,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
             Note($"[Corsair] pid={pid:x4} '{name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
             if (diagnostic) ProbeCaps(mine, token);
             int? chargeState = null; bool askCharge = HasLegacyCharge(pid);
-            var reply = QueryLegacy(d.Path, diagnostic, token, askCharge ? (dev, level) => chargeState = QueryLegacyCharge(dev, level, diagnostic, token) : null);
+            var reply = QueryLegacy(d.Path, diagnostic, token, askCharge ? (dev, level, retried) => chargeState = QueryLegacyCharge(dev, level, retried, diagnostic, token) : null);
             if (reply is null && diagnostic) ProbeMatrix(mine, ControlInterface(pid), token);
             if (ParseLevel(reply) is not int level) continue;
             if (!askCharge) { result.Add(new($"corsair:{pid:x4}", name, level, false, true, Name, Kind: "headset")); continue; }
@@ -171,7 +171,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
     {
         for (int i = 0; i < 4; i++) { var r = Read(dev, 64, 30, token); if (r.Length == 0) return; if (diagnostic) Note($"  [drain{label}] {Hex(r)}"); }
     }
-    private int? QueryLegacyCharge(IHidDevice dev, byte[] level, bool diagnostic, CancellationToken token)
+    private int? QueryLegacyCharge(IHidDevice dev, byte[] level, bool levelRetried, bool diagnostic, CancellationToken token)
     {
         // A failed charge ask must not cost the level that was already read.
         try
@@ -182,18 +182,20 @@ public sealed partial class CorsairProvider : IDeviceProvider
             {
                 var r = Read(dev, 64, 500, token); if (r.Length == 0) break;
                 Note($"  charge reply: {Hex(r)}"); if (ParseLegacyChargeState(r) is not int state) continue;
-                // The 0x10 reply has the level reply's header and no property echo. A repeat of the
-                // level frame just read (raw 0-3) is most likely a second answer to a level ask that
-                // slipped past the drain, so it is skipped; a late level reply with another value
-                // can't be told apart and is taken as the state (docs/protocols.md, HS80 MAX v2).
-                if (RepeatsLevelReply(r, level)) { Note("  charge: repeats the level reply, skipped"); continue; }
+                // The 0x10 reply has the level reply's header and no property echo. Only when the level
+                // took more than one ask can a level answer still be on its way, and then a repeat of the
+                // level frame just read (raw 1-3) is most likely that answer, so it is skipped. After a
+                // level answered on the first ask a matching frame is the charge state and is taken.
+                // A late level reply with another value can't be told apart and is taken as the state;
+                // a real state equal to a retried level is skipped (docs/protocols.md, HS80 MAX v2).
+                if (levelRetried && RepeatsLevelReply(r, level)) { Note("  charge: repeats the level reply after a retried level ask, skipped"); continue; }
                 return state;
             }
         }
         catch (Exception e) when (IsIo(e)) { Note("  charge query error: " + e.Message); return null; }
         Note("  charge: no usable answer"); return null;
     }
-    private byte[]? QueryLegacy(byte[] path, bool diagnostic, CancellationToken token, Action<IHidDevice, byte[]>? afterLevel = null)
+    private byte[]? QueryLegacy(byte[] path, bool diagnostic, CancellationToken token, Action<IHidDevice, byte[], bool>? afterLevel = null)
     {
         IHidDevice? dev = null;
         try
@@ -218,7 +220,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
                 if (r.Length == 0) { Note($"  attempt {attempt + 1}: no reply"); continue; }
                 if (diagnostic) Note($"  attempt {attempt + 1} reply ({(Now() - t0) * 1000:0} ms): {Hex(r)}");
                 else Note($"  attempt {attempt + 1} reply: {Hex(r)}");
-                if (ParseLevel(r) is not null) { afterLevel?.Invoke(dev, r); return r; }
+                if (ParseLevel(r) is not null) { afterLevel?.Invoke(dev, r, attempt > 0); return r; }
                 if (diagnostic) Drain(dev, diagnostic, token, " between attempts");
             }
             Note("  no usable level in the replies"); return diagnostic ? ProbeFallback(dev, token) : null;

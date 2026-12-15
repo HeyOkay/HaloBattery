@@ -36,8 +36,9 @@ public sealed partial class CorsairProvider
     /// <remarks>Limit: the reply doesn't echo the property (OpenLinkHub's transfer just reads byte 4
     /// of whatever comes back), so nothing in it tells a charge state from a late level reply. A late
     /// level reply of raw 4-1000 is refused here, but one of raw 0-3 (a level of 0 %) reads as a state.
-    /// <see cref="RepeatsLevelReply"/> skips the common case, a second answer to a level ask carrying
-    /// the value just read; a late reply whose value differs still passes (docs/protocols.md).</remarks>
+    /// After a retried level ask, <see cref="RepeatsLevelReply"/> skips the common case, a second answer
+    /// to a level ask carrying the value just read; a late reply whose value differs still passes, and a
+    /// real state equal to that level is skipped too (docs/protocols.md).</remarks>
     public static int? ParseLegacyChargeState(ReadOnlySpan<byte> r)
     { if (r.Length < 6 || r[2] != 2 || r[3] != 0) return null; int v = r[4] | r[5] << 8; return v <= 3 ? v : null; }
     /// <summary>True when a charge candidate repeats the level reply's frame (header and value,
