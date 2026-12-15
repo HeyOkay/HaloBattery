@@ -128,7 +128,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Inphic In9 Pro](protocols.md#inphic-and-attack-shark-mice-1d57-receivers) | 2.4 GHz receiver | Reported | Verified |  |
 | [IO Aurora](protocols.md#io-aurora) | 2.4 GHz receiver; USB cable | Reported | Partial | PC cable required for charging indication. |
 | [IO Graphite 2 Pro Wireless](protocols.md#bluetooth-devices-tested-on-the-1more-sonoflow-headset) | Bluetooth | Windows-dependent | Verified |  |
-| [IPI PIAO](protocols.md#piao) | 2.4 GHz receiver; USB cable | Reported | Verified | Confirmed with a Float 88 8K on the receiver and its cable. |
+| [IPI PIAO](protocols.md#piao) | 2.4 GHz receiver; USB cable | Reported | Partial | Receiver and cable confirmed with a Float 88 8K; the other two wired variants are unverified. |
 | [iRocks M31R](protocols.md#irocks-m31r) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [iRocks M49R](protocols.md#irocks-m31r) | 2.4 GHz receiver | Reported | Verified | Level within 4 % of the iRocks app; charging confirmed. |
 | [Keychron 1K Link mice (M1 / M2 / M2 mini / M3 / M3 mini / M6 / M7)](protocols.md#keychron-additions) | 1K receiver | Reported | Unverified |  |
