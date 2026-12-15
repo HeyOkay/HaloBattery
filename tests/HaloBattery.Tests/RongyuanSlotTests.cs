@@ -107,6 +107,30 @@ public sealed class RongyuanSlotTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => p.PollAsync(c.Token)); t.Clock.OnTimeRead = null; Assert.Equal("royuan:4011", Assert.Single(await p.PollAsync()).Key); t.Complete();
     }
 
+    // A kept second-slot level belongs to the receiver it was read from: a same-id receiver at
+    // another path (one poll), or in the same port after a poll without it, never shows it.
+    [Theory]
+    [InlineData(false, "b")] [InlineData(true, "a")]
+    public async Task RoyuanReplacementReceiverDoesNotShowTheOldReceiversKeptMouse(bool emptyPollBetween, string bPath)
+    {
+        var a = KT.Info(0x3151, 0x4011, "a"); var b = KT.Info(0x3151, 0x4011, bPath); var s = new List<HidReplayStep> { KT.Enum(0x3151, a) }; KT.F7Query(s, a, Ry(80, 76, 0, 0, 3), true);
+        if (emptyPollBetween) s.Add(KT.Enum(0x3151)); s.Add(KT.Enum(0x3151, b)); KT.F7Query(s, b, Ry(40, 0, 0, 1, 1), true);
+        var t = new KeyboardTransactionsTransport(s); var p = new RoyuanProvider(t, t.Clock); Assert.Equal(76, (await p.PollAsync())[1].Level);
+        if (emptyPollBetween) Assert.Empty(await p.PollAsync());
+        var row = Assert.Single(await p.PollAsync()); Assert.Equal(("royuan:4011", (int?)40, true), (row.Key, row.Level, row.Online)); t.Complete();
+    }
+
+    [Theory]
+    [InlineData(false, "b")] [InlineData(true, "a")]
+    public async Task MonsgeekReplacementReceiverDoesNotShowTheOldReceiversKeptMouse(bool emptyPollBetween, string bPath)
+    {
+        var a = KT.Info(0x3151, 0x5026, "a"); var b = KT.Info(0x3151, 0x5026, bPath); var s = new List<HidReplayStep> { KT.Enum(0x3151, a) }; KT.F7Query(s, a, Mg(54, 76, 0, 0, 3));
+        if (emptyPollBetween) s.Add(KT.Enum(0x3151)); s.Add(KT.Enum(0x3151, b)); KT.F7Query(s, b, Mg(40, 0, 0, 1, 1));
+        var t = new KeyboardTransactionsTransport(s); var p = new MonsgeekProvider(t, t.Clock); Assert.Equal(76, (await p.PollAsync())[1].Level);
+        if (emptyPollBetween) { var kept = Assert.Single(await p.PollAsync()); Assert.Equal(("monsgeek:5026", (int?)54, false), (kept.Key, kept.Level, kept.Online)); }   // the keyboard's own hold is unchanged
+        var row = Assert.Single(await p.PollAsync()); Assert.Equal(("monsgeek:5026", (int?)40, true), (row.Key, row.Level, row.Online)); t.Complete();
+    }
+
     // AJAZZ alternate path: report 05, [0] = 5.
     [Theory]
     [InlineData(new byte[] { 5, 0, 80, 70, 0, 0, 1, 3 }, 70)]     // new: [2] is the online keyboard beside the mouse
@@ -155,6 +179,26 @@ public sealed class RongyuanSlotTests
         s.AddRange(AltRound(a)); RP.SeriesAsk(s, a, RP.SeriesReply());
         var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps); using var c = new CancellationTokenSource(); int reads = 0; t.Clock.OnTimeRead = () => { if (++reads == 2) c.Cancel(); };
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => p.PollAsync(c.Token)); t.Clock.OnTimeRead = null; Assert.Equal("ajazz:402d", Assert.Single(await p.PollAsync()).Key); t.Complete();
+    }
+
+    [Theory]
+    [InlineData(false, "alt2")] [InlineData(true, "alt")]
+    public async Task AjazzReplacementReceiverDoesNotShowTheOldReceiversKeptKeyboard(bool emptyPollBetween, string bPath)
+    {
+        var a = RP.Alt(); var b = RP.Alt(bPath); var s = AltRound(a); RP.SeriesAsk(s, a, [5, 0, 76, 70, 0, 0, 1, 3]);
+        if (emptyPollBetween) s.AddRange([RP.Enum(0x249a), RP.Enum(0x248a), RP.Enum(0x3151)]); s.AddRange(AltRound(b)); RP.SeriesAsk(s, b, RP.SeriesReply(60));
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps); Assert.Equal(76, (await p.PollAsync())[1].Level);
+        if (emptyPollBetween) Assert.Empty(await p.PollAsync());
+        var row = Assert.Single(await p.PollAsync()); Assert.Equal(("ajazz:402d", (int?)60, true), (row.Key, row.Level, row.Online)); t.Complete();
+    }
+
+    [Fact]
+    public async Task AjazzReceiverKeepsItsGreyedKeyboardAcrossAFailedEnumeration()
+    {
+        var a = RP.Alt(); var s = AltRound(a); RP.SeriesAsk(s, a, [5, 0, 76, 70, 0, 0, 1, 3]);
+        s.AddRange([RP.Enum(0x249a), RP.Enum(0x248a), RP.Enum(0x3151) with { Failure = new IOException("enumerate failed") }]); s.AddRange(AltRound(a)); RP.SeriesAsk(s, a, RP.SeriesReply(60));
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps); Assert.Equal(76, (await p.PollAsync())[1].Level); Assert.Empty(await p.PollAsync());
+        var rows = await p.PollAsync(); Assert.Equal(new[] { ("ajazz:402d", (int?)60, true), ("ajazz:402d:keyboard", (int?)76, false) }, rows.Select(x => (x.Key, x.Level, x.Online))); t.Complete();
     }
 
     [Fact]

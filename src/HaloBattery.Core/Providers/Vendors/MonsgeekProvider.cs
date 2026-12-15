@@ -9,7 +9,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 // Config FFFF:0002 only, keyboard link/type gate; checksum only gen2 PID5006.
 // The same reply also carries the receiver's mouse slot (RongyuanSlots); a mouse paired to one of
 // these receivers gets its own row under "monsgeek:<pid>:mouse" once it has been seen online. The
-// keyboard row, its key, requests and retries are unchanged.
+// keyboard row, its key, requests and retries are unchanged. Its kept (greyed) level belongs to the
+// receiver path it was read from (that id's first FFFF:0002 collection) and is dropped when the
+// receiver leaves an enumeration that worked (RongyuanSlotMemory).
 public sealed class MonsgeekProvider : IDeviceProvider
 {
     public static IReadOnlyDictionary<ushort, (string Name, string Kind)> Dongles { get; } = new Dictionary<ushort, (string, string)>
@@ -71,12 +73,12 @@ public sealed class MonsgeekProvider : IDeviceProvider
         token.ThrowIfCancellationRequested(); diagnostics.Clear(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(0x3151); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested(); var output = new List<DeviceStatus>(); var seen = new HashSet<string>(StringComparer.Ordinal);
-        var receivers = new List<(ushort Pid, string Product)>(); var replies = new Dictionary<ushort, byte[]>();
+        var receivers = new List<(ushort Pid, string Product, string Path)>(); var replies = new Dictionary<ushort, byte[]>();
         foreach (var d in infos)
         {
             if (d.VendorId != 0x3151 || !Dongles.TryGetValue(d.ProductId, out var model)) continue;
             string product = Strip(d.Product ?? ""), name = product.Length != 0 ? product : model.Name, key = $"monsgeek:{d.ProductId:x4}";
-            if (d.UsagePage == 0xffff && d.Usage == 2 && !receivers.Any(r => r.Pid == d.ProductId)) receivers.Add((d.ProductId, product));
+            if (d.UsagePage == 0xffff && d.Usage == 2 && !receivers.Any(r => r.Pid == d.ProductId)) receivers.Add((d.ProductId, product, Convert.ToHexString(d.Path)));
             if (seen.Contains(key) || d.UsagePage != 0xffff || d.Usage != 2) continue;
             diagnostics.Add($"[MonsGeek] pid={d.ProductId:x4} product='{product}' iface={d.InterfaceNumber} usage=ffff:{d.Usage:x4}");
             var got = await Query(d.Path, d.ProductId, token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); if (lastReply is not null) replies[d.ProductId] = lastReply; if (got is not { } reading) continue;
@@ -92,11 +94,13 @@ public sealed class MonsgeekProvider : IDeviceProvider
         }
         // The mouse slot of the reply the keyboard was read from (or, with no keyboard answer, the
         // last reply received): no row until a mouse has been seen online on that receiver.
-        foreach (var (pid, product) in receivers)
+        // A receiver this (working) enumeration no longer lists loses its kept mouse level.
+        mice.Forget(k => !receivers.Any(r => k == $"monsgeek:{r.Pid:x4}:mouse"));
+        foreach (var (pid, product, path) in receivers)
         {
             int? level = replies.TryGetValue(pid, out var reply) ? RongyuanSlots.OnlineLevel(reply, RongyuanSlots.Mouse) : null;
             if (level is not null) diagnostics.Add($"  -> monsgeek:{pid:x4}:mouse: {level}%");
-            if (mice.Row($"monsgeek:{pid:x4}:mouse", RongyuanSlots.SlotName(product, RongyuanSlots.Mouse), RongyuanSlots.Mouse, Name, level, () => { token.ThrowIfCancellationRequested(); double at = clock.UnixSeconds; token.ThrowIfCancellationRequested(); return at; }) is { } mouse) output.Add(mouse);
+            if (mice.Row($"monsgeek:{pid:x4}:mouse", path, RongyuanSlots.SlotName(product, RongyuanSlots.Mouse), RongyuanSlots.Mouse, Name, level, () => { token.ThrowIfCancellationRequested(); double at = clock.UnixSeconds; token.ThrowIfCancellationRequested(); return at; }) is { } mouse) output.Add(mouse);
         }
         token.ThrowIfCancellationRequested(); return output;
     }

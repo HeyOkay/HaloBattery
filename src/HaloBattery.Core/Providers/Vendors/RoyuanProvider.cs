@@ -15,7 +15,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 // (aeff0f47, 7d70547c, 49058bfe).
 // The same reply also carries the receiver's mouse slot (RongyuanSlots); a mouse paired to one of
 // these receivers gets its own row under "royuan:<pid>:mouse" once it has been seen online. The
-// keyboard row, its key, requests and retries are unchanged.
+// keyboard row, its key, requests and retries are unchanged. Its kept (greyed) level belongs to the
+// receiver path it was read from (interface 2's FFFF:0002 collection first) and is dropped when the
+// receiver leaves an enumeration that worked (RongyuanSlotMemory).
 public sealed class RoyuanProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x3151, ProductId = 0x4011, CablePid = 0x4015, EpomakerPid = 0x5038, EpomakerCablePid = 0x5030;
@@ -108,12 +110,16 @@ public sealed class RoyuanProvider : IDeviceProvider
                 receiverReply = null; output.Add(await PollReceiver(pid, mine, onCable, token).ConfigureAwait(false));
                 if (MouseRow(pid, mine, token) is { } mouse) output.Add(mouse);
             }
-            else if (onCable && (pid == ProductId || Kept(pid, token) is not null))
+            else
             {
-                // 5030 is a wired board often used without its receiver: show it only while a
-                // recent level from that receiver is kept, not as a permanent charging icon.
-                diagnostics.Add("  no receiver status; the keyboard is on its cable");
-                output.Add(Status(pid, Kept(pid, token), true, true, true));
+                mice.Forget(k => k == $"royuan:{pid:x4}:mouse");   // receiver gone: its kept mouse level too
+                if (onCable && (pid == ProductId || Kept(pid, token) is not null))
+                {
+                    // 5030 is a wired board often used without its receiver: show it only while a
+                    // recent level from that receiver is kept, not as a permanent charging icon.
+                    diagnostics.Add("  no receiver status; the keyboard is on its cable");
+                    output.Add(Status(pid, Kept(pid, token), true, true, true));
+                }
             }
         }
         return output;
@@ -148,7 +154,7 @@ public sealed class RoyuanProvider : IDeviceProvider
     {
         var reply = WithReportId(receiverReply); int? level = reply is null ? null : RongyuanSlots.OnlineLevel(reply, RongyuanSlots.Mouse);
         if (level is not null) diagnostics.Add($"  mouse slot -> {level}%");
-        string name = RongyuanSlots.SlotName(mine.OrderBy(d => d.InterfaceNumber != 2).First().Product, RongyuanSlots.Mouse);
-        return mice.Row($"royuan:{pid:x4}:mouse", name, RongyuanSlots.Mouse, "royuan", level, () => { token.ThrowIfCancellationRequested(); double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); return now; });
+        var receiver = mine.OrderBy(d => d.InterfaceNumber != 2).First(); string name = RongyuanSlots.SlotName(receiver.Product, RongyuanSlots.Mouse);
+        return mice.Row($"royuan:{pid:x4}:mouse", Convert.ToHexString(receiver.Path), name, RongyuanSlots.Mouse, "royuan", level, () => { token.ThrowIfCancellationRequested(); double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); return now; });
     }
 }

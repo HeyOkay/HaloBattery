@@ -226,8 +226,37 @@ public sealed class RongyuanReceiverTests
     [Fact]
     public async Task HandoffEndsWhenTheReceiverChangesPath()
     {
+        // The kept 70 belongs to the old path too, so the moved receiver lists no mouse until it answers.
         var r = Receiver(); var moved = Receiver(path: "moved"); var c = Cable(); var s = new List<HidReplayStep>(); Round(s, r, MouseOn(70)); Round(s, r, MouseOff(), c); Round(s, moved, MouseOff(), c); var (t, p) = Make(s);
-        await p.PollAsync(); AssertHandoff(OneMouse(await p.PollAsync())); AssertHeld(OneMouse(await p.PollAsync())); t.Complete();
+        await p.PollAsync(); AssertHandoff(OneMouse(await p.PollAsync())); Assert.Empty(await p.PollAsync()); t.Complete();
+    }
+
+    // Kept slot levels belong to the receiver they were read from, not just to its id.
+    private static void NoAnswer(List<HidReplayStep> s, HidDeviceInfo r) { s.Add(Open(r)); for (int i = 0; i < 3; i++) { s.Add(Send(F7Request())); s.Add(Feature(new byte[65])); } s.Add(Close()); }
+    private static void BothOnline(IReadOnlyList<DeviceStatus> rows) => Assert.Equal(new[] { ("rongyuan:374a:a205:keyboard", "ATTACK SHARK X68 2.4G (keyboard)", (int?)76, true), ("rongyuan:374a:a205:mouse", "ATTACK SHARK X68 2.4G (mouse)", (int?)66, true) }, rows.Select(x => (x.Key, x.Name, x.Level, x.Online)));
+
+    [Theory]
+    [InlineData(false, "rb", false)]   // A gone and B present in one poll, B reports both slots offline
+    [InlineData(false, "rb", true)]    // the same, B not answering at all
+    [InlineData(true, "rb", false)]    // an empty poll between, B at another path
+    [InlineData(true, "ra", false)]    // an empty poll between, B in A's port (the same path)
+    public async Task AReplacementReceiverWithTheSameIdDoesNotShowTheOldReceiversKeptLevels(bool emptyPollBetween, string bPath, bool bSilent)
+    {
+        var a = Receiver(0x374a, 0xa205, "ra", "ATTACK SHARK X68 2.4G"); var b = Receiver(0x374a, 0xa205, bPath, "AKKO MOUSE 2.4G");
+        var s = new List<HidReplayStep>(); Round(s, a, Status(76, 66, 0, 0, 3)); if (emptyPollBetween) Enums(s);
+        Enums(s, b); if (bSilent) NoAnswer(s, b); else F7Query(s, b, Status(0, 0, 1, 1, 0)); var (t, p) = Make(s);
+        BothOnline(await p.PollAsync()); if (emptyPollBetween) Assert.Empty(await p.PollAsync());
+        Assert.Empty(await p.PollAsync()); t.Complete();
+    }
+
+    [Fact]
+    public async Task TheSameReceiverKeepsItsGreyedLevelsAcrossAFailedEnumeration()
+    {
+        var a = Receiver(0x374a, 0xa205, "ra", "ATTACK SHARK X68 2.4G"); var s = new List<HidReplayStep>(); Round(s, a, Status(76, 66, 0, 0, 3));
+        foreach (ushort vid in Vids) s.Add(vid == 0x374a ? Enum(vid) with { Failure = new IOException("enumerate failed") } : Enum(vid));
+        Round(s, a, Status(0, 0, 1, 1, 0)); var (t, p) = Make(s);
+        BothOnline(await p.PollAsync()); Assert.Empty(await p.PollAsync()); Assert.Contains("enumerate 374a: enumerate failed", p.Diagnostics);
+        Assert.Equal(new[] { ("rongyuan:374a:a205:keyboard", (int?)76, false), ("rongyuan:374a:a205:mouse", (int?)66, false) }, (await p.PollAsync()).Select(x => (x.Key, x.Level, x.Online))); t.Complete();
     }
 
     [Fact]

@@ -6,7 +6,7 @@ using HaloBattery.Core.Transport;
 namespace HaloBattery.Core.Providers.Vendors;
 
 public sealed record AjazzAltState(byte[]? Chosen, (int Level, double When)? Last, bool Charging);
-public sealed record AjazzSnapshot((int Level, double When)? Last, bool Charging, byte[]? Chosen, byte[]? WiredChosen, IReadOnlyDictionary<ushort, AjazzAltState> Alt, IReadOnlyDictionary<string, (int Level, double When)>? AltKeyboards = null);
+public sealed record AjazzSnapshot((int Level, double When)? Last, bool Charging, byte[]? Chosen, byte[]? WiredChosen, IReadOnlyDictionary<ushort, AjazzAltState> Alt, IReadOnlyDictionary<string, RongyuanSlotSample>? AltKeyboards = null);
 
 // providers/ajazz.py: AJAZZ Driver1.0.7.3 captures issue74/AJ179;
 // Aiacos/ajazz-control-center03a29f7 aj_series.cpp225-264,290-312,
@@ -17,7 +17,9 @@ public sealed record AjazzSnapshot((int Level, double When)? Last, bool Charging
 // slot ([2] level, [4] link, [7] device types; RongyuanSlots). A keyboard paired to one gets its own
 // row under "ajazz:<pid>:keyboard" once seen online, read from replies the mouse read already
 // fetched (no extra request). A frame whose [2] holds that online keyboard's level, with both device
-// types connected ([7] = 3), no longer hides the mouse level at [3].
+// types connected ([7] = 3), no longer hides the mouse level at [3]. The keyboard's kept (greyed)
+// level belongs to the receiver path it was read from (the FFFF:0002 collection asked) and is
+// dropped when the receiver leaves an enumeration that worked (RongyuanSlotMemory).
 public sealed class AjazzProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x249a, ProductId = 0x5c2f, WiredVendorId = 0x248a, WiredProductId = 0x5d2e, AltVendorId = 0x3151;
@@ -50,7 +52,7 @@ public sealed class AjazzProvider : IDeviceProvider
     { this.transport = transport; this.clock = clock ?? new SystemClock(); this.caps = caps ?? new GenericWindowsReportCaps(); supplementCaps = AuroraHidBackend.IsNative(transport); sessions = AuroraHidBackend.Sessions(transport); }
     private static AjazzAltState Copy(AjazzAltState value) => value with { Chosen = value.Chosen?.ToArray() };
     public AjazzSnapshot SnapshotState() => new(last, charging, chosen?.ToArray(), wiredChosen?.ToArray(), alt.ToDictionary(x => x.Key, x => Copy(x.Value)), altKeyboards.Snapshot());
-    public void RestoreState(AjazzSnapshot snapshot) { last = snapshot.Last; charging = snapshot.Charging; chosen = snapshot.Chosen?.ToArray(); wiredChosen = snapshot.WiredChosen?.ToArray(); alt = snapshot.Alt.ToDictionary(x => x.Key, x => Copy(x.Value)); altKeyboards.Restore(snapshot.AltKeyboards ?? new Dictionary<string, (int Level, double When)>()); }
+    public void RestoreState(AjazzSnapshot snapshot) { last = snapshot.Last; charging = snapshot.Charging; chosen = snapshot.Chosen?.ToArray(); wiredChosen = snapshot.WiredChosen?.ToArray(); alt = snapshot.Alt.ToDictionary(x => x.Key, x => Copy(x.Value)); altKeyboards.Restore(snapshot.AltKeyboards ?? new Dictionary<string, RongyuanSlotSample>()); }
     public static byte[] MakeRequest() { var frame = new byte[33]; frame[1] = 0x10; return frame; }
     public static (int Level, string Kind, bool? Charging)? ParseReply(ReadOnlySpan<byte> frame)
     {
@@ -239,19 +241,19 @@ public sealed class AjazzProvider : IDeviceProvider
     }
     private async Task<IReadOnlyList<DeviceStatus>> PollAlt(IReadOnlySet<(ushort VendorId, ushort ProductId)> enabledTargets, CancellationToken token)
     {
-        var output = new List<DeviceStatus>(); var cache = new Dictionary<ushort, IReadOnlyList<HidDeviceInfo>>();
+        var output = new List<DeviceStatus>(); var cache = new Dictionary<ushort, IReadOnlyList<HidDeviceInfo>>(); var failed = new HashSet<ushort>();
         foreach (var target in AltTargets)
         {
             if (!enabledTargets.Contains((target.VendorId, target.ProductId))) continue;
             if (!cache.TryGetValue(target.VendorId, out var infos))
             {
                 try { token.ThrowIfCancellationRequested(); infos = transport.Enumerate(target.VendorId).Where(d => d.VendorId == target.VendorId).ToArray(); token.ThrowIfCancellationRequested(); }
-                catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("hid.enumerate(ajazz alt): " + e.Message); infos = []; }
+                catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("hid.enumerate(ajazz alt): " + e.Message); infos = []; failed.Add(target.VendorId); }
                 cache[target.VendorId] = infos;
             }
             var mine = infos.Where(d => d.ProductId == target.ProductId).ToArray();
             if (!alt.TryGetValue(target.ProductId, out var state)) alt[target.ProductId] = state = new(null, null, false);
-            (int Level, string Kind, bool? Charging)? got = null; int? keyboard = null;
+            (int Level, string Kind, bool? Charging)? got = null; int? keyboard = null; byte[]? asked = null;
             if (mine.Length != 0)
             {
                 var control = mine.Where(d => d.UsagePage == 0xffff && d.Usage == 2).ToArray();
@@ -259,7 +261,7 @@ public sealed class AjazzProvider : IDeviceProvider
                 else
                 {
                     if (state.Chosen is not null) control = control.OrderBy(d => !d.Path.AsSpan().SequenceEqual(state.Chosen)).ToArray();
-                    var answer = await AskSeries(control[0], token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); got = answer.Reading; keyboard = seriesKeyboard;
+                    var answer = await AskSeries(control[0], token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); got = answer.Reading; keyboard = seriesKeyboard; asked = control[0].Path;
                     if (answer.Accepted) { state = state with { Chosen = control[0].Path.ToArray() }; alt[target.ProductId] = state; }
                 }
             }
@@ -276,11 +278,14 @@ public sealed class AjazzProvider : IDeviceProvider
                 if (state.Last is { } cached) { double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); fresh = now - cached.When < AsleepKeep; }
                 output.Add(fresh ? new(key, label, state.Last!.Value.Level, state.Charging, false, Name, Kind: "mouse", ChargingKnown: false) : new(key, label, null, false, false, Name, Kind: "mouse", ChargingKnown: false));
             }
+            // A receiver gone from an enumeration that worked loses its kept keyboard level (a failed
+            // enumeration lists nothing and proves nothing).
+            if (mine.Length == 0 && !failed.Contains(target.VendorId)) altKeyboards.Forget(k => k == $"{key}:keyboard");
             if (mine.Length != 0)
             {
                 if (keyboard is not null) diagnostics.Add($"  keyboard slot -> {keyboard}%");
-                string product = (mine[0].Product ?? "").Trim();
-                if (altKeyboards.Row($"{key}:keyboard", RongyuanSlots.SlotName(product, RongyuanSlots.Keyboard), RongyuanSlots.Keyboard, Name, keyboard, () => { token.ThrowIfCancellationRequested(); double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); return now; }) is { } row) output.Add(row);
+                string product = (mine[0].Product ?? "").Trim(), receiver = Convert.ToHexString(asked ?? mine[0].Path);
+                if (altKeyboards.Row($"{key}:keyboard", receiver, RongyuanSlots.SlotName(product, RongyuanSlots.Keyboard), RongyuanSlots.Keyboard, Name, keyboard, () => { token.ThrowIfCancellationRequested(); double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); return now; }) is { } row) output.Add(row);
             }
         }
         return output;

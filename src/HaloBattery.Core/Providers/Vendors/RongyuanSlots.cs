@@ -46,21 +46,36 @@ public static class RongyuanSlots
     }
 }
 
+/// <summary>A slot's last online level, when it was read, and the receiver collection (HID path)
+/// whose reply carried it.</summary>
+public readonly record struct RongyuanSlotSample(int Level, double When, string Receiver);
+
 /// <summary>What each slot last read: a slot gets a row only once it has been seen online; after
 /// that its last level stays greyed for <see cref="RongyuanSlots.HoldSeconds"/> while the receiver
-/// reports it offline or does not answer, then the row goes away (no unbounded offline icon).</summary>
+/// reports it offline or does not answer, then the row goes away (no unbounded offline icon).
+/// The row key names only the receiver id, so a kept level is bound to the receiver path it was
+/// read from: a same-id receiver at another path (another physical receiver) never shows it, and
+/// the sample is dropped. The readers also <see cref="Forget"/> a receiver's samples when an
+/// enumeration that worked no longer lists it (never after a failed one), which covers another
+/// receiver plugged into the same port later. A swap into the same port between two polls has the
+/// same path and is not seen.</summary>
 public sealed class RongyuanSlotMemory
 {
-    private Dictionary<string, (int Level, double When)> seen = new(StringComparer.Ordinal);
-    public IReadOnlyDictionary<string, (int Level, double When)> Snapshot() => new Dictionary<string, (int Level, double When)>(seen, StringComparer.Ordinal);
-    public void Restore(IReadOnlyDictionary<string, (int Level, double When)> snapshot) => seen = new(snapshot, StringComparer.Ordinal);
+    private Dictionary<string, RongyuanSlotSample> seen = new(StringComparer.Ordinal);
+    public IReadOnlyDictionary<string, RongyuanSlotSample> Snapshot() => new Dictionary<string, RongyuanSlotSample>(seen, StringComparer.Ordinal);
+    public void Restore(IReadOnlyDictionary<string, RongyuanSlotSample> snapshot) => seen = new(snapshot, StringComparer.Ordinal);
     public bool Seen(string key) => seen.ContainsKey(key);
+    /// <summary>Drops every kept sample whose key matches.</summary>
+    public void Forget(Func<string, bool> key) { foreach (string k in seen.Keys.Where(key).ToArray()) seen.Remove(k); }
 
-    /// <param name="now">Read only when needed (a live level, or a slot seen before).</param>
-    public DeviceStatus? Row(string key, string name, string slot, string source, int? onlineLevel, Func<double> now)
+    /// <param name="receiver">The receiver collection's path this poll read (or would have read).</param>
+    /// <param name="now">Read only when needed (a live level, or a slot seen before on this receiver).</param>
+    public DeviceStatus? Row(string key, string receiver, string name, string slot, string source, int? onlineLevel, Func<double> now)
     {
-        if (onlineLevel is int level) { seen[key] = (level, now()); return new(key, name, level, false, true, source, Kind: slot, ChargingKnown: false); }
-        if (!seen.TryGetValue(key, out var kept) || now() - kept.When >= RongyuanSlots.HoldSeconds) return null;
+        if (onlineLevel is int level) { seen[key] = new(level, now(), receiver); return new(key, name, level, false, true, source, Kind: slot, ChargingKnown: false); }
+        if (!seen.TryGetValue(key, out var kept)) return null;
+        if (!string.Equals(kept.Receiver, receiver, StringComparison.Ordinal)) { seen.Remove(key); return null; }
+        if (now() - kept.When >= RongyuanSlots.HoldSeconds) return null;
         return new(key, name, kept.Level, false, false, source, Kind: slot, ChargingKnown: false);
     }
 }

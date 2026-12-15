@@ -22,7 +22,10 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// the poll the slot goes offline or the next one, and it is the only such newcomer. Then the
 /// receiver's mouse row shows charging with no level (a charging cell reads high, and the cable
 /// gives no level) until the slot answers again, the wired mouse leaves, or the receiver leaves or
-/// changes path. Any other wired mouse gets no row: the same ids cover wired-only mice.</summary>
+/// changes path. Any other wired mouse gets no row: the same ids cover wired-only mice.
+/// A kept (greyed) slot level belongs to the receiver path it was read from: a same-id receiver at
+/// another path does not show it, and a receiver missing from an enumeration that worked loses its
+/// kept levels (<see cref="RongyuanSlotMemory"/>).</summary>
 public sealed class RongyuanReceiverProvider : IDeviceProvider
 {
     public static IReadOnlyDictionary<ushort, ushort[]> Receivers { get; } = new Dictionary<ushort, ushort[]>
@@ -125,12 +128,12 @@ public sealed class RongyuanReceiverProvider : IDeviceProvider
     private async Task<IReadOnlyList<DeviceStatus>> Poll(CancellationToken token)
     {
         token.ThrowIfCancellationRequested(); diagnostics.Clear(); long poll = state.Poll + 1;
-        var receivers = new List<HidDeviceInfo>(); var cables = new List<HidDeviceInfo>();
+        var receivers = new List<HidDeviceInfo>(); var cables = new List<HidDeviceInfo>(); var failed = new HashSet<string>(StringComparer.Ordinal);
         foreach (ushort vid in VendorIds)
         {
             IReadOnlyList<HidDeviceInfo> infos;
             try { token.ThrowIfCancellationRequested(); infos = transport.Enumerate(vid); token.ThrowIfCancellationRequested(); }
-            catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add($"enumerate {vid:x4}: " + e.Message); continue; }
+            catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add($"enumerate {vid:x4}: " + e.Message); failed.Add($"{vid:x4}"); continue; }
             foreach (var d in infos)
             {
                 if (d.VendorId != vid || !IsControl(d)) continue;
@@ -152,7 +155,7 @@ public sealed class RongyuanReceiverProvider : IDeviceProvider
             int? keyboard = reply is null ? null : RongyuanSlots.OnlineLevel(reply, RongyuanSlots.Keyboard), mouse = reply is null ? null : RongyuanSlots.OnlineLevel(reply, RongyuanSlots.Mouse);
             if (keyboard is not null) diagnostics.Add($"    keyboard slot -> {keyboard}%");
             if (mouse is not null) diagnostics.Add($"    mouse slot -> {mouse}%");
-            if (slots.Row(key + ":keyboard", RongyuanSlots.SlotName(d.Product, RongyuanSlots.Keyboard), RongyuanSlots.Keyboard, Name, keyboard, Now) is { } row) output.Add(row);
+            if (slots.Row(key + ":keyboard", PathKey(d), RongyuanSlots.SlotName(d.Product, RongyuanSlots.Keyboard), RongyuanSlots.Keyboard, Name, keyboard, Now) is { } row) output.Add(row);
             string mouseKey = key + ":mouse"; mice.Add((mouseKey, RongyuanSlots.SlotName(d.Product, RongyuanSlots.Mouse), d, mouse));
             if (mouse is not null)
             {
@@ -160,6 +163,10 @@ public sealed class RongyuanReceiverProvider : IDeviceProvider
                 if (folds.Remove(mouseKey)) diagnostics.Add($"    {mouseKey}: answers again; the wired handoff ends");
             }
         }
+        // A receiver an enumeration that worked no longer lists loses its kept slot levels, so another
+        // receiver with its id is not shown them later, even in the same port (same path). A failed
+        // enumeration proves nothing: those are kept. Keys: "rongyuan:vvvv:pppp:slot".
+        slots.Forget(k => k.Split(':') is [_, string vid, _, _] && !failed.Contains(vid) && !keys.Contains(k[..k.LastIndexOf(':')]));
         // A handoff lasts only while its wired mouse and the same receiver path stay present.
         foreach (var (key, fold) in folds.ToArray())
         {
@@ -188,7 +195,7 @@ public sealed class RongyuanReceiverProvider : IDeviceProvider
         foreach (var m in mice)
         {
             if (folds.ContainsKey(m.Key)) output.Add(new(m.Key, m.Name, null, true, true, Name, ChargingApprox, Kind: RongyuanSlots.Mouse, ChargingKnown: true, UiMessage: ChargingMessage));
-            else if (slots.Row(m.Key, m.Name, RongyuanSlots.Mouse, Name, m.Level, Now) is { } row) output.Add(row);
+            else if (slots.Row(m.Key, PathKey(m.Receiver), m.Name, RongyuanSlots.Mouse, Name, m.Level, Now) is { } row) output.Add(row);
         }
         token.ThrowIfCancellationRequested(); state = new(poll, online, folds); return output;
     }
