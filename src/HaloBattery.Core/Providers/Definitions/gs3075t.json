@@ -4,7 +4,7 @@
   "sources": [
     "providers/gs3075t.py: request, write_frame, parse_reply, Gs3075tProvider; reporter USB exchange and charge-state measurements in HaloBattery issue #379.",
     "tests/test_device_379_gs3075t.py: exact report-id prefix, product gate, one-write policy and charge states; docs/protocols.md: GANSS GS3075T.",
-    "#726 weikav:fef9: WEIKAV NUT75 on the SONiX receiver 0C45:FEF9 (the NUT65 V2 and MOX65 share it in WEIKAV's driver but their product strings are unknown, so they are not claimed), read with the same AJAZZ GET_DEVICE_INFO first packet (AA 10 18, level byte 25, charge byte 26) as WEIKAV's own web driver (weikav.driveall.cn) per battery-hub/battery-hub src/main/hid/drivers/table.js at 380f3ff5 (issue #364); protocol reference only."
+    "#726 weikav:fef9: WEIKAV NUT75 on the SONiX receiver 0C45:FEF9 (the NUT65 V2 and MOX65 share it in WEIKAV's driver but their product strings are unknown, so they are not claimed), read with the same AJAZZ GET_DEVICE_INFO first packet (AA 10 18, level byte 25, charge byte 26) as WEIKAV's own web driver (weikav.driveall.cn) per battery-hub/battery-hub src/main/hid/drivers/table.js at 380f3ff5 (issue #364; SONIX_INFO_STEPS: charging only when byte 26 is 1); protocol reference only. Its own weikav_status exchange and weikav_reply parser keep that rule (byte 26 == 2 is not charging) without changing the GS3075T's 1-or-2 rule."
   ],
   "vendorIds": [
     3141
@@ -42,7 +42,7 @@
         {
           "pid": 65273,
           "name": "WEIKAV NUT75",
-          "exchange": "status",
+          "exchange": "weikav_status",
           "filter": {
             "page": 65376,
             "usage": 97,
@@ -69,6 +69,19 @@
       },
       "readLength": 32,
       "parser": "reply",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 100,
+      "deadlineMs": 750
+    },
+    {
+      "id": "weikav_status",
+      "packet": {
+        "prefix": "00 AA 10 18",
+        "length": 33
+      },
+      "readLength": 32,
+      "parser": "weikav_reply",
       "sendKind": "output",
       "readKind": "input",
       "readTimeoutMs": 100,
@@ -110,6 +123,44 @@
             "values": [
               1,
               2
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "weikav_reply",
+      "cases": [
+        {
+          "minLength": 27,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                85
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                16
+              ]
+            }
+          ],
+          "offsets": [
+            0,
+            1
+          ],
+          "stopOnMatch": false,
+          "level": {
+            "offset": 25,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "offset": 26,
+            "values": [
+              1
             ]
           }
         }

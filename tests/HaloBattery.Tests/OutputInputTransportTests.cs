@@ -341,9 +341,12 @@ public sealed class OutputInputTransportTests
     // #726: WEIKAV NUT75 on its SONiX receiver 0C45:FEF9, from the reporter's diagnostics
     // (if=3 ff60:0061 and if=4 ff70:0071, product "NUT75 2.4G", manufacturer HFD). WEIKAV's
     // driver reads it with the GS3075T's GET_DEVICE_INFO packet: level byte 25, charging byte 26 == 1.
+    // State 2 is charging for the GS3075T but not in WEIKAV's driver (SONIX_INFO_STEPS: f[26] === 1),
+    // so the NUT75 shows it as a known "not charging" reading.
     [Theory]
     [InlineData("NUT75 2.4G", "WEIKAV NUT75", 0, false)]
     [InlineData("NUT75 2.4G", "WEIKAV NUT75", 1, true)]
+    [InlineData("NUT75 2.4G", "WEIKAV NUT75", 2, false)]
     public async Task WeikavReceiverIsReadOnItsFf60CollectionUnderItsOwnKey(string product, string name, int charge, bool charging)
     {
         var battery = Info(0x0c45, 0xfef9, 0xff60, 0x61, 3, product, "if3");
@@ -355,7 +358,7 @@ public sealed class OutputInputTransportTests
         script.Add(Read(32, 100, reply[..32])); script.Add(Close());
         var test = new Replay(script);
         var status = Assert.Single(await test.Provider("gs3075t").PollAsync());
-        Assert.Equal(("weikav:fef9", name, (int?)84, charging, "keyboard"), (status.Key, status.Name, status.Level, status.Charging, status.Kind));
+        Assert.Equal(("weikav:fef9", name, (int?)84, charging, true, "keyboard"), (status.Key, status.Name, status.Level, status.Charging, status.ChargingKnown, status.Kind));
         test.Complete();
     }
 
