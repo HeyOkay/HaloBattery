@@ -119,8 +119,9 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
             bool raikiri = own is {VendorId:RaikiriBatteryReader.Vid,ProductId:RaikiriBatteryReader.Pid};
             bool ultimate = own is {VendorId:EightbitdoUltimate2BatteryReader.Vid,ProductId:EightbitdoUltimate2BatteryReader.Pid};
             // #758: the Ultimate 2C receiver (310A) answered neither Ultimate 2 question on hardware, and
-            // 8BitDo's own software reads no battery from it. It is named, never asked; Windows'
-            // 1000/1000 placeholder stays out of the tray by the 8BitDo placeholder rule below.
+            // 8BitDo's own software reads no battery from it. It is named, never asked, and always takes
+            // the explicit "battery level not reported" result below: neither Windows' 1000/1000
+            // placeholder (whatever its status) nor XInput's "wired" answer becomes a level or a charging state.
             bool ultimate2c = own is {VendorId:EightbitdoUltimate2BatteryReader.Vid,ProductId:EightbitdoUltimate2BatteryReader.Ultimate2cPid};
             // #553: same arrangement for the 8BitDo Ultimate 3C+ dongle - one slot, one WGI report.
             bool ultimate3c = own is {VendorId:Eightbitdo3cBatteryReader.Vid,ProductId:Eightbitdo3cBatteryReader.Pid};
@@ -206,7 +207,7 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                 if (is3c && slotVendor is null) diag.Add($"[XInput] slot {slot.Slot}: the 8BitDo pad did not answer its dongle (on its cable, or switched off): no level");
                 if (slotVendor is null) lastVendorLevels.Remove(slot.Slot);
                 if ((gamesirVendor && slotVendor is null && report is null && res?.Charging == true) ||
-                    (slots.Length > 1 && res?.Charging == true && !is3c) || ((ultimate || ultimate3c || leadjoy || is3c) && slotVendor is null))
+                    (slots.Length > 1 && res?.Charging == true && !is3c) || ((ultimate || ultimate2c || ultimate3c || leadjoy || is3c) && slotVendor is null))
                 { known = false; approx = "connected, battery level not reported"; message = "state.unreported"; }
                 else if (slotVendor is not null)
                 {

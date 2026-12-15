@@ -1971,8 +1971,8 @@ collection `ff7a:0001` (interface 2, 64-byte reports), but on hardware (an Ultim
 [#758](https://github.com/HeyOkay/HaloBattery/issues/758)) it answered neither of the Ultimate 2's
 read-only questions ("device info" and the pad query, above), and 8BitDo's own Ultimate Software shows
 no battery for the 2C either. So the receiver is never asked: the pad is named "8BitDo Ultimate 2C
-Wireless" and shown as "connected, battery level not reported", and Windows' placeholder is never shown
-as a level.
+Wireless" and always shown as "connected, battery level not reported", with no charging state,
+whatever status Windows gives its placeholder and whatever XInput says ("wired" or a wireless grade).
 
 Windows' own gamepad collection on interface 0 (made by Microsoft, `&IG_00` in its path) is never
 opened, by this reader or by the D-input listener below: reading it makes XInput drop the pad (#461).
