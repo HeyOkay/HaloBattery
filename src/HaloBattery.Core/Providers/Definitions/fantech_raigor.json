@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "name": "fantech_raigor",
+  "providerName": "fantech",
+  "sources": [
+    "BatteryHub src/drivers/raigor.cpp @ 1f964ae12d515db57d58ed150707927ab30bf7b9 (GPL-3.0; protocol reference only, clean-room port, no code copied), from tuttizpro218/t20-battery docs/PROTOCOL.md. Fantech Raigor III, Raigor II WG10 and other generic '2.4G Mouse' dongles (1EA7:0066 / 1EA7:0064): vendor collection FFB5:0001 with 8-byte input and output reports (report id B5). The read-only output report B5 05 00 00 00 00 00 00 makes the dongle stream its 256-byte status page as frames B5 05 <addr> 04 d0 d1 d2 d3; the chunk at address 94 carries the level in percent at byte 6. The dongle also pushes B5 67 <id x4> <state> <percent> on wake, re-link and heartbeat. Only frames of exactly these shapes count. Hardware-tested in BatteryHub on a Raigor III dongle (1EA7:0066, chunk 94 = 35 09 40 38 -> 64 %); 1EA7:0064 is untested there. BatteryHub also sends this query to 32C2:0064 (an untested device request) and, from its opt-in auto-detect pass, to 32C2:0018; those ids are not ported here.",
+    "The firmware reports no charging state, so it stays unknown. The status page holds the last radio report while the mouse sleeps. Halo has not tested this on hardware; a dongle that does not answer keeps the last reading greyed for at most 300 s."
+  ],
+  "vendorIds": [
+    7847
+  ],
+  "groups": [
+    {
+      "key": "raigor:1ea7:0066",
+      "name": "2.4G wireless mouse",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 102,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "page": 65461,
+            "usage": 1,
+            "inputLength": {
+              "exact": 8,
+              "allowUnknown": true
+            },
+            "outputLength": {
+              "exact": 8,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "nameFromProduct": true,
+      "trimProductName": true,
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "receiverVia": "2.4 GHz receiver"
+    },
+    {
+      "key": "raigor:1ea7:0064",
+      "name": "2.4G wireless mouse",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 100,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "page": 65461,
+            "usage": 1,
+            "inputLength": {
+              "exact": 8,
+              "allowUnknown": true
+            },
+            "outputLength": {
+              "exact": 8,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "nameFromProduct": true,
+      "trimProductName": true,
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "receiverVia": "2.4 GHz receiver"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "B5 05 00 00 00 00 00 00",
+        "length": 8
+      },
+      "sendKind": "output",
+      "readKind": "input",
+      "drainMax": 16,
+      "drainTimeoutMs": 1,
+      "readLength": 8,
+      "readTimeoutMs": 200,
+      "deadlineMs": 1200,
+      "monotonicDeadline": true,
+      "negativeSendFails": true,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "parser": "status"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "status",
+      "cases": [
+        {
+          "exactLength": 8,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                181
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                5
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                148
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                4
+              ]
+            }
+          ],
+          "level": {
+            "offset": 6,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          },
+          "chargingKnown": false
+        },
+        {
+          "exactLength": 8,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                181
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                103
+              ]
+            }
+          ],
+          "level": {
+            "offset": 7,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          },
+          "chargingKnown": false
+        }
+      ]
+    }
+  ]
+}

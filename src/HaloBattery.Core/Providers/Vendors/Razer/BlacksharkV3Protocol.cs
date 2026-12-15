@@ -11,8 +11,11 @@ namespace HaloBattery.Core.Providers.Vendors.Razer;
 public static class BlacksharkV3Protocol
 {
     public const double RefreshSeconds = 300;
+    // 0579 / 0576: the V3 / V3 Pro on their USB cables, read with the same exchange by BatteryHub
+    // (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0) src/drivers/razer_headset.cpp at 1f964ae1
+    // (untested there and here). Only the receivers' ff14:0001 collection is ever written.
     public const ushort XboxReceiver = 0x0a55, XboxCable = 0x0a4e;
-    public static bool IsPid(ushort pid) => pid is 0x057a or 0x0577 or XboxReceiver or XboxCable;
+    public static bool IsPid(ushort pid) => pid is 0x057a or 0x0577 or 0x0579 or 0x0576 or XboxReceiver or XboxCable;
     /// <summary>The id in the status key; the Xbox cable shares its receiver's icon and history.</summary>
     public static ushort KeyPid(ushort pid) => pid == XboxCable ? XboxReceiver : pid;
     public static bool IsCandidate(HidDeviceInfo info) => info.UsagePage == 0xff14 && info.Usage == 1;

@@ -349,8 +349,7 @@ internal sealed partial class UnifiedTrayHost : ITrayPresentation,IDisposable
   result.Options.Pictograms=SettingsParityCatalog.Pictograms(localizer,language).Select(o=>UiOption.Create(o.Value,o.Label)).ToList();
   result.Options.Brands=SettingsParityCatalog.Brands(localizer,language).Select(o=>UiOption.Create(o.Value,o.Label)).ToList();
   result.Options.IconThemes=SettingsParityCatalog.IconThemes(localizer,language,cfg["icon_theme"]?.GetValue<string>()??"auto").Select(o=>UiOption.Create(o.Value,o.Label)).ToList();
-  var disabled=(cfg["disabled_providers"] as JsonArray)?.OfType<JsonValue>()
-   .Select(v=>v.TryGetValue<string>(out string? name)?name:null).Where(name=>name is not null).Select(name=>name!)??[];
+  var disabled=HaloBattery.Core.Config.ProviderPolicy.Disabled(cfg);
   result.Providers=SettingsParityCatalog.Families(localizer,language,disabled).Select(f=>new ProviderState{Name=f.Name,Label=f.Label,Enabled=f.Enabled}).ToList();
   var update=runtime.UpdateSnapshot;
   result.Update=new(){Version=update.Version,Progress=update.Progress,InstallOk=update.InstallOk,Status=update.Status,Message=update.Message};
