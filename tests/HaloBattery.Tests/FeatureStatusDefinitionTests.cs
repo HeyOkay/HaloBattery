@@ -16,7 +16,8 @@ public sealed class FeatureStatusDefinitionTests
         var models = fixture.RootElement.GetProperty("gwolves_models");
         Assert.Equal(48, models.GetArrayLength());
         Assert.Equal(23, definition.Groups.Length);
-        Assert.Equal(60, definition.Groups.Sum(group => group.Bindings.Length));
+        // 60 from the Python tables + 3 x19 cables from BatteryHub 1.1.4 glorious.cpp (2619, 1619, 2119).
+        Assert.Equal(63, definition.Groups.Sum(group => group.Bindings.Length));
         foreach (var row in models.EnumerateArray())
         {
             var pid = row.GetProperty("pid").GetInt32();

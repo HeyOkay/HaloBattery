@@ -90,6 +90,7 @@ internal sealed class WidgetSurface : IDisposable
     {
         float collapsed = Coverage(fromRight, pitch, 0, free);
         if (count <= 1 || motion.Progress == 0) return collapsed;
+        if (motion.PairOnly) count = Math.Min(count, 2);
         float expanded = Coverage(fromRight, pitch * count, fade, free);
         double slot = Math.Clamp((fromRight + .5) / pitch - .5, 1, count - 1);
         return collapsed + (expanded - collapsed) * motion.Reveal(slot);

@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "name": "hyperx_dart",
+  "providerName": "hyperx_ngenuity",
+  "sources": [
+    "BatteryHub src/drivers/hyperx.cpp PulsefireDart @ 1f964ae12d515db57d58ed150707927ab30bf7b9 (GPL-3.0; protocol reference only, clean-room port, no code copied), following santeri3700/hyperx_pulsefire_dart_reverse_engineering (CC0) and radoslavchobanov/PlasmaNGenuity. HyperX Pulsefire Dart on its Kingston dongle 0951:16E1: vendor collection FF00:0001 on interface 2 with 65-byte reports; the read-only heartbeat output report 00 51 (report id 0, 64-byte payload) is answered by 51 00 00 03 <percent> <1 = charging>. Any other heartbeat reply (e.g. 51 00 02 EC 05, seen for minutes while NGENUITY showed 69 %) carries no level and is not a reading. Hardware-tested in BatteryHub on a 16E1 dongle (level; charging not observed). The cable variant 0951:16E2 is not handled there or here.",
+    "Halo has not tested this on hardware; a dongle that gives no level keeps the last reading greyed for at most 300 s."
+  ],
+  "vendorIds": [
+    2385
+  ],
+  "groups": [
+    {
+      "key": "hyperx_ngenuity:16e1",
+      "name": "HyperX Pulsefire Dart",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 5857,
+          "cable": false,
+          "exchange": "heartbeat",
+          "filter": {
+            "page": 65280,
+            "inputLength": {
+              "min": 6,
+              "allowUnknown": true
+            },
+            "outputLength": {
+              "min": 2,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "order": "ranked",
+      "ranking": {
+        "preferredInterface": 2,
+        "usage": 1,
+        "usageWeight": 1
+      },
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "receiverVia": "2.4 GHz receiver"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "heartbeat",
+      "packet": {
+        "prefix": "00 51",
+        "length": 65
+      },
+      "sendKind": "output",
+      "readKind": "input",
+      "readLength": 64,
+      "readTimeoutMs": 100,
+      "deadlineMs": 1000,
+      "monotonicDeadline": true,
+      "negativeSendFails": true,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "stopAfterReplyChecks": {
+        "minLength": 6,
+        "checks": [
+          {
+            "offset": 0,
+            "allowedValues": [
+              81
+            ]
+          }
+        ]
+      },
+      "parser": "heartbeat"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "heartbeat",
+      "cases": [
+        {
+          "minLength": 6,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                81
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                3
+              ]
+            }
+          ],
+          "level": {
+            "offset": 4,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "offset": 5,
+            "values": [
+              1
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
