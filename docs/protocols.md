@@ -1199,6 +1199,8 @@ Listen-only: nothing is written to the keyboard. The receiver's `FFC1:0001` coll
 
 With the cable in, the receiver's report did not turn to charging in #770; the keyboard then also enumerated as `1038:1632` with the same collections, which it did not without the cable. So while `1632` is present the icon (still keyed on the receiver) shows charging, and `1632`'s own `FFC1:0001` report is read the same listen-only way: a battery report there wins over the receiver's. If only the cable is plugged in, it is shown under the receiver's icon. **Charging confirmed on hardware** in [#770](https://github.com/HeyOkay/HaloBattery/issues/770) with test build 2: with the cable in the icon showed charging (95 %), and it went back to normal within a minute of unplugging. `1632`'s own report then read `00 12 94`, the same `12 VV` battery report with bit 7 (charging) set.
 
+A battery reading taken while `1632` was present is held with that fact: after the cable is unplugged, if the receiver answers with a key or lighting report instead of a fresh battery report, the held reading keeps its level but is no longer shown as charging, whether the charging bit came from the cable's report or the receiver's. A charging bit the receiver reported without the cable is held as before.
+
 ### VAXEE wireless mice (3057)
 
 **Connection:** 4K dongle (3057:2001 and the other VAXEE receiver ids) or USB cable

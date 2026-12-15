@@ -16,7 +16,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 // the receiver (#770: absent in the reporter's first Diagnostics, present once the cable was in).
 // The receiver's report did not turn to charging on the cable, so while 1632 is present the icon
 // shows charging; 1632's own FFC1 report is read the same listen-only way and, if it carries a
-// battery report, its level wins.
+// battery report, its level wins. 1632's report carries the charging bit (00 12 94 in #770), so a
+// reading taken while the cable was in is kept with that fact: after unplugging, a held reading
+// keeps its level but not its charging, whichever of the two reported it.
 public sealed partial class SteelSeriesProvider
 {
     public const ushort ApexUsagePage = 0xffc1;
@@ -26,7 +28,8 @@ public sealed partial class SteelSeriesProvider
     { [0x1630] = "SteelSeries Apex Pro TKL Wireless" };
     /// <summary>Receiver id -> the same keyboard's id on its USB cable.</summary>
     public static IReadOnlyDictionary<ushort, ushort> ApexCables { get; } = new Dictionary<ushort, ushort> { [0x1630] = 0x1632 };
-    private readonly Dictionary<ushort, (int Level, bool Charging, double When)> apexLast = [];
+    /// <summary>The last battery report per receiver, and whether the cable was in when it was read.</summary>
+    private readonly Dictionary<ushort, (int Level, bool Charging, bool OnCable, double When)> apexLast = [];
 
     /// <summary>The level and charging flag of an Apex battery report <c>00 12 VV</c>, or null.</summary>
     public static (int Level, bool Charging)? ParseApex(ReadOnlySpan<byte> r)
@@ -52,13 +55,16 @@ public sealed partial class SteelSeriesProvider
         string key = $"steelseries:{pid:x4}";
         if (reading is { } now)
         {
-            apexLast[pid] = (now.Level, now.Charging, clock.UnixSeconds);
+            apexLast[pid] = (now.Level, now.Charging, onCable, clock.UnixSeconds);
             return new(key, name, now.Level, now.Charging || onCable, true, Name, Kind: "keyboard");
         }
         if (apexLast.TryGetValue(pid, out var old) && clock.UnixSeconds - old.When < ApexHoldSeconds)
         {
             Note("  no battery report right now; keeping the last one");
-            return new(key, name, old.Level, old.Charging || onCable, true, Name, Kind: "keyboard");
+            // a charging bit read with the cable in belongs to the cable: once it is gone, keep only the level
+            bool heldCharging = old.Charging && !old.OnCable;
+            if (old.Charging && old.OnCable && !onCable) Note("  the kept report's charging came with the cable, which is unplugged: not shown");
+            return new(key, name, old.Level, heldCharging || onCable, true, Name, Kind: "keyboard");
         }
         Note("  no battery report right now and none kept"); return null;
     }

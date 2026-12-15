@@ -115,6 +115,59 @@ public sealed class SteelSeriesApexTests
     }
 
     [Fact]
+    public async Task TheCablesChargingBitIsNotHeldOnTheReceiverAfterUnplugging()
+    {
+        // PR #817 review: the cable reported 00 12 94 (95 %, charging bit set, seen in #770). Unplugged,
+        // the receiver answers with a key/lighting report, so the held reading is used: level, no charging.
+        var sessions = new Sessions(new Dictionary<string, byte[][]> { ["if4"] = [Other(), Other()], ["c4"] = [Report(0x94)] });
+        var hid = Substitute.For<IHidTransport>(); var provider = new SteelSeriesProvider(hid, new FakeClock(), sessions: sessions);
+        hid.Enumerate(0x1038, 0).Returns([.. Receiver(), .. Cable()]);
+        Assert.Equal((95, true), Pair(Assert.Single(await provider.PollAsync())));
+        hid.Enumerate(0x1038, 0).Returns(Receiver());
+        var r = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("steelseries:1630", 95, false), (r.Key, r.Level ?? -1, r.Charging));
+        Assert.Equal(["if4", "c4", "if4"], sessions.Opened);
+        Assert.Contains("  the kept report's charging came with the cable, which is unplugged: not shown", provider.Diagnostics);
+    }
+
+    [Fact]
+    public async Task TheCablesChargingBitShowsWhileTheCableIsIn()
+    {
+        // the cable's own 00 12 94, then key/lighting reports on both: still 95 % and charging while 1632 is there
+        var sessions = new Sessions(new Dictionary<string, byte[][]> { ["if4"] = [Other(), Other(), Other()], ["c4"] = [Report(0x94), Other()] });
+        var hid = Substitute.For<IHidTransport>(); var provider = new SteelSeriesProvider(hid, new FakeClock(), sessions: sessions);
+        hid.Enumerate(0x1038, 0).Returns([.. Receiver(), .. Cable()]);
+        Assert.Equal((95, true), Pair(Assert.Single(await provider.PollAsync())));
+        Assert.Equal((95, true), Pair(Assert.Single(await provider.PollAsync())));
+        hid.Enumerate(0x1038, 0).Returns(Receiver());
+        Assert.Equal((95, false), Pair(Assert.Single(await provider.PollAsync())));
+    }
+
+    [Fact]
+    public async Task OnlyTheCablesChargingReportIsNotHeldWhenTheReceiverComesBack()
+    {
+        // cable alone (00 12 94), then the receiver alone answering a key/lighting report: level kept, not charging
+        var sessions = new Sessions(new Dictionary<string, byte[][]> { ["if4"] = [Other()], ["c4"] = [Report(0x94)] });
+        var hid = Substitute.For<IHidTransport>(); var provider = new SteelSeriesProvider(hid, new FakeClock(), sessions: sessions);
+        hid.Enumerate(0x1038, 0).Returns(Cable());
+        Assert.Equal((95, true), Pair(Assert.Single(await provider.PollAsync())));
+        hid.Enumerate(0x1038, 0).Returns(Receiver());
+        Assert.Equal((95, false), Pair(Assert.Single(await provider.PollAsync())));
+    }
+
+    [Fact]
+    public async Task AReceiverChargingBitReadWithTheCableInIsNotHeldAfterUnplugging()
+    {
+        // the same rule when the receiver's own report carries the charging bit while the cable is in
+        var sessions = new Sessions(new Dictionary<string, byte[][]> { ["if4"] = [Report(0x94), Other()], ["c4"] = [Other()] });
+        var hid = Substitute.For<IHidTransport>(); var provider = new SteelSeriesProvider(hid, new FakeClock(), sessions: sessions);
+        hid.Enumerate(0x1038, 0).Returns([.. Receiver(), .. Cable()]);
+        Assert.Equal((95, true), Pair(Assert.Single(await provider.PollAsync())));
+        hid.Enumerate(0x1038, 0).Returns(Receiver());
+        Assert.Equal((95, false), Pair(Assert.Single(await provider.PollAsync())));
+    }
+
+    [Fact]
     public async Task OnlyTheCableIsShownUnderTheReceiverIcon()
     {
         var sessions = new Sessions(new Dictionary<string, byte[][]> { ["c4"] = [Report(0x10)] });
