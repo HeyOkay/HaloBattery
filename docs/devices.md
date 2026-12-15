@@ -558,5 +558,6 @@ shared multi-device receiver.
 |---|---|---|---|---|
 | [ASUS ROG OMNI receiver](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | Shared 2.4 GHz receiver | Reported | Partial | Mouse and keyboard read separately; only some paired models verified. |
 | [Logitech HID++ mice and keyboards](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED, Unifying or Bolt receiver | Varies | Likely | Model-dependent percentage or coarse levels; paired devices read separately. |
+| [Rongyuan 2.4 GHz receivers (Attack Shark, Akko, MonsGeek and other brands)](protocols.md#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots) | Shared 2.4 GHz receiver | USB-inferred | Unverified | Keyboard and mouse read separately; a mouse moving to its cable shows charging without a level. |
 
 Is your device missing, or does it show an incorrect level? See [Add your device](../README.md#add-your-device). For safe collection selection and limitations, see [HID target safety](hid-target-safety.md).

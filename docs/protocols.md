@@ -442,6 +442,10 @@ triggers, not battery channels. Source: [ryan-mant/AreYouLowBattery](https://git
 
 **Connection:** 2.4 GHz receiver (3151:5007)
 
+The receiver is a Rongyuan receiver, but this JSON definition reads one status per exchange.
+So the keyboard slot of the reply (see
+[Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots)) is not read here.
+
 The AJAZZ Control Center project's AJ-series exchange: a zero-payload `0xF7` status poll brings the receiver's 2.4G telemetry up, then the charge reads from status report `0x05` (`05 00 00 64 01 01 01 02`, charge at byte 3 on Windows). A zero charge or junk bytes are shown as no level rather than a wrong value, and no charging state is reported. **Unverified** - no AM Infinity was on hand; the exchange is confirmed on the reference project's own unit, so the layout stands until the reporter of #72 confirms it
 
 ### ASUS ROG Gladius III Aimpoint and other ROG / TUF wireless mice
@@ -644,6 +648,14 @@ The original reading was confirmed by the reporter. The online check follows
 the driver's polarity, which a real ROYUAN receiver reply with its keyboard in
 use also shows (`00 64 00 00 01 01 01` after the report id, #372); it sends no
 new hardware commands.
+
+The same reply also holds the receiver's mouse slot. A mouse paired to the `5026` or `5006`
+receiver gets its own row (`monsgeek:<pid>:mouse`). That row is read from the reply the keyboard
+came from, or from the last reply when no keyboard answer was accepted, and follows the slot rules
+in [Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots). The keyboard
+row, its key, the request and the three attempts are unchanged. Unverified: no mouse has been seen on
+these receivers.
+
 ### ROYUAN 2.4 GHz keyboards (3151:4011)
 
 **Connection:** `3151:4011` receiver ("2.4G Wireless Keyboard"), interface 2, `FFFF:0002`.
@@ -694,6 +706,12 @@ taken from it. Reported on an Epomaker TH80 ISO in
 [#560](https://github.com/HeyOkay/HaloBattery/issues/560): test build 1 read 73 % against
 the vendor app's coarse 70 % band. The same receiver ships with other ROYUAN-built
 boards, so the icon names the receiver family.
+
+The same reply also holds the receiver's mouse slot. A mouse paired to the `4011` or `5038`
+receiver gets its own row (`royuan:<pid>:mouse`), read from the same reply under the slot rules in
+[Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots). The keyboard row,
+its key, its cable handling, the request and the three attempts are unchanged. Unverified: no mouse
+has been seen on these receivers.
 
 ### Inphic and Attack Shark mice (1D57 receivers)
 
@@ -1549,6 +1567,50 @@ The standard Razer commands (class `0x07` id `0x80` for the level, 0-255 shown a
 The same exchange as the DeathStalker V2 Pro TKL above, with the ids and interfaces from OpenRazer's keyboard driver: DeathStalker V2 Pro 1532:0290 (receiver, `0x9F`, interface 2) and 1532:0292 (cable, `0x1F`, interface 3); BlackWidow V3 Mini HyperSpeed 1532:0271 / 0258 and BlackWidow V4 Mini HyperSpeed 1532:02BA / 02B9 (`0x9F` / `0x1F`, both on interface 3); BlackWidow V4 Tenkeyless HyperSpeed 1532:02D5 (receiver, `0x9F`, interface 2) and 1532:02D7 (cable, `0x1F`, interface 3); BlackWidow V4 Low-profile HyperSpeed 1532:02C9 (receiver, `0x9F`, interface 2) and 1532:02CC (cable, `0x1F`, interface 3), from OpenRazer PR #2700 (open; the same switch cases as the V4 Tenkeyless pair). Tested on hardware so far: the DeathStalker V2 Pro TKL, and the BlackWidow V4 Low-profile's level on its receiver (below); the other ids are **unverified**
 
 With Razer Synapse running, its lighting frames (`0f:03`) replace the device's single reply buffer every few tens of milliseconds, so most read-backs belong to Synapse (#108, #703). Each such packet makes the provider send its request again at once and read it back after 15 ms, up to ten times within the 1 s deadline; whether that catches the keyboard's answer next to Synapse is **unverified**. When the level gets through but the charging reply is overwritten, charging is shown as unknown rather than "not charging". The BlackWidow V4 Low-profile's level on its receiver is **confirmed** by its owner with test build 1 in #703: `0x9F` on interface 2 answered `02 9f 00 00 00 02 07 80 00 c5` = 77 % on the first request, and `07 84` answered 0 (on battery). A collection cached only because Synapse's packets came back on it does not keep a "not responding" answer: on the #703 receiver `0x1F` answered `04` with the keyboard awake, and the cached id showed it asleep until a restart.
+
+### Rongyuan 2.4 GHz receivers (keyboard and mouse slots)
+
+**Connection:** Rongyuan (RY) platform 2.4 GHz receivers of Attack Shark, Akko, MonsGeek and other brands, interface 2 vendor collection `FFFF:0002`. Wired mice are only looked for in the device list.
+
+Source: [qu1ncky/BatteryTray](https://github.com/qu1ncky/BatteryTray) `src/providers/rongyuan.rs` @0d0cb99 (v2.4.14, MIT; facts only, no code taken). Its receiver and wired-mouse id lists come from the ATTACK SHARK web driver (qmk.top). BatteryTray tested the exchange on two receivers that Halo already reads through other readers: `3151:402D` (Attack Shark R3, AJAZZ AJ179 Pro) and `3151:5026` (X82 PRO HE). Every receiver listed below is **Unverified**.
+
+Exchange: SetFeature report 0 `00 F7 00 ...`, zero filled to the collection's feature report length (65 bytes when Windows doesn't report a length; nothing is sent when it reports fewer than 8), a 20 ms wait, then GetFeature report 0. Counting the report id as byte 0, the reply carries [2] the keyboard level, [3] the mouse level, [4] the keyboard link and [5] the mouse link (0 = connected), and [7] the connected device types (1 keyboard, 2 mouse, 3 both; this is the MonsGeek / EPOMAKER driver layout described above). If bytes [2]-[6] are all zero, the receiver hasn't filled the reply yet. Halo then asks again, up to three times in all. The request is read-only.
+
+Slots: a slot gets its own row and key (`rongyuan:<vid>:<pid>:keyboard` or `:mouse`) only after it has been seen online. Online means link 0, a level of 1-100 and the slot's device-type bit set. BatteryTray goes by the link byte alone. Halo also requires the level and the type bit, because a ROYUAN receiver with only a keyboard answers `00 01 4d 00 00 00 01 01` (mouse link 0, mouse level 0, type 1). A level of 0 means the device hasn't reported yet. Once a slot has been seen, it keeps its last level greyed while it is offline or the receiver is silent, for less than 300 s, and then its row goes away. The status has no charging field.
+
+Names: one receiver id can ship with devices of several brands (for example `3151:5045`, product `2.4G Wireless Mouse`), and the reply never says which device it is. If the product string is made only of generic words (2.4G, wireless, receiver, dongle, mouse, keyboard, USB, 8K and similar), the rows are named "Rongyuan 2.4 GHz mouse" and "Rongyuan 2.4 GHz keyboard". Otherwise the product string names the row, with "(mouse)" or "(keyboard)" added when it doesn't say which device it is.
+
+Wired mice: according to BatteryTray, these mice leave the receiver when they go on their cable (the receiver then reports the mouse offline). They report no level over the cable, and the vendor's driver shows none either. The receiver reports the real level again once the cable is out. BatteryTray shows any such cable as the receiver's mouse, charging, with no level. Halo does this only on the observed handoff. The wired mouse must have the same vendor id, and its interface-2 `FFFF:0002` collection must have been absent when the slot last answered online. It must appear in the poll where the slot goes offline, or in the next one. It must also be the only new wired mouse for exactly one such slot. The receiver's mouse row then shows charging without a level until the slot answers again, the wired mouse leaves, or the receiver leaves or changes path. Each offline period is decided once. A new wired mouse is evidence, not proof, that it is the receiver's mouse. Wired mice are never opened and otherwise get no row: the same ids also cover wired-only mice, which have no battery query. The receiver is still asked on every poll.
+
+Receivers (81):
+
+- `0DB0`: `197E`, `8E9A`
+- `145F`: `0376`, `038D`
+- `14A5`: `C045`
+- `25AA`: `2008`, `4008`, `4018`
+- `3151`: `4014`, `4017`, `4021`, `4027`, `4038`, `5008`, `5020`, `502B`, `5037`, `503D`, `503F`, `5040`, `5042`, `5045`, `504B`, `504E`, `5050`, `5052`, `5055`, `505A`
+- `342D`: `E3E0`, `E3E1`, `E3E2`, `E3E6`, `E3E7`, `E3E8`, `E3F5`, `E3F6`, `E3F7`, `E3FB`, `E3FC`, `E3FD`
+- `347A`: `A302`, `A305`
+- `374A`: `A205`, `A217`, `A220`, `A223`, `A226`, `A229`, `A234`, `A237`, `A251`, `A263`, `A268`, `A311`, `A314`, `A319`, `A322`, `A329`, `A355`
+- `379A`: `1804`, `1807`
+- `38A9`: `0002`
+- `38EE`: `0000`, `0002`, `0004`, `0039`
+- `391D`: `1A04`, `1A08`, `1A0E`, `1A13`, `1A25`, `1A2B`, `1A34`, `2017`, `2A05`
+- `39AB`: `7000`, `7003`, `7006`, `7007`, `7008`, `7009`
+
+Wired mice (35):
+
+- `25AA`: `4005`, `4006`, `4007`, `4019`
+- `3151`: `400B`, `4026`, `402A`, `5032`, `5035`, `503A`, `5043`, `5058`
+- `347A`: `A301`, `A304`
+- `374A`: `A310`, `A313`, `A318`, `A321`, `A328`, `A354`
+- `379A`: `3357`
+- `38A9`: `0019`, `0021`
+- `38EE`: `0038`
+- `391D`: `1004`, `1008`, `100F`, `1015`, `1028`, `102F`, `103A`
+- `39AB`: `6001`, `6003`, `6007`, `6009`
+
+Left with their own readers: `3151:4011` and `3151:5038` (ROYUAN), `3151:5026` and `3151:5006` (MonsGeek reader), `3151:402D` and `3151:5031` (AJAZZ reader) and `3151:5007` (AM Infinity). The first six also read the reply's other slot; see their sections. The AM Infinity definition reads only the mouse slot. If two receivers with the same id are plugged in at once, only the first one is read (one key per id).
 
 ## Controllers
 
@@ -2621,6 +2683,15 @@ been tested with this provider.
 **Connection:** 8K receiver (`3151:402d`, product `AJAZZ 2.4G 8K`)
 
 The receiver publishes `ffff:0002` on interface 2 and has no interrupt-OUT report on any collection. The AJ-series exchange is used instead: a zero-payload `0xF7` feature poll wakes the 2.4G telemetry, then `GET_FEATURE 0x05` returns the charge (`05 00 00 64 ...`, level at byte 3 on Windows). Only that layout is accepted: the report id `05` first, zero padding at bytes 1-2 and a level of 1-100 at byte 3. Any other first byte, the reference's unnumbered Linux frame and `F7`-prefixed replies are refused, and only report `0x05` is requested. The provider tries the 33-, 65- and 67-byte poll lengths reported by the reference project, reads the answer as a feature report, and never calls `read()` on this collection. The reply carries the level only, so the app deliberately shows no charging ring (`charging_known=False`). Confirmed on hardware in [#289](https://github.com/HeyOkay/HaloBattery/issues/289): the reporter's icon shows a percentage after test build 4. The same receiver id (`3151:5031`, product `2.4G Wireless Mouse`) is enabled as well: an HP Professor 1 dongle answered this exchange in [#615](https://github.com/HeyOkay/HaloBattery/issues/615), where the reporter saw the level in the test build. That reply carries no charging flag either, so the app shows no charging ring for this id.
+
+The report-05 frame has the same layout as the Rongyuan status reply (`05 00 00 46 01 00 01 02`
+in #289: keyboard link 1, mouse link 0, device types 2). So the keyboard slot is read from replies
+the mouse read already fetched: [2] level, [4] link and [7] type bit, under the slot rules in
+[Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots). A keyboard on
+`3151:402D` or `3151:5031` gets its own row (`ajazz:<pid>:keyboard`). The mouse read still refuses a
+non-zero byte 2, except when that byte is the level of an online keyboard and byte 7 says both device
+types are connected (3). Before this change, a keyboard on the same receiver hid the mouse level.
+Unverified: no keyboard has been seen on these receivers.
 
 ## Release holds and enabled replacements
 
