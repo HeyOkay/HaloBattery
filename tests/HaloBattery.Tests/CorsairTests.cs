@@ -387,7 +387,7 @@ public sealed class CorsairTests
 
     // A slot that answered at the last poll is asked once more even when the bitmap no longer lists it (the
     // bitmap can be the answer to iCUE's request); silent there, it gets no icon and is not asked again.
-    // Slot 1's product id is remembered while it keeps answering, so it is asked on the first poll only.
+    // Slot 1's product id is re-read at every poll; one read that matches the last poll's id confirms it.
     [Fact]
     public async Task ASlotThatGoesSilentIsAskedOnceMoreThenForgotten()
     {
@@ -396,8 +396,8 @@ public sealed class CorsairTests
         Ask(steps, 10, 0x0f, SlotReply(2, 420)); Ask(steps, 10, 0x0f, SlotReply(2, 420));
         Ask(steps, 10, 0x10, SlotReply(2, 2)); Ask(steps, 10, 0x10, SlotReply(2, 2));
         Ask(steps, 10, 0x12, SlotReply(2, 0x1bf2)); Ask(steps, 10, 0x12, SlotReply(2, 0x1bf2)); steps.Add(Close());
-        steps.AddRange(Start(info)); AddHubSlot1(steps, 590, 590, null, charge: 2); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); Ask(steps, 10, 0x0f, null); steps.Add(Close());
-        steps.AddRange(Start(info)); AddHubSlot1(steps, 590, 590, null, charge: 2); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 590, 590, 0x1bb5, charge: 2, asks: 1); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); Ask(steps, 10, 0x0f, null); steps.Add(Close());
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 590, 590, 0x1bb5, charge: 2, asks: 1); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
         var test = new Replay(steps); var provider = test.Provider();
         var first = await provider.PollAsync();
         Assert.Equal(new[] { ("corsair:m65", "Corsair M65 RGB Ultra Wireless", 60), ("corsair:1ba6:slot2", "Corsair M75 Air", 42) }, first.Select(s => (s.Key, s.Name, s.Level.GetValueOrDefault())));
@@ -420,13 +420,74 @@ public sealed class CorsairTests
         Ask(steps, 11, 0x0f, SlotReply(3, 300)); Ask(steps, 11, 0x0f, SlotReply(3, 700)); Ask(steps, 11, 0x0f, SlotReply(3, 300));
         Ask(steps, 12, 0x0f, SlotReply(4, 800)); Ask(steps, 12, 0x0f, SlotReply(4, 800));
         Ask(steps, 12, 0x10, null); Ask(steps, 12, 0x12, null); steps.Add(Close());
-        steps.AddRange(Start(info)); AddHubSlot1(steps, 700, 700, null, charge: 2); Ask(steps, 8, 0x36, null); Ask(steps, 10, 0x0f, null); steps.Add(Close());
-        steps.AddRange(Start(info)); AddHubSlot1(steps, 700, 700, null, charge: 2); Ask(steps, 8, 0x36, null); steps.Add(Close());
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 700, 700, 0x1234, charge: 2, asks: 1); Ask(steps, 8, 0x36, null); Ask(steps, 10, 0x0f, null); steps.Add(Close());
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 700, 700, 0x1234, charge: 2, asks: 1); Ask(steps, 8, 0x36, null); steps.Add(Close());
         var test = new Replay(steps); var provider = test.Provider(); var statuses = await provider.PollAsync();
         Assert.Equal(new[] { ("corsair:2b00", "Corsair Scimitar Elite Wireless SE", "mouse", 70), ("corsair:2b00:slot2", "Corsair wireless device", "", 30) },
             statuses.Select(s => (s.Key, s.Name, s.Kind, s.Level.GetValueOrDefault())));
         Assert.False(statuses[1].ChargingKnown);
         Assert.Single(await provider.PollAsync()); Assert.Single(await provider.PollAsync()); test.Complete();
+    }
+
+    // Review (HeyOkay, PR #833): iCUE can put another device in a slot between two Halo polls, and the new one
+    // answers its level like the old one did. Before, a slot that had answered kept the product id of its first
+    // device until it went silent, so the keyboard below was still shown as the M75 Air mouse. Now the id is read at
+    // every poll: one read matching the last poll's id confirms it, another id needs two agreeing reads, and a slot
+    // whose new id doesn't settle gets no icon rather than the old device's name.
+    [Fact]
+    public async Task ADeviceSwappedIntoSlotTwoBetweenPollsIsNamedAfterItsOwnProductId()
+    {
+        var info = Info(0x1bdc, 1, path: "hub"); var steps = Start(info); AddHubSlot1(steps, 780, 780, 0x1bb5);
+        Ask(steps, 8, 0x36, SlotReply(0, 0x06));
+        Ask(steps, 10, 0x0f, SlotReply(2, 420)); Ask(steps, 10, 0x0f, SlotReply(2, 420));
+        Ask(steps, 10, 0x10, SlotReply(2, 2)); Ask(steps, 10, 0x10, SlotReply(2, 2));
+        Ask(steps, 10, 0x12, SlotReply(2, 0x1bf2)); Ask(steps, 10, 0x12, SlotReply(2, 0x1bf2)); steps.Add(Close());
+        // Poll 2: slot 2 still answers, now from a K65 PLUS keyboard (no silent poll in between).
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 770, 770, 0x1bb5, asks: 1); Ask(steps, 8, 0x36, SlotReply(0, 0x06));
+        Ask(steps, 10, 0x0f, SlotReply(2, 650)); Ask(steps, 10, 0x0f, SlotReply(2, 650));
+        Ask(steps, 10, 0x10, SlotReply(2, 1)); Ask(steps, 10, 0x10, SlotReply(2, 1));
+        Ask(steps, 10, 0x12, SlotReply(2, 0x2b10)); Ask(steps, 10, 0x12, SlotReply(2, 0x2b10)); steps.Add(Close());
+        // Poll 3: the same keyboard; one matching read confirms it.
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 770, 770, 0x1bb5, asks: 1); Ask(steps, 8, 0x36, SlotReply(0, 0x06));
+        Ask(steps, 10, 0x0f, SlotReply(2, 640)); Ask(steps, 10, 0x0f, SlotReply(2, 640));
+        Ask(steps, 10, 0x10, SlotReply(2, 1)); Ask(steps, 10, 0x10, SlotReply(2, 1));
+        Ask(steps, 10, 0x12, SlotReply(2, 0x2b10)); steps.Add(Close());
+        // Poll 4: the id doesn't settle (no two reads in a row agree, the first isn't the last poll's id).
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 770, 770, 0x1bb5, asks: 1); Ask(steps, 8, 0x36, SlotReply(0, 0x06));
+        Ask(steps, 10, 0x0f, SlotReply(2, 630)); Ask(steps, 10, 0x0f, SlotReply(2, 630));
+        Ask(steps, 10, 0x10, SlotReply(2, 2)); Ask(steps, 10, 0x10, SlotReply(2, 2));
+        Ask(steps, 10, 0x12, SlotReply(2, 0x1bf2)); Ask(steps, 10, 0x12, SlotReply(2, 0x2b10)); Ask(steps, 10, 0x12, SlotReply(2, 0x1bf2)); steps.Add(Close());
+        var test = new Replay(steps); var provider = test.Provider();
+        static (string, string, string, int, bool) Row(DeviceStatus s) => (s.Key, s.Name, s.Kind, s.Level.GetValueOrDefault(), s.Charging);
+        Assert.Equal(new[] { ("corsair:1bdc", "Corsair M65 RGB Ultra Wireless", "mouse", 78, false), ("corsair:1bdc:slot2", "Corsair M75 Air", "mouse", 42, false) },
+            (await provider.PollAsync()).Select(Row));
+        Assert.Equal(new[] { ("corsair:1bdc", "Corsair M65 RGB Ultra Wireless", "mouse", 77, false), ("corsair:1bdc:slot2", "Corsair K65 PLUS Wireless", "keyboard", 65, true) },
+            (await provider.PollAsync()).Select(Row));
+        Assert.Equal(new[] { ("corsair:1bdc", "Corsair M65 RGB Ultra Wireless", "mouse", 77, false), ("corsair:1bdc:slot2", "Corsair K65 PLUS Wireless", "keyboard", 64, true) },
+            (await provider.PollAsync()).Select(Row));
+        Assert.Equal(("corsair:1bdc", "Corsair M65 RGB Ultra Wireless", "mouse", 77, false), Row(Assert.Single(await provider.PollAsync())));
+        test.Complete();
+    }
+
+    // The same review, slot 1: its product id was asked on the first poll only. Swapped for a K65 PLUS keyboard
+    // between two polls, slot 1 now keeps its key but takes the keyboard's name and kind at once; an id that
+    // doesn't settle falls back to the receiver's own name, never the old device's.
+    [Fact]
+    public async Task ADeviceSwappedIntoSlotOneBetweenPollsIsNamedAfterItsOwnProductId()
+    {
+        var info = Info(0x1bdc, 1, path: "hub"); var steps = Start(info); AddHubSlot1(steps, 780, 780, 0x1bb5); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 650, 650, 0x2b10); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 640, 640, 0x2b10, asks: 1); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 630, 630, null);
+        Ask(steps, 9, 0x12, SlotReply(1, 0x1bb5)); Ask(steps, 9, 0x12, SlotReply(1, 0x2b10)); Ask(steps, 9, 0x12, SlotReply(1, 0x1bb5));
+        Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
+        var test = new Replay(steps); var provider = test.Provider();
+        static (string, string, string, int) Row(DeviceStatus s) => (s.Key, s.Name, s.Kind, s.Level.GetValueOrDefault());
+        Assert.Equal(("corsair:1bdc", "Corsair M65 RGB Ultra Wireless", "mouse", 78), Row(Assert.Single(await provider.PollAsync())));
+        Assert.Equal(("corsair:1bdc", "Corsair K65 PLUS Wireless", "keyboard", 65), Row(Assert.Single(await provider.PollAsync())));
+        Assert.Equal(("corsair:1bdc", "Corsair K65 PLUS Wireless", "keyboard", 64), Row(Assert.Single(await provider.PollAsync())));
+        Assert.Equal(("corsair:1bdc", "Corsair M75 Wireless", "mouse", 63), Row(Assert.Single(await provider.PollAsync())));
+        test.Complete();
     }
 
     // BatteryTray corsair.rs @0d0cb99 (RECEIVERS): one-device receivers on the Dark Core RGB Pro SE's route-09
@@ -664,11 +725,12 @@ public sealed class CorsairTests
     private static byte[] SlotReply(byte slot, uint value) => Packet(64, slot, 2, 0, (byte)value, (byte)(value >> 8), (byte)(value >> 16), (byte)(value >> 24));
     // One slot read: the drain, the request, and the answer (null: nothing within the 500 ms window).
     private static void Ask(List<HidReplayStep> steps, byte target, byte prop, byte[]? reply) { steps.Add(Read(64, 30)); steps.Add(Send(Bragi(target, prop))); steps.Add(Read(65, 500, reply)); }
-    private static void AddHubSlot1(List<HidReplayStep> steps, ushort level, ushort confirm, int? product, byte? charge = null)
+    // asks: 2 for a new id (two agreeing reads), 1 when it matches the id slot 1 settled on at the last poll.
+    private static void AddHubSlot1(List<HidReplayStep> steps, ushort level, ushort confirm, int? product, byte? charge = null, int asks = 2)
     {
         steps.AddRange(new[] { Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply(level)), Send(Bragi(9, 15)), Read(65, 500, BragiReply(confirm)) });
         if (charge is byte state) { steps.Add(Send(Bragi(9, 16))); steps.Add(Read(65, 500, BragiReply(state))); }
-        if (product is int pid) { Ask(steps, 9, 0x12, SlotReply(1, (uint)pid)); Ask(steps, 9, 0x12, SlotReply(1, (uint)pid)); }
+        if (product is int pid) for (int i = 0; i < asks; i++) Ask(steps, 9, 0x12, SlotReply(1, (uint)pid));
     }
     private static byte[] SeReply(ushort raw) => Packet(64, 1, 1, 2, 0, (byte)raw, (byte)(raw >> 8));
     private static byte[] Sabre(byte endpoint, int size, byte prop) => Packet(size, 0, endpoint, 1, 1, 2, prop);

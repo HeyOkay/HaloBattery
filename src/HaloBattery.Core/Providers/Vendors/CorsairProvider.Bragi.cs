@@ -131,9 +131,10 @@ public sealed partial class CorsairProvider
         return null;
     }
     /// <summary>Up to three reads until two in a row are valid and agree.</summary>
-    private (SlotRead State, uint Value) BragiSettled(IHidDevice dev, int target, int prop, int pid, Func<uint, bool> valid, Func<uint, uint, bool> same, CancellationToken token)
+    /// <param name="known">The value settled at the last poll; a first read that matches it settles at once.</param>
+    private (SlotRead State, uint Value) BragiSettled(IHidDevice dev, int target, int prop, int pid, Func<uint, bool> valid, Func<uint, uint, bool> same, CancellationToken token, uint? known = null)
     {
-        uint? before = null;
+        uint? before = known;
         for (int i = 0; i < 3; i++)
         {
             if (BragiGet(dev, target, prop, pid, token) is not uint now) return (SlotRead.Absent, 0);
@@ -142,8 +143,16 @@ public sealed partial class CorsairProvider
         }
         return (SlotRead.Unsettled, 0);
     }
-    private ushort? BragiProduct(IHidDevice dev, int target, int pid, CancellationToken token)
-        => BragiSettled(dev, target, 0x12, pid, v => v is >= 1 and < 0xffff, (a, b) => a == b, token) is (SlotRead.Settled, var v) ? (ushort)v : null;
+    /// <summary>The product id of the device answering for <paramref name="target"/>, asked at every poll: iCUE can put
+    /// another device in a slot between two polls, and the new one answers its level like the old one did.</summary>
+    /// <param name="known">The id this slot settled on at the last poll: one matching read confirms it (one exchange for a
+    /// device that answers); any other value needs two agreeing reads again, and without them the slot has no id.</param>
+    private ushort? BragiProduct(IHidDevice dev, int target, int pid, ushort? known, CancellationToken token)
+    {
+        ushort? got = BragiSettled(dev, target, 0x12, pid, v => v is >= 1 and < 0xffff, (a, b) => a == b, token, known) is (SlotRead.Settled, var v) ? (ushort)v : null;
+        if (known is ushort k && got != k) Note($"  slot {target - 8}: product {k:x4} at the last poll, {(got is ushort g ? $"{g:x4}" : "not settled")} now");
+        return got;
+    }
     /// <summary>Level (whole percent, at least 1) and charge state of the device answering for <paramref name="target"/>;
     /// null when nobody answered; Level null when it answered without two agreeing levels.</summary>
     private (int? Level, int Raw, int? State)? BragiBattery(IHidDevice dev, int target, int pid, CancellationToken token)
@@ -184,7 +193,9 @@ public sealed partial class CorsairProvider
     /// <remarks>Slots 2-7 are asked when the receiver's bitmap lists them or when they answered at the last poll
     /// (a bitmap can be the answer to another program's request). With no bitmap and nothing remembered, only slot 1
     /// is asked, as before. A slot is shown only with two agreeing levels and a product id; it gets its own key
-    /// per receiver and slot. Slot 1 keeps the receiver's key, so its history stays.</remarks>
+    /// per receiver and slot. Slot 1 keeps the receiver's key, so its history stays. Every answering slot's product
+    /// id is re-read at every poll (<see cref="BragiProduct"/>), so a device swapped in between two polls is named
+    /// after its own id at once instead of the one it replaced.</remarks>
     private ushort? ReadHubSlots(IHidDevice dev, int receiverPid, byte[] path, bool slot1Answered, List<DeviceStatus> output, CancellationToken token)
     {
         string receiver = Convert.ToHexString(path);
@@ -192,7 +203,7 @@ public sealed partial class CorsairProvider
         double end = Now() + HubSlotBudgetSeconds; ushort? child = null;
         if (slot1Answered)
         {
-            child = before.TryGetValue(1, out var known) ? known : BragiProduct(dev, 9, receiverPid, token);
+            child = BragiProduct(dev, 9, receiverPid, before.TryGetValue(1, out var known) ? known : null, token);
             if (child is ushort c) { now[1] = c; Note($"  slot 1: product {c:x4} ({BragiModel(c)?.Name ?? "unknown model"})"); }
         }
         uint? linked = BragiGet(dev, 8, 0x36, receiverPid, token);
@@ -204,7 +215,7 @@ public sealed partial class CorsairProvider
             int target = 8 + slot; var got = BragiBattery(dev, target, receiverPid, token);
             if (got is null) { Note($"  slot {slot}: no answer"); continue; }
             if (got.Value.Level is not int level) { Note($"  slot {slot}: the level answers didn't agree"); continue; }
-            ushort? pid = before.TryGetValue(slot, out var seen) ? seen : BragiProduct(dev, target, receiverPid, token);
+            ushort? pid = BragiProduct(dev, target, receiverPid, before.TryGetValue(slot, out var seen) ? seen : null, token);
             if (pid is not ushort p) { Note($"  slot {slot}: no product id, not shown"); continue; }
             now[slot] = p; var model = BragiModel(p);
             Note($"  slot {slot}: product {p:x4} ({model?.Name ?? "unknown model"}) {level} %");

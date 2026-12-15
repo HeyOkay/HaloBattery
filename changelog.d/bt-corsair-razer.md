@@ -13,8 +13,9 @@
 
 - Corsair Slipstream receivers (M65 RGB Ultra, M75 and Scimitar Elite SE
   receivers) now read every paired device, each with its own icon, and name
-  the device by its own model instead of the receiver's. The first device keeps
-  its icon and history.
+  the device by its own model instead of the receiver's, checked again at every
+  poll so a device swapped into a slot is renamed at once. The first device
+  keeps its icon and history.
 - Logitech: every Logitech receiver id is now polled as a receiver, Logitech
   webcams are never opened, and a directly connected older device that isn't
   found at the usual address is asked at its other one.
