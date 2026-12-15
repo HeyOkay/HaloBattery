@@ -1,3 +1,4 @@
+using System.Text;
 using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Providers.Generic;
 using HaloBattery.Core.Providers.Vendors.Shared;
@@ -24,8 +25,11 @@ public sealed class DeluxM800Provider : IDeviceProvider
     /// reader accepts (up to the state byte at [19]).</summary>
     public const int MinFeatureLength = 33, MinReplyLength = 20;
     public const double SettleSeconds = 0.02, AsleepKeepSeconds = 300;
-    /// <summary>One icon for the receiver and its cable: the cable reading wins while it answers.</summary>
+    /// <summary>One icon for the receiver and its cable: the cable reading wins while it answers. With two or more
+    /// receivers present, one of them keeps this key and every other gets its device instance appended.</summary>
     public const string Key = "delux_m800:5b2f";
+    /// <summary>The cable's own key while two or more receivers are present: it can't be tied to either of them.</summary>
+    public const string CableKey = "delux_m800:5b2e";
     public const string DeluxName = "Delux M800 Pro", SoraName = "Ninjutso Sora", MachenikeM7ProName = "Machenike M7 Pro";
     /// <summary>The receiver ships with more than one mouse, so an unknown code gets a name that claims no brand.</summary>
     public const string NeutralName = "Wireless mouse (248A:5B2F receiver)";
@@ -47,7 +51,11 @@ public sealed class DeluxM800Provider : IDeviceProvider
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
     private byte sequence;
-    private (int Level, string Name, string Via, double When)? last;
+    // The last shown reading per status key, for the asleep hold.
+    private Dictionary<string, (int Level, string Name, string Via, double When)> held = new(StringComparer.Ordinal);
+    // Which receiver (device instance) holds the plain key, and every receiver that has been given a suffixed key.
+    private string? plainReceiver;
+    private HashSet<string> suffixed = new(StringComparer.Ordinal);
     public string Name => "delux_m800";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
 
@@ -82,12 +90,14 @@ public sealed class DeluxM800Provider : IDeviceProvider
         return new(new string(model).Trim(), reply[15], reply[6], reply[18], reply[19]);
     }
 
-    /// <summary>The icon name: a product string naming the Sora wins (it is an M800 Pro inside), then
-    /// a known model code, else the neutral receiver name.</summary>
-    public static string ModelName(string model, params string?[] products)
+    private static bool NamesSora(string? product) => product is not null && product.Contains("sora", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The name of the endpoint that answered, from its OWN product string and model code: a product
+    /// string naming the Sora wins (it is an M800 Pro inside), then a known model code, else the neutral name.
+    /// Another receiver's product string is never used here (review on #838).</summary>
+    public static string ModelName(string model, string? product)
     {
-        foreach (var product in products)
-            if (product is not null && product.Contains("sora", StringComparison.OrdinalIgnoreCase)) return SoraName;
+        if (NamesSora(product)) return SoraName;
         return model switch
         {
             DeluxModelCode => DeluxName,
@@ -95,6 +105,40 @@ public sealed class DeluxM800Provider : IDeviceProvider
             _ => NeutralName,
         };
     }
+
+    /// <summary>The cable's name: its own product string or model code first. A receiver's Sora name carries over
+    /// only with ownership evidence: exactly one receiver is present (<paramref name="soleReceiverProduct"/> is null
+    /// otherwise), it names the Sora, and the cable did not name another mouse itself (its code is <c>M802</c>, the
+    /// M800 Pro the Sora is built on, or unknown). So a wired M7 Pro answering <c>M263</c> next to a Sora receiver
+    /// stays a Machenike M7 Pro.</summary>
+    public static string CableName(string model, string? cableProduct, string? soleReceiverProduct)
+    {
+        string own = ModelName(model, cableProduct);
+        return own is DeluxName or NeutralName && NamesSora(soleReceiverProduct) ? SoraName : own;
+    }
+
+    /// <summary>Which physical receiver a collection belongs to: in a Windows HID path
+    /// (<c>\\?\hid#vid_..&amp;pid_..&amp;mi_..&amp;col..#&lt;instance&gt;&amp;&lt;collection&gt;#{guid}</c>) the instance without its last
+    /// field, which every collection of one USB interface shares. A path of another shape stands for itself.</summary>
+    public static string ReceiverInstance(byte[] path)
+    {
+        string text = Encoding.Latin1.GetString(path).ToLowerInvariant(); var parts = text.Split('#');
+        if (parts.Length < 3) return text;
+        int cut = parts[2].LastIndexOf('&'); return cut > 0 ? parts[2][..cut] : parts[2];
+    }
+
+    // Keys follow the receiver, not its place in the list: one receiver holds the plain key (so a single receiver's
+    // key, settings and history are the same as before), every other receiver gets its instance appended and keeps
+    // that key while the app runs, also after the holder is unplugged. The plain key moves to another receiver only
+    // while no receiver has been suffixed (a lone receiver moved to another USB port gets a new instance).
+    private void AssignKeys(IReadOnlyList<string> present)
+    {
+        if (plainReceiver is null || (suffixed.Count == 0 && !present.Contains(plainReceiver)))
+            plainReceiver = present.FirstOrDefault(r => !suffixed.Contains(r)) ?? plainReceiver;
+        foreach (var r in present) if (r != plainReceiver) suffixed.Add(r);
+    }
+
+    private string KeyOf(string receiver) => receiver == plainReceiver ? Key : $"{Key}:{receiver}";
 
     private int? FeatureLength(HidDeviceInfo d) =>
         caps is null ? null : HidReportLengthLookup.For(caps).ReportLength(d.Path, HidReportField.Feature);
@@ -107,9 +151,10 @@ public sealed class DeluxM800Provider : IDeviceProvider
 
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
     {
-        await gate.WaitAsync(token).ConfigureAwait(false); var before = last;
+        await gate.WaitAsync(token).ConfigureAwait(false);
+        var before = (new Dictionary<string, (int, string, string, double)>(held, StringComparer.Ordinal), plainReceiver, new HashSet<string>(suffixed, StringComparer.Ordinal));
         try { token.ThrowIfCancellationRequested(); var result = await operation().ConfigureAwait(false); token.ThrowIfCancellationRequested(); return result; }
-        catch { last = before; throw; } finally { gate.Release(); }
+        catch { (held, plainReceiver, suffixed) = before; throw; } finally { gate.Release(); }
     }
 
     // One SET_FEATURE / GET_FEATURE round with the next sequence number; null when the request was
@@ -147,12 +192,12 @@ public sealed class DeluxM800Provider : IDeviceProvider
     }
 
     // A status shown for this reply, or null when the mouse is not linked (or sent no level and is not charging).
-    private DeviceStatus? Show(Status s, string name, string via)
+    private DeviceStatus? Show(string key, Status s, string name, string via)
     {
         if (s.State == 2)
         {
-            last = (100, name, via, monotonic());
-            return new(Key, name, 100, true, true, Name, Kind: "mouse", Via: via, Full: true);
+            held[key] = (100, name, via, monotonic());
+            return new(key, name, 100, true, true, Name, Kind: "mouse", Via: via, Full: true);
         }
         int? level = s.Connected && s.Percent > 0 ? s.Percent : null;
         if (s.State == 1)
@@ -163,16 +208,16 @@ public sealed class DeluxM800Provider : IDeviceProvider
             if (s.Percent == 100) level = null;
             if (level is { } charging)
             {
-                last = (charging, name, via, monotonic());
-                return new(Key, name, charging, true, true, Name, Kind: "mouse", Via: via);
+                held[key] = (charging, name, via, monotonic());
+                return new(key, name, charging, true, true, Name, Kind: "mouse", Via: via);
             }
-            return new(Key, name, null, true, true, Name, "charging (level not reported while charging)", "mouse", via,
+            return new(key, name, null, true, true, Name, "charging (level not reported while charging)", "mouse", via,
                 UiMessage: "state.charging_level_unknown");
         }
         if (level is not { } value) return null;
-        last = (value, name, via, monotonic());
+        held[key] = (value, name, via, monotonic());
         // state 0 is "discharging"; any other value is not documented, so charging stays unknown
-        return new(Key, name, value, false, true, Name, Kind: "mouse", Via: via, ChargingKnown: s.State == 0);
+        return new(key, name, value, false, true, Name, Kind: "mouse", Via: via, ChargingKnown: s.State == 0);
     }
 
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) =>
@@ -185,26 +230,55 @@ public sealed class DeluxM800Provider : IDeviceProvider
         catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested();
         var cables = Pick(infos, Cable, token);
-        var receivers = Pick(infos, Receiver, token);
-        if (cables.Count == 0 && receivers.Count == 0) { last = null; return []; }
-        string? receiverProduct = receivers.FirstOrDefault()?.Product;
-        // the cable first: while it answers with the mouse linked, the receiver is not asked
-        foreach (var (pid, list) in new[] { (Cable, cables), (Receiver, receivers) })
-            foreach (var d in list)
+        // one entry per physical receiver (device instance from the HID path), never per collection
+        var receivers = Pick(infos, Receiver, token).GroupBy(d => ReceiverInstance(d.Path), StringComparer.Ordinal)
+            .OrderBy(g => g.Key, StringComparer.Ordinal).ToArray();
+        if (cables.Count == 0 && receivers.Length == 0) { held.Clear(); return []; }
+        AssignKeys(receivers.Select(g => g.Key).ToArray());
+        // Ownership evidence for carrying a receiver's name over to the cable: exactly one receiver enumerated, counted
+        // by device instance over every vendor collection of the id (also one too short to be asked).
+        var present = infos.Where(d => d.VendorId == VendorId && d.ProductId == Receiver && d.UsagePage == UsagePage && d.Usage == Usage)
+            .GroupBy(d => ReceiverInstance(d.Path), StringComparer.Ordinal).ToArray();
+        string? soleReceiverProduct = present.Length == 1 ? present[0].First().Product : null;
+        // One icon per slot. With at most one receiver, the cable and the receiver share it and the cable is asked
+        // first: while it answers with the mouse linked, the receiver is not asked. With two or more receivers, each
+        // has its own icon and the cable gets its own key, since nothing ties it to either receiver.
+        var slots = new List<(string Key, (bool Receiver, IReadOnlyList<HidDeviceInfo> List)[] Sources)>();
+        if (receivers.Length <= 1)
+            slots.Add((receivers.Length == 1 ? KeyOf(receivers[0].Key) : Key, [(false, cables), (true, receivers.Length == 1 ? receivers[0].ToArray() : [])]));
+        else
+        {
+            diagnostics.Add($"[Delux M800] {receivers.Length} receivers: one icon each" + (cables.Count > 0 ? $", the cable on {CableKey}" : ""));
+            if (cables.Count > 0) slots.Add((CableKey, [(false, cables)]));
+            foreach (var g in receivers) slots.Add((KeyOf(g.Key), [(true, g.ToArray())]));
+        }
+        var output = new List<DeviceStatus>();
+        foreach (var (key, sources) in slots)
+        {
+            DeviceStatus? shown = null;
+            foreach (var (receiver, list) in sources)
             {
-                bool receiver = pid == Receiver;
-                diagnostics.Add($"[Delux M800] pid={pid:x4} iface={d.InterfaceNumber} product='{d.Product}' feature={FeatureLength(d)?.ToString() ?? "unknown"}");
-                if (await Query(d, receiver, token).ConfigureAwait(false) is not { } status) continue;
-                token.ThrowIfCancellationRequested();
-                string name = ModelName(status.Model, d.Product, receiverProduct);
-                string via = receiver ? "2.4 GHz receiver" : "USB cable";
-                if (Show(status, name, via) is { } shown) { diagnostics.Add($"  -> {Key}: {name}, {shown.Level?.ToString() ?? "no level"}{(shown.Charging ? ", charging" : "")}"); return [shown]; }
-                diagnostics.Add("  mouse not linked (asleep or off)");
-                break;   // this id answered: its other collections would say the same
+                foreach (var d in list)
+                {
+                    diagnostics.Add($"[Delux M800] pid={d.ProductId:x4} iface={d.InterfaceNumber} product='{d.Product}' feature={FeatureLength(d)?.ToString() ?? "unknown"} key={key}");
+                    if (await Query(d, receiver, token).ConfigureAwait(false) is not { } status) continue;
+                    token.ThrowIfCancellationRequested();
+                    // the endpoint's own name; only the cable may borrow the sole receiver's name (CableName)
+                    string name = receiver ? ModelName(status.Model, d.Product) : CableName(status.Model, d.Product, soleReceiverProduct);
+                    shown = Show(key, status, name, receiver ? "2.4 GHz receiver" : "USB cable");
+                    diagnostics.Add(shown is null ? "  mouse not linked (asleep or off)"
+                        : $"  -> {key}: {name}, {shown.Level?.ToString() ?? "no level"}{(shown.Charging ? ", charging" : "")}");
+                    break;   // this endpoint answered: its other collections would say the same
+                }
+                if (shown is not null) break;
             }
-        if (last is { } old && monotonic() - old.When <= AsleepKeepSeconds)
-            return [new(Key, old.Name, old.Level, false, false, Name, Kind: "mouse", Via: old.Via, WakeOnInput: true, ChargingKnown: false, Asleep: true)];
-        last = null;
-        return [];
+            if (shown is not null) output.Add(shown);
+            else if (held.TryGetValue(key, out var old) && monotonic() - old.When <= AsleepKeepSeconds)
+                output.Add(new(key, old.Name, old.Level, false, false, Name, Kind: "mouse", Via: old.Via, WakeOnInput: true, ChargingKnown: false, Asleep: true));
+            else held.Remove(key);
+        }
+        // a key whose receiver or cable is no longer enumerated forgets its held reading
+        foreach (var gone in held.Keys.Where(k => !slots.Any(slot => slot.Key == k)).ToArray()) held.Remove(gone);
+        return output;
     }
 }
