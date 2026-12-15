@@ -29,7 +29,7 @@ public sealed class ConfigTests : IDisposable
     public void DefaultsAreCompleteValidAndOwnTheirMutableMaps()
     {
         var first = ConfigStore.CreateDefaults();
-        Assert.Equal(29, first.Count);
+        Assert.Equal(30, first.Count);
         Assert.True(first["update_check"]!.GetValue<bool>());
         Assert.False(first["update_auto"]!.GetValue<bool>());
         foreach (var item in first)
@@ -43,9 +43,11 @@ public sealed class ConfigTests : IDisposable
         Assert.Equal("thin", first["ring_style"]!.GetValue<string>());
         first["custom_icons"]!["mouse"] = new string ('a', 64);
         ((JsonArray)first["disabled_providers"]!).Add("razer");
+        ((JsonArray)first["enabled_providers"]!).Add("airpods");
         var second = ConfigStore.CreateDefaults();
         Assert.Empty((JsonObject)second["custom_icons"]!);
         Assert.Empty((JsonArray)second["disabled_providers"]!);
+        Assert.Empty((JsonArray)second["enabled_providers"]!);
     }
 
     [Theory]

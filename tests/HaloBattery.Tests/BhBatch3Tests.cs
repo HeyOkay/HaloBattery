@@ -221,6 +221,46 @@ public sealed class BhBatch3Tests
         Assert.All(fake.FeatureReads, read => Assert.Equal(((byte)3, 64), read));
     }
 
+    // #659: the exact 12-byte replies a PIAO-2.4G receiver (link check) and its cable
+    // (battery query) sent. Windows returns only the bytes sent, and the length byte (0b)
+    // counts from byte 1, so it runs past the end of the reply.
+    private static readonly byte[] PiaoShortLink = Bytes(0x03, 0x50, 0x00, 0x0b, 0x00, 0x47, 0x00, 0x09, 0x00, 0x00, 0x00, 0x00);
+    private static readonly byte[] PiaoShortBattery = Bytes(0x03, 0x50, 0x00, 0x0b, 0x00, 0x01, 0xe4, 0x21, 0x07, 0x01, 0x90, 0x65);
+    private static readonly byte[] PiaoIdle = Bytes(0x03, 0x00, 0x02, 0x00, 0x00);
+
+    [Fact]
+    public void PiaoShortRepliesAreCutToTheBytesReceived()
+    {
+        Assert.Equal(Bytes(0x09, 0x00, 0x00, 0x00, 0x00), PiaoProvider.ParseData(PiaoShortLink, PiaoProvider.LinkCommand, 0));
+        var battery = PiaoProvider.ParseData(PiaoShortBattery, PiaoProvider.BatteryCommand, PiaoProvider.BatterySub);
+        Assert.Equal(Bytes(0xe4, 0x21, 0x07, 0x01, 0x90, 0x65), battery);
+        Assert.Equal((100, true), PiaoProvider.ParseBattery(battery!));
+        Assert.Null(PiaoProvider.ParseData(PiaoIdle, PiaoProvider.LinkCommand, 0));        // the asleep/idle frame
+        Assert.Null(PiaoProvider.ParseData(PiaoShortLink[..7], PiaoProvider.LinkCommand, 0)); // no data byte at all
+        Assert.Equal(Bytes(0x09), PiaoProvider.ParseData(PiaoShortLink[..8], PiaoProvider.LinkCommand, 0));
+        var shortLength = PiaoShortBattery.ToArray(); shortLength[3] = 2;                    // a smaller length still wins
+        Assert.Equal(Bytes(0xe4, 0x21), PiaoProvider.ParseData(shortLength, PiaoProvider.BatteryCommand, PiaoProvider.BatterySub));
+    }
+
+    [Fact]
+    public async Task PiaoReceiverWithTheReportersShortRepliesShowsTheLevel()
+    {
+        var clock = new BhFakeClock();
+        var fake = new BhFakeHid(clock, features: [PiaoIdle, PiaoShortLink, PiaoShortBattery]);
+        var s = Assert.Single(await new PiaoProvider(new BhFakeTransport([PiaoInfo()], fake), clock).PollAsync());
+        Assert.Equal(("piao:1014", 100, true, true), (s.Key, s.Level, s.Charging, s.Online));
+    }
+
+    [Fact]
+    public async Task PiaoCableWithTheReportersShortReplyShowsTheLevel()
+    {
+        var clock = new BhFakeClock();
+        var fake = new BhFakeHid(clock, features: [PiaoIdle, PiaoShortBattery]);
+        var s = Assert.Single(await new PiaoProvider(new BhFakeTransport([PiaoInfo(0x1015)], fake), clock).PollAsync());
+        Assert.Equal(("piao:1015", 100, true, true), (s.Key, s.Level, s.Charging, s.Online));
+        Assert.Equal([PiaoProvider.MakeRequest(PiaoProvider.BatteryCommand, PiaoProvider.BatterySub)], fake.Sent);
+    }
+
     [Fact]
     public async Task PiaoLinkDownKeepsLastReadingGreyed()
     {

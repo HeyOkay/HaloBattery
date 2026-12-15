@@ -13,7 +13,10 @@ public class BlacksharkProtocol(IHidTransport transport, IClock clock)
     public const byte BatteryCommand = 0x21, ChargingCommand = 0x2a;
     protected virtual int WakeAttempts => 4;
     public static bool IsCandidate(HidDeviceInfo info) => info.UsagePage is 0xff00 or 0xff14;
-    public static bool IsPrimaryPid(ushort pid) => pid is 0x0555 or 0x0556 or 0x0583;
+    // 0A49: BlackShark V2 Pro for Xbox receiver, the same PA exchange in BatteryHub
+    // (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0) src/drivers/razer_headset.cpp at 1f964ae1,
+    // after WilsonMerlo/BatteryTray RazerHeadsetProtocol.cs; untested there and here.
+    public static bool IsPrimaryPid(ushort pid) => pid is 0x0555 or 0x0556 or 0x0583 or 0x0a49;
     public static byte[] FrameQuery(byte command, byte type = 3)
     {
         var frame = new byte[64];

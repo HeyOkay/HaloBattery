@@ -10,7 +10,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 // alloyctl and gort818/aerox3-wireless captures (receiver D2, never silent wired92).
 // Pro Wireless zero-report-ID fallback is sourced from confirmed upstream PR389.
 public enum SteelSeriesParser { Nova7, Nova7Discrete, Nova5, Arctis7Plus, GameBuds, Rival3, Aerox3 }
-public enum SteelSeriesClassicExchange { Arctis1, Arctis7_2018, Arctis7, Arctis9, ProWireless, NovaPro }
+public enum SteelSeriesClassicExchange { Arctis1, Arctis7_2018, Arctis7, Arctis9, ProWireless, NovaPro, NovaProOmni }
 public sealed record SteelSeriesModel(string Name, SteelSeriesParser Parser);
 public sealed record SteelSeriesClassicModel(string Name, int[] Interfaces, ushort? UsagePage, SteelSeriesClassicExchange Exchange);
 public sealed record SteelSeriesMouseExchange(byte[] Request, byte Echo);
@@ -25,6 +25,7 @@ public sealed partial class SteelSeriesProvider
     public static byte[] MouseRequest() => [0, 0xaa, 1];
     public static byte[] AeroxRequest() => [0, 0xd2];
     public static byte[] NovaProRequest() => [6, 0xb0];
+    public static byte[] NovaProOmniRequest() { var r = new byte[64]; r[0] = 1; r[1] = 0xb0; return r; }
     public static IReadOnlyDictionary<ushort, SteelSeriesModel> Models { get; } = new Dictionary<ushort, SteelSeriesModel>
     {
         [0x22a1] = new("Arctis Nova 7", SteelSeriesParser.Nova7),
@@ -88,6 +89,15 @@ public sealed partial class SteelSeriesProvider
         [0x1290] = new("Arctis Pro Wireless", [0], null, SteelSeriesClassicExchange.ProWireless),
         [0x12e0] = new("Arctis Nova Pro Wireless", [3, 4], null, SteelSeriesClassicExchange.NovaPro),
         [0x12e5] = new("Arctis Nova Pro Wireless X", [3, 4], null, SteelSeriesClassicExchange.NovaPro),
+        // 225D: another Arctis Nova Pro Wireless base station, read with the same 06 B0 status request by
+        // BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0) src/drivers/steelseries.cpp at 1f964ae1,
+        // whose README marks the battery reading hardware-tested. Protocol reference only; Halo has not tested it.
+        [0x225d] = new("Arctis Nova Pro Wireless", [3, 4], null, SteelSeriesClassicExchange.NovaPro),
+        // 2290: Arctis Nova Pro Omni GameHub. 01 B0 status block on the interface-3 FFC0 collection, read as BatteryHub
+        // src/drivers/steelseries_elite.cpp at 1f964ae1 does (PollSteelSeriesOmni, after elegos/Linux-Arctis-Manager;
+        // also HeadsetControl lib/devices/steelseries_arctis_nova_pro_omni.hpp). Untested there and here. BatteryHub
+        // also lists 2270 with it from a single source; 2270 is not read here.
+        [0x2290] = new("Arctis Nova Pro Omni", [3], 0xffc0, SteelSeriesClassicExchange.NovaProOmni),
     };
-    public static IReadOnlySet<ushort> CoarseModels { get; } = new HashSet<ushort> { 0x12e0, 0x12e5, 0x1290 };
+    public static IReadOnlySet<ushort> CoarseModels { get; } = new HashSet<ushort> { 0x12e0, 0x12e5, 0x225d, 0x1290 };
 }

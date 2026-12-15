@@ -170,6 +170,53 @@ public sealed class MchoseTests
         Assert.False(provider.SnapshotState().Names.ContainsKey("mchose:3837"));
     }
 
+    // V9 Turbo Headset (3837:6009) / V9 Turbo (3837:600D): BatteryHub mchose_v9turbo.cpp @ 1f964ae1 names
+    // the Turbo dongle's interface: ff21:0001 (2-byte reports), ff22:0001 (64-byte feature only), and the
+    // two 64-byte vendor collections ff90:0001 / ff82:0001 that answer 55 65 01. The reply frame
+    // 55 65 <level> <state> is the one BatteryHub's mchose_v9turbo_driver_test.cpp feeds its parser.
+    [Theory]
+    [InlineData(0x6009, "mchose:3837:6009", 30, 2, false)]
+    [InlineData(0x600d, "mchose:3837:600d", 70, 3, true)]
+    public async Task V9TurboBareProfileAsksOnlyTheFf90CollectionWithTheBlkRead(int pid, string key, int level, int state, bool charging)
+    {
+        var dev = new Device(); dev.InputResponses.Enqueue(Pad64(0x55, 0x65, (byte)level, (byte)state));
+        var bus = new Bus([Info(0x3837, (ushort)pid, 0xff21, path: "ff21", product: null), Info(0x3837, (ushort)pid, 0xff22, path: "ff22", product: null),
+            Info(0x3837, (ushort)pid, 0xff82, path: "ff82", product: null), Info(0x3837, (ushort)pid, 0xff90, path: "ff90", product: null)]);
+        bus.Set("ff90", dev);
+        var status = Assert.Single(await new MchoseProvider(bus, new Clock()).PollAsync());
+        Assert.Equal((key, level, charging, "headset", true), (status.Key, status.Level, status.Charging, status.Kind, status.Online));
+        Assert.Equal(pid == 0x6009 ? "MCHOSE V9 Turbo Headset" : "MCHOSE V9 Turbo", status.Name);
+        Assert.Equal(new[] { "ff90" }, bus.Opened);                       // only the ff90 collection, once
+        Assert.Equal(new byte[] { 0x55, 0x65, 1 }, Assert.Single(dev.Writes)[..3]);   // never the AA frame
+        Assert.Equal(1, dev.Closed);
+    }
+
+    [Fact]
+    public async Task V9TurboFallsBackToTheFf82CollectionAndKeepsTheProductName()
+    {
+        var silent = new Device(); var dev = new Device(); dev.InputResponses.Enqueue(Pad64(0x55, 0x65, 37, 2));
+        var bus = new Bus([Info(0x3837, 0x6009, 0xff90, path: "ff90", product: "MCHOSE V9 TURBO HEADSET"), Info(0x3837, 0x6009, 0xff82, path: "ff82", product: "MCHOSE V9 TURBO HEADSET")]);
+        bus.Set("ff90", silent); bus.Set("ff82", dev);
+        var status = Assert.Single(await new MchoseProvider(bus, new Clock()).PollAsync());
+        Assert.Equal(("mchose:3837:6009", "MCHOSE V9 TURBO HEADSET", 37), (status.Key, status.Name, status.Level));
+        Assert.Equal(new[] { "ff90", "ff82" }, bus.Opened);
+        Assert.All(silent.Writes, write => Assert.Equal(new byte[] { 0x55, 0x65, 1 }, write[..3]));
+    }
+
+    [Fact]
+    public async Task V9TurboAsleepStateShowsNothingAndOtherCollectionsStayClosed()
+    {
+        var dev = new Device(); dev.InputResponses.Enqueue(Pad64(0x55, 0x65, 0, 26));
+        var bus = new Bus([Info(0x3837, 0x600d, 0xff90, path: "ff90"), Info(0x3837, 0x600d, 0xff00, path: "ff00")]); bus.Set("ff90", dev);
+        Assert.Empty(await new MchoseProvider(bus, new Clock()).PollAsync());
+        Assert.Equal(new[] { "ff90" }, bus.Opened);
+        // the dock (3837:6008's sibling ids) and unrelated 3837 ids are not widened: 600c stays held
+        var other = new Bus([Info(0x3837, 0x600c, 0xff90, path: "ff90")]);
+        Assert.Empty(await new MchoseProvider(other, new Clock()).PollAsync()); Assert.Empty(other.Opened);
+    }
+
+    private static byte[] Pad64(params byte[] head) { var frame = new byte[64]; head.CopyTo(frame, 0); return frame; }
+
     [Fact]
     public async Task SourceCacheKeepsLastGoodAt299SecondsButRejectsAt300WithoutRefreshing()
     {

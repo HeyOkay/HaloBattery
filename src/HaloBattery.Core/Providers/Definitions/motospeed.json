@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "name": "motospeed",
+  "sources": [
+    "BatteryHub src/drivers/misc_mice.cpp PollMotospeed @ 1f964ae12d515db57d58ed150707927ab30bf7b9 (GPL-3.0; protocol reference only, clean-room port, no code copied), from Jacobz888/LGSTrayBattery-MotospeedX6. Motospeed X6 on its Realtek receivers 0BDA:FFE0 / 0BDA:FFF2, interface 4 (output report of at least 21 bytes): the read-only output report B5 06 is answered by input report B4 whose byte 20 is the level in percent, plus 128 while charging. Not listed as hardware-tested in BatteryHub.",
+    "The cable 0BDA:FFF1 reports no battery and is not read. Halo has not tested this on hardware; a receiver that does not answer keeps the last reading greyed for at most 300 s."
+  ],
+  "vendorIds": [
+    3034
+  ],
+  "groups": [
+    {
+      "key": "motospeed:x6",
+      "name": "Motospeed X6",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 65504,
+          "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "interface": 4,
+            "outputLength": {
+              "min": 21,
+              "allowUnknown": true
+            },
+            "inputLength": {
+              "min": 21,
+              "allowUnknown": true
+            }
+          }
+        },
+        {
+          "pid": 65522,
+          "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "interface": 4,
+            "outputLength": {
+              "min": 21,
+              "allowUnknown": true
+            },
+            "inputLength": {
+              "min": 21,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "receiverVia": "2.4 GHz receiver"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "B5 06",
+        "length": 21,
+        "useOutputReportLength": true,
+        "fallbackLength": 21
+      },
+      "sendKind": "output",
+      "readKind": "input",
+      "drainMax": 8,
+      "drainTimeoutMs": 1,
+      "readLength": 64,
+      "readTimeoutMs": 100,
+      "deadlineMs": 1500,
+      "monotonicDeadline": true,
+      "negativeSendFails": true,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "parser": "reply"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 21,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                180
+              ]
+            }
+          ],
+          "level": {
+            "offset": 20,
+            "mask": 127,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "offset": 20,
+            "mask": 128
+          }
+        }
+      ]
+    }
+  ]
+}
