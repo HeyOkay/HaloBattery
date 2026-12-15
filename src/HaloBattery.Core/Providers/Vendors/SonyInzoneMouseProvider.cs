@@ -17,8 +17,10 @@ namespace HaloBattery.Core.Providers.Vendors;
 //   GET 09 chargeStatus       -> data[0]: 1 charging
 //   notifications 99 03 (battery) and 99 02 (charge state) carry the same values.
 // Only these two gets are sent. The dongle stays silent while the mouse is off, asleep or on its
-// cable (the link drops when the cable goes in), so the cable is preferred when both are there,
-// and the mouse on its cable counts as charging: it reports "not charging" there when nearly full.
+// cable (the link drops when the cable goes in), so the cable is preferred when both are there.
+// On both connections the charge get is used as answered: 1 charging, 0 not charging, and no answer
+// leaves charging unknown. The cable only names the connection (USB); being plugged in is not taken
+// as charging, since a mouse left on the cable after it stops charging would say "charging" forever.
 public sealed class SonyInzoneMouseProvider(IHidTransport transport, IClock? clock = null) : IDeviceProvider
 {
     public const ushort VendorId = 0x054c, WiredPid = 0x0fae, DonglePid = 0x0faf;
@@ -82,7 +84,7 @@ public sealed class SonyInzoneMouseProvider(IHidTransport transport, IClock? clo
         return null;
     }
 
-    private (int Grade, bool Charging, bool ChargingKnown)? Read(HidDeviceInfo info, bool wired, CancellationToken token)
+    private (int Grade, bool Charging, bool ChargingKnown)? Read(HidDeviceInfo info, CancellationToken token)
     {
         IHidDevice? device = null;
         try
@@ -91,7 +93,6 @@ public sealed class SonyInzoneMouseProvider(IHidTransport transport, IClock? clo
             for (int i = 0; i < 16 && device.Read(ReportSize + 1, 1).Length > 0; i++) { }   // drop stale notifications
             if (Ask(device, BatteryInfo, token) is not { Grade: int grade }) return null;
             var charge = Ask(device, ChargeStatus, token);
-            if (wired) return (grade, true, true);
             return charge is { Charging: bool charging } ? (grade, charging, true) : (grade, false, false);
         }
         catch (Exception e) when (VendorHid.IsIo(e)) { diagnostics.Add("    open: " + e.Message); return null; }
@@ -131,7 +132,7 @@ public sealed class SonyInzoneMouseProvider(IHidTransport transport, IClock? clo
         {
             bool wired = info.ProductId == WiredPid;
             diagnostics.Add($"[Sony INZONE Mouse-A] pid={info.ProductId:x4} iface={info.InterfaceNumber} ({(wired ? "cable" : "dongle")})");
-            if (Read(info, wired, token) is { } got)
+            if (Read(info, token) is { } got)
             {
                 last = (got.Grade, got.Charging, got.ChargingKnown, clock.UnixSeconds);
                 return [Status(got.Grade, got.Charging, got.ChargingKnown, true, wired ? "USB" : "2.4 GHz receiver")];

@@ -157,13 +157,41 @@ public sealed class SonyInzoneMouseTests
         Assert.Equal(3, SonyInzoneMouseProvider.Parse([0, .. Report(0xa0, 0x04, 3)])!.Value.Grade);
 
     [Fact]
-    public async Task TheCableIsPreferredAndCountsAsCharging()
+    public async Task TheCableIsPreferredAndItsNotChargingReplyIsShownAsNotCharging()
     {
-        // The dongle drops its link while the cable is in; the mouse says "not charging" there when nearly full.
+        // PR #827 review: a mouse left on the cable after it stops charging answers A0 09 with 0. Being
+        // plugged in must not override that, or it would say "charging" indefinitely.
         var t = new Transport(); var dongle = new Mouse { Grade = null }; var cable = new Mouse { Grade = 3, Charge = 0 };
         t.Add(0x0faf, "dongle", dongle); t.Add(0x0fae, "cable", cable);
         var got = Assert.Single(await Provider(t).PollAsync());
-        Assert.Equal(("sony:0faf", (int?)90, true, true, "USB"), (got.Key, got.Level, got.Charging, got.ChargingKnown, got.Via));
+        Assert.Equal(("sony:0faf", (int?)90, false, true, true, "USB"), (got.Key, got.Level, got.Charging, got.ChargingKnown, got.Online, got.Via));
+        Assert.Equal("about 90% (high)", got.Approx);
+        Assert.Equal(false, got.UiParams["charging"]);
+        Assert.Equal(["cable-if2"], t.Opened);
+    }
+
+    [Fact]
+    public async Task TheCableWithoutAChargeReplyLeavesChargingUnknown()
+    {
+        // PR #827 review: no A0 09 answer on the cable is not a charge state; it stays unknown.
+        var t = new Transport(); var cable = new Mouse { Grade = 3, Charge = null }; t.Add(0x0fae, "cable", cable);
+        var got = Assert.Single(await Provider(t).PollAsync());
+        Assert.Equal(("sony:0faf", (int?)90, false, false, true, "USB"), (got.Key, got.Level, got.Charging, got.ChargingKnown, got.Online, got.Via));
+        Assert.Equal("about 90% (high)", got.Approx);
+        Assert.Equal(false, got.UiParams["charging"]);
+    }
+
+    [Fact]
+    public async Task TheReportersCableReadingShowsCharging()
+    {
+        // #730 test build 3/4 on the cable: A0 04 step 3 and A0 09 charging 1; the widget showed
+        // "about 90% (high), charging".
+        var t = new Transport(); var dongle = new Mouse { Grade = null }; var cable = new Mouse { Grade = 3, Charge = 1 };
+        t.Add(0x0faf, "dongle", dongle); t.Add(0x0fae, "cable", cable);
+        var got = Assert.Single(await Provider(t).PollAsync());
+        Assert.Equal(("sony:0faf", (int?)90, true, true, true, "USB"), (got.Key, got.Level, got.Charging, got.ChargingKnown, got.Online, got.Via));
+        Assert.Equal("about 90% (high), charging", got.Approx);
+        Assert.Equal(true, got.UiParams["charging"]);
         Assert.Equal(["cable-if2"], t.Opened);
     }
 
