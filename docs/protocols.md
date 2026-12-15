@@ -3667,6 +3667,10 @@ request `02 00 60 00 00 00 04 00 00 80 <cmd>` with the XOR of bytes 0..61 in byt
 checked. Sources: BatteryHub `src/drivers/razer_headset.cpp` and
 `tests/razer_barracuda_chroma_test.cpp` (untested in BatteryHub).
 
+**Confirmed on hardware** in [#757](https://github.com/HeyOkay/HaloBattery/issues/757) by two
+owners on the 2.4 GHz receiver: the level matched Razer Synapse, charging showed within about a
+minute of plugging in the USB-C cable, and audio kept working while Halo read the headset.
+
 ### Razer BlackShark V3 cables, V2 Pro Xbox and Nari
 
 - BlackShark V3 (`1532:0579`) and V3 Pro (`1532:0576`) on their USB cables take the V3
