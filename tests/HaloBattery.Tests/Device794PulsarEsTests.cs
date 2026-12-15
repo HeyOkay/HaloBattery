@@ -166,13 +166,96 @@ public sealed class Device794PulsarEsTests
     }
 
     [Fact]
-    public async Task EsX2CableIsReadUnderItsOwnName()
+    public async Task EsX2CableAloneGetsItsOwnRowUnderItsOwnKey()
     {
         var cable = Cable(EsX2, "Pulsar eS X2");
         var (provider, hid, _) = Create([Enumerate(Pulsar, cable), .. Read(Vendor(cable), "cable", Pair("cable", 18, 0))]);
         var status = Assert.Single(await provider.PollAsync());
-        Assert.Equal(("pulsar_es", "Pulsar eS X2", (int?)90, true, "USB cable"), (status.Key, status.Name, status.Level, status.Charging, status.Via));
+        Assert.Equal(("pulsar_es_x2", "Pulsar eS X2", (int?)90, true, "USB cable"), (status.Key, status.Name, status.Level, status.Charging, status.Via));
         hid.AssertComplete();
+    }
+
+    // Review on #825: a USB eS Xlite and a USB eS X2 plugged in together are two different
+    // mice. Each keeps its own row, level and key, whatever order Windows lists them in.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EsXliteAndEsX2CablesAtOnceGetTwoRowsWithTheirOwnLevelsAndKeys(bool x2ListedFirst)
+    {
+        var xlite = Cable(EsXlite, "Pulsar eS Xlite"); var x2 = Cable(EsX2, "Pulsar eS X2");
+        var (provider, hid, _) = Create([Enumerate(Pulsar, x2ListedFirst ? [.. x2, .. xlite] : [.. xlite, .. x2]),
+            .. Read(Vendor(xlite), "xlite", Pair("xlite", 15, 0)),
+            .. Read(Vendor(x2), "x2", Pair("x2", 8, 0))]);
+        var statuses = await provider.PollAsync();
+        Assert.Equal(2, statuses.Count);
+        var a = statuses.Single(status => status.Key == "pulsar_es");
+        var b = statuses.Single(status => status.Key == "pulsar_es_x2");
+        Assert.Equal(("Pulsar eS Xlite", (int?)75, true, true, "USB cable"), (a.Name, a.Level, a.Charging, a.Online, a.Via));
+        Assert.Equal(("Pulsar eS X2", (int?)40, true, true, "USB cable"), (b.Name, b.Level, b.Charging, b.Online, b.Via));
+        hid.AssertComplete();
+    }
+
+    [Fact]
+    public async Task SilentEsX2CableKeepsItsOwnLevelWhileTheEsXliteCableAnswers()
+    {
+        var xlite = Cable(EsXlite, "Pulsar eS Xlite"); var x2 = Cable(EsX2, "Pulsar eS X2");
+        var (provider, hid, clock) = Create([
+            Enumerate(Pulsar, [.. xlite, .. x2]), .. Read(Vendor(xlite), "a", Pair("a", 15, 0)), .. Read(Vendor(x2), "b", Pair("b", 8, 0)),
+            Enumerate(Pulsar, [.. xlite, .. x2]), .. Read(Vendor(xlite), "c", Pair("c", 14, 0)), .. Read(Vendor(x2), "d", Silent("d"))]);
+        Assert.Equal(2, (await provider.PollAsync()).Count);
+        clock.Now += 60;
+        var statuses = await provider.PollAsync();
+        Assert.Equal(2, statuses.Count);
+        var a = statuses.Single(status => status.Key == "pulsar_es");
+        var b = statuses.Single(status => status.Key == "pulsar_es_x2");
+        Assert.Equal(("Pulsar eS Xlite", (int?)70, true), (a.Name, a.Level, a.Online));
+        Assert.Equal(("Pulsar eS X2", (int?)40, false, true), (b.Name, b.Level, b.Online, b.Asleep));
+        hid.AssertComplete();
+    }
+
+    [Fact]
+    public async Task BothCablesAndTheDongleGiveTheXliteHandoffRowAndASeparateX2Row()
+    {
+        var dongle = ReporterDongle(); var xlite = Cable(EsXlite, "Pulsar eS Xlite"); var x2 = Cable(EsX2, "Pulsar eS X2");
+        var (provider, hid, _) = Create([Enumerate(Pulsar, [.. dongle, .. x2, .. xlite]),
+            .. Read(Vendor(xlite), "xlite", Pair("xlite", 15, 0)),
+            .. Read(Vendor(dongle), "dongle", Pair("dongle", 10, 0)),
+            .. Read(Vendor(x2), "x2", Pair("x2", 8, 0))]);
+        var statuses = await provider.PollAsync();
+        Assert.Equal(2, statuses.Count);
+        var a = statuses.Single(status => status.Key == "pulsar_es");
+        var b = statuses.Single(status => status.Key == "pulsar_es_x2");
+        Assert.Equal(("Pulsar eS Xlite", (int?)75, "USB cable"), (a.Name, a.Level, a.Via));
+        Assert.Equal(("Pulsar eS X2", (int?)40, "USB cable"), (b.Name, b.Level, b.Via));
+        hid.AssertComplete();
+    }
+
+    // The dongle doesn't say which eS model is paired, and only the eS Xlite's dongle-to-cable
+    // handoff is confirmed, so an eS X2 cable next to an answering dongle stays its own row.
+    [Fact]
+    public async Task EsX2CableNextToTheDongleKeepsItsOwnRow()
+    {
+        var dongle = ReporterDongle(); var x2 = Cable(EsX2, "Pulsar eS X2");
+        var (provider, hid, _) = Create([Enumerate(Pulsar, [.. dongle, .. x2]),
+            .. Read(Vendor(dongle), "dongle", Pair("dongle", 12, 0)),
+            .. Read(Vendor(x2), "x2", Pair("x2", 8, 0))]);
+        var statuses = await provider.PollAsync();
+        Assert.Equal(2, statuses.Count);
+        var a = statuses.Single(status => status.Key == "pulsar_es");
+        var b = statuses.Single(status => status.Key == "pulsar_es_x2");
+        Assert.Equal(("Pulsar eS mouse", (int?)60, "2.4 GHz receiver"), (a.Name, a.Level, a.Via));
+        Assert.Equal(("Pulsar eS X2", (int?)40, "USB cable"), (b.Name, b.Level, b.Via));
+        hid.AssertComplete();
+    }
+
+    [Fact]
+    public void TheEsXliteCableAndTheDongleShareTheOriginalKeyAndTheEsX2HasItsOwn()
+    {
+        var provider = new GenericHidProtocolProvider("pulsar_es", Substitute.For<IHidTransport>());
+        Assert.Equal(new[] { "pulsar_es", "pulsar_es_x2" }, provider.Definition.Groups.Select(group => group.Key));
+        Assert.Equal("pulsar_es", provider.Model(EsXlite)?.Key);
+        Assert.Equal("pulsar_es", provider.Model(Dongle)?.Key);
+        Assert.Equal("pulsar_es_x2", provider.Model(EsX2)?.Key);
     }
 
     [Fact]

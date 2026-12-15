@@ -28,21 +28,63 @@
           }
         },
         {
-          "pid": 38405,
+          "pid": 22018,
           "vid": 14096,
-          "cable": true,
-          "name": "Pulsar eS X2",
+          "cable": false,
+          "name": "Pulsar eS mouse",
           "exchange": "battery",
           "filter": {
             "page": 65285,
             "usage": 1
           }
-        },
+        }
+      ],
+      "order": "cableFirst",
+      "selection": "all",
+      "deduplicatePaths": true,
+      "deduplicateBeforeOrder": true,
+      "choose": "firstChargingAfterAllPids",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "preserveOfflineCharging": false,
+      "preserveOfflineChargingKnown": false,
+      "offlineChargingKnown": false,
+      "clearOnNoIdentity": true,
+      "clearOnNoCollection": true,
+      "clearOnExpiry": true,
+      "cacheName": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "continue"
+          },
+          {
+            "exchange": "charging",
+            "role": "charging",
+            "onMissing": "continue"
+          }
+        ],
+        "attempts": 2,
+        "retryDelayMs": 300,
+        "requireCharging": false,
+        "chargingKnownOnMissing": false
+      }
+    },
+    {
+      "key": "pulsar_es_x2",
+      "name": "Pulsar eS X2",
+      "kind": "mouse",
+      "bindings": [
         {
-          "pid": 22018,
+          "pid": 38405,
           "vid": 14096,
-          "cable": false,
-          "name": "Pulsar eS mouse",
+          "cable": true,
+          "name": "Pulsar eS X2",
           "exchange": "battery",
           "filter": {
             "page": 65285,
