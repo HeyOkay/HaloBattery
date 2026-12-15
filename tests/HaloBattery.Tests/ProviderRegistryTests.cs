@@ -14,6 +14,19 @@ namespace HaloBattery.Tests;
 public sealed class ProviderRegistryTests
 {
     [Fact]
+    public void TheFullRegistryStartsThePollingCoordinator()
+    {
+        // The #730/#784/#792/#794 test builds registered 129 readers and the coordinator then
+        // threw "At most 128 distinct provider instances" at startup, before any window or
+        // tray icon. Build the coordinator from the whole registry, as TrayApplication does.
+        var providers = ProviderRegistry.Create(new() { BluetoothEnabled = true }, Substitute.For<IHidTransport>(),
+            bluetooth: Substitute.For<IBluetoothSnapshotSource>(), controllers: Substitute.For<IControllerSnapshotSource>(),
+            phones: () => throw new InvalidOperationException("must remain lazy"));
+        Assert.True(providers.Count > 128, $"only {providers.Count} providers");
+        using var polling = new PollingCoordinator(providers.Select(provider => new PollRegistration(provider, TimeSpan.FromSeconds(15))).ToArray());
+    }
+
+    [Fact]
     public void EveryAdmittedFamilyHasASettingsEntryAndLabelsInEveryCatalog()
     {
         // Bluetooth has its dedicated toggle; source-held Lamzu SW and Endgame 4K
