@@ -68,6 +68,19 @@ public sealed class LogitechCenturionProvider(IHidTransport transport, IClock? c
                     catch (Exception error) when (error is IOException or TimeoutException or ArgumentException or System.ComponentModel.Win32Exception) { diagnostics.Add(error.Message); }
                     continue;
                 }
+                if (info.ProductId == A20XCableProductId && info.UsagePage == 0xffa0 && info.Usage == 1)
+                {
+                    const string cableKey = "logitech-centurion:0b2e";
+                    if (output.Any(status => status.Key == cableKey)) continue;
+                    try
+                    {
+                        diagnostics.Add($"[Logitech] pid={info.ProductId:x4} 'Logitech ASTRO A20 X' (USB cable) iface={info.InterfaceNumber}");
+                        if (await ReadDirectAsync(info.Path, cancellationToken).ConfigureAwait(false) is { } value)
+                            output.Add(new(cableKey, "Logitech ASTRO A20 X", value.Level, value.Charging, Source: "logitech", Kind: "headset", Via: "USB cable", ChargingKnown: value.ChargingKnown));
+                    }
+                    catch (Exception error) when (error is IOException or TimeoutException or ArgumentException or System.ComponentModel.Win32Exception) { diagnostics.Add(error.Message); }
+                    continue;
+                }
                 if (info.ProductId is not (0x0af7 or 0x0b45) || info.UsagePage != 0xffa0 || info.Usage != 1) continue;
                 if (info.ProductId == 0x0b45) { diagnostics.Add("[Logitech] pid=0b45: release hold; not opening"); continue; }
                 try
@@ -250,6 +263,45 @@ public sealed class LogitechCenturionProvider(IHidTransport transport, IClock? c
             return Task.FromResult(ParsePrefixedBattery(data) ?? throw new ArgumentException("invalid battery percentage"));
         }
         finally { Close(device); }
+    }
+    // ASTRO A20 X on its USB cable (046D:0B2E, "A20 X - USB wired mode"): the same 50 23 frames on FFA0:0001, but the
+    // headset is the USB device itself, so there is no bridge. Root getFeature(0104) is asked directly, then the
+    // battery feature's function 0 at the index it gives. Facts: HeadsetControl lib/devices/logitech_astro_a20x.hpp at
+    // 34831c9a (LogitechAstroA20X, verified on Windows there) and qu1ncky/BatteryTray src/providers/devices/centurion.rs
+    // @0d0cb99 (MIT, on_its_cable). Untested here. Its own icon: the transmitter (0B35) keeps its key and is still
+    // asked; nothing folds one into the other. No battery feature (index 0) or a refusal gives no status.
+    public const ushort A20XCableProductId = 0x0b2e;
+    public Task<(int Level, bool Charging, bool ChargingKnown)?> ReadDirectAsync(byte[] path, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var device = transport.OpenPath(path);
+        try
+        {
+            var caps = device.GetReportLengths(); int input = caps?.Input ?? 64, output = caps?.Output ?? 64;
+            if (input is < 64 or > 32768 || output is < 64 or > 32768) throw new ArgumentException("collection cannot carry a 64-byte input/output report");
+            var found = DirectExchange(device, 0, [0x01, 0x04], input, output, cancellationToken);
+            if (found is null || found.Length < 1 || found[0] is 0 or 255) { diagnostics.Add("  A20 X cable: no battery feature 0104"); return Task.FromResult<(int, bool, bool)?>(null); }
+            var data = DirectExchange(device, found[0], [], input, output, cancellationToken);
+            if (data is null) { diagnostics.Add("  A20 X cable: the battery feature refused the read"); return Task.FromResult<(int, bool, bool)?>(null); }
+            return Task.FromResult<(int, bool, bool)?>(ParsePrefixedBattery(data) ?? throw new ArgumentException("invalid battery percentage"));
+        }
+        finally { Close(device); }
+    }
+    /// <summary>One direct (unbridged) 50 23 request: feature index, function 0 with software id 1, parameters. The
+    /// answer echoes index and 01; <c>FF index 01</c> is a refusal (null).</summary>
+    private static byte[]? DirectExchange(IHidDevice device, byte index, byte[] parameters, int input, int output, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        byte[] payload = [index, 1, .. parameters];
+        var report = new byte[output]; report[0] = 0x50; report[1] = 0x23; report[2] = (byte)(payload.Length + 1); payload.CopyTo(report, 4);
+        if (device.Write(report) != output) throw new IOException("A20 X cable: incomplete output report");
+        for (int read = 0; read < 8; read++)
+        {
+            token.ThrowIfCancellationRequested(); var p = X3Payload(device.Read(input, 100)); if (p is null || p.Length < 2) continue;
+            if (p[0] == 0xff && p.Length >= 3 && p[1] == index && p[2] == 1) return null;
+            if (p[0] == index && p[1] == 1) return p[2..];
+        }
+        throw new TimeoutException("A20 X cable: no answer");
     }
     public Task<(int Level, bool Charging, bool ChargingKnown)> ReadX3Async(byte[] path, CancellationToken cancellationToken = default)
     {

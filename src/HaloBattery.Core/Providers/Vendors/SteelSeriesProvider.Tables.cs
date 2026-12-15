@@ -86,6 +86,10 @@ public sealed partial class SteelSeriesProvider
         [0x1260] = new("Arctis 7", [5], null, SteelSeriesClassicExchange.Arctis7),
         [0x1252] = new("Arctis Pro Wireless 2019", [5], null, SteelSeriesClassicExchange.Arctis7),
         [0x12c2] = new("Arctis 9", [0], null, SteelSeriesClassicExchange.Arctis9),
+        // 12C4: a later Arctis 9 hardware revision, read with the same 00 20 exchange on interface 0 (HeadsetControl
+        // lib/devices/steelseries_arctis_9.hpp at 34831c9a, "reported, not verified on hardware"; also qu1ncky/
+        // BatteryTray src/providers/headset.rs @0d0cb99, MIT). Untested there and here.
+        [0x12c4] = new("Arctis 9", [0], null, SteelSeriesClassicExchange.Arctis9),
         [0x1290] = new("Arctis Pro Wireless", [0], null, SteelSeriesClassicExchange.ProWireless),
         [0x12e0] = new("Arctis Nova Pro Wireless", [3, 4], null, SteelSeriesClassicExchange.NovaPro),
         [0x12e5] = new("Arctis Nova Pro Wireless X", [3, 4], null, SteelSeriesClassicExchange.NovaPro),

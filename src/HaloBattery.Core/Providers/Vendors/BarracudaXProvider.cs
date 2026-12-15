@@ -18,9 +18,20 @@ public sealed class BarracudaXSequence
     public int Next() { lock (gate) { sequence = sequence % 127 + 1; return sequence; } }
 }
 
-public sealed class BarracudaXProvider(IHidTransport transport, IClock? clock = null, BarracudaXSequence? sequence = null) : IDeviceProvider
+/// <summary>Reads 1532:0552. With <paramref name="listen"/> (the registry turns it on) it also keeps a read-only handle
+/// open on the same collection and takes the notifications the headset sends by itself (see
+/// <see cref="BarracudaXListener"/>): their percentage and charger state win over the voltage estimate while that
+/// listener keeps running.</summary>
+public sealed class BarracudaXProvider(IHidTransport transport, IClock? clock = null, BarracudaXSequence? sequence = null,
+    bool listen = false, Func<double>? monotonicSeconds = null) : IDeviceProvider
 {
     private readonly IClock clock = clock ?? new SystemClock();
+    private readonly Func<double> monotonic = Shared.ProviderMonotonic.Resolve(monotonicSeconds, clock);
+    private BarracudaXListener? listener;
+    private double lastPoll;
+    /// <summary>A listener stops by itself once no poll has come for this long (the type was turned off, or Halo
+    /// stopped polling), so no handle stays open for a reader nobody asks. The next poll starts a fresh one.</summary>
+    public const double ListenLeaseSeconds = 900;
     private readonly BarracudaXSequence sequence = sequence ?? BarracudaXSequence.Shared;
     private readonly SemaphoreSlim pollGate = new(1, 1);
     private readonly List<string> diagnostics = [];
@@ -87,18 +98,34 @@ public sealed class BarracudaXProvider(IHidTransport transport, IClock? clock = 
             try { infos = transport.Enumerate(VendorId); }
             catch (Exception error) when (error is not OperationCanceledException) { diagnostics.Add("enumerate: " + error.Message); return []; }
             var candidate = Pick(infos.Where(info => info.ProductId == ProductId));
-            if (candidate is null) return [];
+            if (candidate is null) { StopListening(); return []; }
+            if (listen) EnsureListening(candidate.Path);
             var parsed = await AskAsync(candidate, cancellationToken).ConfigureAwait(false);
             if (parsed is { } result)
             {
-                last = (result.Level, clock.UnixSeconds);
-                return [Status(result.Level, result.Charging, true)];
+                var (own, charger, count) = listener is { Running: true } running && running.Path.AsSpan().SequenceEqual(candidate.Path)
+                    ? running.Heard.Snapshot() : (null, null, 0);
+                if (count != 0) diagnostics.Add($"  headset notifications heard: {count}, level {(own is int p ? p + "%" : "none yet")}, charger {(charger is bool c ? c ? "on" : "off" : "unknown")}");
+                int level = own ?? result.Level; bool charging = charger ?? result.Charging;
+                if (own is int heard) diagnostics.Add($"  the headset's own level {heard}% (voltage estimate {result.Level}%)");
+                last = (level, clock.UnixSeconds);
+                return [Status(level, charging, true)];
             }
             diagnostics.Add("  no answer (headset off, out of range, or the dongle refused)");
             return [Status(last is { } cache && clock.UnixSeconds - cache.When < 300 ? cache.Level : null, false, false)];
         }
         finally { pollGate.Release(); }
     }
+    private void EnsureListening(byte[] path)
+    {
+        lastPoll = monotonic();
+        if (listener is { } old) foreach (var line in old.TakeNotes()) diagnostics.Add(line);
+        if (listener is { Running: true } running && running.Path.AsSpan().SequenceEqual(path)) return;
+        listener?.Dispose();
+        listener = BarracudaXListener.Start(transport, path, () => monotonic() - lastPoll < ListenLeaseSeconds);
+        foreach (var line in listener.TakeNotes()) diagnostics.Add(line);
+    }
+    private void StopListening() { listener?.Dispose(); listener = null; }
     private DeviceStatus Status(int? level, bool charging, bool online) => new("barracuda-x:0552", "Razer Barracuda X (2022)", level, charging, online, Name, Kind: "headset");
 
     public async Task<(int Level, bool Charging)?> AskAsync(HidDeviceInfo info, CancellationToken cancellationToken = default)
@@ -184,4 +211,96 @@ public sealed class BarracudaXProvider(IHidTransport transport, IClock? clock = 
         if (reply.Length > 64) throw new IOException("HID reply exceeds requested 64-byte buffer");
         return reply;
     }
+}
+
+/// <summary>What the Barracuda X headset reported by itself through the 0552 dongle. Facts from qu1ncky/BatteryTray
+/// src/providers/barracuda.rs @0d0cb99 (MIT; Snapshot / HeadsetEvents, found there by listening while plugging the cable
+/// in and out and switching the headset off and on): RACE frames of type 08 in the dongle's input reports carry the
+/// payload <c>id 02 01 value</c>. Id 20 is the link (01 connected, 00 lost), 21 the headset's own battery percentage,
+/// 2A right after it the charger (01 charging, 00 not: unplugged, or stopped at full). The headset sends 21 / 2A only
+/// when its level changes (it checks about every 20 s), so a level heard stays right while the listener keeps running.
+/// A link event keeps the level but forgets the charger state.</summary>
+public sealed class BarracudaXHeard
+{
+    private readonly object gate = new();
+    private int? percent;
+    private bool? charger;
+    private int count;
+    /// <summary>The notifications (id, value) in one Macronix input report <c>01 80 &lt;length&gt; frames..</c>.</summary>
+    public static IReadOnlyList<(byte Id, byte Value)> Notifications(ReadOnlySpan<byte> report)
+    {
+        if (report.Length < 3 || report[0] != 1 || report[1] != 0x80) return [];
+        var found = new List<(byte, byte)>(); int end = Math.Min(3 + report[2], report.Length), position = 3;
+        while (position + 10 <= end && report[position] == 0x50 && report[position + 1] == 0x49)
+        {
+            int length = report[position + 8] | report[position + 9] << 8, frameEnd = position + 10 + length;
+            if (frameEnd > end) break;
+            if (report[position + 2] == 8 && length >= 4 && report[position + 11] == 2 && report[position + 12] == 1)
+                found.Add((report[position + 10], report[position + 13]));
+            position = frameEnd;
+        }
+        return found;
+    }
+    /// <summary>Takes the notifications out of one report; true when any of them was one of the three known ids.</summary>
+    public bool Process(ReadOnlySpan<byte> report)
+    {
+        bool taken = false;
+        foreach (var (id, value) in Notifications(report))
+        {
+            lock (gate)
+            {
+                if (id == 0x20 && value <= 1) charger = null;
+                else if (id == 0x21 && value <= 100) percent = value;
+                else if (id == 0x2a && value <= 1) charger = value == 1;
+                else continue;
+                count++; taken = true;
+            }
+        }
+        return taken;
+    }
+    public (int? Percent, bool? Charger, int Count) Snapshot() { lock (gate) return (percent, charger, count); }
+}
+
+/// <summary>A background reader on its own read-only handle to the dongle's vendor collection (Windows hands every
+/// open handle its own copy of each input report, so Halo's own exchange on another handle is not disturbed). It never
+/// writes. It stops on a read error, when disposed (dongle gone or moved), or once <c>keepGoing</c> says no poll came
+/// for the lease time; a stopped listener's state is dropped with it.</summary>
+public sealed class BarracudaXListener : IDisposable
+{
+    private readonly List<string> notes = [];
+    private volatile bool stopped, running = true;
+    public byte[] Path { get; }
+    public BarracudaXHeard Heard { get; } = new();
+    public bool Running => running && !stopped;
+    private BarracudaXListener(byte[] path) => Path = path.ToArray();
+    /// <summary>Opens the handle on the calling thread (so a failure is known at once), then reads on a background
+    /// thread.</summary>
+    public static BarracudaXListener Start(IHidTransport transport, byte[] path, Func<bool> keepGoing)
+    {
+        var listener = new BarracudaXListener(path); IHidDevice device;
+        try { device = transport.OpenPath(path); }
+        catch (Exception error) when (error is not OperationCanceledException) { listener.Note("  listener open: " + error.Message); listener.running = false; return listener; }
+        listener.Note("  listening for the headset's own notifications");
+        var thread = new Thread(() => listener.Run(device, keepGoing)) { IsBackground = true, Name = "Barracuda X notifications" };
+        try { thread.Start(); }
+        catch (Exception error) when (error is OutOfMemoryException or ThreadStateException) { listener.running = false; Close(device); }
+        return listener;
+    }
+    private void Run(IHidDevice device, Func<bool> keepGoing)
+    {
+        try
+        {
+            while (!stopped && keepGoing())
+            {
+                var report = device.Read(64, 500);
+                if (report.Length != 0) Heard.Process(report);
+            }
+        }
+        catch (Exception error) { if (!stopped) Note("  listener stopped: " + error.Message); }
+        finally { running = false; Close(device); }
+    }
+    private static void Close(IHidDevice device) { try { device.Dispose(); } catch (Exception) { } }
+    private void Note(string line) { lock (notes) notes.Add(line); }
+    public IReadOnlyList<string> TakeNotes() { lock (notes) { var copy = notes.ToArray(); notes.Clear(); return copy; } }
+    public void Dispose() => stopped = true;
 }

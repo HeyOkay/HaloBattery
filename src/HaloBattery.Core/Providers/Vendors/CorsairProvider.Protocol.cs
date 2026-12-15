@@ -20,12 +20,19 @@ public sealed partial class CorsairProvider
     public static IReadOnlyDictionary<ushort, string> Pids { get; } = new Dictionary<ushort, string>
     {
         [0x2a08] = "Corsair Void v2 Wireless", [0x2a02] = "Corsair Virtuoso Max Wireless", [0x0a97] = "Corsair HS80 Max Wireless",
-        [0x2a1a] = "Corsair HS80 Max v2 Wireless"
+        [0x2a1a] = "Corsair HS80 Max v2 Wireless",
+        // More receivers on the same 02 09 02 0F exchange, from qu1ncky/BatteryTray src/providers/headset.rs @0d0cb99
+        // (MIT; spec "corsair-wireless-v2"), with names and interfaces as OpenLinkHub src/devices/devices.go at cad8201d
+        // lists them: 2A0F (HS80 MAX) and 2A03 (Virtuoso MAX, Xbox) on interface 4; 2A0C (HS80 MAX, Xbox) and the
+        // Void MAX v2 receivers 2A12 / 2A05 (Xbox) on interface 3. Untested there and here.
+        [0x2a0f] = "Corsair HS80 Max Wireless", [0x2a03] = "Corsair Virtuoso Max Wireless",
+        [0x2a0c] = "Corsair HS80 Max Wireless", [0x2a12] = "Corsair Void Max Wireless v2", [0x2a05] = "Corsair Void Max Wireless v2"
     };
     // #783: the HS80 MAX v2 receiver (1B1C:2A1A) carries the same control collection on
     // interface 3 instead of 4 (OpenLinkHub devices.go / hs80maxV2dongle at cad8201d; same
-    // 02 09 02 0F battery exchange as the HS80 MAX). The other receivers stay on interface 4.
-    public static int ControlInterface(int pid) => pid == 0x2a1a ? 3 : 4;
+    // 02 09 02 0F battery exchange as the HS80 MAX). 2A0C, 2A12 and 2A05 sit there too (same
+    // devices.go; BatteryTray headset.rs). The other receivers stay on interface 4.
+    public static int ControlInterface(int pid) => pid is 0x2a1a or 0x2a0c or 0x2a12 or 0x2a05 ? 3 : 4;
     // #783: OpenLinkHub asks these headsets' charge state with the same "get" on property 0x10
     // (hs80maxV2W / hs80maxW / voidV2W / virtuosomaxW updateStats: 02 10 to endpoint 09, state
     // in reply byte 4; stats.go: 0 and 2 not charging, 1 charging, 3 full). Only the HS80 MAX v2
@@ -55,7 +62,15 @@ public sealed partial class CorsairProvider
         // #764: the Scimitar Elite Wireless SE's "SLIPSTREAM WIRELESS USB Receiver" publishes the same
         // FF42:0001/FF42:0002 pair as the M75 receiver. BatteryHub (1f964ae1) reads it with the same
         // unnumbered route-09 GET and the charge property 10.
-        [0x2b00] = "Corsair Scimitar Elite Wireless SE"
+        [0x2b00] = "Corsair Scimitar Elite Wireless SE",
+        // More Virtuoso ids from BatteryTray headset.rs @0d0cb99 (MIT; spec "corsair-virtuoso-xt"), named as
+        // OpenLinkHub's device list (devices.go at cad8201d and openlinkhub.dev/devices.html) names them: 0A3F is a
+        // Virtuoso SE on its cable; 0A41 / 0A43 are the Virtuoso RGB Wireless on its cable and 0A42 / 0A44 its
+        // receivers. Same 64-byte report-2 property reads as the SE / XT. Each id keeps its own icon (no
+        // receiver/cable fold without an observed handoff). Untested there and here.
+        [0x0a3f] = "Corsair Virtuoso RGB Wireless SE", [0x0a41] = "Corsair Virtuoso RGB Wireless",
+        [0x0a43] = "Corsair Virtuoso RGB Wireless", [0x0a42] = "Corsair Virtuoso RGB Wireless",
+        [0x0a44] = "Corsair Virtuoso RGB Wireless"
     };
     public static IReadOnlyDictionary<ushort, string> SabreV3Pids { get; } = new Dictionary<ushort, string>
     { [0x2b43] = "Corsair SABRE v3 PRO Ultralight", [0x2b42] = "Corsair SABRE v3 PRO Ultralight" };
@@ -75,7 +90,11 @@ public sealed partial class CorsairProvider
         0x0a64 or 0x0a62 => "corsair:virtuoso-xt", _ => $"corsair:{pid:x4}"
     };
     public static string BragiKind(int pid) => pid switch { 0x1b7f or 0x1bb5 or 0x1ba6 or 0x1bdc or 0x2b00 => "mouse", 0x2b07 => "keyboard", _ => "headset" };
-    private static bool IsBare(int pid) => pid is 0x0a40 or 0x0a3e or 0x0a3d or 0x0a64 or 0x0a62;
+    private static bool IsBare(int pid) => pid is 0x0a40 or 0x0a3e or 0x0a3d or 0x0a64 or 0x0a62 or 0x0a3f or 0x0a41 or 0x0a42 or 0x0a43 or 0x0a44;
+    /// <summary>A headset on its cable that answers route 08 for itself, with the 64-byte 32-bit value frame: the
+    /// Virtuoso XT (HeadsetControl corsair_virtuoso_xt.hpp) and, per BatteryTray headset.rs, the Virtuoso RGB
+    /// Wireless cables 0A41 / 0A43. The wired SE refuses 08 and answers on 09 like a receiver.</summary>
+    private static bool AnswersForItself(int pid) => pid is 0x0a62 or 0x0a41 or 0x0a43;
     private static bool HasCharge(int pid) => IsBare(pid) || pid is 0x1bb5 or 0x1ba6 or 0x2b00;
     public static bool InProbe(string? value) => value == "1";
     public static byte[] MakeRequest(int endpoint, int sub, int command)
@@ -146,5 +165,8 @@ public sealed partial class CorsairProvider
     public static IReadOnlyList<HidDeviceInfo> ControlCollections(IReadOnlyList<HidDeviceInfo> infos, int iface = 4) => infos.Where(i => i.InterfaceNumber == iface && i.UsagePage == 0xff42 && i.Usage == 1).ToArray();
     public static HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos, int iface = 4) => ControlCollections(infos, iface).FirstOrDefault();
     public static IReadOnlyList<HidDeviceInfo> PickBragi(IReadOnlyList<HidDeviceInfo> infos) => infos.Where(i => i.UsagePage == 0xff42 && i.Usage == 1).OrderBy(i => i.InterfaceNumber == 0 ? 99 : i.InterfaceNumber).ToArray();
-    public static int[] Routes(int pid) => pid switch { 0x1bb5 => [8], 0x0a3d or 0x0a62 => [8, 9], 0x0a3e or 0x0a64 => [9, 8], _ => [9] };
+    public static int[] Routes(int pid) => pid switch
+    {
+        0x1bb5 => [8], 0x0a3d or 0x0a62 or 0x0a3f or 0x0a41 or 0x0a43 => [8, 9], 0x0a3e or 0x0a64 or 0x0a42 or 0x0a44 => [9, 8], _ => [9]
+    };
 }

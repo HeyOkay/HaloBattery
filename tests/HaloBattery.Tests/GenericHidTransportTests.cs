@@ -121,8 +121,9 @@ public sealed class GenericHidTransportTests
             var parsed = provider.Parse(exchange.Parser, bytes, command: exchange.Command is int command ? (byte)command : null);
             // Cloud Flight's sourced parser has no header gate: exact 15/20-byte
             // frames with BE voltage >0x100B mean charging with no known level.
-            // Keep the old sixteen definitions' null assertions unchanged.
-            if (name == "hyperx_cloud_flight" && length is 15 or 20)
+            // Keep the old sixteen definitions' null assertions unchanged. The HP-era
+            // sibling (03F0:0E90) carries the same parser unchanged.
+            if (name is "hyperx_cloud_flight" or "hyperx_cloud_flight_hp" && length is 15 or 20)
             {
                 Assert.NotNull(parsed); Assert.Null(parsed.Level);
                 Assert.True(parsed.Charging); Assert.Equal(65535, parsed.Voltage);

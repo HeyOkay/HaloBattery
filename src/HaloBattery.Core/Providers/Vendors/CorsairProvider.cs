@@ -86,6 +86,13 @@ public sealed partial class CorsairProvider : IDeviceProvider
         if (receiver.Length != 0 && !hs80Found && QueryHs80Usb(receiver, 9, token) is int receiverLevel)
         { result.Add(new("corsair:hs80", "Corsair HS80 RGB Wireless", receiverLevel, cable, true, Name, Kind: "headset")); hs80Found = true; }
         if (cable && !hs80Found) result.Add(new("corsair:hs80", "Corsair HS80 RGB Wireless", null, true, true, Name, Kind: "headset"));
+        // 0A73: another HS80 RGB Wireless receiver id (BatteryTray src/providers/headset.rs @0d0cb99, MIT; OpenLinkHub
+        // devices.go lists it as a headset dongle). Read like 0A6B (target 09 on interface 3) but always asked and
+        // under its own key: nothing ties it to the cable ids, so neither the cable reading nor cable presence is
+        // folded into it, and its charging stays unknown. Untested there and here.
+        var receiver73 = infos.Where(i => i.ProductId == 0x0a73).ToArray();
+        if (receiver73.Length != 0 && QueryHs80Usb(receiver73, 9, token) is int level73)
+            result.Add(new("corsair:0a73", "Corsair HS80 RGB Wireless", level73, false, true, Name, Kind: "headset", ChargingKnown: false));
         foreach (var (pid, name) in Pids)
         {
             token.ThrowIfCancellationRequested(); var mine = infos.Where(i => i.ProductId == pid && !Seen(i)).ToArray();

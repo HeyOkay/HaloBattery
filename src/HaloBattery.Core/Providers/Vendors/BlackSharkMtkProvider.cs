@@ -26,7 +26,21 @@ internal sealed class RazerMtkChannel(IHidTransport transport, IClock clock, boo
     private readonly List<string> diagnostics = [];
     private int sequence;
     private (int Level, double When)? last;
+    private readonly Dictionary<string, (int Level, double When)> extraLast = new(StringComparer.Ordinal);
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
+    /// <summary>Kraken models read with the Kraken V4's 21 / 2A GETs besides its own 056B / 056C pair, from qu1ncky/BatteryTray
+    /// src/providers/devices/razer_audio.rs @0d0cb99 (MIT; after OpenRazer pull request #2794, razer-kraken-v4-pro-linux
+    /// docs/PROTOCOL.md and HeadsetControl pull request #587): the Kraken V4 Pro (hub 0568, its headphones on their cable
+    /// 0567) and the Kraken Kitty V3 Pro (dongle 0588, cable 0587). Their channel is FF14:0001, or FF00:0001 (the Kraken
+    /// V4 Pro hub). Cable and hub are both asked and keep their own icons. The V4 Pro on its cable gives no charging
+    /// answer; its charging then stays unknown. Untested there and here.</summary>
+    public static IReadOnlyList<(ushort Cable, ushort Hub, string Name)> KrakenExtraModels { get; } =
+        [(0x0567, 0x0568, "Razer Kraken V4 Pro"), (0x0587, 0x0588, "Razer Kraken Kitty V3 Pro")];
+    public static HidDeviceInfo? PickExtra(IEnumerable<HidDeviceInfo> infos)
+    {
+        var all = infos.ToArray();
+        return all.FirstOrDefault(info => info.UsagePage == 0xff14 && info.Usage == 1) ?? all.FirstOrDefault(info => info.UsagePage == 0xff00 && info.Usage == 1);
+    }
     public static byte[] MakeFrame(int sequence, int domain, int command)
     {
         var frame = new byte[64]; frame[0] = 2; frame[2] = (byte)(0x60 | (sequence & 31));
@@ -104,28 +118,63 @@ internal sealed class RazerMtkChannel(IHidTransport transport, IClock clock, boo
             IReadOnlyList<HidDeviceInfo> infos;
             try { infos = transport.Enumerate(0x1532); }
             catch (Exception error) when (error is not OperationCanceledException) { diagnostics.Add("enumerate: " + error.Message); return []; }
-            ushort cable = kraken ? (ushort)0x056b : (ushort)0x056e, receiver = kraken ? (ushort)0x056c : (ushort)0x0565;
-            var mine = infos.Where(info => info.ProductId == cable || info.ProductId == receiver).ToArray();
-            if (mine.Length == 0) return [];
-            diagnostics.Add((kraken ? "[Kraken V4] " : "[BlackShark] ") + string.Join(", ", mine.Take(4).Select(info => $"{info.ProductId:x4} if={info.InterfaceNumber}")));
-            foreach (var pid in new[] { cable, receiver })
-            {
-                var group = mine.Where(info => info.ProductId == pid).ToArray();
-                if (group.Length == 0) continue;
-                var info = Pick(group);
-                if (info is null) { diagnostics.Add($"  pid={pid:x4}: no ff14:0001 collection"); continue; }
-                var domain = pid == cable ? 0 : 0x80;
-                diagnostics.Add($"  pid={pid:x4} domain={domain:x2} iface={info.InterfaceNumber}");
-                if (await ReadAsync(info.Path, domain, token).ConfigureAwait(false) is { } result)
-                {
-                    last = (result.Level, clock.UnixSeconds);
-                    return [Status(result.Level, result.Charging, true, result.Known)];
-                }
-                diagnostics.Add("  no answer (headset off, or the link is not up)");
-            }
-            return last is { } cached && clock.UnixSeconds - cached.When < 180 ? [Status(cached.Level, false, false, false)] : [];
+            List<DeviceStatus> output = [];
+            if (await PollPairAsync(infos, token).ConfigureAwait(false) is { } pair) output.Add(pair);
+            if (kraken) output.AddRange(await PollExtraAsync(infos, token).ConfigureAwait(false));
+            return output;
         }
         finally { pollGate.Release(); }
+    }
+    private async Task<List<DeviceStatus>> PollExtraAsync(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token)
+    {
+        List<DeviceStatus> output = [];
+        foreach (var (cablePid, hubPid, name) in KrakenExtraModels)
+        {
+            foreach (var pid in new[] { cablePid, hubPid })
+            {
+                string key = $"kraken_v4:{pid:x4}", via = pid == cablePid ? "USB cable" : "2.4 GHz receiver";
+                var group = infos.Where(info => info.ProductId == pid).ToArray();
+                if (group.Length == 0) { extraLast.Remove(key); continue; }
+                var info = PickExtra(group);
+                if (info is null) { diagnostics.Add($"  pid={pid:x4}: no ff14:0001 or ff00:0001 collection"); continue; }
+                var domain = pid == cablePid ? 0 : 0x80;
+                diagnostics.Add($"[Kraken] pid={pid:x4} '{name}' domain={domain:x2} iface={info.InterfaceNumber} {info.UsagePage:x4}:{info.Usage:x4}");
+                if (await ReadAsync(info.Path, domain, token).ConfigureAwait(false) is { } result)
+                {
+                    extraLast[key] = (result.Level, clock.UnixSeconds);
+                    output.Add(new(key, name, result.Level, result.Charging, true, "kraken_v4", Kind: "headset", Via: via, ChargingKnown: result.Known));
+                    continue;
+                }
+                diagnostics.Add("  no answer (headset off, on its cable, or the link is not up)");
+                if (extraLast.TryGetValue(key, out var cached) && clock.UnixSeconds - cached.When < 180)
+                    output.Add(new(key, name, cached.Level, false, false, "kraken_v4", Kind: "headset", Via: via, ChargingKnown: false));
+                else extraLast.Remove(key);
+            }
+        }
+        return output;
+    }
+    private async Task<DeviceStatus?> PollPairAsync(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token)
+    {
+        ushort cable = kraken ? (ushort)0x056b : (ushort)0x056e, receiver = kraken ? (ushort)0x056c : (ushort)0x0565;
+        var mine = infos.Where(info => info.ProductId == cable || info.ProductId == receiver).ToArray();
+        if (mine.Length == 0) return null;
+        diagnostics.Add((kraken ? "[Kraken V4] " : "[BlackShark] ") + string.Join(", ", mine.Take(4).Select(info => $"{info.ProductId:x4} if={info.InterfaceNumber}")));
+        foreach (var pid in new[] { cable, receiver })
+        {
+            var group = mine.Where(info => info.ProductId == pid).ToArray();
+            if (group.Length == 0) continue;
+            var info = Pick(group);
+            if (info is null) { diagnostics.Add($"  pid={pid:x4}: no ff14:0001 collection"); continue; }
+            var domain = pid == cable ? 0 : 0x80;
+            diagnostics.Add($"  pid={pid:x4} domain={domain:x2} iface={info.InterfaceNumber}");
+            if (await ReadAsync(info.Path, domain, token).ConfigureAwait(false) is { } result)
+            {
+                last = (result.Level, clock.UnixSeconds);
+                return Status(result.Level, result.Charging, true, result.Known);
+            }
+            diagnostics.Add("  no answer (headset off, or the link is not up)");
+        }
+        return last is { } cached && clock.UnixSeconds - cached.When < 180 ? Status(cached.Level, false, false, false) : null;
     }
     private DeviceStatus Status(int level, bool charging, bool online, bool known) => new(kraken ? "kraken_v4" : "blackshark_hs", kraken ? "Razer Kraken V4" : "Razer BlackShark V2 HyperSpeed", level, charging, online, kraken ? "kraken_v4" : "blackshark_mtk", Kind: "headset", ChargingKnown: known);
 }
