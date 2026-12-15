@@ -119,13 +119,14 @@ internal static class PulsarTestWire
     public static void SonixChargingQuery(List<HidReplayStep> steps, HidDeviceInfo info, byte[]? reply, string id = "a")
     { steps.Add(Open(info, id)); steps.Add(FeatureSend(id, request: SonixChargingRequest())); steps.Add(FeatureRead(reply, id)); steps.Add(Close(id)); }
     /// <summary>The CompX/BitMouse vendor ids in PulsarProvider's enumeration order.</summary>
-    public static readonly ushort[] Vids = [0x3554, 0x35bb, 0x1b1c, 0x373b, 0x3770, 0x3710, 0x33e4, 0x14a5, 0x391d, 0x379a];
+    public static readonly ushort[] Vids = [0x3554, 0x35bb, 0x1b1c, 0x373b, 0x3770, 0x3710, 0x33e4, 0x14a5, 0x391d, 0x379a, 0x046a];
     public static void Poll(List<HidReplayStep> steps, HidDeviceInfo[] infos, Action<ushort, bool>? queries = null)
     {
         steps.Add(Enum(0x3710, infos.Where(d => d.VendorId == 0x3710).ToArray())); queries?.Invoke(0x3710, true);
         // #575: the B4 status mailbox enumerates the Pulsar vendor id once more.
         steps.Add(Enum(0x3710, infos.Where(d => d.VendorId == 0x3710).ToArray()));
-        // BatteryHub ports: VGN 0x391d and HATOR 0x379a append one Enumerate each, after iRocks 0x14a5.
+        // BatteryHub ports: VGN 0x391d and HATOR 0x379a append one Enumerate each, after iRocks 0x14a5;
+        // the BatteryTray port appends CHERRY 0x046a after them.
         foreach (ushort vid in Vids)
         { steps.Add(Enum(vid, infos.Where(d => d.VendorId == vid).ToArray())); queries?.Invoke(vid, false); }
     }
