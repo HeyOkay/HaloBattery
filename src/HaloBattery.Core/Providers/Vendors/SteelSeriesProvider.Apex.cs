@@ -12,6 +12,11 @@ namespace HaloBattery.Core.Providers.Vendors;
 // kept for up to an hour. Protocol facts: an owner's --listen log of 1038:1630 on FFC1:0001
 // (00 12 13 = 90 %, BatteryHub-Rust issue ferloom/Wireless-Device-Battery-Monitor#1212) and
 // rivalcfg's level coding; no code was copied.
+// On its USB cable the keyboard also enumerates as 1038:1632 with the same collections, next to
+// the receiver (#770: absent in the reporter's first Diagnostics, present once the cable was in).
+// The receiver's report did not turn to charging on the cable, so while 1632 is present the icon
+// shows charging; 1632's own FFC1 report is read the same listen-only way and, if it carries a
+// battery report, its level wins.
 public sealed partial class SteelSeriesProvider
 {
     public const ushort ApexUsagePage = 0xffc1;
@@ -19,6 +24,8 @@ public sealed partial class SteelSeriesProvider
     public const double ApexHoldSeconds = 3600;
     public static IReadOnlyDictionary<ushort, string> ApexKeyboards { get; } = new Dictionary<ushort, string>
     { [0x1630] = "SteelSeries Apex Pro TKL Wireless" };
+    /// <summary>Receiver id -> the same keyboard's id on its USB cable.</summary>
+    public static IReadOnlyDictionary<ushort, ushort> ApexCables { get; } = new Dictionary<ushort, ushort> { [0x1630] = 0x1632 };
     private readonly Dictionary<ushort, (int Level, bool Charging, double When)> apexLast = [];
 
     /// <summary>The level and charging flag of an Apex battery report <c>00 12 VV</c>, or null.</summary>
@@ -28,31 +35,47 @@ public sealed partial class SteelSeriesProvider
         int v = r[2] & 0x7f; return v is >= 1 and <= 21 ? ((v - 1) * 5, (r[2] & 0x80) != 0) : null;
     }
 
-    private DeviceStatus? PollApex(ushort pid, IReadOnlyList<HidDeviceInfo> mine, CancellationToken token)
+    /// <param name="pid">The receiver id; the icon is always keyed on it.</param>
+    /// <param name="mine">The receiver's collections (empty when only the cable is plugged in).</param>
+    /// <param name="cable">The keyboard's collections on its USB cable (empty when it is not).</param>
+    private DeviceStatus? PollApex(ushort pid, IReadOnlyList<HidDeviceInfo> mine, IReadOnlyList<HidDeviceInfo> cable, CancellationToken token)
     {
         string name = ApexKeyboards[pid]; Note($"[SteelSeries] pid={pid:x4} '{name}' (keyboard, listen only)");
-        var d = mine.FirstOrDefault(i => i.UsagePage == ApexUsagePage && i.Usage == 1);
-        if (d is null) { Note("  no usage ffc1:0001 collection: nothing opened"); return null; }
-        (int Level, bool Charging)? reading = null; IHyperXSession? session = null;
-        try
+        (int Level, bool Charging)? reading = null;
+        if (mine.Count > 0) reading = ReadApex(mine, "", token);
+        bool onCable = cable.Count > 0;
+        if (onCable)
         {
-            token.ThrowIfCancellationRequested(); session = sessions.Open(d.Path); token.ThrowIfCancellationRequested();
-            var report = session.GetInputReport(0, ApexReportLength); token.ThrowIfCancellationRequested();
-            Note("  input report: " + Hex(report, 8)); reading = ParseApex(report);
+            Note($"  on its USB cable ({ApexCables[pid]:x4}): shown as charging");
+            if (ReadApex(cable, "cable ", token) is { } wired) reading = wired;
         }
-        catch (Exception e) when (IsIo(e)) { Note("  input report: " + e.Message); }
-        finally { if (session is not null) try { session.Dispose(); } catch (Exception) { } }
         string key = $"steelseries:{pid:x4}";
         if (reading is { } now)
         {
             apexLast[pid] = (now.Level, now.Charging, clock.UnixSeconds);
-            return new(key, name, now.Level, now.Charging, true, Name, Kind: "keyboard");
+            return new(key, name, now.Level, now.Charging || onCable, true, Name, Kind: "keyboard");
         }
         if (apexLast.TryGetValue(pid, out var old) && clock.UnixSeconds - old.When < ApexHoldSeconds)
         {
             Note("  no battery report right now; keeping the last one");
-            return new(key, name, old.Level, old.Charging, true, Name, Kind: "keyboard");
+            return new(key, name, old.Level, old.Charging || onCable, true, Name, Kind: "keyboard");
         }
         Note("  no battery report right now and none kept"); return null;
+    }
+
+    /// <summary>One listen-only control-input read of the FFC1 collection among <paramref name="infos"/>.</summary>
+    private (int Level, bool Charging)? ReadApex(IReadOnlyList<HidDeviceInfo> infos, string label, CancellationToken token)
+    {
+        var d = infos.FirstOrDefault(i => i.UsagePage == ApexUsagePage && i.Usage == 1);
+        if (d is null) { Note($"  no {label}usage ffc1:0001 collection: nothing opened"); return null; }
+        IHyperXSession? session = null;
+        try
+        {
+            token.ThrowIfCancellationRequested(); session = sessions.Open(d.Path); token.ThrowIfCancellationRequested();
+            var report = session.GetInputReport(0, ApexReportLength); token.ThrowIfCancellationRequested();
+            Note($"  {label}input report: " + Hex(report, 8)); return ParseApex(report);
+        }
+        catch (Exception e) when (IsIo(e)) { Note($"  {label}input report: " + e.Message); return null; }
+        finally { if (session is not null) try { session.Dispose(); } catch (Exception) { } }
     }
 }

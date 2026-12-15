@@ -1168,9 +1168,11 @@ The mouse exchange on the same interface and the same `0xFFC0` configuration col
 
 ### SteelSeries Apex Pro TKL Wireless
 
-**Connection:** 2.4 GHz receiver (`1038:1630`)
+**Connection:** 2.4 GHz receiver (`1038:1630`); on its USB cable it also enumerates as `1038:1632`
 
-Listen-only: nothing is written to the keyboard. The receiver's `FFC1:0001` collection (interface 4, 65-byte input reports, no output) carries a battery report `12 VV`, and a control-input read (`HidD_GetInputReport`, report 0) returns the latest one as `00 12 VV`. `VV` uses the same coding as the battery byte of SteelSeries' wireless mice in rivalcfg (see the Aerox 3 Wireless above): bit 7 is charging and `(VV & 0x7F) - 1` times 5 is the percentage (1-21). Key and lighting events replace that report with others (`00 BC 00 …`), so the last battery reading is kept for up to an hour. Source: an owner's listen log of `1038:1630` (`00 12 13` = 90 %, matching SteelSeries GG) in ferloom/Wireless-Device-Battery-Monitor#1212, and rivalcfg's level coding. **Unverified** here - a test build is out for [#770](https://github.com/HeyOkay/HaloBattery/issues/770).
+Listen-only: nothing is written to the keyboard. The receiver's `FFC1:0001` collection (interface 4, 65-byte input reports, no output) carries a battery report `12 VV`, and a control-input read (`HidD_GetInputReport`, report 0) returns the latest one as `00 12 VV`. `VV` uses the same coding as the battery byte of SteelSeries' wireless mice in rivalcfg (see the Aerox 3 Wireless above): bit 7 is charging and `(VV & 0x7F) - 1` times 5 is the percentage (1-21). Key and lighting events replace that report with others (`00 BC 00 …`), so the last battery reading is kept for up to an hour. Source: an owner's listen log of `1038:1630` (`00 12 13` = 90 %, matching SteelSeries GG) in ferloom/Wireless-Device-Battery-Monitor#1212, and rivalcfg's level coding. **Level confirmed on hardware** in [#770](https://github.com/HeyOkay/HaloBattery/issues/770): the icon appeared with a level close to SteelSeries GG's.
+
+With the cable in, the receiver's report did not turn to charging in #770; the keyboard then also enumerated as `1038:1632` with the same collections, which it did not without the cable. So while `1632` is present the icon (still keyed on the receiver) shows charging, and `1632`'s own `FFC1:0001` report is read the same listen-only way: a battery report there wins over the receiver's. If only the cable is plugged in, it is shown under the receiver's icon. **Unverified** - test build 2 for #770 checks whether charging now shows and what `1632` reports.
 
 ### VAXEE wireless mice (3057)
 

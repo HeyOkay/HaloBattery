@@ -58,14 +58,87 @@ public sealed class SteelSeriesApexTests
         var (provider, _) = Make(new Sessions(Other())); Assert.Empty(await provider.PollAsync());
     }
 
+    // #770 test build 1: level confirmed, but with the cable in the icon did not show charging.
+    // The keyboard then also enumerated as 1038:1632 next to the receiver.
+    private static HidDeviceInfo[] Cable() =>
+    [
+        Info("c0", 0, 0x0001, 0x0002, 0x1632), Info("c1", 1, 0x0001, 0x0002, 0x1632), Info("c2", 2, 0x000c, 0x0001, 0x1632),
+        Info("c3", 3, 0xffc0, 0x0001, 0x1632), Info("c4", 4, 0xffc1, 0x0001, 0x1632), Info("c5", 5, 0x0001, 0x0006, 0x1632),
+    ];
+
+    [Fact]
+    public async Task WithTheCableInTheReceiverLevelShowsAsCharging()
+    {
+        var sessions = new Sessions(new Dictionary<string, byte[][]> { ["if4"] = [Report(0x13)], ["c4"] = [Other()] });
+        var (provider, _) = Make(sessions, [.. Receiver(), .. Cable()]);
+        var r = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("steelseries:1630", 90, true), (r.Key, r.Level ?? -1, r.Charging));
+        Assert.Equal(["if4", "c4"], sessions.Opened); Assert.Equal(0, sessions.Writes);
+        Assert.Contains("  on its USB cable (1632): shown as charging", provider.Diagnostics);
+        Assert.Contains("  cable input report: 00 bc 00 00 00 00 00 00", provider.Diagnostics);
+    }
+
+    [Fact]
+    public async Task ABatteryReportOnTheCableWinsOverTheReceiver()
+    {
+        var sessions = new Sessions(new Dictionary<string, byte[][]> { ["if4"] = [Report(0x13)], ["c4"] = [Report(0x15)] });
+        var (provider, _) = Make(sessions, [.. Receiver(), .. Cable()]);
+        Assert.Equal((100, true), Pair(Assert.Single(await provider.PollAsync())));
+    }
+
+    [Fact]
+    public async Task UnpluggingTheCableTurnsChargingOffAgain()
+    {
+        var sessions = new Sessions(new Dictionary<string, byte[][]> { ["if4"] = [Other(), Other(), Other()], ["c4"] = [Other()] });
+        var hid = Substitute.For<IHidTransport>(); var clock = new FakeClock();
+        var provider = new SteelSeriesProvider(hid, clock, sessions: sessions);
+        // the reporter's second file: the receiver held 40 % and showed "00 bc 00" with the cable in
+        hid.Enumerate(0x1038, 0).Returns(Receiver());
+        sessions.Queue("if4", Report(0x09));
+        Assert.Equal((40, false), Pair(Assert.Single(await provider.PollAsync())));
+        hid.Enumerate(0x1038, 0).Returns([.. Receiver(), .. Cable()]);
+        Assert.Equal((40, true), Pair(Assert.Single(await provider.PollAsync())));
+        hid.Enumerate(0x1038, 0).Returns(Receiver());
+        Assert.Equal((40, false), Pair(Assert.Single(await provider.PollAsync())));
+    }
+
+    [Fact]
+    public async Task ALevelReadWithTheCableInIsNotHeldAsCharging()
+    {
+        // the cable's charging is not stored with the level: unplugged, the held level is not charging
+        var sessions = new Sessions(new Dictionary<string, byte[][]> { ["if4"] = [Report(0x13), Other()], ["c4"] = [Other()] });
+        var hid = Substitute.For<IHidTransport>(); var provider = new SteelSeriesProvider(hid, new FakeClock(), sessions: sessions);
+        hid.Enumerate(0x1038, 0).Returns([.. Receiver(), .. Cable()]);
+        Assert.Equal((90, true), Pair(Assert.Single(await provider.PollAsync())));
+        hid.Enumerate(0x1038, 0).Returns(Receiver());
+        Assert.Equal((90, false), Pair(Assert.Single(await provider.PollAsync())));
+    }
+
+    [Fact]
+    public async Task OnlyTheCableIsShownUnderTheReceiverIcon()
+    {
+        var sessions = new Sessions(new Dictionary<string, byte[][]> { ["c4"] = [Report(0x10)] });
+        var (provider, _) = Make(sessions, Cable());
+        var r = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("steelseries:1630", "SteelSeries Apex Pro TKL Wireless", 75, true), (r.Key, r.Name, r.Level ?? -1, r.Charging));
+        Assert.Equal(["c4"], sessions.Opened);
+    }
+
+    [Fact]
+    public async Task OnlyTheCableWithoutAReportOrAHeldLevelShowsNothing()
+    {
+        var (provider, _) = Make(new Sessions(new Dictionary<string, byte[][]> { ["c4"] = [Other()] }), Cable());
+        Assert.Empty(await provider.PollAsync());
+    }
+
     private static (int, bool) Pair(DeviceStatus s) => (s.Level ?? -1, s.Charging);
     private static byte[] Report(byte v) { var r = new byte[65]; r[1] = 0x12; r[2] = v; return r; }
     private static byte[] Other() { var r = new byte[65]; r[1] = 0xbc; return r; }
-    private static HidDeviceInfo Info(string path, int iface, int page, int usage) =>
-        new(Encoding.ASCII.GetBytes(path), 0x1038, 0x1630, null, 0, "SteelSeries", "Apex Pro TKL Wireless", (ushort)page, (ushort)usage, iface);
-    private static (SteelSeriesProvider, FakeClock) Make(Sessions sessions)
+    private static HidDeviceInfo Info(string path, int iface, int page, int usage, int pid = 0x1630) =>
+        new(Encoding.ASCII.GetBytes(path), 0x1038, (ushort)pid, null, 0, "SteelSeries", "Apex Pro TKL Wireless", (ushort)page, (ushort)usage, iface);
+    private static (SteelSeriesProvider, FakeClock) Make(Sessions sessions, HidDeviceInfo[]? infos = null)
     {
-        var hid = Substitute.For<IHidTransport>(); hid.Enumerate(0x1038, 0).Returns(Receiver());
+        var hid = Substitute.For<IHidTransport>(); hid.Enumerate(0x1038, 0).Returns(infos ?? Receiver());
         var clock = new FakeClock(); return (new SteelSeriesProvider(hid, clock, sessions: sessions), clock);
     }
 
@@ -76,18 +149,26 @@ public sealed class SteelSeriesApexTests
         public ValueTask DelayAsync(TimeSpan delay, CancellationToken cancellationToken = default) { Seconds += delay.TotalSeconds; return ValueTask.CompletedTask; }
     }
 
-    private sealed class Sessions(params byte[][] reports) : IHyperXSessionFactory
+    /// <summary>Input reports per collection path, handed out in order.</summary>
+    private sealed class Sessions : IHyperXSessionFactory
     {
-        private readonly Queue<byte[]> queue = new(reports);
+        private readonly Dictionary<string, Queue<byte[]>> queues = new(StringComparer.Ordinal);
+        public Sessions(params byte[][] reports) => queues["if4"] = new(reports);
+        public Sessions(Dictionary<string, byte[][]> reports) { foreach (var (path, list) in reports) queues[path] = new(list); }
+        public void Queue(string path, byte[] report)
+        {
+            if (!queues.TryGetValue(path, out var q)) queues[path] = q = new();
+            var rest = q.ToArray(); q.Clear(); q.Enqueue(report); foreach (var r in rest) q.Enqueue(r);
+        }
         public List<string> Opened { get; } = []; public int Writes { get; set; }
-        public IHyperXSession Open(byte[] path) { Opened.Add(Encoding.ASCII.GetString(path)); return new Session(this); }
-        private sealed class Session(Sessions owner) : IHyperXSession
+        public IHyperXSession Open(byte[] path) { string p = Encoding.ASCII.GetString(path); Opened.Add(p); return new Session(this, queues[p]); }
+        private sealed class Session(Sessions owner, Queue<byte[]> queue) : IHyperXSession
         {
             public int Write(ReadOnlySpan<byte> report) { owner.Writes++; return report.Length; }
             public int SendFeatureReport(ReadOnlySpan<byte> report) { owner.Writes++; return report.Length; }
             public byte[] GetFeatureReport(byte reportId, int length) => throw new IOException("not expected");
             public byte[] GetInputReport(byte reportId, int length)
-            { Assert.Equal((0, 65), (reportId, length)); return owner.queue.Dequeue(); }
+            { Assert.Equal((0, 65), (reportId, length)); return queue.Dequeue(); }
             public byte[] Read(int length, int timeoutMilliseconds) => throw new IOException("not expected");
             public void SetNonBlocking(bool nonBlocking) { }
             public string Error() => "";

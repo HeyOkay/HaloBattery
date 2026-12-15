@@ -273,7 +273,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Razer DeathStalker V2 Pro TKL](protocols.md#razer-deathstalker-v2-pro-tkl) | HyperSpeed receiver or USB | Reported | Partial | Receiver confirmed; USB battery path unconfirmed. |
 | [Razer Pro Type Ultra](protocols.md#razer-pro-type-ultra) | HyperSpeed receiver | Reported | Unverified |  |
 | [Red Square Alumix TKL](protocols.md#red-square-alumix-tkl-rsq-20055) | 2.4 GHz receiver | Not reported | Verified |  |
-| [SteelSeries Apex Pro TKL Wireless](protocols.md#steelseries-apex-pro-tkl-wireless) | 2.4 GHz receiver | Reported | Unverified | Level shows once the keyboard has sent a battery report. |
+| [SteelSeries Apex Pro TKL Wireless](protocols.md#steelseries-apex-pro-tkl-wireless) | 2.4 GHz receiver; USB cable | Reported | Partial | Level confirmed on the receiver; charging on the cable is unconfirmed. |
 | [URX Core75](protocols.md#urx-core75-24-ghz) | 2.4 GHz receiver | Not reported | Verified | Battery level only; EVO75 is not supported by this reader. |
 | [VGN N75 PRO](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Partial | Earlier level confirmation; one active ATK or VGN keyboard at a time. |
 
