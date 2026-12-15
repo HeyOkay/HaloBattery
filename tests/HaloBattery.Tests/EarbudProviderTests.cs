@@ -426,6 +426,61 @@ public sealed class EarbudProviderTests
         Assert.Equal([("airpods:2013", "AirPods 3", 80, false, true)], rig.Rows());
     }
 
+    /// <summary>Holds the next advertisement on the watcher's thread after it is decoded and before
+    /// it is checked and kept, until the test releases it.</summary>
+    private static (TaskCompletionSource Reached, TaskCompletionSource Release) HoldNextAdvertisement(BudsRig rig)
+    {
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Provider.BeforeKeeping = () =>
+        {
+            rig.Provider.BeforeKeeping = null;
+            reached.SetResult();
+            release.Task.Wait(TimeSpan.FromSeconds(10));
+        };
+        return (reached, release);
+    }
+
+    [Fact]
+    public async Task AnAdvertisementInFlightWhenReadingsAreForgottenIsNotKeptFromTheListBefore()
+    {
+        // Review on #836: the connected-model check ran before the reader's lock, so an
+        // advertisement could pass it, ForgetReadings (sleep, the type turned off) could clear
+        // everything and stop trusting the list, and the advertisement was then kept anyway from
+        // the list read before. The check now runs under the lock, after the forget.
+        await using var rig = BudsRig.AirPods();
+        await rig.StartAsync();
+        var (reached, release) = HoldNextAdvertisement(rig);
+        var hear = Task.Run(() => rig.Hear(Capture));                  // Windows' thread
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));         // decoded, not yet kept
+        rig.Provider.ForgetReadings();                                 // the PC goes to sleep
+        release.SetResult();
+        await hear.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Empty(rig.Rows());
+        Assert.Contains("[AirPods] no recent list of Bluetooth devices connected to this PC (the Bluetooth device type is off or has not read yet): 1 advertisement(s) ignored", rig.Diagnostics);
+    }
+
+    [Fact]
+    public async Task AnAdvertisementInFlightIsCheckedAgainstTheListWhenItIsKept()
+    {
+        await using var rig = BudsRig.AirPods();
+        await rig.StartAsync();
+        var (reached, release) = HoldNextAdvertisement(rig);           // no forget: your AirPods as usual
+        var hear = Task.Run(() => rig.Hear(Message(pods: 0x77)));
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        release.SetResult();
+        await hear.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal([("airpods:2013", "AirPods 3", 70, false, true)], rig.Rows());
+        (reached, release) = HoldNextAdvertisement(rig);
+        hear = Task.Run(() => rig.Hear(Capture));
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        rig.Provider.ForgetReadings();                                 // sleep ...
+        rig.Connect(0x2013);                                           // ... and the Bluetooth reader's newer list
+        release.SetResult();
+        await hear.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal([("airpods:2013", "AirPods 3", 80, false, true)], rig.Rows());
+    }
+
     [Theory]
     [InlineData(@"BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&2014\7&2B2A3C4D&0&A0B1C2D3E4F5_C00000000", 0x2014)]
     [InlineData(@"bthenum\{0000111e-0000-1000-8000-00805f9b34fb}_vid&0001004c_pid&200e\7&1&0&a0b1c2d3e4f5_c00000000", 0x200E)]

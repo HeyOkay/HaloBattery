@@ -93,8 +93,13 @@ public abstract class AdvertBudsProvider : IBackgroundDeviceProvider
     public abstract BudsDecode Decode(byte[] data);
 
     /// <summary>Why a decoded reading must not be kept (counted in the diagnostics as ignored), or
-    /// null to keep it. Asked for every reading before its signal strength is looked at.</summary>
+    /// null to keep it. Asked for every reading before its signal strength is looked at, under the
+    /// reader's lock, so the answer and keeping the reading are one step that
+    /// <see cref="ForgetReadings"/> cannot fall between.</summary>
     protected virtual string? Refuse(BudsReading reading) => null;
+    /// <summary>Tests only: runs on the watcher's thread after an advertisement is decoded and
+    /// before it is checked and kept, so a test can hold an in-flight advertisement there.</summary>
+    internal Action? BeforeKeeping { get; set; }
     /// <summary>Extra diagnostics lines, after the listening line.</summary>
     protected virtual IEnumerable<string> GateDiagnostics() => [];
     /// <summary>Everything heard was just forgotten (turned off, sleep, a stopped lease).</summary>
@@ -114,10 +119,14 @@ public abstract class AdvertBudsProvider : IBackgroundDeviceProvider
         {
             var decoded = Decode(data);
             if (decoded.Reading is null && decoded.Ignored is null) continue;
-            if (decoded.Reading is { } candidate && Refuse(candidate) is { } refused) decoded = BudsDecode.Ignore(refused);
+            BeforeKeeping?.Invoke();
             lock (gate)
             {
                 if (!ReferenceEquals(session, current)) return;       // a stopped session's late event
+                // Asked under the same lock as ForgetReadings: a forget can no longer fall between the
+                // check and keeping the reading, which let a reading checked against the list from
+                // before the forget in after it (review on #836).
+                if (decoded.Reading is { } candidate && Refuse(candidate) is { } refused) decoded = BudsDecode.Ignore(refused);
                 heard++;
                 if (decoded.Ignored is { } why) { ignored[why] = ignored.GetValueOrDefault(why) + 1; continue; }
                 var reading = decoded.Reading!;

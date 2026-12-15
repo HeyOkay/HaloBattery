@@ -2203,8 +2203,10 @@ type turned off, or not read yet), every advertisement is ignored and counted in
 an entry. When your AirPods disconnect, nothing new is let in and the last reading follows the
 usual hold (greyed after 60 seconds, dropped after 30 minutes). After sleep or turning the
 reader off, the list read before is not used again until the Bluetooth reader publishes a newer
-one. What remains: while your AirPods are connected, another pair of the same model nearby
-that is stronger can still win. The rule and the instance-id fact come from qu1ncky/BatteryTray
+one, also for an advertisement that was being handled at that moment. What remains: the check
+is per model, not per pair. An advertisement carries nothing that ties it to the pair connected
+here, so Halo cannot tell two pairs of the same model apart, and while your AirPods are
+connected another pair of the same model nearby that is stronger can still win. The rule and the instance-id fact come from qu1ncky/BatteryTray
 `src/providers/bluetooth/windows.rs` and `src/providers/bluetooth/advertisements.rs` @0d0cb99
 (MIT), which listens only while paired earbuds of that model are connected; their AirPods path
 is marked "Supported", not hardware-tested, and nobody has checked the instance-id format on
