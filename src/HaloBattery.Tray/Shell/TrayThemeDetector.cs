@@ -44,15 +44,26 @@ public sealed class TrayThemeDetector
     }
     private bool? SampleInk()
     {
+        // #650: MyDockFinder's developer says the logo and the app name at the bar's left end
+        // are always drawn, in the bar's text colour, so they decide first. The clock at the
+        // right end is the fallback for a moment the left end can't be read.
         try
         {
-            byte[]? pixels = source.BarInk();
-            bool? ink = pixels is null ? null : ClassifyInk(pixels);
-            if (ink is { } light) { inkSeen = true; lastRule = light ? "the bar's text (dark text)" : "the bar's text (light text)"; return light; }
-            if (inkSeen) { lastRule = "the bar's text (unreadable now, colour kept)"; return previous; }
-            return null;
+            if (Read(source.BarLabel()) is { } label) return Seen(label, "the bar's logo and app name");
         }
-        catch { return inkSeen ? previous : null; }
+        catch { }
+        try
+        {
+            if (Read(source.BarInk()) is { } clock) return Seen(clock, "the bar's clock");
+        }
+        catch { }
+        if (inkSeen) { lastRule = "the bar's text (unreadable now, colour kept)"; return previous; }
+        return null;
+        static bool? Read(byte[]? pixels) => pixels is null ? null : ClassifyInk(pixels);
+        bool Seen(bool light, string where)
+        {
+            inkSeen = true; lastRule = where + (light ? " (dark text)" : " (light text)"); return light;
+        }
     }
     public bool NeedsMonitoring(string? mode)
     {
@@ -93,20 +104,25 @@ public sealed class TrayThemeDetector
         bool WindowsUnderBar();
         int? TopBarMedian();
         int? WallpaperMean();
+        /// <summary>BGRA strip over the left end of the top bar: MyDockFinder's logo and the app name.</summary>
+        byte[]? BarLabel();
         /// <summary>BGRA strip over the right end of the top bar, where MyDockFinder draws its clock.</summary>
         byte[]? BarInk();
     }
     /// <summary>
     /// #650: MyDockFinder picks its own text colour, and over a mid-tone wallpaper its rule
-    /// and our luminance guess disagree. Its clock text is drawn in the colour our icons
-    /// should use, so read that: glyph pixels clearly brighter than the bar mean light text
-    /// (a dark bar, so false); clearly darker mean dark text (true). Null when there is no
-    /// clear text in the strip (clock hidden, mid-fade, or both kinds of pixel).
+    /// and our luminance guess disagree. Its text is drawn in the colour our icons should
+    /// use, so read that: glyph pixels clearly brighter than the bar mean light text (a dark
+    /// bar, so false); clearly darker mean dark text (true). Null when there is no clear text
+    /// in the strip (text hidden, mid-fade, or both kinds of pixel).
+    /// "Clearly" is measured against the bar itself: on the reporter's translucent bar over a
+    /// light-blue wallpaper (luminance 194) the white text only reaches about 250, so an
+    /// absolute "bright" cut left that bar unreadable about half the time.
     /// </summary>
     internal static bool? ClassifyInk(ReadOnlySpan<byte> bgra)
     {
         int background = MedianLuminance(bgra), count = bgra.Length / 4;
-        int brightCut = Math.Max(background + 60, 175), darkCut = Math.Min(background - 60, 80);
+        int brightCut = background + InkContrast, darkCut = background - InkContrast;
         int bright = 0, dark = 0;
         for (int i = 0; i < bgra.Length; i += 4)
         {
@@ -119,6 +135,7 @@ public sealed class TrayThemeDetector
         if (dark >= needed && dark >= 3 * bright) return true;
         return null;
     }
+    internal const int InkContrast = 40;
     internal static bool IsMyDockFinder(string name) => name.Equals("dock_64.exe", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("dock_32.exe", StringComparison.OrdinalIgnoreCase) || name.Equals("mydockfinder.exe", StringComparison.OrdinalIgnoreCase) ||
         name.Contains("mydock", StringComparison.OrdinalIgnoreCase);
@@ -225,6 +242,15 @@ public sealed class TrayThemeDetector
             double scale = DpiScale(); int height = Math.Max(4, (int)Math.Round(16 * scale));
             byte[]? pixels = Capture(x, (int)Math.Round(4 * scale), width - x, height, Math.Min(width - x, 400), height);
             return pixels is null ? null : MedianLuminance(pixels);
+        }
+        public byte[]? BarLabel()
+        {
+            // From just inside the left edge to an eighth of the width: the logo and the app
+            // name (and menu titles after a short name), all in the bar's text colour. Our
+            // icons sit at the right end, so they can't be read back here.
+            int width = GetSystemMetrics(0), x = (int)(width * .005), right = width / 8;
+            double scale = DpiScale(); int height = Math.Max(6, (int)Math.Round(18 * scale));
+            return Capture(x, (int)Math.Round(3 * scale), right - x, height, Math.Min(right - x, 400), height);
         }
         public byte[]? BarInk()
         {

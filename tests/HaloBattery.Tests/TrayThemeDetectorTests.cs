@@ -193,7 +193,7 @@ public sealed class TrayThemeDetectorTests
         var detector = new TrayThemeDetector(source);
         Assert.False(detector.Detect("auto", true));
         Assert.Equal(0, source.WallReads); Assert.Equal(1, source.InkReads);
-        Assert.Contains("top bar colour from: the bar's text (light text)", detector.Report());
+        Assert.Contains("top bar colour from: the bar's clock (light text)", detector.Report());
     }
     [Fact]
     public void DarkClockTextMeansBlackIconsEvenOverADarkWallpaper()
@@ -245,7 +245,7 @@ public sealed class TrayThemeDetectorTests
     public void NoTextFaintTextOrMixedTextIsUndecided()
     {
         Assert.Null(TrayThemeDetector.ClassifyInk(Strip(138, 138)));
-        Assert.Null(TrayThemeDetector.ClassifyInk(Strip(165, 210)));   // too faint: mid-fade
+        Assert.Null(TrayThemeDetector.ClassifyInk(Strip(165, 195)));   // too faint: mid-fade
         Assert.Null(TrayThemeDetector.ClassifyInk(Strip(240, 255)));   // white text can't stand out on white
         Assert.Null(TrayThemeDetector.ClassifyInk(Strip(165, 255, glyphs: 1))); // a single stray pixel
         var mixed = Strip(130, 130);
@@ -256,20 +256,80 @@ public sealed class TrayThemeDetectorTests
         }
         Assert.Null(TrayThemeDetector.ClassifyInk(mixed));
     }
+    [Fact]
+    public void WhiteTextOnTheReportersLightBlueBarIsReadEveryTime()
+    {
+        // #650, test build 1: in the reporter's screen recording the translucent bar over the
+        // light-blue wallpaper measures 194, and the white clock text only reaches about 250
+        // after anti-aliasing. The old cut (median + 60, so 254) read that as "unreadable"
+        // about half the time and kept a black colour from a window shown before.
+        Assert.False(TrayThemeDetector.ClassifyInk(Strip(194, 250)));
+        Assert.False(TrayThemeDetector.ClassifyInk(Strip(194, 194 + TrayThemeDetector.InkContrast)));
+        Assert.Null(TrayThemeDetector.ClassifyInk(Strip(194, 194 + TrayThemeDetector.InkContrast - 1)));
+        // The same bar under a white window: black text on 215.
+        Assert.True(TrayThemeDetector.ClassifyInk(Strip(215, 30)));
+        Assert.True(TrayThemeDetector.ClassifyInk(Strip(215, 215 - TrayThemeDetector.InkContrast)));
+        Assert.Null(TrayThemeDetector.ClassifyInk(Strip(215, 215 - TrayThemeDetector.InkContrast + 1)));
+    }
+    [Fact]
+    public void ReturningToTheDesktopAfterAWhiteWindowTurnsTheIconsWhiteAgain()
+    {
+        // #650, test build 1: the reporter's video. A white window makes MyDockFinder draw
+        // black text (black icons); back on the desktop it draws white text on 194.
+        var source = new FakeSource { Names = ["dock_64.exe"], Label = Strip(215, 30) };
+        var detector = new TrayThemeDetector(source);
+        Assert.True(detector.Detect("auto", false));
+        source.Label = Strip(124, 250); source.Ink = Strip(194, 250);
+        Assert.False(detector.Detect("auto", true));
+        Assert.Contains("top bar colour from: the bar's logo and app name (light text)", detector.Report());
+        Assert.Equal(0, source.WallReads); Assert.Equal(0, source.BarReads);
+    }
+    [Fact]
+    public void TheLogoAndAppNameDecideFirstAndTheClockIsNotRead()
+    {
+        // MyDockFinder's developer: the logo and the app name are always there, so they lead.
+        var source = new FakeSource { Names = ["dock_64.exe"], Label = Strip(124, 250), Ink = Strip(200, 10) };
+        var detector = new TrayThemeDetector(source);
+        Assert.False(detector.Detect("auto", true));
+        Assert.Equal(1, source.LabelReads); Assert.Equal(0, source.InkReads);
+    }
+    [Fact]
+    public void TheClockDecidesWhenTheLeftEndCantBeReadOrFails()
+    {
+        var source = new FakeSource { Names = ["dock_64.exe"], Label = Strip(150, 150), Ink = Strip(200, 10) };
+        var detector = new TrayThemeDetector(source);
+        Assert.True(detector.Detect("auto", false));
+        Assert.Contains("top bar colour from: the bar's clock (dark text)", detector.Report());
+        source.Ink = Strip(60, 255); source.FailLabel = true;
+        Assert.False(detector.Detect("auto", true));
+        Assert.Equal(2, source.LabelReads); Assert.Equal(2, source.InkReads); Assert.Equal(0, source.WallReads);
+    }
+    [Fact]
+    public void BothEndsUnreadableKeepsTheColourAndSaysSo()
+    {
+        var source = new FakeSource { Names = ["dock_64.exe"], Wall = 255, Label = Strip(124, 250) };
+        var detector = new TrayThemeDetector(source);
+        Assert.False(detector.Detect("auto", true));
+        source.Label = Strip(150, 150); source.Ink = null;
+        Assert.False(detector.Detect("auto", true));
+        Assert.Contains("top bar colour from: the bar's text (unreadable now, colour kept)", detector.Report());
+        Assert.Equal(0, source.WallReads);
+    }
     private sealed class FakeSource : TrayThemeDetector.ISource
     {
         internal double Now = 100;
-        internal bool Fail, FailProcesses, Covered;
+        internal bool Fail, FailProcesses, Covered, FailLabel;
         internal int? Bar = 255, Wall = 255;
         internal IReadOnlyCollection<string> Names = [];
-        internal byte[]? Ink;
-        internal int ProcessReads, WindowReads, BarReads, WallReads, InkReads;
-        internal int Reads => ProcessReads + WindowReads + BarReads + WallReads + InkReads;
+        internal byte[]? Ink, Label;
+        internal int ProcessReads, WindowReads, BarReads, WallReads, InkReads, LabelReads;
+        internal int Reads => ProcessReads + WindowReads + BarReads + WallReads + InkReads + LabelReads;
         public double UtcSeconds => Now;
         public IReadOnlyCollection<string> RunningProcessNames() { ProcessReads++; if (Fail || FailProcesses) throw new IOException(); return Names; }
         public bool WindowsUnderBar() { WindowReads++; if (Fail) throw new IOException(); return Covered; }
         public int? TopBarMedian() { BarReads++; if (Fail) throw new IOException(); return Bar; }
         public int? WallpaperMean() { WallReads++; if (Fail) throw new IOException(); return Wall; }
         public byte[]? BarInk() { InkReads++; if (Fail) throw new IOException(); return Ink; }
+        public byte[]? BarLabel() { LabelReads++; if (Fail || FailLabel) throw new IOException(); return Label; }
     }
 }
