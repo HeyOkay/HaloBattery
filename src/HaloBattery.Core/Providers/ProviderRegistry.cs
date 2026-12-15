@@ -34,7 +34,8 @@ public static class ProviderRegistry
         var sharedHid = hid is HidEnumerationCache ? hid : new HidEnumerationCache(hid, clock: clock);
         var hyperXSessions = NativeHyperXSessionFactory.FromTransport(hid);
         // The Bluetooth reader publishes which devices are connected here; the HUAWEI FreeBuds
-        // reader contacts only those (#663). One monotonic time source for both.
+        // reader contacts only those (#663), and the AirPods reader shows only models connected
+        // here. One monotonic time source for all three.
         var monotonic = ProviderMonotonic.Resolve(null, clock);
         var connectedBluetooth = new ConnectedBluetoothDevices(monotonic);
         List<IDeviceProvider> providers = [];
@@ -51,7 +52,8 @@ public static class ProviderRegistry
         Admit(new PiaoProvider(sharedHid, clock, nativeWriteErrorsAsNegative: hid is null or HidApiNative));
         // Experimental earbud readers (#40), off until turned on (ProviderPolicy.OptIn): they share
         // one passive Bluetooth LE advertisement watcher, which runs only while one of them is on.
-        Admit(new AirPodsProvider());
+        // AirPods advertisements count only while AirPods of that model are connected to this PC.
+        Admit(new AirPodsProvider(monotonicSeconds: monotonic, connected: connectedBluetooth));
         Admit(new FastPairProvider());
         // Experimental, off until turned on (#663): asks the user's own connected FreeBuds for their
         // battery over Huawei's RFCOMM channel, at most once every 5 minutes.

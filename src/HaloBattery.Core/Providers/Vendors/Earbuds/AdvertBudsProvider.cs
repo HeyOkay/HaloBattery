@@ -33,10 +33,11 @@ public readonly record struct BudsDecode(BudsReading? Reading, string? Ignored)
 /// is never polled or watched, so no watcher runs for it. A late event from a stopped
 /// subscription is dropped: each one carries the listening session it was heard in.
 ///
-/// Advertisements are public. Anything weaker than <see cref="MinRssi"/> is ignored, and of
-/// several devices of one group the strongest is used - but a device of the same kind nearby can
-/// still look like yours, which is why every reader built on this stays experimental and off
-/// until the user turns it on. For the same reason the diagnostics show what was decoded and how
+/// Advertisements are public. A subclass can refuse a reading before it is kept
+/// (<see cref="Refuse"/>: AirPods only while that model is connected to this PC), anything weaker
+/// than <see cref="MinRssi"/> is ignored, and of several devices of one group the strongest is
+/// used - but a device of the same kind nearby can still look like yours, which is why every
+/// reader built on this stays experimental and off until the user turns it on. For the same reason the diagnostics show what was decoded and how
 /// strong it was, never a sender's address or its raw advertisement: the sender may be a bystander.
 /// </summary>
 public abstract class AdvertBudsProvider : IBackgroundDeviceProvider
@@ -91,6 +92,16 @@ public abstract class AdvertBudsProvider : IBackgroundDeviceProvider
     protected abstract IEnumerable<byte[]> Payloads(BleAdvertisement advertisement);
     public abstract BudsDecode Decode(byte[] data);
 
+    /// <summary>Why a decoded reading must not be kept (counted in the diagnostics as ignored), or
+    /// null to keep it. Asked for every reading before its signal strength is looked at.</summary>
+    protected virtual string? Refuse(BudsReading reading) => null;
+    /// <summary>Extra diagnostics lines, after the listening line.</summary>
+    protected virtual IEnumerable<string> GateDiagnostics() => [];
+    /// <summary>Everything heard was just forgotten (turned off, sleep, a stopped lease).</summary>
+    protected virtual void Forgotten() { }
+    /// <summary>The reader's monotonic time, in seconds.</summary>
+    protected double Now() => now();
+
     public IReadOnlyList<string> Diagnostics { get { lock (gate) return diagnostics; } }
     public TimeSpan BackgroundStallTimeout => TimeSpan.FromMinutes(3);   // republished every 30 s
     private BleAdvertisementHub Hub => hub ?? BleAdvertisementHub.Shared;
@@ -103,6 +114,7 @@ public abstract class AdvertBudsProvider : IBackgroundDeviceProvider
         {
             var decoded = Decode(data);
             if (decoded.Reading is null && decoded.Ignored is null) continue;
+            if (decoded.Reading is { } candidate && Refuse(candidate) is { } refused) decoded = BudsDecode.Ignore(refused);
             lock (gate)
             {
                 if (!ReferenceEquals(session, current)) return;       // a stopped session's late event
@@ -239,6 +251,7 @@ public abstract class AdvertBudsProvider : IBackgroundDeviceProvider
     {
         best.Clear(); cases.Clear(); weak.Clear(); ignored.Clear();
         lastStatuses = []; diagnostics = [];
+        Forgotten();
     }
 
     /// <summary>The entries to show now and which of them carry a reading heard since the last
@@ -252,6 +265,7 @@ public abstract class AdvertBudsProvider : IBackgroundDeviceProvider
             {
                 $"{Tag} listening for Bluetooth LE advertisements (passive): {state}; {heard} matching advertisement(s) so far"
             };
+            lines.AddRange(GateDiagnostics());
             foreach (var (name, (rssi, count)) in weak.OrderBy(pair => pair.Key, StringComparer.Ordinal))
                 lines.Add($"{Tag} {name}: {count} advertisement(s) weaker than {MinRssi} dBm (best {rssi} dBm) ignored as not close enough");
             weak.Clear();
@@ -327,17 +341,70 @@ public abstract class AdvertBudsProvider : IBackgroundDeviceProvider
 }
 
 /// <summary>AirPods (experimental, off until turned on): earbuds and case in 10 % steps from
-/// Apple's proximity-pairing advertisement; see <see cref="AirPodsAdvertisement"/>.</summary>
+/// Apple's proximity-pairing advertisement; see <see cref="AirPodsAdvertisement"/>.
+///
+/// Only the user's own AirPods: an advertisement is kept only while the Bluetooth reader's last
+/// list of devices connected to this PC (<see cref="ConnectedBluetoothDevices"/>, at most
+/// <see cref="SnapshotMaxAgeSeconds"/> old) holds an Apple device whose paired product id is the
+/// advertisement's model. With no such AirPods connected - or no recent list, e.g. with the
+/// Bluetooth device type turned off - every advertisement is ignored, so a stranger's AirPods
+/// never make an entry. A reading kept while they were connected follows the usual hold after
+/// they disconnect (greyed after <see cref="AdvertBudsProvider.FreshSeconds"/>, dropped after
+/// <see cref="AdvertBudsProvider.KeepSeconds"/>), since no new advertisement is let in. After
+/// <see cref="AdvertBudsProvider.ForgetReadings"/> (turned off, sleep) the current list is not
+/// trusted until the Bluetooth reader publishes a newer one. Rule from qu1ncky/BatteryTray
+/// src/providers/bluetooth/windows.rs and advertisements.rs @0d0cb99 (MIT); own implementation.</summary>
 public sealed class AirPodsProvider(BleAdvertisementHub? hub = null, Func<double>? monotonicSeconds = null,
-    TimeSpan? listenFirst = null, TimeSpan? republish = null, TimeSpan? coalesce = null)
+    TimeSpan? listenFirst = null, TimeSpan? republish = null, TimeSpan? coalesce = null,
+    ConnectedBluetoothDevices? connected = null)
     : AdvertBudsProvider(hub, monotonicSeconds, listenFirst, republish, coalesce)
 {
+    /// <summary>An older list of connected devices counts as none (as for the FreeBuds reader).</summary>
+    public const double SnapshotMaxAgeSeconds = 240;
+    private const string NoList = "no recent list of Bluetooth devices connected to this PC (the Bluetooth device type is off or has not read yet)";
+    private readonly ConnectedBluetoothDevices connected = connected ?? new ConnectedBluetoothDevices(monotonicSeconds);
+    private long ignoreSnapshotsThrough;
+
     public override string Name => "airpods";
     protected override string Tag => "[AirPods]";
     protected override string Hint => "AirPods advertise while the case is open or an earbud is out of it";
     protected override bool Coarse => true;
     protected override IEnumerable<byte[]> Payloads(BleAdvertisement advertisement) =>
         advertisement.Manufacturer(AirPodsAdvertisement.AppleCompanyId);
+
+    /// <summary>The AirPods models connected to this PC now, or null without a usable list.</summary>
+    private IReadOnlySet<ushort>? ConnectedModels()
+    {
+        var snapshot = connected.Latest;
+        if (snapshot is null || snapshot.Version <= Interlocked.Read(ref ignoreSnapshotsThrough) ||
+            Now() - snapshot.At > SnapshotMaxAgeSeconds) return null;
+        return snapshot.Devices.Select(device => device.AppleProduct)
+            .OfType<ushort>().Where(AirPodsAdvertisement.Models.ContainsKey).ToHashSet();
+    }
+
+    protected override string? Refuse(BudsReading reading)
+    {
+        var models = ConnectedModels();
+        if (models is null) return NoList;
+        ushort model = ushort.Parse(reading.Group, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        return models.Contains(model) ? null : $"{reading.Name} heard, but no {reading.Name} connected to this PC";
+    }
+
+    protected override IEnumerable<string> GateDiagnostics()
+    {
+        var models = ConnectedModels();
+        if (models is null) return [$"{Tag} {NoList}; nothing is shown"];
+        if (models.Count == 0) return [$"{Tag} no AirPods connected to this PC; advertisements are shown only for a model connected here"];
+        return [$"{Tag} connected to this PC: " + string.Join(", ", models.Order().Select(model => AirPodsAdvertisement.Models[model]))];
+    }
+
+    protected override void Forgotten()
+    {
+        long through = connected.Latest?.Version ?? 0;
+        long seen;
+        do seen = Interlocked.Read(ref ignoreSnapshotsThrough);
+        while (through > seen && Interlocked.CompareExchange(ref ignoreSnapshotsThrough, through, seen) != seen);
+    }
 
     public override BudsDecode Decode(byte[] data)
     {
