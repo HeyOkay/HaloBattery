@@ -108,9 +108,10 @@ public sealed partial class AsusProvider : IDeviceProvider
         foreach (var d in infos)
         {
             token.ThrowIfCancellationRequested();
-            if (!Known.TryGetValue(d.ProductId, out var model) || d.InterfaceNumber != 0 || d.UsagePage < 0xff00) continue;
+            if (!Known.TryGetValue(d.ProductId, out var model) || d.InterfaceNumber != MouseInterface(d.ProductId) || d.UsagePage < 0xff00) continue;
             Note($"[ASUS] {model.Name} pid={d.ProductId:x4} usage={d.UsagePage:x4}:{d.Usage:x4}");
-            var reading = ReadMouse(d.Path, model.Scale, token);
+            bool cells = d.ProductId == StrixCarryPid;
+            var reading = ReadMouse(d.Path, model.Scale, token, cells ? StrixCarryLevelAt : 4, cells);
             if (reading is { } got)
             {
                 Note($"  -> {(got.Approx.Length != 0 ? got.Approx : got.Level + "%")}{(got.Charging ? " charging" : "")}");
@@ -123,7 +124,8 @@ public sealed partial class AsusProvider : IDeviceProvider
             token.ThrowIfCancellationRequested();
             if (!DirectKeyboards.TryGetValue(d.ProductId, out var keyboard) || d.UsagePage != DirectKeyboardPage || d.Usage != 1) continue;
             Note($"[ASUS] {keyboard} pid={d.ProductId:x4} if={d.InterfaceNumber} usage={d.UsagePage:x4}:{d.Usage:x4}");
-            var reading = Parsed(Ask(d.Path, [0, 0x12, 1], AsusReplyKind.DirectKeyboard, 65, token), r => ParseDirectKeyboard(r));
+            int levelAt = DirectKeyboardLevelAt(d.ProductId);
+            var reading = Parsed(Ask(d.Path, [0, 0x12, 1], AsusReplyKind.DirectKeyboard, 65, token), r => ParseDirectKeyboard(r, levelAt));
             if (reading is not { } got) continue;
             Note($"  -> {got.Level}%{(got.Charging ? " charging" : "")}");
             Keep(keyboard, "keyboard", got);

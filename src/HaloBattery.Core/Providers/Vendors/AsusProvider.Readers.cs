@@ -104,10 +104,10 @@ public sealed partial class AsusProvider
         catch (Exception e) when (IsIo(e)) { Note("    read: " + e.Message); return null; }
         finally { Close(dev); }
     }
-    private (int Level, bool Charging, string Approx)? ReadMouse(byte[] path, int scale, CancellationToken token)
+    private (int Level, bool Charging, string Approx)? ReadMouse(byte[] path, int scale, CancellationToken token, int levelAt = 4, bool cells = false)
     {
         var response = Ask(path, [0, 0x12, 7], AsusReplyKind.Mouse, 65, token);
-        return Parsed(response, r => ParseReply(r, scale));
+        return Parsed(response, r => ParseReply(r, scale, levelAt, cells));
     }
     private async Task<(int Level, bool? Charging)?> ReadHeadset(byte[] path, bool tufH3, CancellationToken token)
     {
