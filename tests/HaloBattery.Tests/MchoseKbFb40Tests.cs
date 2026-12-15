@@ -50,11 +50,11 @@ public sealed class MchoseKbFb40Tests
 
     // MCHOSE K87 / K99 on 05AC:024F (BatteryHub aula.cpp, issue #1417 there): the BY collection on
     // interface 1 next to an interface-1 FF04:0002 feature collection.
-    private static HidDeviceInfo[] AppleLayout(bool companion = true) =>
+    private static HidDeviceInfo[] AppleLayout(bool companion = true, string by = "a-by") =>
     [
-        Info(0x05ac, 0x024f, "a-kbd", 0x0001, 0x0006, 0),
-        .. companion ? [Info(0x05ac, 0x024f, "a-feature", 0xff04, 0x0002, 1)] : Array.Empty<HidDeviceInfo>(),
-        Info(0x05ac, 0x024f, "a-by", 0xff02, 0x0002, 1, "MCHOSE K87"),
+        Info(0x05ac, 0x024f, by + "-kbd", 0x0001, 0x0006, 0),
+        .. companion ? [Info(0x05ac, 0x024f, by + "-feature", 0xff04, 0x0002, 1)] : Array.Empty<HidDeviceInfo>(),
+        Info(0x05ac, 0x024f, by, 0xff02, 0x0002, 1, "MCHOSE K87"),
     ];
 
     [Fact]
@@ -75,6 +75,51 @@ public sealed class MchoseKbFb40Tests
         Assert.Equal((47, false, true), (kept.Level, kept.Online, kept.Asleep));
         clock.UnixSeconds += MchoseKbAppleProvider.AsleepKeepSeconds + 1;
         Assert.Empty(await provider.PollAsync());
+    }
+
+    // MCHOSE receiver A reports 47 %, then is replaced between polls by MCHOSE receiver B at another
+    // HID path whose keyboard stays silent: B must not show A's level as asleep.
+    [Fact]
+    public async Task AppleIdReceiverReplacedBySilentOneAtAnotherPathDoesNotShowTheOldLevel()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(AppleLayout(by: "a-by"), new Dictionary<string, IHidDevice> { ["a-by"] = new BhScriptHid(clock, [Reply()]) });
+        var provider = new MchoseKbAppleProvider(hid, clock, new BhBatch456Caps(new(20, 20, 0)));
+        Assert.Equal(47, Assert.Single(await provider.PollAsync()).Level);
+        var b = new BhScriptHid(clock);
+        hid.Infos = AppleLayout(by: "b-by"); hid.Devices = new Dictionary<string, IHidDevice> { ["b-by"] = b };
+        Assert.Empty(await provider.PollAsync());
+        Assert.NotEmpty(b.Sent);   // B was asked and stayed silent
+    }
+
+    // A leaves and another device on the shared 05AC:024F id (a Lofree layout, never asked) is all
+    // that is listed: A is absent, so its level goes, and A coming back silent shows nothing.
+    [Fact]
+    public async Task AppleIdReceiverAbsentWhileAnotherDeviceUsesTheIdForgetsItsLevel()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(AppleLayout(), new Dictionary<string, IHidDevice> { ["a-by"] = new BhScriptHid(clock, [Reply()]) });
+        var provider = new MchoseKbAppleProvider(hid, clock, new BhBatch456Caps(new(20, 20, 0)));
+        Assert.Single(await provider.PollAsync());
+        hid.Infos = AppleLayout(companion: false, by: "lofree");
+        Assert.Empty(await provider.PollAsync());
+        hid.Infos = AppleLayout(); hid.Devices = new Dictionary<string, IHidDevice> { ["a-by"] = new BhScriptHid(clock) };
+        Assert.Empty(await provider.PollAsync());
+    }
+
+    [Fact]
+    public async Task AppleIdReceiverAtTheSamePathKeepsItsGreyedLevelWhileSilent()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(AppleLayout(), new Dictionary<string, IHidDevice> { ["a-by"] = new BhScriptHid(clock, [Reply()]) });
+        var provider = new MchoseKbAppleProvider(hid, clock, new BhBatch456Caps(new(20, 20, 0)));
+        Assert.True(Assert.Single(await provider.PollAsync()).Online);
+        for (int i = 0; i < 2; i++)
+        {
+            hid.Devices = new Dictionary<string, IHidDevice> { ["a-by"] = new BhScriptHid(clock) };
+            var kept = Assert.Single(await provider.PollAsync());
+            Assert.Equal((47, false, true), (kept.Level, kept.Online, kept.Asleep));
+        }
     }
 
     [Fact]

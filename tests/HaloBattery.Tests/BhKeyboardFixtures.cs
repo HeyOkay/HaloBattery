@@ -10,9 +10,11 @@ internal sealed class BhPathTransport(IReadOnlyList<HidDeviceInfo> infos, IReadO
     public IReadOnlyDictionary<string, IHidDevice> Devices { get; set; } = devices;
     public List<string> Opened { get; } = [];
     public List<ushort> Enumerated { get; } = [];
+    public Exception? EnumerateFailure { get; set; }   // set: every Enumerate throws it (a failed enumeration)
     public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
     {
         Enumerated.Add(vendorId);
+        if (EnumerateFailure is not null) throw EnumerateFailure;
         return Infos.Where(d => d.VendorId == vendorId).ToArray();
     }
     public IHidDevice OpenPath(byte[] path)

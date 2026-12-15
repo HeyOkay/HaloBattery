@@ -70,6 +70,36 @@ public sealed class CherryMxLpTests
         Assert.Empty(await provider.PollAsync());
     }
 
+    // Dongle A reports 33 %, then is replaced between polls by dongle B at another HID path whose
+    // keyboard stays silent: B must not show A's level as asleep.
+    [Fact]
+    public async Task DongleReplacedBySilentOneAtAnotherPathDoesNotShowTheOldLevel()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Layout(0x01b7, "rx-a"), new Dictionary<string, IHidDevice> { ["rx-a"] = new BhScriptHid(clock, [Ack, Status()]) });
+        var provider = new CherryProvider(hid, clock, new Caps());
+        Assert.Equal(33, Assert.Single(await provider.PollAsync()).Level);
+        var b = new BhScriptHid(clock);
+        hid.Infos = Layout(0x01b7, "rx-b"); hid.Devices = new Dictionary<string, IHidDevice> { ["rx-b"] = b };
+        Assert.Empty(await provider.PollAsync());
+        Assert.NotEmpty(b.Sent);   // B was asked and stayed silent
+    }
+
+    [Fact]
+    public async Task SameDongleAtTheSamePathKeepsItsGreyedLevelWhileSilent()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Layout(0x01b7, "rx-a"), new Dictionary<string, IHidDevice> { ["rx-a"] = new BhScriptHid(clock, [Ack, Status()]) });
+        var provider = new CherryProvider(hid, clock, new Caps());
+        Assert.True(Assert.Single(await provider.PollAsync()).Online);
+        for (int i = 0; i < 2; i++)
+        {
+            hid.Devices = new Dictionary<string, IHidDevice> { ["rx-a"] = new BhScriptHid(clock) };
+            var kept = Assert.Single(await provider.PollAsync());
+            Assert.Equal((33, false, true), (kept.Level, kept.Online, kept.Asleep));
+        }
+    }
+
     [Fact]
     public async Task SilentKeyboardWithoutAReadingAndOtherCherryIdsShowNothing()
     {

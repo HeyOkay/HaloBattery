@@ -56,11 +56,11 @@ public sealed class AulaHeroTests
         public void Dispose() { }
     }
 
-    private static HidDeviceInfo[] Layout() =>
+    private static HidDeviceInfo[] Layout(string hero = "hero") =>
     [
-        Info(0x372e, 0x106c, "kbd", 0x0001, 0x0006, 0, "8K Wireless Receiver"),
-        Info(0x372e, 0x106c, "mouse", 0x0001, 0x0002, 1, "8K Wireless Receiver"),
-        Info(0x372e, 0x106c, "hero", 0xff60, 0x0061, 2, "8K Wireless Receiver"),
+        Info(0x372e, 0x106c, hero + "-kbd", 0x0001, 0x0006, 0, "8K Wireless Receiver"),
+        Info(0x372e, 0x106c, hero + "-mouse", 0x0001, 0x0002, 1, "8K Wireless Receiver"),
+        Info(0x372e, 0x106c, hero, 0xff60, 0x0061, 2, "8K Wireless Receiver"),
     ];
 
     [Fact]
@@ -109,6 +109,36 @@ public sealed class AulaHeroTests
         Assert.All(sleeping.Sent, f => Assert.Equal(0x8e, f[4]));   // only the first frame, resent
         clock.UnixSeconds += AulaHeroProvider.AsleepKeepSeconds + 1;
         Assert.Empty(await provider.PollAsync());
+    }
+
+    // Receiver A reports 55 %, then is replaced between polls by receiver B at another HID path,
+    // whose keyboard stays silent: B must not show A's level as asleep.
+    [Fact]
+    public async Task ReceiverReplacedBySilentOneAtAnotherPathDoesNotShowTheOldLevel()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Layout("hero-a"), new Dictionary<string, IHidDevice> { ["hero-a"] = new FakeHero(clock, 55, 0) });
+        var provider = new AulaHeroProvider(hid, clock);
+        Assert.Equal(55, Assert.Single(await provider.PollAsync()).Level);
+        var b = new FakeHero(clock, 0, 0, asleep: true);
+        hid.Infos = Layout("hero-b"); hid.Devices = new Dictionary<string, IHidDevice> { ["hero-b"] = b };
+        Assert.Empty(await provider.PollAsync());
+        Assert.NotEmpty(b.Sent);   // B was asked and stayed silent
+    }
+
+    [Fact]
+    public async Task SameReceiverAtTheSamePathKeepsItsGreyedLevelWhileSilent()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Layout("hero-a"), new Dictionary<string, IHidDevice> { ["hero-a"] = new FakeHero(clock, 55, 0) });
+        var provider = new AulaHeroProvider(hid, clock);
+        Assert.True(Assert.Single(await provider.PollAsync()).Online);
+        for (int i = 0; i < 2; i++)
+        {
+            hid.Devices = new Dictionary<string, IHidDevice> { ["hero-a"] = new FakeHero(clock, 0, 0, asleep: true) };
+            var kept = Assert.Single(await provider.PollAsync());
+            Assert.Equal((55, false, true), (kept.Level, kept.Online, kept.Asleep));
+        }
     }
 
     [Fact]

@@ -22,12 +22,12 @@ public sealed class SonixDongleTests
     // A SONiX dongle as Windows lists it: keyboard + consumer collections on interface 0, the
     // FF60:0061 raw channel on the dongle's own interface (BatteryHub: 3 on 0C45, 2 on the
     // Galaxy100, 1 elsewhere), and a sibling vendor collection that must not be touched.
-    private static HidDeviceInfo[] Layout(ushort vid, ushort pid, int iface, string product = "Keyboard 2.4G") =>
+    private static HidDeviceInfo[] Layout(ushort vid, ushort pid, int iface, string product = "Keyboard 2.4G", string raw = "raw") =>
     [
-        Info(vid, pid, "kbd", 0x0001, 0x0006, 0, product),
-        Info(vid, pid, "consumer", 0x000c, 0x0001, 0, product),
-        Info(vid, pid, "vendor", 0xff00, 0x0001, iface == 1 ? 2 : 1, product),
-        Info(vid, pid, "raw", 0xff60, 0x0061, iface, product),
+        Info(vid, pid, raw + "-kbd", 0x0001, 0x0006, 0, product),
+        Info(vid, pid, raw + "-consumer", 0x000c, 0x0001, 0, product),
+        Info(vid, pid, raw + "-vendor", 0xff00, 0x0001, iface == 1 ? 2 : 1, product),
+        Info(vid, pid, raw, 0xff60, 0x0061, iface, product),
     ];
 
     private static int RawInterface(SonixDongleProvider.Dongle d) => d.Interface >= 0 ? d.Interface : 1;
@@ -143,6 +143,58 @@ public sealed class SonixDongleTests
         hid.Infos = Layout(0x342d, 0xe471, 1);
         hid.Devices = new Dictionary<string, IHidDevice> { ["raw"] = new BhScriptHid(clock) };
         Assert.Empty(await provider.PollAsync());
+    }
+
+    // Dongle A answers 81 %, then between two polls it is replaced by dongle B of the same model at
+    // another HID path, and B stays silent. A's level must not show for B as asleep.
+    [Fact]
+    public async Task DongleReplacedBySilentOneAtAnotherPathDoesNotShowTheOldLevel()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Layout(0x342d, 0xe471, 1, raw: "raw-a"), new Dictionary<string, IHidDevice> { ["raw-a"] = new BhScriptHid(clock, [LevelReply(81)]) });
+        var provider = new SonixDongleProvider(hid, clock);
+        Assert.Equal(81, Assert.Single(await provider.PollAsync()).Level);
+        var b = new BhScriptHid(clock);
+        hid.Infos = Layout(0x342d, 0xe471, 1, raw: "raw-b"); hid.Devices = new Dictionary<string, IHidDevice> { ["raw-b"] = b };
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(2, b.Sent.Count);   // B was asked (twice, as silence is) and stayed silent
+        hid.Infos = Layout(0x342d, 0xe471, 1, raw: "raw-a"); hid.Devices = new Dictionary<string, IHidDevice> { ["raw-a"] = new BhScriptHid(clock) };
+        Assert.Empty(await provider.PollAsync());   // A's level went with the swap; A back silent shows nothing
+    }
+
+    [Fact]
+    public async Task SameDongleAtTheSamePathKeepsItsGreyedLevelWhileSilent()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Layout(0x342d, 0xe471, 1, raw: "raw-a"), new Dictionary<string, IHidDevice> { ["raw-a"] = new BhScriptHid(clock, [LevelReply(81)]) });
+        var provider = new SonixDongleProvider(hid, clock);
+        Assert.True(Assert.Single(await provider.PollAsync()).Online);
+        for (int i = 0; i < 2; i++)
+        {
+            hid.Devices = new Dictionary<string, IHidDevice> { ["raw-a"] = new BhScriptHid(clock) };
+            var kept = Assert.Single(await provider.PollAsync());
+            Assert.Equal((81, false, true), (kept.Level, kept.Online, kept.Asleep));
+        }
+    }
+
+    // A failed enumeration says nothing about the dongle: its held level stays, and the next good
+    // poll carries on from it (greyed while silent, live once it answers).
+    [Fact]
+    public async Task FailedEnumerationKeepsTheHeldLevel()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Layout(0x342d, 0xe471, 1), new Dictionary<string, IHidDevice> { ["raw"] = new BhScriptHid(clock, [LevelReply(81)]) });
+        var provider = new SonixDongleProvider(hid, clock);
+        Assert.Single(await provider.PollAsync());
+        hid.EnumerateFailure = new IOException("enumeration failed");
+        Assert.Empty(await provider.PollAsync());
+        Assert.Empty(hid.Opened.Skip(1));
+        hid.EnumerateFailure = null; hid.Devices = new Dictionary<string, IHidDevice> { ["raw"] = new BhScriptHid(clock) };
+        var kept = Assert.Single(await provider.PollAsync());
+        Assert.Equal((81, false, true), (kept.Level, kept.Online, kept.Asleep));
+        hid.Devices = new Dictionary<string, IHidDevice> { ["raw"] = new BhScriptHid(clock, [LevelReply(77)]) };
+        var live = Assert.Single(await provider.PollAsync());
+        Assert.Equal((77, true, false), (live.Level, live.Online, live.Asleep));
     }
 
     [Fact]

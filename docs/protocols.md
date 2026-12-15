@@ -3107,7 +3107,10 @@ One read-only request; the reply is recognised by its echoed first three bytes
 A level of 0 means the keyboard is off, out of range or not in 2.4 GHz mode;
 then, or when the dongle stays silent for 500 ms (asked once more, because the
 first request after idle can be lost), nothing is shown, or the last level for
-up to 30 minutes, greyed as asleep. There is no charging field. On the AK820 Pro
+up to 30 minutes, greyed as asleep. That level belongs to the dongle's HID path:
+a poll that lists the dongle at another path (another receiver in its place) or
+not at all drops it, while a failed device enumeration keeps it. There is no
+charging field. On the AK820 Pro
 dongle only, a missing or zero level is followed by AJAZZ's web-driver
 `GET_DEVICE_INFO` on the same collection, two 24-byte reads:
 
@@ -3141,7 +3144,10 @@ dongle an acknowledgement (type `AA`) came before the status reply
 `04 72 00 1A 03 00 00 55 21 00` (33 %), and the cable returned the same level
 with byte 9 = 1. The cable is asked first and wins when both are present; the
 model has its own key next to the MX 3.0S. A silent keyboard keeps its last level
-greyed as asleep for up to 30 minutes. The CHERRY PIXIU 75 receiver (`01E4`),
+greyed as asleep for up to 30 minutes, tied to the HID path it was read from: a
+poll without that path (dongle or cable gone, or another one in its place) drops
+it, so a level read on the cable is not carried over to the dongle. The CHERRY
+PIXIU 75 receiver (`01E4`),
 where the community tool first verified this query, is not read by BatteryHub
 and is not claimed. Source: BatteryHub `src/drivers/cherry.cpp`,
 `tests/cherry_driver_test.cpp`.
@@ -3180,7 +3186,10 @@ keyboard collection (`0001:0006`) and no gamepad or joystick collection.
 is asked first and wins; it powers the keyboard, so it is shown charging (full
 at 100 %). When the receiver says the keyboard is not linked nothing is shown;
 when it is silent the last level stays greyed as asleep for up to 30 minutes.
-Both share the key `8bitdo:retro87`. BatteryHub took the requests from a USB
+That level is tied to the HID path it was read from: a poll without that path
+(receiver or cable gone, or another one in its place) drops it, so a level read
+on the cable is not carried over to the receiver. Both share the key
+`8bitdo:retro87`. BatteryHub took the requests from a USB
 capture of 8BitDo Ultimate Software V2 and tested both ids on Windows 11. The
 Retro 18 Numpad (`5204`) did not answer these requests there and is not read.
 Source: BatteryHub `src/drivers/eightbitdo.cpp`, `docs/8bitdo_retro87.md`.
@@ -3337,7 +3346,8 @@ keyboard's frames the same way. The read-only battery request is the message
 (flags `10` = charging). The keyboard may also push `FE 05 <level> <flags>`,
 which is used only if no reply arrives. The whole exchange has a 1 s
 deadline; a keyboard that does not answer keeps its last level greyed as
-asleep for up to 30 minutes. Bluetooth and wired modes are not read. Source:
+asleep for up to 30 minutes, as long as the receiver stays at the HID path the
+level was read from (a receiver that leaves or is replaced drops it). Bluetooth and wired modes are not read. Source:
 BatteryHub `src/drivers/aula.cpp` (from a USB capture of AULA Hub), which lists
 the HERO 68 Air as tested on real hardware; Halo has not tested it.
 
@@ -3353,7 +3363,9 @@ MCHOSE layout is asked: that collection must report a 20-byte output report and
 sit next to an interface-1 `FF04:0002` collection. Lofree's 17-byte `FF02`
 collection and the SONiX / F108 `FF60` collection never get the frame. A
 receiver that stops answering keeps its last level greyed as asleep for up to
-30 minutes. Source: BatteryHub `src/drivers/aula.cpp` (`kReceivers`, the MCHOSE
+30 minutes, as long as it stays at the HID path the level was read from: a poll
+that lists another MCHOSE receiver, or no longer lists that path (even while
+another device uses the shared id), drops it. Source: BatteryHub `src/drivers/aula.cpp` (`kReceivers`, the MCHOSE
 layout check; from a MCHOSE K87 report), not marked hardware-tested there;
 Halo has not tested it.
 

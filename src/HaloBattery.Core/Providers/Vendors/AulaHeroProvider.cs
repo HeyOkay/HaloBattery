@@ -22,6 +22,8 @@ namespace HaloBattery.Core.Providers.Vendors;
 // acknowledged the same way. Battery request message 09 87 00 00 01 00 ..; the keyboard replies
 // 87 00 00 01 00 02 <level> <flags> (flags 10 = charging) and may push FE 05 <level> <flags> itself.
 // The whole exchange has one 1 s deadline. Nothing else is sent; the request is read-only.
+// A silent keyboard keeps its last level greyed as asleep, tied to the receiver collection it was read
+// from: a successful enumeration without that path (receiver gone or another one in its place) drops it.
 public sealed class AulaHeroProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x372e, ProductId = 0x106c;
@@ -36,7 +38,7 @@ public sealed class AulaHeroProvider : IDeviceProvider
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
-    private (int Level, double When)? last;
+    private (int Level, double When, byte[] Path)? last;
     public string Name => "aula";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
 
@@ -202,11 +204,12 @@ public sealed class AulaHeroProvider : IDeviceProvider
         var mine = infos.Where(d => d.ProductId == ProductId && d.UsagePage == 0xff60 && d.Usage == 0x61
             && BatteryHubHid.Fits(caps, d, HidReportField.Output, FrameLength, token) && BatteryHubHid.Fits(caps, d, HidReportField.Input, FrameLength, token)).ToArray();
         if (mine.Length == 0) { last = null; return []; }
+        if (last is { } held && !mine.Any(d => held.Path.AsSpan().SequenceEqual(d.Path))) { last = null; diagnostics.Add("[AULA HERO] receiver at another path: held level dropped"); }
         foreach (var d in mine)
         {
             diagnostics.Add($"[AULA HERO] iface={d.InterfaceNumber}");
             if (Query(d.Path, token) is not { } reading) continue;
-            last = (reading.Level, monotonic());
+            last = (reading.Level, monotonic(), d.Path.ToArray());
             return [new(Key, DisplayName, reading.Level, reading.Charging, true, Name, Kind: "keyboard", Via: "2.4 GHz receiver")];
         }
         if (last is { } old && monotonic() - old.When <= AsleepKeepSeconds)

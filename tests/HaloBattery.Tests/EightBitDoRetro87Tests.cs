@@ -79,6 +79,36 @@ public sealed class EightBitDoRetro87Tests
         Assert.Empty(await provider.PollAsync());
     }
 
+    // Receiver A reports 99 %, then is replaced between polls by receiver B at another HID path that
+    // stays silent (no link answer, no level): B must not show A's level as asleep.
+    [Fact]
+    public async Task ReceiverReplacedBySilentOneAtAnotherPathDoesNotShowTheOldLevel()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Keyboard(0x202e, "rx-a"), new Dictionary<string, IHidDevice> { ["rx-a"] = new BhScriptHid(clock, [Link(1)], [Level(99)]) });
+        var provider = new EightBitDoRetro87Provider(hid, clock);
+        Assert.Equal(99, Assert.Single(await provider.PollAsync()).Level);
+        var b = new BhScriptHid(clock);
+        hid.Infos = Keyboard(0x202e, "rx-b"); hid.Devices = new Dictionary<string, IHidDevice> { ["rx-b"] = b };
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(2, b.Sent.Count);   // B was asked for the link and the level, and stayed silent
+    }
+
+    [Fact]
+    public async Task SameReceiverAtTheSamePathKeepsItsGreyedLevelWhileSilent()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Keyboard(0x202e, "rx-a"), new Dictionary<string, IHidDevice> { ["rx-a"] = new BhScriptHid(clock, [Link(1)], [Level(99)]) });
+        var provider = new EightBitDoRetro87Provider(hid, clock);
+        Assert.True(Assert.Single(await provider.PollAsync()).Online);
+        for (int i = 0; i < 2; i++)
+        {
+            hid.Devices = new Dictionary<string, IHidDevice> { ["rx-a"] = new BhScriptHid(clock) };
+            var kept = Assert.Single(await provider.PollAsync());
+            Assert.Equal((99, false, true), (kept.Level, kept.Online, kept.Asleep));
+        }
+    }
+
     [Fact]
     public async Task UltimateThreeModeControllerOnTheSameIdIsNotOpened()
     {

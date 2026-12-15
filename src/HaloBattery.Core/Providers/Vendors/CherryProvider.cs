@@ -11,7 +11,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 // 1.1.4 src/drivers/cherry.cpp (1f964ae1, GPL-3.0, protocol reference only), which reports both
 // ids tested on hardware (receiver 33 %, the cable sets byte 9 while USB powered). Halo has not
 // tested it. It gets its own key; the cable is asked first and wins, and a silent keyboard keeps
-// its last level greyed as asleep for MxLpAsleepKeepSeconds. The MX 3.0S path is unchanged.
+// its last level greyed as asleep for MxLpAsleepKeepSeconds, tied to the collection it was read
+// from: a successful enumeration without that path (dongle or cable gone, or another one in its
+// place) drops it. The MX 3.0S path is unchanged.
 public sealed class CherryProvider : IDeviceProvider
 {
     public static IReadOnlyList<ushort> Pids { get; } = new ushort[] { 0x00e3, 0x00ea };
@@ -26,7 +28,7 @@ public sealed class CherryProvider : IDeviceProvider
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
     private (int Level, bool Charging)? last;
-    private (int Level, double When)? mxLpLast;
+    private (int Level, double When, byte[] Path)? mxLpLast;
     private readonly Func<double> monotonic;
     public string Name => "cherry";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
@@ -107,13 +109,17 @@ public sealed class CherryProvider : IDeviceProvider
     }
     private async Task<DeviceStatus?> PollMxLp(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token)
     {
+        if (mxLpLast is { } held && !infos.Any(d => d.ProductId is MxLpCablePid or MxLpReceiverPid && held.Path.AsSpan().SequenceEqual(d.Path)))
+        {
+            mxLpLast = null; diagnostics.Add("  MX-LP 2.1: the collection of the held level is gone or moved: dropped");
+        }
         bool present = false;
         foreach (ushort pid in new[] { MxLpCablePid, MxLpReceiverPid })
             foreach (var d in infos)
             {
                 if (d.ProductId != pid || !Eligible(d, token)) continue;
                 present = true; var got = await Query(d.Path, pid, token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); if (got is not { } reading) continue;
-                mxLpLast = (reading.Level, monotonic()); diagnostics.Add($"  MX-LP 2.1 -> {reading.Level}% charging={reading.Charging}");
+                mxLpLast = (reading.Level, monotonic(), d.Path.ToArray()); diagnostics.Add($"  MX-LP 2.1 -> {reading.Level}% charging={reading.Charging}");
                 return new(MxLpKey, MxLpName, reading.Level, reading.Charging, true, Name, Kind: "keyboard", Via: pid == MxLpCablePid ? "USB cable" : "2.4 GHz receiver");
             }
         if (present && mxLpLast is { } old && monotonic() - old.When <= MxLpAsleepKeepSeconds)

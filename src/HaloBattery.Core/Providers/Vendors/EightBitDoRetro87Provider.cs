@@ -17,6 +17,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 //   request     81 04 0A  -> 02 04 03 0A .. [10] = battery percent
 //   02 04 C0 = "not available" (keyboard on its cable); 02 04 03 09 .. pushes are ignored.
 // The cable powers the keyboard, so it is shown charging (full at 100). Both share one key.
+// A silent keyboard keeps its last level greyed as asleep, tied to the collection it was read from: a
+// successful enumeration without that path (receiver or cable gone, or another one in its place) drops
+// it, so a cable level is not carried over to the receiver.
 public sealed class EightBitDoRetro87Provider : IDeviceProvider
 {
     public const ushort VendorId = 0x2dc8, ReceiverPid = 0x202e, CablePid = 0x2028;
@@ -29,7 +32,7 @@ public sealed class EightBitDoRetro87Provider : IDeviceProvider
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
-    private (int Level, double When)? last;
+    private (int Level, double When, byte[] Path)? last;
     public string Name => "8bitdo";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
 
@@ -114,6 +117,10 @@ public sealed class EightBitDoRetro87Provider : IDeviceProvider
         try { infos = transport.Enumerate(VendorId); }
         catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested();
+        if (last is { } held && !infos.Any(d => d.ProductId is CablePid or ReceiverPid && held.Path.AsSpan().SequenceEqual(d.Path)))
+        {
+            last = null; diagnostics.Add("[8BitDo Retro 87] the collection of the held level is gone or moved: dropped");
+        }
         bool present = false, unlinked = false;
         foreach (ushort pid in new[] { CablePid, ReceiverPid })
         {
@@ -127,7 +134,7 @@ public sealed class EightBitDoRetro87Provider : IDeviceProvider
                 int? level = Query(d.Path, cable, token); token.ThrowIfCancellationRequested();
                 if (level == -1) { unlinked = true; break; }
                 if (level is not { } value) continue;
-                last = (value, monotonic());
+                last = (value, monotonic(), d.Path.ToArray());
                 return [new(Key, ModelName, value, cable, true, Name, Kind: "keyboard", Via: cable ? "USB cable" : "2.4 GHz receiver", Full: cable && value == 100)];
             }
         }

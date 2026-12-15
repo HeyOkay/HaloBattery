@@ -20,6 +20,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 //   reply            55 10 18 <addr lo> <addr hi> .. .. .. <24 data bytes>
 // In the 48 joined data bytes: [16] work mode (0..3), [17] level 1..100, [18] charging flag.
 // Shared receivers that other Halo readers own (05AC:024F, 0C45:FEFE, 342D:E411) are not listed.
+// A silent dongle keeps its last level greyed as asleep. That level belongs to the collection it was
+// read from: it is dropped when a successful enumeration lists the dongle at another HID path (another
+// receiver in its place) or not at all. A failed enumeration drops nothing.
 public sealed class SonixDongleProvider : IDeviceProvider
 {
     public sealed record Dongle(ushort VendorId, ushort ProductId, int Interface, string Name);
@@ -77,7 +80,7 @@ public sealed class SonixDongleProvider : IDeviceProvider
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
-    private readonly Dictionary<string, (int Level, double When)> last = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (int Level, double When, byte[] Path)> last = new(StringComparer.Ordinal);
     public string Name => "sonix_kb";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
 
@@ -126,7 +129,7 @@ public sealed class SonixDongleProvider : IDeviceProvider
 
     private async Task<T> Guarded<T>(Func<T> operation, CancellationToken token)
     {
-        await gate.WaitAsync(token).ConfigureAwait(false); var before = new Dictionary<string, (int, double)>(last, StringComparer.Ordinal);
+        await gate.WaitAsync(token).ConfigureAwait(false); var before = new Dictionary<string, (int, double, byte[])>(last, StringComparer.Ordinal);
         try { token.ThrowIfCancellationRequested(); var result = operation(); token.ThrowIfCancellationRequested(); return result; }
         catch { last.Clear(); foreach (var pair in before) last[pair.Key] = pair.Value; throw; }
         finally { gate.Release(); }
@@ -185,28 +188,33 @@ public sealed class SonixDongleProvider : IDeviceProvider
     private IReadOnlyList<DeviceStatus> Poll(CancellationToken token)
     {
         diagnostics.Clear(); token.ThrowIfCancellationRequested();
-        var output = new List<DeviceStatus>(); var byVendor = new Dictionary<ushort, IReadOnlyList<HidDeviceInfo>>();
+        var output = new List<DeviceStatus>(); var byVendor = new Dictionary<ushort, IReadOnlyList<HidDeviceInfo>?>();
         foreach (var dongle in Dongles)
         {
             if (!byVendor.TryGetValue(dongle.VendorId, out var infos))
             {
                 try { infos = transport.Enumerate(dongle.VendorId); }
-                catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add($"enumerate {dongle.VendorId:x4}: " + e.Message); infos = []; }
+                catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add($"enumerate {dongle.VendorId:x4}: " + e.Message); infos = null; }
                 token.ThrowIfCancellationRequested(); byVendor[dongle.VendorId] = infos;
             }
+            if (infos is null) continue;   // enumeration failed: nothing is known, so nothing is forgotten
             string key = KeyOf(dongle);
             var mine = infos.Where(d => Matches(dongle, d, token)).GroupBy(d => Convert.ToHexString(d.Path)).Select(g => g.First()).ToArray();
             if (mine.Length == 0) { last.Remove(key); continue; }
-            (int Level, bool? Charging)? got = null;
+            if (last.TryGetValue(key, out var held) && !mine.Any(d => held.Path.AsSpan().SequenceEqual(d.Path)))
+            {
+                last.Remove(key); diagnostics.Add($"[SONiX] {dongle.VendorId:x4}:{dongle.ProductId:x4} at another path: held level dropped");
+            }
+            (int Level, bool? Charging)? got = null; byte[]? answered = null;
             foreach (var d in mine)
             {
                 diagnostics.Add($"[SONiX] {dongle.VendorId:x4}:{dongle.ProductId:x4} iface={d.InterfaceNumber}");
                 got = Query(dongle, d.Path, token); token.ThrowIfCancellationRequested();
-                if (got is not null) break;
+                if (got is not null) { answered = d.Path; break; }
             }
             if (got is { } reading)
             {
-                last[key] = (reading.Level, monotonic());
+                last[key] = (reading.Level, monotonic(), answered!.ToArray());
                 output.Add(new(key, dongle.Name, reading.Level, reading.Charging ?? false, true, Name, Kind: "keyboard", Via: "2.4 GHz receiver",
                     ChargingKnown: reading.Charging is not null));
             }

@@ -14,7 +14,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// layout is asked: the interface-1 FF02:0002 collection whose output report Windows reports as
 /// 20 bytes, next to an interface-1 FF04:0002 collection. Lofree's 17-byte FF02 collection and the
 /// SONiX/F108 FF60 collection never get the frame. A separate class (same Settings family as
-/// mchose_kb) so the MCHOSE keyboard reader's pinned enumeration stays unchanged.</summary>
+/// mchose_kb) so the MCHOSE keyboard reader's pinned enumeration stays unchanged. A silent receiver
+/// keeps its last level greyed as asleep, tied to the collection it was read from: a successful
+/// enumeration that lists another MCHOSE collection, or no longer lists that path, drops it.</summary>
 public sealed class MchoseKbAppleProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x05ac, ProductId = 0x024f;
@@ -26,7 +28,7 @@ public sealed class MchoseKbAppleProvider : IDeviceProvider
     private readonly Func<double> monotonic;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
-    private (int Level, double When)? last;
+    private (int Level, double When, byte[] Path)? last;
     public string Name => "mchose_kb";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
 
@@ -59,13 +61,19 @@ public sealed class MchoseKbAppleProvider : IDeviceProvider
             try { infos = transport.Enumerate(VendorId); }
             catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
             cancellationToken.ThrowIfCancellationRequested();
-            if (Pick(infos, cancellationToken) is not { } d) { if (!infos.Any(i => i.ProductId == ProductId)) last = null; return []; }
+            var d = Pick(infos, cancellationToken);
+            if (last is { } held && (d is not null ? !held.Path.AsSpan().SequenceEqual(d.Path)
+                    : !infos.Any(i => i.ProductId == ProductId && held.Path.AsSpan().SequenceEqual(i.Path))))
+            {
+                last = null; diagnostics.Add("[MCHOSE-KB 05ac:024f] receiver gone or at another path: held level dropped");
+            }
+            if (d is null) return [];
             var got = await reader.ReadAsync(d.Path, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (got is { } reading)
             {
                 bool? charging = MchoseKbProvider.ParseCharging(reading.Flags);
-                last = (reading.Level, monotonic());
+                last = (reading.Level, monotonic(), d.Path.ToArray());
                 diagnostics.Add($"[MCHOSE-KB 05ac:024f] {reading.Level}% flags=0x{reading.Flags:x2}");
                 return [new(Key, DisplayName, reading.Level, charging ?? false, true, Name, Kind: "keyboard", Via: "2.4 GHz receiver", WakeOnInput: true, ChargingKnown: charging.HasValue)];
             }
