@@ -14,6 +14,11 @@ public sealed record AttackSharkR11Snapshot((int Level, bool Charging, double Wh
 public sealed class AttackSharkR11Provider : IDeviceProvider
 {
     public const ushort VendorId = 0x3554, ProductId = 0xfb44;
+    /// <summary>The mouse on its USB cable: BatteryHub 1.1.4 src/drivers/kysona.cpp IsR11Ultra
+    /// (krisgfx9/Wireless-Device-Battery-Monitor @ 1f964ae1, GPL-3.0; clean-room port, protocol
+    /// reference only; BatteryHub PR #3297). Same CompX power query; it reports under the
+    /// receiver's key, so the mouse stays one icon.</summary>
+    public const ushort CablePid = 0xfb43;
     public const string DeviceKey = "attackshark:fb44", DeviceName = "Attack Shark R11 Ultra";
     public const double AsleepKeep = 300, SessionGap = 330;
     private readonly IHidTransport transport;
@@ -82,34 +87,38 @@ public sealed class AttackSharkR11Provider : IDeviceProvider
     }
     private async Task<IReadOnlyList<DeviceStatus>> Poll(CancellationToken token)
     {
-        token.ThrowIfCancellationRequested(); diagnostics.Clear(); HidDeviceInfo[] infos;
-        try { infos = transport.Enumerate(VendorId).Where(d => d.ProductId == ProductId).ToArray(); }
+        token.ThrowIfCancellationRequested(); diagnostics.Clear(); HidDeviceInfo[] infos, cable;
+        try { var all = transport.Enumerate(VendorId); infos = all.Where(d => d.ProductId == ProductId).ToArray(); cable = all.Where(d => d.ProductId == CablePid).ToArray(); }
         catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested();
-        if (infos.Length == 0) { last = null; precharge = null; return []; }
-        diagnostics.Add($"[Attack Shark R11] pid=fb44 interfaces={infos.Length}");
-        var picked = PickCore(infos, token);
-        if (picked is not null)
+        if (infos.Length == 0 && cable.Length == 0) { last = null; precharge = null; return []; }
+        (int Level, bool Charging)? parsed = null;
+        // The cable is asked first: with both plugged in, the charging mouse answers there.
+        if (cable.Length != 0) parsed = await Ask(cable, "fb43 (cable)", token).ConfigureAwait(false);
+        if (parsed is null && infos.Length != 0) parsed = await Ask(infos, "fb44", token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (parsed is { } result)
         {
-            diagnostics.Add($"  listening on iface={picked.InterfaceNumber} {picked.UsagePage:x4}:{picked.Usage:x4}");
-            var parsed = await Query(picked.Path, token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
-            if (parsed is { } result)
+            int level = result.Level; bool charging = result.Charging;
+            if (last is { } old && clock.UnixSeconds - old.When > SessionGap) { last = null; precharge = null; }
+            if (charging)
             {
-                int level = result.Level; bool charging = result.Charging;
-                if (last is { } old && clock.UnixSeconds - old.When > SessionGap) { last = null; precharge = null; }
-                if (charging)
-                {
-                    if (precharge is null && last is { Charging: false } battery) precharge = battery.Level;
-                    if (precharge is int held) level = Math.Max(level, held);
-                }
-                else precharge = null;
-                token.ThrowIfCancellationRequested(); last = (level, charging, clock.UnixSeconds);
-                return [new(DeviceKey, DeviceName, level, charging, true, Name, Kind: "mouse")];
+                if (precharge is null && last is { Charging: false } battery) precharge = battery.Level;
+                if (precharge is int held) level = Math.Max(level, held);
             }
+            else precharge = null;
+            token.ThrowIfCancellationRequested(); last = (level, charging, clock.UnixSeconds);
+            return [new(DeviceKey, DeviceName, level, charging, true, Name, Kind: "mouse")];
         }
-        else diagnostics.Add("  no ff02:0002 control collection");
         if (last is { } cached && clock.UnixSeconds - cached.When <= AsleepKeep)
             return [new(DeviceKey, DeviceName, cached.Level, cached.Charging, false, Name, Kind: "mouse", WakeOnInput: true, Asleep: true)];
         last = null; precharge = null; return [];
+    }
+    private async Task<(int Level, bool Charging)?> Ask(HidDeviceInfo[] infos, string label, CancellationToken token)
+    {
+        diagnostics.Add($"[Attack Shark R11] pid={label} interfaces={infos.Length}");
+        if (PickCore(infos, token) is not { } picked) { diagnostics.Add("  no ff02:0002 control collection"); return null; }
+        diagnostics.Add($"  listening on iface={picked.InterfaceNumber} {picked.UsagePage:x4}:{picked.Usage:x4}");
+        var parsed = await Query(picked.Path, token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); return parsed;
     }
 }

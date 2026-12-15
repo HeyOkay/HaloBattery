@@ -5,7 +5,8 @@ namespace HaloBattery.Core.Providers.Vendors;
 
 // providers/barracuda_x.py and its named source: mehdibouchami/
 // razer-barracuda-x-battery src/Protocol.cs (MIT), Macronix framing credited
-// to KhromotozzDevOut/razer-barracuda-battery-tray. Only 1532:0552, never 0550.
+// to KhromotozzDevOut/razer-barracuda-battery-tray. Only 1532:0552, never 0550;
+// the YS-Tech receivers 054E / 0550 are BarracudaXYsTechProvider's (#760).
 public sealed record BarracudaXCandidate(HidDeviceInfo Info, int? InputLength = null, int? OutputLength = null);
 
 // Python's process-global rolling sequence, injectable for independent fixtures.

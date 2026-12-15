@@ -39,8 +39,29 @@ public static class DeviceDeduplicator
     /// App.poll_all: a vendor protocol always wins over the standard-HID fallback).</summary>
     public static IReadOnlyList<DeviceStatus> Merge(IEnumerable<DeviceStatus> values, ISet<string>? hidDuplicatesLogged, Action<string>? log = null,
         ISet<string>? phoneFallbacksLogged = null) =>
-        DropHidBatteryDuplicates(DropPhoneLinkFallbacks(MergeBluetooth(values), phoneFallbacksLogged ?? new HashSet<string>(StringComparer.Ordinal), log),
+        DropHidBatteryDuplicates(DropPhoneLinkFallbacks(MergeBluetooth(DropBluetoothCopiesOfDirectReads(values)), phoneFallbacksLogged ?? new HashSet<string>(StringComparer.Ordinal), log),
             hidDuplicatesLogged ?? new HashSet<string>(StringComparer.Ordinal), log);
+
+    // Readers that talk to a Bluetooth device directly, by source, and the key prefix before the
+    // device's 12-digit Bluetooth address in their entries' keys.
+    private static readonly (string Source, string Prefix)[] DirectBluetoothReaders = [("huawei_buds", "huawei:")];
+
+    /// <summary>A reader that read a Bluetooth device itself (HUAWEI FreeBuds, #663) proves its
+    /// address in the entry key; Windows' own single-level entry for that address ("bt:&lt;address&gt;")
+    /// is then a duplicate and is hidden, also while the direct reading is greyed. Matched by
+    /// address, never by name.</summary>
+    public static IReadOnlyList<DeviceStatus> DropBluetoothCopiesOfDirectReads(IEnumerable<DeviceStatus> values)
+    {
+        DeviceStatus[] all = values.ToArray();
+        var read = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var status in all)
+            foreach (var (source, prefix) in DirectBluetoothReaders)
+                if (status.Source == source && status.Level is not null && status.Key.StartsWith(prefix, StringComparison.Ordinal) &&
+                    status.Key.Length >= prefix.Length + 12 && status.Key.AsSpan(prefix.Length, 12).ToString() is var address &&
+                    address.All(Uri.IsHexDigit) && (status.Key.Length == prefix.Length + 12 || status.Key[prefix.Length + 12] == ':'))
+                    read.Add("bt:" + address.ToUpperInvariant());
+        return read.Count == 0 ? all : all.Where(status => !(status.Source == "bluetooth" && read.Contains(status.Key))).ToArray();
+    }
 
     private static bool Live(DeviceStatus status) => status.Online && !status.PollingStale && status.Level is not null;
 
