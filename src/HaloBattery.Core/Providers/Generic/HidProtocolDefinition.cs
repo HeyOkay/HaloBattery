@@ -152,6 +152,9 @@ public sealed class HidExchangeDefinition
     public HidReadKind ReadKind { get; set; } = HidReadKind.GetFeature;
     public bool SetBlocking { get; set; }
     public int DrainMax { get; set; }
+    // #816: write the sent request, each reply's start and the outcome to Diagnostics (a test build
+    // for a reader nobody has confirmed yet; JSON readers are otherwise silent unless I/O fails).
+    public bool TraceReplies { get; set; }
     public int DrainTimeoutMs { get; set; }
     public bool MonotonicDeadline { get; set; }
     public HidDeadlineScope DeadlineScope { get; set; } = HidDeadlineScope.Attempt;

@@ -32,12 +32,18 @@ public sealed class Device816EweadnX87Tests
 
     private static GenericHidProtocolProvider Provider(IHidTransport hid, IClock clock) => new("eweadn_x87", hid, clock);
 
+    // The receiver is drained before the request; an empty first read ends the drain.
+    private static ScriptedHidDevice Device(params byte[][] replies) => new([[], .. replies]);
+
+    // Test build 2: the request as EWEADN's web driver sends it, with the last-packet flag set.
+    private static readonly byte[] Request = [0x00, 0xaa, 0x10, 0x18, 0x00, 0x00, 0x00, 0x01];
+
     [Fact]
     public async Task TheReportersReceiverIsAskedOnceOnItsInterface3VendorCollection()
     {
         var clock = new ReceiverClock();
         var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
-        var device = new ScriptedHidDevice(Reply(64)); hid.Next.Enqueue(device);
+        var device = Device(Reply(64)); hid.Next.Enqueue(device);
 
         var status = Assert.Single(await Provider(hid, clock).PollAsync());
 
@@ -45,8 +51,8 @@ public sealed class Device816EweadnX87Tests
         Assert.Equal("x87-fefe-3-ff60-0061-2.4G Dongle", Assert.Single(hid.Opened));
         var write = Assert.Single(device.Writes);
         Assert.Equal(33, write.Length);
-        Assert.Equal(new byte[] { 0x00, 0xaa, 0x10, 0x18 }, write[..4]);
-        Assert.All(write[4..], value => Assert.Equal(0, value));
+        Assert.Equal(Request, write[..8]);
+        Assert.All(write[8..], value => Assert.Equal(0, value));
     }
 
     [Theory]
@@ -57,7 +63,7 @@ public sealed class Device816EweadnX87Tests
     {
         var clock = new ReceiverClock();
         var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
-        hid.Next.Enqueue(new ScriptedHidDevice(Reply(80, charge)));
+        hid.Next.Enqueue(Device(Reply(80, charge)));
         var status = Assert.Single(await Provider(hid, clock).PollAsync());
         Assert.Equal(((int?)80, charging, true), (status.Level, status.Charging, status.ChargingKnown));
     }
@@ -67,7 +73,7 @@ public sealed class Device816EweadnX87Tests
     {
         var clock = new ReceiverClock();
         var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
-        hid.Next.Enqueue(new ScriptedHidDevice(Reply(47, last: 1)));
+        hid.Next.Enqueue(Device(Reply(47, last: 1)));
         Assert.Equal(47, Assert.Single(await Provider(hid, clock).PollAsync()).Level);
     }
 
@@ -83,7 +89,7 @@ public sealed class Device816EweadnX87Tests
         var clock = new ReceiverClock();
         var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
         var reply = Reply(64); reply[offset] = (byte)value;
-        hid.Next.Enqueue(new ScriptedHidDevice(reply));
+        hid.Next.Enqueue(Device(reply));
         Assert.Empty(await Provider(hid, clock).PollAsync());
     }
 
@@ -93,7 +99,7 @@ public sealed class Device816EweadnX87Tests
         // e.g. a "2.4G Dongle" mouse receiver that lists FF60:0061 on interfaces 3 and 4.
         var clock = new ReceiverClock();
         var hid = new ScriptedHidTransport([.. Reporter(sibling: false), Info(4, 0xff60, 0x0061)]) { Clock = clock };
-        hid.Next.Enqueue(new ScriptedHidDevice(Reply(64)));
+        hid.Next.Enqueue(Device(Reply(64)));
         Assert.Empty(await Provider(hid, clock).PollAsync());
         Assert.Empty(hid.Opened);
     }
@@ -107,7 +113,7 @@ public sealed class Device816EweadnX87Tests
     {
         var clock = new ReceiverClock();
         var hid = new ScriptedHidTransport(Reporter(product)) { Clock = clock };
-        hid.Next.Enqueue(new ScriptedHidDevice(Reply(64)));
+        hid.Next.Enqueue(Device(Reply(64)));
         Assert.Empty(await Provider(hid, clock).PollAsync());
         Assert.Empty(hid.Opened);
     }
@@ -119,7 +125,7 @@ public sealed class Device816EweadnX87Tests
         var clock = new ReceiverClock();
         var hid = new ScriptedHidTransport([.. Reporter(sibling: false), Info(4, 0xff59, 0x0061, "AK980 V2 2.4G"),
             Info(4, 0xff59, 0x0061, pid: 0xfef9)]) { Clock = clock };
-        hid.Next.Enqueue(new ScriptedHidDevice(Reply(64)));
+        hid.Next.Enqueue(Device(Reply(64)));
         Assert.Empty(await Provider(hid, clock).PollAsync());
         Assert.Empty(hid.Opened);
     }
@@ -129,7 +135,7 @@ public sealed class Device816EweadnX87Tests
     {
         var clock = new ReceiverClock();
         var hid = new ScriptedHidTransport([.. Reporter(sibling: false), Info(2, 0xff59, 0x0061)]) { Clock = clock };
-        hid.Next.Enqueue(new ScriptedHidDevice(Reply(64)));
+        hid.Next.Enqueue(Device(Reply(64)));
         Assert.Empty(await Provider(hid, clock).PollAsync());
         Assert.Empty(hid.Opened);
     }
@@ -140,9 +146,46 @@ public sealed class Device816EweadnX87Tests
         // The same page and usage on another interface is not the status channel.
         var clock = new ReceiverClock();
         var hid = new ScriptedHidTransport(Info(2, 0xff60, 0x0061), Info(4, 0xff59, 0x0061)) { Clock = clock };
-        hid.Next.Enqueue(new ScriptedHidDevice(Reply(64)));
+        hid.Next.Enqueue(Device(Reply(64)));
         Assert.Empty(await Provider(hid, clock).PollAsync());
         Assert.Empty(hid.Opened);
+    }
+
+    [Fact]
+    public async Task AStaleReportIsDrainedBeforeTheRequest()
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
+        var stale = Reply(12);
+        var device = new ScriptedHidDevice(stale, [], Reply(64)); hid.Next.Enqueue(device);
+        Assert.Equal(64, Assert.Single(await Provider(hid, clock).PollAsync()).Level);
+        Assert.Single(device.Writes);
+    }
+
+    [Fact]
+    public async Task TheRequestAndRepliesAreWrittenToDiagnostics()
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
+        var other = new byte[32]; other[0] = 0x0f; other[1] = 0x10;
+        hid.Next.Enqueue(Device(other, Reply(64)));
+        var provider = Provider(hid, clock);
+        await provider.PollAsync();
+        Assert.Contains("[eweadn_x87] sent 00aa10180000000100000000 (33 bytes)", provider.Diagnostics);
+        Assert.Contains("[eweadn_x87] reply 0f1000000000000000000000 (32 bytes)", provider.Diagnostics);
+        Assert.Contains("[eweadn_x87] reply 551018000000000000000000 (32 bytes)", provider.Diagnostics);
+        Assert.Contains("[eweadn_x87] read: 64%", provider.Diagnostics);
+    }
+
+    [Fact]
+    public async Task NoAnswerIsWrittenToDiagnostics()
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
+        hid.Next.Enqueue(new ScriptedHidDevice());
+        var provider = Provider(hid, clock);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Contains("[eweadn_x87] no reply of the expected shape within 1500 ms", provider.Diagnostics);
     }
 
     [Fact]
@@ -160,8 +203,9 @@ public sealed class Device816EweadnX87Tests
     {
         var x87 = GenericHidDefinitions.Get("eweadn_x87");
         var gs = GenericHidDefinitions.Get("gs3075t");
-        Assert.Equal(gs.Exchanges.Single().Packet.Prefix, x87.Exchanges.Single().Packet.Prefix);
+        Assert.Equal("00 AA 10 18 00 00 00 01", x87.Exchanges.Single().Packet.Prefix);
         Assert.Equal(gs.Exchanges.Single().Packet.Length, x87.Exchanges.Single().Packet.Length);
+        Assert.Equal("00 AA 10 18", gs.Exchanges.Single().Packet.Prefix); // the GS3075T's request is unchanged
         Assert.Equal(new[] { 3141 }, x87.VendorIds);
         var group = Assert.Single(x87.Groups);
         Assert.Equal((0xff59, 0x61, (int?)4), (group.RequireSibling!.Page, group.RequireSibling.Usage, group.RequireSibling.Interface));

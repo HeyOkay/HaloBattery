@@ -4,6 +4,7 @@ Only the explicitly named embedded resources in GenericHidDefinitions.Names (thi
 
 - Groups define stable keys, source names/kinds, PID bindings, ordering, successful-identity deduplication, collection gates and retention.
 - A group's requireSibling (page, usage, optional interface) admits a collection only while the same receiver (vendor id, product id and product string) also lists that other collection; it tells boards apart that share a receiver id and product string (#816).
+- An exchange's traceReplies writes the sent request, the first bytes of each reply and the outcome to Diagnostics; it is meant for a test build of an unconfirmed reader (#816).
 - Bindings declare cable identity, exact gates and the exchange. Product identity and page/usage/interface gates precede read-only metadata. A report-length rule (exact/min/max) rejects a candidate whose known length breaks it; an unknown length (neither hidapi nor Windows reports one) rejects it too unless the rule sets allowUnknown, which mirrors Python's hidlist.length_is / length_at_least (unknown is not zero).
 - Exchanges declare fixed padded packets/optional zero report ID, typed cable/command patches, send/read API, lengths/report IDs, attempt delays, exact retry/read budgets and source error policy.
 - Parsers use ordered structural cases and post-match validation; offsets/signature scans remain bounds checked. Distinct level, connected, charging, chargingKnown and voltage fields preserve unknown states.

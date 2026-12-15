@@ -426,6 +426,8 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
         double exchangeDeadline = exchange.DeadlineScope == HidDeadlineScope.Exchange && exchange.DeadlineMs is int totalMs
             ? Now() + totalMs / 1000.0 : 0;
         int attempts = exchange.AlternativeSendLengths.Length == 0 ? exchange.Attempts : exchange.AlternativeSendLengths.Length;
+        int traced = 0;
+        void Trace(string what, byte[] bytes) { if (exchange.TraceReplies && traced++ < 8) Note($"[{Name}] {what} {Convert.ToHexString(bytes.AsSpan(0, Math.Min(bytes.Length, 12))).ToLowerInvariant()} ({bytes.Length} bytes)"); }
         for (int attempt = 0; attempt < attempts; attempt++)
         {
             token.ThrowIfCancellationRequested();
@@ -440,6 +442,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                     HidSendKind.Output => device.Write(packet),
                     _ => packet.Length
                 };
+                Trace("sent", packet);
                 if (sent < 0 && exchange.NegativeSendFails || exchange.RequireExactWrite && sent != (expectedWriteLength ?? packet.Length))
                     return new(null, ExchangeFailure.Send);
             }
@@ -471,6 +474,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                     continue;
                 }
                 token.ThrowIfCancellationRequested();
+                if (response.Length != 0) Trace("reply", response);
                 byte? expectedCommand = exchange.Command is int expected ? (byte)expected : null;
                 if (exchange.IgnoredReplyChecks is { } ignored && response.Length >= ignored.MinLength &&
                     HidReplyDecoder.ChecksMatch(ignored.Checks, response, 0, binding.Cable, expectedCommand)) continue;
@@ -495,10 +499,12 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                 // rejects an out-of-range value; it must not resend the query.
                 if (parsed.Level is int level &&
                     (exchange.AcceptMin is int min && level < min || exchange.AcceptMax is int max && level > max)) return new(null, ExchangeFailure.Missing);
+                if (exchange.TraceReplies) Note($"[{Name}] read: {parsed.Level}%{(parsed.Charging ? " charging" : "")}");
                 return Completed(parsed);
             }
             if (exchange.DeadlineScope == HidDeadlineScope.Exchange && exchange.DeadlineMs.HasValue && Now() >= exchangeDeadline) break;
         }
+        if (exchange.TraceReplies) Note($"[{Name}] no reply of the expected shape" + (exchange.DeadlineMs is int waited ? $" within {waited} ms" : ""));
         return new(null, ExchangeFailure.Missing);
     }
     private static bool IsIoError(Exception error) => error is IOException or ArgumentException or Win32Exception;

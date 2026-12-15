@@ -752,8 +752,15 @@ The receiver id and the generic product string are shared with other boards (a
 Halo asks only a "2.4G Dongle" receiver whose interface 3 is `FF60:0061` and which
 also lists `FF59:0061` on interface 4 (the definition's `requireSibling`), once per
 poll, and only a reply of that exact shape counts. The icon is named "2.4G Dongle
-keyboard", after the receiver. The cable (`0C45:8006`) is not queried. Not tested on an
-X87 yet (#816).
+keyboard", after the receiver. The cable (`0C45:8006`) is not queried.
+
+Test build 1 sent the GS3075T's request (`AA 10 18 00 00 00 00 00 ...`) and got no reading
+on the #816 reporter's X87; the JSON reader wrote nothing to Diagnostics, so it isn't known
+whether the receiver answered at all. In the Smart875 capture EWEADN's web driver sets the
+request's last-packet flag (`AA 10 18 00 00 00 01 00 ...`), which a Huafenda receiver may
+wait for before it answers. Test build 2 sends that exact request, drains stale reports
+first, waits up to 1.5 s, and writes the request and every reply's first bytes to
+Diagnostics (`traceReplies`). Not confirmed on an X87 yet.
 
 ### GANSS GS3075T
 
