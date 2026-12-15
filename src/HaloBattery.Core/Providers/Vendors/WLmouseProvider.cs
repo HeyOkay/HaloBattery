@@ -68,8 +68,26 @@ public sealed class WLmouseProvider : IDeviceProvider
         _ => null
     };
 
+    /// <summary>qu1ncky/BatteryTray src/providers/devices/compx_page.rs @0d0cb99 (MIT; facts only, ids
+    /// from WL MOUSE HUB's Config/env-models.json, untested there): more ids that take the same 0x83
+    /// feature query on ffff:0000. Unlike the ids above, which share the one "wlmouse" icon (and its
+    /// cable-wins rule, pinned by the recorded Python tests), each of these has its own icon
+    /// (wlmouse:36a7&lt;pid&gt;) and its own asleep hold: every one is asked, and no cable folds into a
+    /// receiver. The Huan and the Huan M share one 8K receiver (A863); which of the two cables is
+    /// which model isn't known, so both get both names. The 1K receiver A882 stays out: the recorded
+    /// Python tests use it as the unlisted id that must get no feature query.</summary>
+    public static IReadOnlyDictionary<ushort, string> OwnIconIds { get; } = new Dictionary<ushort, string>
+    {
+        [0xa857] = "WLmouse Beast X V2 (wired)",
+        [0xa863] = "WLmouse Huan / Huan M (receiver)", [0xa864] = "WLmouse Huan / Huan M (wired)", [0xa859] = "WLmouse Huan / Huan M (wired)",
+        [0xa872] = "WLmouse Strider (receiver)", [0xa873] = "WLmouse Strider (wired)",
+        [0xa874] = "WLmouse Ying (receiver)", [0xa875] = "WLmouse Ying (wired)",
+    };
+    public static string KeyFor(ushort pid) => $"wlmouse:36a7{pid:x4}";
+    private readonly Dictionary<ushort, (int Level, bool Charging, double When)> ownLast = [];
+
     public static bool IsFeatureCollection(ushort pid, int? usagePage, int? usage) =>
-        KnownName(pid) is not null && usagePage == 0xffff && usage == 0;
+        (KnownName(pid) is not null || OwnIconIds.ContainsKey(pid)) && usagePage == 0xffff && usage == 0;
 
     // providers/wlmouse.py RECEIVERS (a mouse on the cable has its own PID).
     public static bool IsReceiver(ushort pid, IReadOnlyList<HidDeviceInfo> ifaces) =>
@@ -115,7 +133,10 @@ public sealed class WLmouseProvider : IDeviceProvider
             try { infos = transport.Enumerate(VendorId); }
             catch (Exception error) when (error is not OperationCanceledException) { diagnostics.Add("enumerate: " + error.Message); return []; }
             cancellationToken.ThrowIfCancellationRequested();
-            if (infos.Count == 0) return [];
+            // BatteryTray ids (OwnIconIds) first, each on its own icon; the rest below is unchanged.
+            var own = await PollOwnIconsAsync(infos, cancellationToken).ConfigureAwait(false);
+            infos = infos.Where(info => !OwnIconIds.ContainsKey(info.ProductId)).ToArray();
+            if (infos.Count == 0) return own;
 
             // GroupBy and OrderBy are stable: equal receiver priority preserves
             // Python's insertion order, including the first charging reading.
@@ -128,7 +149,7 @@ public sealed class WLmouseProvider : IDeviceProvider
                 {
                     skipped++;
                     diagnostics.Add($"[WLmouse] silent for {silent} poll(s); next walk in up to {BackoffEvery - skipped} poll(s)");
-                    return [];
+                    return own;
                 }
                 skipped = 0;
             }
@@ -160,15 +181,48 @@ public sealed class WLmouseProvider : IDeviceProvider
                 silent = 0;
                 silentSignature = null;
                 skipped = 0;
-                return [new("wlmouse", name, reading.Level, reading.Charging, true, Name)];
+                return [new("wlmouse", name, reading.Level, reading.Charging, true, Name), .. own];
             }
             silent++;
             silentSignature = signature;
             if (last is { } stale && clock.UnixSeconds - stale.When < AsleepKeepSeconds)
-                return [new("wlmouse", name, stale.Level, stale.Charging, false, Name)];
-            return [];
+                return [new("wlmouse", name, stale.Level, stale.Charging, false, Name), .. own];
+            return own;
         }
         finally { pollGate.Release(); }
+    }
+
+    // One status per present OwnIconIds id: its feature reading, or its last one greyed as asleep
+    // for AsleepKeepSeconds. An id that is no longer enumerated forgets its reading. The kept
+    // readings are replaced only after every id was asked, so a cancelled poll changes nothing.
+    private async Task<IReadOnlyList<DeviceStatus>> PollOwnIconsAsync(IReadOnlyList<HidDeviceInfo> infos, CancellationToken cancellationToken)
+    {
+        var result = new List<DeviceStatus>(); var kept = new Dictionary<ushort, (int Level, bool Charging, double When)>();
+        foreach (var group in infos.Where(info => OwnIconIds.ContainsKey(info.ProductId)).GroupBy(info => info.ProductId).OrderBy(group => group.Key))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string name = OwnIconIds[group.Key];
+            diagnostics.Add($"[WLmouse] pid={group.Key:x4} product='{(group.First().Product ?? "").Trim()}' (own icon)");
+            (int Level, bool Charging)? reading = null;
+            foreach (var info in group.Where(info => IsFeatureCollection(info.ProductId, info.UsagePage, info.Usage)))
+            {
+                diagnostics.Add($"  iface={info.InterfaceNumber} usage={info.UsagePage:x4}:{info.Usage:x4}");
+                if ((reading = await ReadFeatureAsync(info.Path, cancellationToken).ConfigureAwait(false)) is not null) break;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            if (reading is { } r)
+            {
+                kept[group.Key] = (r.Level, r.Charging, clock.UnixSeconds);
+                result.Add(new(KeyFor(group.Key), name, r.Level, r.Charging, true, Name, Kind: "mouse"));
+            }
+            else if (ownLast.TryGetValue(group.Key, out var old) && clock.UnixSeconds - old.When < AsleepKeepSeconds)
+            {
+                kept[group.Key] = old;
+                result.Add(new(KeyFor(group.Key), name, old.Level, false, false, Name, Kind: "mouse", Asleep: true));
+            }
+        }
+        ownLast.Clear(); foreach (var (pid, value) in kept) ownLast[pid] = value;
+        return result;
     }
 
     public async Task<(int Level, bool Charging)?> ReadGroupAsync(IReadOnlyList<HidDeviceInfo> ifaces, CancellationToken cancellationToken = default)
