@@ -113,6 +113,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
             var binding = group.Bindings[bindingIndex];
             if (identity && !IdentityMatches(binding, infos[index], enforceVendor, group.ProductAfterDedup)) continue;
             if (!identity && bindingIndex != 0) continue;
+            if (group.RequireSibling is { } sibling && !HasSibling(sibling, infos, infos[index])) continue;
             var effective = binding.AnyPid ? new HidDeviceBinding
             {
                 Pid = infos[index].ProductId, Vid = binding.Vid, Cable = !group.DonglePids.Contains((int)infos[index].ProductId),
@@ -139,6 +140,12 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                 .ThenBy(candidate => candidate.Position);
         return ordered;
     }
+
+    private static bool HasSibling(HidSiblingCollection sibling, IReadOnlyList<HidDeviceInfo> infos, HidDeviceInfo info) =>
+        infos.Any(other => other.VendorId == info.VendorId && other.ProductId == info.ProductId &&
+            string.Equals(other.Product ?? "", info.Product ?? "", StringComparison.Ordinal) &&
+            other.UsagePage == sibling.Page && other.Usage == sibling.Usage &&
+            (sibling.Interface is null || other.InterfaceNumber == sibling.Interface));
 
     private bool IdentityMatches(HidDeviceBinding binding, HidDeviceInfo info, bool enforceVendor = true, bool deferProduct = false)
     {

@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "name": "eweadn_x87",
+  "sources": [
+    "EWEADN's web driver (new-hub.eweadn.cn, Internet Archive capture of main.84b752d991b850fda23b.js, 2026-10-16): its keyboard table lists the X87 on the Sonix 2.4 GHz receiver 0C45:FEFE with the product string '2.4G Dongle' (identifier '3141:65278:2.4G Dongle:2:5', keyboardType 'huafenda87', solutionRovider 'huafenda', 2.4 GHz collection page FF60) and on its cable 0C45:8006. Protocol reference only.",
+    "The Huafenda status read: 32-byte output report AA 10 18 00 ... on FF60:0061, answered on the same collection by 55 10 18 00 00 00 <0|1> 00 with the level at byte 25 and the charge state at byte 26. Measured in this app on the GANSS GS3075T on the same receiver id (HaloBattery #379, gs3075t.json: 2 charging, 1 full on the cable, 0 on battery), and captured from EWEADN's own web driver on an EWEADN Smart875 on 0C45:FEFE by that keyboard's owner (s0ng1v/Octans issue #143), whose receiver has the same interface-3 FF60:0061 and interface-4 FF59:0061 collections.",
+    "The receiver id and the product string '2.4G Dongle' are shared with other boards, so only a '2.4G Dongle' receiver that also lists FF59:0061 on interface 4 is asked, once per poll, and only a reply of that exact shape counts. Halo has not tested this on an X87 (HaloBattery #816)."
+  ],
+  "vendorIds": [
+    3141
+  ],
+  "groups": [
+    {
+      "key": "eweadn:x87",
+      "name": "2.4G Dongle keyboard",
+      "kind": "keyboard",
+      "bindings": [
+        {
+          "pid": 65278,
+          "exchange": "status",
+          "filter": {
+            "page": 65376,
+            "usage": 97,
+            "interface": 3,
+            "productEquals": "2.4G Dongle",
+            "trimProduct": true
+          }
+        }
+      ],
+      "requireSibling": {
+        "page": 65369,
+        "usage": 97,
+        "interface": 4
+      },
+      "order": "enumeration",
+      "selection": "first"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "00 AA 10 18",
+        "length": 33
+      },
+      "readLength": 32,
+      "parser": "reply",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 100,
+      "deadlineMs": 750
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 27,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                85
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                16
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                24
+              ]
+            },
+            {
+              "offset": 3,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 5,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 6,
+              "allowedValues": [
+                0,
+                1
+              ]
+            },
+            {
+              "offset": 7,
+              "allowedValues": [
+                0
+              ]
+            }
+          ],
+          "offsets": [
+            0,
+            1
+          ],
+          "stopOnMatch": false,
+          "level": {
+            "offset": 25,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "offset": 26,
+            "values": [
+              1,
+              2
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

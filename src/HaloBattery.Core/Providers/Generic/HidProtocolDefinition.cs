@@ -61,6 +61,10 @@ public sealed class HidDeviceGroupDefinition
     public bool MergeByReplyIdentity { get; set; }
     public HidReplyIdentity[] ReplyIdentities { get; set; } = [];
     public HidEndpointRanking? Ranking { get; set; }
+    /// <summary>A collection is a candidate only while the same receiver (vendor id, product id and
+    /// product string) also lists this other collection. For a receiver id and product string shared by
+    /// several boards, where a second vendor collection tells one board layout from another (#816).</summary>
+    public HidSiblingCollection? RequireSibling { get; set; }
     public bool RememberCableName { get; set; }
     public HidMissingPolicy OnSilence { get; set; } = HidMissingPolicy.Omit;
     public HidMissingPolicy OnNoIdentity { get; set; } = HidMissingPolicy.Omit;
@@ -84,6 +88,13 @@ public sealed class HidReplyIdentity
     public int? Model { get; set; }
     public required string Key { get; set; }
     public required string Name { get; set; }
+}
+
+public sealed class HidSiblingCollection
+{
+    public required int Page { get; set; }
+    public required int Usage { get; set; }
+    public int? Interface { get; set; }
 }
 
 public sealed class HidEndpointRanking
