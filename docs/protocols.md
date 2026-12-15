@@ -3296,9 +3296,12 @@ board it is asked, and a reply naming a board whose cable answered is dropped
 (the cable wins, since both would carry that board's key). The named board is
 tied to the dongle's HID path: a poll without the dongle, or with it at another
 path, forgets it, so a dongle that comes back paired with another board is
-asked again. A silent
-dongle is asked again after 30 s doubling to 300 s, and its last level stays
-greyed as asleep for up to 30 minutes. The dongle and the cable share the key
+asked again. A silent dongle or cable is asked again after 30 s doubling to
+300 s, and the dongle's last level stays greyed as asleep for up to 30 minutes.
+The delay and the greyed level belong to the HID path that went silent: a
+dongle or cable found at another path (another receiver or board in its place)
+is asked on the next poll, and a dongle that leaves or moves drops its greyed
+level. The dongle and the cable share the key
 of the paired keyboard. A dongle whose product string names URX or Core75 is
 left to the [URX Core75](#urx-core75-24-ghz) VIA reader and never gets these
 frames. Source: BatteryHub `src/drivers/via_dongle.cpp` (from a reverse

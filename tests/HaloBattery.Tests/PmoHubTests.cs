@@ -159,6 +159,92 @@ public sealed class PmoHubTests
         Assert.Equal(["rx", "cable", "rx2"], hid.Opened);
     }
 
+    // Review on #790: dongle A never replies and goes into backoff (it never named a board, so it has
+    // no pairing). Before A's 30 s retry is due it is replaced by a responsive dongle B at another
+    // path: B must be asked on the very next poll, not after A's delay.
+    [Fact]
+    public async Task ReplacedSilentDongleIsAskedOnTheNextPollNotAfterTheOldOnesDelay()
+    {
+        var clock = new BhFakeClock(); var a = new BhScriptHid(clock);
+        var hid = new BhPathTransport(Layout(0x3002, "rx"), new Dictionary<string, IHidDevice> { ["rx"] = a });
+        var provider = new PmoHubProvider(hid, clock);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(3, a.Sent.Count);   // two STARTs and the closing STOP: A is now backing off
+
+        clock.UnixSeconds += 5;   // well inside A's 30 s delay
+        var b = new BhScriptHid(clock, [StartNaming(33, 0x3004)], [Battery(33, 41)], [Stop(33)]);
+        hid.Infos = Layout(0x3002, "rx2");
+        hid.Devices = new Dictionary<string, IHidDevice> { ["rx2"] = b };
+        var s = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pmo:36b0:3004", "PMO Aurora 80", 41, "2.4 GHz receiver", true), (s.Key, s.Name, s.Level, s.Via, s.Online));
+        Assert.Equal(["rx", "rx2"], hid.Opened);
+        Assert.Equal(3, b.Sent.Count);
+    }
+
+    // The intended backoff still holds for the same receiver: a silent dongle at the same path is not
+    // asked again before its 30 s delay, and is asked once it is due.
+    [Fact]
+    public async Task SilentDongleAtTheSamePathStaysInBackoff()
+    {
+        var clock = new BhFakeClock(); var a = new BhScriptHid(clock);
+        var hid = new BhPathTransport(Layout(0x3002, "rx"), new Dictionary<string, IHidDevice> { ["rx"] = a });
+        var provider = new PmoHubProvider(hid, clock);
+        Assert.Empty(await provider.PollAsync());
+        clock.UnixSeconds += 5;
+        Assert.Empty(await provider.PollAsync());
+        clock.UnixSeconds += 5;
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(3, a.Sent.Count);
+        Assert.Equal(["rx"], hid.Opened);
+        clock.UnixSeconds += 30;
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(6, a.Sent.Count);
+        Assert.Equal(["rx", "rx"], hid.Opened);
+    }
+
+    // The held (asleep) reading is the dongle's too: dongle A reported 50 % without naming a 36B0
+    // board, then a silent dongle B takes its place. B must not show A's 50 % as asleep.
+    [Fact]
+    public async Task ReplacedDongleDoesNotInheritTheOldOnesHeldReading()
+    {
+        var clock = new BhFakeClock();
+        var hid = new BhPathTransport(Layout(0x3002, "rx"), new Dictionary<string, IHidDevice>
+        {
+            ["rx"] = new BhScriptHid(clock, [Start(33, paired: false)], [Battery(33, 50)], [Stop(33)]),
+        });
+        var provider = new PmoHubProvider(hid, clock);
+        var first = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pmo:36b0:3002", "PMO Hub keyboard", 50), (first.Key, first.Name, first.Level));
+
+        var b = new BhScriptHid(clock);
+        hid.Infos = Layout(0x3002, "rx2");
+        hid.Devices = new Dictionary<string, IHidDevice> { ["rx2"] = b };
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(3, b.Sent.Count);
+    }
+
+    // Same rule for a cable id: a silent Wave 75 on its cable backs off (no new session at the same
+    // path), but another Wave 75 plugged in at another path before the delay ends is asked at once.
+    [Fact]
+    public async Task SilentCableBacksOffButAnotherBoardOnTheSameIdIsAskedAtOnce()
+    {
+        var clock = new BhFakeClock(); var a = new BhScriptHid(clock);
+        var hid = new BhPathTransport(Layout(0x3009, "cable", "WAVE 75"), new Dictionary<string, IHidDevice> { ["cable"] = a });
+        var provider = new PmoHubProvider(hid, clock);
+        Assert.Empty(await provider.PollAsync());
+        clock.UnixSeconds += 5;
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(3, a.Sent.Count);
+        Assert.Equal(["cable"], hid.Opened);
+
+        clock.UnixSeconds += 5;
+        hid.Infos = Layout(0x3009, "cable2", "WAVE 75");
+        hid.Devices = new Dictionary<string, IHidDevice> { ["cable2"] = new BhScriptHid(clock, [Start(65, paired: false)], [Battery(65, 64)], [Stop(65)]) };
+        var s = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pmo:36b0:3009", 64, "USB cable", true), (s.Key, s.Level, s.Via, s.Online));
+        Assert.Equal(["cable", "cable2"], hid.Opened);
+    }
+
     [Fact]
     public async Task DongleNamingABoardWhoseCableAnsweredIsDroppedForTheCable()
     {
