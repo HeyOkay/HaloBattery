@@ -351,12 +351,27 @@ public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
         await provider.PollAsync(); using var second = new CancellationTokenSource(); fixture.OnRead = () => second.Cancel(); if (bufferedPush) fixture.Inbox.Enqueue(V3Frame(0x21, 2, 90));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.PollAsync(second.Token)); Assert.Equal(2, fixture.Closes);
     }
-    [Fact]
-    public async Task V3ProUsesSameExchangeAndMissingCollectionOpensNothing()
+    [Theory]
+    [InlineData(0x0577, "Razer BlackShark V3 Pro", "razer:0577:")]
+    [InlineData(0x0a55, "Razer BlackShark V3 Pro Xbox", "razer:0a55:")]
+    [InlineData(0x0a4e, "Razer BlackShark V3 Pro Xbox", "razer:0a55:")]
+    public async Task V3ProUsesSameExchangeAndMissingCollectionOpensNothing(ushort pid, string name, string key)
     {
-        var fixture = new Fixture { V3 = true, Entries = V3Entries(0x0577) }; using var provider = new RazerProvider(fixture, fixture.Clock);
-        var status = (await provider.PollAsync()).Single(); Assert.Equal("Razer BlackShark V3 Pro", status.Name); Assert.Equal("razer:0577:", status.Key);
+        var fixture = new Fixture { V3 = true, Entries = V3Entries(pid) }; using var provider = new RazerProvider(fixture, fixture.Clock);
+        var status = (await provider.PollAsync()).Single(); Assert.Equal(name, status.Name); Assert.Equal(key, status.Key);
         fixture.Entries = fixture.Entries.Where(info => info.UsagePage != 0xff14).ToArray(); Assert.Empty(await provider.PollAsync()); Assert.Equal(1, fixture.Opens); Assert.Equal(1, fixture.Closes);
         Assert.Contains("  no ff14:0001 collection among 3", provider.Diagnostics);
+    }
+    [Fact]
+    public async Task V3ProXboxOnBothConnectionsIsOneHeadsetReadOnTheCable()
+    {
+        var receiver = V3Entries(0x0a55); var cable = V3Entries(0x0a4e).Select(info => info with { Path = [..info.Path, 0x32] }).ToArray();
+        var fixture = new Fixture { V3 = true, Entries = receiver }; using var provider = new RazerProvider(fixture, fixture.Clock);
+        string OpenedPath() => Encoding.UTF8.GetString(fixture.Steps.Last(step => step.Operation == HidReplayOperation.OpenPath).Request!);
+        Assert.Equal("razer:0a55:", Assert.Single(await provider.PollAsync()).Key);
+        fixture.Entries = [..receiver, ..cable]; Assert.Equal("razer:0a55:", Assert.Single(await provider.PollAsync()).Key);
+        Assert.Equal(Encoding.UTF8.GetString(cable[3].Path), OpenedPath()); Assert.Equal(1, fixture.Closes);
+        fixture.Entries = receiver; Assert.Equal("razer:0a55:", Assert.Single(await provider.PollAsync()).Key);
+        Assert.Equal(Encoding.UTF8.GetString(receiver[3].Path), OpenedPath()); Assert.Equal(3, fixture.Opens);
     }
 }

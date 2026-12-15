@@ -4,15 +4,7 @@ All notable changes to Halo Battery are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
-
-### Fixed
-
-- With MyDockFinder, the icon colour now matches the colour MyDockFinder uses
-  for its menu bar text, read from its clock. Before, the colour was guessed
-  from the wallpaper and windows, so the icons could be black on a bar with
-  white text, and could flash black for a moment on Start or Alt+Tab (#650).
-  Diagnostics now show which rule set the colour.
+See [pending changes](changelog.d/) for entries awaiting the next release review.
 
 ## [2.1.0] - Unreleased
 

@@ -34,6 +34,7 @@ public sealed partial class ConfigStore
         "playstation_full_mode",
         "time_left",
         "percent_in_icon",
+        "widget_caption",
         "filled_icons",
         "quiet_fullscreen",
         "keep_disconnected",
@@ -79,6 +80,8 @@ public sealed partial class ConfigStore
         ["fluent_menu"] = true,
         ["playstation_full_mode"] = false,
         ["disabled_providers"] = new JsonArray(),
+        // device types that stay off until turned on (ProviderPolicy.OptIn, #40)
+        ["enabled_providers"] = new JsonArray(),
         ["time_left"] = true,
         ["percent_in_icon"] = false,
         ["custom_icons"] = new JsonObject(),
@@ -86,6 +89,7 @@ public sealed partial class ConfigStore
         ["display_mode"] = "widget",
         ["widget_display"] = "one_ring",
         ["widget_size"] = "medium",
+        ["widget_caption"] = false,
         ["widget_animation"] = "focus",
         ["widget_order"] = new JsonArray(),
         ["filled_icons"] = false,
@@ -140,6 +144,7 @@ public sealed partial class ConfigStore
 
             foreach (var (key, value) in saved)
             {
+                if (key == "widget_percent_sign") continue; // Retired test-build option.
                 if (!config.ContainsKey(key))
                 {
                     config[key] = value?.DeepClone();
@@ -331,7 +336,7 @@ public sealed partial class ConfigStore
                 return false;
             }
         }
-        else if (key == "disabled_providers")
+        else if (key is "disabled_providers" or "enabled_providers")
         {
             if (value is not JsonArray)
             {

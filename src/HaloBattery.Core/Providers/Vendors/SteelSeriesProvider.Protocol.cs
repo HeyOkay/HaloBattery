@@ -90,11 +90,24 @@ public sealed partial class SteelSeriesProvider
         var r = ask(NovaProRequest(), r => r.Length >= 16 && r[15] is 1 or 2 or 8);
         return r is null || r[15] == 1 || !ValidLevel(r[6], 8) ? NoReading : (r[6] * 100 / 8, r[15] == 2, true);
     }
+    // Omni status block (BatteryHub steelseries_elite.cpp @ 1f964ae1): [6] headset level (99 reads as full),
+    // [14] 08 = headset linked, [15] 01 = headset off, 02 = charging. Unlinked or off yields no reading.
+    public static (int? Level, bool Charging, bool Online) ParseNovaProOmni(ReadOnlySpan<byte> r)
+    {
+        if (r.Length < 17 || r[0] != 1 || r[1] != 0xb0 || r[14] != 8 || r[15] == 1 || r[6] > 100) return NoReading;
+        return (r[6] >= 99 ? 100 : r[6], r[15] == 2, true);
+    }
+    public static (int? Level, bool Charging, bool Online) ExchangeNovaProOmni(SteelSeriesAsk ask)
+    {
+        var r = ask(NovaProOmniRequest(), r => r.Length >= 17 && r[0] == 1 && r[1] == 0xb0);
+        return r is null ? NoReading : ParseNovaProOmni(r);
+    }
     public static (int? Level, bool Charging, bool Online) Exchange(SteelSeriesClassicExchange exchange, SteelSeriesAsk ask) => exchange switch
     {
         SteelSeriesClassicExchange.Arctis1 => ExchangeArctis1(ask), SteelSeriesClassicExchange.Arctis7_2018 => ExchangeArctis7_2018(ask),
         SteelSeriesClassicExchange.Arctis7 => ExchangeArctis7(ask), SteelSeriesClassicExchange.Arctis9 => ExchangeArctis9(ask),
         SteelSeriesClassicExchange.ProWireless => ExchangeProWireless(ask), SteelSeriesClassicExchange.NovaPro => ExchangeNovaPro(ask),
+        SteelSeriesClassicExchange.NovaProOmni => ExchangeNovaProOmni(ask),
         _ => throw new ArgumentOutOfRangeException(nameof(exchange))
     };
 }

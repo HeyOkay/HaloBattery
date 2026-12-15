@@ -11,7 +11,10 @@ namespace HaloBattery.Core.Providers.Vendors;
 public sealed class HyperXCloud3Provider : IDeviceProvider
 {
     public static IReadOnlyDictionary<ushort, string> Pids { get; } = new Dictionary<ushort, string>
-    { [0x05b7] = "HyperX Cloud III Wireless", [0x0fcc] = "HyperX Cloud III Wireless", [0x0c9d] = "HyperX Cloud III Wireless", [0x0795] = "HyperX Cloud II Core Wireless", [0x0995] = "HyperX Cloud II Core Wireless" };
+    { [0x05b7] = "HyperX Cloud III Wireless", [0x0fcc] = "HyperX Cloud III Wireless", [0x0c9d] = "HyperX Cloud III Wireless", [0x0795] = "HyperX Cloud II Core Wireless", [0x0995] = "HyperX Cloud II Core Wireless",
+      // 069F: another Cloud II Core Wireless id that BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0)
+      // src/drivers/hyperx.cpp at 1f964ae1 reads with this 66 <cmd> exchange (after HyperHeadset); untested there and here.
+      [0x069f] = "HyperX Cloud II Core Wireless" };
     public static IReadOnlyDictionary<ushort, ushort> Canonical { get; } = new Dictionary<ushort, ushort> { [0x05b7] = 0x05b7, [0x0c9d] = 0x05b7, [0x0995] = 0x0995, [0x0795] = 0x0995 };
     private readonly IHidTransport transport;
     private readonly IClock clock;

@@ -28,7 +28,7 @@ public sealed class CorsairTests
     {
         var hid = Substitute.For<IHidTransport>(); var bluetooth = Substitute.For<IBluetoothSnapshotSource>(); var controllers = Substitute.For<IControllerSnapshotSource>();
         var providers = ProviderRegistry.Create(hid: hid, bluetooth: bluetooth, controllers: controllers, phones: () => throw new InvalidOperationException("must remain lazy"));
-        Assert.Equal(127, providers.Count); Assert.Single(providers.OfType<CorsairProvider>());
+        Assert.Equal(153, providers.Count); Assert.Single(providers.OfType<CorsairProvider>());
         Assert.Single(providers, provider => provider.Name == "corsair");
         var names = providers.Select(provider => provider.Name).ToArray(); int position = Array.IndexOf(names, "corsair");
         Assert.Equal("astro", names[position - 1]); Assert.Equal("kraken_v4", names[position + 1]);
@@ -44,8 +44,12 @@ public sealed class CorsairTests
     [InlineData(0x1b7f, 4, 0xff42, 2)]
     [InlineData(0x1ba6, 4, 0xff42, 2)]
     [InlineData(0x1bb5, 4, 0xff00, 1)]
+    [InlineData(0x0a51, 3, 0xffc5, 2)]
     [InlineData(0x0a55, 3, 0xffc5, 2)]
     [InlineData(0x2b42, 1, 0xff42, 2)]
+    [InlineData(0x2a1a, 4, 0xff42, 1)]
+    [InlineData(0x2a1a, 3, 0xff42, 2)]
+    [InlineData(0x2a1a, 3, 0xff13, 1)]
     public async Task UnclaimedPidOrNoticeCollectionNeverReceivesARequest(int pid, int iface, int page, int usage)
     {
         var hid = Substitute.For<IHidTransport>(); var caps = Substitute.For<IGenericHidReportCaps>();
@@ -57,13 +61,134 @@ public sealed class CorsairTests
     [InlineData(0x2a08)]
     [InlineData(0x2a02)]
     [InlineData(0x0a97)]
-    public async Task OrdinaryLegacyPollUsesOnlyFirmwareHeartbeatAndBatteryWithoutModeOrCaps(int pid)
+    public async Task OrdinaryLegacyPollUsesOnlyFirmwareHeartbeatAndBatteryWithoutModeOrCaps(int pid, int iface = 4)
     {
-        var info = Info(pid); var steps = Start(info); AddLegacyHandshake(steps);
+        var info = Info(pid, iface); var steps = Start(info); AddLegacyHandshake(steps);
         steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(810))); steps.Add(Close());
         var caps = Substitute.For<IGenericHidReportCaps>(); var test = new Replay(steps); var result = Assert.Single(await test.Provider(caps).PollAsync());
         Assert.Equal(81, result.Level); Assert.False(result.Charging); Assert.True(result.Online);
+        Assert.Equal(pid != 0x2a1a, result.ChargingKnown);
         Assert.Empty(caps.ReceivedCalls()); test.Complete();
+    }
+
+    // #783: the HS80 MAX v2 (interface 3) also asks property 0x10 after the level, on the same
+    // handle (OpenLinkHub hs80maxV2W updateStats; states from its stats.go).
+    [Theory]
+    [InlineData(0, false, false)]
+    [InlineData(1, true, false)]
+    [InlineData(2, false, false)]
+    [InlineData(3, true, true)]
+    public async Task Hs80MaxV2AsksTheChargeStateAfterTheLevel(int state, bool charging, bool full)
+    {
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps);
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(840)));
+        steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10))); steps.Add(Read(64, 500, LegacyReply((ushort)state))); steps.Add(Close());
+        var caps = Substitute.For<IGenericHidReportCaps>(); var test = new Replay(steps); var r = Assert.Single(await test.Provider(caps).PollAsync());
+        Assert.Equal((84, charging, full, true, true), (r.Level, r.Charging, r.Full, r.ChargingKnown, r.Online));
+        Assert.Empty(caps.ReceivedCalls()); test.Complete();
+    }
+
+    [Fact]
+    public async Task Hs80MaxV2KeepsTheLevelWithChargingUnknownWhenTheChargeAskGetsNoState()
+    {
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps);
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(840)));
+        steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10)));
+        steps.Add(Read(64, 500, LegacyReply(840))); steps.Add(Read(64, 500)); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((84, false, false), (r.Level, r.Charging, r.ChargingKnown)); test.Complete();
+    }
+
+    [Fact]
+    public async Task Hs80MaxV2ChargeReadErrorKeepsTheLevel()
+    {
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps);
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(840)));
+        steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10)) with { Failure = new IOException("removed") }); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((84, false), (r.Level, r.ChargingKnown)); test.Complete();
+    }
+
+    // The level ask on the first try got no reply (null) or a reply that isn't a level (raw 0), so the
+    // provider asked again; the late answer to the first ask can still arrive.
+    private static void AddRetriedLevel(List<HidReplayStep> steps, int? firstRaw, ushort raw)
+    {
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, firstRaw is int f ? LegacyReply((ushort)f) : null));
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(raw)));
+    }
+
+    // Review on #805: with the level answered on the first ask no level answer is outstanding, so a
+    // charge reply whose frame matches the level frame (raw level 1-3, state 1-3) is the state and is
+    // taken. Raw level 1 with state 1 is a nearly empty headset that just started charging.
+    [Theory]
+    [InlineData(1, true, false)]
+    [InlineData(2, false, false)]
+    [InlineData(3, true, true)]
+    public async Task Hs80MaxV2TakesAChargeStateMatchingALevelAnsweredOnTheFirstAsk(int value, bool charging, bool full)
+    {
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps);
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply((ushort)value)));
+        steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10))); steps.Add(Read(64, 500, LegacyReply((ushort)value))); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((0, charging, full, true), (r.Level, r.Charging, r.Full, r.ChargingKnown)); test.Complete();
+    }
+
+    // Review on #805: the 0x10 reply has the level reply's header and no property echo, so a late
+    // level reply of raw 1-3 looks like a state. After a retried level ask, a repeat of the level frame
+    // just read (here raw 2, a 0 % level) is skipped, and the next read supplies the state.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    public async Task Hs80MaxV2SkipsALateRepeatOfALowLevelReplyAfterARetriedLevelAsk(int? firstRaw)
+    {
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps); AddRetriedLevel(steps, firstRaw, 2);
+        steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10)));
+        steps.Add(Read(64, 500, LegacyReply(2))); steps.Add(Read(64, 500, LegacyReply(1))); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((0, true, false, true), (r.Level, r.Charging, r.Full, r.ChargingKnown)); test.Complete();
+    }
+
+    // The documented false negative: after a retried level ask, a real charge state equal to the raw
+    // level (state 1 after raw 1) is skipped as a possible late level reply; with nothing after it,
+    // charging is unknown for this poll.
+    [Fact]
+    public async Task Hs80MaxV2LeavesChargingUnknownWhenTheStateMatchesARetriedLevel()
+    {
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps); AddRetriedLevel(steps, null, 1);
+        steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10)));
+        steps.Add(Read(64, 500, LegacyReply(1))); steps.Add(Read(64, 500)); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((0, false, false), (r.Level, r.Charging, r.ChargingKnown)); test.Complete();
+    }
+
+    // The documented limit: after a retried level ask, a late level reply whose value differs from the
+    // one just read (raw 1 after raw 3) can't be told from a charge reply, so this poll shows charging.
+    [Fact]
+    public async Task Hs80MaxV2TakesALateLowLevelReplyWithANewValueAsTheChargeState()
+    {
+        var info = Info(0x2a1a, 3); var steps = Start(info); AddLegacyHandshake(steps); AddRetriedLevel(steps, null, 3);
+        steps.Add(Read(64, 30)); steps.Add(Send(Legacy(9, 0x10))); steps.Add(Read(64, 500, LegacyReply(1))); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((0, true, false, true), (r.Level, r.Charging, r.Full, r.ChargingKnown)); test.Complete();
+    }
+
+    [Theory]
+    [InlineData(0, 0)] [InlineData(3, 3)] [InlineData(4, null)] [InlineData(840, null)]
+    public void LegacyChargeStateTakesOnlyTheFourStates(int raw, int? expected)
+    {
+        Assert.Equal(expected, CorsairProvider.ParseLegacyChargeState(LegacyReply((ushort)raw)));
+        var refused = LegacyReply((ushort)raw); refused[3] = 5; Assert.Null(CorsairProvider.ParseLegacyChargeState(refused));
+        Assert.False(CorsairProvider.HasLegacyCharge(0x0a97)); Assert.True(CorsairProvider.HasLegacyCharge(0x2a1a));
+    }
+
+    [Fact]
+    public void LegacyChargeRepeatCheckComparesTheWholeSixByteLevelFrame()
+    {
+        Assert.True(CorsairProvider.RepeatsLevelReply(LegacyReply(2), LegacyReply(2)));
+        Assert.False(CorsairProvider.RepeatsLevelReply(LegacyReply(1), LegacyReply(2)));
+        Assert.False(CorsairProvider.RepeatsLevelReply(LegacyReply(2), LegacyReply(0x0102)));
+        var other = LegacyReply(2); other[1] = 0; Assert.False(CorsairProvider.RepeatsLevelReply(other, LegacyReply(2)));
+        Assert.False(CorsairProvider.RepeatsLevelReply(LegacyReply(2).AsSpan(0, 5), LegacyReply(2)));
     }
 
     [Fact]
@@ -152,6 +277,14 @@ public sealed class CorsairTests
     }
 
     [Fact]
+    public async Task VoidEliteReceiver0a51UsesTheSameC964Exchange()
+    {
+        var steps = Start(Info(0x0a51, 3, 0xffc5)); steps.Add(Send([0xc9, 0x64])); steps.Add(Read(64, 500, [0x64, 0, 0x16, 0xb1, 1])); steps.Add(Close());
+        var test = new Replay(steps); var status = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(22, status.Level); Assert.False(status.Charging); Assert.Equal("corsair:void:0a51", status.Key); test.Complete();
+    }
+
+    [Fact]
     public async Task VoidElitePaddedFallbackKeepsSameReadOnlyCommandAfterShortShapeRefusal()
     {
         var steps = Start(Info(0x0a55, 3, 0xffc5)); steps.Add(Send([0xc9, 0x64]) with { Failure = new IOException("wrong output length") });
@@ -208,6 +341,24 @@ public sealed class CorsairTests
     public void BragiRoutesAreTheExactSourcedPerPidOrder(int pid, string hex)
     {
         Assert.Equal(Convert.FromHexString(hex).Select(value => (int)value), CorsairProvider.Routes(pid).Select(value => (int)value));
+    }
+
+    // #764: the reporter's 2B00 receiver lists FF42:0001 on interface 1 and FF42:0002 on interface 2,
+    // with mouse/keyboard collections on 0, 3 and 4. Only FF42:0001 is opened; route 09 is asked the
+    // level twice and then the charge property 10 (2 = on battery).
+    [Fact]
+    public async Task ScimitarEliteSeReceiverIsReadOnItsFf42Collection()
+    {
+        HidDeviceInfo[] infos =
+        [
+            Info(0x2b00, 0, 0x0001, 0x0002, "mouse"), Info(0x2b00, 1, 0xff42, 1, "bragi"), Info(0x2b00, 2, 0xff42, 2, "notice"),
+            Info(0x2b00, 3, 0x0001, 0x0006, "kbd"), Info(0x2b00, 4, 0x000c, 0x0001, "consumer"),
+        ];
+        var steps = new List<HidReplayStep> { Enumerate(infos), Open(infos[1]), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply(780)),
+            Send(Bragi(9, 15)), Read(65, 500, BragiReply(781)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(2)), Close() };
+        var test = new Replay(steps); var result = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(("corsair:2b00", "Corsair Scimitar Elite Wireless SE", 78, false, "mouse"), (result.Key, result.Name, result.Level.GetValueOrDefault(), result.Charging, result.Kind));
+        test.Complete();
     }
 
     [Fact]
