@@ -76,6 +76,10 @@ public sealed class HidDeviceGroupDefinition
     public string? OptionalChargingExchange { get; set; }
     public string CableVia { get; set; } = "";
     public string ReceiverVia { get; set; } = "";
+    // #701: product ids (of the definition's vendors) that a headset shows up as only while it is on
+    // the PC's USB cable. While one is listed, a reading from the group is shown as charging. Its
+    // absence proves nothing (a wall charger), so the reading's own charging state is kept then.
+    public int[] ChargingWhilePresent { get; set; } = [];
 }
 
 public sealed class HidReplyIdentity

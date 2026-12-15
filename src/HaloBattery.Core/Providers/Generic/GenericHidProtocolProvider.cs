@@ -286,12 +286,25 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                 if (group.EmitAll) continue;
                 if (first is null) { if (omitMissing) continue; AddMissing(result, group, count == 0 ? group.OnNoEligible : group.OnSilence, count != 0); continue; }
                 if (!group.CacheLastAnswer) Remember(group, firstBinding!, firstInfo, first);
-                result.Add(Status(group, firstBinding!, first, firstInfo));
+                result.Add(WithPresenceCharging(group, infos, Status(group, firstBinding!, first, firstInfo)));
             }
             cancellationToken.ThrowIfCancellationRequested();
             return result;
         }
         finally { pollGate.Release(); }
+    }
+
+    /// <summary>#701: a reading counts as charging while one of the group's
+    /// <see cref="HidDeviceGroupDefinition.ChargingWhilePresent"/> ids is listed (infos hold only the
+    /// definition's vendors). That device is only looked for in the list; it is never opened or asked.
+    /// Only a reading reaches here: a headset that is off gives none, so it is never made charging.</summary>
+    private DeviceStatus WithPresenceCharging(HidDeviceGroupDefinition group, IReadOnlyList<HidDeviceInfo> infos, DeviceStatus status)
+    {
+        if (group.ChargingWhilePresent.Length == 0) return status;
+        var cable = infos.FirstOrDefault(info => group.ChargingWhilePresent.Contains(info.ProductId));
+        if (cable is null) return status;
+        Note($"{group.Name}: {cable.VendorId:x4}:{cable.ProductId:x4} is listed, so the headset is on the PC's USB cable: charging");
+        return status with { Charging = true, ChargingKnown = true };
     }
 
     private static void AddStatus(List<DeviceStatus> output, HidDeviceGroupDefinition group, DeviceStatus status)
