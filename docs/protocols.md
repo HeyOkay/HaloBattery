@@ -3217,6 +3217,17 @@ receiver (grouped by the device instance in its HID path) has its own limits and
 get their instance appended. Source: BatteryHub `src/drivers/hyperx.cpp` and
 `hyperx_stinger2_gate.h`; untested there.
 
+Keys follow the receiver's device instance for as long as the app runs. A receiver that was
+given a suffixed key keeps it after the plain-key holder is unplugged, and the holder gets the
+plain key back when it returns. The plain key moves to another instance only while no receiver
+has been given a suffixed key, so a single receiver moved to another USB port (Windows gives
+it a new instance) keeps its settings and history. Once a second receiver has been seen, the
+plain key stays reserved for its holder until the app exits: a receiver attached while the
+holder is unplugged gets its own suffixed key. The instance is the only identity the receiver
+offers, so two limits remain. The holder moved to another port after a second receiver was
+seen is treated as a new receiver and gets a suffixed key until the next start. After a
+restart, the first receiver seen gets the plain key, whichever one held it before.
+
 ### HyperX ids on existing readers
 
 - Cloud Flight for PlayStation `03f0:0c8c`: the Cloud II Wireless request on `ff90:0303`

@@ -544,6 +544,7 @@ public sealed class BhHeadsetBrandsTests
     private const string Stinger2A = @"\\?\hid#vid_03f0&pid_0d93&mi_03&col02#8&1a2b3c4d&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}";
     private const string Stinger2A2 = @"\\?\hid#vid_03f0&pid_0d93&mi_03&col03#8&1a2b3c4d&0&0002#{4d1e55b2-f16f-11cf-88cb-001111000030}";
     private const string Stinger2B = @"\\?\hid#vid_03f0&pid_0d93&mi_03&col02#8&5e6f7a8b&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+    private const string Stinger2C = @"\\?\hid#vid_03f0&pid_0d93&mi_03&col02#8&9c0d1e2f&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}";
     private static HxFactory Stinger2ByPath(BhPortClock clock, Func<string, byte?> level) => new((path, frame) =>
     {
         if (level(path) is not { } value) return (52, []);
@@ -628,6 +629,31 @@ public sealed class BhHeadsetBrandsTests
         UnplugStinger2(transport, Stinger2B);
         transport.Clock.Now += 61;
         Assert.Equal([("hyperx:0d93:8&1a2b3c4d&0", 80)], Stinger2Keys(await provider.PollAsync()));
+    }
+
+    [Fact]
+    public async Task Stinger2NewReceiverAttachedWhileThePlainKeyHolderIsUnpluggedGetsItsOwnKey()
+    {
+        // Review on #788: with A on the plain key, B on its suffix and A unplugged, a newly attached C took A's plain
+        // key (and A's settings and history), and A came back on a suffix. Replay A+B -> B -> B+C -> A+B+C.
+        var transport = new BhPortTransport(Info(0x03f0, 0x0d93, Stinger2A, 0xff90, 0x303, 3), Info(0x03f0, 0x0d93, Stinger2B, 0xff90, 0x303, 3));
+        var factory = Stinger2ByPath(transport.Clock, path => path == Stinger2A ? (byte)80 : path == Stinger2B ? (byte)55 : (byte)33);
+        var provider = new HyperXProvider(transport, transport.Clock, factory);
+        Assert.Equal([("hyperx:0d93", 80), ("hyperx:0d93:8&5e6f7a8b&0", 55)], Stinger2Keys(await provider.PollAsync()));
+        UnplugStinger2(transport, Stinger2A);
+        transport.Clock.Now += 61;
+        Assert.Equal([("hyperx:0d93:8&5e6f7a8b&0", 55)], Stinger2Keys(await provider.PollAsync()));
+        // C attached while A is away: after settling it is read on its own suffixed key, never on A's plain one.
+        transport.Infos.Add(Info(0x03f0, 0x0d93, Stinger2C, 0xff90, 0x303, 3));
+        Assert.Equal([("hyperx:0d93:8&5e6f7a8b&0", 55)], Stinger2Keys(await provider.PollAsync()));
+        transport.Clock.Now += 16;
+        Assert.Equal([("hyperx:0d93:8&5e6f7a8b&0", 55), ("hyperx:0d93:8&9c0d1e2f&0", 33)], Stinger2Keys(await provider.PollAsync()));
+        // A returns: it gets its plain key back, and B and C keep theirs.
+        transport.Infos.Add(Info(0x03f0, 0x0d93, Stinger2A, 0xff90, 0x303, 3));
+        transport.Clock.Now += 61;
+        Assert.Equal([("hyperx:0d93:8&5e6f7a8b&0", 55), ("hyperx:0d93:8&9c0d1e2f&0", 33)], Stinger2Keys(await provider.PollAsync()));
+        transport.Clock.Now += 16;
+        Assert.Equal([("hyperx:0d93", 80), ("hyperx:0d93:8&5e6f7a8b&0", 55), ("hyperx:0d93:8&9c0d1e2f&0", 33)], Stinger2Keys(await provider.PollAsync()));
     }
 
     [Fact]

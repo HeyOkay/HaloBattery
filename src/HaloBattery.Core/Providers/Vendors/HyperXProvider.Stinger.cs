@@ -168,13 +168,15 @@ public sealed partial class HyperXProvider
         // the list (review on #788): one receiver holds the plain key, so a single receiver's key is the same as
         // before, and every other receiver gets its instance appended and keeps that key for as long as the app runs,
         // also after the plain-key holder is unplugged, so it never takes over the holder's settings or history.
-        // While the holder is gone, the plain key goes to a receiver that has no key yet (the same receiver in
-        // another USB port gets a new instance); the holder gets it back when it returns and nobody took it.
+        // The plain key moves to another receiver only while no receiver has been given a suffixed key: a lone
+        // receiver moved to another USB port gets a new instance and still has to find its settings. Once a second
+        // receiver is known, the plain key stays reserved for its holder, so a receiver attached while the holder is
+        // unplugged gets its own suffixed key instead of the holder's settings and history (review on #788).
         // Only the instance identifies a receiver, so after a restart the first receiver seen holds the plain key.
         var receivers = infos.Where(d => d.ProductId == Stinger2ProductId && d.UsagePage == 0xff90 && d.Usage == 0x303)
             .GroupBy(d => Stinger2Receiver(d.Path), StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).ToArray();
         bool appRunning = stinger2.StartPoll(receivers.Select(g => g.Key));
-        if (stinger2PlainReceiver is null || !receivers.Any(g => g.Key == stinger2PlainReceiver))
+        if (stinger2PlainReceiver is null || (stinger2Suffixed.Count == 0 && !receivers.Any(g => g.Key == stinger2PlainReceiver)))
             stinger2PlainReceiver = receivers.Select(g => g.Key).FirstOrDefault(r => !stinger2Suffixed.Contains(r)) ?? stinger2PlainReceiver;
         for (int i = 0; i < receivers.Length; i++)
         {
