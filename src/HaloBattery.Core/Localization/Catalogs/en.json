@@ -60,6 +60,7 @@
     "level.empty": "empty",
     "level.full": "full",
     "level.good": "good",
+    "level.high": "high",
     "level.low": "low",
     "level.medium": "medium",
     "menu.controller_logo": "Controller logo",

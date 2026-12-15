@@ -67,7 +67,7 @@ public sealed class SonyInzoneMouseTests
 
     [Theory]
     [InlineData(0, 15, "low")]
-    [InlineData(1, 40, "moderate")]
+    [InlineData(1, 40, "medium")]
     [InlineData(2, 65, "good")]
     [InlineData(3, 90, "high")]
     public async Task TheDongleIsAskedForBatteryThenChargeOnItsVendorCollectionOnly(int grade, int percent, string name)
@@ -91,6 +91,39 @@ public sealed class SonyInzoneMouseTests
         var t = new Transport(); t.Add(0x0faf, "dongle", new Mouse { Grade = 1, Charge = 1 });
         var got = Assert.Single(await Provider(t).PollAsync());
         Assert.Equal((true, true), (got.Charging, got.ChargingKnown));
+        Assert.Equal("about 40% (medium), charging", got.Approx);
+        Assert.Equal(true, got.UiParams["charging"]);
+    }
+
+    // #730: in a non-English Halo the "moderate" and "high" steps had no "level.<name>" key, so the
+    // tooltip threw and the widget showed "No devices found" (zh-TW) next to a working reading.
+    public static TheoryData<string, int, int> EveryLanguageAndStep()
+    {
+        var data = new TheoryData<string, int, int>();
+        foreach (var language in new[] { "de", "en", "es", "fr", "ja", "kk", "pl", "pt", "ru", "uk", "zh-CN", "zh-TW" })
+            for (int grade = 0; grade < 4; grade++) for (int charge = 0; charge < 2; charge++) data.Add(language, grade, charge);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryLanguageAndStep))]
+    public async Task EveryStepHasATooltipInEveryLanguage(string language, int grade, int charge)
+    {
+        var t = new Transport(); t.Add(0x0faf, "dongle", new Mouse { Grade = grade, Charge = charge });
+        var got = Assert.Single(await Provider(t).PollAsync());
+        var localizer = new HaloBattery.Core.Localization.Localizer();
+        string text = HaloBattery.Core.Localization.Localizer.Tooltip(localizer.Describe(got, got.Name, "", language));
+        string step = localizer.Translate("level." + got.UiParams["grade"], language);
+        Assert.Contains(step, text, StringComparison.Ordinal);
+        if (charge == 1) Assert.Contains(localizer.Translate("state.charging", language, parameters: new Dictionary<string, object?> { ["state"] = "" }).Trim(' ', ',', '，', '、'), text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStepNameWithoutACatalogKeyKeepsItsWordInsteadOfThrowing()
+    {
+        var status = new HaloBattery.Core.Abstractions.DeviceStatus("x", "Mouse", 40, Approx: "about 40% (moderate)", UiMessage: "state.approx_grade",
+            UiParams: new Dictionary<string, object?> { ["level"] = 40, ["grade"] = "moderate" });
+        Assert.Contains("moderate", new HaloBattery.Core.Localization.Localizer().Describe(status, "Mouse", "", "zh-TW"), StringComparison.Ordinal);
     }
 
     [Fact]

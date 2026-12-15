@@ -60,6 +60,7 @@
     "level.empty": "vazia",
     "level.full": "cheia",
     "level.good": "boa",
+    "level.high": "alto",
     "level.low": "baixa",
     "level.medium": "m\u00e9dia",
     "menu.controller_logo": "Logotipo do controle",

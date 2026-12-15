@@ -12,6 +12,8 @@ namespace HaloBattery.Core.Providers.Vendors;
 // without a report ID:
 //   [0] command (A0 get, 99 notification from the mouse)  [1] index  [2] packet  [3] length  [4..] data
 //   GET 04 currentBatteryInfo -> data[0]: 0 low, 1 moderate, 2 good, 3 high (no percentage)
+//   (shown as low / medium / good / high: the step names are the catalogs' "level.<name>" keys, and a
+//   name without a key made every non-English tooltip throw, which emptied the widget in #730)
 //   GET 09 chargeStatus       -> data[0]: 1 charging
 //   notifications 99 03 (battery) and 99 02 (charge state) carry the same values.
 // Only these two gets are sent. The dongle stays silent while the mouse is off, asleep or on its
@@ -26,7 +28,7 @@ public sealed class SonyInzoneMouseProvider(IHidTransport transport, IClock? clo
     public const int ReportSize = 64;
     public const double AnswerTimeout = 1.0, KeepAsleep = 300;
     // Sony's four steps, shown as "about" a level, like other coarse readings (Logitech, XInput).
-    private static readonly (int Percent, string Grade)[] Grades = [(15, "low"), (40, "moderate"), (65, "good"), (90, "high")];
+    private static readonly (int Percent, string Grade)[] Grades = [(15, "low"), (40, "medium"), (65, "good"), (90, "high")];
     private readonly IClock clock = clock ?? new SystemClock();
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
@@ -107,9 +109,10 @@ public sealed class SonyInzoneMouseProvider(IHidTransport transport, IClock? clo
     private static DeviceStatus Status(int grade, bool charging, bool chargingKnown, bool online, string via)
     {
         var (percent, name) = Grades[grade];
-        return new(Key, DisplayName, percent, online && charging, online, "sony_inzone", $"about {percent}% ({name})", "mouse", via,
+        bool shownCharging = online && charging;
+        return new(Key, DisplayName, percent, shownCharging, online, "sony_inzone", $"about {percent}% ({name})" + (shownCharging ? ", charging" : ""), "mouse", via,
             ChargingKnown: online && chargingKnown, Asleep: !online, UiMessage: "state.approx_grade",
-            UiParams: new Dictionary<string, object?> { ["level"] = percent, ["grade"] = name });
+            UiParams: new Dictionary<string, object?> { ["level"] = percent, ["grade"] = name, ["charging"] = shownCharging });
     }
 
     // Each id's own vendor collection (#730): the dongle's FF90:FF00, the cable's FF00:0001.

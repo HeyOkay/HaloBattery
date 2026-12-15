@@ -60,6 +60,7 @@
     "level.empty": "vac\u00edo",
     "level.full": "lleno",
     "level.good": "bueno",
+    "level.high": "alto",
     "level.low": "bajo",
     "level.medium": "medio",
     "menu.controller_logo": "Logotipo del mando",
