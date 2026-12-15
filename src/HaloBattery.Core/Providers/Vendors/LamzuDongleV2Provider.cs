@@ -18,9 +18,11 @@ namespace HaloBattery.Core.Providers.Vendors;
 // reporter's "LAMZU Maya X V2", same ffff:0000-on-interface-2 layout), Maya 0050, Maya M 0052,
 // Orcus V2 0056, LX11 0058 and Inca V2 005A. A cable is read with the same exchange under its
 // own icon (lamzu:37b0<pid>). The dongle is always asked as well. No pairing bytes are known, so
-// a cable takes the Orbital icon only on the handoff the #766 reporter saw: exactly one cable
-// answers while an Orbital dongle is plugged in and gives no reply in the same poll. A dongle
-// that answers is another mouse; two answering cables can't say which one left the dongle.
+// a cable takes the Orbital icon only on the handoff the #766 reporter saw: the dongle answered,
+// then the cable (by its HID path) appeared in the same poll the dongle went silent or the next
+// one, and it is the only cable that did. That is evidence, not proof, of pairing. A cable that
+// was already plugged in while the dongle answered is another mouse and keeps its own icon when
+// the dongle later goes silent (#810 review); so does any cable once the dongle answers next to it.
 public sealed class LamzuDongleV2Provider(IHidTransport transport, IClock? clock = null) : IDeviceProvider
 {
     public const ushort VendorId = 0x37b0, OrbitalDongle = 0x0048;
@@ -43,6 +45,12 @@ public sealed class LamzuDongleV2Provider(IHidTransport transport, IClock? clock
     // From: the id whose reading this is, so a cable moving between its own icon and the Orbital one
     // leaves no greyed copy behind.
     private readonly Dictionary<string, (string Name, int Level, bool Charging, double When, ushort From)> last = new(StringComparer.Ordinal);
+    // Handoff evidence, keyed to each device's battery-collection path and committed only at the end of a
+    // poll whose enumeration worked: the dongle's path and the poll it last answered in, and per cable the
+    // poll it first appeared in and, from its first answer on, whether it is the dongle's mouse.
+    private long polls;
+    private (string Path, long? Answered)? dongle;
+    private Dictionary<string, (long Seen, bool? Handoff)> cables = new(StringComparer.Ordinal);
     public string Name => "lamzu";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public (string Name, int Level, bool Charging, double When)? SnapshotState(string key = OrbitalKey) => last.TryGetValue(key, out var v) ? (v.Name, v.Level, v.Charging, v.When) : null;
@@ -81,23 +89,42 @@ public sealed class LamzuDongleV2Provider(IHidTransport transport, IClock? clock
     {
         diagnostics.Clear(); token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(VendorId); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
-        token.ThrowIfCancellationRequested(); var groups = infos.Where(d => Names.ContainsKey(d.ProductId)).GroupBy(d => d.ProductId).ToArray();
-        if (groups.Length == 0) return [];
-        var result = new List<DeviceStatus>(); var answered = new List<(ushort Pid, int Level, bool Charging)>(); bool dongleSilent = false;
+        token.ThrowIfCancellationRequested(); long poll = polls + 1; var groups = infos.Where(d => Names.ContainsKey(d.ProductId)).GroupBy(d => d.ProductId).ToArray();
+        if (groups.Length == 0) { polls = poll; dongle = null; cables = new(StringComparer.Ordinal); return []; }
+        var result = new List<DeviceStatus>(); var answered = new List<(ushort Pid, string Path, int Level, bool Charging)>();
+        var seen = new Dictionary<string, (long Seen, bool? Handoff)>(StringComparer.Ordinal); string? donglePath = null; bool dongleSilent = false, dongleAnswered = false;
         // Every id is asked, the dongle too: a cable answering says nothing about the dongle's mouse.
         foreach (var group in groups.OrderBy(g => !IsCable(g.Key)).ThenBy(g => g.Key))
         {
             diagnostics.Add($"[Lamzu Orbital] pid=37b0:{group.Key:x4} '{(group.First().Product ?? "").Trim()}'");
             var endpoint = LamzuProvider.VendorCollection(group.ToArray()); if (endpoint is null) { diagnostics.Add("  no interface 2 collection with usage page ffff: nothing sent"); continue; }
+            string path = Convert.ToHexString(endpoint.Path);
+            if (IsCable(group.Key)) seen[path] = cables.TryGetValue(path, out var known) ? known : (poll, null); else donglePath = path;
             var reading = await Read(endpoint.Path, token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
-            if (reading is { } r) answered.Add((group.Key, r.Level, r.Charging)); else if (!IsCable(group.Key)) dongleSilent = true;
+            if (reading is { } r) { answered.Add((group.Key, path, r.Level, r.Charging)); if (!IsCable(group.Key)) dongleAnswered = true; }
+            else if (!IsCable(group.Key)) dongleSilent = true;
         }
-        // The observed same-mouse handoff (#766): the one answering cable takes the silent dongle's icon.
-        bool fold = dongleSilent && answered.Count(a => IsCable(a.Pid)) == 1;
-        if (fold) diagnostics.Add("  one cable answered and the Orbital dongle went silent: the cable is shown on the dongle's icon");
-        foreach (var (pid, level, charging) in answered)
+        // The dongle's last answer counts only while it is the same dongle. A dongle that answers next to a
+        // cable, or that left or changed path, ends any cable's claim on its icon.
+        long? live = dongle is { } before && before.Path == donglePath ? before.Answered : null;
+        if (dongleAnswered || dongle?.Path != donglePath) foreach (var (p, c) in seen.ToArray()) if (c.Handoff == true) seen[p] = (c.Seen, false);
+        // The observed handoff (#766): the dongle was answering, then this cable appeared in the poll the dongle
+        // went silent or the next one (it was never plugged in while the dongle answered). A cable that was
+        // already there while the dongle answered is another mouse (#810 review). Decided once, at the cable's
+        // first answer; two such cables at once can't say which one left the dongle, so neither takes it.
+        var deciding = answered.Where(a => IsCable(a.Pid) && seen[a.Path].Handoff is null).Select(a => a.Path).ToArray();
+        var evidenced = deciding.Where(p => dongleSilent && live is { } l && l < seen[p].Seen && seen[p].Seen - l <= 2).ToArray();
+        bool taken = seen.Values.Any(c => c.Handoff == true);
+        foreach (var p in deciding)
         {
-            string name = Names[pid], key = fold && IsCable(pid) ? OrbitalKey : KeyFor(pid);
+            bool handoff = !taken && evidenced.Length == 1 && evidenced[0] == p; seen[p] = (seen[p].Seen, handoff);
+            diagnostics.Add(handoff ? "  a cable appeared as the Orbital dongle went silent: the cable is shown on the dongle's icon"
+                : "  a cable answered without a handoff from the Orbital dongle: it keeps its own icon");
+        }
+        foreach (var (pid, path, level, charging) in answered)
+        {
+            bool fold = IsCable(pid) && dongleSilent && seen[path].Handoff == true;
+            string name = Names[pid], key = fold ? OrbitalKey : KeyFor(pid);
             if (IsCable(pid)) { string left = key == OrbitalKey ? KeyFor(pid) : OrbitalKey; if (last.TryGetValue(left, out var gone) && gone.From == pid) last.Remove(left); }
             last[key] = (name, level, charging, clock.UnixSeconds, pid);
             result.Add(new(key, name, level, charging, true, Name, Kind: "mouse"));
@@ -106,6 +133,7 @@ public sealed class LamzuDongleV2Provider(IHidTransport transport, IClock? clock
         foreach (var key in groups.Select(g => KeyFor(g.Key)).Distinct())
             if (result.All(r => r.Key != key) && last.TryGetValue(key, out var old) && clock.UnixSeconds - old.When < 300)
                 result.Add(new(key, old.Name, old.Level, old.Charging, false, Name, Kind: "mouse", Asleep: true));
+        polls = poll; cables = seen; dongle = donglePath is null ? null : (donglePath, dongleAnswered ? poll : live);
         return result;
     }
 }
