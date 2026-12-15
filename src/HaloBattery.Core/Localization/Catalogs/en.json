@@ -266,7 +266,7 @@
     "rename.title": "Halo Battery - Rename",
     "settings.about": "About",
     "settings.advanced": "Advanced",
-    "settings.airpods_hint": "Shows AirPods earbuds and case from the battery they broadcast over Bluetooth, in 10% steps. Listen only; AirPods of the same model nearby may show instead of yours.",
+    "settings.airpods_hint": "Shows AirPods earbuds and case from the battery they broadcast over Bluetooth, in 10% steps, only while AirPods of that model are connected to this PC. Listen only; another pair of the same model nearby may still show instead of yours.",
     "settings.all_devices": "All devices",
     "settings.appearance": "Appearance",
     "settings.application": "Application",

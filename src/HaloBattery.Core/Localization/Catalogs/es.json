@@ -266,7 +266,7 @@
     "rename.title": "Halo Battery - Cambiar nombre",
     "settings.about": "Acerca de",
     "settings.advanced": "Avanzado",
-    "settings.airpods_hint": "Muestra los auriculares AirPods y su estuche a partir de la bater\u00eda que emiten por Bluetooth, en pasos del 10 %. Solo escucha; unos AirPods del mismo modelo cercanos pueden aparecer en lugar de los tuyos.",
+    "settings.airpods_hint": "Muestra los auriculares AirPods y su estuche a partir de la bater\u00eda que emiten por Bluetooth, en pasos del 10 %, solo mientras unos AirPods de ese modelo est\u00e9n conectados a este PC. Solo escucha; otros AirPods del mismo modelo cercanos a\u00fan pueden aparecer en lugar de los tuyos.",
     "settings.all_devices": "Todos los dispositivos",
     "settings.appearance": "Apariencia",
     "settings.application": "Aplicaci\u00f3n",

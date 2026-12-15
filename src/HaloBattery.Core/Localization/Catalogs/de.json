@@ -266,7 +266,7 @@
     "rename.title": "Halo Battery - Umbenennen",
     "settings.about": "Info",
     "settings.advanced": "Erweitert",
-    "settings.airpods_hint": "Zeigt AirPods-Ohrh\u00f6rer und -Ladecase anhand des Akkustands, den sie \u00fcber Bluetooth senden, in 10-%-Schritten. Nur Mith\u00f6ren; AirPods desselben Modells in der N\u00e4he k\u00f6nnen statt Ihrer angezeigt werden.",
+    "settings.airpods_hint": "Zeigt AirPods-Ohrh\u00f6rer und -Ladecase anhand des Akkustands, den sie \u00fcber Bluetooth senden, in 10-%-Schritten, nur solange AirPods dieses Modells mit diesem PC verbunden sind. Nur Mith\u00f6ren; andere AirPods desselben Modells in der N\u00e4he k\u00f6nnen trotzdem statt Ihrer angezeigt werden.",
     "settings.all_devices": "Alle Ger\u00e4te",
     "settings.appearance": "Darstellung",
     "settings.application": "Anwendung",

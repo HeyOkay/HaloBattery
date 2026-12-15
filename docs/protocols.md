@@ -2144,7 +2144,8 @@ prerequisites or interchangeable backend choices. Sources:
 
 ### AirPods (experimental)
 
-**Connection:** Bluetooth LE advertisement - listen only, no pairing to the PC needed.
+**Connection:** Bluetooth LE advertisement - listen only; shown only while AirPods of the same
+model are connected to this PC.
 **Off until turned on:** Settings > Advanced > Compatibility > AirPods (experimental).
 
 AirPods give Windows no battery at all (no HID collection, no Bluetooth battery property), so
@@ -2184,9 +2185,35 @@ in the closed case the advertisements stop; the last reading stays greyed after 
 is dropped after 30 minutes. Advertisements are public, so another pair of the same model
 nearby looks exactly like yours: anything weaker than -70 dBm is ignored, of several pairs of
 one model the strongest is used (within a 20-second window), and a case level is only ever
-shown beside the pair that reported it. That is why the reader is experimental and off by
-default. For the same reason Diagnostics list what was decoded and how strong it was, never
-the sender's Bluetooth address or its raw advertisement: the winning pair may be a bystander's.
+shown beside the pair that reported it. For the same reason Diagnostics list what was decoded
+and how strong it was, never the sender's Bluetooth address or its raw advertisement: the
+winning pair may be a bystander's.
+
+**Only while your own AirPods are connected.** An advertisement is kept only while the
+Windows Bluetooth reader's last list of devices connected to this PC (at most 240 seconds old)
+holds AirPods of the same model. The model comes from the Device ID record the AirPods gave
+Windows when they paired: Windows puts it into the instance id of their Bluetooth Classic
+profile nodes, `BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&2014\7&...`
+(source `0001` = a Bluetooth SIG company id, vendor `004C` = Apple, product `2014` = AirPods Pro
+2), and that product id is the advertisement's model id (bytes 3-4). A node with
+`_LOCALMFG&` or Apple's USB vendor id (`_VID&000205AC_`) gives no product. With no AirPods
+connected here, AirPods of another model connected, or no recent list (the Bluetooth device
+type turned off, or not read yet), every advertisement is ignored and counted in Diagnostics
+("AirPods 3 heard, but no AirPods 3 connected to this PC"), so a stranger's AirPods never make
+an entry. When your AirPods disconnect, nothing new is let in and the last reading follows the
+usual hold (greyed after 60 seconds, dropped after 30 minutes). After sleep or turning the
+reader off, the list read before is not used again until the Bluetooth reader publishes a newer
+one. What remains: while your AirPods are connected, another pair of the same model nearby
+that is stronger can still win. The rule and the instance-id fact come from qu1ncky/BatteryTray
+`src/providers/bluetooth/windows.rs` and `src/providers/bluetooth/advertisements.rs` @0d0cb99
+(MIT), which listens only while paired earbuds of that model are connected; their AirPods path
+is marked "Supported", not hardware-tested, and nobody has checked the instance-id format on
+hardware for Halo either. The reader stays experimental and off by default.
+
+Beats earbuds are still not read: BatteryTray lists seven Beats earbud models (Powerbeats Pro,
+Studio Buds, Fit Pro and others) with the same layout, while our parser was written on the note
+that Beats use the nibbles differently. Neither app has tested a Beats model on hardware, so
+they stay out until someone with Beats earbuds can compare.
 
 **Listening.** Both earbud readers share one passive watcher
 ([`BleAdvertisementHub.cs`](../src/HaloBattery.Core/Transport/BleAdvertisementHub.cs)). It runs
