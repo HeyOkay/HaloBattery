@@ -246,8 +246,11 @@ public sealed class InphicProvider : IDeviceProvider
             int? seen = model.TryGetValue(pid, out int code) ? code : null;
             int? shownBefore = owner.TryGetValue(icon, out int ownerCode) ? ownerCode : null;
             if (reading.Level is not null) last[icon] = (reading.Level, stamp);
-            // a frame with no level: heartbeat, unless the kept level is another model's (PR #715 review)
-            else if (haveLast && (shownBefore == seen || !OneCodePerMouse(icon))) last[icon] = (old.Level, stamp);
+            // a frame with no level: heartbeat, unless the kept level is another model's (PR #715 review).
+            // On fa65 the In9 Pro changes its code with the frame type, so a code change alone is no
+            // new mouse there; a code naming another model is (a re-paired Attack Shark V3 Pro's
+            // level must not stay under the In9 Pro's name, PR #829 review).
+            else if (haveLast && (shownBefore == seen || !OneCodePerMouse(icon) && NameOf(icon, shownBefore, name) == NameOf(icon, seen, name))) last[icon] = (old.Level, stamp);
             else last[icon] = (null, stamp);
             if (seen is int current) owner[icon] = current; else owner.Remove(icon);
             charging[icon] = reading.Charging;

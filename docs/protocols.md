@@ -4313,6 +4313,10 @@ mice), from the same file:
   id of a report-07 mouse in the table, the icon takes that model's name (also on the generic
   `1214` receiver); the key and its history stay the receiver's. An unknown id, a receiver id, the
   V700DIY-98 keyboard, the older `bb b0` mice and the original VT9 Pro's cable leave the table name.
+  The last level is kept together with the name of the reading it came from, so a greyed row never
+  shows one mouse's level under another's name. When a report names another model than the one the
+  kept level belongs to (the receiver was paired with another mouse), that level is dropped, also
+  when the new mouse has no level yet; a report without a known paired id keeps it.
 
 Not taken: BatteryTray's rule that a VT9 on its cable reporting "charging, 1 %" (power switch off)
 has no level, its check that the link nibble is at most 2, and its `7f` = "charging, level not
@@ -4334,7 +4338,10 @@ Plus, `ea` V3, `0e` G3 Pro, `3d` Delux M900 Mini, `92` Inphic IN6 SE, `42` Inphi
 MAMBASNAKE M3. The icon is named after the model the code is listed for. An on-battery level of
 these codes counts only once two frames in a row agree, as for the BatteryHub codes above. Event
 byte `41` is also accepted for `66`, and `43` only for `05`. A level up to 10 from `85` is not shown:
-its `10` sibling counts in tens (BatteryTray's rule).
+its `10` sibling counts in tens (BatteryTray's rule). On `fa65` a frame with no level keeps the last
+level only while its code names the same model as the code that left it (the In9 Pro's own codes
+`95`/`90`/`93`/`99` count as one model, since it changes the code with the frame type): an In9 Pro
+charging frame after an Attack Shark V3 Pro's reading shows no level instead of the V3 Pro's.
 
 State `02` (cable or dock): BatteryTray says the level byte is frozen there and shows none. For the
 codes above Halo reads `02` as charging without taking that byte, so the last on-battery level stays

@@ -230,7 +230,7 @@ public sealed class RapooProvider : IDeviceProvider
     {
         token.ThrowIfCancellationRequested(); diagnostics.Clear(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(0x24ae); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
-        token.ThrowIfCancellationRequested(); var found = new Dictionary<string, List<(int? Level, bool Charging, string Name, string Kind)>>(StringComparer.Ordinal);
+        token.ThrowIfCancellationRequested(); var found = new Dictionary<string, List<(int? Level, bool Charging, string Name, string Kind, bool Paired)>>(StringComparer.Ordinal);
         bool cableSeen = false, receiverSeen = false; var vt9Heard = new Dictionary<ushort, (int? Level, bool Charging)>();
         int vt9PathsLeft = Vt9MaxPathsPerPoll; bool cableEnumerated = Vt9ProCandidates(infos, Vt9ProCable).Count != 0;
         foreach (var item in Pids)
@@ -240,7 +240,7 @@ public sealed class RapooProvider : IDeviceProvider
             if (pid == Vt9ProCable) cableSeen = mine.Length != 0;
             if (pid == Vt9ProReceiver) receiverSeen = mine.Length != 0;
             if (mine.Length == 0) { if (pid == Vt9ProReceiver) { last.Remove("rapoo:185a"); chosen.Remove(pid); quiet.Remove(pid); } continue; }
-            // TryAdd: a name taken from the paired-mouse id below stays for the greyed reading
+            // TryAdd: the name stored with the last level (below) stays for the greyed reading
             string key = $"rapoo:{item.Value.Logical:x4}"; meta.TryAdd(key, (item.Value.Name, item.Value.Kind)); diagnostics.Add($"[Rapoo] pid={pid:x4} '{item.Value.Name}' '{(mine[0].Product ?? "").Trim()}'");
             var order = vt9 ? mine : Candidates(mine).ToArray(); chosen.TryGetValue(pid, out var knownPath); if (knownPath is { Length: > 0 }) order = order.OrderBy(d => !d.Path.AsSpan().SequenceEqual(knownPath)).ToArray();
             // VT9_PRO_MAX_PATHS = MAX_CANDIDATES = 3 (0002 twice + 000e, #109)
@@ -261,13 +261,9 @@ public sealed class RapooProvider : IDeviceProvider
                 quiet[pid] = 0; if (vt9) vt9Heard[pid] = (reading.Level, reading.Charging);
                 // The report names the paired mouse (bytes 13-14): its model names the icon; the
                 // key stays the receiver's, so history and settings don't move.
-                string name = item.Value.Name;
-                if (PairedMouseName(reading.Mouse) is { } paired)
-                {
-                    name = paired; meta[key] = (paired, item.Value.Kind);
-                    if (paired != item.Value.Name) diagnostics.Add($"  the report names the paired mouse {reading.Mouse:x4}: '{paired}'");
-                }
-                if (!found.TryGetValue(key, out var rows)) found[key] = rows = []; rows.Add((reading.Level, reading.Charging, name, item.Value.Kind));
+                string? paired = PairedMouseName(reading.Mouse); string name = paired ?? item.Value.Name;
+                if (paired is not null && paired != item.Value.Name) diagnostics.Add($"  the report names the paired mouse {reading.Mouse:x4}: '{paired}'");
+                if (!found.TryGetValue(key, out var rows)) found[key] = rows = []; rows.Add((reading.Level, reading.Charging, name, item.Value.Kind, paired is not null));
             }
             else { quiet[pid] = silence + 1; diagnostics.Add(last.ContainsKey(key) ? "  nothing heard; keeping the last level, greyed out" : "  nothing heard yet and no earlier level"); }
         }
@@ -280,18 +276,18 @@ public sealed class RapooProvider : IDeviceProvider
             var label = meta.GetValueOrDefault(Vt9Key, (Name: "Rapoo VT9 Pro", Kind: "mouse"));
             if (vt9Heard.TryGetValue(Vt9ProCable, out var cable))
             {
-                found[Vt9Key] = [(cable.Level, cable.Charging, label.Name, label.Kind)];
+                found[Vt9Key] = [(cable.Level, cable.Charging, label.Name, label.Kind, false)];
                 diagnostics.Add($"[Rapoo] 418a on the cable answered: {cable.Level}%{(cable.Charging ? " charging" : ", not charging")}");
             }
             else if (vt9Heard.TryGetValue(Vt9ProReceiver, out var receiver))
             {
-                found[Vt9Key] = [(receiver.Level, true, label.Name, label.Kind)];
+                found[Vt9Key] = [(receiver.Level, true, label.Name, label.Kind, false)];
                 diagnostics.Add("[Rapoo] 418a on the cable, silent: charging");
             }
             else
             {
                 bool known = last.TryGetValue(Vt9Key, out var previous);
-                found[Vt9Key] = [(known ? previous.Level : null, true, label.Name, label.Kind)];
+                found[Vt9Key] = [(known ? previous.Level : null, true, label.Name, label.Kind, false)];
                 diagnostics.Add("[Rapoo] 418a on the cable: charging" + (known ? " with the last level" : ", no level yet"));
             }
         }
@@ -300,7 +296,16 @@ public sealed class RapooProvider : IDeviceProvider
         {
             // one device over two ids: a reading that reports charging wins
             var reading = item.Value.OrderBy(r => !r.Charging).First(); double when = clock.UnixSeconds; token.ThrowIfCancellationRequested();
-            if (reading.Level is int level) last[item.Key] = (level, reading.Charging, when);
+            // The last level and the name it is shown under are one pair (meta holds the name of the
+            // reading that left the level). A report that names another paired mouse means the
+            // receiver was re-paired: the old mouse's level is dropped even when the new one has
+            // no number yet, or a greyed row would show it under the new mouse's name (PR #829
+            // review). A report without a known paired id can't tell, so it keeps the level.
+            if (last.ContainsKey(item.Key) && meta.TryGetValue(item.Key, out var held) && item.Value.FirstOrDefault(r => r.Paired && r.Name != held.Name) is { Paired: true } other)
+            {
+                last.Remove(item.Key); diagnostics.Add($"[Rapoo] {item.Key}: the receiver now names '{other.Name}', not '{held.Name}': the last level was that mouse's, dropped");
+            }
+            if (reading.Level is int level) { last[item.Key] = (level, reading.Charging, when); meta[item.Key] = (reading.Name, reading.Kind); }
             output.Add(new(item.Key, reading.Name, reading.Level, reading.Charging, true, Name, Kind: reading.Kind));
         }
         double now = clock.UnixSeconds; token.ThrowIfCancellationRequested();

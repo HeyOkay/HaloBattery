@@ -167,7 +167,89 @@ public sealed class BatteryTrayRapooXentaTests
         Assert.Equal(("rapoo:1214", "Rapoo VT9 (Gen-2)", (int?)100, false), (grey.Key, grey.Name, grey.Level, grey.Online)); t.Complete();
     }
 
+    // PR #829 review: the cached level and the name it is shown under must be the same mouse.
+    // Three polls on the generic 1214 receiver: a VT9 (paired id 4614) at 72 %, then the given report,
+    // then silence.
+    private static async Task<(IReadOnlyList<HaloBattery.Core.Abstractions.DeviceStatus> Second, IReadOnlyList<HaloBattery.Core.Abstractions.DeviceStatus> Silent, RapooSnapshot State)> VtNineAtSeventyTwoThen(byte[] second)
+    {
+        var a = Rapoo("r", 0x1214); var s = new List<HidReplayStep> { Enum(0x24ae, a) };
+        Passive(s, a, 64, With(Vt9Receiver, 8, 72)); s.Add(Enum(0x24ae, a)); Passive(s, a, 64, second); s.Add(Enum(0x24ae, a)); Passive(s, a, 64, attempts: 12);
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false }; var p = new RapooProvider(t, t.Clock);
+        var first = Assert.Single(await p.PollAsync());
+        Assert.Equal(("rapoo:1214", "Rapoo VT9 (Gen-2)", (int?)72), (first.Key, first.Name, first.Level));
+        var then = await p.PollAsync(); var silent = await p.PollAsync(); t.Complete(); return (then, silent, p.SnapshotState());
+    }
+
+    // Old: the VT3 Max's report with no level renamed the icon but kept the VT9's 72 %, and the greyed
+    // row then showed 72 % as the VT3 Max's.
+    [Fact]
+    public async Task RePairedMouseWithNoLevelYetDropsThePreviousMousesLevel()
+    {
+        var (second, silent, state) = await VtNineAtSeventyTwoThen(With(Vt3MaxReceiver, 8, 0));
+        var live = Assert.Single(second);
+        Assert.Equal(("rapoo:1214", "Rapoo VT3 Max (Gen-2)", (int?)null, true), (live.Key, live.Name, live.Level, live.Online));
+        Assert.Empty(silent);
+        Assert.False(state.Last.ContainsKey("rapoo:1214"));
+    }
+
+    // The single-mouse case: the same VT9 with no level yet keeps its 72 % under its own name.
+    [Fact]
+    public async Task SameMouseWithNoLevelKeepsItsLevelAndNameForTheGreyedRow()
+    {
+        var (second, silent, _) = await VtNineAtSeventyTwoThen(With(Vt9Receiver, 8, 0));
+        Assert.Equal(("Rapoo VT9 (Gen-2)", (int?)null), (Assert.Single(second).Name, Assert.Single(second).Level));
+        var grey = Assert.Single(silent);
+        Assert.Equal(("rapoo:1214", "Rapoo VT9 (Gen-2)", (int?)72, false, true), (grey.Key, grey.Name, grey.Level, grey.Online, grey.Asleep));
+    }
+
+    // A report that names no paired mouse (13 bytes) can't say the mouse changed: the level stays.
+    [Fact]
+    public async Task ReportWithoutAPairedIdKeepsTheLevel()
+    {
+        var (_, silent, _) = await VtNineAtSeventyTwoThen(RapooFrame(0));
+        var grey = Assert.Single(silent);
+        Assert.Equal(("rapoo:1214", "Rapoo VT9 (Gen-2)", (int?)72, false), (grey.Key, grey.Name, grey.Level, grey.Online));
+    }
+
+    // A re-paired mouse that sends a level: the greyed row shows that level under that mouse's name.
+    [Fact]
+    public async Task RePairedMouseWithALevelKeepsItsOwnNameOnTheGreyedRow()
+    {
+        var (_, silent, _) = await VtNineAtSeventyTwoThen(With(Vt3MaxReceiver, 8, 40));
+        var grey = Assert.Single(silent);
+        Assert.Equal(("rapoo:1214", "Rapoo VT3 Max (Gen-2)", (int?)40, false), (grey.Key, grey.Name, grey.Level, grey.Online));
+    }
+
     // ---- Xenta (InphicProvider) ----
+
+    // PR #829 review, same class on fa65: an Attack Shark V3 Pro (code e5, now read on fa65) at 75 %,
+    // then an In9 Pro's charging frame (code 93, no level). Old: the In9 Pro row showed the V3 Pro's
+    // 75 %, and kept it once silent.
+    [Fact]
+    public async Task Fa65ChargingFrameOfAnotherModelDoesNotKeepThePreviousModelsLevel()
+    {
+        var a = Inphic("status", 0xfa65); var s = new List<HidReplayStep> { Enum(0x1d57, a) };
+        s.AddRange(Window(a, "03 E5 40 01 4B", "03 E5 40 01 4B")); s.Add(Enum(0x1d57, a)); s.AddRange(Window(a, Then(11, "03 93 40 03 50")));
+        s.Add(Enum(0x1d57, a)); s.AddRange(Window(a, Then(12)));
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false }; var p = new InphicProvider(t, t.Clock);
+        Assert.Equal(("Attack Shark V3 Pro", (int?)75), (Assert.Single(await p.PollAsync()).Name, Assert.Single(p.SnapshotState().Last).Value.Level));
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:fa65", "Inphic In9 Pro", (int?)null, true), (r.Key, r.Name, r.Level, r.Charging));
+        var quiet = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:fa65", "Inphic In9 Pro", (int?)null), (quiet.Key, quiet.Name, quiet.Level)); t.Complete();
+    }
+
+    // The In9 Pro itself changes its code with the frame type (95 level, 93 charging): its level stays.
+    [Fact]
+    public async Task Fa65In9ProChargingFrameKeepsItsOwnLevel()
+    {
+        var a = Inphic("status", 0xfa65); var s = new List<HidReplayStep> { Enum(0x1d57, a) };
+        s.AddRange(Window(a, "03 95 40 01 3C")); s.Add(Enum(0x1d57, a)); s.AddRange(Window(a, Then(11, "03 93 40 03 50")));
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false }; var p = new InphicProvider(t, t.Clock);
+        Assert.Equal(60, Assert.Single(await p.PollAsync()).Level);
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:fa65", "Inphic In9 Pro", (int?)60, true), (r.Key, r.Name, r.Level, r.Charging)); t.Complete();
+    }
 
     private static List<HidReplayStep> Window(HidDeviceInfo a, params string[] frames)
     {

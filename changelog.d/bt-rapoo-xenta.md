@@ -15,3 +15,5 @@
   of being ignored, and a mouse that has not measured its battery yet shows no level instead of 0 %.
 - Rapoo VT mice: when the receiver reports that no mouse is linked, the last level greys out instead
   of being shown as current, and a receiver that names its paired mouse shows that model's name.
+  When the receiver is paired with another mouse, the previous mouse's last level is no longer
+  shown under the new mouse's name.
