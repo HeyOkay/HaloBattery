@@ -120,7 +120,7 @@ internal static class PulsarTestWire
         steps.Add(Enum(0x3710, infos.Where(d => d.VendorId == 0x3710).ToArray())); queries?.Invoke(0x3710, true);
         // #575: the B4 status mailbox enumerates the Pulsar vendor id once more.
         steps.Add(Enum(0x3710, infos.Where(d => d.VendorId == 0x3710).ToArray()));
-        foreach (ushort vid in new ushort[] { 0x3554, 0x35bb, 0x1b1c, 0x373b, 0x3770, 0x3710, 0x33e4 })
+        foreach (ushort vid in new ushort[] { 0x3554, 0x35bb, 0x1b1c, 0x373b, 0x3770, 0x3710, 0x33e4, 0x14a5 })
         { steps.Add(Enum(vid, infos.Where(d => d.VendorId == vid).ToArray())); queries?.Invoke(vid, false); }
     }
 }
