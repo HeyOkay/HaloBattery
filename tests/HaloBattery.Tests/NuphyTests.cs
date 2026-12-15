@@ -52,6 +52,30 @@ public sealed class NuphyTests
         Assert.True(dev.Disposed);
     }
 
+    // Kick75 IO dongle 19f5:2620 (BatteryHub 1.1.4 nuphy.cpp/autodetect.cpp @ 1f964ae1): the WH80
+    // query on interface 3's 0001:0000 collection; BatteryHub's autodetect test answers 66 %.
+    [Fact]
+    public async Task Kick75IoDongleIsAskedOnInterfaceThreeOnly()
+    {
+        var t = new BhPortTransport(
+            Info(0x19f5, NuphyProvider.Kick75IoProductId, "kick-kbd", 0x0001, 0x0006, 0),
+            Info(0x19f5, NuphyProvider.Kick75IoProductId, "kick-if1", 0x0001, 0x0000, 1),
+            Info(0x19f5, NuphyProvider.Kick75IoProductId, "kick-col03", 0x0001, 0x0000, 3));
+        var dev = t.Device("kick-col03", [Wh80Reply(66)]);
+        var found = Assert.Single(await new NuphyProvider(t, t.Clock, t.Clock.Monotonic, nativeWriteErrorsAsNegative: false).PollAsync());
+        Assert.Equal(("nuphy:kick75io", "NuPhy Kick75", 66, false, "keyboard", "2.4 GHz receiver"), (found.Key, found.Name, found.Level!.Value, found.Charging, found.Kind, found.Via));
+        Assert.Equal(DocumentedFrame, dev.Writes[0][1..9]);
+        Assert.Equal(["kick-col03"], t.Opened);
+    }
+
+    [Fact]
+    public async Task Kick75IoWithoutInterfaceThreeIsNotOpened()
+    {
+        var t = new BhPortTransport(Info(0x19f5, NuphyProvider.Kick75IoProductId, "kick-if1", 0x0001, 0x0000, 1));
+        Assert.Empty(await new NuphyProvider(t, t.Clock, t.Clock.Monotonic, nativeWriteErrorsAsNegative: false).PollAsync());
+        Assert.Empty(t.Opened);
+    }
+
     private static (int Level, bool Charging)? Feed(int[] usages, double start = 0.0)
     {
         var frame = new NuphyHalo96Frame(); (int, bool)? output = null; double now = start;

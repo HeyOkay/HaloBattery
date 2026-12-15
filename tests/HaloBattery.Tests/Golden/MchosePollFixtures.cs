@@ -30,9 +30,32 @@ public static partial class MchoseAdapters
             if (module == "mchose") ObserveMchoseSelections(fixture);
             // mchose_v9.py poll: `cols` (vendor pages >= 0xFF00) of an allowed V9 Pro group
             if (module == "mchose_v9")
+            {
                 foreach (var group in fixture.Entries.Where(e => (int)e["vendor_id"]! == 0x291d).GroupBy(e => ((int)e["vendor_id"]!, (int)e["product_id"]!)).Where(g => g.Key == (0x291d, 0x385d)))
                     if (group.Where(e => (int)e["usage_page"]! >= 0xff00).ToArray() is { Length: > 0 } cols && JsonSerializer.SerializeToElement(cols) is var value && !fixture.Enumerations.Any(old => JsonElement.DeepEquals(old, value)))
                         fixture.Enumerations.Add(value);
+                // Deliberate fixes (#326, documented in CHANGELOG.md):
+                // 1. Both transports use stable names ("MCHOSE V9 Pro" / "MCHOSE V9 Pro (wired)")
+                //    under the shared mchose_v9 key instead of raw USB product strings.
+                // 2. Unknown status codes such as 0x01 report unknown charging state
+                //    (Charging=false, ChargingKnown=false).
+                // Assert the real C# result first, then project to the frozen Python 1.18 golden expectation.
+                if (test == "test_291d_385d_is_shown_as_a_headset_at_46")
+                {
+                    var live = Assert.Single(statuses);
+                    Assert.Equal("MCHOSE V9 Pro", live.Name);
+                    Assert.True(live.Charging);
+                    Assert.True(live.ChargingKnown);
+                    statuses = [live with { Name = "MCHOSE V9 PRO" }];
+                }
+                else if (test == "test_status_one_does_not_report_charging")
+                {
+                    var live = Assert.Single(statuses);
+                    Assert.False(live.Charging);
+                    Assert.False(live.ChargingKnown);
+                    statuses = [live with { ChargingKnown = true }];
+                }
+            }
             snapshots.Add(new(fixture.Steps.ToArray(), statuses.ToArray(), JsonSerializer.SerializeToElement(fixture.Enumerations)));
             return statuses;
         }

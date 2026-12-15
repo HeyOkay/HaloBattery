@@ -20,6 +20,11 @@ public sealed class BitMouseProtocol
         [(0x373b, 0x1154)] = "ATK Zero (wired)",
         [(0x373b, 0x124f)] = "ATK Zero (8K receiver)",
         [(0x373b, 0x1155)] = "ATK Zero (2.4 GHz receiver)",
+        // BatteryHub 1.1.4 src/drivers/atk_bitmouse.cpp kNkCable @ 1f964ae1 (krisgfx9/Wireless-
+        // Device-Battery-Monitor, GPL-3.0; clean-room port; BatteryHub PR #100): the VXE R1 NK on
+        // its USB-C cable answers the same NearLink frames (target 01) on FF05:0001. It reports
+        // under the NANO dongle's key (PulsarProvider.ReceiverOf).
+        [(0x373b, 0x124c)] = "VXE R1 NK (wired)",
     };
     /// <summary>providers/atk_bitmouse.py ZERO_PIDS and ZERO_CABLE (#575).</summary>
     public static IReadOnlySet<ushort> ZeroPids { get; } = new HashSet<ushort> { 0x1154, 0x124f, 0x1155 };

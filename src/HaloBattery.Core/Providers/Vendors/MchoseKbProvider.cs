@@ -17,7 +17,11 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// receiver were first published by baigegege/halobattery-mchose-zh (providers/compx.py).
 /// The id is shared with AULA / LEOBOG keyboards that take the 17-byte Compx frame, so the
 /// frame is sent only when Windows reports the 20-byte output report, a silent FA09 receiver
-/// gets no placeholder icon, and the icon is named after the receiver.</summary>
+/// gets no placeholder icon, and the icon is named after the receiver.
+/// 3554:FB40 is the same BY keyboard receiver layout per BatteryHub 1.1.4 src/drivers/aula.cpp
+/// (kReceivers, 1f964ae1, GPL-3.0, protocol reference only; untested there and in Halo). It is
+/// shared with IO by Red Square mice that take 17-byte Compx frames, so it gets the same
+/// 20-byte output gate and no placeholder as FA09.</summary>
 public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null) : IDeviceProvider
 {
     public const ushort Vendor = 0x41e4;
@@ -32,11 +36,11 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     /// <summary>mchose_kb.py PRODUCTS: (vendor id, product id) to tray name.</summary>
     public static IReadOnlyDictionary<(ushort Vid, ushort Pid), string> Products { get; } = new Dictionary<(ushort, ushort), string>
-    { [(Vendor, 0x2001)] = "MCHOSE K87", [(Vendor, 0x2004)] = "MCHOSE G98 Pro", [(0x3554, 0xfa09)] = "Compx 2.4 GHz keyboard" };
+    { [(Vendor, 0x2001)] = "MCHOSE K87", [(Vendor, 0x2004)] = "MCHOSE G98 Pro", [(0x3554, 0xfa09)] = "Compx 2.4 GHz keyboard", [(0x3554, 0xfb40)] = "Compx 2.4 GHz keyboard" };
     /// <summary>mchose_kb.py PLACEHOLDER: receivers that keep a "no reading yet" icon while silent.</summary>
     public static bool HasPlaceholder(ushort vid, ushort pid) => vid == Vendor && pid is 0x2001 or 0x2004;
     /// <summary>mchose_kb.py SHARED: written to only when Windows reports the 20-byte output report.</summary>
-    public static bool IsShared(ushort vid, ushort pid) => vid == 0x3554 && pid == 0xfa09;
+    public static bool IsShared(ushort vid, ushort pid) => vid == 0x3554 && pid is 0xfa09 or 0xfb40;
     /// <summary>mchose_kb.py VENDORS, sorted as Python sorts them.</summary>
     public static IReadOnlyList<ushort> Vendors { get; } = Products.Keys.Select(id => id.Vid).Distinct().Order().ToArray();
     /// <summary>mchose_kb.py _key: MCHOSE's own ids keep their original keys.</summary>

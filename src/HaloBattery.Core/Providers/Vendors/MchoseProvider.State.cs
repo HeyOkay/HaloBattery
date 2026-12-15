@@ -90,6 +90,8 @@ public sealed partial class MchoseProvider
         int model = models.GetValueOrDefault(key);
         if (model == 0x31) return "MCHOSE M7 Ultra";
         string name = names.GetValueOrDefault(key, "").Trim(); if (name.Length != 0) return name;
+        if (key == DeviceKey(0x3837, V9TurboHeadsetPid)) return "MCHOSE V9 Turbo Headset";
+        if (key == DeviceKey(0x3837, V9TurboPid)) return "MCHOSE V9 Turbo";
         return model != 0 ? $"MCHOSE mouse (0x{model:x4})" : "MCHOSE mouse";
     }
 }

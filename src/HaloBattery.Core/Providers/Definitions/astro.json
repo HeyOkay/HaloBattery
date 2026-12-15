@@ -4,7 +4,8 @@
   "sources": [
     "providers/astro.py: make_request, parse_battery, parse_dock, AstroProvider._pick/_query/poll.",
     "Sapd/HeadsetControl lib/devices/logitech_astro_a50.hpp getCapabilityDetail lines 130-135; G HUB capture-based read-only command 06/handle 0C, as cited in providers/astro.py.",
-    "tests/test_astro.py; tests/test_original_mutation_regressions.py: Astro boundaries; docs/protocols.md: Astro A50 Gen 5."
+    "tests/test_astro.py; tests/test_original_mutation_regressions.py: Astro boundaries; docs/protocols.md: Astro A50 Gen 5.",
+    "A50 X (046D:0B0B): BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0) src/drivers/astro.cpp at 1f964ae1, which sends this same 02 0C 03 00 06 0C request to the A50 X's FF32:0074 collection (BatteryHub README: tested); protocol reference only, Halo has not tested it."
   ],
   "vendorIds": [
     1133
@@ -16,6 +17,23 @@
       "bindings": [
         {
           "pid": 2844,
+          "exchange": "status",
+          "filter": {
+            "page": 65330,
+            "usage": 116
+          }
+        }
+      ],
+      "kind": "headset",
+      "selection": "first",
+      "deduplicatePaths": true
+    },
+    {
+      "key": "astro:0b0b",
+      "name": "Astro A50 X",
+      "bindings": [
+        {
+          "pid": 2827,
           "exchange": "status",
           "filter": {
             "page": 65330,

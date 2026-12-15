@@ -16,6 +16,28 @@ public sealed class SonyInzoneProvider : IDeviceProvider
     public static IReadOnlySet<ushort> EnabledPids { get; } = new HashSet<ushort> { 0x0e53 };
     public static IReadOnlyDictionary<ushort, string> HidPids { get; } = new Dictionary<ushort, string> { [0x0ebf] = "Sony INZONE H5" };
     public static IReadOnlyDictionary<ushort, string> HidKeys { get; } = new Dictionary<ushort, string> { [0x0ebf] = "sony_inzone_h5" };
+    // INZONE Buds USB-C dongle (054C:0EC2): the same Sony HCI battery GET (event 04 to the headset, 41) as report 02
+    // on the FF04 collection, but the reply payload holds three [status][percent] pairs - left bud, right bud,
+    // case - and a percent of FF means that bud is in the case. Clean-room port of BatteryHub
+    // (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0) src/drivers/sony_inzone.cpp + sony_inzone_protocol.h at
+    // 1f964ae1 (after HeadsetControl sony_inzone_buds.hpp and the kinako19 / takamachi66 inzone-buds-battery-tray
+    // notes); listed in BatteryHub's README without a hardware-tested mark. Halo has not tested it. The level is the
+    // lower of the two buds that are out; with both buds in the case the dongle does not answer, and no status is shown.
+    public const ushort BudsPid = 0x0ec2;
+    public const string BudsKey = "sony_inzone_buds";
+    public static (int Level, int? Left, int? Right, int? Case)? ParseBudsReply(ReadOnlySpan<byte> report, int tid)
+    {
+        if (report.Length < 20 || report[0] != 2 || report[1] < 18 || report.Length < report[1] + 2) return null;
+        var f = report.Slice(2, report[1]);
+        if (f[0] != 4 || f[1] != 0xff || f[3] != 0 || f[4] != 0x96 || f[5] != 0xc3 || f[6] >> 4 != 1 || f[7] != 4 || f[8] is not (0x10 or 0xa0)) return null;
+        if ((f[9] | f[10] << 8) != tid) return null;
+        int sum = 0; foreach (byte value in f[3..^1]) sum += value; if ((sum & 255) != f[^1]) return null;
+        var payload = f[11..^1]; if (payload.Length < 6) return null;
+        static int? Level(byte raw) => raw <= 100 ? raw : null;
+        int? left = Level(payload[1]), right = Level(payload[3]), box = Level(payload[5]);
+        int? level = left is { } l && right is { } r ? Math.Min(l, r) : left ?? right;
+        return level is { } lowest ? (lowest, left, right, box) : null;
+    }
     public static byte[] Init1 => Convert.FromHexString("0100FC0896C321010101007D");
     public static byte[] Init2 => Convert.FromHexString("0100FC0896C341020101009E");
     public static byte[] Query => Convert.FromHexString("0100FC0896C34104010100A0");
@@ -66,6 +88,27 @@ public sealed class SonyInzoneProvider : IDeviceProvider
         catch (Exception e) when (dev is not null && IsIo(e)) { diagnostics.Add("  error: " + e.Message); return null; }
         finally { if (dev is not null) try { dev.Dispose(); } catch { } }
     }
+    private (int Level, int? Left, int? Right, int? Case)? QueryBuds(byte[] path, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); } catch (Exception e) when (e is IOException or ArgumentException or Win32Exception) { diagnostics.Add("  open: " + e.Message); return null; }
+            if (dev.GetReportLengths() is { Output: < 64 } caps) { diagnostics.Add($"  output report {caps.Output} bytes, not 64; not writing"); return null; }
+            try { dev.Write(MakeHidReport(0x0102)); } catch (IOException) when (nativeWriteErrorsAsNegative) { }
+            double end = monotonic() + 1.5;
+            while (true)
+            {
+                token.ThrowIfCancellationRequested(); int left = (int)Math.Ceiling((end - monotonic()) * 1000); if (left <= 0) break;
+                var report = dev.Read(64, left); token.ThrowIfCancellationRequested(); if (report.Length < 15) break;
+                if (ParseBudsReply(report, 0x0102) is { } result) return result;
+                diagnostics.Add("  frame: " + string.Join(" ", report.Take(22).Select(b => b.ToString("x2"))));
+            }
+            diagnostics.Add("  no battery reply (both buds in the case, or the dongle is unpaired)"); return null;
+        }
+        catch (Exception e) when (dev is not null && IsIo(e)) { diagnostics.Add("  error: " + e.Message); return null; }
+        finally { if (dev is not null) try { dev.Dispose(); } catch { } }
+    }
     private IReadOnlyList<DeviceStatus> PollHid(CancellationToken token)
     {
         token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
@@ -76,6 +119,15 @@ public sealed class SonyInzoneProvider : IDeviceProvider
             if (!HidPids.TryGetValue(d.ProductId, out string? name) || d.UsagePage != 0xff04 || result.Any(s => s.Key == HidKeys[d.ProductId])) continue;
             diagnostics.Add($"[Sony] pid={d.ProductId:x4} '{name}' iface={d.InterfaceNumber} ff04:{d.Usage:x4}"); var got = QueryHid(d.Path, token); token.ThrowIfCancellationRequested(); if (got is not { } reading) continue;
             result.Add(reading.Level is null ? new(HidKeys[d.ProductId], name, Online: false, Source: Name, Kind: "headset", ChargingKnown: false) : new(HidKeys[d.ProductId], name, reading.Level, reading.Charging ?? false, true, Name, Kind: "headset", ChargingKnown: reading.Charging is not null));
+        }
+        foreach (var d in infos.Where(d => d.ProductId == BudsPid && d.UsagePage == 0xff04))
+        {
+            token.ThrowIfCancellationRequested();
+            diagnostics.Add($"[Sony] pid={BudsPid:x4} 'Sony INZONE Buds' iface={d.InterfaceNumber} ff04:{d.Usage:x4}");
+            if (QueryBuds(d.Path, token) is not { } buds) continue;
+            diagnostics.Add($"  left {buds.Left?.ToString() ?? "in case"}, right {buds.Right?.ToString() ?? "in case"}, case {buds.Case?.ToString() ?? "-"}");
+            result.Add(new(BudsKey, "Sony INZONE Buds", buds.Level, false, true, Name, Kind: "headset", ChargingKnown: false));
+            break;
         }
         return result;
     }
