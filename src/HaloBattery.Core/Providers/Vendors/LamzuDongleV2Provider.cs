@@ -108,7 +108,9 @@ public sealed class LamzuDongleV2Provider(IHidTransport transport, IClock? clock
     private (string Path, long? Answered)? dongle;
     private Dictionary<string, (long Seen, bool? Handoff)> cables = new(StringComparer.Ordinal);
     // By a shared receiver's battery-collection path: the model its last 8B answer named. A missed
-    // answer keeps it; the receiver leaving (or changing path) forgets it. Committed with the rest.
+    // answer keeps it; a valid answer naming a mouse no table knows forgets it (a re-pair to an unlisted
+    // mouse takes the neutral name back, #830 review), and so does the receiver leaving (or changing
+    // path). Committed with the rest.
     private Dictionary<string, string> paired = new(StringComparer.Ordinal);
     public string Name => "lamzu";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
@@ -194,7 +196,8 @@ public sealed class LamzuDongleV2Provider(IHidTransport transport, IClock? clock
                 {
                     token.ThrowIfCancellationRequested();
                     if (PairedModel(ids.Vid, ids.Pid) is { } model) { pairedNow[path] = model; diagnostics.Add($"    holds {ids.Vid:x4}:{ids.Pid:x4}: {model}"); }
-                    else diagnostics.Add($"    holds {ids.Vid:x4}:{ids.Pid:x4}, not in the model table: neutral name kept");
+                    // A valid answer naming an unlisted mouse is a re-pair too: the held model is another mouse's.
+                    else { pairedNow.Remove(path); diagnostics.Add($"    holds {ids.Vid:x4}:{ids.Pid:x4}, not in the model table: neutral name"); }
                 }
                 if (pairedNow.TryGetValue(path, out string? model2)) named[path] = model2;
             }

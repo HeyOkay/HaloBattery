@@ -109,7 +109,39 @@ public sealed class BatteryTrayLamzuPortTests
         MayaQuery(s, rx[2], AuroraReply(50)); PairedQuery(s, rx[2], PairedReply(0x37b0, 0x0034));
         var t = new AuroraMouseTransport(s); var p = new LamzuDongleV2Provider(t, t.Clock);
         Assert.Equal(("lamzu:37b00003", "LAMZU mouse (1K receiver)", 50, false, true, false), Row(Assert.Single(await p.PollAsync()))); t.Complete();
-        Assert.Contains(p.Diagnostics, line => line == "    holds 37b0:0034, not in the model table: neutral name kept");
+        Assert.Contains(p.Diagnostics, line => line == "    holds 37b0:0034, not in the model table: neutral name");
+    }
+
+    [Fact]
+    public async Task ARePairToAnUnlistedMouseOnTheSamePathTakesTheNeutralNameBack()
+    {
+        // #830 review: known -> unknown on the same receiver path. The receiver first holds a Paro
+        // (37B0:0007), then answers 8B with a valid id no table knows (37B0:0034). The new mouse's
+        // level must not carry the Paro's name, live or in the asleep hold that follows.
+        var rx = Device(0x0001, "rx", "LAMZU 8K Receiver"); var s = new List<HidReplayStep> { Enum(0x37b0, rx) };
+        MayaQuery(s, rx[2], AuroraReply(77)); PairedQuery(s, rx[2], PairedReply(0x37b0, 0x0007));
+        s.Add(Enum(0x37b0, rx)); MayaQuery(s, rx[2], AuroraReply(40)); PairedQuery(s, rx[2], PairedReply(0x37b0, 0x0034));
+        s.Add(Enum(0x37b0, rx)); MayaQuery(s, rx[2], AuroraReply(39)); PairedQuery(s, rx[2], null);
+        s.Add(Enum(0x37b0, rx)); MayaQuery(s, rx[2], null);
+        var t = new AuroraMouseTransport(s); var p = new LamzuDongleV2Provider(t, t.Clock);
+        Assert.Equal(("lamzu:37b00001", "LAMZU Paro", 77, false, true, false), Row(Assert.Single(await p.PollAsync())));
+        Assert.Equal(("lamzu:37b00001", "LAMZU mouse (8K receiver)", 40, false, true, false), Row(Assert.Single(await p.PollAsync())));
+        Assert.Contains(p.Diagnostics, line => line == "    holds 37b0:0034, not in the model table: neutral name");
+        // A missed 8B answer after that keeps the neutral name; it does not bring the Paro back.
+        Assert.Equal(("lamzu:37b00001", "LAMZU mouse (8K receiver)", 39, false, true, false), Row(Assert.Single(await p.PollAsync())));
+        Assert.Equal(("lamzu:37b00001", "LAMZU mouse (8K receiver)", 39, false, false, true), Row(Assert.Single(await p.PollAsync()))); t.Complete();
+    }
+
+    [Fact]
+    public async Task ARePairToAnotherListedMouseOnTheSamePathTakesItsName()
+    {
+        // The intended path still works: a Paro, then a Thorn (37B0:0017) on the same 1K receiver.
+        var rx = Device(0x0003, "rx", "LAMZU 1K Receiver"); var s = new List<HidReplayStep> { Enum(0x37b0, rx) };
+        MayaQuery(s, rx[2], AuroraReply(77)); PairedQuery(s, rx[2], PairedReply(0x37b0, 0x0007));
+        s.Add(Enum(0x37b0, rx)); MayaQuery(s, rx[2], AuroraReply(60)); PairedQuery(s, rx[2], PairedReply(0x37b0, 0x0017));
+        var t = new AuroraMouseTransport(s); var p = new LamzuDongleV2Provider(t, t.Clock);
+        Assert.Equal(("lamzu:37b00003", "LAMZU Paro", 77, false, true, false), Row(Assert.Single(await p.PollAsync())));
+        Assert.Equal(("lamzu:37b00003", "LAMZU Thorn", 60, false, true, false), Row(Assert.Single(await p.PollAsync()))); t.Complete();
     }
 
     [Fact]

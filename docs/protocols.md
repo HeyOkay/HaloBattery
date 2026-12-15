@@ -749,9 +749,10 @@ asked page `00` command `8B` with target `01` (the receiver itself) and argument
 paired mouse's own cable id; BatteryTray quotes OpenMouse's capture of a Paro behind an Aurora
 receiver, `a1 00 01 06 00 8b 02 01 37 b0 00 07` (`37B0:0007`, the Paro). When the tables know the
 id (these `37B0` ids, the LM20 cables, or the Maya X's `373E` ids), the receiver's icon takes that
-model's name ("LAMZU Paro"); otherwise the neutral name stays and the id is written to the
-diagnostics. A missed answer keeps the last name for as long as the receiver stays at the same
-path. The key never changes. Only these two receivers are asked, as in the source: `002E`, `0036`
+model's name ("LAMZU Paro"); otherwise the icon takes the neutral name back (also after a known
+mouse: a re-pair to a mouse the tables don't know drops the old model's name) and the id is written
+to the diagnostics. A missed answer keeps the last name for as long as the receiver stays at the
+same path. The key never changes. Only these two receivers are asked, as in the source: `002E`, `0036`
 and the Orbital dongle `0048` are not.
 
 Left out: the Tachi's other receiver `000B` and cable `0005` (the Tachi stays held, see
