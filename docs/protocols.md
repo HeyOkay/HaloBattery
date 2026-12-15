@@ -735,6 +735,27 @@ same receiver ships with other Sonix boards (other GANSS T-series models, the
 ATTACKSHARK X66), so only a receiver whose product string contains "GS3075T"
 (the reporter's says "GS3075T 2.4G") is asked.
 
+### GANSS GS3104T-PRO
+
+**Connection:** 2.4 GHz receiver `05AC:024F` (Apple's vendor id, reused by the
+Sonix receiver), product string `GS3104T-PRO 2.4G`, vendor collection `FF60:0061`
+on interface 3 with 33-byte input and output reports. The same id and collection
+are used by the AULA F108 Pro and other Sonix keyboards, and `05AC:024F` also by
+Lofree Flow receivers, so only a receiver whose product string contains
+`GS3104T` is asked (case-insensitive, trimmed).
+
+It answers the same device-info read as the [GS3075T](#ganss-gs3075t): the 32-byte
+output report `AA 10 18 00 ...` (sent as `00 AA 10 18 ...`) is answered by
+`55 10 18 ...` with the level at byte 25 and the charge byte at 26 (`01`/`02` on
+external power, `00` on battery). Source: a reporter's USB capture of GANSS's own
+software in BatteryHub (ferloom/Wireless-Device-Battery-Monitor) issue 968, where the
+keyboard answered `55 10 18 00 00 00 00 00 40 00 00 0c ac 05 4f 02 08 01 ff ff 06 00
+01 00 02 4d 00 ...` (77 % at byte 25, `00` at byte 26) and BatteryHub's level was
+then confirmed against the maker's software on hardware. Halo reads it with its
+own definition (`gs3104t.json`, Settings toggle "GANSS GS3104T-PRO keyboards"):
+one write per poll, never re-sent after silence. **Not yet confirmed in Halo**, and
+the charge byte has not been seen non-zero on this model.
+
 ### Waizowl OGM Pro V2
 
 **Connection:** OGM 8K 2.4 GHz receiver (`1915:0728`) or USB cable (`1915:07A2`, "OGM V2 GV"); vendor collection `ff0a:0001`, 64-byte frames on report id 0.

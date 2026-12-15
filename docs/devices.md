@@ -251,6 +251,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Epomaker G84 HE](protocols.md#royuan-24-ghz-keyboards-31514011) | 2.4 GHz receiver | USB-inferred | Partial | Sleeping or charging can distort cached level; USB level withheld. |
 | [Epomaker TH80 ISO and compatible ROYUAN keyboards](protocols.md#royuan-24-ghz-keyboards-31514011) | 2.4 GHz receiver or USB | USB-inferred | Partial | TH80 ISO level confirmed; receiver charging unknown. |
 | [GANSS GS3075T](protocols.md#ganss-gs3075t) | 2.4 GHz receiver | Reported | Verified |  |
+| [GANSS GS3104T-PRO](protocols.md#ganss-gs3104t-pro) | 2.4 GHz receiver | Reported | Likely | Same exchange as the GS3075T; charging is unconfirmed. |
 | [Keychron K5 Max](protocols.md#keychron-additions) | Receiver or USB | Reported | Unverified |  |
 | [Keychron Q6 Ultra 8K](protocols.md#keychron-additions) | Receiver or USB | Reported | Unverified |  |
 | [LEOBOG Hi75C Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | Compatible Compx receiver | Reported | Unverified | Only the compatible receiver variant is read. |
