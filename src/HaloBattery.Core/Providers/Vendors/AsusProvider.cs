@@ -189,14 +189,14 @@ public sealed partial class AsusProvider : IDeviceProvider
             Note($"  -> {got.Level}%{(charging == true ? " charging" : "")}{(charging is null ? " (charging unknown)" : "")}");
             output.Add(new("asus:" + name.ToLowerInvariant().Replace(' ', '-'), name, got.Level, charging ?? false, true, Name, Kind: "headset", ChargingKnown: charging.HasValue));
         }
-        // The ROG Pelta headset (#199) and the ROG Delta II receivers (#800), one icon per key:
-        // their own collection rule (usage page FF00); each keeps its icon without a level when no
-        // collection answers. A silent collection does not stop the search (8ddcdb19, PR #709
-        // review); with both Delta II receivers present the first one answering wins.
-        foreach (var headset in PeltaHeadsets.GroupBy(row => row.Value.Key))
+        // The ROG Pelta headset (#199) and the ROG Delta II receivers (#800), one icon per receiver
+        // id: their own collection rule (usage page FF00); each keeps its icon without a level when
+        // no collection answers. A silent collection does not stop the search (8ddcdb19, PR #709
+        // review). Only collections of the same receiver id are tried, so a silent receiver never
+        // shows another receiver's reading (PR #818 review).
+        foreach (var (productId, (headsetName, key, fallback)) in PeltaHeadsets)
         {
-            var (headsetName, key, fallback) = headset.First().Value;
-            var pelta = infos.Where(i => headset.Any(row => row.Key == i.ProductId)).ToArray();
+            var pelta = infos.Where(i => i.ProductId == productId).ToArray();
             if (pelta.Length == 0) continue;
             int? level = null; bool? charging = null;
             var candidates = pelta.Where(i => i.UsagePage == 0xff00).ToArray();

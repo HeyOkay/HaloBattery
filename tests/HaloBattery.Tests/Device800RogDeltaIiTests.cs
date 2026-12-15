@@ -169,7 +169,7 @@ public sealed class Device800RogDeltaIiTests
     }
 
     [Fact]
-    public async Task PhantomBladeZeroReceiverSharesTheKeyAndName()
+    public async Task PhantomBladeZeroReceiverAloneGetsItsOwnKeyAndName()
     {
         var layout = Reporter(0x1e6b);
         var steps = new List<HidReplayStep> { Enumerate(layout) };
@@ -179,25 +179,58 @@ public sealed class Device800RogDeltaIiTests
         Exchange(steps, 8, Reply(Charging08(0)));
         steps.Add(Close(Id));
         var (status, text) = await PollOne(steps);
-        Assert.Equal(("asus:rog-delta-ii", "ROG Delta II", 90), (status.Key, status.Name, status.Level));
-        Assert.Contains("[ASUS] ROG Delta II pid=1e6b usage=ff00:0001", text);
+        Assert.Equal(("asus:rog-delta-ii-1e6b", "ROG Delta II Phantom Blade Zero", 90), (status.Key, status.Name, status.Level));
+        Assert.Contains("[ASUS] ROG Delta II Phantom Blade Zero pid=1e6b usage=ff00:0001", text);
+    }
+
+    // PR #818 review: both receivers plugged in, each headset answering with its own level.
+    private static void BothAnswer(List<HidReplayStep> steps, HidDeviceInfo[] a, HidDeviceInfo[] b, bool standardSilent, bool pbzSilent)
+    {
+        steps.Add(Enumerate([.. a, .. b]));
+        Begin(steps, Ff00(a), "a");
+        if (standardSilent) { Exchange(steps, 7, Silent, "a"); Exchange(steps, 9, Silent, "a"); }
+        else { Exchange(steps, 7, Reply(Level07(70)), "a"); Exchange(steps, 8, Reply(Charging08(0)), "a"); }
+        steps.Add(Close("a"));
+        Begin(steps, Ff00(b), "b");
+        Exchange(steps, 7, Silent, "b");
+        if (pbzSilent) Exchange(steps, 9, Silent, "b");
+        else { Exchange(steps, 9, Reply(Level09(30)), "b"); Exchange(steps, 8, Reply(Charging08(1)), "b"); }
+        steps.Add(Close("b"));
     }
 
     [Fact]
-    public async Task BothReceiversGiveOneIconAndTheFirstAnsweringWins()
+    public async Task BothReceiversAnsweringKeepTwoRowsWithTheirOwnLevels()
     {
         var a = Reporter(0x1afa, "a"); var b = Reporter(0x1e6b, "b");
-        var steps = new List<HidReplayStep> { Enumerate([.. a, .. b]) };
-        Begin(steps, Ff00(a), "a");
-        Exchange(steps, 7, Silent, "a");
-        Exchange(steps, 9, Silent, "a");
-        steps.Add(Close("a"));
-        Begin(steps, Ff00(b), "b");
-        Exchange(steps, 7, Reply(Level07(61)), "b");
-        Exchange(steps, 8, Reply(Charging08(1)), "b");
-        steps.Add(Close("b"));
-        var (status, _) = await PollOne(steps);
-        Assert.Equal(("asus:rog-delta-ii", 61, true), (status.Key, status.Level, status.Charging));
+        var steps = new List<HidReplayStep>();
+        BothAnswer(steps, a, b, standardSilent: false, pbzSilent: false);
+        var test = new AsusTestTransport(steps);
+        var result = (await test.Provider().PollAsync()).ToDictionary(status => status.Key);
+        test.Complete();
+        Assert.Equal(2, result.Count);
+        Assert.Equal(("ROG Delta II", 70, false, true), (result["asus:rog-delta-ii"].Name, result["asus:rog-delta-ii"].Level, result["asus:rog-delta-ii"].Charging, result["asus:rog-delta-ii"].ChargingKnown));
+        Assert.Equal(("ROG Delta II Phantom Blade Zero", 30, true, true), (result["asus:rog-delta-ii-1e6b"].Name, result["asus:rog-delta-ii-1e6b"].Level, result["asus:rog-delta-ii-1e6b"].Charging, result["asus:rog-delta-ii-1e6b"].ChargingKnown));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AReceiverGoingSilentNeverShowsTheOtherReceiversReading(bool standardGoesSilent)
+    {
+        var a = Reporter(0x1afa, "a"); var b = Reporter(0x1e6b, "b");
+        var steps = new List<HidReplayStep>();
+        BothAnswer(steps, a, b, standardSilent: false, pbzSilent: false);
+        BothAnswer(steps, a, b, standardSilent: standardGoesSilent, pbzSilent: !standardGoesSilent);
+        var test = new AsusTestTransport(steps); var provider = test.Provider();
+        var first = (await provider.PollAsync()).ToDictionary(status => status.Key);
+        var second = (await provider.PollAsync()).ToDictionary(status => status.Key);
+        test.Complete();
+        Assert.Equal((70, 30), (first["asus:rog-delta-ii"].Level, first["asus:rog-delta-ii-1e6b"].Level));
+        Assert.Equal(2, second.Count);
+        var silent = second[standardGoesSilent ? "asus:rog-delta-ii" : "asus:rog-delta-ii-1e6b"];
+        var answering = second[standardGoesSilent ? "asus:rog-delta-ii-1e6b" : "asus:rog-delta-ii"];
+        Assert.Equal(((int?)null, false, false, true), (silent.Level, silent.Charging, silent.ChargingKnown, silent.Online));
+        Assert.Equal(standardGoesSilent ? ((int?)30, true) : (70, false), (answering.Level, answering.Charging));
     }
 
     [Fact]

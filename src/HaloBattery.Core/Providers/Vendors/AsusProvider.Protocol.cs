@@ -201,13 +201,17 @@ public sealed partial class AsusProvider
     // (MIT, docs/PROTOCOL.md, one 1AFA unit) instead reads the level from field 09, byte 5, with
     // the same CC 12 08 charging. A Delta II therefore asks 07 first and, only when that gives no
     // level, field 09 (DeltaLevelFallback). Unverified in Halo.
+    // One entry, key and icon per receiver id (PR #818 review): the two Delta II receivers share
+    // the protocol, not a device, so each keeps its own reading when both are plugged in. The
+    // standard receiver keeps the key the #800 reporter confirmed; the Phantom Blade Zero
+    // receiver's key carries its product id.
     public const int DeltaCommandLevel = 0x09;
     public static IReadOnlyDictionary<ushort, (string Name, string Key, bool DeltaLevelFallback)> PeltaHeadsets { get; } =
         new Dictionary<ushort, (string, string, bool)>
         {
             [PeltaProductId] = (PeltaName, "asus:rog-pelta", false),
             [0x1afa] = ("ROG Delta II", "asus:rog-delta-ii", true),
-            [0x1e6b] = ("ROG Delta II", "asus:rog-delta-ii", true)
+            [0x1e6b] = ("ROG Delta II Phantom Blade Zero", "asus:rog-delta-ii-1e6b", true)
         };
     /// <summary>asus.py parse_pelta_reply: the level (command 07) or 1/0 charging (command 08); null when not a reply, a NAK or no state.
     /// Command 09 (ROG Delta II level field, #800) reads the level from byte 5.</summary>
