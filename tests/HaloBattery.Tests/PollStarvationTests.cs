@@ -1,0 +1,139 @@
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Providers;
+using HaloBattery.Core.Scheduling;
+using HaloBattery.Core.Transport;
+
+namespace HaloBattery.Tests;
+
+// #816: the tray pumps PollingCoordinator once a second and the coordinator lets 8 ordinary readers
+// run at once. Each pump admitted at most 8 readers, so with more than 8 x 15 readers due every 15 s
+// the readers registered last were never polled at all (the EWEADN X87 reader, last in the registry,
+// read the keyboard under --probe and never in the tray; ATK N9, Endgame, ROCCAT, the generic HID
+// battery reader and others were starved the same way). A freed lease now admits the waiting readers
+// at once, and the most overdue reader goes first.
+public sealed class PollStarvationTests
+{
+    private sealed class Time : TimeProvider
+    {
+        public long Milliseconds = 100_000;
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => Interlocked.Read(ref Milliseconds);
+        public void Advance(double seconds) => Interlocked.Add(ref Milliseconds, (long)Math.Round(seconds * 1000));
+    }
+
+    private sealed class Reader(string name) : IDeviceProvider
+    {
+        public int Calls;
+        public TaskCompletionSource<IReadOnlyList<DeviceStatus>>? Gate;
+        public string Name => name;
+        public IReadOnlyList<string> Diagnostics => [];
+        public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref Calls);
+            return Gate?.Task ?? Task.FromResult<IReadOnlyList<DeviceStatus>>([]);
+        }
+    }
+
+    // Admissions after a freed lease run on the thread pool; wait until nothing more changes.
+    private static async Task Settle(Func<int> total)
+    {
+        int last = -1;
+        for (int i = 0; i < 200 && total() != last; i++) { last = total(); await Task.Delay(10); }
+    }
+
+    // The tray: one pump per second, 8 leases, a 15 s interval.
+    private static async Task RunLikeTheTray(PollingCoordinator coordinator, Time time, Reader[] readers, int seconds)
+    {
+        for (int second = 0; second < seconds; second++)
+        {
+            await coordinator.PollOnceAsync();
+            await Settle(() => readers.Sum(r => Volatile.Read(ref r.Calls)));
+            time.Advance(1);
+        }
+    }
+
+    [Fact]
+    public async Task EveryOneOf160ReadersIsPolledWithTheTraysOncePerSecondPump()
+    {
+        var time = new Time();
+        var readers = Enumerable.Range(0, 160).Select(i => new Reader($"reader{i:000}")).ToArray();
+        using var coordinator = new PollingCoordinator(readers.Select(r => new PollRegistration(r, TimeSpan.FromSeconds(15))), time);
+
+        await RunLikeTheTray(coordinator, time, readers, 2);
+        Assert.All(readers, r => Assert.Equal(1, r.Calls));    // the first pump reaches the last reader too
+
+        await RunLikeTheTray(coordinator, time, readers, 60);
+        Assert.All(readers, r => Assert.InRange(r.Calls, 4, 6)); // every 15 s, none starved
+    }
+
+    [Fact]
+    public async Task TheAppsOwnRegistryIsPolledToTheLastReader()
+    {
+        var presence = NSubstitute.Substitute.For<IHidPresenceSource>();
+        NSubstitute.SubstituteExtensions.Returns(presence.InterfacePaths(), new HashSet<string>());
+        var providers = ProviderRegistry.Create(new() { BluetoothEnabled = false }, new HidEnumerationCache(new ScriptedHidTransport(), presence));
+        var time = new Time();
+        var counted = providers.Where(p => p is not IBackgroundDeviceProvider).Select(p => new Counted(p)).ToArray();
+        using var coordinator = new PollingCoordinator(counted.Select(p => new PollRegistration(p, TimeSpan.FromSeconds(15))), time);
+
+        for (int second = 0; second < 40; second++)
+        {
+            await coordinator.PollOnceAsync();
+            await Settle(() => counted.Sum(c => Volatile.Read(ref c.Calls)));
+            time.Advance(1);
+        }
+
+        Assert.True(counted.Length > 120, $"only {counted.Length} readers");
+        Assert.All(counted, c => Assert.True(c.Calls >= 2, $"{c.Name} was polled {c.Calls} time(s) in 40 s"));
+        Assert.Contains(counted, c => c.Name == "hid_battery");
+    }
+
+    private sealed class Counted(IDeviceProvider inner) : IDeviceProvider
+    {
+        public int Calls;
+        public string Name => inner.Name;
+        public IReadOnlyList<string> Diagnostics => inner.Diagnostics;
+        public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref Calls);
+            return inner.PollAsync(cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task AFreedLeaseGoesToTheMostOverdueReaderNotTheFirstRegistered()
+    {
+        var time = new Time();
+        Reader a = new("a") { Gate = new() }, b = new("b") { Gate = new() }, c = new("c") { Gate = new() };
+        using var coordinator = new PollingCoordinator(new[] { a, b, c }.Select(r => new PollRegistration(r, TimeSpan.FromSeconds(1))), time, maxConcurrentReaders: 1);
+
+        await coordinator.PollOnceAsync();                       // a takes the only lease; b and c wait
+        Assert.Equal((1, 0, 0), (a.Calls, b.Calls, c.Calls));
+
+        a.Gate.SetResult([]); a.Gate = new();                    // a frees it at t=0 and is due again at t=1
+        await Settle(() => a.Calls + b.Calls + c.Calls);
+        Assert.Equal((1, 1, 0), (a.Calls, b.Calls, c.Calls));     // b, waiting since t=0, goes first
+
+        time.Advance(5);                                        // a is due since t=1, c since t=0
+        b.Gate.SetResult([]); b.Gate = new();
+        await Settle(() => a.Calls + b.Calls + c.Calls);
+        Assert.Equal((1, 1, 1), (a.Calls, b.Calls, c.Calls));     // c, the most overdue, before a
+
+        c.Gate.SetResult([]);
+        await Settle(() => a.Calls + b.Calls + c.Calls);
+        Assert.Equal((2, 1, 1), (a.Calls, b.Calls, c.Calls));
+    }
+
+    [Fact]
+    public async Task NoFreedLeaseAdmitsAnythingAfterDispose()
+    {
+        var time = new Time();
+        Reader a = new("a") { Gate = new() }, b = new("b");
+        var coordinator = new PollingCoordinator(new[] { a, b }.Select(r => new PollRegistration(r, TimeSpan.FromSeconds(1))), time, maxConcurrentReaders: 1);
+        await coordinator.PollOnceAsync();
+        coordinator.Dispose();
+        a.Gate.SetResult([]);
+        await Settle(() => a.Calls + b.Calls);
+        Assert.Equal((1, 0), (a.Calls, b.Calls));
+    }
+}
