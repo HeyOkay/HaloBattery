@@ -13,6 +13,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 // keyboard with its own key, name and kept level. 3151:5030 is the 5038 keyboard on its
 // cable (4fffcaa2, 39312776); while it charges there its level is not shown or kept
 // (aeff0f47, 7d70547c, 49058bfe).
+// The same reply also carries the receiver's mouse slot (RongyuanSlots); a mouse paired to one of
+// these receivers gets its own row under "royuan:<pid>:mouse" once it has been seen online. The
+// keyboard row, its key, requests and retries are unchanged.
 public sealed class RoyuanProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x3151, ProductId = 0x4011, CablePid = 0x4015, EpomakerPid = 0x5038, EpomakerCablePid = 0x5030;
@@ -28,6 +31,8 @@ public sealed class RoyuanProvider : IDeviceProvider
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
     private Dictionary<ushort, (int Level, double When)> last = [];   // per receiver id
+    private readonly RongyuanSlotMemory mice = new();
+    private byte[]? lastReply, receiverReply;
     public string Name => "royuan";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public RoyuanProvider(IHidTransport transport, IClock? clock = null, bool? nativeWriteErrorsAsNegative = null)
@@ -52,15 +57,15 @@ public sealed class RoyuanProvider : IDeviceProvider
     { gate.Wait(cancellationToken); try { return Kept(pid, cancellationToken); } finally { gate.Release(); } }
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
     {
-        await gate.WaitAsync(token).ConfigureAwait(false); var before = new Dictionary<ushort, (int Level, double When)>(last);
+        await gate.WaitAsync(token).ConfigureAwait(false); var before = new Dictionary<ushort, (int Level, double When)>(last); var miceBefore = mice.Snapshot();
         try { token.ThrowIfCancellationRequested(); var result = await operation().ConfigureAwait(false); token.ThrowIfCancellationRequested(); return result; }
-        catch { last = before; throw; } finally { gate.Release(); }
+        catch { last = before; mice.Restore(miceBefore); throw; } finally { gate.Release(); }
     }
     public Task<(int Level, bool Online)?> QueryAsync(byte[] path, CancellationToken cancellationToken = default) => Guarded(() => Query(path, cancellationToken), cancellationToken);
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => Poll(cancellationToken), cancellationToken);
     private async Task<(int Level, bool Online)?> Query(byte[] path, CancellationToken token)
     {
-        IHidDevice? dev = null;
+        IHidDevice? dev = null; lastReply = null;
         try
         {
             try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); }
@@ -78,6 +83,7 @@ public sealed class RoyuanProvider : IDeviceProvider
                 byte[] reply;
                 try { token.ThrowIfCancellationRequested(); reply = dev.GetFeatureReport(0, 65); token.ThrowIfCancellationRequested(); }
                 catch (Exception e) when (IsIo(e)) { continue; }
+                if (reply.Length != 0) lastReply = reply;
                 if (ParseStatus(reply) is { } parsed) { diagnostics.Add($"    answer (attempt {attempt + 1}): " + Convert.ToHexString(reply.AsSpan(0, Math.Min(12, reply.Length)))); return parsed; }
             }
             diagnostics.Add("    no 0xF7 answer"); return null;
@@ -97,7 +103,11 @@ public sealed class RoyuanProvider : IDeviceProvider
             var mine = infos.Where(d => d.ProductId == pid && d.UsagePage == 0xffff && d.Usage == 2).ToArray();
             ushort cable = CableOf(pid); bool onCable = present.Contains(cable);
             if (onCable) diagnostics.Add($"[ROYUAN] cable keyboard {cable:x4} is present");
-            if (mine.Length > 0) output.Add(await PollReceiver(pid, mine, onCable, token).ConfigureAwait(false));
+            if (mine.Length > 0)
+            {
+                receiverReply = null; output.Add(await PollReceiver(pid, mine, onCable, token).ConfigureAwait(false));
+                if (MouseRow(pid, mine, token) is { } mouse) output.Add(mouse);
+            }
             else if (onCable && (pid == ProductId || Kept(pid, token) is not null))
             {
                 // 5030 is a wired board often used without its receiver: show it only while a
@@ -114,7 +124,7 @@ public sealed class RoyuanProvider : IDeviceProvider
         foreach (var d in mine.OrderBy(d => d.InterfaceNumber != 2))
         {
             diagnostics.Add($"[ROYUAN] pid={d.ProductId:x4} iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
-            var got = await Query(d.Path, token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); if (got is not { } reading) continue;
+            var got = await Query(d.Path, token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); receiverReply = lastReply ?? receiverReply; if (got is not { } reading) continue;
             if (onCable)
             {
                 // A charging cell reads high and a wired keyboard is offline to its receiver:
@@ -129,5 +139,16 @@ public sealed class RoyuanProvider : IDeviceProvider
         }
         diagnostics.Add("  no 0xF7 answer");
         return onCable ? Status(pid, Kept(pid, token), true, true, true) : Status(pid, Kept(pid, token), false);
+    }
+    /// <summary>The 64-byte payload form gets its report-id byte back, so both forms index alike.</summary>
+    private static byte[]? WithReportId(byte[]? r) => r is null ? null : r.Length >= 65 && r[0] == 0 ? r : r.Length >= 64 ? [0, .. r.AsSpan(0, 64)] : null;
+    /// <summary>The mouse slot of the reply the keyboard was read from (or, with no keyboard answer,
+    /// the last reply received): no row until a mouse has been seen online there.</summary>
+    private DeviceStatus? MouseRow(ushort pid, HidDeviceInfo[] mine, CancellationToken token)
+    {
+        var reply = WithReportId(receiverReply); int? level = reply is null ? null : RongyuanSlots.OnlineLevel(reply, RongyuanSlots.Mouse);
+        if (level is not null) diagnostics.Add($"  mouse slot -> {level}%");
+        string name = RongyuanSlots.SlotName(mine.OrderBy(d => d.InterfaceNumber != 2).First().Product, RongyuanSlots.Mouse);
+        return mice.Row($"royuan:{pid:x4}:mouse", name, RongyuanSlots.Mouse, "royuan", level, () => { token.ThrowIfCancellationRequested(); double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); return now; });
     }
 }

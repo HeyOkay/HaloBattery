@@ -6,13 +6,18 @@ using HaloBattery.Core.Transport;
 namespace HaloBattery.Core.Providers.Vendors;
 
 public sealed record AjazzAltState(byte[]? Chosen, (int Level, double When)? Last, bool Charging);
-public sealed record AjazzSnapshot((int Level, double When)? Last, bool Charging, byte[]? Chosen, byte[]? WiredChosen, IReadOnlyDictionary<ushort, AjazzAltState> Alt);
+public sealed record AjazzSnapshot((int Level, double When)? Last, bool Charging, byte[]? Chosen, byte[]? WiredChosen, IReadOnlyDictionary<ushort, AjazzAltState> Alt, IReadOnlyDictionary<string, (int Level, double When)>? AltKeyboards = null);
 
 // providers/ajazz.py: AJAZZ Driver1.0.7.3 captures issue74/AJ179;
 // Aiacos/ajazz-control-center03a29f7 aj_series.cpp225-264,290-312,
 // AJ159 #289 owner test4 and #427 numbered05 review. ONLYsourced reads.
 // Executable release table enables AJ159 402D and, since #615 (Python fa5ca055), the
 // 3151:5031 receiver (Kysona Uranus #251 / HP Professor 1 #615), named from its product string.
+// Both alternate receivers are Rongyuan (RY) receivers: the report-05 status also carries a keyboard
+// slot ([2] level, [4] link, [7] device types; RongyuanSlots). A keyboard paired to one gets its own
+// row under "ajazz:<pid>:keyboard" once seen online, read from replies the mouse read already
+// fetched (no extra request). A frame whose [2] holds that online keyboard's level, with both device
+// types connected ([7] = 3), no longer hides the mouse level at [3].
 public sealed class AjazzProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x249a, ProductId = 0x5c2f, WiredVendorId = 0x248a, WiredProductId = 0x5d2e, AltVendorId = 0x3151;
@@ -37,13 +42,15 @@ public sealed class AjazzProvider : IDeviceProvider
     private bool charging;
     private byte[]? chosen, wiredChosen;
     private Dictionary<ushort, AjazzAltState> alt = [];
+    private readonly RongyuanSlotMemory altKeyboards = new();
+    private int? seriesKeyboard;
     public string Name => "ajazz";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public AjazzProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null)
     { this.transport = transport; this.clock = clock ?? new SystemClock(); this.caps = caps ?? new GenericWindowsReportCaps(); supplementCaps = AuroraHidBackend.IsNative(transport); sessions = AuroraHidBackend.Sessions(transport); }
     private static AjazzAltState Copy(AjazzAltState value) => value with { Chosen = value.Chosen?.ToArray() };
-    public AjazzSnapshot SnapshotState() => new(last, charging, chosen?.ToArray(), wiredChosen?.ToArray(), alt.ToDictionary(x => x.Key, x => Copy(x.Value)));
-    public void RestoreState(AjazzSnapshot snapshot) { last = snapshot.Last; charging = snapshot.Charging; chosen = snapshot.Chosen?.ToArray(); wiredChosen = snapshot.WiredChosen?.ToArray(); alt = snapshot.Alt.ToDictionary(x => x.Key, x => Copy(x.Value)); }
+    public AjazzSnapshot SnapshotState() => new(last, charging, chosen?.ToArray(), wiredChosen?.ToArray(), alt.ToDictionary(x => x.Key, x => Copy(x.Value)), altKeyboards.Snapshot());
+    public void RestoreState(AjazzSnapshot snapshot) { last = snapshot.Last; charging = snapshot.Charging; chosen = snapshot.Chosen?.ToArray(); wiredChosen = snapshot.WiredChosen?.ToArray(); alt = snapshot.Alt.ToDictionary(x => x.Key, x => Copy(x.Value)); altKeyboards.Restore(snapshot.AltKeyboards ?? new Dictionary<string, (int Level, double When)>()); }
     public static byte[] MakeRequest() { var frame = new byte[33]; frame[1] = 0x10; return frame; }
     public static (int Level, string Kind, bool? Charging)? ParseReply(ReadOnlySpan<byte> frame)
     {
@@ -54,7 +61,12 @@ public sealed class AjazzProvider : IDeviceProvider
         int sum = 0; foreach (byte value in frame.Slice(4, 27)) sum += value;
         return (sum & 255) == frame[31] && frame[13] is > 0 and <= 100 ? (frame[13], "info", frame[14] == 0) : null;
     }
-    public static int? ParseSeriesReply(ReadOnlySpan<byte> frame, int reportId = 5) => reportId == 5 && frame.Length >= 4 && frame[0] == 5 && frame[1] == 0 && frame[2] == 0 && frame[3] is >= 1 and <= 100 ? frame[3] : null;
+    public static int? ParseSeriesReply(ReadOnlySpan<byte> frame, int reportId = 5) => reportId == 5 && frame.Length >= 4 && frame[0] == 5 && frame[1] == 0 && (frame[2] == 0 || KeyboardBesideMouse(frame)) && frame[3] is >= 1 and <= 100 ? frame[3] : null;
+    /// <summary>[2] is the keyboard slot's level, not junk, when that keyboard is online and the
+    /// receiver reports both device types connected.</summary>
+    private static bool KeyboardBesideMouse(ReadOnlySpan<byte> frame) => frame.Length >= 8 && frame[7] == 3 && RongyuanSlots.OnlineLevel(frame, RongyuanSlots.Keyboard) is not null;
+    /// <summary>The keyboard slot of a report-05 status frame, while that keyboard is online.</summary>
+    public static int? ParseSeriesKeyboard(ReadOnlySpan<byte> frame) => frame.Length >= 8 && frame[0] == 5 && frame[1] == 0 ? RongyuanSlots.OnlineLevel(frame, RongyuanSlots.Keyboard) : null;
     public static int? ParseAj159Diagnostic(ReadOnlySpan<byte> frame) => ParseSeriesReply(frame);
     public int[] CandidateRank(HidDeviceInfo info, CancellationToken cancellationToken = default)
     {
@@ -116,7 +128,7 @@ public sealed class AjazzProvider : IDeviceProvider
     public Task<((int Level, string Kind, bool? Charging)? Reading, bool Accepted)> AskSeriesAsync(HidDeviceInfo info, CancellationToken cancellationToken = default) => Guarded(() => AskSeries(info, cancellationToken), cancellationToken);
     private async Task<((int Level, string Kind, bool? Charging)? Reading, bool Accepted)> AskSeries(HidDeviceInfo info, CancellationToken token)
     {
-        IHyperXSession? device = null;
+        IHyperXSession? device = null; seriesKeyboard = null;
         try
         {
             try { token.ThrowIfCancellationRequested(); device = sessions.Open(info.Path); token.ThrowIfCancellationRequested(); }
@@ -135,7 +147,7 @@ public sealed class AjazzProvider : IDeviceProvider
                     byte[] reply;
                     try { token.ThrowIfCancellationRequested(); reply = device.GetFeatureReport(5, readLength); token.ThrowIfCancellationRequested(); }
                     catch (Exception e) when (Io(e) || e is MissingMemberException) { diagnostics.Add($"    get_feature 05 len={readLength}: " + e.Message); continue; }
-                    if (reply.Length == 0) continue; int? level = ParseSeriesReply(reply); diagnostics.Add("    report 05: " + VendorHid.Hex(reply, 12));
+                    if (reply.Length == 0) continue; int? level = ParseSeriesReply(reply); diagnostics.Add("    report 05: " + VendorHid.Hex(reply, 12)); seriesKeyboard ??= ParseSeriesKeyboard(reply);
                     if (level is not null) return ((level.Value, "status", null), true);
                 }
             }
@@ -239,7 +251,7 @@ public sealed class AjazzProvider : IDeviceProvider
             }
             var mine = infos.Where(d => d.ProductId == target.ProductId).ToArray();
             if (!alt.TryGetValue(target.ProductId, out var state)) alt[target.ProductId] = state = new(null, null, false);
-            (int Level, string Kind, bool? Charging)? got = null;
+            (int Level, string Kind, bool? Charging)? got = null; int? keyboard = null;
             if (mine.Length != 0)
             {
                 var control = mine.Where(d => d.UsagePage == 0xffff && d.Usage == 2).ToArray();
@@ -247,7 +259,7 @@ public sealed class AjazzProvider : IDeviceProvider
                 else
                 {
                     if (state.Chosen is not null) control = control.OrderBy(d => !d.Path.AsSpan().SequenceEqual(state.Chosen)).ToArray();
-                    var answer = await AskSeries(control[0], token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); got = answer.Reading;
+                    var answer = await AskSeries(control[0], token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); got = answer.Reading; keyboard = seriesKeyboard;
                     if (answer.Accepted) { state = state with { Chosen = control[0].Path.ToArray() }; alt[target.ProductId] = state; }
                 }
             }
@@ -263,6 +275,12 @@ public sealed class AjazzProvider : IDeviceProvider
                 bool fresh = false;
                 if (state.Last is { } cached) { double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); fresh = now - cached.When < AsleepKeep; }
                 output.Add(fresh ? new(key, label, state.Last!.Value.Level, state.Charging, false, Name, Kind: "mouse", ChargingKnown: false) : new(key, label, null, false, false, Name, Kind: "mouse", ChargingKnown: false));
+            }
+            if (mine.Length != 0)
+            {
+                if (keyboard is not null) diagnostics.Add($"  keyboard slot -> {keyboard}%");
+                string product = (mine[0].Product ?? "").Trim();
+                if (altKeyboards.Row($"{key}:keyboard", RongyuanSlots.SlotName(product, RongyuanSlots.Keyboard), RongyuanSlots.Keyboard, Name, keyboard, () => { token.ThrowIfCancellationRequested(); double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); return now; }) is { } row) output.Add(row);
             }
         }
         return output;

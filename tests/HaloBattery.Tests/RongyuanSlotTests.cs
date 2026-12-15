@@ -1,0 +1,171 @@
+using HaloBattery.Core.Transport;
+using HaloBattery.Core.Providers.Vendors;
+using HaloBattery.Tests.Golden;
+using Xunit;
+using KT = HaloBattery.Tests.KeyboardTransactionsWire;
+using RP = HaloBattery.Tests.ReceiverPushWire;
+
+namespace HaloBattery.Tests;
+
+/// <summary>The second slot of the F7 status reply on the receivers Halo already read: a mouse
+/// beside the ROYUAN and MonsGeek keyboards, a keyboard beside the AJAZZ-path mice. The existing
+/// slot keeps its key, name, requests and retries.</summary>
+public sealed class RongyuanSlotTests
+{
+    // [0] report id, [2] keyboard %, [3] mouse %, [4]/[5] links (0 = connected), [7] device types.
+    private static byte[] Ry(byte keyboard, byte mouse, byte keyboardLink, byte mouseLink, byte types) => KT.Packet(65, 0, 1, keyboard, mouse, keyboardLink, mouseLink, 1, types);
+    private static byte[] Mg(byte keyboard, byte mouse, byte keyboardLink, byte mouseLink, byte types) => KT.Packet(65, 0, 0, keyboard, mouse, keyboardLink, mouseLink, 1, types);
+    private static void Thrice(List<HidReplayStep> s, HidDeviceInfo d, byte[] reply, bool checksum) { s.Add(KT.Open(d)); for (int i = 0; i < 3; i++) { s.Add(KT.Send(KT.F7Request(checksum))); s.Add(KT.Feature(reply)); } s.Add(KT.Close()); }
+
+    [Fact]
+    public async Task RoyuanReadsBothSlotsOfOneReplyAndKeepsTheKeyboardRowUnchanged()
+    {
+        var a = KT.Info(0x3151, 0x4011, product: "2.4G Wireless Keyboard"); var s = new List<HidReplayStep> { KT.Enum(0x3151, a) }; KT.F7Query(s, a, Ry(80, 60, 0, 0, 3), true);
+        var t = new KeyboardTransactionsTransport(s); var rows = await new RoyuanProvider(t, t.Clock).PollAsync(); Assert.Equal(2, rows.Count);
+        Assert.Equal(("royuan:4011", "ROYUAN 2.4G keyboard", (int?)80, true, "keyboard"), (rows[0].Key, rows[0].Name, rows[0].Level, rows[0].Online, rows[0].Kind));
+        Assert.Equal(("royuan:4011:mouse", "Rongyuan 2.4 GHz mouse", (int?)60, true, false, false, "mouse", "royuan"), (rows[1].Key, rows[1].Name, rows[1].Level, rows[1].Online, rows[1].Charging, rows[1].ChargingKnown, rows[1].Kind, rows[1].Source)); t.Complete();
+    }
+
+    [Fact]
+    public async Task RoyuanMouseOnlyReplyKeepsTheThreeKeyboardAttemptsAndAddsTheMouse()
+    {
+        var a = KT.Info(0x3151, 0x5038); var s = new List<HidReplayStep> { KT.Enum(0x3151, a) }; Thrice(s, a, Ry(0, 60, 1, 0, 2), true);
+        var t = new KeyboardTransactionsTransport(s); var rows = await new RoyuanProvider(t, t.Clock).PollAsync(); Assert.Equal(2, rows.Count);
+        Assert.Equal(("royuan:5038", (int?)null, false), (rows[0].Key, rows[0].Level, rows[0].Online));
+        Assert.Equal(("royuan:5038:mouse", (int?)60, true), (rows[1].Key, rows[1].Level, rows[1].Online)); t.Complete();
+    }
+
+    [Theory]
+    [InlineData(0, 0, 1)] [InlineData(60, 1, 3)] [InlineData(60, 0, 1)]
+    public async Task RoyuanMouseNeverSeenOnlineGetsNoRow(byte mouse, byte mouseLink, byte types)
+    {
+        var a = KT.Info(0x3151, 0x4011); var s = new List<HidReplayStep> { KT.Enum(0x3151, a) }; KT.F7Query(s, a, Ry(80, mouse, 0, mouseLink, types), true);
+        var t = new KeyboardTransactionsTransport(s); Assert.Equal("royuan:4011", Assert.Single(await new RoyuanProvider(t, t.Clock).PollAsync()).Key); t.Complete();
+    }
+
+    [Fact]
+    public async Task RoyuanMouseGoingOfflineAfterBeingSeenStaysGreyedForLessThanFiveMinutes()
+    {
+        var a = KT.Info(0x3151, 0x4011); var s = new List<HidReplayStep> { KT.Enum(0x3151, a) }; KT.F7Query(s, a, Ry(80, 60, 0, 0, 3), true);
+        for (int i = 0; i < 2; i++) { s.Add(KT.Enum(0x3151, a)); KT.F7Query(s, a, Ry(80, 60, 0, 1, 1), true); }
+        var t = new KeyboardTransactionsTransport(s); t.Clock.AdvanceDelays = false; var p = new RoyuanProvider(t, t.Clock); await p.PollAsync();
+        t.Clock.Milliseconds = 299999; var rows = await p.PollAsync(); Assert.Equal(2, rows.Count); Assert.Equal(("royuan:4011:mouse", (int?)60, false), (rows[1].Key, rows[1].Level, rows[1].Online));
+        t.Clock.Milliseconds = 300000; Assert.Equal("royuan:4011", Assert.Single(await p.PollAsync()).Key); t.Complete();
+    }
+
+    [Fact]
+    public async Task MonsgeekReadsBothSlotsOfOneReplyAndKeepsTheKeyboardRowUnchanged()
+    {
+        var a = KT.Info(0x3151, 0x5026); var s = new List<HidReplayStep> { KT.Enum(0x3151, a) }; KT.F7Query(s, a, Mg(54, 66, 0, 0, 3));
+        var t = new KeyboardTransactionsTransport(s); var rows = await new MonsgeekProvider(t, t.Clock).PollAsync(); Assert.Equal(2, rows.Count);
+        Assert.Equal(("monsgeek:5026", "MonsGeek FUN60 Pro", (int?)54, true), (rows[0].Key, rows[0].Name, rows[0].Level, rows[0].Online));
+        Assert.Equal(("monsgeek:5026:mouse", "Rongyuan 2.4 GHz mouse", (int?)66, true, false, "mouse", "monsgeek"), (rows[1].Key, rows[1].Name, rows[1].Level, rows[1].Online, rows[1].ChargingKnown, rows[1].Kind, rows[1].Source)); t.Complete();
+    }
+
+    [Fact]
+    public async Task MonsgeekMouseOnlyReplyKeepsTheThreeKeyboardAttemptsAndListsOnlyTheMouse()
+    {
+        var a = KT.Info(0x3151, 0x5006, product: "2.4G Wireless Keyboard"); var s = new List<HidReplayStep> { KT.Enum(0x3151, a) }; Thrice(s, a, Mg(0, 66, 1, 0, 2), true);
+        var t = new KeyboardTransactionsTransport(s); var row = Assert.Single(await new MonsgeekProvider(t, t.Clock).PollAsync());
+        Assert.Equal(("monsgeek:5006:mouse", "Rongyuan 2.4 GHz mouse", (int?)66, true), (row.Key, row.Name, row.Level, row.Online)); t.Complete();
+    }
+
+    [Fact]
+    public async Task MonsgeekKeyboardOnlyReplyHasNoMouseRow()
+    {
+        var a = KT.Info(0x3151, 0x5026); var s = new List<HidReplayStep> { KT.Enum(0x3151, a) }; KT.F7Query(s, a, Mg(54, 0, 0, 0, 1));
+        var t = new KeyboardTransactionsTransport(s); Assert.Equal("monsgeek:5026", Assert.Single(await new MonsgeekProvider(t, t.Clock).PollAsync()).Key); t.Complete();
+    }
+
+    [Fact]
+    public async Task MonsgeekMouseGoingOfflineAfterBeingSeenStaysGreyedForLessThanFiveMinutes()
+    {
+        var a = KT.Info(0x3151, 0x5026); var s = new List<HidReplayStep> { KT.Enum(0x3151, a) }; KT.F7Query(s, a, Mg(54, 66, 0, 0, 3));
+        for (int i = 0; i < 2; i++) { s.Add(KT.Enum(0x3151, a)); KT.F7Query(s, a, Mg(54, 66, 0, 1, 1)); }
+        var t = new KeyboardTransactionsTransport(s); t.Clock.AdvanceDelays = false; var p = new MonsgeekProvider(t, t.Clock); await p.PollAsync();
+        t.Clock.Milliseconds = 299999; var rows = await p.PollAsync(); Assert.Equal(2, rows.Count); Assert.Equal(("monsgeek:5026:mouse", (int?)66, false), (rows[1].Key, rows[1].Level, rows[1].Online));
+        t.Clock.Milliseconds = 300000; Assert.Equal("monsgeek:5026", Assert.Single(await p.PollAsync()).Key); t.Complete();
+    }
+
+    [Fact]
+    public async Task CancelledPollsRestoreTheSeenMouseSlot()
+    {
+        // Two mouse-only receivers (three refused keyboard attempts each): the poll is cancelled at
+        // the second receiver's mouse, after the first one's was stored; that store is undone.
+        var a = KT.Info(0x3151, 0x5026, "a"); var b = KT.Info(0x3151, 0x5006, "b"); var s = new List<HidReplayStep> { KT.Enum(0x3151, a, b) }; Thrice(s, a, Mg(0, 66, 1, 0, 2), false); Thrice(s, b, Mg(0, 55, 1, 0, 2), true);
+        s.Add(KT.Enum(0x3151, a)); Thrice(s, a, Mg(0, 66, 1, 1, 0), false);
+        var t = new KeyboardTransactionsTransport(s); var p = new MonsgeekProvider(t, t.Clock); using var c = new CancellationTokenSource(); int reads = 0; t.Clock.OnTimeRead = () => { if (++reads == 3) c.Cancel(); };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => p.PollAsync(c.Token)); t.Clock.OnTimeRead = null; Assert.Empty(await p.PollAsync()); t.Complete();
+    }
+
+    [Fact]
+    public async Task RoyuanCancelledPollRestoresTheSeenMouseSlot()
+    {
+        var a = KT.Info(0x3151, 0x4011, "a"); var b = KT.Info(0x3151, 0x5038, "b"); var s = new List<HidReplayStep> { KT.Enum(0x3151, a, b) }; Thrice(s, a, Ry(0, 60, 1, 0, 2), true); Thrice(s, b, Ry(0, 50, 1, 0, 2), true);
+        s.Add(KT.Enum(0x3151, a)); Thrice(s, a, Ry(0, 60, 1, 1, 0), true);
+        var t = new KeyboardTransactionsTransport(s); var p = new RoyuanProvider(t, t.Clock); using var c = new CancellationTokenSource(); int reads = 0; t.Clock.OnTimeRead = () => { if (++reads == 2) c.Cancel(); };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => p.PollAsync(c.Token)); t.Clock.OnTimeRead = null; Assert.Equal("royuan:4011", Assert.Single(await p.PollAsync()).Key); t.Complete();
+    }
+
+    // AJAZZ alternate path: report 05, [0] = 5.
+    [Theory]
+    [InlineData(new byte[] { 5, 0, 80, 70, 0, 0, 1, 3 }, 70)]     // new: [2] is the online keyboard beside the mouse
+    [InlineData(new byte[] { 5, 0, 80, 70, 0, 0, 1, 1 }, null)]   // types say keyboard only: refused as before
+    [InlineData(new byte[] { 5, 0, 80, 70, 1, 0, 1, 3 }, null)]   // keyboard link down: [2] unexplained, refused as before
+    [InlineData(new byte[] { 5, 0, 101, 70, 0, 0, 1, 3 }, null)]  // [2] is no level
+    [InlineData(new byte[] { 5, 0, 80, 70, 0, 0, 1 }, null)]      // too short to carry the types
+    [InlineData(new byte[] { 5, 0, 0, 70, 1, 0, 1, 2 }, 70)]      // the confirmed AJ159 shape is unchanged
+    public void AjazzMouseLevelIsReadBesideAnOnlineKeyboardOnly(byte[] frame, int? expected) => Assert.Equal(expected, AjazzProvider.ParseSeriesReply(frame));
+
+    [Theory]
+    [InlineData(new byte[] { 5, 0, 80, 0, 0, 1, 1, 1 }, 80)]
+    [InlineData(new byte[] { 5, 0, 80, 70, 0, 0, 1, 3 }, 80)]
+    [InlineData(new byte[] { 5, 0, 80, 0, 1, 1, 1, 1 }, null)]
+    [InlineData(new byte[] { 5, 0, 80, 0, 0, 1, 1, 2 }, null)]
+    [InlineData(new byte[] { 0, 0, 80, 0, 0, 1, 1, 1 }, null)]
+    [InlineData(new byte[] { 5, 1, 80, 0, 0, 1, 1, 1 }, null)]
+    [InlineData(new byte[] { 5, 0, 70, 70, 1, 0, 1, 2 }, null)]
+    public void AjazzKeyboardSlotNeedsTheReportIdItsLinkAndItsTypeBit(byte[] frame, int? expected) => Assert.Equal(expected, AjazzProvider.ParseSeriesKeyboard(frame));
+
+    private static void AllNine(List<HidReplayStep> s, HidDeviceInfo d, byte[] reply) { s.Add(RP.Open(d)); foreach (int length in new[] { 33, 65, 67 }) { s.Add(RP.Send(RP.SeriesRequest(length))); foreach (int read in new[] { length, 65, 33 }) s.Add(RP.Feature(5, read, reply)); } s.Add(RP.Close()); }
+    private static List<HidReplayStep> AltRound(HidDeviceInfo a) => [RP.Enum(0x249a), RP.Enum(0x248a), RP.Enum(0x3151, a)];
+
+    [Fact]
+    public async Task AjazzReceiverListsAKeyboardBesideTheMouseFromTheSameReply()
+    {
+        var a = RP.Alt(); var s = AltRound(a); RP.SeriesAsk(s, a, [5, 0, 80, 70, 0, 0, 1, 3]); var t = new ReceiverPushTransport(s);
+        var rows = await new AjazzProvider(t, t.Clock, t.Caps).PollAsync(); Assert.Equal(2, rows.Count);
+        Assert.Equal(("ajazz:402d", (int?)70, true), (rows[0].Key, rows[0].Level, rows[0].Online));
+        Assert.Equal(("ajazz:402d:keyboard", "Rongyuan 2.4 GHz keyboard", (int?)80, true, false, "keyboard", "ajazz"), (rows[1].Key, rows[1].Name, rows[1].Level, rows[1].Online, rows[1].ChargingKnown, rows[1].Kind, rows[1].Source)); t.Complete();
+    }
+
+    [Fact]
+    public async Task AjazzKeyboardOnlyReplyKeepsEveryMouseReadAndListsTheKeyboard()
+    {
+        var a = RP.Alt(pid: 0x5031) with { Product = "2.4G Wireless Mouse" }; var s = AltRound(a); AllNine(s, a, [5, 0, 80, 0, 0, 1, 1, 1]); var t = new ReceiverPushTransport(s);
+        var rows = await new AjazzProvider(t, t.Clock, t.Caps).PollAsync(); Assert.Equal(2, rows.Count);
+        Assert.Equal(("ajazz:5031", (int?)null, false), (rows[0].Key, rows[0].Level, rows[0].Online));
+        Assert.Equal(("ajazz:5031:keyboard", "Rongyuan 2.4 GHz keyboard", (int?)80, true), (rows[1].Key, rows[1].Name, rows[1].Level, rows[1].Online)); t.Complete();
+    }
+
+    [Fact]
+    public async Task AjazzCancelledPollRestoresTheSeenKeyboardSlot()
+    {
+        var a = RP.Alt(); var b = RP.Alt("alt2", 0x5031); var s = new List<HidReplayStep> { RP.Enum(0x249a), RP.Enum(0x248a), RP.Enum(0x3151, a, b) }; AllNine(s, a, [5, 0, 80, 0, 0, 1, 1, 1]); AllNine(s, b, [5, 0, 70, 0, 0, 1, 1, 1]);
+        s.AddRange(AltRound(a)); RP.SeriesAsk(s, a, RP.SeriesReply());
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps); using var c = new CancellationTokenSource(); int reads = 0; t.Clock.OnTimeRead = () => { if (++reads == 2) c.Cancel(); };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => p.PollAsync(c.Token)); t.Clock.OnTimeRead = null; Assert.Equal("ajazz:402d", Assert.Single(await p.PollAsync()).Key); t.Complete();
+    }
+
+    [Fact]
+    public async Task AjazzKeyboardNeverSeenGetsNoRowAndGoesGreyAfterBeingSeen()
+    {
+        var a = RP.Alt(); var s = AltRound(a); RP.SeriesAsk(s, a, RP.SeriesReply()); s.AddRange(AltRound(a)); RP.SeriesAsk(s, a, [5, 0, 80, 70, 0, 0, 1, 3]);
+        for (int i = 0; i < 2; i++) { s.AddRange(AltRound(a)); RP.SeriesAsk(s, a, RP.SeriesReply()); }
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps);
+        Assert.Equal("ajazz:402d", Assert.Single(await p.PollAsync()).Key); await p.PollAsync();
+        t.Clock.Milliseconds = 299999; var rows = await p.PollAsync(); Assert.Equal(("ajazz:402d:keyboard", (int?)80, false), (rows[1].Key, rows[1].Level, rows[1].Online));
+        t.Clock.Milliseconds = 300000; Assert.Equal("ajazz:402d", Assert.Single(await p.PollAsync()).Key);
+        Assert.Equal(80, p.SnapshotState().AltKeyboards!["ajazz:402d:keyboard"].Level); t.Complete();
+    }
+}
