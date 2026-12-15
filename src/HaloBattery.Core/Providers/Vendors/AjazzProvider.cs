@@ -18,6 +18,13 @@ public sealed class AjazzProvider : IDeviceProvider
     public const ushort VendorId = 0x249a, ProductId = 0x5c2f, WiredVendorId = 0x248a, WiredProductId = 0x5d2e, AltVendorId = 0x3151;
     public const string ModelName = "AJAZZ AJ179 V2 MAX", Key = "ajazz:5c2f";
     public const int ReadSize = 33, ReadTimeoutMs = 250, ReadAttempts = 5, MaxCandidates = 6;
+    /// <summary>Two more AJ179 cable ids, 248A:5C2E and 248A:5E2E: qu1ncky/BatteryTray
+    /// src/providers/devices/mice_platforms.rs @0d0cb99 (MIT) asks them with the same 0x10
+    /// device-info read as 5D2E. Unverified there and in Halo. Unlike 5D2E (the Python-era
+    /// fold onto the receiver's icon), each keeps its own key and is never folded. They are
+    /// looked for in the same 248A enumeration as 5D2E, so they are asked only in a poll where
+    /// the 5C2F receiver gave no reading.</summary>
+    public static IReadOnlyList<ushort> ExtraWiredProductIds { get; } = [0x5c2e, 0x5e2e];
     public const double AsleepKeep = 300, SeriesSettleSeconds = .05;
     public static IReadOnlyList<(ushort VendorId, ushort ProductId, string Name)> AltTargets { get; } = [(AltVendorId, 0x402d, "AJAZZ AJ159 PRO"), (AltVendorId, 0x5031, "Kysona Uranus")];
     public static IReadOnlySet<(ushort VendorId, ushort ProductId)> EnabledAltTargets { get; } = new[] { (AltVendorId, (ushort)0x402d), (AltVendorId, (ushort)0x5031) }.ToFrozenSet();
@@ -37,6 +44,7 @@ public sealed class AjazzProvider : IDeviceProvider
     private bool charging;
     private byte[]? chosen, wiredChosen;
     private Dictionary<ushort, AjazzAltState> alt = [];
+    private readonly List<DeviceStatus> extraCables = [];
     public string Name => "ajazz";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public AjazzProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null)
@@ -169,9 +177,11 @@ public sealed class AjazzProvider : IDeviceProvider
     public Task<((int Level, string Kind, bool? Charging)? Reading, bool Present)> AskWiredAsync(CancellationToken cancellationToken = default) => Guarded(() => Task.FromResult(AskWired(cancellationToken)), cancellationToken);
     private ((int Level, string Kind, bool? Charging)? Reading, bool Present) AskWired(CancellationToken token)
     {
-        IReadOnlyList<HidDeviceInfo> wired;
-        try { token.ThrowIfCancellationRequested(); wired = transport.Enumerate(WiredVendorId).Where(d => d.VendorId == WiredVendorId && d.ProductId == WiredProductId).ToArray(); token.ThrowIfCancellationRequested(); }
+        IReadOnlyList<HidDeviceInfo> all, wired;
+        try { token.ThrowIfCancellationRequested(); all = transport.Enumerate(WiredVendorId).Where(d => d.VendorId == WiredVendorId).ToArray(); token.ThrowIfCancellationRequested(); }
         catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("hid.enumerate(ajazz wired): " + e.Message); return (null, false); }
+        wired = all.Where(d => d.ProductId == WiredProductId).ToArray();
+        AskExtraCables(all, token);
         if (wired.Count == 0) return (null, false);
         diagnostics.Add("[AJAZZ] usb mouse pid=5d2e (its wireless link is down)");
         var order = Candidates(wired, token); token.ThrowIfCancellationRequested(); if (wiredChosen is not null) order = order.OrderBy(d => !d.Path.AsSpan().SequenceEqual(wiredChosen)).ToArray();
@@ -183,8 +193,28 @@ public sealed class AjazzProvider : IDeviceProvider
         }
         return (got, true);
     }
+    private void AskExtraCables(IReadOnlyList<HidDeviceInfo> all, CancellationToken token)
+    {
+        foreach (ushort pid in ExtraWiredProductIds)
+        {
+            var mine = all.Where(d => d.ProductId == pid).ToArray(); if (mine.Length == 0) continue;
+            diagnostics.Add($"[AJAZZ] usb mouse pid={pid:x4}");
+            (int Level, string Kind, bool? Charging)? got = null;
+            foreach (var d in Candidates(mine, token).Take(MaxCandidates))
+            {
+                token.ThrowIfCancellationRequested(); var answer = Ask(d, token); token.ThrowIfCancellationRequested(); got = answer.Reading;
+                if (answer.Accepted || got is not null) break;
+            }
+            if (got is { } reading)
+                extraCables.Add(new($"ajazz:{pid:x4}", "AJAZZ AJ179", reading.Level, reading.Charging ?? false, true, Name, Kind: "mouse", Via: "USB cable", ChargingKnown: reading.Charging is not null));
+        }
+    }
     private async Task<IReadOnlyList<DeviceStatus>> PollCore(IReadOnlySet<(ushort VendorId, ushort ProductId)> targets, CancellationToken token)
-    { diagnostics.Clear(); var primary = PollPrimary(token); token.ThrowIfCancellationRequested(); return primary.Count != 0 ? primary : await PollAlt(targets, token).ConfigureAwait(false); }
+    {
+        diagnostics.Clear(); extraCables.Clear(); var primary = PollPrimary(token); token.ThrowIfCancellationRequested();
+        var result = primary.Count != 0 ? primary : await PollAlt(targets, token).ConfigureAwait(false);
+        return extraCables.Count == 0 ? result : [.. result, .. extraCables];
+    }
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => PollCore(EnabledAltTargets, cancellationToken), cancellationToken);
     // Explicit acknowledged diagnostic capability, matching source tests that
     // replace ENABLED_ALT_TARGETS. Ordinary Poll/--probe never consume this set.

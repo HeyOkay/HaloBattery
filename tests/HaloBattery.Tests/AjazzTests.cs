@@ -7,6 +7,23 @@ namespace HaloBattery.Tests;
 
 public sealed class AjazzTests
 {
+    // qu1ncky/BatteryTray mice_platforms.rs @0d0cb99 (MIT): AJ179 cables 248A:5C2E / 5E2E take the same 0x10 read.
+    [Theory]
+    [InlineData(0x5c2e)] [InlineData(0x5e2e)]
+    public async Task ExtraCableAloneIsReadUnderItsOwnKey(int pid)
+    {var c=Info(0x248a,pid,"cable");var s=new List<HidReplayStep>{Enum(0x249a),Enum(0x248a,c)};AjAsk(s,c,AjInfo(64,0),"c");s.Add(Enum(0x3151));var t=new ReceiverPushTransport(s);var r=Assert.Single(await new AjazzProvider(t,t.Clock,t.Caps).PollAsync());
+     Assert.Equal(($"ajazz:{pid:x4}","AJAZZ AJ179",64,true,true,"USB cable","mouse",true),(r.Key,r.Name,r.Level!.Value,r.Charging,r.Online,r.Via,r.Kind,r.ChargingKnown));t.Complete();}
+
+    [Fact]
+    public async Task SilentReceiverAndAnsweringExtraCableAreTwoIconsNeverFolded()
+    {var a=Aj();var c=Info(0x248a,0x5e2e,"cable");var s=new List<HidReplayStep>{Enum(0x249a,a)};AjAsk(s,a,null);s.Add(Enum(0x248a,c));AjAsk(s,c,AjInfo(70,1),"c");var t=new ReceiverPushTransport(s);var r=await new AjazzProvider(t,t.Clock,t.Caps).PollAsync();
+     Assert.Equal(2,r.Count);Assert.Equal(("ajazz:5c2f",(int?)null,false),(r[0].Key,r[0].Level,r[0].Online));Assert.Equal(("ajazz:5e2e",(int?)70,false,true),(r[1].Key,r[1].Level,r[1].Charging,r[1].Online));t.Complete();}
+
+    [Fact]
+    public async Task AnsweringReceiverIsNotJoinedByTheExtraCableAndSilentCableShowsNothing()
+    {var a=Aj();var c=Info(0x248a,0x5c2e,"cable");var s=new List<HidReplayStep>{Enum(0x249a,a)};AjAsk(s,a,AjInfo(80));s.Add(Enum(0x249a));s.Add(Enum(0x248a,c));AjAsk(s,c,null,"c");s.Add(Enum(0x3151));var t=new ReceiverPushTransport(s);var p=new AjazzProvider(t,t.Clock,t.Caps);
+     Assert.Equal("ajazz:5c2f",Assert.Single(await p.PollAsync()).Key);Assert.Empty(await p.PollAsync());t.Complete();}
+
     [Fact]
     public void StartupReadIsExactlyTheSourcedZeroReportTenCommand()
     {Assert.Equal(AjRequest(),AjazzProvider.MakeRequest());}

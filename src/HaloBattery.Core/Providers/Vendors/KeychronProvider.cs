@@ -16,9 +16,16 @@ namespace HaloBattery.Core.Providers.Vendors;
 // state byte 4); 1260 Q6 Ultra 8K FF60:0061 B2 slots then A7 31 (level byte 2, charge byte 3).
 public sealed class KeychronProvider : IDeviceProvider
 {
+    // D049-D056 and D060: the other mice of Keychron's 8K line on their USB cable, read with the
+    // same output B3 06 -> B4 06 exchange on FFC1:0001 as the M5 (D048). Ids and names from
+    // qu1ncky/BatteryTray src/providers/devices/mice_platforms.rs @0d0cb99 (MIT), which takes
+    // them from the Keychron Launcher's 8K list (D060 from OpenMouse). Unverified there and in Halo.
     public static IReadOnlyDictionary<ushort, string> Pids { get; } = new Dictionary<ushort, string>
     { [0xd028] = "Keychron Ultra-Link 8K", [0xd048] = "Keychron M5", [0xd026] = "Keychron Nape Pro",
-      [0xd029] = "Keychron Link-KM mouse" };
+      [0xd029] = "Keychron Link-KM mouse",
+      [0xd049] = "Keychron M6 8K", [0xd050] = "Keychron M3 8K", [0xd051] = "Keychron M3 Mini 8K",
+      [0xd052] = "Keychron M2 8K", [0xd053] = "Keychron M4 8K", [0xd054] = "Keychron M1 8K",
+      [0xd055] = "Keychron M2 Mini 8K", [0xd056] = "Keychron M7 8K", [0xd060] = "Keychron M6" };
     public const ushort FourK = 0xd038, LinkKmMouse = 0xd029, RawUsagePage = 0xff60, RawUsage = 0x0061;
     public static IReadOnlyList<ushort> LegacyPids { get; } = [0xd030, 0xd031];
     public static IReadOnlyList<ushort> KeyboardPids { get; } = [0x0a50, 0x1260];

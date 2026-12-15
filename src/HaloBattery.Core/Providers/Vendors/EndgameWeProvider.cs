@@ -7,11 +7,16 @@ using HaloBattery.Core.Transport;
 namespace HaloBattery.Core.Providers.Vendors;
 
 // providers/endgame_we.py; okms/xm2we-linux PROTOCOL.md Framing/Battery and
-// xm2we frame/query/battery. ONLY3367:1961, separateFF02:2 feature sender and
-// FF01:0 input of the SAME receiver. Source is stateless and imports no CompX.
+// xm2we frame/query/battery. 3367:1961 receiver, separate FF02:2 feature sender and
+// FF01:0 input of the SAME device. Source is stateless and imports no CompX.
+// The XM2we / OP1we on its USB cable (3367:1960) takes the same feature request and
+// report-9 reply: qu1ncky/BatteryTray src/providers/oem_mouse.rs @0d0cb99 (MIT) lists it
+// as the receiver's cable row, asked for the level only (no link query: the mouse is the
+// device itself). Unverified there and in Halo. Its own key (path hash), never folded
+// into the receiver's icon.
 public sealed class EndgameWeProvider : IDeviceProvider
 {
-    public const ushort VendorId = 0x3367, ProductId = 0x1961;
+    public const ushort VendorId = 0x3367, ProductId = 0x1961, CableProductId = 0x1960;
     public const int BatteryCommand = 4, LinkCommand = 3;
     public const double TimeoutSeconds = .4;
     private readonly IHidTransport transport;
@@ -84,20 +89,23 @@ public sealed class EndgameWeProvider : IDeviceProvider
         var results = new List<DeviceStatus>(); var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var info in infos)
         {
-            if (info.ProductId != ProductId || info.UsagePage != 0xff02 || info.Usage != 2 || !seen.Add(Convert.ToHexString(info.Path))) continue;
-            diagnostics.Add("[Endgame WE] XM2we receiver 3367:1961 ff02:0002"); byte[] normalized = ReceiverPath(info.Path);
-            var incoming = infos.FirstOrDefault(d => d.ProductId == ProductId && d.UsagePage == 0xff01 && d.Usage == 0 && ReceiverPath(d.Path).AsSpan().SequenceEqual(normalized));
+            if (info.ProductId is not (ProductId or CableProductId) || info.UsagePage != 0xff02 || info.Usage != 2 || !seen.Add(Convert.ToHexString(info.Path))) continue;
+            bool cable = info.ProductId == CableProductId;
+            diagnostics.Add(cable ? "[Endgame WE] XM2we cable 3367:1960 ff02:0002" : "[Endgame WE] XM2we receiver 3367:1961 ff02:0002"); byte[] normalized = ReceiverPath(info.Path);
+            var incoming = infos.FirstOrDefault(d => d.ProductId == info.ProductId && d.UsagePage == 0xff01 && d.Usage == 0 && ReceiverPath(d.Path).AsSpan().SequenceEqual(normalized));
             if (incoming is null) { diagnostics.Add("  no matching ff01:0000 input collection; nothing sent"); continue; }
             IHyperXSession? sender = null, reader = null;
             try
             {
                 token.ThrowIfCancellationRequested(); reader = sessions.Open(incoming.Path); token.ThrowIfCancellationRequested(); sender = sessions.Open(info.Path); token.ThrowIfCancellationRequested();
-                var battery = Query(sender, reader, BatteryCommand, token); var link = Query(sender, reader, LinkCommand, token);
+                // On the cable the device answering is the mouse itself, so there is no radio link to ask.
+                var battery = Query(sender, reader, BatteryCommand, token); var link = cable ? null : Query(sender, reader, LinkCommand, token);
                 if (battery is null || battery[0] > 100) continue;
                 bool chargingKnown = battery.Length > 1 && battery[1] is 0 or 1, charging = battery.Length > 1 && battery[1] == 1;
-                bool online = charging || (link is not null && link[0] == 1);
+                bool online = cable || charging || (link is not null && link[0] == 1);
                 string key = "endgame_we:" + Convert.ToHexString(SHA256.HashData(info.Path)).ToLowerInvariant()[..16];
-                results.Add(new(key, "Endgame Gear XM2we", battery[0], charging, online, Name, Kind: "mouse", WakeOnInput: !online, ChargingKnown: chargingKnown));
+                results.Add(new(key, "Endgame Gear XM2we", battery[0], charging, online, Name, Kind: "mouse", WakeOnInput: !online, ChargingKnown: chargingKnown,
+                    Via: cable ? "USB cable" : ""));
             }
             catch (Exception e) when (VendorHid.IsIo(e)) { diagnostics.Add("  HID error: " + e.Message); }
             finally
