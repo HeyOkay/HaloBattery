@@ -6,8 +6,10 @@ namespace HaloBattery.Core.Providers.Vendors;
 // #730: Sony INZONE Mouse-A (MSE-G500) on its 2.4 GHz dongle 054C:0FAF, or on its USB-C cable
 // 054C:0FAE. Protocol from HAK5t0n/inzone-mac (MIT, af57dd0, docs/PROTOCOL.md,
 // Sources/InzoneKit/Protocol.swift, Sources/InzoneMac/InzoneMouse.swift), worked out from Sony's
-// INZONE Hub apps and tested on the mouse. The vendor collection FF90:FF00 (interface 2 on the
-// dongle) has 64-byte input and output reports without a report ID:
+// INZONE Hub apps and tested on the mouse. The vendor collection is FF90:FF00 on the dongle and
+// FF00:0001 on the cable (interface 2 on both; inzone-mac's CLI asks for page FF90 on 0FAF and FF00
+// on 0FAE, and #730's cable Diagnostics list FF00:0001). Both have 64-byte input and output reports
+// without a report ID:
 //   [0] command (A0 get, 99 notification from the mouse)  [1] index  [2] packet  [3] length  [4..] data
 //   GET 04 currentBatteryInfo -> data[0]: 0 low, 1 moderate, 2 good, 3 high (no percentage)
 //   GET 09 chargeStatus       -> data[0]: 1 charging
@@ -18,7 +20,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 public sealed class SonyInzoneMouseProvider(IHidTransport transport, IClock? clock = null) : IDeviceProvider
 {
     public const ushort VendorId = 0x054c, WiredPid = 0x0fae, DonglePid = 0x0faf;
-    public const ushort Page = 0xff90, Usage = 0xff00;
+    public const ushort DonglePage = 0xff90, DongleUsage = 0xff00, CablePage = 0xff00, CableUsage = 0x0001;
     public const string Key = "sony:0faf", DisplayName = "Sony INZONE Mouse-A";
     public const byte Get = 0xa0, Notification = 0x99, BatteryInfo = 0x04, ChargeStatus = 0x09, NotifyCharge = 0x02, NotifyBattery = 0x03;
     public const int ReportSize = 64;
@@ -110,13 +112,18 @@ public sealed class SonyInzoneMouseProvider(IHidTransport transport, IClock? clo
             UiParams: new Dictionary<string, object?> { ["level"] = percent, ["grade"] = name });
     }
 
+    // Each id's own vendor collection (#730): the dongle's FF90:FF00, the cable's FF00:0001.
+    public static bool IsVendorCollection(HidDeviceInfo d) =>
+        d.ProductId == DonglePid ? d.UsagePage == DonglePage && d.Usage == DongleUsage
+        : d.ProductId == WiredPid && d.UsagePage == CablePage && d.Usage == CableUsage;
+
     private IReadOnlyList<DeviceStatus> Poll(CancellationToken token)
     {
         diagnostics.Clear(); token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(VendorId); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
-        var vendor = infos.Where(d => d.ProductId is WiredPid or DonglePid && d.UsagePage == Page && d.Usage == Usage).OrderBy(d => d.ProductId == WiredPid ? 0 : 1).ToArray();
+        var vendor = infos.Where(IsVendorCollection).OrderBy(d => d.ProductId == WiredPid ? 0 : 1).ToArray();
         if (!infos.Any(d => d.ProductId is WiredPid or DonglePid)) { last = null; return []; }
-        if (vendor.Length == 0) { diagnostics.Add("[Sony INZONE Mouse-A] no FF90:FF00 collection: nothing sent"); return []; }
+        if (vendor.Length == 0) { diagnostics.Add("[Sony INZONE Mouse-A] no vendor collection (dongle FF90:FF00, cable FF00:0001): nothing sent"); return []; }
         foreach (var info in vendor)
         {
             bool wired = info.ProductId == WiredPid;

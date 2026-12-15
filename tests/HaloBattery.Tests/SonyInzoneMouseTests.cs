@@ -51,12 +51,14 @@ public sealed class SonyInzoneMouseTests
         }
         public void Add(ushort pid, string prefix, Mouse? vendor)
         {
-            // The reporter's dongle (#730 diagnostics); the cable is assumed to have the same layout.
-            foreach (var (iface, page, usage) in new (int, ushort, ushort)[] { (0, 0x0001, 0x0002), (1, 0x0001, 0x0006), (2, 0xff90, 0xff00), (3, 0x000c, 0x0001) })
+            // The reporter's layouts (#730 diagnostics): the dongle's vendor collection is FF90:FF00,
+            // the cable's FF00:0001, both on interface 2.
+            var own = pid == 0x0fae ? (Page: (ushort)0xff00, Usage: (ushort)0x0001) : (Page: (ushort)0xff90, Usage: (ushort)0xff00);
+            foreach (var (iface, page, usage) in new (int, ushort, ushort)[] { (0, 0x0001, 0x0002), (1, 0x0001, 0x0006), (2, own.Page, own.Usage), (3, 0x000c, 0x0001) })
             {
                 string path = $"{prefix}-if{iface}";
                 Infos.Add(new HidDeviceInfo(Encoding.Latin1.GetBytes(path), 0x054c, pid, "", 0, "Sony", "INZONE Mouse-A", page, usage, iface));
-                if (page == 0xff90 && vendor is not null) Devices[path] = vendor;
+                if (iface == 2 && vendor is not null) Devices[path] = vendor;
             }
         }
     }
@@ -153,4 +155,21 @@ public sealed class SonyInzoneMouseTests
         Assert.Empty(await Provider(t).PollAsync());
         Assert.Empty(t.Opened);
     }
+
+    [Fact]
+    public async Task TheCableAloneIsReadOnItsFF00Collection()
+    {
+        // #730 test build 1: with only the cable plugged in (054C:0FAE, vendor collection FF00:0001 on
+        // interface 2, no FF90:FF00), nothing was sent and the widget said "Can't find device".
+        var t = new Transport(); var cable = new Mouse { Grade = 0, Charge = 1 }; t.Add(0x0fae, "cable", cable);
+        var got = Assert.Single(await Provider(t).PollAsync());
+        Assert.Equal(("sony:0faf", (int?)15, true, true, true, "USB"), (got.Key, got.Level, got.Charging, got.ChargingKnown, got.Online, got.Via));
+        Assert.Equal(["cable-if2"], t.Opened);
+    }
+
+    [Theory]
+    [InlineData(0x0faf, 0xff00, 0x0001)]
+    [InlineData(0x0fae, 0xff90, 0xff00)]
+    public void EachIdOnlyMatchesItsOwnVendorCollection(int pid, int page, int usage) =>
+        Assert.False(SonyInzoneMouseProvider.IsVendorCollection(new HidDeviceInfo([1], 0x054c, (ushort)pid, "", 0, "Sony", "INZONE Mouse-A", (ushort)page, (ushort)usage, 2)));
 }
