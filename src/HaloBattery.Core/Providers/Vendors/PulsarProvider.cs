@@ -231,6 +231,8 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
         double now = clock.UnixSeconds; var found = new HashSet<string>(StringComparer.Ordinal); var present = new HashSet<string>(StringComparer.Ordinal); var currentAliases = new Dictionary<string, string>(StringComparer.Ordinal);
         // The plugged-in cables that share their receiver's icon this poll (see CableReceiver).
         var cableOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        // #743 review: whether every F517 receiver this poll enumerated names a Revenger (null: none seen).
+        bool? revengerReceivers = null;
         var protocols = Pids.ToDictionary(v => v.Key, v => v.Value.ToDictionary(p => p.Key, p => p.Value));
         foreach (var item in BitMouseProtocol.Pids)
         { if (!protocols.TryGetValue(item.Key.Vid, out var pids)) protocols[item.Key.Vid] = pids = []; pids[item.Key.Pid] = item.Value; }
@@ -261,6 +263,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 if (zero && pid != BitMouseProtocol.ZeroCable && zeroCable)
                 { Note($"[Pulsar] pid={vid:x4}:{pid:x4}: ATK Zero is on the cable; receiver skipped"); continue; }
                 present.Add(key); bool isBitMouse = BitMouseProtocol.Pids.ContainsKey((vid, pid)); bool me5 = IsMe5(vid, pid);
+                if (key == RevengerReceiver) revengerReceivers = mine.All(IsRevenger);
                 if (CableReceiver(key, mine, infos) is { } cableReceiver)
                 {
                     // An earlier poll may have kept this cable on its own key (next to another
@@ -280,7 +283,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 string name = product.Value;
                 if (vid == 0x3554 && pid == 0xf5d5 && (d.Product ?? "").ToUpperInvariant().Contains("TSG", StringComparison.Ordinal)) name = "Taidu TSG808";
                 // #743: the shared 8K dongle is named after the mouse only when its product string says Revenger.
-                if (vid == 0x3554 && pid is 0xf517 or 0xf515 && IsRevenger(d)) name = "Cougar Revenger Pro 8K";
+                if (vid == 0x3554 && pid is 0xf517 or 0xf515 && IsRevenger(d)) name = RevengerName;
                 Note($"[Pulsar] pid={vid:x4}:{pid:x4} '{name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4} output={LengthText(compx.OutputLength(d.Path, token))}");
                 bool usedSetReport = false;
                 byte[]? reply = null; (int Level, bool Charging)? parsed;
@@ -418,9 +421,18 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 name = LeviatanWireless;
             if (viaCable.Contains(key) && !pluggedCables.Contains(key))
             {
+                if (key == RevengerReceiver && revengerReceivers is bool allRevenger && !(allRevenger && cached.Name == RevengerName))
+                {
+                    // #743 review: the cable that gave this reading is gone, and the F517 receiver now
+                    // plugged in is another brand's (or names nothing), or the cable was not a Revenger.
+                    // The shared id says nothing about which mouse it is, so the level is not carried.
+                    Note($"[Pulsar] {key}: the kept reading came from the F515 cable, and the F517 receiver plugged in is not known to be the same Revenger; dropped");
+                    last.Remove(key); viaCable.Remove(key); continue;
+                }
                 // off the cable: the receiver's name (or the model it reported), not charging
                 ushort vid = Convert.ToUInt16(key.Substring(7, 4), 16), pid = Convert.ToUInt16(key.Substring(11, 4), 16);
                 if (models.TryGetValue(key, out string? model) && model.Length > 0) name = model;
+                else if (key == RevengerReceiver) name = RevengerName;   // its own receiver names a Revenger
                 else if (Pids.TryGetValue(vid, out var ids) && ids.TryGetValue(pid, out string? receiverName)) name = receiverName;
                 charging = false; last[key] = cached = cached with { Name = name, Charging = false }; viaCable.Remove(key);
             }

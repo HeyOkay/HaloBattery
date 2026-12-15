@@ -129,4 +129,47 @@ public sealed class Device743CougarRevengerPro8kTests
         Assert.Equal(("pulsar:3554f517", "Cougar Revenger Pro 8K", 93, true, true), Row(Assert.Single(await p.PollAsync())));
         t.Complete();
     }
+
+    private const string Dropped = "[Pulsar] pulsar:3554f517: the kept reading came from the F515 cable, and the F517 receiver plugged in is not known to be the same Revenger; dropped";
+
+    // Review on #809 (direct swap): the cable alone leaves its reading under the F517 key. Then, before
+    // the next poll, the cable is unplugged and an F517 receiver that is not the Revenger's (another
+    // brand, no product string) is plugged in with its mouse silent. That receiver must not show the
+    // Revenger's 95 % greyed; it gets its own icon once its mouse answers. A cable that never named a
+    // Revenger does not hand its reading to a Revenger receiver either.
+    [Theory]
+    [InlineData("Revenger Pro 8K", "ATTACK SHARK Mouse", "Cougar Revenger Pro 8K", "Compx 8K receiver")]
+    [InlineData("Revenger Pro 8K", null, "Cougar Revenger Pro 8K", "Compx 8K receiver")]
+    [InlineData("8K Mouse", "Revenger Pro 8K Wireless", "Compx 8K mouse (wired)", "Cougar Revenger Pro 8K")]
+    public async Task ACableReadingIsNotCarriedOntoAnotherMousesF517ReceiverAfterADirectSwap(string cableProduct, string? receiverProduct, string cableName, string receiverName)
+    {
+        var cable = Cable(cableProduct); var receiver = Receiver(receiverProduct); var steps = new List<HidReplayStep>();
+        Poll(steps, cable, (vid, sonix) => { if (vid == 0x3554 && !sonix) Query(steps, cable[2], Power(95, 1, 4099), id: "cable"); });
+        Poll(steps, receiver, (vid, sonix) => { if (vid == 0x3554 && !sonix) Query(steps, receiver[2], null); });
+        Poll(steps, receiver, (vid, sonix) => { if (vid == 0x3554 && !sonix) Query(steps, receiver[2], Power(16, 0, 3640)); });
+        var t = new PulsarTestTransport(steps); var p = t.Provider();
+        Assert.Equal(("pulsar:3554f517", cableName, 95, true, true), Row(Assert.Single(await p.PollAsync())));
+        Assert.Empty(await p.PollAsync());
+        Assert.Contains(Dropped, p.Diagnostics);
+        Assert.Equal(("pulsar:3554f517", receiverName, 16, false, true), Row(Assert.Single(await p.PollAsync())));
+        t.Complete();
+    }
+
+    // The owner's path from #743: the Revenger on its cable alone, then the cable unplugged and the
+    // Revenger's own receiver plugged in. While the mouse has not answered yet, its receiver keeps
+    // the cable's level greyed under the Revenger's name; then its own reading takes over.
+    [Fact]
+    public async Task TheRevengersOwnReceiverKeepsItsCableReadingUntilTheMouseAnswers()
+    {
+        var cable = Cable("Revenger Pro 8K"); var receiver = Receiver("Revenger Pro 8K Wireless"); var steps = new List<HidReplayStep>();
+        Poll(steps, cable, (vid, sonix) => { if (vid == 0x3554 && !sonix) Query(steps, cable[2], Power(95, 1, 4099), id: "cable"); });
+        Poll(steps, receiver, (vid, sonix) => { if (vid == 0x3554 && !sonix) Query(steps, receiver[2], null); });
+        Poll(steps, receiver, (vid, sonix) => { if (vid == 0x3554 && !sonix) Query(steps, receiver[2], Power(94, 0, 4000)); });
+        var t = new PulsarTestTransport(steps); var p = t.Provider();
+        Assert.Equal(("pulsar:3554f517", "Cougar Revenger Pro 8K", 95, true, true), Row(Assert.Single(await p.PollAsync())));
+        Assert.Equal(("pulsar:3554f517", "Cougar Revenger Pro 8K", 95, false, false), Row(Assert.Single(await p.PollAsync())));
+        Assert.DoesNotContain(Dropped, p.Diagnostics);
+        Assert.Equal(("pulsar:3554f517", "Cougar Revenger Pro 8K", 94, false, true), Row(Assert.Single(await p.PollAsync())));
+        t.Complete();
+    }
 }
