@@ -164,6 +164,47 @@ public sealed class Device792DeluxM800Tests
         Assert.Null(status.Level); Assert.True(status.Charging); Assert.Equal("state.charging_level_unknown", status.UiMessage);
     }
 
+    // #792: the reporter's Machenike M7 Pro, from his two Diagnostics files (2.1.0 test build 2).
+    private static byte[] ReporterReply(string hex)
+    {
+        var r = new byte[33];
+        Convert.FromHexString(hex.Replace(" ", "")).CopyTo(r, 0);
+        return r;
+    }
+
+    [Fact]
+    public async Task TheReportersM7ProOnBatteryReadsFiftyThreeAsMachenikeM7Pro()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        Answer(hid, Status, _ => ReporterReply("0c 01 20 00 03 01 10 00 4d 32 36 33 27 01 00 95 36 ff 35 00"));
+        var provider = Provider(hid, caps, clock);
+        var status = Assert.Single(await provider.PollAsync());
+        Assert.Equal("Machenike M7 Pro", status.Name);
+        Assert.Equal(53, status.Level); Assert.False(status.Charging); Assert.True(status.ChargingKnown); Assert.False(status.Full);
+        Assert.Contains("  model='M263' sensor=0x95 link=16 percent=53 state=0", provider.Diagnostics);
+    }
+
+    [Fact]
+    public async Task TheReportersM7ProChargingAtOneHundredShowsChargingWithNoNumber()
+    {
+        // his file while charging: 100 at state 1 (not full) a minute after reading 53 on battery
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        Answer(hid, Status, _ => ReporterReply("0c 01 20 00 02 01 10 00 4d 32 36 33 27 01 00 95 36 ff 64 01"));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal("Machenike M7 Pro", status.Name);
+        Assert.Null(status.Level); Assert.True(status.Charging); Assert.True(status.ChargingKnown); Assert.False(status.Full);
+        Assert.Equal("state.charging_level_unknown", status.UiMessage);
+    }
+
+    [Fact]
+    public async Task NinetyNineWhileChargingIsStillALevel()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        Answer(hid, Status, _ => Reply(99, 1));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal(99, status.Level); Assert.True(status.Charging); Assert.False(status.Full);
+    }
+
     [Fact]
     public async Task AnUndocumentedStateKeepsTheLevelWithChargingUnknown()
     {
@@ -218,7 +259,9 @@ public sealed class Device792DeluxM800Tests
     [InlineData("Wireless-Receiver", "M802", "Delux M800 Pro")]
     [InlineData("Ninjutso Sora", "M802", "Ninjutso Sora")]
     [InlineData("NINJUTSO SORA Receiver", "XY12", "Ninjutso Sora")]
+    [InlineData("Wireless-Receiver", "M263", "Machenike M7 Pro")]
     [InlineData("Wireless-Receiver", "M7P1", "Wireless mouse (248A:5B2F receiver)")]
+    [InlineData("Wireless-Receiver", "m263", "Wireless mouse (248A:5B2F receiver)")]
     [InlineData("Wireless-Receiver", "m802", "Wireless mouse (248A:5B2F receiver)")]
     public async Task TheNameComesFromTheProductStringThenTheModelCode(string product, string model, string name)
     {

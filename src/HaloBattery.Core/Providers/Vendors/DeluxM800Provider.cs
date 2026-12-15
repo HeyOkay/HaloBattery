@@ -26,11 +26,11 @@ public sealed class DeluxM800Provider : IDeviceProvider
     public const double SettleSeconds = 0.02, AsleepKeepSeconds = 300;
     /// <summary>One icon for the receiver and its cable: the cable reading wins while it answers.</summary>
     public const string Key = "delux_m800:5b2f";
-    public const string DeluxName = "Delux M800 Pro", SoraName = "Ninjutso Sora";
-    /// <summary>The receiver ships with more than one mouse (the #792 Machenike M7 Pro's model code
-    /// is not known yet), so an unknown code gets a name that claims no brand.</summary>
+    public const string DeluxName = "Delux M800 Pro", SoraName = "Ninjutso Sora", MachenikeM7ProName = "Machenike M7 Pro";
+    /// <summary>The receiver ships with more than one mouse, so an unknown code gets a name that claims no brand.</summary>
     public const string NeutralName = "Wireless mouse (248A:5B2F receiver)";
-    public const string DeluxModelCode = "M802";
+    /// <summary>M802 per BatteryHub; M263 is the code the #792 reporter's Machenike M7 Pro sends.</summary>
+    public const string DeluxModelCode = "M802", MachenikeM7ProModelCode = "M263";
 
     /// <summary>The decoded status reply. Link is byte [6] (zero while the receiver has no mouse
     /// linked, or on its first answer after a pause), State is [19]: 0 discharging, 1 charging, 2 full.</summary>
@@ -83,12 +83,17 @@ public sealed class DeluxM800Provider : IDeviceProvider
     }
 
     /// <summary>The icon name: a product string naming the Sora wins (it is an M800 Pro inside), then
-    /// the Delux model code, else the neutral receiver name.</summary>
+    /// a known model code, else the neutral receiver name.</summary>
     public static string ModelName(string model, params string?[] products)
     {
         foreach (var product in products)
             if (product is not null && product.Contains("sora", StringComparison.OrdinalIgnoreCase)) return SoraName;
-        return string.Equals(model, DeluxModelCode, StringComparison.Ordinal) ? DeluxName : NeutralName;
+        return model switch
+        {
+            DeluxModelCode => DeluxName,
+            MachenikeM7ProModelCode => MachenikeM7ProName,
+            _ => NeutralName,
+        };
     }
 
     private int? FeatureLength(HidDeviceInfo d) =>
@@ -152,6 +157,10 @@ public sealed class DeluxM800Provider : IDeviceProvider
         int? level = s.Connected && s.Percent > 0 ? s.Percent : null;
         if (s.State == 1)
         {
+            // #792: the Machenike M7 Pro jumps to 100 the moment its cable goes in (53 % a minute
+            // before) and goes back when it is unplugged, so 100 while charging but not full (state 2)
+            // is not a level; showing it would draw the green "fully charged" icon.
+            if (s.Percent == 100) level = null;
             if (level is { } charging)
             {
                 last = (charging, name, via, monotonic());

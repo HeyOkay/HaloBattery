@@ -182,7 +182,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Logitech MX Revolution](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | 2.4 GHz receiver | Reported | Verified |  |
 | [Machenike L7 Arctic / L7 Mix](protocols.md#machenike-l7) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [MACHENIKE L9 X1](protocols.md#eweadn-s9-rk-m3-and-machenike-l9-x1-beiying-protocol) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
-| [Machenike M7 Pro](protocols.md#delux-m800-pro-ninjutso-sora-and-machenike-m7-pro) | 2.4 GHz receiver | Reported | Unverified | Same receiver as the Delux M800 Pro. |
+| [Machenike M7 Pro](protocols.md#delux-m800-pro-ninjutso-sora-and-machenike-m7-pro) | 2.4 GHz receiver | Reported | Verified | Level and charging confirmed; no level while charging, since the mouse reports 100 % then. |
 | [MCHOSE A5 Pro](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver; USB cable | Reported | Likely |  |
 | [MCHOSE A5 Pro Max](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver; USB cable | Reported | Partial | 1K receiver confirmed; 4K receiver and cable unconfirmed. |
 | [MCHOSE A5 V2 Ultra](protocols.md#mchose-a5-v2-ultra-k7-ultra-and-k7-v2-ultra-batteryhub-ids) | 2.4 GHz receiver | Reported | Unverified |  |
