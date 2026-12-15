@@ -67,6 +67,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [AJAZZ AJ179 V2 MAX](protocols.md#ajazz-aj159-pro) | 2.4 GHz receiver | Reported | Verified |  |
 | [AM Infinity 8K (Angry Miao)](protocols.md#am-infinity-8k-angry-miao) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [Arbiter Studio Akitsu / Akitsu 3950 / Akitsu Medium](protocols.md#arbiter-studio-akitsu) | 8K receiver; USB cable | Reported | Unverified |  |
+| [ARDOR GAMING Phantom PRO V2](protocols.md#compx-mice-from-batterytray) | 2.4 GHz receiver | Reported | Unverified | Shown under a neutral receiver name. |
 | [ASUS ROG Chakram / Chakram X](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable | Reported | Unverified | Chakram uses coarse levels. |
 | [ASUS ROG Gladius III Aimpoint / Eva 2 / Wireless](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Harpe Ace Aim Lab Edition](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz or OMNI receiver; USB cable | Reported | Unverified |  |
@@ -83,8 +84,10 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ASUS TUF Gaming M4 Wireless](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver | Reported | Unverified |  |
 | [ASUS TUF Gaming Mini Miku Edition / TX Gaming Mouse / TX Gaming Mouse Mini / Mini Miku](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable where supported | Reported | Unverified |  |
 | [ATK 8K Nano](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 8K receiver | Reported | Unverified |  |
+| [ATK A9 Mini+ / A9 Plus / F1 Ultimate 2.0 / X1 Pro Max (USB cable)](protocols.md#compx-mice-from-batterytray) | USB cable | Reported | Unverified | Each cable has its own icon. |
 | [ATK A9 SE](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Unverified |  |
 | [ATK A9 Ultimate](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [ATK A9 Ultra Max 2.0](protocols.md#compx-mice-from-batterytray) | 8K receiver | Reported | Unverified |  |
 | [ATK F1 V3 LEVIATAN+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Verified | Receiver and cable confirmed. Charging shown on both. |
 | [ATK F1 V3 Ultimate+ / A9 Air+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Partial | Shared receiver level confirmed; cable unverified. |
 | [ATK Fire X 8K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver | Reported | Unverified |  |
@@ -102,12 +105,15 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Attack Shark X6](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 2.4 GHz receiver | Reported | Unverified | Level in steps of ten. |
 | [Attack Shark X8 Pro](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 8K receiver | Reported | Unverified |  |
 | [AULA V9 Max+](protocols.md#aula-v9-max) | 2.4 GHz receiver; USB cable | Reported | Partial |  |
+| [CHERRY XTRFY mice](protocols.md#compx-mice-from-batterytray) | 1K receiver | Reported | Unverified |  |
 | [Chimera V2](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub |
+| [Compx 2.4 GHz mice (unbranded receiver)](protocols.md#compx-mice-from-batterytray) | 2.4 GHz receiver | Reported | Unverified | Shown under a neutral receiver name. |
 | [Cooler Master MM712 / MM731](protocols.md#cooler-master-mm712--mm731) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Corsair Dark Core RGB Pro SE](protocols.md#corsair-dark-core-rgb-pro-se) | 2.4 GHz receiver | Not reported | Verified |  |
 | [Corsair M65 RGB Ultra Wireless](protocols.md#corsair-m65-rgb-ultra-wireless) | Slipstream receiver; USB cable | Reported | Verified |  |
 | [Corsair M75 Wireless](protocols.md#corsair-dark-core-rgb-pro-se) | Slipstream receiver | Not reported | Verified |  |
-| [Corsair SABRE v2 PRO Ultralight](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Corsair SABRE v2 PRO MG / CF](protocols.md#compx-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified | Receiver and cable have separate icons. |
+| [Corsair SABRE v2 PRO Ultralight](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Unverified | The cable has its own icon. |
 | [Corsair SABRE v3 PRO Ultralight](protocols.md#corsair-sabre-v3-pro-ultralight) | Slipstream receiver; USB cable | Reported | Verified |  |
 | [Corsair Scimitar Elite Wireless SE](protocols.md#corsair-dark-core-rgb-pro-se) | Slipstream receiver | Reported | Verified | Level and charging read; iCUE shows no percentage to compare. |
 | [Cougar Revenger Pro / Revenger Pro 4K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; 4K receiver or USB cable for Pro 4K | Reported | Unverified |  |
@@ -139,6 +145,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Glorious Model O / O- Wireless](protocols.md#glorious-model-o-o--d-and-d--wireless) | 2.4 GHz receiver | Reported | Verified |  |
 | [Glorious Model O 2 Wireless](protocols.md#glorious-model-o-2-wireless-and-model-d-2-pro) | 2.4 GHz receiver | Reported | Unverified |  |
 | [GravaStar Mercury X Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 4K receiver; USB cable | Reported | Verified | Level and charging confirmed on the receiver. |
+| [GravaStar mice (other 2.4 GHz receivers)](protocols.md#compx-mice-from-batterytray) | 2.4 GHz receiver | Reported | Unverified | Shown under a neutral GravaStar name. |
 | [HATOR Quasar 3 PRO / Ultra / Ultima](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub |
 | [HECATE CompX mice](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | USB cable | Reported | Unverified |  |
 | [HECATE G5M PRO](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub |
@@ -168,11 +175,15 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Keychron M6 8K (Ultra-Link 8K)](protocols.md#keychron-ultra-link-8k-keychron-m5) | 8K receiver | Reported | Verified |  |
 | [Keychron Nape Pro (Link-KM)](protocols.md#keychron-ultra-link-8k-keychron-m5) | 2.4 GHz receiver | Reported | Partial | M6 confirmed on Nape Pro receiver. |
 | [Keychron Ultra-Link 8K / M5 (other models)](protocols.md#keychron-ultra-link-8k-keychron-m5) | 8K receiver; USB cable for M5 | Reported | Likely |  |
+| [Kysona M600](protocols.md#compx-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified | Receiver and cable have separate icons. |
 | [Kysona Uranus](protocols.md#ajazz-aj159-pro) | 2.4 GHz receiver | Not reported | Likely |  |
+| [LAMZU Atlantis Mini / Atlantis OG Champion / Inca / Mini / Orcus / Paro / Tachi Lite / Thorn / Thorn V2](protocols.md#lamzu-aurora-mice-and-shared-receivers-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified | Receiver and cable have separate icons. |
 | [LAMZU Atlantis V2](protocols.md#lamzu-atlantis-v2) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [LAMZU LM20 mice (Maya X, Maya M, Maya, Orcus V2, LX11, Inca V2)](protocols.md#lamzu-orbital-8k-dongle-lm20-mice) | 8K receiver; USB cable | Reported | Verified | Confirmed with a Maya X V2 on the receiver and its cable. The receiver is shown under its own name. |
+| [LAMZU Maya / Maya M / Maya X / Maya X V2 (other receivers and cables)](protocols.md#lamzu-aurora-mice-and-shared-receivers-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified | Each one has its own icon. |
 | [LAMZU Maya X](protocols.md#lamzu-maya-x) | 8K receiver; USB cable | Reported | Verified |  |
 | [LAMZU Maya X V2](protocols.md#lamzu-maya-x-v2-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; also the Maya X's other receiver |
+| [LAMZU mouse (shared receivers)](protocols.md#lamzu-aurora-mice-and-shared-receivers-batterytray) | 1K or 8K receiver | Reported | Unverified | Named after the paired mouse when the receiver reports it. |
 | [LAMZU Thorn](protocols.md#lamzu-thorn) | 4K receiver; USB cable | Reported | Verified |  |
 | [Lenovo Legion M410](protocols.md#lenovo-legion-m410) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Logitech G PRO X3 SUPERSTRIKE](protocols.md#logitech-g-pro-x3-superstrike) | LIGHTSPEED receiver; USB cable | Reported | Verified |  |
@@ -208,6 +219,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Pulsar PRO Dongle / ZYWOO The Chosen X](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Pulsar X2 CrazyLight Medium](protocols.md#pulsar-mice-on-the-8k-dongle-gen2-model-names) | LED 8K receiver; USB cable | Reported | Verified | Charging percentage may be unavailable. |
 | [Pulsar X2 CrazyLight Mini](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
+| [Pulsar X2 V2 (second receiver)](protocols.md#compx-mice-from-batterytray) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Pulsar X2 V2 Mini](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Pulsar X2 V3 / X2 V3 Mini / X2 V3 eS](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 1K or 8K receiver; supported USB cable | Reported | Unverified |  |
 | [Pulsar X2N CrazyLight Mini](protocols.md#pulsar-mice-on-the-8k-dongle-gen2-model-names) | 8K receiver; USB cable | Reported | Verified |  |
@@ -226,6 +238,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Razer Viper V3 Pro SE](protocols.md#razer-wireless-mice-other-openrazer-models) | 2.4 GHz receiver; USB cable | Reported | Likely |  |
 | [Razer Viper V4 Pro](protocols.md#razer-wireless-mice-other-openrazer-models) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Razer wireless mice (other OpenRazer models)](protocols.md#razer-wireless-mice-other-openrazer-models) | 2.4 GHz receiver; supported USB cable | Reported | Likely |  |
+| [Red Square Kiro](protocols.md#compx-mice-from-batterytray) | 1K receiver; USB cable | Reported | Unverified | The cable is shared with other mice and has its own icon under a neutral name. |
 | [Redragon Invader Pro](protocols.md#fantech-helios-go-xd5-redragon-invader-pro) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Redragon K1NG M999](protocols.md#evision-family-receivers) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Redragon M690 Pro / M602-KS (Sinowealth receiver)](protocols.md#sinowealth-receiver-redragon-m690-pro-and-m602-ks) | 2.4 GHz receiver | Not reported | Unverified |  |
@@ -257,6 +270,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [VGN Dragonfly Turbo (3 Turbo / F1 V5 Turbo / 3 MINI Turbo / 3 RT+)](protocols.md#vgn-dragonfly-turbo-batteryhub-114) | 2.4 GHz receiver | Not reported | Unverified | Ported from BatteryHub |
 | [VGN F1 (1K receiver)](protocols.md#fantech-helios-go-xd5-redragon-invader-pro) | 1K receiver | Reported | Verified |  |
 | [VXE Dragonfly R1](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub |
+| [VXE MAD R](protocols.md#compx-mice-from-batterytray) | 1K receiver; USB cable | Reported | Unverified | Separate icons, apart from the MAD 8K dongle. |
 | [VXE R1 NK (USB cable)](protocols.md#vxe-r1-nk-cable-batteryhub-114) | USB cable | Reported | Unverified | Ported from BatteryHub; shares the dongle's entry |
 | [VXE R1 Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Likely |  |
 | [VXE R1 Pro (USB cable)](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | USB cable | Reported | Unverified | Ported from BatteryHub; shares the receiver's entry |
@@ -268,6 +282,8 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [WLmouse Beast X 8K / Beast X Mini](protocols.md#wlmouse-beast-x-8k-beast-x-pro-and-beast-x-mini-batteryhub-114) | 8K receiver; USB cable | Reported | Unverified | Ported from BatteryHub; also the Sword X 8K and Beast X Mini Pro cables |
 | [WLmouse Beast X Max](protocols.md#wlmouse-beast-x-max) | 8K receiver; USB cable | Reported | Verified |  |
 | [WLmouse Beast X Pro](protocols.md#wlmouse-beast-x-pro) | 8K receiver; USB cable | Reported | Partial | Receiver and charging confirmed; cable id unverified. |
+| [WLmouse Beast X V2 (USB cable)](protocols.md#wlmouse-huan-strider-ying-and-beast-x-v2-cable-batterytray) | USB cable | Reported | Unverified | Has its own icon, apart from the receiver's. |
+| [WLmouse Huan / Huan M / Strider / Ying](protocols.md#wlmouse-huan-strider-ying-and-beast-x-v2-cable-batterytray) | 8K receiver; USB cable | Reported | Unverified | Receiver and cable have separate icons. |
 | [WLmouse Sword X 8K](protocols.md#wlmouse-sword-x-8k) | 8K receiver | Reported | Verified |  |
 | [Wraith W1 / W1 Freestyle](protocols.md#wraith-w1) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Xtrfy M4 RGB Wireless](protocols.md#areson--redragon-m915-m913) | 2.4 GHz receiver | Reported | Unverified |  |
