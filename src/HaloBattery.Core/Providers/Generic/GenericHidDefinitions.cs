@@ -15,6 +15,7 @@ public static class GenericHidDefinitions
         "zebronics",
         "pressplay",
         "lenovo_m410",
+        "ninjutso_ten", "roccat_kone", "fantech_raigor", "hyperx_dart", "eweadn_beiying", "thunderobot", "sinowealth", "fnatic", "motospeed",
         "pulsar_es"
     });
     private static readonly IReadOnlyDictionary<string, Lazy<HidProtocolDefinition>> Definitions =
@@ -47,6 +48,15 @@ public static class GenericHidDefinitions
             ["zebronics"] = new(() => Load("zebronics")),
             ["pressplay"] = new(() => Load("pressplay")),
             ["lenovo_m410"] = new(() => Load("lenovo_m410")),
+            ["ninjutso_ten"] = new(() => Load("ninjutso_ten")),
+            ["roccat_kone"] = new(() => Load("roccat_kone")),
+            ["fantech_raigor"] = new(() => Load("fantech_raigor")),
+            ["hyperx_dart"] = new(() => Load("hyperx_dart")),
+            ["eweadn_beiying"] = new(() => Load("eweadn_beiying")),
+            ["thunderobot"] = new(() => Load("thunderobot")),
+            ["sinowealth"] = new(() => Load("sinowealth")),
+            ["fnatic"] = new(() => Load("fnatic")),
+            ["motospeed"] = new(() => Load("motospeed")),
             ["pulsar_es"] = new(() => Load("pulsar_es"))
         };
 

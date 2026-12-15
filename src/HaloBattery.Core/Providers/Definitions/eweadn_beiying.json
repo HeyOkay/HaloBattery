@@ -1,0 +1,459 @@
+{
+  "schemaVersion": 1,
+  "name": "eweadn_beiying",
+  "providerName": "eweadn",
+  "sources": [
+    "BatteryHub src/drivers/eweadn.cpp @ 1f964ae12d515db57d58ed150707927ab30bf7b9 (GPL-3.0; protocol reference only, clean-room port, no code copied), from EWEADN's web driver (new-hub.eweadn.cn, 'sdk-mouse-beiying'), RK's web driver (drive.rkgaming.com) and BrimDeck (MACHENIKE L9 X1). BeiYing feature report 3 (64 bytes) on FF00:0001: request 03 <sum> 50 00 <sn> <cmd> <sub> ... where <sum> is the low byte of the sum of bytes 1-63, read back with GET_FEATURE 3 about 100 ms later (up to three reads; RK waits 200 ms first). Reply 03 50 <ack=0> <len> <sn> <echo> <data...>. 47 00 (EWEADN receivers only) answers data[0] = 1 while the mouse is linked; 4F 81 answers data[0] = charging in bit 7 and the level in percent in bits 0-6. EWEADN uses sequence number 0; RK and MACHENIKE use sequence number 2 and accept the reply only when byte 5 is 1.",
+    "Hardware-tested in BatteryHub: EWEADN S9 Pro 8K receiver 372E:1026 (battery and charging) and the RK M3 dongle 372E:1019; every other id is untested there. The ids: EWEADN receivers 1026 / 1033 / 103D / 1055 and S9 Ultra / Pro / Max / Ultra+ cables 1027 / 1029 / 105E / 108D (EWEADN config.xml), RK M3 dongle 1019 and cable 102A, MACHENIKE L9 X1 receiver 101F and cables 1020 / 104F. Only those two read commands are sent. Halo has not tested any of them on hardware; a receiver that says the mouse is not linked gives no device, and a mouse that stops answering keeps its last reading greyed for at most 300 s."
+  ],
+  "vendorIds": [
+    14126
+  ],
+  "groups": [
+    {
+      "key": "eweadn:s9",
+      "name": "EWEADN wireless mouse",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 4134,
+          "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "featureLength": {
+              "exact": 64,
+              "allowUnknown": true
+            }
+          }
+        },
+        {
+          "pid": 4147,
+          "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "featureLength": {
+              "exact": 64,
+              "allowUnknown": true
+            }
+          }
+        },
+        {
+          "pid": 4157,
+          "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "featureLength": {
+              "exact": 64,
+              "allowUnknown": true
+            }
+          }
+        },
+        {
+          "pid": 4181,
+          "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "featureLength": {
+              "exact": 64,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "noReading",
+            "onDisconnected": "omit"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "noReading"
+          }
+        ]
+      },
+      "order": "definition",
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver"
+    },
+    {
+      "key": "eweadn:s9-cable",
+      "name": "EWEADN S9",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 4135,
+          "cable": true,
+          "exchange": "battery",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "featureLength": {
+              "exact": 64,
+              "allowUnknown": true
+            }
+          },
+          "name": "EWEADN S9 Ultra"
+        },
+        {
+          "pid": 4137,
+          "cable": true,
+          "exchange": "battery",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "featureLength": {
+              "exact": 64,
+              "allowUnknown": true
+            }
+          },
+          "name": "EWEADN S9 Pro"
+        },
+        {
+          "pid": 4190,
+          "cable": true,
+          "exchange": "battery",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "featureLength": {
+              "exact": 64,
+              "allowUnknown": true
+            }
+          },
+          "name": "EWEADN S9 Max"
+        },
+        {
+          "pid": 4237,
+          "cable": true,
+          "exchange": "battery",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "featureLength": {
+              "exact": 64,
+              "allowUnknown": true
+            }
+          },
+          "name": "EWEADN S9 Ultra+"
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver"
+    },
+    {
+      "key": "rk:m3",
+      "name": "RK M3",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 4121,
+          "cable": false,
+          "exchange": "battery_rk",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "featureLength": {
+              "exact": 64,
+              "allowUnknown": true
+            }
+          }
+        },
+        {
+          "pid": 4138,
+          "cable": true,
+          "exchange": "battery_rk",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "featureLength": {
+              "exact": 64,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver"
+    },
+    {
+      "key": "machenike:l9-x1",
+      "name": "MACHENIKE L9 X1",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 4127,
+          "cable": false,
+          "exchange": "battery_rk",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "featureLength": {
+              "exact": 64,
+              "allowUnknown": true
+            }
+          }
+        },
+        {
+          "pid": 4128,
+          "cable": true,
+          "exchange": "battery_rk",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "featureLength": {
+              "exact": 64,
+              "allowUnknown": true
+            }
+          }
+        },
+        {
+          "pid": 4175,
+          "cable": true,
+          "exchange": "battery_rk",
+          "filter": {
+            "page": 65280,
+            "usage": 1,
+            "featureLength": {
+              "exact": 64,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "link",
+      "packet": {
+        "prefix": "03 97 50 00 00 47 00",
+        "length": 64
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 3,
+      "readLength": 64,
+      "readsPerAttempt": 3,
+      "readDelayMs": 100,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "parser": "link"
+    },
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "03 20 50 00 00 4F 81",
+        "length": 64
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 3,
+      "readLength": 64,
+      "readsPerAttempt": 3,
+      "readDelayMs": 100,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "parser": "battery"
+    },
+    {
+      "id": "battery_rk",
+      "packet": {
+        "prefix": "03 22 50 00 02 4F 81",
+        "length": 64
+      },
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 3,
+      "readLength": 64,
+      "readsPerAttempt": 3,
+      "readDelayMs": 100,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "parser": "battery_rk",
+      "attemptReadDelaysMs": [
+        100
+      ]
+    }
+  ],
+  "parsers": [
+    {
+      "id": "link",
+      "cases": [
+        {
+          "exactLength": 64,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                3
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                0
+              ]
+            }
+          ],
+          "numericChecks": [
+            {
+              "field": {
+                "offset": 3,
+                "max": 255
+              },
+              "min": 1,
+              "max": 58
+            }
+          ],
+          "connected": {
+            "offset": 6,
+            "values": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "battery",
+      "cases": [
+        {
+          "exactLength": 64,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                3
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                0
+              ]
+            }
+          ],
+          "numericChecks": [
+            {
+              "field": {
+                "offset": 3,
+                "max": 255
+              },
+              "min": 1,
+              "max": 58
+            }
+          ],
+          "level": {
+            "offset": 6,
+            "mask": 127,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "offset": 6,
+            "mask": 128
+          }
+        }
+      ]
+    },
+    {
+      "id": "battery_rk",
+      "cases": [
+        {
+          "exactLength": 64,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                3
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 4,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 5,
+              "allowedValues": [
+                1
+              ]
+            }
+          ],
+          "numericChecks": [
+            {
+              "field": {
+                "offset": 3,
+                "max": 255
+              },
+              "min": 1,
+              "max": 58
+            }
+          ],
+          "level": {
+            "offset": 6,
+            "mask": 127,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "offset": 6,
+            "mask": 128
+          }
+        }
+      ]
+    }
+  ]
+}

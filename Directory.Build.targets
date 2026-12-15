@@ -64,6 +64,15 @@
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/zebronics.json" LogicalName="HaloBattery.ProtocolDefinitions.zebronics.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/pressplay.json" LogicalName="HaloBattery.ProtocolDefinitions.pressplay.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/lenovo_m410.json" LogicalName="HaloBattery.ProtocolDefinitions.lenovo_m410.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/ninjutso_ten.json" LogicalName="HaloBattery.ProtocolDefinitions.ninjutso_ten.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/roccat_kone.json" LogicalName="HaloBattery.ProtocolDefinitions.roccat_kone.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/fantech_raigor.json" LogicalName="HaloBattery.ProtocolDefinitions.fantech_raigor.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/hyperx_dart.json" LogicalName="HaloBattery.ProtocolDefinitions.hyperx_dart.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/eweadn_beiying.json" LogicalName="HaloBattery.ProtocolDefinitions.eweadn_beiying.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/thunderobot.json" LogicalName="HaloBattery.ProtocolDefinitions.thunderobot.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/sinowealth.json" LogicalName="HaloBattery.ProtocolDefinitions.sinowealth.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/fnatic.json" LogicalName="HaloBattery.ProtocolDefinitions.fnatic.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/motospeed.json" LogicalName="HaloBattery.ProtocolDefinitions.motospeed.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/pulsar_es.json" LogicalName="HaloBattery.ProtocolDefinitions.pulsar_es.json" />
   </ItemGroup>
   <Target Name="RequireHaloBatteryReleaseVersion" BeforeTargets="PrepareForBuild">
