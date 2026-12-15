@@ -3075,6 +3075,10 @@ and runs past the end of the reply, so the data is cut to the bytes received;
 at least one data byte must be there. While the mouse is asleep the receiver
 answers with the 5-byte frame `03 00 02 00 00`, which is ignored.
 
+**Confirmed on hardware** in [#659](https://github.com/HeyOkay/HaloBattery/issues/659)
+with an IPI Float 88 8K: on the receiver the level matched IPI's web driver
+(97 % and 97 %), and on the cable (`1015`) the icon showed charging.
+
 ## Additional enabled device protocols
 
 ### Standard HID battery
