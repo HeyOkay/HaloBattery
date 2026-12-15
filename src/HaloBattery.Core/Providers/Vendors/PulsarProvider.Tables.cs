@@ -61,6 +61,12 @@ public sealed partial class PulsarProvider
             // #744: "Compx" / "incott 2K receiver", with the CompX ff02:0002 collection on
             // interface 1 next to ff03-ff06, like the other 3554 receivers read here.
             [0xf53e] = "INCOTT mouse (2K receiver)",
+            // #819: "Compx" / "2.4G Wireless Receiver" from a GravaStar Mercury M1 Pro (also listed for
+            // that mouse, unconfirmed, by ferloom/Wireless-Device-Battery-Monitor src/drivers/compx.rs
+            // @ 48fbc822, GPL-3.0, cited only). The reporter's diagnostics list the CompX ff02:0002
+            // collection on interface 1 next to ff03-ff05, like the other 3554 receivers read here.
+            // The product string names no brand, so the icon keeps a neutral name.
+            [0xf548] = "Compx 2.4 GHz mouse",
             // BatteryHub 1.1.4 (krisgfx9/Wireless-Device-Battery-Monitor @ 1f964ae1, GPL-3.0;
             // clean-room port, protocol reference only). Same 08 04 power frame on FF02:0002.
             // src/drivers/chimera.cpp: Chimera V2 receiver (BatteryHub hardware-tested).
