@@ -281,17 +281,26 @@ public sealed class BarracudaXNotificationTests
     }
 
     [Fact]
-    public void LinkEventsForgetTheChargerButKeepTheLevelAndOutOfRangeValuesAreIgnored()
+    public void LinkEventsForgetTheLevelAndTheChargerAndOutOfRangeValuesAreIgnored()
     {
+        // HeyOkay's review on PR #832: after a link reset the old level is no longer known, so it must not keep
+        // overriding the poll's estimate. Both link values (01 back, 00 lost) forget it.
         var heard = new BarracudaXHeard();
         Assert.True(heard.Process(Report(Notification(0x21, 80), Notification(0x2a, 1))));
         Assert.Equal(((int?)80, (bool?)true, 2), heard.Snapshot());
         Assert.True(heard.Process(Report(Notification(0x20, 1))));
-        Assert.Equal(((int?)80, (bool?)null, 3), heard.Snapshot());
+        Assert.Equal(((int?)null, (bool?)null, 3), heard.Snapshot());
         Assert.False(heard.Process(Report(Notification(0x21, 101), Notification(0x2a, 2), Notification(0x20, 2), Notification(0x55, 1))));
-        Assert.Equal(((int?)80, (bool?)null, 3), heard.Snapshot());
+        Assert.Equal(((int?)null, (bool?)null, 3), heard.Snapshot());
         Assert.True(heard.Process(Report(Notification(0x2a, 0))));
-        Assert.Equal(((int?)80, (bool?)false, 4), heard.Snapshot());
+        Assert.Equal(((int?)null, (bool?)false, 4), heard.Snapshot());
+        Assert.True(heard.Process(Report(Notification(0x21, 70))));
+        Assert.Equal(((int?)70, (bool?)false, 5), heard.Snapshot());
+        Assert.True(heard.Process(Report(Notification(0x20, 0))));
+        Assert.Equal(((int?)null, (bool?)null, 6), heard.Snapshot());
+        // A new level in the same report right after the link event counts.
+        Assert.True(heard.Process(Report(Notification(0x20, 1), Notification(0x21, 64))));
+        Assert.Equal(((int?)64, (bool?)null, 8), heard.Snapshot());
     }
 
     private static readonly int[] ChargingVoltages = [4130, 4100, 4140, 4105, 4135, 4102, 4138];
@@ -318,6 +327,51 @@ public sealed class BarracudaXNotificationTests
         fixture.Entries = []; Assert.Empty(await provider.PollAsync());
         if (events is not null) await Until(() => events.Disposed);
         Assert.All(transport.Listeners, device => Assert.Empty(device.Writes));
+    }
+
+    [Fact]
+    public async Task AfterALinkResetThePollsEstimateShowsUntilTheHeadsetReportsANewLevel()
+    {
+        // HeyOkay's case (PR #832 review): the headset said 25 %, lost the link, charged away from the receiver and came
+        // back without a new 21 event, while the receiver stayed attached and the same listener kept running.
+        var fixture = new Golden.RazerBarracudaAdapters.Fixture(true); var transport = new ListenTransport(fixture);
+        double mono = 0; var provider = new BarracudaXProvider(transport, fixture.Clock, new(), true, () => mono);
+        var events = transport.QueueListener(Report(Notification(0x21, 25), Notification(0x2a, 0))); events.Release();
+        fixture.Script(Enumerable.Repeat(3975, 7).ToArray());
+        await provider.PollAsync(); await Heard(events, 1);
+        fixture.Script(Enumerable.Repeat(3975, 7).ToArray(), 10);
+        var linked = Assert.Single(await provider.PollAsync());
+        Assert.Equal((25, false, true), (linked.Level.GetValueOrDefault(), linked.Charging, linked.Online));
+
+        // Link lost; the dongle stays, the poll gets no answer: the greyed row keeps the 25 % it showed.
+        events.Push(Report(Notification(0x20, 0))); await Heard(events, 2);
+        fixture.Replies = new();
+        var away = Assert.Single(await provider.PollAsync());
+        Assert.Equal((25, false), (away.Level.GetValueOrDefault(), away.Online));
+
+        // Back on the link with no new 21: the poll's estimate (92 %, charging) shows, not the old 25 %.
+        events.Push(Report(Notification(0x20, 1))); await Heard(events, 3);
+        fixture.Script(ChargingVoltages, 19);
+        var back = Assert.Single(await provider.PollAsync());
+        Assert.Equal((92, true, true), (back.Level.GetValueOrDefault(), back.Charging, back.Online));
+        Assert.Contains(provider.Diagnostics, line => line.Contains("level none yet, charger unknown", StringComparison.Ordinal));
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("the headset's own level", StringComparison.Ordinal));
+
+        // The first new 21 (and its 2A) wins over the estimate again (72 %, not charging).
+        events.Push(Report(Notification(0x21, 95), Notification(0x2a, 1))); await Heard(events, 4);
+        fixture.Script(Enumerable.Repeat(3975, 7).ToArray(), 28);
+        var reported = Assert.Single(await provider.PollAsync());
+        Assert.Equal((95, true, true), (reported.Level.GetValueOrDefault(), reported.Charging, reported.Online));
+        Assert.Equal(1, transport.ListenerOpens);
+        fixture.Entries = []; Assert.Empty(await provider.PollAsync()); await Until(() => events.Disposed);
+    }
+
+    /// <summary>Waits until the listener has been handed <paramref name="served"/> reports and has started the read
+    /// after the last one, so that report has been taken.</summary>
+    private static async Task Heard(ListenDevice events, int served)
+    {
+        await Until(() => events.Served == served); var started = events.ReadsStarted;
+        await Until(() => events.ReadsStarted > started);
     }
 
     [Fact]
@@ -390,6 +444,7 @@ public sealed class BarracudaXNotificationTests
         public int Served => Volatile.Read(ref served);
         public int ReadsStarted => Volatile.Read(ref started);
         public void Release() => gate.Set();
+        public void Push(byte[] report) => queue.Enqueue(report);
         public byte[] Read(int length, int timeoutMilliseconds)
         {
             Assert.Equal((64, 500), (length, timeoutMilliseconds)); Interlocked.Increment(ref started);

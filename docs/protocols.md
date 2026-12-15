@@ -4600,7 +4600,10 @@ cannot be asked for.
 Halo keeps a second, read-only handle open on the same collection and collects these notifications
 in the background. Windows hands each open handle its own copy of an input report, so the poll's own
 exchange is not disturbed. Once a percentage has been heard it replaces the voltage estimate, and a
-heard charger state replaces the inferred one; a link event forgets the charger state. The listener
+heard charger state replaces the inferred one. A link event (lost or back) forgets both: away from the
+dongle the headset may have charged or drained, and once back it stays quiet until its level next
+changes, so the voltage estimate shows again until the first new `21`. A poll that gets no answer
+keeps the last level Halo showed, greyed, as before. The listener
 stops on a read error, when the dongle goes away, or when no poll has come for 15 minutes, and what
 it heard goes with it: the next listener starts empty, so the voltage estimate shows until the
 headset reports again. Source: BatteryTray `barracuda.rs` (found there by listening while plugging

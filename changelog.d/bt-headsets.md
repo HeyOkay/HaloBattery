@@ -13,3 +13,5 @@
 
 - Razer Barracuda X (2022): when the headset reports its own battery level
   and charging state, Halo shows those instead of its voltage-based estimate.
+  After the headset loses and regains its link, the estimate shows again until
+  the headset reports a new level.

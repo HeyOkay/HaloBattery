@@ -218,8 +218,11 @@ public sealed class BarracudaXProvider(IHidTransport transport, IClock? clock = 
 /// in and out and switching the headset off and on): RACE frames of type 08 in the dongle's input reports carry the
 /// payload <c>id 02 01 value</c>. Id 20 is the link (01 connected, 00 lost), 21 the headset's own battery percentage,
 /// 2A right after it the charger (01 charging, 00 not: unplugged, or stopped at full). The headset sends 21 / 2A only
-/// when its level changes (it checks about every 20 s), so a level heard stays right while the listener keeps running.
-/// A link event keeps the level but forgets the charger state.</summary>
+/// when its level changes (it checks about every 20 s), so a level heard stays right while the listener keeps running
+/// and the headset stays linked. A link event (lost or back) forgets both the level and the charger state: away from
+/// the dongle the headset may have charged or drained, and once back it stays quiet until its level next changes, so
+/// the poll's voltage estimate shows until the first new 21. The provider's greyed row for a failed poll keeps the
+/// last level it showed.</summary>
 public sealed class BarracudaXHeard
 {
     private readonly object gate = new();
@@ -249,7 +252,7 @@ public sealed class BarracudaXHeard
         {
             lock (gate)
             {
-                if (id == 0x20 && value <= 1) charger = null;
+                if (id == 0x20 && value <= 1) { percent = null; charger = null; }
                 else if (id == 0x21 && value <= 100) percent = value;
                 else if (id == 0x2a && value <= 1) charger = value == 1;
                 else continue;
