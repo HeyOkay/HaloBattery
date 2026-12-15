@@ -505,7 +505,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [8BitDo Ultimate 2 Wireless (XInput)](protocols.md#8bitdo-ultimate-2-wireless-xinput) | 2.4 GHz receiver or Bluetooth | Windows-dependent | Verified | Receiver has no charging flag; USB does not provide battery data. |
 | [8BitDo Ultimate 2.4G (DInput)](protocols.md#8bitdo-d-input-controllers-from-batteryhub) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; listen only. |
 | [8BitDo Ultimate 2C Wireless (DInput)](protocols.md#8bitdo-d-input-controllers-from-batteryhub) | Bluetooth, USB or 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; listen only. |
-| [8BitDo Ultimate 2C Wireless (XInput)](protocols.md#8bitdo-ultimate-2c-wireless-xinput) | 2.4 GHz receiver | Not reported | Unverified | Level asked from the receiver; no charging state. |
+| [8BitDo Ultimate 2C Wireless (XInput)](protocols.md#8bitdo-ultimate-2c-wireless-xinput) | 2.4 GHz receiver | Not reported | Partial | Shown as connected only: the receiver gives no battery level, and 8BitDo's own software shows none either. |
 | [8BitDo Ultimate 3-mode (DInput)](protocols.md#8bitdo-d-input-controllers-from-batteryhub) | Bluetooth, USB or 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; listen only. |
 | [8BitDo Ultimate 3C+ (XInput)](protocols.md#8bitdo-ultimate-3c-xinput) | 2.4 GHz receiver or Bluetooth | Windows-dependent | Verified | Receiver has no charging flag; Bluetooth depends on Windows. |
 | [8BitDo Ultimate Bluetooth (DInput)](protocols.md#8bitdo-d-input-controllers-from-batteryhub) | Bluetooth | Reported | Unverified | Ported from BatteryHub; listen only. |

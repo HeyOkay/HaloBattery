@@ -1967,17 +1967,19 @@ Source: BatteryHub at `1f964ae1`, `src/drivers/flydigi.cpp` and its README (clea
 
 The receiver poses as a wired Xbox pad: XInput says "wired" and Windows.Gaming.Input returns its
 `1000/1000` placeholder, so Windows has no level. Like the Ultimate 2's receiver it has the vendor
-collection `ff7a:0001` (interface 2, 64-byte reports), and the XInput provider sends it the same
-read-only questions as the Ultimate 2 (above): "device info", then the pad query, whose answer
-carries the percentage in byte 18. No charging state is in the answer. When the receiver doesn't
-answer, the pad keeps showing "battery level not reported" as before.
+collection `ff7a:0001` (interface 2, 64-byte reports), but on hardware (an Ultimate 2C base model,
+[#758](https://github.com/HeyOkay/HaloBattery/issues/758)) it answered neither of the Ultimate 2's
+read-only questions ("device info" and the pad query, above), and 8BitDo's own Ultimate Software shows
+no battery for the 2C either. So the receiver is never asked: the pad is named "8BitDo Ultimate 2C
+Wireless" and shown as "connected, battery level not reported", and Windows' placeholder is never shown
+as a level.
 
 Windows' own gamepad collection on interface 0 (made by Microsoft, `&IG_00` in its path) is never
 opened, by this reader or by the D-input listener below: reading it makes XInput drop the pad (#461).
 
-Source: BatteryHub at `1f964ae1`, `src/drivers/eightbitdo.cpp` (`PollVendorCollection`, which asks
-every 8BitDo vendor collection the same way); clean-room port, protocol reference only. BatteryHub
-lists the Ultimate 2C without marking it tested, and Halo has not tested it.
+BatteryHub at `1f964ae1`, `src/drivers/eightbitdo.cpp` (`PollVendorCollection`), asks every 8BitDo
+vendor collection the Ultimate 2's way, without marking the 2C tested; the test in #758 showed the 2C's
+receiver doesn't answer it.
 
 ### 8BitDo D-input controllers from BatteryHub
 

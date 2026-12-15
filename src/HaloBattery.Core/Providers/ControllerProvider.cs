@@ -117,8 +117,11 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
             WgiReading? own = slots.Length == 1 && snapshot.Reports.Count == 1 ? snapshot.Reports[0] : null;
             bool beitong = own is {VendorId:BeitongBatteryReader.Vid} && BeitongBatteryReader.IsSupported(own.ProductId);
             bool raikiri = own is {VendorId:RaikiriBatteryReader.Vid,ProductId:RaikiriBatteryReader.Pid};
-            // #758: the Ultimate 2C receiver (310A) answers the Ultimate 2's vendor query as well.
-            bool ultimate = own is {VendorId:EightbitdoUltimate2BatteryReader.Vid} && EightbitdoUltimate2BatteryReader.IsSupported(own.ProductId);
+            bool ultimate = own is {VendorId:EightbitdoUltimate2BatteryReader.Vid,ProductId:EightbitdoUltimate2BatteryReader.Pid};
+            // #758: the Ultimate 2C receiver (310A) answered neither Ultimate 2 question on hardware, and
+            // 8BitDo's own software reads no battery from it. It is named, never asked; Windows'
+            // 1000/1000 placeholder stays out of the tray by the 8BitDo placeholder rule below.
+            bool ultimate2c = own is {VendorId:EightbitdoUltimate2BatteryReader.Vid,ProductId:EightbitdoUltimate2BatteryReader.Ultimate2cPid};
             // #553: same arrangement for the 8BitDo Ultimate 3C+ dongle - one slot, one WGI report.
             bool ultimate3c = own is {VendorId:Eightbitdo3cBatteryReader.Vid,ProductId:Eightbitdo3cBatteryReader.Pid};
             // BatteryHub 1f964ae1 gamesir.cpp / gamesir_sapjoy.cpp: GameSir Nova, Nova Vision, T3XS, Cyclone 3,
@@ -151,8 +154,9 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                     else if (gamesir) vendor = new GamesirBatteryReader(hid).ReadConnected(diag);
                     else if (leadjoy) vendor = new LeadjoyBatteryReader(hid,clock).ReadConnected(diag);
                     else if (gamesirVendor) vendor = new GamesirVendorBatteryReader(hid,clock).ReadConnected(devices,own!.ProductId,diag);
-                    else if (ultimate) vendor = new EightbitdoUltimate2BatteryReader(hid,clock).ReadConnected(diag, own!.ProductId);
+                    else if (ultimate) vendor = new EightbitdoUltimate2BatteryReader(hid,clock).ReadConnected(diag);
                     else if (ultimate3c) vendor = new Eightbitdo3cBatteryReader(hid,clock).ReadConnected(diag);
+                    else if (ultimate2c) diag.Add("[XInput] 8BitDo Ultimate 2C receiver (2dc8:310a): it has no battery readout, nothing is asked");
                 }
                 catch (Exception e) when (e is not OperationCanceledException) { diag.Add("[XInput] vendor battery: " + e.GetType().Name); }
             }
@@ -188,7 +192,7 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                 if (gamesirVendor && report?.Placeholder == true) report = null;
                 if (report is {Placeholder:true,Charging:false} && (report.VendorId == FlydigiBatteryReader.Vid || (vader4 && report.VendorId == 0x045E && report.ProductId == 0x028E))) report = null;
                 string via = report is null && baseVid is int bv && btOnly.Contains(bv) ? "bluetooth" : "";
-                string name = ultimate ? EightbitdoUltimate2BatteryReader.NameFor(own!.ProductId) : report?.DisplayName is {Length:>0} display ? display : baseName;
+                string name = ultimate || ultimate2c ? EightbitdoUltimate2BatteryReader.NameFor(own!.ProductId) : report?.DisplayName is {Length:>0} display ? display : baseName;
                 // #553: the identified 3C+ slot is read from its dongle; the one other pad left over
                 // takes its report's name only - its level below stays its own slot's.
                 bool is3c = slot.Slot == pairing.Ultimate3cSlot;
