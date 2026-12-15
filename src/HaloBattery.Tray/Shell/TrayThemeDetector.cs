@@ -17,6 +17,7 @@ public sealed class TrayThemeDetector
     // the wallpaper/window guess, which is what made the icons flash on Start or Alt+Tab.
     private bool inkSeen;
     private string lastRule = "not sampled yet";
+    private string lastSamples = "";
     public TrayThemeDetector() : this(new WindowsSource()) { }
     internal TrayThemeDetector(ISource source) => this.source = source ?? throw new ArgumentNullException(nameof(source));
 
@@ -40,23 +41,31 @@ public sealed class TrayThemeDetector
     /// <summary>Diagnostics lines for the last automatic decision. Cached; never samples the screen.</summary>
     public IReadOnlyList<string> Report()
     {
-        lock (gate) return [$"MyDockFinder detected: {shellRunning}", "top bar colour from: " + lastRule];
+        lock (gate)
+        {
+            return lastSamples.Length == 0
+                ? [$"MyDockFinder detected: {shellRunning}", "top bar colour from: " + lastRule]
+                : [$"MyDockFinder detected: {shellRunning}", "top bar colour from: " + lastRule, "top bar text: " + lastSamples];
+        }
     }
     private bool? SampleInk()
     {
         // #650: MyDockFinder's developer says the logo and the app name at the bar's left end
         // are always drawn, in the bar's text colour, so they decide first. The clock at the
         // right end is the fallback for a moment the left end can't be read.
+        lastSamples = "";
         try
         {
-            if (Read(source.BarLabel()) is { } label) return Seen(label, "the bar's logo and app name");
+            byte[]? left = source.BarLabel(); lastSamples = "left end: " + DescribeInk(left);
+            if (Read(left) is { } label) return Seen(label, "the bar's logo and app name");
         }
-        catch { }
+        catch { lastSamples = "left end: capture failed"; }
         try
         {
-            if (Read(source.BarInk()) is { } clock) return Seen(clock, "the bar's clock");
+            byte[]? right = source.BarInk(); lastSamples += "; clock: " + DescribeInk(right);
+            if (Read(right) is { } clock) return Seen(clock, "the bar's clock");
         }
-        catch { }
+        catch { lastSamples += "; clock: capture failed"; }
         if (inkSeen) { lastRule = "the bar's text (unreadable now, colour kept)"; return previous; }
         return null;
         static bool? Read(byte[]? pixels) => pixels is null ? null : ClassifyInk(pixels);
@@ -121,6 +130,13 @@ public sealed class TrayThemeDetector
     /// </summary>
     internal static bool? ClassifyInk(ReadOnlySpan<byte> bgra)
     {
+        var (_, bright, dark, needed) = InkCounts(bgra);
+        if (bright >= needed && bright >= 3 * dark) return false;
+        if (dark >= needed && dark >= 3 * bright) return true;
+        return null;
+    }
+    internal static (int Background, int Bright, int Dark, int Needed) InkCounts(ReadOnlySpan<byte> bgra)
+    {
         int background = MedianLuminance(bgra), count = bgra.Length / 4;
         int brightCut = background + InkContrast, darkCut = background - InkContrast;
         int bright = 0, dark = 0;
@@ -130,10 +146,14 @@ public sealed class TrayThemeDetector
             if (value >= brightCut) bright++;
             else if (value <= darkCut) dark++;
         }
-        int needed = Math.Max(6, count / 200);
-        if (bright >= needed && bright >= 3 * dark) return false;
-        if (dark >= needed && dark >= 3 * bright) return true;
-        return null;
+        return (background, bright, dark, Math.Max(6, count / 200));
+    }
+    // For Diagnostics: what one end of the bar looked like at the last read.
+    internal static string DescribeInk(byte[]? bgra)
+    {
+        if (bgra is null) return "no capture";
+        var (background, bright, dark, needed) = InkCounts(bgra);
+        return $"bar {background}, {bright} light / {dark} dark text pixels ({needed} needed)";
     }
     internal const int InkContrast = 40;
     internal static bool IsMyDockFinder(string name) => name.Equals("dock_64.exe", StringComparison.OrdinalIgnoreCase) ||

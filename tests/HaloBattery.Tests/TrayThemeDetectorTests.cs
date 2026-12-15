@@ -313,6 +313,8 @@ public sealed class TrayThemeDetectorTests
         source.Label = Strip(150, 150); source.Ink = null;
         Assert.False(detector.Detect("auto", true));
         Assert.Contains("top bar colour from: the bar's text (unreadable now, colour kept)", detector.Report());
+        // The numbers behind "unreadable" go into Diagnostics, so a next report shows them.
+        Assert.Contains("top bar text: left end: bar 150, 0 light / 0 dark text pixels (6 needed); clock: no capture", detector.Report());
         Assert.Equal(0, source.WallReads);
     }
     private sealed class FakeSource : TrayThemeDetector.ISource
