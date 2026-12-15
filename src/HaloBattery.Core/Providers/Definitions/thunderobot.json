@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "name": "thunderobot",
+  "sources": [
+    "BatteryHub src/drivers/ml903_nearlink.cpp @ 1f964ae12d515db57d58ed150707927ab30bf7b9 (GPL-3.0; protocol reference only, clean-room port, no code copied). Thunderobot ML903 on its NearLink receiver 369B:0024: one read-only 64-byte output report A0 02 (report id A0) on the FFA0:0002 collection with 64-byte input and output reports; the reply A1 02 carries 02 25 at bytes 20-21 and the level in percent at byte 22. BatteryHub captured it from Thunderobot's own software and confirmed it on a real ML903 (hardware-tested there; three queries returned 73 %). No charging field is decoded, so the charger state is unknown.",
+    "Halo has not tested this on hardware. A receiver that does not answer keeps the last reading greyed for at most 300 s."
+  ],
+  "vendorIds": [
+    13979
+  ],
+  "groups": [
+    {
+      "key": "thunderobot:ml903",
+      "name": "Thunderobot ML903",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 36,
+          "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "page": 65440,
+            "usage": 2,
+            "inputLength": {
+              "exact": 64,
+              "allowUnknown": true
+            },
+            "outputLength": {
+              "exact": 64,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "receiverVia": "NearLink receiver"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "A0 02",
+        "length": 64
+      },
+      "sendKind": "output",
+      "readKind": "input",
+      "drainMax": 8,
+      "drainTimeoutMs": 1,
+      "readLength": 64,
+      "readTimeoutMs": 100,
+      "deadlineMs": 1000,
+      "monotonicDeadline": true,
+      "negativeSendFails": true,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "parser": "reply"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "exactLength": 64,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                161
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 20,
+              "allowedValues": [
+                2
+              ]
+            },
+            {
+              "offset": 21,
+              "allowedValues": [
+                37
+              ]
+            }
+          ],
+          "level": {
+            "offset": 22,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          },
+          "chargingKnown": false
+        }
+      ]
+    }
+  ]
+}

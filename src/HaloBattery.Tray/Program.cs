@@ -142,10 +142,8 @@ internal static class ProbeRunner
         {
             BluetoothEnabled = settings["bluetooth"]?.GetValue<bool>() != false,
             PlayStationFullMode = settings["playstation_full_mode"]?.GetValue<bool>() == true,
-            DisabledProviders = (settings["disabled_providers"] as System.Text.Json.Nodes.JsonArray)?
-                .OfType<System.Text.Json.Nodes.JsonValue>()
-                .Select(value => value.TryGetValue<string>(out string? name) ? name : null)
-                .Where(name => name is not null).Select(name => name!).ToHashSet(StringComparer.Ordinal) ?? []
+            // Opt-in types (the experimental earbud readers, #40) are probed only when turned on.
+            DisabledProviders = ProviderPolicy.Disabled(settings)
         }, hid);
         var errors = new List<string>();
         var devices = new List<DeviceStatus>();

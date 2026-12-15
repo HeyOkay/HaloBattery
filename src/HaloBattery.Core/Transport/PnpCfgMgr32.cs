@@ -14,6 +14,8 @@ public static unsafe partial class PnpCfgMgr32
     private static readonly PropertyKey ConnectionKey = new(new("83DA6326-97A6-4088-9453-A1923F573B29"), 15);
     // System.Devices.ChargingState (providers/bluetooth_native.py K_CHARGE, #608): optional.
     private static readonly PropertyKey ChargeKey = new(new("49CD1F76-5626-4B17-A4E8-18B4AA1A2213"), 11);
+    // DEVPKEY_Device_ContainerId (DEVPROP_TYPE_GUID): the physical device Windows groups the node under (#774).
+    private static readonly PropertyKey ContainerKey = new(new("8C7ED206-3F8A-4827-B3AB-AE9E1FAEFC6C"), 2);
     public static IReadOnlyList<BluetoothNode> ReadNodes(CancellationToken token = default)
     {
         var result = new List<BluetoothNode>();
@@ -26,7 +28,8 @@ public static unsafe partial class PnpCfgMgr32
             uint status = GetStatus(out uint flags, out uint problem, node, 0);
             result.Add(new(id.ToUpperInvariant(), Property(node, NameKey) as string,
                 status != 0 ? "Unknown" : (flags & 0x400) != 0 || problem != 0 ? "Error" : "OK",
-                Property(node, BatteryKey), Property(node, ConnectionKey) as bool?, Property(node, ChargeKey)));
+                Property(node, BatteryKey), Property(node, ConnectionKey) as bool?, Property(node, ChargeKey),
+                Property(node, ContainerKey) as Guid?));
         }
         return result;
     }
@@ -72,6 +75,7 @@ public static unsafe partial class PnpCfgMgr32
         7 when buffer.Length >= 4 => System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(buffer),
         0x11 when buffer.Length >= 1 => buffer[0] != 0,
         0x12 when buffer.Length % 2 == 0 => Encoding.Unicode.GetString(buffer).TrimEnd('\0'),
+        0x0D when buffer.Length == 16 => new Guid(buffer),
         _ => null
     };
     [LibraryImport("cfgmgr32.dll", EntryPoint = "CM_Get_Device_ID_List_SizeW")]

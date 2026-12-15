@@ -148,8 +148,7 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
         if (disposed || exiting) return;
         var config = runtime.Config; string language = config["language"]?.GetValue<string>() ?? "en";
         string T(string key) => TrayMenuModel.CleanLabel(localizer.Translate(key, language));
-        var disabled = (config["disabled_providers"] as JsonArray)?.OfType<JsonValue>()
-            .Select(value => value.TryGetValue<string>(out string? name) ? name : null).OfType<string>() ?? [];
+        var disabled = HaloBattery.Core.Config.ProviderPolicy.Disabled(config);
         var preferences = TrayPreferencesFallback.Build(localizer, language, config,
             localizer.Languages.Values.Select(value => new SettingsCatalogChoice(value.Code, value.Name)).ToArray(),
             SettingsParityCatalog.Families(localizer, language, disabled), runtime.AutostartEnabled,

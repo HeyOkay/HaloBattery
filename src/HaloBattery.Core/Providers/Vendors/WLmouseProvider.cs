@@ -55,6 +55,16 @@ public sealed class WLmouseProvider : IDeviceProvider
         // the confirmed BEAST MAX and SWORD X. #720's diagnostics: A870 has ffff:0000 on
         // interface 2 and no heartbeat, so it showed nothing while it was unlisted.
         0xa870 or 0xa871 => "WLmouse Beast X Pro",
+        // BatteryHub 1.1.4 src/drivers/wlmouse.cpp kModels @ 1f964ae1 (krisgfx9/Wireless-Device-
+        // Battery-Monitor, GPL-3.0; clean-room port, protocol reference only): the same 0x83
+        // feature query on ffff:0000. Beast X 8K receiver A883 verified there (mouse-gauge), the
+        // Beast X Mini Pro cable A869 tested by an owner (BatteryHub issue #342), the Beast X
+        // Pro cable seen charging; the rest are untested there.
+        0xa879 => "WLmouse Sword X 8K",
+        0xa883 or 0xa884 => "WLmouse Beast X 8K",
+        0xa869 => "WLmouse Beast X Mini Pro",
+        0xa885 or 0xa886 => "WLmouse Beast X Mini",
+        0xa866 or 0xa867 => "WLmouse mouse",
         _ => null
     };
 
@@ -63,7 +73,9 @@ public sealed class WLmouseProvider : IDeviceProvider
 
     // providers/wlmouse.py RECEIVERS (a mouse on the cable has its own PID).
     public static bool IsReceiver(ushort pid, IReadOnlyList<HidDeviceInfo> ifaces) =>
-        (ifaces.Count != 0 && (ifaces[0].Product ?? "").Contains("RECEIVER", StringComparison.OrdinalIgnoreCase)) || pid is 0xa887 or 0xa868 or 0xa880 or 0xa878 or 0xa856 or 0xa860 or 0xa870;
+        (ifaces.Count != 0 && (ifaces[0].Product ?? "").Contains("RECEIVER", StringComparison.OrdinalIgnoreCase)) || pid is 0xa887 or 0xa868 or 0xa880 or 0xa878 or 0xa856 or 0xa860
+        // BatteryHub wlmouse.cpp receivers (A870 Beast X Pro, A883 Beast X 8K, A885 Beast X Mini).
+        or 0xa870 or 0xa883 or 0xa885;
 
     public static byte[] BuildQuery()
     {

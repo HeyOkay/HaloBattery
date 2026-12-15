@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Providers.Vendors.Razer;
+using HaloBattery.Core.Providers.Vendors.Shared;
 using HaloBattery.Core.Transport;
 
 namespace HaloBattery.Core.Providers.Vendors;
@@ -34,6 +35,8 @@ public class RazerProvider : IDeviceProvider, IDisposable
     public const ushort VendorId = 0x1532;
     public const int StatusOk = 2, StatusBusy = 1, StatusTimeout = 4, StatusForeign = 0x100;
     public const double AsleepKeepSeconds = 300;
+    public const ushort NariProductId = 0x051c;
+    public const int NariInterface = 5;
     // How many times one request is sent while only foreign packets come back, and how soon
     // it is read back: each foreign packet means another app's request replaced ours in the
     // device's single reply buffer, so ask again at once and read back before the next
@@ -52,6 +55,16 @@ public class RazerProvider : IDeviceProvider, IDisposable
         [0x0577] = ("Razer BlackShark V3 Pro", 0x3f),
         [BlacksharkV3Protocol.XboxReceiver] = ("Razer BlackShark V3 Pro Xbox", 0x3f),
         [BlacksharkV3Protocol.XboxCable] = ("Razer BlackShark V3 Pro Xbox", 0x3f),
+        // BatteryHub ports (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0, src/drivers/razer_headset.cpp
+        // at 1f964ae1; protocol reference only, none tested by Halo): the V3 / V3 Pro on their USB cables
+        // (0579 / 0576) take the receivers' V3 exchange; the V2 Pro for Xbox receiver (0A49) takes the PA
+        // exchange of 0555; the Nari (051C) takes the 2020 Avnera feature report on interface 5; the
+        // Barracuda X Chroma (0574) has its own reader (BarracudaChromaProtocol).
+        [0x0579] = ("Razer BlackShark V3", 0x3f),
+        [0x0576] = ("Razer BlackShark V3 Pro", 0x3f),
+        [0x0a49] = ("Razer BlackShark V2 Pro (Xbox)", 0x3f),
+        [0x051c] = ("Razer Nari", 0x3f),
+        [0x0574] = ("Razer Barracuda X Chroma", 0x3f),
         [0x00a4] = ("Razer Mouse Dock Pro", 0x1f),
         [0x0290] = ("Razer DeathStalker V2 Pro", 0x9f),
         [0x0292] = ("Razer DeathStalker V2 Pro", 0x1f),
@@ -312,13 +325,19 @@ public class RazerProvider : IDeviceProvider, IDisposable
             if (pid == 0x052e) { diagnostics.Add("  skipped: 2020 charging cable; battery is read from receiver 0528"); continue; }
             if (pid is 0x0565 or 0x056e) { diagnostics.Add("  skipped: read by the blackshark_mtk provider (MediaTek report 2)"); continue; }
             if (pid == 0x0536) { diagnostics.Add("  skipped: Barracuda X (2022) on its cable; battery is read from receiver 0552"); continue; }
-            if (pid == 0x0550) { diagnostics.Add("  held: 0550 has no sourced automatic battery exchange"); paCache.Remove(group); continue; }
+            if (pid == 0x0550) { diagnostics.Add("  held: read by the barracuda_x provider (YS-Tech receiver)"); paCache.Remove(group); continue; }
+            // The other YS-Tech receiver of the Barracuda X (2022) (#760): never sent Razer reports here.
+            if (pid == 0x054e) { diagnostics.Add("  skipped: read by the barracuda_x provider (YS-Tech receiver)"); continue; }
             if (!MaybeWireless(pid, name)) { diagnostics.Add("  skipped: not a known wireless device"); continue; }
             if (pid == 0x0552) { diagnostics.Add("  skipped: read by the barracuda_x provider (Airoha RACE)"); continue; }
             if (pid == 0x053a) { diagnostics.Add("  skipped: read by the barracuda provider (own PA protocol)"); continue; }
-            bool headset = BlacksharkProtocol.IsPrimaryPid(pid) || name.Contains("blackshark", StringComparison.OrdinalIgnoreCase) || name.Contains("barracuda", StringComparison.OrdinalIgnoreCase);
+            bool headset = BlacksharkProtocol.IsPrimaryPid(pid) || pid == NariProductId || name.Contains("blackshark", StringComparison.OrdinalIgnoreCase) || name.Contains("barracuda", StringComparison.OrdinalIgnoreCase);
             Reading? reading;
             if (pid == 0x0528) reading = await Poll2020Async(ifaces, token).ConfigureAwait(false);
+            // Nari: BatteryHub asks the 2020 status request on interface 5 only (Modzeleczek/RazerNariBatteryLevel,
+            // BrimDeck RazerHeadsets.cs); the level comes in coarse steps, so it is shown as approximate.
+            else if (pid == NariProductId) reading = await Poll2020Async(ifaces.Where(info => info.InterfaceNumber == NariInterface).ToArray(), token).ConfigureAwait(false);
+            else if (pid == BarracudaChromaProtocol.ProductId) reading = PollChroma(ifaces, token);
             else if (BlacksharkV3Protocol.IsPid(pid)) reading = await PollV3Async(ifaces, token).ConfigureAwait(false);
             else if (BlacksharkProtocol.IsPrimaryPid(pid))
                 reading = await PollPaAsync(pid, group.Serial, ifaces, token).ConfigureAwait(false) ?? await PollGroupAsync(pid, group.Serial, ifaces, recognized ? model.Tid : null, token).ConfigureAwait(false);
@@ -345,6 +364,12 @@ public class RazerProvider : IDeviceProvider, IDisposable
             string approx = "";
             if (pid == 0x0528 && value.Level is null) approx = "battery level unknown" + (value.Charging == true ? ", charging" : "");
             if (pid == 0x0528 && value.Charging is null) approx = (approx.Length > 0 ? approx : $"{value.Level}%") + ", charging state unknown";
+            if (pid == NariProductId && value.Level is { } coarse)
+            {
+                output.Add(new(key, name, coarse, value.Charging == true, true, "razer", $"about {coarse}%", kind, ChargingKnown: value.Charging is not null,
+                    UiMessage: "state.approx", UiParams: new Dictionary<string, object?> { ["level"] = coarse }));
+                continue;
+            }
             output.Add(new(key, name, value.Level, value.Charging == true, true, "razer", approx, kind, ChargingKnown: value.Charging is not null));
         }
         return output;
@@ -420,6 +445,18 @@ public class RazerProvider : IDeviceProvider, IDisposable
             if (state == "offline") offline = new(StatusTimeout, null, null);
         }
         return offline;
+    }
+    private Reading? PollChroma(IReadOnlyList<HidDeviceInfo> ifaces, CancellationToken token)
+    {
+        var candidates = ifaces.Where(BarracudaChromaProtocol.IsCandidate).ToArray();
+        if (candidates.Length == 0) { diagnostics.Add($"  no interface-3 ff14:0001 collection among {ifaces.Count}"); return null; }
+        var now = ProviderMonotonic.Resolve(null, clock);
+        foreach (var info in candidates)
+        {
+            diagnostics.Add($"  [Chroma] iface={info.InterfaceNumber} usage={info.UsagePage:x4}:{info.Usage:x4}");
+            if (BarracudaChromaProtocol.Read(transport, now, info.Path, diagnostics, token) is { } value) return new(StatusOk, value.Level, value.Charging);
+        }
+        return new(StatusTimeout, null, null);
     }
     private async Task<Reading?> PollV3Async(IReadOnlyList<HidDeviceInfo> ifaces, CancellationToken token)
     {

@@ -18,8 +18,7 @@ public static class TrayPreferencesFallback
         bool Flag(string key, bool fallback) => config[key] is JsonValue value && value.TryGetValue<bool>(out bool enabled) ? enabled : fallback;
         string Text(string key, string fallback) => config[key] is JsonValue value && value.TryGetValue<string>(out string? text) && text is not null ? text : fallback;
         int Number(string key, int fallback) => config[key] is JsonValue value && value.TryGetValue<int>(out int number) ? number : fallback;
-        bool ProviderEnabled(string name) => config["disabled_providers"] is not JsonArray disabled ||
-            !disabled.OfType<JsonValue>().Any(value => value.TryGetValue<string>(out string? key) && key == name);
+        bool ProviderEnabled(string name) => HaloBattery.Core.Config.ProviderPolicy.Enabled(config, name);
         TrayMenuEntry Toggle(string key, string label, bool fallback) => new("fallback:" + key, T(label))
         {
             IsChecked = Flag(key, fallback),
