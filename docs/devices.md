@@ -53,6 +53,12 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 |---|---|---|---|---|
 | [Bluetooth devices reporting battery through Windows](protocols.md#bluetooth-devices-tested-on-the-1more-sonoflow-headset) | Bluetooth | Windows-dependent | Verified | Tested examples include 1MORE SonoFlow, Audio-Technica and JBL Tune 760NC. |
 
+AirPods and Google Fast Pair earbuds give Windows no battery level. Two experimental
+readers, off until turned on in Settings > Advanced, take it from the advertisement
+the earbuds broadcast instead; see [Headsets & Audio](#headsets--audio). For HUAWEI
+FreeBuds, which Windows shows with one level, an experimental reader (also off until
+turned on) asks the connected earbuds for each earbud and the case.
+
 ## Mice
 
 | Device | Connection | Charging | Status | Notes |
@@ -61,16 +67,16 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [AJAZZ AJ179 V2 MAX](protocols.md#ajazz-aj159-pro) | 2.4 GHz receiver | Reported | Verified |  |
 | [AM Infinity 8K (Angry Miao)](protocols.md#am-infinity-8k-angry-miao) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [Arbiter Studio Akitsu / Akitsu 3950 / Akitsu Medium](protocols.md#arbiter-studio-akitsu) | 8K receiver; USB cable | Reported | Unverified |  |
-| [ARDOR GAMING Impact PRO](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Partial | Receiver level confirmed; the cable and charging are unverified. |
+| [ARDOR GAMING Impact PRO](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Verified | Level confirmed on the receiver; charging confirmed on the cable. |
 | [ASUS ROG Chakram / Chakram X](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable | Reported | Unverified | Chakram uses coarse levels. |
 | [ASUS ROG Gladius III Aimpoint / Eva 2 / Wireless](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Harpe Ace Aim Lab Edition](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz or OMNI receiver; USB cable | Reported | Unverified |  |
-| [ASUS ROG Harpe Ace Extreme](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Unverified |  |
-| [ASUS ROG Harpe Ace Mini](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Verified |  |
+| [ASUS ROG Harpe Ace Extreme](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI or own 2.4 GHz receiver; USB cable | Reported | Unverified | Own receiver and USB cable unverified. |
+| [ASUS ROG Harpe Ace Mini](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI or own 2.4 GHz receiver; USB cable | Reported | Verified | Own receiver and USB cable unverified. |
 | [ASUS ROG Harpe II Ace](protocols.md#asus-rog-harpe-ii-ace--harpe-ii-extreme) | 8K receiver; USB cable | Reported | Partial | Receiver confirmed; cable unverified. |
 | [ASUS ROG Harpe II Extreme](protocols.md#asus-rog-harpe-ii-ace--harpe-ii-extreme) | 8K receiver; USB cable | Reported | Unverified |  |
-| [ASUS ROG Keris II Ace](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Verified |  |
-| [ASUS ROG Keris II Origin / Origin KJP](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Unverified |  |
+| [ASUS ROG Keris II Ace](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI or own 2.4 GHz receiver; USB cable | Reported | Verified | Own receiver and USB cable unverified. |
+| [ASUS ROG Keris II Origin / Origin KJP](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI or own 2.4 GHz receiver; USB cable | Reported | Unverified | Own receiver and USB cable unverified. |
 | [ASUS ROG Keris Wireless / Keris EVA Edition](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable | Reported | Unverified | Coarse levels. |
 | [ASUS ROG Keris Wireless Aimpoint](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz or OMNI receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Pugio II / Spatha X / Strix Impact II Wireless](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable | Reported | Unverified | Pugio II and Impact II use coarse levels. |
@@ -91,8 +97,13 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [ATK Zero](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 2.4 GHz or 8K receiver; USB cable | Reported | Unverified |  |
 | [Attack Shark R1 / X11 / X3 Max](protocols.md#inphic-and-attack-shark-mice-1d57-receivers) | 2.4 GHz receiver | Reported | Verified |  |
 | [Attack Shark R11 Ultra](protocols.md#attack-shark-r11-ultra) | 8K receiver | Reported | Verified |  |
+| [Attack Shark R11 Ultra (USB cable)](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | USB cable | Reported | Unverified | Ported from BatteryHub; shares the receiver's entry |
 | [Attack Shark R5 Ultra](protocols.md#attack-shark-r5-ultra) | 2.4 GHz receiver | Reported | Verified |  |
+| [Attack Shark V6](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Attack Shark X6](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 2.4 GHz receiver | Reported | Unverified | Level in steps of ten. |
+| [Attack Shark X8 Pro](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 8K receiver | Reported | Unverified |  |
 | [AULA V9 Max+](protocols.md#aula-v9-max) | 2.4 GHz receiver; USB cable | Reported | Partial |  |
+| [Chimera V2](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub |
 | [Cooler Master MM712 / MM731](protocols.md#cooler-master-mm712--mm731) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Corsair Dark Core RGB Pro SE](protocols.md#corsair-dark-core-rgb-pro-se) | 2.4 GHz receiver | Not reported | Verified |  |
 | [Corsair M65 RGB Ultra Wireless](protocols.md#corsair-m65-rgb-ultra-wireless) | Slipstream receiver; USB cable | Reported | Verified |  |
@@ -101,35 +112,54 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Corsair SABRE v3 PRO Ultralight](protocols.md#corsair-sabre-v3-pro-ultralight) | Slipstream receiver; USB cable | Reported | Verified |  |
 | [Corsair Scimitar Elite Wireless SE](protocols.md#corsair-dark-core-rgb-pro-se) | Slipstream receiver | Reported | Verified | Level and charging read; iCUE shows no percentage to compare. |
 | [Cougar Revenger Pro / Revenger Pro 4K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; 4K receiver or USB cable for Pro 4K | Reported | Unverified |  |
+| [Cougar Revenger Pro 8K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Verified | Other brands' mice on the receiver show as "Compx 8K receiver". |
 | [CROCIRIS X7 / X7 Ultra Max](protocols.md#crociris) | 8K receiver | Reported | Unverified |  |
 | [DAREU A950](protocols.md#dareu-a950) | 2.4 GHz receiver | Reported | Verified |  |
 | [DAREU CompX mouse (alternate receiver)](protocols.md#dareu-a950) | 2.4 GHz receiver | Reported | Unverified |  |
+| [DAREU EM901X (USB cable)](protocols.md#dareu-em901x-usb-cable) | USB cable | Reported | Unverified |  |
 | [Dark Project ME5 Pro](protocols.md#dark-project-me5-pro) | 8K receiver; USB cable | Reported | Verified | Charging percentage is estimated. |
+| [Darmoshark M3 PRO](protocols.md#darmoshark-m3-pro-batteryhub-114) | 2.4 GHz receiver; USB cable | Reported | Unverified | Ported from BatteryHub |
 | [Darmoshark N3 / M3 / M3S](protocols.md#darmoshark-n3--m3--m3s-telink) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Darmoshark N5](protocols.md#darmoshark-n5) | 2.4 GHz receiver; USB cable | Not reported | Partial | Receiver level confirmed; cable unverified. |
 | [Delux M900 Pro](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Verified | Level and charging confirmed on a unit announcing model `30`. |
 | [Endgame Gear XM2we](protocols.md#endgame-gear-xm2we) | Original 2.4 GHz receiver | Reported | Verified |  |
 | [EVGA X20](protocols.md#evga) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [EWEADN H2 / S9](protocols.md#eweadn-s9-and-h2) | 2.4 GHz receiver | Reported | Unverified | USB cable is not queried. |
+| [EWEADN S7 / S9 (Gaming 2.4G receiver)](protocols.md#eweadn-s9-rk-m3-and-machenike-l9-x1-beiying-protocol) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [EWEADN X23 Pro](protocols.md#eweadn-x23-pro) | 2.4 GHz receiver | Reported | Unverified | USB cable is not queried. |
 | [Fantech Helios Go XD5](protocols.md#fantech-helios-go-xd5-redragon-invader-pro) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Fantech Raigor III / Raigor II WG10](protocols.md#fantech-raigor-dongles) | 2.4 GHz receiver | Not reported | Unverified |  |
+| [Finalmouse Starlight X](protocols.md#finalmouse-starlight-x-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; the mouse on its own cable is not read |
 | [Finalmouse UltralightX](protocols.md#finalmouse-ultralightx) | 2.4 GHz receiver | Reported | Verified | Voltage estimate can rise while charging. |
-| [G-Wolves 8K models (WARG / HTS Plus / HTS Plus Pro / HTXU / Lycan / Fenrir Pro / Fenrir Asym / HTX Mini)](protocols.md#g-wolves-warg-hts-plus-pro-htxu-lycan-fenrir-pro--asym-htx-mini) | 8K receiver; USB cable where supported | Reported | Unverified |  |
+| [FNATIC BOLT](protocols.md#fnatic-bolt) | 2.4 GHz receiver | Not reported | Unverified | USB cable is not queried. |
+| [G-Wolves 8K models (WARG / HTS Plus / HTS Plus Pro / HTXU / Lycan / Fenrir Pro / Fenrir Asym / HTX Mini)](protocols.md#g-wolves-warg-hts-plus-pro-htxu-lycan-fenrir-pro--asym-htx-mini) | 8K receiver; USB cable where supported | Reported | Partial | WARG confirmed on the 8K receiver; other models and the cable unverified. |
 | [G-Wolves dedicated-receiver models (HSK / HTS / HTX / HTR / HTM / Fenrir / VUK)](protocols.md#g-wolves-hsk-pro-ace-and-the-other-models-with-a-receiver-of-their-own) | Model's own receiver; USB cable where supported | Reported | Unverified |  |
+| [G-Wolves HTX Mini Asym / Fenrir Max Asym / VUK Mini (USB cable)](protocols.md#g-wolves-htx-mini-asym-fenrir-max-asym-and-vuk-mini-cables-batteryhub-114) | USB cable | Reported | Unverified | Ported from BatteryHub |
 | [Glorious Model D / D- Wireless](protocols.md#glorious-model-o-o--d-and-d--wireless) | 2.4 GHz receiver | Reported | Likely |  |
+| [Glorious Model D 2 PRO](protocols.md#glorious-model-o-2-wireless-and-model-d-2-pro) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Glorious Model O / O- Wireless](protocols.md#glorious-model-o-o--d-and-d--wireless) | 2.4 GHz receiver | Reported | Verified |  |
+| [Glorious Model O 2 Wireless](protocols.md#glorious-model-o-2-wireless-and-model-d-2-pro) | 2.4 GHz receiver | Reported | Unverified |  |
 | [GravaStar Mercury X Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 4K receiver; USB cable | Reported | Verified | Level and charging confirmed on the receiver. |
+| [HATOR Quasar 3 PRO / Ultra / Ultima](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub |
 | [HECATE CompX mice](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | USB cable | Reported | Unverified |  |
+| [HECATE G5M PRO](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub |
 | [Hitscan Hyperlight / Hyperlight 8K](protocols.md#hitscan-hyperlight) | 2.4 GHz or 8K receiver; USB cable | Reported | Unverified |  |
 | [HP Professor 1](protocols.md#ajazz-aj159-pro) | 2.4 GHz receiver | Not reported | Verified |  |
+| [HyperX Pulsefire Dart](protocols.md#hyperx-pulsefire-haste-2-core-mini-saga-pro-and-dart) | 2.4 GHz receiver | Reported | Unverified |  |
+| [HyperX Pulsefire Haste 2 Core Wireless](protocols.md#hyperx-pulsefire-haste-2-core-mini-saga-pro-and-dart) | 2.4 GHz receiver | Reported | Unverified |  |
+| [HyperX Pulsefire Haste 2 Mini](protocols.md#hyperx-pulsefire-haste-2-core-mini-saga-pro-and-dart) | 2.4 GHz receiver | Reported | Unverified |  |
 | [HyperX Pulsefire Haste 2 Wireless](protocols.md#hyperx-pulsefire-haste-2-wireless-ngenuity-protocol) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [HyperX Pulsefire Haste Wireless (original)](protocols.md#hyperx-pulsefire-haste-wireless-original) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [HyperX Pulsefire Saga Pro](protocols.md#hyperx-pulsefire-haste-2-core-mini-saga-pro-and-dart) | 2.4 GHz receiver | Reported | Unverified |  |
 | [INCOTT mouse (2K receiver)](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2K receiver | Reported | Verified | Level and charging confirmed with an HPC02M PRO 2K. |
+| [Inphic IN10 MAX / IN10R MAX](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 8K receiver | Reported | Unverified | A level shows once two status frames agree. |
 | [Inphic IN6](protocols.md#inphic-and-attack-shark-mice-1d57-receivers) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Inphic In9 Pro](protocols.md#inphic-and-attack-shark-mice-1d57-receivers) | 2.4 GHz receiver | Reported | Verified |  |
 | [IO Aurora](protocols.md#io-aurora) | 2.4 GHz receiver; USB cable | Reported | Partial | PC cable required for charging indication. |
+| [IO Aurora Pro / Ergo Pro](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 8K receiver | Reported | Unverified | Ported from BatteryHub; read only on the mouse receiver layout |
 | [IO Graphite 2 Pro Wireless](protocols.md#bluetooth-devices-tested-on-the-1more-sonoflow-headset) | Bluetooth | Windows-dependent | Verified |  |
-| [IPI PIAO](protocols.md#piao) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [IO Nova SE](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 2.4 GHz receiver | Reported | Unverified | USB cable is not queried. |
+| [IPI PIAO](protocols.md#piao) | 2.4 GHz receiver; USB cable | Reported | Partial | Receiver and cable confirmed with a Float 88 8K; the other two wired variants are unverified. |
 | [iRocks M31R](protocols.md#irocks-m31r) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [iRocks M49R](protocols.md#irocks-m31r) | 2.4 GHz receiver | Reported | Verified | Level within 4 % of the iRocks app; charging confirmed. |
 | [Keychron 1K Link mice (M1 / M2 / M2 mini / M3 / M3 mini / M6 / M7)](protocols.md#keychron-additions) | 1K receiver | Reported | Unverified |  |
@@ -141,7 +171,9 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Keychron Ultra-Link 8K / M5 (other models)](protocols.md#keychron-ultra-link-8k-keychron-m5) | 8K receiver; USB cable for M5 | Reported | Likely |  |
 | [Kysona Uranus](protocols.md#ajazz-aj159-pro) | 2.4 GHz receiver | Not reported | Likely |  |
 | [LAMZU Atlantis V2](protocols.md#lamzu-atlantis-v2) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
+| [LAMZU LM20 mice (Maya X, Maya M, Maya, Orcus V2, LX11, Inca V2)](protocols.md#lamzu-orbital-8k-dongle-lm20-mice) | 8K receiver; USB cable | Reported | Verified | Confirmed with a Maya X V2 on the receiver and its cable. The receiver is shown under its own name. |
 | [LAMZU Maya X](protocols.md#lamzu-maya-x) | 8K receiver; USB cable | Reported | Verified |  |
+| [LAMZU Maya X V2](protocols.md#lamzu-maya-x-v2-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; also the Maya X's other receiver |
 | [LAMZU Thorn](protocols.md#lamzu-thorn) | 4K receiver; USB cable | Reported | Verified |  |
 | [Lenovo Legion M410](protocols.md#lenovo-legion-m410) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Logitech G PRO X3 SUPERSTRIKE](protocols.md#logitech-g-pro-x3-superstrike) | LIGHTSPEED receiver; USB cable | Reported | Verified |  |
@@ -149,13 +181,19 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Logitech HID++ mice (other models)](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED, Unifying or Bolt receiver | Varies | Likely |  |
 | [Logitech MX Revolution](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | 2.4 GHz receiver | Reported | Verified |  |
 | [Machenike L7 Arctic / L7 Mix](protocols.md#machenike-l7) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [MACHENIKE L9 X1](protocols.md#eweadn-s9-rk-m3-and-machenike-l9-x1-beiying-protocol) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [MCHOSE A5 Pro](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver; USB cable | Reported | Likely |  |
 | [MCHOSE A5 Pro Max](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver; USB cable | Reported | Partial | 1K receiver confirmed; 4K receiver and cable unconfirmed. |
+| [MCHOSE A5 V2 Ultra](protocols.md#mchose-a5-v2-ultra-k7-ultra-and-k7-v2-ultra-batteryhub-ids) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE A7 V2 Pro](protocols.md#mchose-a7-v2-pro) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [MCHOSE A7 V2 Ultra](protocols.md#mchose-a7-v2-ultra) | 2.4 GHz receiver | Reported | Unverified |  |
+| [MCHOSE G3 V2](protocols.md#mchose-g3-v2) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [MCHOSE G7](protocols.md#mchose-g7) | USB | Reported | Verified |  |
+| [MCHOSE K7 Ultra](protocols.md#mchose-a5-v2-ultra-k7-ultra-and-k7-v2-ultra-batteryhub-ids) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE K7 V2 Ultra+](protocols.md#mchose-k7-v2-ultra) | 2.4 GHz receiver | Reported | Partial |  |
+| [MCHOSE K7 V2 Ultra+ (newer receiver and cable)](protocols.md#mchose-a5-v2-ultra-k7-ultra-and-k7-v2-ultra-batteryhub-ids) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [MCHOSE M7 Ultra](protocols.md#mchose-m7-ultra) | 2.4 GHz receiver | Reported | Verified |  |
+| [Motospeed X6](protocols.md#motospeed-x6) | 2.4 GHz receiver | Reported | Unverified | USB cable is not queried. |
 | [MSI Clutch GM31 Lightweight Wireless](protocols.md#msi-versa-300-elite-clutch-gm31--gm41) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [MSI Clutch GM41 Lightweight Wireless](protocols.md#msi-versa-300-elite-clutch-gm31--gm41) | 2.4 GHz receiver; USB cable | Not reported | Unverified |  |
 | [MSI VERSA 300 ELITE WIRELESS](protocols.md#msi-versa-300-elite-clutch-gm31--gm41) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -163,6 +201,7 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Niceboy MW400](protocols.md#niceboy) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Ninjutso Sora V2](protocols.md#ninjutso-sora-v2-sprime-pm1) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Ninjutso Sora V3](protocols.md#ninjutso-sora-v3-093aeb02) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
+| [Ninjutso Ten / Ten Air](protocols.md#ninjutso-ten-and-ten-air) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [NZXT Lift Elite Wireless](protocols.md#nzxt-lift-elite-wireless-1e712101) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Press Play ICARUS V2 Nearlink](protocols.md#press-play) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Pulsar Feinmann FO1](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 8K receiver | Reported | Unverified |  |
@@ -174,8 +213,13 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Pulsar X2 V3 / X2 V3 Mini / X2 V3 eS](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 1K or 8K receiver; supported USB cable | Reported | Unverified |  |
 | [Pulsar X2N CrazyLight Mini](protocols.md#pulsar-mice-on-the-8k-dongle-gen2-model-names) | 8K receiver; USB cable | Reported | Verified |  |
 | [Pulsar Xlite V4 (1K receiver)](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 1K receiver | Reported | Verified |  |
+| [Rapoo VT0 / VT0 Max / VT1 / VT1 Max / VT2 / VT2 Max](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Rapoo VT1 Pro Max / VT3 Pro / VT3 Pro Max / VT9 Air](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver; USB cable | Reported | Unverified | Older status report. |
+| [Rapoo VT3 / VT3 Max Gen 2 / VT3 Max V2 / VT3S / VT3S Max](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Rapoo VT7 Gen 2 / VT9 Pro V2](protocols.md#rapoo-vt7-and-vt9-pro-v2) | 2.4 GHz receiver; USB cable for VT7 Gen 2 | Reported | Unverified |  |
+| [Rapoo VT7 Max / VT9 Gen 2 / VT9 Max](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Rapoo VT9 Pro (original)](protocols.md#passive-inphic--attack-shark-and-rapoo-readers) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
+| [Rapoo wireless mouse (Rapoo Gaming Device receiver)](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Razer Basilisk Ultimate / Basilisk V3 Pro](protocols.md#razer-basilisk-v3-pro-razer-basilisk-ultimate) | 2.4 GHz receiver | Reported | Verified |  |
 | [Razer Basilisk V4 Pro](protocols.md#razer-wireless-mice-other-openrazer-models) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Razer DeathAdder V4 Pro](protocols.md#razer-deathadder-v4-pro) | 2.4 GHz receiver | Reported | Verified |  |
@@ -185,10 +229,13 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Razer wireless mice (other OpenRazer models)](protocols.md#razer-wireless-mice-other-openrazer-models) | 2.4 GHz receiver; supported USB cable | Reported | Likely |  |
 | [Redragon Invader Pro](protocols.md#fantech-helios-go-xd5-redragon-invader-pro) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Redragon K1NG M999](protocols.md#evision-family-receivers) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Redragon M690 Pro / M602-KS (Sinowealth receiver)](protocols.md#sinowealth-receiver-redragon-m690-pro-and-m602-ks) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [Redragon M913 / M915RGB-WL (Areson family)](protocols.md#areson--redragon-m915-m913) | 2.4 GHz receiver | Reported | Unverified | Level uses 10% steps. |
 | [Redragon M916 Pro / M913 (CompX family)](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Redragon M916 Pro 4K](protocols.md#redragon-m916-pro-4k) | 1K or 4K receiver; USB cable | Reported | Partial | One 4K receiver confirmed; other transports unverified. |
 | [Redragon M991 / K1NG Max](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [RK M3](protocols.md#eweadn-s9-rk-m3-and-machenike-l9-x1-beiying-protocol) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [ROCCAT Kone Pro Air](protocols.md#roccat-kone-pro-air) | 2.4 GHz receiver; USB cable | USB-inferred | Unverified |  |
 | [Royal Kludge MG6 Pro](protocols.md#royal-kludge-mg6-pro) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Scyrox 8K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Unverified |  |
 | [Scyrox V12M](protocols.md#scyrox) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -203,16 +250,23 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [SteelSeries Rival 3 Wireless Gen 2](protocols.md#steelseries-rival-3-wireless) | 2.4 GHz receiver | Reported | Likely |  |
 | [Taidu TSG808](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Verified |  |
 | [Teevolution Terra Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 1K or 2.4 GHz receiver | Reported | Partial | 1K receiver level confirmed. |
+| [Thunderobot ML903](protocols.md#thunderobot-ml903-nearlink) | NearLink receiver | Not reported | Unverified |  |
 | [VAXEE E1 Wireless](protocols.md#vaxee-wireless-mice-3057) | 4K receiver | Reported | Verified |  |
 | [VAXEE wireless mice (other models)](protocols.md#vaxee-wireless-mice-3057) | 4K receiver; USB cable | Reported | Likely |  |
+| [VGN Da-family mice (Dragonfly MasterGT / Y2 / UFO / F1 SE / F2 Master)](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; not read over the cable |
 | [VGN Dragonfly 4K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 4K receiver; USB cable | Reported | Verified |  |
+| [VGN Dragonfly Turbo (3 Turbo / F1 V5 Turbo / 3 MINI Turbo / 3 RT+)](protocols.md#vgn-dragonfly-turbo-batteryhub-114) | 2.4 GHz receiver | Not reported | Unverified | Ported from BatteryHub |
 | [VGN F1 (1K receiver)](protocols.md#fantech-helios-go-xd5-redragon-invader-pro) | 1K receiver | Reported | Verified |  |
+| [VXE Dragonfly R1](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub |
+| [VXE R1 NK (USB cable)](protocols.md#vxe-r1-nk-cable-batteryhub-114) | USB cable | Reported | Unverified | Ported from BatteryHub; shares the dongle's entry |
 | [VXE R1 Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Likely |  |
+| [VXE R1 Pro (USB cable)](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | USB cable | Reported | Unverified | Ported from BatteryHub; shares the receiver's entry |
 | [VXE R1 Pro Max](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [VXE R1 SE+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Waizowl OGM Pro V2](protocols.md#waizowl-ogm-pro-v2) | 8K receiver; USB cable | Varies | Partial | Charging inferred on cable; unknown on receiver. |
 | [WLmouse Beast G](protocols.md#wlmouse-beast-x-and-beast-x-mini-pro) | 8K receiver; USB cable | Reported | Unverified |  |
 | [WLmouse Beast X / Beast X V2 / Beast X Mini Pro](protocols.md#wlmouse-beast-x-and-beast-x-mini-pro) | 8K or 1K receiver; supported USB cable | Reported | Likely |  |
+| [WLmouse Beast X 8K / Beast X Mini](protocols.md#wlmouse-beast-x-8k-beast-x-pro-and-beast-x-mini-batteryhub-114) | 8K receiver; USB cable | Reported | Unverified | Ported from BatteryHub; also the Sword X 8K and Beast X Mini Pro cables |
 | [WLmouse Beast X Max](protocols.md#wlmouse-beast-x-max) | 8K receiver; USB cable | Reported | Verified |  |
 | [WLmouse Beast X Pro](protocols.md#wlmouse-beast-x-pro) | 8K receiver; USB cable | Reported | Partial | Receiver and charging confirmed; cable id unverified. |
 | [WLmouse Sword X 8K](protocols.md#wlmouse-sword-x-8k) | 8K receiver | Reported | Verified |  |
@@ -227,7 +281,10 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 
 | Device | Connection | Charging | Status | Notes |
 |---|---|---|---|---|
+| [8BitDo Retro 87 Mechanical Keyboard](protocols.md#8bitdo-retro-87-mechanical-keyboard) | 2.4 GHz receiver or USB | USB-inferred | Unverified |  |
 | [AJAZZ AK820 Max Plus](protocols.md#semico) | 2.4 GHz receiver or USB | USB-inferred | Unverified |  |
+| [AJAZZ AK820 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Varies | Unverified | Charging only from the AJAZZ device-info reply. |
+| [AJAZZ AK980 PRO](protocols.md#ajazz-ak980-pro) | 2.4 GHz receiver | Not reported | Verified |  |
 | [AJAZZ AK992](protocols.md#evision-family-receivers) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Alienware Pro Wireless Gaming Keyboard](protocols.md#alienware-pro-wireless-gaming-keyboard) | 2.4 GHz receiver | Reported | Verified |  |
 | [ASUS ROG Azoth](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Verified |  |
@@ -238,35 +295,73 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [ASUS ROG Strix Morph 96 Wireless](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Verified |  |
 | [ASUS ROG Strix Scope II 96 / RX Wireless](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Likely |  |
 | [ASUS ROG Strix Scope RX TKL Wireless / Deluxe](protocols.md#asus-rog-keyboards-on-their-own-dongle) | 2.4 GHz receiver | Reported | Partial | Deluxe confirmed; cable is not a battery connection. |
+| [ATK A87 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [ATK A98 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [ATK V75X](protocols.md#atk-v75x) | 2.4 GHz receiver or USB | Reported | Verified | One active ATK or VGN keyboard is read at a time. |
+| [ATK YOGO 75 PRO](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [ATK Z87](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Attack Shark X66](protocols.md#attackshark-x66) | 2.4 GHz receiver | Not reported | Verified |  |
 | [Attack Shark X820 Ultra](protocols.md#attack-shark-r5-ultra) | 2.4 GHz receiver | Not reported | Verified |  |
 | [Attack Shark X98](protocols.md#semico) | 2.4 GHz receiver or USB | USB-inferred | Unverified |  |
 | [AULA F108 Pro](protocols.md#aula-f108-pro) | 2.4 GHz receiver | Not reported | Partial | Earlier level confirmation; hardened path awaits retest. |
 | [AULA F75](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | Compatible Compx receiver | Reported | Unverified | Only the compatible receiver variant is read. |
+| [AULA F87 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard. |
 | [AULA F87 Pro V2C](protocols.md#aula-keyboards) | 2.4 GHz receiver | Not reported | Verified |  |
 | [AULA F99 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard; charging unconfirmed. |
+| [AULA HERO 68 Air](protocols.md#aula-hero-68-air) | 2.4 GHz receiver | Reported | Unverified |  |
 | [CHERRY MX 3.0S Wireless](protocols.md#cherry-mx-30s-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |
+| [CHERRY MX-LP 2.1 Compact Wireless](protocols.md#cherry-mx-lp-21-compact-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |
+| [CIDOO QK104 PRO](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [CIDOO QK61](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [CM81 Zeno](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [Compx BY receiver keyboards (second receiver id)](protocols.md#compx-by-keyboard-receiver-3554fb40) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Corsair K65 PLUS Wireless](protocols.md#corsair-k65-plus-wireless) | Slipstream receiver | Not reported | Unverified |  |
+| [DAREU A84](protocols.md#dareu-ek75-pro-and-a84) | Wired or 2.4 GHz | Not reported | Unverified |  |
+| [DAREU EK75 Pro](protocols.md#dareu-ek75-pro-and-a84) | 2.4 GHz receiver or USB | Reported | Unverified |  |
+| [ENDORFY Celeris 1800](protocols.md#endorfy-celeris-1800) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Epomaker G84 HE](protocols.md#royuan-24-ghz-keyboards-31514011) | 2.4 GHz receiver | USB-inferred | Partial | Sleeping or charging can distort cached level; USB level withheld. |
+| [EPOMAKER Galaxy100](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [EPOMAKER P75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Epomaker TH80 ISO and compatible ROYUAN keyboards](protocols.md#royuan-24-ghz-keyboards-31514011) | 2.4 GHz receiver or USB | USB-inferred | Partial | TH80 ISO level confirmed; receiver charging unknown. |
+| [EPOMAKER TIDE 75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [Essential75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [GANSS GS3075T](protocols.md#ganss-gs3075t) | 2.4 GHz receiver | Reported | Verified |  |
+| [I-CHIP receiver keyboards (Yunzii B87, MageGee Light87)](protocols.md#i-chip-keyboard-receiver) | 2.4 GHz receiver | Not reported | Unverified | The receiver repeats the level from the last reconnect. |
+| [IO Custom 68](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [JZM5](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Keychron K5 Max](protocols.md#keychron-additions) | Receiver or USB | Reported | Unverified |  |
 | [Keychron Q6 Ultra 8K](protocols.md#keychron-additions) | Receiver or USB | Reported | Unverified |  |
+| [Lemokey Link receiver keyboards](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [LEOBOG Hi75C Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | Compatible Compx receiver | Reported | Unverified | Only the compatible receiver variant is read. |
+| [Linky87](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Lofree Flow Lite84](protocols.md#lofree-flow-lite84) | 2.4 GHz receiver | Reported | Verified |  |
+| [Lofree Flow2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Lofree Hyzen](protocols.md#lofree-hyzen) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [Logitech MK710 / M710 keyboard](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | Unifying receiver | Reported | Verified | Coarse battery levels. |
+| [M1 V5 VIA](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [MAD60](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [MCHOSE G75 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard; charging unconfirmed. |
 | [MCHOSE G98 Pro](protocols.md#mchose-k87--g98-pro) | 2.4 GHz receiver | Reported | Verified |  |
 | [MCHOSE K87](protocols.md#mchose-k87--g98-pro) | 2.4 GHz receiver | Reported | Verified | Charging transitions unconfirmed on this model. |
+| [MCHOSE K87 / K99 (receiver with Apple's id)](protocols.md#mchose-k87--k99-on-the-05ac024f-receiver) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE K87 V3](protocols.md#mchose-k87-v3-24-ghz-receiver) | 2.4 GHz receiver | Reported | Verified | Keyboard must be awake for fresh battery data. |
 | [MCHOSE K99 V3](protocols.md#mchose-k99-v3-24-ghz) | 2.4 GHz receiver | Reported | Verified |  |
+| [Meletrix Zoom64](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [Meletrix Zoom75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [MonsGeek FUN60 Pro](protocols.md#monsgeek-fun60-pro) | 2.4 GHz receiver | Not reported | Verified |  |
+| [MSI FORGE GK600 TKL WIRELESS](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [MSI FORGE TKL W FRIEREN EDITION](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [MSI STRIKE PRO WIRELESS](protocols.md#msi-versa-pro-wireless-and-strike-pro-wireless) | 2.4 GHz receiver or USB | Reported | Verified | External power state is reported. |
+| [NuPhy Air75 V2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [NuPhy Halo75 V2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [NuPhy Halo96 V2](protocols.md#nuphy) | 2.4 GHz receiver | Reported | Unverified | Requires compatible custom QMK firmware. |
+| [NuPhy Kick75](protocols.md#nuphy-kick75-io-24-ghz-dongle) | 2.4 GHz receiver | Reported | Unverified |  |
 | [NuPhy WH80](protocols.md#nuphy) | USB | Reported | Unverified |  |
+| [NUT65](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [PMO 80](protocols.md#pmo-hub-keyboards-pmo-wave-75-aurora-80-pmo-p75-pmo-80) | 2.4 GHz receiver or USB | Not reported | Unverified |  |
+| [PMO Aurora 80](protocols.md#pmo-hub-keyboards-pmo-wave-75-aurora-80-pmo-p75-pmo-80) | 2.4 GHz receiver or USB | Not reported | Unverified |  |
+| [PMO P75](protocols.md#pmo-hub-keyboards-pmo-wave-75-aurora-80-pmo-p75-pmo-80) | 2.4 GHz receiver or USB | Not reported | Unverified |  |
+| [PMO Wave 75](protocols.md#pmo-hub-keyboards-pmo-wave-75-aurora-80-pmo-p75-pmo-80) | 2.4 GHz receiver or USB | Not reported | Unverified |  |
 | [Razer BlackWidow V3 Mini / V4 Mini / V4 Tenkeyless HyperSpeed](protocols.md#razer-deathstalker-v2-pro-blackwidow-v3-mini-v4-mini-and-v4-tenkeyless-hyperspeed) | HyperSpeed receiver or USB | Reported | Unverified |  |
 | [Razer BlackWidow V3 Pro](protocols.md#razer-blackwidow-v3-pro) | HyperSpeed receiver or USB | Reported | Unverified |  |
 | [Razer BlackWidow V4 Low-profile HyperSpeed](protocols.md#razer-deathstalker-v2-pro-blackwidow-v3-mini-v4-mini-and-v4-tenkeyless-hyperspeed) | HyperSpeed receiver or USB | Reported | Partial | Receiver level confirmed; cable and charging unconfirmed. |
@@ -274,38 +369,61 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [Razer DeathStalker V2 Pro TKL](protocols.md#razer-deathstalker-v2-pro-tkl) | HyperSpeed receiver or USB | Reported | Partial | Receiver confirmed; USB battery path unconfirmed. |
 | [Razer Pro Type Ultra](protocols.md#razer-pro-type-ultra) | HyperSpeed receiver | Reported | Unverified |  |
 | [Red Square Alumix TKL](protocols.md#red-square-alumix-tkl-rsq-20055) | 2.4 GHz receiver | Not reported | Verified |  |
+| [Redragon Arlokks K742B](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [REKT Hiro 60](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [Royal Kludge keyboards on the RK 2.4G Dongle](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [Royal Kludge R75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [SKN Qinglong](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [SONiX wireless keyboard dongles](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [Spade65](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [URX Core75](protocols.md#urx-core75-24-ghz) | 2.4 GHz receiver | Not reported | Verified | Battery level only; EVO75 is not supported by this reader. |
 | [VGN N75 PRO](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Partial | Earlier level confirmation; one active ATK or VGN keyboard at a time. |
+| [Vortex NS75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [W-SOFLE](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [WEIKAV Lucky65 V2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [WEIKAV MAX102](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 
 ## Headsets & Audio
 
 | Device | Connection | Charging | Status | Notes |
 |---|---|---|---|---|
+| [AirPods, AirPods Pro (experimental)](protocols.md#airpods-experimental) | Bluetooth LE advertisement, listen only | Reported | Unverified | Off until turned on in Settings > Advanced. Earbuds and case in 10% steps; AirPods of the same model nearby can show instead of yours. |
 | [AKG N9 Hybrid](protocols.md#akg) | USB-C receiver | Not reported | Unverified |  |
 | [Akko Verge S9 Ultra](protocols.md#akko-verge-s9-ultra) | 2.4 GHz receiver; USB cable | USB-inferred | Verified |  |
 | [Alienware AW920H](protocols.md#alienware-aw920h) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Astro A50 Gen 5](protocols.md#astro-a50-gen-5-logitech-046d0b1c) | Base station | Reported | Unverified |  |
+| [ASTRO A50 X](protocols.md#astro-a50-x) | Base station | Reported | Verified | Level and charging on the dock confirmed. |
 | [ASUS ROG Pelta](protocols.md#asus-rog-pelta) | 2.4 GHz receiver | Reported | Verified |  |
 | [ASUS ROG Strix Go 2.4](protocols.md#asus-rog-strix-go-24) | 2.4 GHz receiver or USB | Varies | Verified | Approximate voltage-derived level. |
 | [ASUS TUF Gaming H3 Wireless](protocols.md#asus-tuf-gaming-h3-wireless) | 2.4 GHz receiver | Reported | Verified | Coarse voltage-derived level. |
 | [ATK Mercury I / M1](protocols.md#atk-zero-8k-nano-mercury-and-z87) | USB receiver | Not reported | Unverified |  |
 | [ATK N9 Pro](protocols.md#atk-n9-pro) | 2.4 GHz receiver | Reported | Verified |  |
+| [ATK N9 Pro (USB cable)](protocols.md#atk-n9-pro-cable-and-n9-ultra) | USB cable | Reported | Unverified | With the receiver also plugged in, each shows its own icon. |
+| [ATK N9 Ultra](protocols.md#atk-n9-pro-cable-and-n9-ultra) | 2.4 GHz receiver; USB cable | Reported | Unverified | Level in 10% steps. With both plugged in, each shows its own icon. |
+| [ATK N9 V2 Ultimate / PRO / Ultra](protocols.md#atk-n9-v2-ultimate--pro--ultra) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Audeze Maxwell](protocols.md#audeze-maxwell) | 2.4 GHz receiver or USB-C | USB-inferred | Verified |  |
 | [AULA A7Pro](protocols.md#aula-a7pro) | 2.4 GHz receiver or USB | USB-inferred | Unverified |  |
+| [Corsair HS80 Max v2 Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Verified | Level read; iCUE shows no percentage to compare. Charging confirmed. |
 | [Corsair HS80 Max Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Unverified |  |
 | [Corsair HS80 RGB Wireless (original)](protocols.md#corsair-hs80-rgb-wireless-original-direct-usb-and-wireless-receiver) | 2.4 GHz receiver or USB | USB-inferred | Verified |  |
 | [Corsair Virtuoso Max Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Unverified |  |
 | [Corsair Virtuoso RGB Wireless SE](protocols.md#corsair-virtuoso-rgb-wireless-se--xt) | Slipstream receiver or USB | Reported | Partial | Multi-device receiver verified; other revisions unconfirmed. |
 | [Corsair Virtuoso RGB Wireless XT](protocols.md#corsair-virtuoso-rgb-wireless-se--xt) | Slipstream receiver or USB | Reported | Unverified |  |
+| [Corsair Void / Void Pro / Void Elite / HS70 Wireless (other receivers)](protocols.md#corsair-void-wireless-family) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Corsair Void Elite Wireless](protocols.md#corsair-void-elite-wireless) | 2.4 GHz receiver | Reported | Verified | Battery level and charging confirmed on both receivers (`0a55`, `0a51`). |
 | [Corsair Void v2 Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Unverified |  |
 | [Dark Project HS6 PRO](protocols.md#bluetooth-only-headset-limits) | Bluetooth | Windows-dependent | Partial | Battery via Bluetooth only; USB receiver is unsupported. |
 | [DARKRIM SHADOW](protocols.md#darkrim-shadow) | USB receiver | Reported | Unverified | Coarse battery levels. |
 | [ENDORFY Viro Wireless](protocols.md#endorfy-viro-wireless) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [Fractal Design Scape](protocols.md#fractal-design-scape) | 2.4 GHz receiver or USB-C | Reported | Unverified |  |
+| [Google Fast Pair earbuds, e.g. Pixel Buds (experimental)](protocols.md#google-fast-pair-earbuds-experimental) | Bluetooth LE advertisement, listen only | Reported | Unverified | Off until turned on in Settings > Advanced. Shown as "Fast Pair earbuds"; other Fast Pair earbuds nearby can show instead of yours. |
+| [HECATE G5 Max](protocols.md#hecate-g5-max) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [HUAWEI FreeBuds (experimental)](protocols.md#huawei-freebuds-experimental) | Bluetooth Classic, connected to this PC | Reported | Partial | Off until turned on in Settings > Advanced. Earbuds and case, read from the connected earbuds at most every 5 minutes. Levels confirmed on a FreeBuds Pro 5; charging was not seen with the case on its cable. Other models may show only Windows' own level. |
 | [HyperX Cloud Alpha 2](protocols.md#hyperx-cloud-alpha-2) | 2.4 GHz base station | Reported | Verified |  |
 | [HyperX Cloud Alpha Wireless](protocols.md#hyperx-cloud-alpha-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
 | [HyperX Cloud Core Wireless](protocols.md#hyperx-cloud-core-wireless) | 2.4 GHz receiver or USB-C | Reported | Unverified | Approximate voltage-derived level. |
+| [HyperX Cloud Flight (PlayStation)](protocols.md#hyperx-ids-on-existing-readers) | 2.4 GHz receiver | Reported | Unverified |  |
+| [HyperX Cloud Flight S](protocols.md#hyperx-ids-on-existing-readers) | 2.4 GHz receiver | Reported | Unverified |  |
 | [HyperX Cloud Flight Wireless](protocols.md#hyperx-cloud-flight-wireless) | 2.4 GHz receiver | Reported | Unverified | Approximate level; percentage unavailable while charging. |
 | [HyperX Cloud II Core Wireless](protocols.md#hyperx-cloud-ii-core-wireless) | 2.4 GHz receiver (both modes) | Reported | Verified |  |
 | [HyperX Cloud II Wireless (HP revision)](protocols.md#hyperx-cloud-ii-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -313,21 +431,30 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [HyperX Cloud III S Wireless](protocols.md#hyperx-cloud-iii-s-wireless) | 2.4 GHz receiver | Reported | Verified |  |
 | [HyperX Cloud III Wireless (confirmed receiver revision)](protocols.md#hyperx-cloud-iii-wireless) | 2.4 GHz receiver | Reported | Verified | Receiver revisions differ; see protocol notes to identify yours. |
 | [HyperX Cloud III Wireless (other receiver revisions)](protocols.md#hyperx-cloud-iii-wireless) | 2.4 GHz receiver | Reported | Unverified | Receiver revisions differ; see protocol notes to identify yours. |
+| [HyperX Cloud Stinger 2 Wireless](protocols.md#hyperx-cloud-stinger-2-wireless) | 2.4 GHz receiver | Reported | Unverified | Read at most once a minute. |
+| [HyperX Cloud Stinger 3 Wireless](protocols.md#hyperx-ids-on-existing-readers) | 2.4 GHz receiver | Reported | Unverified |  |
+| [HyperX Cloud Stinger Core Wireless](protocols.md#hyperx-cloud-stinger-core-wireless) | 2.4 GHz receiver | Reported | Unverified | Approximate voltage-derived level. |
 | [Jabra Evolve2 65 via Link 380](protocols.md#jabra-link-380--link-390) | Link 380 adapter | Reported | Verified | Level confirmed; charging transitions unconfirmed. |
+| [Jabra Evolve3 75 (USB cable)](protocols.md#jabra-link-390-variant-and-evolve3-75-cable) | USB cable | Reported | Unverified |  |
+| [Jabra Evolve3 75 via Link 390](protocols.md#jabra-link-390-variant-and-evolve3-75-cable) | Link 390 adapter | Reported | Unverified |  |
 | [Jabra headsets via other Link 380 / Link 390 variants](protocols.md#jabra-link-380--link-390) | Link 380 / Link 390 adapter | Reported | Likely | Individual adapter and headset combinations unconfirmed. |
 | [JBL Quantum 350 Wireless](protocols.md#jbl-quantum-350-wireless) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [JBL Quantum 360 / 610 / 810 Wireless](protocols.md#jbl-quantum-350-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
 | [JBL Quantum 520 / 650 / 850 / 950 Wireless and X variants](protocols.md#jbl-quantum-hidv3-520--650--850--950) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [JBL Quantum 910 Wireless](protocols.md#jbl-quantum-910-wireless) | 2.4 GHz receiver | Not reported | Verified | Updates arrive as device events; quiet readings are shown stale. |
+| [Logitech ASTRO A20 X](protocols.md#logitech-g522-lightspeed-and-astro-a20-x) | LIGHTSPEED receiver | Reported | Unverified |  |
 | [Logitech G PRO X 2 LIGHTSPEED](protocols.md#logitech-g-pro-x-2-lightspeed) | LIGHTSPEED receiver | Reported | Verified |  |
 | [Logitech G-series headsets (other HID++ models)](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED receiver | Reported | Likely |  |
 | [Logitech G321 LIGHTSPEED](protocols.md#logitech-g321-lightspeed) | LIGHTSPEED receiver or Bluetooth | Windows-dependent | Verified | Receiver supplies level only; Bluetooth charging depends on Windows. |
 | [Logitech G325 LIGHTSPEED](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED receiver | Reported | Verified |  |
 | [Logitech G435 LIGHTSPEED](protocols.md#logitech-g435-lightspeed-046d0acb-realtek-receiver) | LIGHTSPEED receiver | Not reported | Verified | Approximate level; updates can be up to 15 minutes apart. |
+| [Logitech G522 LIGHTSPEED](protocols.md#logitech-g522-lightspeed-and-astro-a20-x) | LIGHTSPEED receiver | Reported | Verified | Level and charging confirmed. |
 | [Logitech G535](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED receiver | Reported | Verified | Approximate voltage-derived level. |
+| [Logitech G735](protocols.md#logitech-g735) | LIGHTSPEED receiver | Reported | Unverified |  |
 | [MCHOSE R9](protocols.md#mchose-r9) | 2.4 GHz receiver | Reported | Verified |  |
-| [MCHOSE V9 Pro](protocols.md#mchose-v9-pro) | 2.4 GHz receiver | Reported | Unverified |  |
+| [MCHOSE V9 Pro](protocols.md#mchose-v9-pro) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [MCHOSE V9 Pro 2](protocols.md#mchose-v9-pro-2) | 2.4 GHz receiver | Reported | Unverified |  |
+| [MCHOSE V9 Turbo / V9 Turbo Headset](protocols.md#mchose-v9-turbo-headset-and-v9-turbo) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE X9](protocols.md#mchose-x9) | 2.4 GHz receiver | Reported | Verified | Cable mode retains last reported level; charging unconfirmed. |
 | [MOONDROP GM01 Pro](protocols.md#moondrop-gm01-pro) | 2.4 GHz receiver or USB | USB-inferred | Unverified | Cable charging inferred; last receiver level retained. |
 | [ONIKUMA B2](protocols.md#bluetooth-only-headset-limits) | Bluetooth | Windows-dependent | Partial | Battery via Bluetooth only; USB and receiver are unsupported. |
@@ -336,18 +463,24 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [PULSE Explore](protocols.md#pulse-explore) | PlayStation Link adapter | Not reported | Unverified | Shows the lower earbud level. |
 | [Razer Barracuda Pro](protocols.md#razer-barracuda-pro-24-ghz) | 2.4 GHz receiver | Reported | Verified |  |
 | [Razer Barracuda X (2022)](protocols.md#razer-barracuda-x-2022-24-ghz) | 2.4 GHz receiver | Varies | Verified | Approximate voltage-derived level and charging estimate. |
+| [Razer Barracuda X (2022) (earlier receiver revisions)](protocols.md#razer-barracuda-x-2022-24-ghz) | 2.4 GHz receiver | Reported | Partial | Level confirmed on the `054E` receiver; charging isn't shown yet. Read at most once a minute; see protocol notes to identify your receiver. |
+| [Razer Barracuda X Chroma](protocols.md#razer-barracuda-x-chroma) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Razer BlackShark V2 HyperSpeed](protocols.md#razer-blackshark-v2-hyperspeed-mediatek) | 2.4 GHz receiver or USB-C | Reported | Partial | Battery confirmed; receiver and cable not separately verified. |
 | [Razer BlackShark V2 Pro (2020)](protocols.md#razer-blackshark-v2-pro-2020) | 2.4 GHz receiver | Reported | Verified | Charging can make the percentage unreliable. |
 | [Razer BlackShark V2 Pro (2023)](protocols.md#razer-blackshark-v2-pro-2023) | 2.4 GHz receiver | Reported | Verified |  |
+| [Razer BlackShark V2 Pro (Xbox)](protocols.md#razer-blackshark-v3-cables-v2-pro-xbox-and-nari) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Razer BlackShark V3](protocols.md#razer-blackshark-v3-blackshark-v3-pro) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Razer BlackShark V3 and V3 Pro (USB cable)](protocols.md#razer-blackshark-v3-cables-v2-pro-xbox-and-nari) | USB cable | Reported | Unverified |  |
 | [Razer BlackShark V3 Pro](protocols.md#razer-blackshark-v3-blackshark-v3-pro) | 2.4 GHz receiver | Reported | Verified |  |
 | [Razer BlackShark V3 Pro Xbox](protocols.md#razer-blackshark-v3-blackshark-v3-pro) | 2.4 GHz receiver or USB | Reported | Verified | On USB, charging may start only after the headset is switched off, then back on. |
 | [Razer BlackShark V3 X HyperSpeed](protocols.md#razer-blackshark-v3-x-hyperspeed) | 2.4 GHz receiver or USB | Reported | Verified |  |
 | [Razer BlackShark V3 X Xbox](protocols.md#razer-blackshark-v3-x-hyperspeed) | 2.4 GHz receiver | Reported | Verified | USB mode on a PC does not provide battery data. |
 | [Razer Hammerhead V3 X HyperSpeed](protocols.md#razer-hammerhead-v3-x-hyperspeed) | Charging-case receiver | Not reported | Verified | Earbud level confirmed; charging and in-case behavior unconfirmed. |
 | [Razer Kraken V4](protocols.md#razer-kraken-v4) | 2.4 GHz receiver or USB-C | Reported | Verified |  |
+| [Razer Nari](protocols.md#razer-blackshark-v3-cables-v2-pro-xbox-and-nari) | 2.4 GHz receiver | Reported | Unverified | Approximate level. |
 | [ROCCAT Syn Max Air](protocols.md#roccat-syn-max-air) | 2.4 GHz receiver | Reported | Unverified | Approximate level; percentage unavailable while charging. |
 | [Skullcandy PLYR / Crusher PLYR 720](protocols.md#skullcandy-plyr--crusher-plyr-720) | 2.4 GHz receiver | Reported | Partial | PLYR transport evidence does not verify every variant. |
+| [Sony INZONE Buds](protocols.md#sony-inzone-buds) | USB-C dongle | Not reported | Unverified | Shows the lower bud that is out of the case. |
 | [Sony INZONE H5](protocols.md#sony-inzone-h5) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Sony INZONE H9](protocols.md#sony-inzone-h9) | 2.4 GHz receiver | Reported | Verified |  |
 | [Sony INZONE H9 II](protocols.md#sony-inzone-h9-ii) | 2.4 GHz receiver | Reported | Partial | Earlier level confirmation; bounded reader and charging await retest. |
@@ -355,11 +488,13 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [SteelSeries Arctis Nova 3P Wireless](protocols.md#steelseries-arctis-and-gamebuds-other-models) | 2.4 GHz receiver | Reported | Verified |  |
 | [SteelSeries Arctis Nova 7](protocols.md#steelseries-arctis-nova-7) | 2.4 GHz receiver | Reported | Verified |  |
 | [SteelSeries Arctis Nova Elite](protocols.md#steelseries-arctis-nova-elite) | Wireless base station | Reported | Verified |  |
+| [SteelSeries Arctis Nova Pro Omni](protocols.md#steelseries-arctis-nova-pro-additions) | Wireless base station | Reported | Unverified |  |
 | [SteelSeries Arctis Nova Pro Wireless / X](protocols.md#steelseries-arctis-nova-pro-wireless-103812e0-103812e5-x) | Wireless base station | Reported | Unverified |  |
 | [Turtle Beach Atlas Air](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz receiver | Reported | Verified |  |
 | [Turtle Beach Stealth 700 Gen 3](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Several transmitter variants; individual variants have differing evidence. |
 | [Turtle Beach Stealth Pro II](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Includes Xbox variant; not every transmitter individually verified. |
 | [VGN OMNISOUND](protocols.md#vgn-omnisound) | 2.4 GHz receiver | Not reported | Unverified |  |
+| [XIBERIA K03S Wireless 7.1](protocols.md#xiberia-k03s-wireless-71) | 2.4 GHz receiver | Reported | Unverified | Level not shown while charging. |
 
 ## Controllers
 
@@ -369,15 +504,32 @@ inferred. Charging is shown only when Windows reports it unambiguously.
 | [8BitDo Pro 3 (DInput)](protocols.md#8bitdo-pro-2-pro-3-sn30-pro-sf30-pro-in-d-input-mode) | Bluetooth or USB | Reported | Partial | Bluetooth level confirmed; no enhanced-report switch needed. |
 | [8BitDo Ultimate 2 Wireless (DInput)](protocols.md#8bitdo-ultimate-2-wireless-dinput) | 2.4 GHz receiver or Bluetooth | Not reported | Partial | Receiver level confirmed; enhanced reports required; USB forces XInput. |
 | [8BitDo Ultimate 2 Wireless (XInput)](protocols.md#8bitdo-ultimate-2-wireless-xinput) | 2.4 GHz receiver or Bluetooth | Windows-dependent | Verified | Receiver has no charging flag; USB does not provide battery data. |
+| [8BitDo Ultimate 2.4G (DInput)](protocols.md#8bitdo-d-input-controllers-from-batteryhub) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; listen only. |
+| [8BitDo Ultimate 2C Wireless (DInput)](protocols.md#8bitdo-d-input-controllers-from-batteryhub) | Bluetooth, USB or 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; listen only. |
+| [8BitDo Ultimate 2C Wireless (XInput)](protocols.md#8bitdo-ultimate-2c-wireless-xinput) | 2.4 GHz receiver | Not reported | Unverified | Level asked from the receiver; no charging state. |
+| [8BitDo Ultimate 3-mode (DInput)](protocols.md#8bitdo-d-input-controllers-from-batteryhub) | Bluetooth, USB or 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; listen only. |
 | [8BitDo Ultimate 3C+ (XInput)](protocols.md#8bitdo-ultimate-3c-xinput) | 2.4 GHz receiver or Bluetooth | Windows-dependent | Verified | Receiver has no charging flag; Bluetooth depends on Windows. |
+| [8BitDo Ultimate Bluetooth (DInput)](protocols.md#8bitdo-d-input-controllers-from-batteryhub) | Bluetooth | Reported | Unverified | Ported from BatteryHub; listen only. |
+| [8BitDo Ultimate Wireless (DInput)](protocols.md#8bitdo-d-input-controllers-from-batteryhub) | USB | Reported | Unverified | Ported from BatteryHub; named by its USB product string. |
 | [ASUS ROG Raikiri II](protocols.md#asus-rog-raikiri-ii) | 2.4 GHz receiver | Reported | Verified |  |
+| [BEITONG KP20](protocols.md#beitong-kp20-and-kp70) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; requires a single unambiguous controller. |
 | [BEITONG KP40D](protocols.md#beitong-kp40d) | 2.4 GHz receiver | Reported | Verified | Requires a single unambiguous controller; USB and Bluetooth not covered. |
+| [BEITONG KP70](protocols.md#beitong-kp20-and-kp70) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; requires a single unambiguous controller. |
+| [FlyDigi Apex 5](protocols.md#flydigi-apex-5) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; 20% steps. |
 | [FlyDigi Vader 5 Pro](protocols.md#flydigi-vader-5-pro) | Vendor HID receiver or USB | Reported | Verified | 20% steps; standalone HID is used only without connected XInput slots. |
 | [FlyDigi Vader Pro](protocols.md#gamesir-g7-pro-flydigi-vader-pro) | 2.4 GHz receiver | Windows-dependent | Verified | Windows battery report or coarse XInput fallback. |
 | [GameSir Cyclone 2](protocols.md#gamesir-g7-pro-8k) | 2.4 GHz receiver or charging connection | Reported | Verified | Requires a single unambiguous controller. |
+| [GameSir Cyclone 3](protocols.md#gamesir-nova-nova-vision-t3xs-cyclone-3-n3s) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; requires a single unambiguous controller. |
 | [GameSir G7 Pro](protocols.md#gamesir-g7-pro-flydigi-vader-pro) | 2.4 GHz receiver | Windows-dependent | Partial | Some modes provide a placeholder instead of usable battery data. |
 | [GameSir G7 Pro 8K (Aimlabs)](protocols.md#gamesir-g7-pro-8k) | 2.4 GHz receiver, USB or dock | Reported | Verified | Requires a single unambiguous controller. |
 | [GameSir G7 Pro 8K (other editions)](protocols.md#gamesir-g7-pro-8k) | 2.4 GHz receiver, USB or dock | Reported | Unverified | Requires a single unambiguous controller. |
+| [GameSir N3S](protocols.md#gamesir-nova-nova-vision-t3xs-cyclone-3-n3s) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; requires a single unambiguous controller. |
+| [GameSir Nova / Nova 2 / Nova 2 Lite](protocols.md#gamesir-nova-nova-vision-t3xs-cyclone-3-n3s) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; no level while charging. |
+| [GameSir Nova Vision](protocols.md#gamesir-nova-nova-vision-t3xs-cyclone-3-n3s) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; requires a single unambiguous controller. |
+| [GameSir NovaPro (Super Nova)](protocols.md#gamesir-novapro-and-tarantula-pro-sapjoy) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; no level while charging. |
+| [GameSir T3XS](protocols.md#gamesir-nova-nova-vision-t3xs-cyclone-3-n3s) | 2.4 GHz receiver or USB | Reported | Unverified | Ported from BatteryHub; requires a single unambiguous controller. |
+| [GameSir Tarantula Pro](protocols.md#gamesir-novapro-and-tarantula-pro-sapjoy) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; no level while charging. |
+| [LeadJoy controllers (XInput)](protocols.md#leadjoy-controllers-xinput) | 2.4 GHz receiver | Reported | Verified | Requires a single unambiguous controller. The controller's own level jumps up while it charges. |
 | [Nintendo Switch Pro Controller / Joy-Con](protocols.md#nintendo-switch-pro-controller-joy-con-l--r) | Bluetooth | Reported | Unverified | Coarse battery levels; USB is not read. |
 | [NVIDIA SHIELD Controller (2017)](protocols.md#nvidia-shield-controller-2017) | USB or Bluetooth | Reported | Verified |  |
 | [Sony DualSense](protocols.md#sony-dualsense-ps5) | USB or Bluetooth | Reported | Verified | Bluetooth level requires full reports or the optional full-mode setting. |
