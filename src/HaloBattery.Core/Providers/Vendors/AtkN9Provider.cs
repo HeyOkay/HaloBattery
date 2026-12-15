@@ -10,9 +10,39 @@ namespace HaloBattery.Core.Providers.Vendors;
 // lines 68-82 (9600 baud, 8N1). Only category 0 GETs 4 and 3 are sent; no EQ,
 // microphone, firmware or configuration writes. N9 Pro is untested in that source.
 // Windows uses the original 64-byte command, without the macOS CDC workaround.
+//
+// The same serial exchange (9600 8N1, category 0 GETs 4 and 3) also reads the N9 Pro on its
+// USB cable (373b:11ca) and the first-generation N9 Ultra on its receiver (373b:1204) or cable
+// (373b:1203): clean-room port of BatteryHub src/drivers/atk_serial.cpp @ 1f964ae1 (GPL-3.0;
+// protocol reference only), which takes the ids and serial settings from ATK HUB's "n9-pro"
+// model. BatteryHub lists the N9 Ultra receiver as hardware-tested; the cables are untested.
+// Those models live in a second registry instance (ExtraModels) so the N9 Pro receiver reader
+// keeps its recorded behaviour; the Ultra reports its level in 10 % steps.
+//
+// Cable and receiver plugged in together: both answer, and the exchange (GETs 4 and 3) carries no
+// headset serial or other identity, so nothing ties the two ports to one headset. The only ids are
+// the COM port name and the USB serial string of the port's own device (the receiver's or the
+// cable's, not the headset's). Halo does not merge them: each port keeps its own icon, and the
+// ported ids put their product id in the key so a receiver and a cable reporting the same USB
+// serial string (a fixed vendor string, say) can't collide into one key that flips between them.
+public sealed record AtkN9Model(ushort Pid, string Name, string Via);
+
 public sealed class AtkN9Provider : IDeviceProvider, IRefreshIntervalProvider
 {
     public const ushort VendorId = 0x373b, ProductId = 0x11cb;
+    public const ushort ProCableProductId = 0x11ca, UltraProductId = 0x1204, UltraCableProductId = 0x1203;
+    /// <summary>The N9 Pro receiver, as recorded (no connection label).</summary>
+    public static IReadOnlyList<AtkN9Model> ProReceiverModels { get; } = [new(ProductId, "ATK N9 Pro", "")];
+    /// <summary>BatteryHub atk_serial.cpp's other three ids.</summary>
+    public static IReadOnlyList<AtkN9Model> ExtraModels { get; } =
+    [
+        new(ProCableProductId, "ATK N9 Pro", "USB cable"),
+        new(UltraProductId, "ATK N9 Ultra", "2.4 GHz receiver"),
+        new(UltraCableProductId, "ATK N9 Ultra", "USB cable"),
+    ];
+    /// <summary>Every serial id either instance may open (the transport rechecks it before opening).</summary>
+    public static bool IsSerialProduct(ushort? vid, ushort? pid) =>
+        vid == VendorId && pid is ProductId or ProCableProductId or UltraProductId or UltraCableProductId;
     public const int FrameSize = 64, BaudRate = 9600, ReadTimeoutMilliseconds = 100, WriteTimeoutMilliseconds = 500;
     public const double ReplyTimeoutSeconds = 1.0;
     /// <summary>Power cycling the headset leaves the USB receiver present, so hotplug cannot
@@ -20,6 +50,7 @@ public sealed class AtkN9Provider : IDeviceProvider, IRefreshIntervalProvider
     public const double Refresh = 5.0;
     public const string ModelName = "ATK N9 Pro";
     private readonly IAtkN9SerialTransport serial;
+    private readonly IReadOnlyList<AtkN9Model> models;
     private readonly Func<double> monotonic;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
@@ -27,8 +58,13 @@ public sealed class AtkN9Provider : IDeviceProvider, IRefreshIntervalProvider
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public double? RefreshInterval { get; private set; }
     /// <param name="monotonicSeconds">The reply deadline's clock (default: a stopwatch, or the injected test clock).</param>
-    public AtkN9Provider(IAtkN9SerialTransport? serial = null, IClock? clock = null, Func<double>? monotonicSeconds = null)
-    { this.serial = serial ?? new AtkN9SerialTransport(); monotonic = ProviderMonotonic.Resolve(monotonicSeconds, clock); }
+    /// <param name="models">The serial ids this instance reads (default: the N9 Pro receiver).</param>
+    public AtkN9Provider(IAtkN9SerialTransport? serial = null, IClock? clock = null, Func<double>? monotonicSeconds = null,
+        IReadOnlyList<AtkN9Model>? models = null)
+    {
+        this.serial = serial ?? new AtkN9SerialTransport(); monotonic = ProviderMonotonic.Resolve(monotonicSeconds, clock);
+        this.models = models ?? ProReceiverModels;
+    }
 
     public static byte[] MakeRequest(int command)
     {
@@ -84,22 +120,27 @@ public sealed class AtkN9Provider : IDeviceProvider, IRefreshIntervalProvider
         foreach (var info in ports)
         {
             token.ThrowIfCancellationRequested();
-            if (info.Vid != VendorId || info.Pid != ProductId) continue;
+            if (info.Vid != VendorId || models.FirstOrDefault(m => m.Pid == info.Pid) is not { } model) continue;
             RefreshInterval = Refresh;
-            diagnostics.Add($"[ATK N9 Pro] {VendorId:x4}:{ProductId:x4} {info.Device}");
+            diagnostics.Add($"[{model.Name}] {VendorId:x4}:{model.Pid:x4} {info.Device}");
             try
             {
                 using var port = serial.Open(info.Device, BaudRate, ReadTimeoutMilliseconds, WriteTimeoutMilliseconds);
                 var link = Query(port, 4, token);
                 if (link is null || ParseLink(link) is not bool connected) continue;
-                string key = "atk_n9:" + (string.IsNullOrEmpty(info.SerialNumber) ? info.Device : info.SerialNumber);
+                string id = string.IsNullOrEmpty(info.SerialNumber) ? info.Device : info.SerialNumber;
+                // The N9 Pro receiver keeps its recorded key; the ported ids add their product id
+                // (no headset identity to merge cable and receiver on, see the header).
+                string key = model.Pid == ProductId ? "atk_n9:" + id : $"atk_n9:{model.Pid:x4}:{id}";
                 if (!connected)
                 {
-                    output.Add(new(key, ModelName, null, false, false, Name, Kind: "headset", ChargingKnown: false));
+                    // The recorded N9 Pro receiver reader lists a greyed entry; the ported models
+                    // show nothing while the receiver says the headset is off.
+                    if (model.Pid == ProductId) output.Add(new(key, ModelName, null, false, false, Name, Kind: "headset", ChargingKnown: false));
                     continue;
                 }
                 if (Query(port, 3, token) is { } power && ParsePower(power) is { } reading)
-                    output.Add(new(key, ModelName, reading.Level, reading.Charging, true, Name, Kind: "headset"));
+                    output.Add(new(key, model.Name, reading.Level, reading.Charging, true, Name, Kind: "headset", Via: model.Via));
             }
             catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException or InvalidOperationException or TimeoutException)
             { diagnostics.Add($"  serial: {e.Message}"); }

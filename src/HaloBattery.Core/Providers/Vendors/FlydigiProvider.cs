@@ -22,7 +22,7 @@ public sealed class FlydigiProvider : IDeviceProvider
     public const double RetryDelaySeconds = 15.0;
     /// <summary>ERROR_DEVICE_NOT_CONNECTED from XInputGetState; any other non-zero code proves nothing.</summary>
     public const uint DeviceNotConnected = 1167;
-    private static readonly IReadOnlyDictionary<ushort, string> Known = new Dictionary<ushort, string> { [0x2401] = "FlyDigi Vader 5 Pro" };
+    private static readonly IReadOnlyDictionary<ushort, string> Known = new Dictionary<ushort, string> { [0x2401] = "FlyDigi Vader 5 Pro", [FlydigiBatteryReader.Apex5Pid] = FlydigiBatteryReader.Apex5Name };
 
     private readonly FlydigiBatteryReader reader;
     private readonly Func<Func<int, uint>?> xinputLoader;
@@ -41,11 +41,11 @@ public sealed class FlydigiProvider : IDeviceProvider
     public FlydigiProvider(IHidTransport hid, IClock? clock = null, Func<Func<int, uint>?>? xinputLoader = null,
         Func<double>? monotonicSeconds = null, Func<byte[], List<string>, string, ControllerBatteryReading?>? readBattery = null)
     {
-        reader = new FlydigiBatteryReader(hid ?? throw new ArgumentNullException(nameof(hid)));
         this.xinputLoader = xinputLoader ?? XInputNative.LoadGetState;
         monotonic = monotonicSeconds ?? (clock is null or SystemClock
             ? () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency
             : () => clock.UnixSeconds);
+        reader = new FlydigiBatteryReader(hid ?? throw new ArgumentNullException(nameof(hid)), clock, monotonic);
         this.readBattery = readBattery ?? reader.ReadBattery;
     }
 
@@ -100,8 +100,9 @@ public sealed class FlydigiProvider : IDeviceProvider
             var diag = new List<string>();
             diagnostics = diag;
             aliases = new(StringComparer.Ordinal);
-            var collections = reader.Collections();
-            if (collections.Count == 0)
+            // BatteryHub 1f964ae1 flydigi.cpp: the Apex 5 (37d7:2501) answers the same queries as report 03.
+            var collections = reader.Collections().Concat(reader.Apex5Collections()).ToArray();
+            if (collections.Length == 0)
             {
                 retryAfter.Clear();
                 return [];
@@ -128,7 +129,7 @@ public sealed class FlydigiProvider : IDeviceProvider
                     }
                 }
                 if (!Known.TryGetValue(collection.ProductId, out string? name)) continue;
-                var reading = readBattery(path, diag, name);
+                var reading = collection.ProductId == FlydigiBatteryReader.Apex5Pid ? reader.ReadApex5(path, diag) : readBattery(path, diag, name);
                 if (reading is not null)
                 {
                     retryAfter.Remove(endpoint);

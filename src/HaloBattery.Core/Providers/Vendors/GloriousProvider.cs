@@ -37,6 +37,13 @@ public sealed class GloriousProvider : IDeviceProvider
         [0x2024] = new("Glorious Model O- Wireless", new Dictionary<ushort, string> { [0x2013] = "Model O-" }),
         [0x2023] = new("Glorious Model D Wireless", new Dictionary<ushort, string> { [0x2012] = "Model D" }),
         [0x2025] = new("Glorious Model D- Wireless", new Dictionary<ushort, string> { [0x2014] = "Model D-" }),
+        // Model O 2 Wireless (receiver 2033, no cable id known) and Model D 2 PRO (receivers 2034 /
+        // 2036, cable 201A): BatteryHub src/drivers/glorious.cpp @ 1f964ae1 (GPL-3.0, protocol
+        // reference only, clean-room port) lists them on this same report-0 query. Only the
+        // Model O Wireless is hardware-tested there; these ids are untested in BatteryHub and Halo.
+        [0x2033] = new("Glorious Model O 2 Wireless", new Dictionary<ushort, string>()),
+        [0x2034] = new("Glorious Model D 2 PRO", new Dictionary<ushort, string> { [0x201a] = "Model D 2 PRO" }),
+        [0x2036] = new("Glorious Model D 2 PRO", new Dictionary<ushort, string> { [0x201a] = "Model D 2 PRO" }),
     };
     private readonly IHidTransport transport;
     private readonly IClock clock;

@@ -8,19 +8,31 @@ namespace HaloBattery.Core.Providers.Vendors;
 // Named sources: Sapd/HeadsetControl hyperx_cloud_2_wireless[_kingston].hpp,
 // LennardKittner/HyperHeadset cloud_ii_wireless.rs, Agustin-Jerusalinsky/
 // hyperx-cloud-II-battery; Kingston prepare06/62 is a real control-input read.
-public sealed class HyperXProvider : IDeviceProvider
+public sealed partial class HyperXProvider : IDeviceProvider
 {
-    public static IReadOnlyDictionary<ushort, string> Pids { get; } = new Dictionary<ushort, string> { [0x0696] = "HyperX Cloud II Wireless", [0x018b] = "HyperX Cloud II Wireless" };
-    public static IReadOnlyDictionary<ushort, string> KingstonPids { get; } = new Dictionary<ushort, string> { [0x1718] = "HyperX Cloud II Wireless" };
+    // BatteryHub ports (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0, src/drivers/hyperx.cpp at 1f964ae1;
+    // protocol reference only, untested there and here): 0C8C is the Cloud Flight for PlayStation, read with the
+    // Cloud II Wireless 06 FF BB request on the same FF90:0303 collection (BatteryHub device request #2561);
+    // 16EA / 16EB are the Cloud Flight S, read with the Kingston 62-byte frame on FF13:0001 (issue #348 there,
+    // after LennardKittner/HyperHeadset), without the 1718 dongle's report-6 pre-read (see KingstonPrimes).
+    public static IReadOnlyDictionary<ushort, string> Pids { get; } = new Dictionary<ushort, string> { [0x0696] = "HyperX Cloud II Wireless", [0x018b] = "HyperX Cloud II Wireless", [0x0c8c] = "HyperX Cloud Flight (PlayStation)" };
+    public static IReadOnlyDictionary<ushort, string> KingstonPids { get; } = new Dictionary<ushort, string> { [0x1718] = "HyperX Cloud II Wireless", [0x16ea] = "HyperX Cloud Flight S", [0x16eb] = "HyperX Cloud Flight S" };
+    /// <summary>Only the Cloud II Kingston dongle (1718) drops a write unless a report-6 input report was read
+    /// first on the same handle; BatteryHub sends the Cloud Flight S frames without that pre-read.</summary>
+    public static bool KingstonPrimes(ushort pid) => pid == 0x1718;
     private readonly IHidTransport transport;
     private readonly IClock clock;
     private readonly IHyperXSessionFactory sessions;
+    private readonly Func<double> monotonic;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
     public string Name => "hyperx";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public HyperXProvider(IHidTransport transport, IClock? clock = null, IHyperXSessionFactory? sessions = null)
-    { this.transport = transport; this.clock = clock ?? new SystemClock(); this.sessions = sessions ?? NativeHyperXSessionFactory.FromTransport(transport); }
+    {
+        this.transport = transport; this.clock = clock ?? new SystemClock(); this.sessions = sessions ?? NativeHyperXSessionFactory.FromTransport(transport);
+        monotonic = Shared.ProviderMonotonic.Resolve(null, clock);
+    }
     public static byte[] MakeRequest(int cmd) { var r = new byte[52]; r[0] = 6; r[1] = 255; r[2] = 0xbb; r[3] = checked((byte)cmd); return r; }
     public static int? ParseLevel(ReadOnlySpan<byte> r) => r.Length <= 7 || !r[..4].SequenceEqual(new byte[] { 6, 255, 0xbb, 2 }) || r[7] > 100 ? null : r[7];
     public static bool? ParseCharging(ReadOnlySpan<byte> r) => r.Length <= 4 || !r[..4].SequenceEqual(new byte[] { 6, 255, 0xbb, 3 }) ? null : r[4] == 1;
@@ -46,15 +58,16 @@ public sealed class HyperXProvider : IDeviceProvider
     }
     public Task<byte[]?> QueryAsync(byte[] path, int cmd, CancellationToken cancellationToken = default) => Guarded(() => Query(path, cmd, false, cancellationToken), cancellationToken);
     public Task<byte[]?> QueryKingstonAsync(byte[] path, int cmd, CancellationToken cancellationToken = default) => Guarded(() => Query(path, cmd, true, cancellationToken), cancellationToken);
+    public Task<byte[]?> QueryKingstonAsync(byte[] path, int cmd, bool prime, CancellationToken cancellationToken = default) => Guarded(() => Query(path, cmd, true, cancellationToken, prime), cancellationToken);
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => Poll(cancellationToken), cancellationToken);
-    private async Task<byte[]?> Query(byte[] path, int cmd, bool kingston, CancellationToken token)
+    private async Task<byte[]?> Query(byte[] path, int cmd, bool kingston, CancellationToken token, bool prime = true)
     {
         IHyperXSession? dev = null;
         try
         {
             try { token.ThrowIfCancellationRequested(); dev = sessions.Open(path); token.ThrowIfCancellationRequested(); }
             catch (Exception e) when (IsIo(e)) { diagnostics.Add("  open: " + e.Message); return null; }
-            if (kingston)
+            if (kingston && prime)
             {
                 if (!dev.CanGetInputReport) { diagnostics.Add("  Kingston control-input capability unavailable; not writing"); return null; }
                 try { token.ThrowIfCancellationRequested(); dev.GetInputReport(6, 62); token.ThrowIfCancellationRequested(); }
@@ -75,7 +88,7 @@ public sealed class HyperXProvider : IDeviceProvider
     {
         token.ThrowIfCancellationRequested(); diagnostics.Clear(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(0x03f0); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
-        token.ThrowIfCancellationRequested(); var output = new List<DeviceStatus>(); var seen = new HashSet<string>(StringComparer.Ordinal);
+        token.ThrowIfCancellationRequested(); var output = new List<DeviceStatus>(); var seen = new HashSet<string>(StringComparer.Ordinal); var hp = infos;
         foreach (var item in Pids)
         {
             var mine = infos.Where(d => d.ProductId == item.Key && !seen.Contains(Convert.ToHexString(d.Path))).ToArray(); if (mine.Length == 0) continue;
@@ -92,10 +105,14 @@ public sealed class HyperXProvider : IDeviceProvider
         {
             var mine = infos.Where(d => d.ProductId == item.Key).ToArray(); if (mine.Length == 0) continue; var d = PickKingston(mine); if (d is null) continue;
             diagnostics.Add($"[HyperX] pid=0951:{item.Key:x4} '{item.Value}' (Kingston) iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
-            int? level = ParseKingstonLevel(await Query(d.Path, 2, true, token).ConfigureAwait(false)); if (level is null) continue;
-            bool charging = ParseKingstonCharging(await Query(d.Path, 3, true, token).ConfigureAwait(false)) ?? false;
+            bool prime = KingstonPrimes(item.Key);
+            int? level = ParseKingstonLevel(await Query(d.Path, 2, true, token, prime).ConfigureAwait(false)); if (level is null) continue;
+            bool charging = ParseKingstonCharging(await Query(d.Path, 3, true, token, prime).ConfigureAwait(false)) ?? false;
             output.Add(new($"hyperx:{item.Key:x4}", item.Value, level, charging, true, Name, Kind: "headset"));
         }
+        // BatteryHub ports in HyperXProvider.Stinger.cs; they reuse the two enumerations above.
+        await PollStingerCore(hp.Concat(infos), output, token).ConfigureAwait(false);
+        PollStinger2(hp, output, token);
         token.ThrowIfCancellationRequested(); return output;
     }
 }
