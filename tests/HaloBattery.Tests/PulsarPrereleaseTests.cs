@@ -348,6 +348,165 @@ public sealed class PulsarPrereleaseTests
         Assert.Single(bus.SentTo(cable[5]));
     }
 
+    // #824 review: F53C names no brand, so it may serve another mouse that answers the CompX query
+    // too. The F59A cable takes its icon only on the observed handoff (the receiver answered, then
+    // the cable appeared as it went silent); otherwise both keep their own rows.
+    private static async Task<Dictionary<string, DeviceStatus>> Rows(PulsarProvider provider) =>
+        (await provider.PollAsync()).ToDictionary(s => s.Key, StringComparer.Ordinal);
+    private static (string, int?, bool, bool) Row(DeviceStatus s) => (s.Name, s.Level, s.Charging, s.Online);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnImpactProCablePluggedInNextToAnAnsweringF53cMouseKeepsItsOwnRow(bool cableListedFirst)
+    {
+        var bus = new Bus { OutputLength = 17 };
+        var receiver = Plug(bus, 0x3554, 0xf53c, Reply(60, 0, 3900));
+        var provider = bus.Provider();
+        Assert.Equal(("Compx 2.4 GHz mouse", (int?)60, false, true), Row(Assert.Single(await provider.PollAsync())));
+
+        // The other mouse on F53C keeps answering while the Impact PRO is plugged into F59A.
+        var cable = Plug(bus, 0x3554, 0xf59a, Reply(94, 1, 4150)); bus.Replies(receiver[5], Reply(61, 0, 3910));
+        if (cableListedFirst) { bus.Infos.RemoveAll(i => i.ProductId == 0xf53c); bus.Infos.AddRange(receiver); }
+        var both = await Rows(provider);
+        Assert.Equal(2, both.Count);
+        Assert.Equal(("Compx 2.4 GHz mouse", (int?)61, false, true), Row(both["pulsar:3554f53c"]));
+        Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)94, true, true), Row(both["pulsar:3554f59a"]));
+        Assert.False(provider.LegacyKeyAliases.ContainsKey("pulsar:3554f59a"));
+
+        // The next poll: the F53C row keeps updating from its own mouse.
+        bus.Replies(receiver[5], Reply(58, 0, 3880)); bus.Replies(cable[5], Reply(95, 1, 4160));
+        both = await Rows(provider);
+        Assert.Equal(("Compx 2.4 GHz mouse", (int?)58, false, true), Row(both["pulsar:3554f53c"]));
+        Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)95, true, true), Row(both["pulsar:3554f59a"]));
+
+        // One missed F53C reply does not fold the cable that was there while F53C answered.
+        bus.Replies(receiver[5]); bus.Replies(cable[5], Reply(96, 1, 4170));
+        both = await Rows(provider);
+        Assert.Equal(("Compx 2.4 GHz mouse", (int?)58, false, false), Row(both["pulsar:3554f53c"]));
+        Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)96, true, true), Row(both["pulsar:3554f59a"]));
+        Assert.False(provider.LegacyKeyAliases.ContainsKey("pulsar:3554f59a"));
+    }
+
+    [Fact]
+    public async Task AnImpactProCableFirstThenAnF53cMouseWakingGiveTwoRows()
+    {
+        // The other order: the cable is in and F53C is silent when Halo starts, so there is no handoff
+        // to see; the cable keeps its own row, and the F53C mouse gets its own once it answers.
+        var bus = new Bus { OutputLength = 17 };
+        var receiver = Plug(bus, 0x3554, 0xf53c); var cable = Plug(bus, 0x3554, 0xf59a, Reply(94, 1, 4150));
+        var provider = bus.Provider();
+        var first = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pulsar:3554f59a", "Compx 2.4 GHz mouse (wired)", (int?)94, true), (first.Key, first.Name, first.Level, first.Charging));
+
+        bus.Replies(receiver[5], Reply(60, 0, 3900)); bus.Replies(cable[5], Reply(95, 1, 4160));
+        var both = await Rows(provider);
+        Assert.Equal(("Compx 2.4 GHz mouse", (int?)60, false, true), Row(both["pulsar:3554f53c"]));
+        Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)95, true, true), Row(both["pulsar:3554f59a"]));
+
+        bus.Replies(receiver[5], Reply(59, 0, 3890)); bus.Replies(cable[5], Reply(96, 1, 4170));
+        both = await Rows(provider);
+        Assert.Equal(("Compx 2.4 GHz mouse", (int?)59, false, true), Row(both["pulsar:3554f53c"]));
+        Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)96, true, true), Row(both["pulsar:3554f59a"]));
+    }
+
+    [Fact]
+    public async Task AnF53cMouseAnsweringNextToAHandedOffCableSplitsTheRowsForGood()
+    {
+        // #761 handoff first, then F53C answers next to the cable: that receiver serves a mouse of its
+        // own, so the rows split and the F53C row never shows the cable's level again.
+        var bus = new Bus { OutputLength = 17 };
+        var receiver = Plug(bus, 0x3554, 0xf53c, Reply(93, 0, 4110)); var provider = bus.Provider();
+        Assert.Single(await provider.PollAsync());
+        bus.Replies(receiver[5]); var cable = Plug(bus, 0x3554, 0xf59a, Reply(94, 1, 4150));
+        var folded = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pulsar:3554f53c", (int?)94, true), (folded.Key, folded.Level, folded.Charging));
+
+        bus.Replies(receiver[5], Reply(60, 0, 3900)); bus.Replies(cable[5], Reply(95, 1, 4160));
+        var both = await Rows(provider);
+        Assert.Equal(("Compx 2.4 GHz mouse", (int?)60, false, true), Row(both["pulsar:3554f53c"]));
+        Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)95, true, true), Row(both["pulsar:3554f59a"]));
+        Assert.False(provider.LegacyKeyAliases.ContainsKey("pulsar:3554f59a"));
+
+        bus.Replies(receiver[5]); bus.Replies(cable[5], Reply(96, 1, 4170));
+        both = await Rows(provider);
+        Assert.Equal(("Compx 2.4 GHz mouse", (int?)60, false, false), Row(both["pulsar:3554f53c"]));
+        Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)96, true, true), Row(both["pulsar:3554f59a"]));
+    }
+
+    [Theory]
+    [InlineData(1, true)]    // the cable appears in the poll F53C went silent (#761)
+    [InlineData(2, true)]    // or in the next one
+    [InlineData(3, false)]   // later: F53C's mouse was already asleep, so the cable is not known to be it
+    public async Task AnImpactProCableTakesTheF53cIconOnlyRightAfterTheReceiverWentSilent(int pollsLater, bool shared)
+    {
+        var bus = new Bus { OutputLength = 17 };
+        var receiver = Plug(bus, 0x3554, 0xf53c, Reply(93, 0, 4110)); var provider = bus.Provider();
+        Assert.Single(await provider.PollAsync());
+        for (int i = 1; i < pollsLater; i++) { bus.Replies(receiver[5]); Assert.False(Assert.Single(await provider.PollAsync()).Online); }
+        bus.Replies(receiver[5]); Plug(bus, 0x3554, 0xf59a, Reply(94, 1, 4150));
+        var rows = await Rows(provider);
+        if (shared)
+        {
+            var one = Assert.Single(rows.Values);
+            Assert.Equal(("pulsar:3554f53c", "Compx 2.4 GHz mouse (wired)", (int?)94, true, true), (one.Key, one.Name, one.Level, one.Charging, one.Online));
+            Assert.Equal("pulsar:3554f53c", provider.LegacyKeyAliases["pulsar:3554f59a"]);
+        }
+        else
+        {
+            Assert.Equal(("Compx 2.4 GHz mouse", (int?)93, false, false), Row(rows["pulsar:3554f53c"]));
+            Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)94, true, true), Row(rows["pulsar:3554f59a"]));
+        }
+    }
+
+    [Fact]
+    public async Task TwoImpactProCablesAppearingAtOnceTakeNoReceiverIcon()
+    {
+        // Which of two new F59A cables left the receiver can't be told, so neither takes its icon.
+        var bus = new Bus { OutputLength = 17 };
+        var receiver = Plug(bus, 0x3554, 0xf53c, Reply(93, 0, 4110)); var provider = bus.Provider();
+        Assert.Single(await provider.PollAsync());
+        bus.Replies(receiver[5]); var cable = Plug(bus, 0x3554, 0xf59a, Reply(94, 1, 4150));
+        bus.Infos.Add(Info(0x3554, 0xf59a, 15));
+        var rows = await Rows(provider);
+        Assert.Equal(("Compx 2.4 GHz mouse", (int?)93, false, false), Row(rows["pulsar:3554f53c"]));
+        Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)94, true, true), Row(rows["pulsar:3554f59a"]));
+        Assert.Single(bus.SentTo(cable[5]));
+
+        // Decided at the cable's first answer: the second cable leaving does not fold it later.
+        bus.Infos.RemoveAll(i => i.ProductId == 0xf59a && i.Path.SequenceEqual(Info(0x3554, 0xf59a, 15).Path));
+        bus.Replies(receiver[5]); bus.Replies(cable[5], Reply(95, 1, 4160));
+        rows = await Rows(provider);
+        Assert.Equal(("Compx 2.4 GHz mouse", (int?)93, false, false), Row(rows["pulsar:3554f53c"]));
+        Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)95, true, true), Row(rows["pulsar:3554f59a"]));
+    }
+
+    [Fact]
+    public async Task AnF53cReceiverOnAnotherPathIsNotTheOneTheCableLeft()
+    {
+        // The receiver's last answer counts only on the same HID path. Moved to another port and
+        // silent, it gives no handoff, and it ends a handoff already made.
+        var bus = new Bus { OutputLength = 17 };
+        var receiver = Plug(bus, 0x3554, 0xf53c, Reply(93, 0, 4110)); var provider = bus.Provider();
+        Assert.Single(await provider.PollAsync());
+        bus.Infos.RemoveAll(i => i.ProductId == 0xf53c); bus.Infos.Add(Info(0x3554, 0xf53c, 25));
+        var cable = Plug(bus, 0x3554, 0xf59a, Reply(94, 1, 4150));
+        var rows = await Rows(provider);
+        Assert.Equal(("Compx 2.4 GHz mouse", (int?)93, false, false), Row(rows["pulsar:3554f53c"]));
+        Assert.Equal(("Compx 2.4 GHz mouse (wired)", (int?)94, true, true), Row(rows["pulsar:3554f59a"]));
+
+        // A fresh provider: the #761 handoff, then the receiver moves while the cable is in.
+        bus = new Bus { OutputLength = 17 };
+        receiver = Plug(bus, 0x3554, 0xf53c, Reply(93, 0, 4110)); provider = bus.Provider();
+        Assert.Single(await provider.PollAsync());
+        bus.Replies(receiver[5]); cable = Plug(bus, 0x3554, 0xf59a, Reply(94, 1, 4150));
+        Assert.Equal("pulsar:3554f53c", Assert.Single(await provider.PollAsync()).Key);
+        bus.Infos.RemoveAll(i => i.ProductId == 0xf53c); bus.Infos.Add(Info(0x3554, 0xf53c, 25)); bus.Replies(cable[5], Reply(95, 1, 4160));
+        var moved = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("pulsar:3554f59a", "Compx 2.4 GHz mouse (wired)", (int?)95, true, true), (moved.Key, moved.Name, moved.Level, moved.Charging, moved.Online));
+    }
+
+
     [Fact]
     public async Task Me5ReceiverSkipsTheEchoAndANonBooleanFlag()
     {

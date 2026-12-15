@@ -66,7 +66,8 @@ public sealed partial class PulsarProvider
             // brand, so the receiver may ship with other mice: a neutral name.
             [0xf53c] = "Compx 2.4 GHz mouse",
             // #761: the same mouse on its USB cable ("Compx" / "2.4G Dual Mode Mouse"), with the same
-            // ff02:0002 collection on interface 1. It shares one icon with the F53C receiver.
+            // ff02:0002 collection on interface 1. It shares the F53C receiver's icon only on the
+            // observed handoff (HandoffCables).
             [0xf59a] = "Compx 2.4 GHz mouse (wired)",
             // BatteryHub 1.1.4 (krisgfx9/Wireless-Device-Battery-Monitor @ 1f964ae1, GPL-3.0;
             // clean-room port, protocol reference only). Same 08 04 power frame on FF02:0002.
@@ -226,13 +227,19 @@ public sealed partial class PulsarProvider
         // #526: the Mercury X Pro on its cable keeps the 4K receiver's icon.
         ["pulsar:3554f549"] = "pulsar:3554f54b",
         ["pulsar:373b104b"] = "pulsar:373b1040",
-        // #761: the ARDOR GAMING Impact PRO on its cable keeps the F53C receiver's icon.
+        // #761: the ARDOR GAMING Impact PRO on its cable keeps the F53C receiver's icon, but only on
+        // the observed handoff (HandoffCables, review on #824).
         ["pulsar:3554f59a"] = "pulsar:3554f53c",
         // #743: the Revenger Pro 8K on its cable keeps the 8K receiver's icon, but F517 is shared
         // by other brands, so CableReceiver() applies this one only when no F517 receiver is
         // plugged in or the one plugged in is a Revenger too (review on #809).
         [RevengerCable] = RevengerReceiver,
     };
+    /// <summary>Cables whose receiver names no brand, so it may serve another mouse (review on #824).
+    /// Such a cable shares its receiver's icon only on the observed handoff (PollCore): the receiver
+    /// answered, then the cable appeared as it went silent. Otherwise both keep their own rows.</summary>
+    private static readonly IReadOnlySet<string> HandoffCables = new HashSet<string>(StringComparer.Ordinal) { "pulsar:3554f59a" };
+    private static readonly IReadOnlySet<string> HandoffReceivers = HandoffCables.Select(c => ReceiverOf[c]).ToHashSet(StringComparer.Ordinal);
     private const string RevengerCable = "pulsar:3554f515";
     private const string RevengerReceiver = "pulsar:3554f517";
     private const string RevengerName = "Cougar Revenger Pro 8K";
