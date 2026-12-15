@@ -9,7 +9,9 @@ public sealed partial class PulsarProvider
 {
     private void Drain(IHidDevice dev, CancellationToken token)
     { for (int i = 0; i < 4; i++) if (Read(dev, 17, 30, token).Length == 0) return; }
-    private async Task<byte[]?> Query(byte[] path, byte[]? request, PulsarQueryKind kind, CancellationToken token)
+    /// <param name="extraWaits">#785: further 250 ms waits for the first frame when the first
+    /// 250 ms bring none (PatientPowerPids); 0 keeps the usual single wait.</param>
+    private async Task<byte[]?> Query(byte[] path, byte[]? request, PulsarQueryKind kind, CancellationToken token, int extraWaits = 0)
     {
         IHidDevice? dev = null;
         try
@@ -17,9 +19,17 @@ public sealed partial class PulsarProvider
             try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); }
             catch (Exception e) when (IsIo(e)) { Note("  open: " + e.Message); return null; }
             Drain(dev, token); Send(dev, request is { Length: > 0 } ? request : CompXProtocol.MakeRequest(), false, token);
+            int waited = 0;
             for (int i = 0; i < 4; i++)
             {
-                var r = Read(dev, 17, 250, token); if (r.Length == 0) break;
+                var r = Read(dev, 17, 250, token);
+                if (r.Length == 0)
+                {
+                    if (i == 0 && waited < extraWaits) { waited++; i--; continue; }
+                    if (i == 0 && extraWaits > 0) Note($"  nothing within {(waited + 1) * 250} ms");
+                    break;
+                }
+                if (i == 0 && waited > 0) Note($"  first frame after {waited} extra wait(s) of 250 ms");
                 Note($"  reply {i + 1}: " + Hex(r));
                 if (kind switch { PulsarQueryKind.Power => CompXProtocol.ParsePower(r) is not null, PulsarQueryKind.Me5Power => ParseMe5Power(r) is not null, _ => ParseModel(r) is not null }) return r.ToArray();
                 await Delay(.02, token).ConfigureAwait(false);
