@@ -30,6 +30,16 @@ namespace HaloBattery.Core.Providers.Vendors;
 // The T520 Max is first asked for its model report (55 52 01 00 1A) and read only when the
 // firmware id matches; while it charges it may report 100 before it is full, so that reading
 // shows charging without a level.
+// OpenMouse-Project/mouse-protocol src/mchose/index.ts, src/drivers/mchose/hid.ts and
+// docs/mchose-protocol.md @fbb6b751 (AGPL-3.0, facts only, own code): the L7 Ultra+ on its USB
+// cable enumerates as 3837:4016 (its own mouse id, as the A7 V2 Pro's 4018 does) and answers the
+// same inverted 06 status on FF01:0001; both links were hardware-tested there. Its receiver is
+// the 5253:1020 one, so the cable gets its own key and never folds into another icon. The same
+// source reads the 06 flags byte per family: the L7 Ultra (mouse id 00B1) and L7 Ultra+ (4016)
+// carry "mouse linked" in bit 3 (mode in bits 0-2; linked replies read 09 there and in
+// BatteryHub's L7 Ultra+ receiver capture), and it shows no level from their receiver while that
+// bit is clear. Its bit-4 flag for the other models is not used: an A7 V2 Ultra+ (its capture),
+// our A7 V2 Pro and our M7 Ultra all answer flags 09 with the mouse awake.
 public sealed partial class MchoseProvider
 {
     // A8A4 last, so the existing enumeration order stays the same.
@@ -126,10 +136,14 @@ public sealed partial class MchoseProvider
     // only). BatteryHub tested only the Turbo+; these two ids are unverified on hardware.
     public const int V9TurboHeadsetPid = 0x6009, V9TurboPid = 0x600d;
     private static bool IsV9TurboBare(int pid) => pid is V9TurboHeadsetPid or V9TurboPid;
-    private static bool IsNewMouse(int pid) => pid is 0x100b or 0x100a or 0x4018 or 0x100c or 0x1001 || IsBatteryTrayV2Cable(pid);
+    private static bool IsNewMouse(int pid) => pid is 0x100b or 0x100a or 0x4018 or 0x100c or 0x1001 or L7UltraPlusCable || IsBatteryTrayV2Cable(pid);
     private static bool IsBatteryTrayV2Cable(int pid) => pid is 0x4015 or 0x4019 or 0x4021 or 0x4023;
     private static bool IsBatteryTrayV3Cable(int pid) => pid is 0x4026 or 0x4027 or 0x4029 or 0x402a or >= 0x4030 and <= 0x4038;
     private static bool IsBatteryTrayCable(int pid) => IsBatteryTrayV2Cable(pid) || IsBatteryTrayV3Cable(pid);
+    public const int L7UltraPlusCable = 0x4016, L7UltraModel = 0x00b1;
+    /// <summary>A reply from a receiver (the host id is not the mouse id it reports) for an L7 Ultra or
+    /// L7 Ultra+ whose flags byte has bit 3 clear: the receiver says the mouse is not linked.</summary>
+    public static bool ReportsMouseUnlinked(int pid, int model, int flags) => model is L7UltraModel or L7UltraPlusCable && pid != model && (flags & 0x08) == 0;
     // mchose.py A5_PIDS: A5 Pro (wired) F017 and A5 Pro Max (1K receiver) F018 (1759c059).
     private static bool IsA5(int pid) => pid is 0xf013 or 0xf015 or 0xf017 or 0xf018 or 0xf019;
     // mchose.py MC_TARGETS / MC_KINDS: the K87 V3 keyboard receiver (3837:1015, #618) answers
@@ -139,7 +153,8 @@ public sealed partial class MchoseProvider
     // The BatteryHub ids (1014/4028 0900 frame, 100C/1001 06 status) are read on FF01:0001 on any
     // interface, as BatteryHub matches them, and so are the BatteryTray cables, as BatteryTray matches
     // them; M HUB's other new receiver ids (1016, 102C, 102D) stay held.
-    private static bool IsAnyInterface3837(int pid) => pid is 0x1014 or 0x4028 or 0x100c or 0x1001 || IsBatteryTrayCable(pid);
+    // The L7 Ultra+ cable too: OpenMouse matches FF01:0001 on any interface.
+    private static bool IsAnyInterface3837(int pid) => pid is 0x1014 or 0x4028 or 0x100c or 0x1001 or L7UltraPlusCable || IsBatteryTrayCable(pid);
     // G3 V2 receiver and cable: one icon of its own, read with the G7 frame.
     public const int G3V2ReceiverPid = 0x4245, G3V2CablePid = 0x418c;
     private static bool IsG3V2(int pid) => pid is G3V2ReceiverPid or G3V2CablePid;
@@ -148,8 +163,8 @@ public sealed partial class MchoseProvider
     public static string DeviceKey(int vid, int pid) => vid == 0x5253 ? "mchose"
         : IsHeadset(pid) ? $"mchose:{vid:x4}:{(pid == 0x600a ? 0x6008 : pid):x4}"
         : IsMcKeyboard(pid) ? $"mchose:{vid:x4}:{pid:x4}" : vid == 0x3837 && IsG3V2(pid) ? "mchose:3837:g3v2"
-        // Cables and receivers added from BatteryTray: one key per id, never the shared receiver key.
-        : vid == 0x3837 && IsBatteryTrayCable(pid) || vid == 0xa8a4 || vid == 0xa8a5 && pid == T520Pid ? $"mchose:{vid:x4}:{pid:x4}"
+        // Cables and receivers added from BatteryTray, and the L7 Ultra+ cable (OpenMouse): one key per id, never the shared receiver key.
+        : vid == 0x3837 && (IsBatteryTrayCable(pid) || pid == L7UltraPlusCable) || vid == 0xa8a4 || vid == 0xa8a5 && pid == T520Pid ? $"mchose:{vid:x4}:{pid:x4}"
         : $"mchose:{vid:x4}";
     public static bool IsT520Key(string key) => key == DeviceKey(0xa8a5, T520Pid) || key == DeviceKey(0xa8a4, T520Pid);
 }

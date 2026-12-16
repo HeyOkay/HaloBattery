@@ -254,6 +254,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [MCHOSE K7 Ultra](protocols.md#mchose-a5-v2-ultra-k7-ultra-and-k7-v2-ultra-batteryhub-ids) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE K7 V2 Ultra+](protocols.md#mchose-k7-v2-ultra) | 2.4 GHz receiver | Reported | Partial |  |
 | [MCHOSE K7 V2 Ultra+ (newer receiver and cable)](protocols.md#mchose-a5-v2-ultra-k7-ultra-and-k7-v2-ultra-batteryhub-ids) | 2.4 GHz receiver or USB | Reported | Unverified |  |
+| [MCHOSE L7 Ultra / L7 Ultra+](protocols.md#mchose-l7-ultra-and-l7-ultra) | 2.4 GHz receiver; USB cable (L7 Ultra+) | Reported | Unverified | No new level while the receiver says the mouse is not linked. |
 | [MCHOSE M7 Ultra](protocols.md#mchose-m7-ultra) | 2.4 GHz receiver | Reported | Verified |  |
 | [Motospeed X6](protocols.md#motospeed-x6) | 2.4 GHz receiver | Reported | Unverified | USB cable is not queried. |
 | [MSI Clutch GM31 Lightweight Wireless](protocols.md#msi-versa-300-elite-clutch-gm31--gm41) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
@@ -277,6 +278,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Pulsar X2 V2 (second receiver)](protocols.md#compx-mice-from-batterytray) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Pulsar X2 V2 Mini](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Pulsar X2 V3 / X2 V3 Mini / X2 V3 eS](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 1K or 8K receiver; supported USB cable | Reported | Unverified |  |
+| [Pulsar X2A V3 and other wired XS-1 mice](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | USB cable | USB-inferred | Unverified |  |
 | [Pulsar X2N CrazyLight Mini](protocols.md#pulsar-mice-on-the-8k-dongle-gen2-model-names) | 8K receiver; USB cable | Reported | Verified |  |
 | [Pulsar Xlite V4 (1K receiver)](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 1K receiver | Reported | Verified |  |
 | [Rapoo VT0 / VT0 Max / VT1 / VT1 Max / VT2 / VT2 Max](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |

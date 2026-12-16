@@ -1105,6 +1105,14 @@ A different chip from the M7 Ultra, and a different protocol: a 65-byte output r
 
 The vendor collection (usage page 0xFF01; the sibling 0xFF0B never answers): feature report 0x11 (the shorter report, tried first) or 0x12 with command 0x06, every payload byte inverted, which returns `53 52 31 00 02 05 07 00 09 64 00 64` — vid 0x5253, model 0x31, firmware, flags, then the level and the charging byte (1 while charging). The request has to be repeated for each read, and the receiver only relays a real value while the mouse is awake: asleep it answers with zeros, so a silent mouse keeps its last level on a greyed icon. On the cable the mouse answers on its own PID (5253:0031, the number it reports as its model id) and the receiver goes quiet: both connections share one icon, and whichever one reports charging wins
 
+### MCHOSE L7 Ultra and L7 Ultra+
+
+**Connection:** 2.4 GHz receiver (5253:1020, shared with the M7 Ultra) or, for the L7 Ultra+, its USB cable (3837:4016)
+
+The same inverted `0x06` status read as the M7 Ultra and the A7 V2 family, on `FF01:0001`. Source: OpenMouse-Project/mouse-protocol `src/mchose/index.ts`, `src/drivers/mchose/hid.ts` and `docs/mchose-protocol.md` @fbb6b751 (AGPL-3.0, facts only, no code copied). There, the L7 Ultra+ was tested on both links on retail hardware: on its cable it enumerates as `3837:4016`, its own mouse id, and answers the status read with its level and charging byte. Halo reads that cable id on `FF01:0001` on any interface (as that source matches it), under its own icon (`mchose:3837:4016`): its receiver is the `5253:1020` one, and no frame ties a cable to a particular receiver, so it is never folded into another icon.
+
+The same source decodes the flags byte (payload byte 8) per family. For the L7 Ultra (mouse id `0x00B1`) and the L7 Ultra+ (`0x4016`), bits 0-2 are the link mode and bit 3 says the mouse is linked; read through the receiver, that source shows no level while bit 3 is clear. Halo does the same, only for those two mouse ids and only when the reply comes from a receiver (the host id is not the mouse id): such a reply gives no fresh level, and the last one stays greyed (asleep) for up to 300 s; the receiver's other collections are not asked. A linked reply reads `09` there (mode 1, linked), as in BatteryHub's L7 Ultra+ receiver capture (`37 38 16 40 22 05 05 00 09 51 00` after inversion: 81 %). That source reads bit 4 as the link flag for the other models, but its own A7 V2 Ultra+ capture answers `09` (bit 4 clear) with the mouse awake, and so do the A7 V2 Pro and M7 Ultra captures above, so bit 4 is not used. **Unverified in Halo:** no L7 Ultra or L7 Ultra+ was on hand, and no capture of a "not linked" reply exists in either source.
+
 ### MCHOSE R9
 
 **Connection:** 2.4 GHz dongle (3837:6013, bestechnic strings)
@@ -2294,6 +2302,8 @@ Report `0x4B`, read `0x80`: command `0x27` returns link in byte 8 and percentage
 
 Collection `FFA0:0001`, feature report `0x05`, command `0x15`, 32-byte request. Reply byte 9 is the level (0 means 100), byte 10 charging, byte 11 full (Sprime), byte 12 online. Only this read is sent. **Unverified in this app.**
 
+More Sora V2 ids from OpenMouse-Project/mouse-protocol `src/ninjutso/index.ts` and `src/drivers/ninjutso/hid.ts` @fbb6b751 (AGPL-3.0, facts only; NinjaForce's id table, not hardware-verified there): the mice `1915:AE12`-`AE16` (cable ids, like `AE11`) and the receivers `AE8C` and `AE8A` (NinjaForce's 1000-8000 Hz receivers, as the Sprime PM1's `AD8C` sits next to `AC1C`), all on the same legacy report-5 protocol. That source reads their battery from a report-4 settings block instead; Halo sends them only the `0x15` status read above. Each of these ids has its own icon (`ninjutso:sora_v2:<pid>`): no frame says which receiver a cabled mouse belongs to, so none is folded into the `AE1C` / `AE11` icon. **Unverified.**
+
 ### FlyDigi Vader 5 Pro
 
 **Connection:** vendor HID collection `37D7:2401`, `FFA0:0001`.
@@ -3065,6 +3075,16 @@ While charging, link returned 0 but the valid charging flag kept the device onli
 Verification used the provider probe; the complete tray application has not yet
 been tested with this provider.
 
+OpenMouse-Project/mouse-protocol `src/drivers/endgame/egg-we-hid.ts` and
+`docs/endgame-gear-devices.md` @fbb6b751 (AGPL-3.0, facts only) name `3367:1961`
+the OP1we receiver (with the OP1we cable `1962`) and list `1960` as an XM2we
+receiver; its display name still says XM2we when the product string contains
+"xm2". The owner above had an XM2we on `1961`, so Halo keeps that name: the
+receiver id may serve both WE mice. That source also accepts the 4K
+dongle ids (`1968`, `1970`, `1982`) for the same GetPower read when they lack the
+OP1 8K command report; the owner tests in #321 / #324 refused this exchange on
+`1970`, so those ids stay held (see the 4K dongle section).
+
 ### AJAZZ AJ159 PRO
 
 **Connection:** 8K receiver (`3151:402d`, product `AJAZZ 2.4G 8K`)
@@ -3667,6 +3687,14 @@ parser does not round. Source: BatteryHub `docs/darkrim.md`.
   ([#668](https://github.com/HeyOkay/HaloBattery/issues/668)): the level was
   right and the icon showed charging on the cable. The dongle ships with more
   than one mouse, so it is shown as "Pulsar mouse (1K Dongle)".
+  The wired XS-1 ids `3710:3404` (named the X2A v3 there), `3409` and `3410` take
+  the same `08 81 01` read on interface 3 and show charging, like the `3402` /
+  `3406` cables: OpenMouse-Project/mouse-protocol `src/pulsar/index.ts`
+  (`PULSAR_XS1_PRODUCT_IDS`) and `src/drivers/pulsar/pulsar-xs1-hid.ts` @fbb6b751
+  (AGPL-3.0, facts only), which reads byte 6 of the reply from the `FFFF:0001`
+  control collection. Untested there and in Halo; the interface-3 layout is
+  assumed from the other cables. `3409` and `3410` are unnamed there, so they show
+  as "Pulsar mouse (wired)".
 - **B4 mailbox, `3710:5405` PRO Dongle/ZYWOO and `7401` wired ZYWOO.**
   65-byte Generic Desktop collection; write `b4`, read
   `b4 <percent> .. 84/85 40 <charging>` (marker 86 is also accepted on the
@@ -5229,6 +5257,10 @@ sends feature report `06 <cmd> 00 00 01` and reads `GET_FEATURE 06` until it
 echoes the command; byte 8 is the value. Commands `13` (online, 1 = linked), `12`
 (percentage) and `11` (charging). It shares the Ninjutso / Sprime Settings
 toggle. Hardware-tested in BatteryHub on a Ten Air (receiver and cable).
+`093a:ea01`, another Ten / Ten Air mouse id on the same report-6 protocol in
+OpenMouse-Project/mouse-protocol `src/ninjutso/index.ts` @fbb6b751 (AGPL-3.0,
+facts only; not hardware-verified there), is read the same way as a cable under
+its own icon (`ninjutso:ten:ea01`). **Unverified.**
 
 ### Sinowealth receiver Redragon M690 Pro and M602-KS
 

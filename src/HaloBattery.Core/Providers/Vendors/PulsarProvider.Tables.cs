@@ -254,6 +254,13 @@ public sealed partial class PulsarProvider
         [0x3402] = ("Pulsar X2 V3 Mini (wired)", true),
         [0x3406] = ("Pulsar X2 V3 eS (wired)", true),
         [0x5404] = ("Pulsar Feinmann FO1 (8K receiver)", false),
+        // OpenMouse-Project/mouse-protocol src/pulsar/index.ts PULSAR_XS1_PRODUCT_IDS and
+        // src/drivers/pulsar/pulsar-xs1-hid.ts @fbb6b751 (AGPL-3.0, facts only): the same 08 81 01
+        // read on the wired XS-1 ids, 3404 named the X2A v3 there; untested there and in Halo, and
+        // the interface-3 layout of the 3402 / 3406 cables is assumed.
+        [0x3404] = ("Pulsar X2A V3 (wired)", true),
+        [0x3409] = ("Pulsar mouse (wired)", true),
+        [0x3410] = ("Pulsar mouse (wired)", true),
     };
     // #575: the PRO Dongle and the wired ZYWOO mouse use the B4 status mailbox on their
     // 65-byte Generic Desktop collection; Direct marks the wired mouse (0x86 allowed).

@@ -137,7 +137,12 @@ public sealed partial class MchoseProvider : IDeviceProvider
                 else
                 {
                     var got = await ReadGuarded(() => readerOverrides?.Collection is { } reader ? reader(d.Path, token) : ReadCollection(d.Path, token, vid == 0x3837), token).ConfigureAwait(false);
-                    if (got is { } reading) { models[key] = reading.Model; Add(reading.Level, reading.Charging != 0, reading.Model); }
+                    if (got is { } reading)
+                    {
+                        // an L7 Ultra / Ultra+ receiver saying the mouse is not linked: no level (its other collections are not asked)
+                        if (ReportsMouseUnlinked(pid, reading.Model, reading.Flags)) { Note($"    mouse 0x{reading.Model:x4} not linked (flags 0x{reading.Flags:x2}): no level"); break; }
+                        models[key] = reading.Model; Add(reading.Level, reading.Charging != 0, reading.Model);
+                    }
                 }
                 token.ThrowIfCancellationRequested(); if (found.TryGetValue(key, out var done) && done.Count != 0) break;
             }

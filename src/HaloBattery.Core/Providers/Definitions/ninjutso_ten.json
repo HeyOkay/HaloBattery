@@ -4,7 +4,8 @@
   "providerName": "ninjutso_sprime",
   "sources": [
     "BatteryHub src/drivers/ninjutso.cpp PollTen @ 1f964ae12d515db57d58ed150707927ab30bf7b9 (GPL-3.0; protocol reference only, clean-room port, no code copied), from NinjaForce and DrStopor/ninjutso-battery-tray. Ninjutso Ten / Ten Air on its receiver 093A:EB01 or USB cable 093A:E020: 16-byte feature report 06 on FF01:0001, request 06 <cmd> 00 00 01 read back with GET_FEATURE 06 until it echoes 06 <cmd>; the value is byte 8. Commands 13 (online, 1 = linked), 12 (level in percent) and 11 (charging, nonzero). Hardware-tested in BatteryHub on a Ten Air (receiver and cable).",
-    "Halo has not tested this on hardware. A receiver that says the mouse is offline gives no device; a mouse that stops answering keeps its last reading greyed for at most 300 s."
+    "Halo has not tested this on hardware. A receiver that says the mouse is offline gives no device; a mouse that stops answering keeps its last reading greyed for at most 300 s.",
+    "OpenMouse-Project/mouse-protocol src/ninjutso/index.ts and src/drivers/ninjutso/hid.ts @fbb6b751 (AGPL-3.0, facts only, no code copied; ids from NinjaForce's WebHID client, not hardware-verified there): 093A:EA01 is another Ten / Ten Air mouse id on the same current report-6 protocol (battery 0x12, charging 0x11), as E020 is. It is read as a cable under its own key, never folded into the receiver's icon. Unverified in Halo."
   ],
   "vendorIds": [
     2362
@@ -31,6 +32,54 @@
         {
           "pid": 60161,
           "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "page": 65281,
+            "usage": 1,
+            "featureLength": {
+              "exact": 16,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "sequence": {
+        "requireCharging": true,
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "noReading",
+            "onDisconnected": "omit"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "noReading"
+          },
+          {
+            "exchange": "charging",
+            "role": "charging",
+            "onMissing": "noReading"
+          }
+        ]
+      }
+    },
+    {
+      "key": "ninjutso:ten:ea01",
+      "name": "Ninjutso Ten / Ten Air",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 59905,
+          "cable": true,
           "exchange": "battery",
           "filter": {
             "page": 65281,
