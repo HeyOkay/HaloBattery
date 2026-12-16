@@ -390,6 +390,85 @@ public sealed class TrayThemeDetectorTests
         Assert.True(new TrayThemeDetector(source).Detect("auto", false));
         Assert.Empty(source.TopChecks);
     }
+    // #851 review, second round: the geometry behind BarOnTop. Screen 1920 wide at 100 %: the
+    // left strip is x 9..240, y 3..21; MyDockFinder's bar is 0..1920 x 0..24.
+    private static readonly TrayThemeDetector.ScreenRect LeftStrip = new(9, 3, 240, 21), ClockStrip = new(1728, 3, 1910, 21);
+    private static TrayThemeDetector.StackedWindow DockBar => new(new(0, 0, 1920, 24), true, false, false, true);
+    private static TrayThemeDetector.StackedWindow AppWindow(int left, int top, int right, int bottom) => new(new(left, top, right, bottom), true, false, false, false);
+    [Fact]
+    public void AWindowAboveTheBarOverOnlyTheLogoSideOfTheStripCoversIt()
+    {
+        // The reviewer's geometry: a window over x 0..60 covers the logo side of the strip while
+        // the strip's centre (x 124) still shows the bar. Part of the strip covered = covered.
+        Assert.True(TrayThemeDetector.StripCovered(LeftStrip, [AppWindow(0, 0, 60, 900), DockBar]));
+        Assert.True(TrayThemeDetector.StripCovered(LeftStrip, [AppWindow(239, 20, 900, 900), DockBar])); // one pixel's corner
+        Assert.True(TrayThemeDetector.StripCovered(LeftStrip, [AppWindow(0, 0, 1920, 1080), DockBar]));  // full screen
+    }
+    [Fact]
+    public void AStripOnlyTheBarIsOverIsRead()
+    {
+        Assert.False(TrayThemeDetector.StripCovered(LeftStrip, [DockBar]));
+        // Windows above the bar elsewhere on screen, including ones that only touch the strip's
+        // edges (right and bottom are exclusive), don't cover it.
+        Assert.False(TrayThemeDetector.StripCovered(LeftStrip,
+            [AppWindow(300, 0, 900, 900), AppWindow(0, 21, 900, 900), AppWindow(240, 0, 400, 21), AppWindow(0, 0, 9, 21), AppWindow(0, 0, 900, 3), DockBar]));
+    }
+    [Fact]
+    public void WindowsBelowTheBarInZOrderAreIgnored()
+    {
+        Assert.False(TrayThemeDetector.StripCovered(LeftStrip, [DockBar, AppWindow(0, 0, 1920, 1080), AppWindow(0, 0, 60, 900)]));
+    }
+    [Fact]
+    public void HiddenCloakedAndClickThroughWindowsAboveTheBarDontCoverIt()
+    {
+        var over = new TrayThemeDetector.ScreenRect(0, 0, 1920, 1080);
+        Assert.False(TrayThemeDetector.StripCovered(LeftStrip, [new(over, false, false, false, false), DockBar])); // hidden or minimized
+        Assert.False(TrayThemeDetector.StripCovered(LeftStrip, [new(over, true, true, false, false), DockBar]));   // cloaked Start/Search
+        Assert.False(TrayThemeDetector.StripCovered(LeftStrip, [new(over, true, false, true, false), DockBar]));   // click-through overlay
+    }
+    [Fact]
+    public void NoMyDockFinderWindowOverTheStripMeansCovered()
+    {
+        Assert.True(TrayThemeDetector.StripCovered(LeftStrip, []));
+        // The bar hidden: the walk reaches only the dock at the bottom of the screen and the desktop.
+        Assert.True(TrayThemeDetector.StripCovered(LeftStrip, [new(new(400, 1000, 1500, 1080), true, false, false, true), new(new(0, 0, 1920, 1080), true, false, false, false)]));
+        Assert.True(TrayThemeDetector.StripCovered(LeftStrip, [new(new(0, 0, 1920, 24), false, false, false, true)]));
+        Assert.True(TrayThemeDetector.StripCovered(new(9, 3, 9, 21), [DockBar])); // empty strip
+    }
+    [Fact]
+    public void AWindowOverTheLogoSideOfTheLeftStripLetsTheClockDecide()
+    {
+        // #851 review: a window above the bar covers only the logo side of the left strip and
+        // puts black text on white there (enough dark pixels to read as "dark text"); the
+        // strip's centre still shows the bar. The left end is unreadable, the clock decides.
+        var source = new FakeSource { Names = ["dock_64.exe"], Wall = 255, Label = Strip(215, 30), Ink = Strip(60, 255),
+            Windows = [AppWindow(0, 0, 60, 900), DockBar] };
+        var detector = new TrayThemeDetector(source);
+        Assert.False(detector.Detect("auto", true));
+        Assert.Contains("top bar colour from: the bar's clock (light text)", detector.Report());
+        Assert.Contains("top bar text: left end: bar 215, 0 light / 40 dark text pixels (6 needed), covered by another window; " +
+            "clock: bar 60, 40 light / 0 dark text pixels (6 needed)", detector.Report());
+        // The window moves over part of the clock strip too: both ends covered, the colour stays.
+        source.Windows = [AppWindow(0, 0, 60, 900), AppWindow(1800, 0, 1920, 900), DockBar]; source.Ink = Strip(240, 10);
+        Assert.False(detector.Detect("auto", true));
+        Assert.Contains("top bar colour from: the bar's text (unreadable now, colour kept)", detector.Report());
+        Assert.Equal(0, source.WallReads);
+    }
+    [Fact]
+    public void AWindowOverOnlyTheClockStripLeavesTheLeftEndDeciding()
+    {
+        var source = new FakeSource { Names = ["dock_64.exe"], Wall = 255, Label = Strip(215, 30), Ink = Strip(60, 255),
+            Windows = [AppWindow(1800, 0, 1920, 900), DockBar] };
+        var detector = new TrayThemeDetector(source);
+        Assert.True(detector.Detect("auto", false));
+        Assert.Contains("top bar colour from: the bar's logo and app name (dark text)", detector.Report());
+        // The left end unreadable now: the clock is read but covered, so the colour stays.
+        source.Label = Strip(150, 150);
+        Assert.True(detector.Detect("auto", false));
+        Assert.Contains("top bar colour from: the bar's text (unreadable now, colour kept)", detector.Report());
+        Assert.Contains("top bar text: left end: bar 150, 0 light / 0 dark text pixels (6 needed); " +
+            "clock: bar 60, 40 light / 0 dark text pixels (6 needed), covered by another window", detector.Report());
+    }
     private sealed class FakeSource : TrayThemeDetector.ISource
     {
         internal double Now = 100;
@@ -399,6 +478,8 @@ public sealed class TrayThemeDetectorTests
         internal byte[]? Ink, Label;
         internal int ProcessReads, WindowReads, BarReads, WallReads, InkReads, LabelReads;
         internal readonly List<TrayThemeDetector.BarEnd> TopChecks = [];
+        // When set, BarOnTop runs the real geometry decision over these windows (top first).
+        internal TrayThemeDetector.StackedWindow[]? Windows;
         internal int Reads => ProcessReads + WindowReads + BarReads + WallReads + InkReads + LabelReads + TopChecks.Count;
         public double UtcSeconds => Now;
         public IReadOnlyCollection<string> RunningProcessNames() { ProcessReads++; if (Fail || FailProcesses) throw new IOException(); return Names; }
@@ -410,6 +491,7 @@ public sealed class TrayThemeDetectorTests
         public bool BarOnTop(TrayThemeDetector.BarEnd end)
         {
             TopChecks.Add(end); if (Fail || FailTop) throw new IOException();
+            if (Windows is { } windows) return !TrayThemeDetector.StripCovered(end == TrayThemeDetector.BarEnd.Left ? LeftStrip : ClockStrip, windows);
             return end == TrayThemeDetector.BarEnd.Left ? !LabelCovered : !ClockCovered;
         }
     }

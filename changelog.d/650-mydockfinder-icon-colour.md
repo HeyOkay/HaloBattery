@@ -5,7 +5,8 @@
   and from its clock when those can't be read. Before, the colour was guessed
   from the wallpaper and windows, so the icons could be black on a bar with
   white text, and could flash black for a moment on Start or Alt+Tab (#650).
-  Only the bar itself is read: a window covering it is ignored, and while its
-  text can't be read the icons keep the last colour read from it, also after
-  switching Icon colour to White or Black and back. Diagnostics now show which
+  Only the bar itself is read: an end of the bar that a window covers, even
+  partly, is ignored, and while its text can't be read the icons keep the last
+  colour read from it, also after switching Icon colour to White or Black and
+  back. Diagnostics now show which
   rule set the colour.

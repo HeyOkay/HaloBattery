@@ -132,12 +132,43 @@ public sealed class TrayThemeDetector
         /// <summary>BGRA strip over the right end of the top bar, where MyDockFinder draws its clock.</summary>
         byte[]? BarInk();
         /// <summary>
-        /// True when MyDockFinder's own window is what is drawn over that end's strip, i.e. no
-        /// other window covers it and the bar isn't hidden. Asked only before a sample is accepted.
+        /// True when MyDockFinder's own window is what is drawn over that end's WHOLE strip, i.e.
+        /// no other window covers any part of it and the bar isn't hidden (<see cref="StripCovered"/>).
+        /// Asked only before a sample is accepted.
         /// </summary>
         bool BarOnTop(BarEnd end);
     }
     internal enum BarEnd { Left, Right }
+    /// <summary>A screen rectangle, right and bottom exclusive (as GetWindowRect returns it).</summary>
+    internal readonly record struct ScreenRect(int Left, int Top, int Right, int Bottom)
+    {
+        internal bool IsEmpty => Right <= Left || Bottom <= Top;
+        internal bool Overlaps(ScreenRect other) => Left < other.Right && other.Left < Right && Top < other.Bottom && other.Top < Bottom;
+    }
+    /// <summary>One top-level window as the strip check sees it. Visible is false for a minimized window.</summary>
+    internal readonly record struct StackedWindow(ScreenRect Bounds, bool Visible, bool Cloaked, bool ClickThrough, bool Dock);
+    /// <summary>
+    /// #851 review: whether a strip of the bar can't be taken as MyDockFinder's text. Walks the
+    /// top-level windows from the top of the z-order down to MyDockFinder's first window over
+    /// the strip (its bar). Any visible, uncloaked, non-click-through window above it that
+    /// overlaps ANY part of the strip covers it: even a window over just the logo side can put
+    /// enough of its own high-contrast pixels into the strip to set the colour, while the
+    /// strip's centre still shows the bar. Hidden or cloaked surfaces (Start and Search stay
+    /// "visible" but cloaked) and click-through overlays are skipped; windows below the bar are
+    /// never reached. No MyDockFinder window over the strip (bar hidden) also means covered.
+    /// </summary>
+    internal static bool StripCovered(ScreenRect strip, IEnumerable<StackedWindow> topFirst)
+    {
+        if (strip.IsEmpty) return true;
+        foreach (var window in topFirst)
+        {
+            if (!window.Visible || window.Cloaked || !window.Bounds.Overlaps(strip)) continue;
+            if (window.Dock) return false;
+            if (window.ClickThrough) continue;
+            return true;
+        }
+        return true;
+    }
     /// <summary>
     /// #650: MyDockFinder picks its own text colour, and over a mid-tone wallpaper its rule
     /// and our luminance guess disagree. Its text is drawn in the colour our icons should
@@ -289,7 +320,7 @@ public sealed class TrayThemeDetector
             byte[]? pixels = Capture(x, (int)Math.Round(4 * scale), width - x, height, Math.Min(width - x, 400), height);
             return pixels is null ? null : MedianLuminance(pixels);
         }
-        private static Rect Strip(BarEnd end)
+        private static ScreenRect Strip(BarEnd end)
         {
             // Left: from just inside the left edge to an eighth of the width: the logo and the
             // app name (and menu titles after a short name), all in the bar's text colour. Our
@@ -300,44 +331,37 @@ public sealed class TrayThemeDetector
             int x = end == BarEnd.Left ? (int)(width * .005) : (int)(width * .9);
             int right = end == BarEnd.Left ? width / 8 : (int)(width * .995);
             double scale = DpiScale(); int top = (int)Math.Round(3 * scale), height = Math.Max(6, (int)Math.Round(18 * scale));
-            return new() { Left = x, Top = top, Right = right, Bottom = top + height };
+            return new(x, top, right, top + height);
         }
         public byte[]? BarLabel() => CaptureStrip(Strip(BarEnd.Left));
         public byte[]? BarInk() => CaptureStrip(Strip(BarEnd.Right));
-        private static byte[]? CaptureStrip(Rect strip)
+        private static byte[]? CaptureStrip(ScreenRect strip)
         {
             int width = strip.Right - strip.Left, height = strip.Bottom - strip.Top;
             return Capture(strip.Left, strip.Top, width, height, Math.Min(width, 400), height);
         }
+        // #851 review: a sample counts only while MyDockFinder's bar is what is drawn over the
+        // whole strip; the decision is StripCovered. No hit-test shortcut: a MyDockFinder hit at
+        // the strip's centre said nothing about a window over the strip's other parts.
         public bool BarOnTop(BarEnd end)
         {
-            // #650 review: a sample counts only while MyDockFinder's bar is what is drawn over
-            // the strip. Two ways to see that, either is enough:
-            // 1. the hit-tested window at the strip's centre belongs to MyDockFinder;
-            // 2. walking the top-level windows from the top of the z-order, the first visible,
-            //    uncloaked window overlapping the strip belongs to MyDockFinder. Click-through
-            //    overlays (WS_EX_TRANSPARENT) are skipped. This also finds a click-through bar,
-            //    which hit-testing passes over.
-            // A full-screen or other window over the bar, or a hidden bar (the walk reaches the
-            // desktop), fails both.
-            Rect strip = Strip(end);
-            if (strip.Right <= strip.Left || strip.Bottom <= strip.Top) return false;
-            nint hit = WindowFromPoint(new() { X = (strip.Left + strip.Right) / 2, Y = (strip.Top + strip.Bottom) / 2 });
-            if (hit != 0)
-            {
-                nint root = GetAncestor(hit, 2); if (root == 0) root = hit;
-                if (IsDockWindow(root)) return true;
-            }
+            ScreenRect strip = Strip(end);
+            return !StripCovered(strip, TopLevelWindows(strip));
+        }
+        // Top-level windows from the top of the z-order down, read lazily: StripCovered stops
+        // at the bar (or the first window covering the strip), so windows below it aren't read.
+        // The owning process is looked up only for a window over the strip (the rest never count).
+        private IEnumerable<StackedWindow> TopLevelWindows(ScreenRect strip)
+        {
             nint window = GetTopWindow(0);
             for (int guard = 0; window != 0 && guard < 4096; guard++, window = GetWindow(window, 2))
             {
-                if (!IsWindowVisible(window) || IsIconic(window) || Cloaked(window) || !GetWindowRect(window, out Rect bounds)) continue;
-                if (bounds.Right <= strip.Left || bounds.Left >= strip.Right || bounds.Bottom <= strip.Top || bounds.Top >= strip.Bottom) continue;
-                if (IsDockWindow(window)) return true;
-                if ((GetWindowLongPtrW(window, -20).ToInt64() & 0x20) != 0) continue;
-                return false;
+                if (!IsWindowVisible(window) || IsIconic(window) || !GetWindowRect(window, out Rect bounds)) { yield return default; continue; }
+                var rect = new ScreenRect(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom);
+                if (Cloaked(window)) { yield return new(rect, true, true, false, false); continue; }
+                bool clickThrough = (GetWindowLongPtrW(window, -20).ToInt64() & 0x20) != 0; // WS_EX_TRANSPARENT
+                yield return new(rect, true, false, clickThrough, rect.Overlaps(strip) && IsDockWindow(window));
             }
-            return false;
         }
         private bool IsDockWindow(nint window)
         {
