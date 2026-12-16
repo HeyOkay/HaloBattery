@@ -125,7 +125,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
             // Only a collection the binding would read is checked (and only it costs a lookup);
             // the others can never be read anyway.
             if (group.RequireSibling is { } sibling && !(CollectionMatches(binding.Filter, infos[index]) &&
-                HasSibling(sibling, binding.Filter, infos, infos[index], scope!))) continue;
+                HasSibling(sibling, infos, infos[index], scope!))) continue;
             var effective = binding.AnyPid ? new HidDeviceBinding
             {
                 Pid = infos[index].ProductId, Vid = binding.Vid, Cable = !group.DonglePids.Contains((int)infos[index].ProductId),
@@ -155,29 +155,27 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
 
     /// <summary>#816: the sibling collection must be on the same physical receiver as the candidate
     /// (the same composite USB device; Windows gives each interface its own HID instance id, so the
-    /// path alone can't tell). When the receiver of the candidate or of a would-be sibling is
-    /// unknown, only an unambiguous enumeration counts: exactly one candidate collection and one
-    /// sibling collection for that VID/PID/product string. Anything else asks nothing.</summary>
-    private bool HasSibling(HidSiblingCollection sibling, HidCollectionFilter filter, IReadOnlyList<HidDeviceInfo> infos,
-        HidDeviceInfo info, SiblingScope scope)
+    /// path alone can't tell). Only a positive match counts: the candidate's receiver and a
+    /// sibling's receiver both resolve and are equal. When the candidate's receiver is unknown, or
+    /// no known sibling matches and some sibling's receiver is unknown, nothing is asked and one
+    /// Diagnostics line per poll says so. Counting collections is no substitute (#850 review): one
+    /// receiver exposing only the interface-3 collection and another exposing only the interface-4
+    /// one also look like "one candidate, one sibling".</summary>
+    private bool HasSibling(HidSiblingCollection sibling, IReadOnlyList<HidDeviceInfo> infos, HidDeviceInfo info, SiblingScope scope)
     {
-        bool SameKind(HidDeviceInfo other) => other.VendorId == info.VendorId && other.ProductId == info.ProductId &&
-            string.Equals(other.Product ?? "", info.Product ?? "", StringComparison.Ordinal);
-        var siblings = infos.Where(other => SameKind(other) && other.UsagePage == sibling.Page && other.Usage == sibling.Usage &&
+        var siblings = infos.Where(other => other.VendorId == info.VendorId && other.ProductId == info.ProductId &&
+            string.Equals(other.Product ?? "", info.Product ?? "", StringComparison.Ordinal) &&
+            other.UsagePage == sibling.Page && other.Usage == sibling.Usage &&
             (sibling.Interface is null || other.InterfaceNumber == sibling.Interface)).DistinctBy(other => Convert.ToHexString(other.Path)).ToArray();
         if (siblings.Length == 0) return false;
         string? parent = PhysicalParent(info.Path, scope);
         if (parent is not null && siblings.Any(other => PhysicalParent(other.Path, scope) == parent)) return true;
         if (parent is not null && siblings.All(other => PhysicalParent(other.Path, scope) is not null)) return false;
-        int candidates = infos.Where(other => SameKind(other) && CollectionMatches(filter, other))
-            .DistinctBy(other => Convert.ToHexString(other.Path)).Count();
-        if (candidates == 1 && siblings.Length == 1) return true;
         if (!scope.Noted)
         {
             scope.Noted = true;
-            scope.Note?.Invoke($"[{Name}] {info.VendorId:x4}:{info.ProductId:x4} \"{info.Product}\": {candidates} candidate and " +
-                $"{siblings.Length} {sibling.Page:x4}:{sibling.Usage:x4} sibling collections, and Windows didn't say which receiver " +
-                "each belongs to; asking none of them");
+            scope.Note?.Invoke($"[{Name}] {info.VendorId:x4}:{info.ProductId:x4} \"{info.Product}\": Windows didn't say which USB receiver " +
+                $"a candidate collection or its {sibling.Page:x4}:{sibling.Usage:x4} sibling belongs to; not asking it");
         }
         return false;
     }

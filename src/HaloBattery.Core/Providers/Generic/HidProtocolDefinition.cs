@@ -65,7 +65,7 @@ public sealed class HidDeviceGroupDefinition
     /// USB device, with the same vendor id, product id and product string) also lists this other
     /// collection. For a receiver id and product string shared by several boards, where a second vendor
     /// collection tells one board layout from another (#816). When the transport can't say which
-    /// receiver a collection belongs to, only one candidate plus one sibling collection counts.</summary>
+    /// receiver the candidate or its sibling belongs to, the candidate is not asked.</summary>
     public HidSiblingCollection? RequireSibling { get; set; }
     public bool RememberCableName { get; set; }
     public HidMissingPolicy OnSilence { get; set; } = HidMissingPolicy.Omit;

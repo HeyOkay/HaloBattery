@@ -32,6 +32,14 @@ public sealed class Device816EweadnX87Tests
 
     private static GenericHidProtocolProvider Provider(IHidTransport hid, IClock clock) => new("eweadn_x87", hid, clock);
 
+    // One physical receiver: Windows names the same composite USB device for every collection.
+    private static ScriptedHidTransport OneReceiver(ReceiverClock clock, params HidDeviceInfo[] infos)
+    {
+        var hid = new ScriptedHidTransport(infos) { Clock = clock };
+        foreach (var info in infos) hid.Parents[System.Text.Encoding.ASCII.GetString(info.Path)] = @"USB\VID_0C45&PID_FEFE\6&2B1C&0&3";
+        return hid;
+    }
+
     // The receiver is drained before the request; an empty first read ends the drain.
     private static ScriptedHidDevice Device(params byte[][] replies) => new([[], .. replies]);
 
@@ -42,7 +50,7 @@ public sealed class Device816EweadnX87Tests
     public async Task TheReportersReceiverIsAskedOnceOnItsInterface3VendorCollection()
     {
         var clock = new ReceiverClock();
-        var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
+        var hid = OneReceiver(clock, Reporter());
         var device = Device(Reply(64)); hid.Next.Enqueue(device);
 
         var status = Assert.Single(await Provider(hid, clock).PollAsync());
@@ -62,7 +70,7 @@ public sealed class Device816EweadnX87Tests
     public async Task ChargeStatesFollowTheGs3075tMeasurements(int charge, bool charging)
     {
         var clock = new ReceiverClock();
-        var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
+        var hid = OneReceiver(clock, Reporter());
         hid.Next.Enqueue(Device(Reply(80, charge)));
         var status = Assert.Single(await Provider(hid, clock).PollAsync());
         Assert.Equal(((int?)80, charging, true), (status.Level, status.Charging, status.ChargingKnown));
@@ -72,7 +80,7 @@ public sealed class Device816EweadnX87Tests
     public async Task TheLastPacketFlagMayBeEchoed()
     {
         var clock = new ReceiverClock();
-        var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
+        var hid = OneReceiver(clock, Reporter());
         hid.Next.Enqueue(Device(Reply(47, last: 1)));
         Assert.Equal(47, Assert.Single(await Provider(hid, clock).PollAsync()).Level);
     }
@@ -87,7 +95,7 @@ public sealed class Device816EweadnX87Tests
     public async Task OnlyAReplyOfTheExactShapeCounts(int offset, int value)
     {
         var clock = new ReceiverClock();
-        var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
+        var hid = OneReceiver(clock, Reporter());
         var reply = Reply(64); reply[offset] = (byte)value;
         hid.Next.Enqueue(Device(reply));
         Assert.Empty(await Provider(hid, clock).PollAsync());
@@ -98,7 +106,7 @@ public sealed class Device816EweadnX87Tests
     {
         // e.g. a "2.4G Dongle" mouse receiver that lists FF60:0061 on interfaces 3 and 4.
         var clock = new ReceiverClock();
-        var hid = new ScriptedHidTransport([.. Reporter(sibling: false), Info(4, 0xff60, 0x0061)]) { Clock = clock };
+        var hid = OneReceiver(clock, [.. Reporter(sibling: false), Info(4, 0xff60, 0x0061)]);
         hid.Next.Enqueue(Device(Reply(64)));
         Assert.Empty(await Provider(hid, clock).PollAsync());
         Assert.Empty(hid.Opened);
@@ -112,7 +120,7 @@ public sealed class Device816EweadnX87Tests
     public async Task OtherBoardsOnTheSameReceiverIdAreNeverOpened(string product)
     {
         var clock = new ReceiverClock();
-        var hid = new ScriptedHidTransport(Reporter(product)) { Clock = clock };
+        var hid = OneReceiver(clock, Reporter(product));
         hid.Next.Enqueue(Device(Reply(64)));
         Assert.Empty(await Provider(hid, clock).PollAsync());
         Assert.Empty(hid.Opened);
@@ -134,7 +142,7 @@ public sealed class Device816EweadnX87Tests
     public async Task TheSiblingMustBeOnInterface4()
     {
         var clock = new ReceiverClock();
-        var hid = new ScriptedHidTransport([.. Reporter(sibling: false), Info(2, 0xff59, 0x0061)]) { Clock = clock };
+        var hid = OneReceiver(clock, [.. Reporter(sibling: false), Info(2, 0xff59, 0x0061)]);
         hid.Next.Enqueue(Device(Reply(64)));
         Assert.Empty(await Provider(hid, clock).PollAsync());
         Assert.Empty(hid.Opened);
@@ -145,7 +153,7 @@ public sealed class Device816EweadnX87Tests
     {
         // The same page and usage on another interface is not the status channel.
         var clock = new ReceiverClock();
-        var hid = new ScriptedHidTransport(Info(2, 0xff60, 0x0061), Info(4, 0xff59, 0x0061)) { Clock = clock };
+        var hid = OneReceiver(clock, Info(2, 0xff60, 0x0061), Info(4, 0xff59, 0x0061));
         hid.Next.Enqueue(Device(Reply(64)));
         Assert.Empty(await Provider(hid, clock).PollAsync());
         Assert.Empty(hid.Opened);
@@ -155,7 +163,7 @@ public sealed class Device816EweadnX87Tests
     public async Task AStaleReportIsDrainedBeforeTheRequest()
     {
         var clock = new ReceiverClock();
-        var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
+        var hid = OneReceiver(clock, Reporter());
         var stale = Reply(12);
         var device = new ScriptedHidDevice(stale, [], Reply(64)); hid.Next.Enqueue(device);
         Assert.Equal(64, Assert.Single(await Provider(hid, clock).PollAsync()).Level);
@@ -166,7 +174,7 @@ public sealed class Device816EweadnX87Tests
     public async Task TheRequestAndRepliesAreWrittenToDiagnostics()
     {
         var clock = new ReceiverClock();
-        var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
+        var hid = OneReceiver(clock, Reporter());
         var other = new byte[32]; other[0] = 0x0f; other[1] = 0x10;
         hid.Next.Enqueue(Device(other, Reply(64)));
         var provider = Provider(hid, clock);
@@ -181,7 +189,7 @@ public sealed class Device816EweadnX87Tests
     public async Task NoAnswerIsWrittenToDiagnostics()
     {
         var clock = new ReceiverClock();
-        var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
+        var hid = OneReceiver(clock, Reporter());
         hid.Next.Enqueue(new ScriptedHidDevice());
         var provider = Provider(hid, clock);
         Assert.Empty(await provider.PollAsync());
@@ -192,7 +200,7 @@ public sealed class Device816EweadnX87Tests
     public async Task NoAnswerGivesNoIconAndOneWrite()
     {
         var clock = new ReceiverClock();
-        var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
+        var hid = OneReceiver(clock, Reporter());
         var device = new ScriptedHidDevice(); hid.Next.Enqueue(device);
         Assert.Empty(await Provider(hid, clock).PollAsync());
         Assert.Single(device.Writes);
@@ -239,7 +247,7 @@ public sealed class Device816EweadnX87Tests
 
         Assert.Equal(("eweadn:x87", (int?)64), (status.Key, status.Level));
         Assert.Equal("a-3-ff60-0061", Assert.Single(hid.Opened));
-        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("which receiver", StringComparison.Ordinal));
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("USB receiver", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -276,11 +284,11 @@ public sealed class Device816EweadnX87Tests
     }
 
     [Theory]
-    [InlineData("mouse", true, 1)]
-    [InlineData("mouse", false, 1)]
-    [InlineData("x87", true, 2)]
-    [InlineData("x87", false, 2)]
-    public async Task WithoutReceiverIdentitiesTwoReceiversAreNeitherAsked(string other, bool x87First, int siblings)
+    [InlineData("mouse", true)]
+    [InlineData("mouse", false)]
+    [InlineData("x87", true)]
+    [InlineData("x87", false)]
+    public async Task WithoutReceiverIdentitiesTwoReceiversAreNeitherAsked(string other, bool x87First)
     {
         var clock = new ReceiverClock();
         var second = other == "mouse" ? Mouse("b") : X87("b");
@@ -291,9 +299,64 @@ public sealed class Device816EweadnX87Tests
 
         Assert.Empty(await provider.PollAsync());
         Assert.Empty(hid.Opened);
-        Assert.Single(provider.Diagnostics, line => line ==
-            $"[eweadn_x87] 0c45:fefe \"2.4G Dongle\": 2 candidate and {siblings} ff59:0061 sibling collections, " +
-            "and Windows didn't say which receiver each belongs to; asking none of them");
+        Assert.Single(provider.Diagnostics, line => line == UnknownReceiverLine);
+    }
+
+    private const string UnknownReceiverLine = "[eweadn_x87] 0c45:fefe \"2.4G Dongle\": Windows didn't say which USB receiver " +
+        "a candidate collection or its ff59:0061 sibling belongs to; not asking it";
+
+    // A receiver that lists the FF60:0061 collection on interface 3 but no FF59 sibling.
+    private static HidDeviceInfo[] Interface3Only(string receiver) => [At(receiver, 0, 0x0001, 0x0006), At(receiver, 3, 0xff60, 0x0061)];
+
+    [Theory]
+    [InlineData("b", true)]    // A's receiver unknown
+    [InlineData("b", false)]
+    [InlineData("a", true)]    // B's receiver unknown
+    [InlineData("a", false)]
+    [InlineData("", true)]     // neither known
+    [InlineData("", false)]
+    public async Task ASplitOneCandidatePlusOneSiblingOnTwoReceiversIsNotAsked(string known, bool aFirst)
+    {
+        // #850 review: A lists only the interface-3 FF60:0061 collection, B only the interface-4
+        // FF59:0061 one. By count that is "one candidate, one sibling", but they are two
+        // receivers; with either receiver unknown, A must not borrow B's sibling.
+        var clock = new ReceiverClock();
+        var hid = Receivers(clock, known, aFirst ? [Interface3Only("a"), SiblingOnly("b")] : [SiblingOnly("b"), Interface3Only("a")]);
+        hid.ByPath["a-3-ff60-0061"] = Device(Reply(64));
+        var provider = Provider(hid, clock);
+
+        Assert.Empty(await provider.PollAsync());
+        Assert.Empty(hid.Opened);
+        Assert.Single(provider.Diagnostics, line => line == UnknownReceiverLine);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ASplitOneCandidatePlusOneSiblingOnTwoKnownReceiversIsNotAsked(bool aFirst)
+    {
+        var clock = new ReceiverClock();
+        var hid = Receivers(clock, "ab", aFirst ? [Interface3Only("a"), SiblingOnly("b")] : [SiblingOnly("b"), Interface3Only("a")]);
+        hid.ByPath["a-3-ff60-0061"] = Device(Reply(64));
+        var provider = Provider(hid, clock);
+
+        Assert.Empty(await provider.PollAsync());
+        Assert.Empty(hid.Opened);
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("USB receiver", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task TheUnknownReceiverLineIsWrittenOncePerPoll()
+    {
+        var clock = new ReceiverClock();
+        var hid = Receivers(clock, null, X87("a"), Mouse("b"), X87("c"));
+        var provider = Provider(hid, clock);
+        // Three receivers, five unresolved candidate collections: still one line per poll (the
+        // provider's Diagnostics hold the latest poll).
+        await provider.PollAsync();
+        Assert.Single(provider.Diagnostics, line => line == UnknownReceiverLine);
+        await provider.PollAsync();
+        Assert.Single(provider.Diagnostics, line => line == UnknownReceiverLine);
     }
 
     [Theory]
@@ -309,16 +372,37 @@ public sealed class Device816EweadnX87Tests
     }
 
     [Fact]
-    public async Task WithoutReceiverIdentitiesTheReportersSingleReceiverIsStillAsked()
+    public async Task WithoutReceiverIdentitiesTheReportersSingleReceiverIsNotAsked()
     {
+        // #850 review: one candidate plus one sibling is no proof of one receiver, so the
+        // reporter's layout with the device-tree lookup failing asks nothing (the cost of the
+        // fix: the X87 reads only where Windows names the receiver).
         var clock = new ReceiverClock();
         var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
         hid.Next.Enqueue(Device(Reply(88, last: 1)));
         var provider = Provider(hid, clock);
 
-        Assert.Equal(88, Assert.Single(await provider.PollAsync()).Level);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Empty(hid.Opened);
         Assert.Contains("x87-fefe-3-ff60-0061-2.4G Dongle", hid.ParentQueries);   // asked, and unknown
-        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("which receiver", StringComparison.Ordinal));
+        Assert.Single(provider.Diagnostics, line => line == UnknownReceiverLine);
+    }
+
+    [Fact]
+    public async Task TheReportersSingleReceiverReadsWhenBothInterfacesResolveToIt()
+    {
+        // The reporter's layout and test build 3 reply (88 %), with both collections resolving
+        // to the same composite USB device.
+        var clock = new ReceiverClock();
+        var hid = OneReceiver(clock, Reporter());
+        var device = Device(Reply(88, last: 1)); hid.Next.Enqueue(device);
+        var provider = Provider(hid, clock);
+
+        var status = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("eweadn:x87", (int?)88), (status.Key, status.Level));
+        Assert.Equal("x87-fefe-3-ff60-0061-2.4G Dongle", Assert.Single(hid.Opened));
+        Assert.Single(device.Writes);
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("USB receiver", StringComparison.Ordinal));
     }
 
     [Fact]
