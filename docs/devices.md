@@ -414,7 +414,6 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ATK A87 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [ATK A98 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [ATK V75X](protocols.md#atk-v75x) | 2.4 GHz receiver or USB | Reported | Verified | One active ATK or VGN keyboard is read at a time. |
-| [Reccazr R66](protocols.md#reccazr-r66) | 2.4 GHz receiver | Reported | Verified | Level 87-88% / not charging confirmed over the 2.4 GHz receiver. One active ATK or VGN keyboard is read at a time. |
 | [ATK YOGO 75 PRO](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [ATK Z87](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Attack Shark X66](protocols.md#attackshark-x66) | 2.4 GHz receiver | Not reported | Verified |  |
@@ -501,6 +500,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Razer Joro](protocols.md#razer-newer-mouse-and-keyboard-ids) | HyperSpeed receiver | Reported | Unverified |  |
 | [Razer Pro Type Ergo](protocols.md#razer-newer-mouse-and-keyboard-ids) | HyperSpeed receiver or USB | Reported | Unverified |  |
 | [Razer Pro Type Ultra](protocols.md#razer-pro-type-ultra) | HyperSpeed receiver | Reported | Unverified |  |
+| [Reccazr R66](protocols.md#reccazr-r66) | 2.4 GHz receiver | Reported | Partial | Level confirmed; charging unconfirmed. Shown as "Wireless Gaming Keyboard", the name its receiver reports. One active ATK or VGN keyboard is read at a time. |
 | [Red Square Alumix TKL](protocols.md#red-square-alumix-tkl-rsq-20055) | 2.4 GHz receiver | Not reported | Verified |  |
 | [Redragon Arlokks K742B](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [REKT Hiro 60](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |

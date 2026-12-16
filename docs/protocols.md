@@ -1893,7 +1893,12 @@ an idle test on the keyboard; absence of battery requests alone is not a power m
 
 **Connection:** 2.4 GHz receiver (`320F:5088`, HID product string `Wireless Gaming Keyboard`).
 
-The R66 answers the same ATK/Evision battery exchange described above for the ATK V75X: vendor collection `FF1C:0092`, output report `04 <seq_lo> <seq_hi> 1A` (written as a 64-byte report), reply `04 <seq_lo> <seq_hi> 1A 00 00 00 00 <level> <charge>`. Verified on a real receiver: `04 01 00 1A 00 00 00 00 57 00 ...` reported 87% and `... 58 00 ...` 88%, both not charging. The product string is part of the match because other keyboard brands share this VID/PID.
+The R66 answers the same ATK/Evision battery exchange described above for the ATK V75X: vendor collection `FF1C:0092`, output report `04 <seq_lo> <seq_hi> 1A` (written as a 64-byte report), reply `04 <seq_lo> <seq_hi> 1A 00 00 00 00 <level> <charge>`. Verified on a real receiver: `04 01 00 1A 00 00 00 00 57 00 ...` reported 87% and `... 58 00 ...` 88%, both not charging; charging itself has not been seen yet.
+
+The product string is part of the match because other keyboard brands share this VID/PID, but it is generic: other
+`320F:5088` keyboards can report `Wireless Gaming Keyboard` too, and nothing in the capture identifies the R66 itself.
+So the icon keeps the receiver's own name, "Wireless Gaming Keyboard", with its own key, and when a receiver with an
+ATK or VGN name is also connected, that one is read first (one receiver is read at a time).
 
 ### Keychron Ultra-Link 8K, Keychron M5
 
