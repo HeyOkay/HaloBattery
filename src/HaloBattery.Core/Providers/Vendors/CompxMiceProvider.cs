@@ -40,7 +40,9 @@ public sealed class CompxMiceProvider : IDeviceProvider
     {
         [SharkoonPid] = new("Sharkoon Skiller SGM50W", "compx:1125", true),
         [ZenithCablePid] = new("Zenith Pro", "compx:zenith", false),
-        [ZenithReceiverPid] = new("Zenith Pro", "compx:zenith", false),
+        // The shared receiver keeps its name and key (golden records pin both); its status byte
+        // follows DAREU's Jm definition, since DAREU ships the same receiver.
+        [ZenithReceiverPid] = new("Zenith Pro", "compx:zenith", false, JmStatus: true),
         // Each DAREU id keeps its own icon: the 1154 receiver pairs with several mice, and no
         // cable-to-receiver handoff has been observed.
         [DareuProMgCablePid] = new("DAREU A950 PRO Mg (USB cable)", "compx:1117", false, JmStatus: true, AnyInterface: true),

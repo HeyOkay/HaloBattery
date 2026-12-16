@@ -113,6 +113,35 @@ public sealed class OpenMouseCompxPortTests
         Assert.Single(receiver.Writes);
     }
 
+    // Behaviour change on the shipped 1114 receiver: before, any non-zero status byte was charging
+    // (status 3 -> charging). DAREU's Energy page defines only 1 and 2 as charging; 0 is not
+    // charging and anything else is unknown (OpenMouse drivers/dareu/hid.ts batteryState).
+    [Theory]
+    [InlineData(0, false, true)]
+    [InlineData(1, true, true)]
+    [InlineData(2, true, true)]
+    [InlineData(3, false, false)]
+    [InlineData(0x80, false, false)]
+    public async Task TheJmStatusByteOnlyCountsOneAndTwoAsCharging(int status, bool charging, bool known)
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(Dareu(CompxMiceProvider.ZenithReceiverPid, 1)) { Clock = clock };
+        hid.ByPath["cmd-1114"] = new ScriptedHidDevice(Jm(55, status));
+        var r = Assert.Single(await new CompxMiceProvider(hid, clock).PollAsync());
+        Assert.Equal(("compx:zenith", "Zenith Pro", (int?)55, charging, known), (r.Key, r.Name, r.Level, r.Charging, r.ChargingKnown));
+    }
+
+    [Fact]
+    public async Task TheZenithCableKeepsAnyNonZeroFlagAsCharging()
+    {
+        // Not a DAREU Jm id: its BatteryHub-sourced flag rule is unchanged.
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(Dareu(CompxMiceProvider.ZenithCablePid, 1)) { Clock = clock };
+        hid.ByPath["cmd-1143"] = new ScriptedHidDevice(Jm(55, 3));
+        var r = Assert.Single(await new CompxMiceProvider(hid, clock).PollAsync());
+        Assert.Equal(((int?)55, true, true), (r.Level, r.Charging, r.ChargingKnown));
+    }
+
     [Fact]
     public async Task AnUnknownJmStatusStaysUnknownOnTheGreyedIcon()
     {

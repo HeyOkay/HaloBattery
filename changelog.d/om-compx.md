@@ -7,3 +7,8 @@
 - INCOTT mice (Ghero, G23, G23V2, G24, Zero 29, Zero 39) on their PixArt receiver and cable,
   read like the Wraith W1 under their own name. The level appears while the mouse is in use.
   Not yet confirmed on hardware.
+
+### Changed
+
+- DAREU's A950 PRO Mg receiver (shown as Zenith Pro) now shows charging only for the status
+  values DAREU defines as charging; any other value shows the level without a charging state.
