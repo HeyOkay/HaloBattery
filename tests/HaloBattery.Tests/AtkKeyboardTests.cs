@@ -116,6 +116,12 @@ public sealed class AtkKeyboardTests
         var a = Atk(); var t = new KeyboardTransactionsTransport([Enum(0x320f, a), Enum(0x320f, a)]); var gate = Substitute.For<IKeyboardActivityGate>(); gate.Start(Arg.Any<CancellationToken>()).Returns(true); gate.Active().Returns(false); bool fail = true; gate.When(g => g.Close()).Do(_ => { if (fail) throw new IOException("injected watch close failure"); }); using var p = new AtkKeyboardProvider(t, t.Clock, gate); using var c = new CancellationTokenSource(); var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var watch = p.WatchAsync(_ => ready.TrySetResult(), c.Token);
         await ready.Task.WaitAsync(TimeSpan.FromSeconds(2)); c.Cancel(); await Assert.ThrowsAsync<IOException>(() => watch); fail = false; Assert.True(Assert.Single(await p.PollAsync().WaitAsync(TimeSpan.FromSeconds(2))).PollingPaused); t.Complete();
     }
+    [Fact]
+    public void ReccazrR66ReceiverIsWhitelistedForAtkKeyboardExchange()
+    {
+        Assert.Equal("Reccazr R66", AtkKeyboardProvider.ProductNames["Wireless Gaming Keyboard"]);
+        Assert.Equal("atk_keyboard:320f:5088:reccazr-r66", AtkKeyboardProvider.ProductKeys["Reccazr R66"]);
+    }
     private sealed class ActivityListener : IKeyboardActivityListener
     {
         public bool Start(Action<int, string> observe, CancellationToken token = default) { token.ThrowIfCancellationRequested(); return true; }
