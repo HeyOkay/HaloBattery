@@ -100,4 +100,14 @@ public sealed partial class SteelSeriesProvider
         [0x2290] = new("Arctis Nova Pro Omni", [3], 0xffc0, SteelSeriesClassicExchange.NovaProOmni),
     };
     public static IReadOnlySet<ushort> CoarseModels { get; } = new HashSet<ushort> { 0x12e0, 0x12e5, 0x225d, 0x1290 };
+    // OpenMouse-Project/mouse-protocol src/steelseries/aerox5-wireless.ts and aerox9-wireless.ts @fbb6b751
+    // (AGPL-3.0, facts only, own C#): a fully charged Aerox 5 / Aerox 9 Wireless puts 0x7F in the level bits
+    // of its D2 answer (bit 7 stays the charging flag), which the step formula would turn into 630 %. For
+    // these models exactly that value reads as 100 %; every other value above 100 is still refused, and the
+    // Aerox 3 Wireless (full = 0x15, observed on hardware there) is left as it was.
+    public static IReadOnlySet<ushort> FullChargeMarkerModels { get; } = new HashSet<ushort> { 0x1852, 0x185c, 0x1860, 0x1858, 0x1874 };
+    // OpenMouse-Project/mouse-protocol src/steelseries/rival-3-wireless-v2.ts @fbb6b751 (AGPL-3.0, facts only):
+    // the Rival 3 Wireless Gen 2 answers AA 01 with a two-byte little-endian level and no charging flag, so
+    // the byte the Gen 1 parser takes as charging means nothing here: charging is reported as unknown.
+    public static IReadOnlySet<ushort> NoChargingFlagModels { get; } = new HashSet<ushort> { 0x1872 };
 }

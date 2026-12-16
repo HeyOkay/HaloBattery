@@ -1179,6 +1179,32 @@ coarse steps (`0/25/50/75/100`); the protocol does not supply charging state.
 The PR author observed 75% on hardware. Local validation uses fake HID, including
 no reply, refused writes, valid off status and partial/malformed battery replies.
 
+### SteelSeries mice: OpenMouse notes (Aerox and Rival 3 Wireless Gen 2)
+
+Source: OpenMouse-Project/mouse-protocol `src/steelseries/` and `docs/steelseries-testing.md`
+@fbb6b751 (AGPL-3.0, facts only; Halo's C# is its own). These notes extend the two sections
+below.
+
+- **Aerox 3 Wireless, also observed by OpenMouse.** OpenMouse's hardware notes for
+  `1038:1838` show the same dongle exchange Halo sends: `00 d2` answered by `d2 15`
+  (discharging, 100 %), and over the cable `92 95` (charging, 100 %) on `1038:183A`. That is
+  another project's capture, not a Halo report, so the Aerox 3 Wireless row stays Unverified.
+  The same notes say a sleeping mouse makes the dongle answer every query with `40 ff 01`;
+  that frame has no `d2` echo and gives no reading.
+- **Aerox 5 / Aerox 9 Wireless full charge.** OpenMouse's Aerox 5 and Aerox 9 codecs say a
+  fully charged mouse answers with `0x7f` in the level bits (bit 7 is still the charging
+  flag), which the step formula `(value - 1) * 5` would turn into 630 %. Halo used to refuse
+  that byte, so a full mouse lost its icon. For the Aerox 5 Wireless (`1852`, `185C`, `1860`)
+  and Aerox 9 Wireless (`1858`, `1874`) exactly `7f` / `ff` now reads as 100 % (charging when
+  bit 7 is set). Every other value above 100 is still refused, and the Aerox 3 Wireless,
+  whose full answer is `15`, is unchanged. Not seen on hardware in Halo; Python's test corpus
+  treated `d2 ff` as invalid, and the golden replay records that one deliberate difference.
+- **Rival 3 Wireless Gen 2 (`1038:1872`).** OpenMouse decodes its `aa 01` answer as a
+  two-byte little-endian level with **no charging flag**. Halo's Gen 1 parser took byte 2 as
+  charging, so the Gen 2 could show charging from a byte that means nothing. Its charging
+  state is now reported as unknown (the level is read as before). The Gen 1 (`1830`) keeps
+  its charging byte.
+
 ### SteelSeries Aerox 3 Wireless
 
 **Connection:** 2.4 GHz dongle (1038:1838)

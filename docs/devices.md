@@ -246,7 +246,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [SteelSeries Aerox 9 Wireless](protocols.md#steelseries-aerox-3-wireless) | 2.4 GHz receiver | Reported | Verified |  |
 | [SteelSeries Aerox 9 Wireless WOW Edition](protocols.md#steelseries-aerox-3-wireless) | 2.4 GHz receiver | Reported | Likely |  |
 | [SteelSeries Rival 3 Wireless](protocols.md#steelseries-rival-3-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
-| [SteelSeries Rival 3 Wireless Gen 2](protocols.md#steelseries-rival-3-wireless) | 2.4 GHz receiver | Reported | Likely |  |
+| [SteelSeries Rival 3 Wireless Gen 2](protocols.md#steelseries-rival-3-wireless) | 2.4 GHz receiver | Not reported | Likely |  |
 | [Taidu TSG808](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Verified |  |
 | [Teevolution Terra Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 1K or 2.4 GHz receiver | Reported | Partial | 1K receiver level confirmed. |
 | [Thunderobot ML903](protocols.md#thunderobot-ml903-nearlink) | NearLink receiver | Not reported | Unverified |  |

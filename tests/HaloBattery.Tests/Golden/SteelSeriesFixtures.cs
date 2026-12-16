@@ -40,7 +40,11 @@ public static partial class SteelSeriesAdapters
                     case "test_charging_bit": fixture.LevelByte = 0x95; var charged = Assert.Single(await Poll()); Assert.Equal(100, charged.Level); Assert.True(charged.Charging); break;
                     case "test_level_zero_is_off_not_empty": fixture.LevelByte = 0; Assert.Empty(await Poll()); break;
                     case "test_invalid_level_is_not_emitted_and_next_good_reply_recovers":
-                        foreach (int value in new[] { 0x65, 0xe5, 0xff }) { fixture.LevelByte = value; Assert.Empty(await Poll()); }
+                        foreach (int value in new[] { 0x65, 0xe5 }) { fixture.LevelByte = value; Assert.Empty(await Poll()); }
+                        // Deliberate difference (OpenMouse-Project/mouse-protocol aerox9-wireless.ts @fbb6b751, facts only):
+                        // d2 ff is the Aerox 9's full-charge answer (0x7F in the level bits, charging bit set), read as
+                        // 100 % charging; Python refused it. RecordedPollKey swaps the recorded empty return for this one.
+                        fixture.LevelByte = 0xff; var full = Assert.Single(await Poll()); Assert.Equal((100, true), (full.Level, full.Charging));
                         fixture.LevelByte = 0x8b; var recovered = Assert.Single(await Poll()); Assert.Equal(50, recovered.Level); Assert.True(recovered.Charging); break;
                     case "test_every_aerox_5_and_9_model_uses_the_d2_exchange":
                         foreach (int pid in new[] { 0x1852, 0x185c, 0x1860, 0x1858, 0x1874 }) { main = null; Set(AeroxEntries(pid)); fixture.LevelByte = 0xb; Assert.Equal(50, Assert.Single(await Poll()).Level); }

@@ -89,8 +89,13 @@ public sealed partial class SteelSeriesProvider : IDeviceProvider
             {
                 var exchange = MouseExchanges.TryGetValue(pid, out var chosen) ? chosen : new SteelSeriesMouseExchange(MouseRequest(), 0xaa);
                 Note($"[SteelSeries] pid={pid:x4} '{mouse.Name}' (mouse, {exchange.Echo:x2} exchange)");
-                var reading = Parse(mouse.Parser, ReadMouse(d.Path, mouse.Parser, exchange, token));
-                if (reading.Online && reading.Level is not null) output.Add(new($"steelseries:{pid:x4}", mouse.Name, reading.Level, reading.Charging, true, Name, Kind: "mouse"));
+                var reply = ReadMouse(d.Path, mouse.Parser, exchange, token); var reading = Parse(mouse.Parser, reply);
+                if (!reading.Online && FullChargeMarkerModels.Contains(pid) && ParseAeroxFullCharge(reply) is { Online: true } full)
+                { Note("  level bits 7f: the full-charge answer, read as 100%"); reading = full; }
+                bool chargeFlag = !NoChargingFlagModels.Contains(pid);
+                if (!chargeFlag) Note("  this model's reply has no charging flag; charging unknown");
+                if (reading.Online && reading.Level is not null)
+                    output.Add(new($"steelseries:{pid:x4}", mouse.Name, reading.Level, reading.Charging && chargeFlag, true, Name, Kind: "mouse", ChargingKnown: chargeFlag));
                 continue;
             }
             if (!Models.TryGetValue(pid, out var model) || d.UsagePage != 0xffc0) continue;
