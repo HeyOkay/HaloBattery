@@ -77,8 +77,12 @@ public sealed class AjazzTests
     {var a=Aj("refused",page:0xc);var b=Aj("accepted",page:1);var s=new List<HidReplayStep>{Enum(0x249a,a,b),Open(a),Write(AjRequest(),-1),Close()};AjAsk(s,b,AjInfo());s.Add(Enum(0x249a,a,b));AjAsk(s,b,AjInfo(80));var t=new ReceiverPushTransport(s);var p=new AjazzProvider(t,t.Clock,t.Caps);await p.PollAsync();Assert.Equal(b.Path,p.SnapshotState().Chosen);Assert.Equal(80,Assert.Single(await p.PollAsync()).Level);t.Complete();}
 
     [Fact]
-    public async Task WirelessAnnouncementCannotReusePreviousChargingButCableAnnouncementCan()
-    {var a=Aj();var w=Aj("wire",true);var s=new List<HidReplayStep>{Enum(0x249a,a)};AjAsk(s,a,AjInfo(56,0));s.Add(Enum(0x249a,a));s.Add(Open(a));s.Add(Write(AjRequest()));s.Add(Read(33,250,Announce(74)));for(int n=0;n<4;n++)s.Add(Read(33,250));s.Add(Close());s.Add(Enum(0x249a));s.Add(Enum(0x248a,w));s.Add(Open(w));s.Add(Write(AjRequest()));s.Add(Read(33,250,Announce(75)));for(int n=0;n<4;n++)s.Add(Read(33,250));s.Add(Close());var t=new ReceiverPushTransport(s);var p=new AjazzProvider(t,t.Clock,t.Caps);Assert.True(Assert.Single(await p.PollAsync()).Charging);Assert.False(Assert.Single(await p.PollAsync()).Charging);Assert.True(p.SnapshotState().Charging);Assert.True(Assert.Single(await p.PollAsync()).Charging);Assert.Equal(w.Path,p.SnapshotState().WiredChosen);t.Complete();}
+    // A cable that appears after the receiver is unplugged has sent no info reply of its own, so
+    // nothing shows it is the receiver's mouse: its announcement no longer takes the receiver's
+    // charging state (it used to, as in Python's provider-wide state). A cable announcement still
+    // keeps the charging state of that same cable's own info reply (OpenMouseOemModelTests).
+    public async Task WirelessAnnouncementCannotReusePreviousChargingNorCanAnUnconfirmedCable()
+    {var a=Aj();var w=Aj("wire",true);var s=new List<HidReplayStep>{Enum(0x249a,a)};AjAsk(s,a,AjInfo(56,0));s.Add(Enum(0x249a,a));s.Add(Open(a));s.Add(Write(AjRequest()));s.Add(Read(33,250,Announce(74)));for(int n=0;n<4;n++)s.Add(Read(33,250));s.Add(Close());s.Add(Enum(0x249a));s.Add(Enum(0x248a,w));s.Add(Open(w));s.Add(Write(AjRequest()));s.Add(Read(33,250,Announce(75)));for(int n=0;n<4;n++)s.Add(Read(33,250));s.Add(Close());var t=new ReceiverPushTransport(s);var p=new AjazzProvider(t,t.Clock,t.Caps);Assert.True(Assert.Single(await p.PollAsync()).Charging);Assert.False(Assert.Single(await p.PollAsync()).Charging);Assert.True(p.SnapshotState().Charging);Assert.False(Assert.Single(await p.PollAsync()).Charging);Assert.False(p.SnapshotState().Charging);Assert.Equal(w.Path,p.SnapshotState().WiredChosen);t.Complete();}
 
     [Theory]
     [InlineData(299999,true)] [InlineData(300000,false)]
