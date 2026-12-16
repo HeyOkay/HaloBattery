@@ -658,7 +658,8 @@ is listed, otherwise to the first one listed; a mouse level in the other receive
 shown, so a level, the receiver it is kept for and the row's name always come from the same
 receiver. The keyboard row comes from the first receiver that answers the keyboard read; when that
 is not the receiver holding the mouse row, the holder is still asked in the same poll (one more
-exchange, its keyboard level unused), so its mouse stays live. With no kept mouse nothing more is
+receiver query, up to three exchanges when its keyboard doesn't answer; its keyboard level
+is unused), so its mouse stays live. With no kept mouse nothing more is
 sent. The keyboard row, its key, the request and the three attempts are unchanged. Unverified:
 no mouse has been seen on these receivers.
 

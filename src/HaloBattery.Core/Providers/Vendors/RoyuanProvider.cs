@@ -21,7 +21,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 // path and name belong to one physical receiver. Its kept (greyed) level is dropped when the
 // receiver leaves an enumeration that worked. The receiver holding the mouse row is asked in every
 // poll it is listed, also when another same-id receiver answered the keyboard read first (one more
-// exchange); the keyboard row still comes from the first receiver that answers.
+// receiver query, up to three exchanges when its keyboard doesn't answer); the keyboard row still comes from the first receiver that answers.
 public sealed class RoyuanProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x3151, ProductId = 0x4011, CablePid = 0x4015, EpomakerPid = 0x5038, EpomakerCablePid = 0x5030;

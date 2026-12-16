@@ -14,7 +14,8 @@ namespace HaloBattery.Core.Providers.Vendors;
 // id's first FFFF:0002 collection), never another same-id receiver's, so its level, path and name
 // belong to one physical receiver. Its kept (greyed) level is dropped when that receiver leaves an
 // enumeration that worked. The receiver holding the mouse row is asked in every poll it is listed,
-// also when another same-id receiver answered the keyboard read first (one more exchange); the
+// also when another same-id receiver answered the keyboard read first (one more receiver query,
+// up to three exchanges when its keyboard doesn't answer); the
 // keyboard row still comes from the first receiver that answers.
 public sealed class MonsgeekProvider : IDeviceProvider
 {

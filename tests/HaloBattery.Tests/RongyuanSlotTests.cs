@@ -154,7 +154,7 @@ public sealed class RongyuanSlotTests
     }
 
     // A's mouse was read. Next poll B answers the keyboard read while A stays attached: listed
-    // first, B answers and A is still asked for its mouse (one more exchange); listed second, A is
+    // first, B answers and A is still asked for its mouse (one more receiver query); listed second, A is
     // asked first anyway (its keyboard is off, three attempts) and B then answers. Either way the
     // keyboard row is B's and the mouse row is A's live level, also past the five-minute hold.
     [Theory]
