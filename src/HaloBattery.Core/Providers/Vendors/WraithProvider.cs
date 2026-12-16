@@ -26,6 +26,11 @@ public sealed class WraithProvider : IDeviceProvider
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
     private readonly Dictionary<ushort, int> models = [];
+    // Which physical receiver holds the plain key of each icon key (wraithw1:<pid>, incott:<pid>), and the
+    // receivers that were given a suffixed one; see KeyOf. Poll assigns keys only after its last cancellation check,
+    // so a cancelled poll never changes them.
+    private readonly Dictionary<string, string> plainHolders = new(StringComparer.Ordinal);
+    private readonly HashSet<(string Key, string Receiver)> suffixed = [];
     public string Name => "wraith";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public WraithProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null)
@@ -136,22 +141,77 @@ public sealed class WraithProvider : IDeviceProvider
         finally { foreach (var reader in readers) Close(reader); Close(command); }
     }
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => Poll(cancellationToken), cancellationToken);
+    /// <summary>Which physical receiver (or cable) a collection belongs to: in a Windows HID path
+    /// (<c>\\?\hid#vid_..&amp;pid_..&amp;mi_..&amp;col..#&lt;instance&gt;&amp;&lt;collection&gt;#{guid}</c>) the instance without its last
+    /// field, which every collection of one USB interface shares. A path of another shape stands for itself.</summary>
+    public static string ReceiverOf(byte[] path)
+    {
+        string text = System.Text.Encoding.Latin1.GetString(path).ToLowerInvariant(); var parts = text.Split('#');
+        if (parts.Length < 3) return text;
+        int cut = parts[2].LastIndexOf('&'); return cut > 0 ? parts[2][..cut] : parts[2];
+    }
+    /// <summary>Null while the FF05 collections of one id can belong to only one physical device (every USB
+    /// interface number carries one instance: a device spreading its collections over two interfaces is still
+    /// one device); otherwise the collections grouped by instance (KeyOf, not this order, decides the keys).</summary>
+    private static IGrouping<string, HidDeviceInfo>[]? ReceiverGroups(IReadOnlyList<HidDeviceInfo> entries)
+    {
+        bool several = entries.Where(d => d.UsagePage == 0xff05).GroupBy(d => d.InterfaceNumber)
+            .Any(g => g.Select(d => ReceiverOf(d.Path)).Distinct(StringComparer.Ordinal).Count() > 1);
+        return several ? entries.GroupBy(d => ReceiverOf(d.Path), StringComparer.Ordinal).ToArray() : null;
+    }
+    // Keys follow the receiver, never its place in the list (review on #842, same rule as the Stinger 2 on #788):
+    // per icon key one receiver holds the plain key, so a single device keeps the key it always had, and every other
+    // receiver gets its instance appended and keeps that key for as long as the app runs, also after the holder is
+    // unplugged. The plain key moves to another receiver only while none has been given a suffixed key (a lone
+    // receiver moved to another USB port gets a new instance and still finds its settings and history).
+    private string KeyOf(string key, string receiver, IReadOnlyCollection<string> present)
+    {
+        if (!plainHolders.TryGetValue(key, out var holder) || (!suffixed.Any(s => s.Key == key) && !present.Contains(holder)))
+        {
+            holder = present.Order(StringComparer.Ordinal).FirstOrDefault(r => !suffixed.Contains((key, r))) ?? holder;
+            if (holder is not null) plainHolders[key] = holder;
+        }
+        if (receiver == holder) return key;
+        suffixed.Add((key, receiver)); return $"{key}:{receiver}";
+    }
     private static bool LongEnough(HidReportLengthLookup lengths, HidDeviceInfo d, HidReportField field, int minimum, CancellationToken token)
     { token.ThrowIfCancellationRequested(); bool result = lengths.LengthAtLeast(d.Path, field, minimum); token.ThrowIfCancellationRequested(); return result; }
     private async Task<IReadOnlyList<DeviceStatus>> Poll(CancellationToken token)
     {
         diagnostics.Clear(); token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(VendorId); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
-        token.ThrowIfCancellationRequested(); var output = new List<DeviceStatus>(); var lengths = HidReportLengthLookup.For(caps);
+        token.ThrowIfCancellationRequested(); var read = new List<(ushort Pid, string Receiver, int Model, (int Level, bool Charging)? Got)>(); var lengths = HidReportLengthLookup.For(caps);
         foreach (ushort pid in Pids)
         {
             var entries = infos.Where(d => d.ProductId == pid).ToArray();
             // wraith.py (#687): length_at_least(d, "feature_report_byte_length", 9).
             var colls = entries.Where(d => d.UsagePage == 0xff05 && LongEnough(lengths, d, HidReportField.Feature, 9, token)).ToArray();
-            if (colls.Length == 0 || Probe(colls, token) is not int model) continue;
-            models[pid] = model; var got = await ReadStatus(entries, colls, pid == Cable, token).ConfigureAwait(false);
-            output.Add(new(KeyFor(model, pid), DisplayName(model), got?.Level, got?.Charging ?? false, got is not null, Name, Kind: "mouse", Via: pid == Cable ? "USB cable" : "2.4 GHz receiver"));
+            if (colls.Length == 0) continue;
+            // Wraith and INCOTT receivers share these ids (review on #842): with two physical receivers the identity
+            // and the pushed status must come from the same one, so each is probed, asked and listened to on its own
+            // collections only. One receiver keeps reading all collections of its id together, as before.
+            if (ReceiverGroups(entries) is not { } receivers)
+            {
+                if (Probe(colls, token) is not int model) continue;
+                models[pid] = model; read.Add((pid, ReceiverOf(colls[^1].Path), model, await ReadStatus(entries, colls, pid == Cable, token).ConfigureAwait(false)));
+                continue;
+            }
+            diagnostics.Add($"pid {pid:x4}: {receivers.Length} receivers, each read on its own");
+            foreach (var receiver in receivers)
+            {
+                var own = colls.Where(d => ReceiverOf(d.Path) == receiver.Key).ToArray();
+                if (own.Length == 0) continue;
+                diagnostics.Add($"  receiver {receiver.Key}");
+                if (Probe(own, token) is not int model) continue;
+                models[pid] = model; read.Add((pid, receiver.Key, model, await ReadStatus(receiver.ToArray(), own, pid == Cable, token).ConfigureAwait(false)));
+            }
         }
-        token.ThrowIfCancellationRequested(); return output;
+        token.ThrowIfCancellationRequested(); var output = new List<DeviceStatus>();
+        foreach (var (pid, receiver, model, got) in read)
+        {
+            string key = KeyFor(model, pid); var present = read.Where(r => KeyFor(r.Model, r.Pid) == key).Select(r => r.Receiver).ToArray();
+            output.Add(new(KeyOf(key, receiver, present), DisplayName(model), got?.Level, got?.Charging ?? false, got is not null, Name, Kind: "mouse", Via: pid == Cable ? "USB cable" : "2.4 GHz receiver"));
+        }
+        return output;
     }
 }

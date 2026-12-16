@@ -6,7 +6,8 @@
   Wing (cable), A950 PRO Mg (cable) and 8K receiver. Not yet confirmed on hardware.
 - INCOTT mice (Ghero, G23, G23V2, G24, Zero 29, Zero 39) on their PixArt receiver and cable,
   read like the Wraith W1 under their own name. The level appears while the mouse is in use.
-  Not yet confirmed on hardware.
+  With two of these receivers plugged in (for example a Wraith and an INCOTT), each mouse is
+  read on its own receiver and gets its own icon. Not yet confirmed on hardware.
 
 ### Changed
 
