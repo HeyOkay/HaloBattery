@@ -180,8 +180,21 @@ Only read-only feature reads are sent. There is no charging byte in this protoco
 The same exchange reads the Quantum 360 (`0ecb:2115`), 610 (`205c`) and 810
 (`2069`) on interface 5: the 360 exposes `0x0001:0x0001`, while the 610 and 810
 are matched on whichever interface-5 collection Windows lists (the 810's is
-`ff13:0001`). Ids and collections are BatteryHub's `kHidv1Models` table; none of
-the three is verified here.
+`ff13:0001`). Ids and collections are BatteryHub's `kHidv1Models` table. The 360 and
+610 are not verified here; the 810's level is confirmed on hardware by the reporter of
+[#701](https://github.com/HeyOkay/HaloBattery/issues/701).
+
+The 810's receiver has no charging signal either. While the headset charges from the PC's own
+USB port, it also shows up as its own USB device, `0ecb:206a` "JBL Quantum 810" (interface 0,
+`000c:0001` and `ff13:0001`), next to the receiver (the #701 reporter's Diagnostics). While that
+id is listed, the 810's reading is shown as charging; `206a` is only looked for in the device
+list, never opened or asked. Without it the charging state stays unknown, since a wall charger
+leaves no trace on the PC. The rule applies only while exactly one 810 receiver is attached: the
+`206a` device carries nothing that ties it to a particular receiver, so with two receivers (counted
+as physical receivers, i.e. HID device instances, not as their collections) the charging state stays
+unknown and Diagnostics say why. **Confirmed on hardware** by the same reporter: with the test build the
+icon showed charging while the 810 charged from the PC's USB port and went back to "charging
+status unknown" after unplugging.
 
 ### JBL Quantum HIDV3 (520 / 650 / 850 / 950)
 

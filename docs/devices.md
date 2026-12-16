@@ -445,7 +445,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Jabra Evolve3 75 via Link 390](protocols.md#jabra-link-390-variant-and-evolve3-75-cable) | Link 390 adapter | Reported | Unverified |  |
 | [Jabra headsets via other Link 380 / Link 390 variants](protocols.md#jabra-link-380--link-390) | Link 380 / Link 390 adapter | Reported | Likely | Individual adapter and headset combinations unconfirmed. |
 | [JBL Quantum 350 Wireless](protocols.md#jbl-quantum-350-wireless) | 2.4 GHz receiver | Not reported | Unverified |  |
-| [JBL Quantum 360 / 610 / 810 Wireless](protocols.md#jbl-quantum-350-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
+| [JBL Quantum 360 / 610 / 810 Wireless](protocols.md#jbl-quantum-350-wireless) | 2.4 GHz receiver | Reported | Partial | Quantum 810 level and charging from the PC's USB port confirmed; with a wall charger the charging state stays unknown. |
 | [JBL Quantum 520 / 650 / 850 / 950 Wireless and X variants](protocols.md#jbl-quantum-hidv3-520--650--850--950) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [JBL Quantum 910 Wireless](protocols.md#jbl-quantum-910-wireless) | 2.4 GHz receiver | Not reported | Verified | Updates arrive as device events; quiet readings are shown stale. |
 | [Logitech ASTRO A20 X](protocols.md#logitech-g522-lightspeed-and-astro-a20-x) | LIGHTSPEED receiver | Reported | Unverified |  |

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Providers.Vendors;
 using HaloBattery.Core.Transport;
 
 namespace HaloBattery.Core.Providers.Generic;
@@ -286,12 +287,38 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                 if (group.EmitAll) continue;
                 if (first is null) { if (omitMissing) continue; AddMissing(result, group, count == 0 ? group.OnNoEligible : group.OnSilence, count != 0); continue; }
                 if (!group.CacheLastAnswer) Remember(group, firstBinding!, firstInfo, first);
-                result.Add(Status(group, firstBinding!, first, firstInfo));
+                result.Add(WithPresenceCharging(group, infos, collected, Status(group, firstBinding!, first, firstInfo)));
             }
             cancellationToken.ThrowIfCancellationRequested();
             return result;
         }
         finally { pollGate.Release(); }
+    }
+
+    /// <summary>#701: a reading counts as charging while one of the group's
+    /// <see cref="HidDeviceGroupDefinition.ChargingWhilePresent"/> ids is listed (infos hold only the
+    /// definition's vendors). That device is only looked for in the list; it is never opened or asked.
+    /// Only a reading reaches here: a headset that is off gives none, so it is never made charging.
+    /// The listed id says only that SOME headset of this model is on the cable, not which receiver it
+    /// belongs to, and the group publishes one receiver's reading (review on #828). So the rule applies
+    /// only while exactly one physical receiver is attached: <paramref name="receivers"/> are the group's
+    /// matching collections (binding pid + collection filter, e.g. the 810's interface 5), counted per
+    /// device instance in the HID path (<see cref="HyperXProvider.Stinger2Receiver"/>), which every
+    /// collection of one receiver interface shares. With two or more receivers the reading keeps its own
+    /// charging state (unknown for the 810).</summary>
+    private DeviceStatus WithPresenceCharging(HidDeviceGroupDefinition group, IReadOnlyList<HidDeviceInfo> infos, IReadOnlyList<Candidate> receivers, DeviceStatus status)
+    {
+        if (group.ChargingWhilePresent.Length == 0) return status;
+        var cable = infos.FirstOrDefault(info => group.ChargingWhilePresent.Contains(info.ProductId));
+        if (cable is null) return status;
+        int count = receivers.Select(candidate => HyperXProvider.Stinger2Receiver(candidate.Info.Path)).Distinct(StringComparer.Ordinal).Count();
+        if (count > 1)
+        {
+            Note($"{group.Name}: {cable.VendorId:x4}:{cable.ProductId:x4} is listed, but {count} receivers are attached and it can't be tied to one of them: charging left unknown");
+            return status;
+        }
+        Note($"{group.Name}: {cable.VendorId:x4}:{cable.ProductId:x4} is listed, so the headset is on the PC's USB cable: charging");
+        return status with { Charging = true, ChargingKnown = true };
     }
 
     private static void AddStatus(List<DeviceStatus> output, HidDeviceGroupDefinition group, DeviceStatus status)
