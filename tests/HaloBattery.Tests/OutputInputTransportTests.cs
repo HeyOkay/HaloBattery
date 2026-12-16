@@ -293,7 +293,7 @@ public sealed class OutputInputTransportTests
     [Theory]
     [InlineData(0)]
     [InlineData(0x18)]
-    public async Task AulaFullAndIncrementalFramesHaveSameLevelAndNoChargingField(int frameType)
+    public async Task AulaFullAndIncrementalFramesHaveSameLevelAndReadTheChargingFlag(int frameType)
     {
         var info = Info(0x0c45, 0xfefc, 0xff80, 1, product: "  F87 Pro V2C  ");
         var response = Packet(33, 0, 0x55, 0x10, (byte)frameType); response[26] = 96; response[27] = 2;
@@ -301,7 +301,10 @@ public sealed class OutputInputTransportTests
         script.Add(Send(false, Packet(33, 0, 0xaa, 0x10))); script.Add(Read(33, 100, response)); script.Add(Close());
         var test = new Replay(script);
         var status = Assert.Single(await test.Provider("aula").PollAsync());
-        Assert.Equal(96, status.Level); Assert.False(status.Charging); Assert.Equal("F87 Pro V2C", status.Name);
+        // Byte 27 (block byte 18 after the report id) is the HFD charging flag per OpenMouse keyboard-protocol
+        // src/aula/index.ts @53c81135 (facts only); before, no charging field was read and this frame showed
+        // not charging.
+        Assert.Equal(96, status.Level); Assert.True(status.Charging); Assert.Equal("F87 Pro V2C", status.Name);
         test.Complete();
     }
 

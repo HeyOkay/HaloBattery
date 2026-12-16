@@ -218,10 +218,12 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Keychron 1K Link mice (M1 / M2 / M2 mini / M3 / M3 mini / M6 / M7)](protocols.md#keychron-additions) | 1K receiver | Reported | Unverified |  |
 | [Keychron 4K Link mice](protocols.md#keychron-additions) | 4K receiver | Reported | Unverified |  |
 | [Keychron 8K mice on USB (M1 / M2 / M2 Mini / M3 / M3 Mini / M4 / M6 / M7)](protocols.md#mice-added-from-batterytray-other-brands) | USB cable | Reported | Unverified |  |
+| [Keychron G3 Air / LM7 Air](protocols.md#keychron-additions) | 8K receiver; USB cable | Reported | Unverified |  |
 | [Keychron G4 (Ultra-Link 8K)](protocols.md#keychron-ultra-link-8k-keychron-m5) | 8K receiver | Reported | Verified |  |
 | [Keychron Link-KM mouse](protocols.md#keychron-additions) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Keychron M6 8K (Ultra-Link 8K)](protocols.md#keychron-ultra-link-8k-keychron-m5) | 8K receiver | Reported | Verified |  |
 | [Keychron Nape Pro (Link-KM)](protocols.md#keychron-ultra-link-8k-keychron-m5) | 2.4 GHz receiver | Reported | Partial | M6 confirmed on Nape Pro receiver. |
+| [Keychron TurboLink 8K / Keychron Receiver / CANDYSIGN Link](protocols.md#keychron-additions) | 8K receiver | Reported | Unverified |  |
 | [Keychron Ultra-Link 8K / M5 (other models)](protocols.md#keychron-ultra-link-8k-keychron-m5) | 8K receiver; USB cable for M5 | Reported | Likely |  |
 | [Kysona M600](protocols.md#compx-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified | Receiver and cable have separate icons. |
 | [Kysona Uranus](protocols.md#ajazz-aj159-pro) | 2.4 GHz receiver | Not reported | Likely |  |
@@ -415,11 +417,13 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [AULA F108 Pro](protocols.md#aula-f108-pro) | 2.4 GHz receiver | Not reported | Partial | Earlier level confirmation; hardened path awaits retest. |
 | [AULA F75](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | Compatible Compx receiver | Reported | Unverified | Only the compatible receiver variant is read. |
 | [AULA F87 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard. |
-| [AULA F87 Pro V2C](protocols.md#aula-keyboards) | 2.4 GHz receiver | Not reported | Verified |  |
+| [AULA F87 Pro V2C](protocols.md#aula-keyboards) | 2.4 GHz receiver | Reported | Verified | Charging unconfirmed. |
 | [AULA F99 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard; charging unconfirmed. |
 | [AULA HERO 68 Air](protocols.md#aula-hero-68-air) | 2.4 GHz receiver | Reported | Unverified |  |
 | [CHERRY MX 2.0S Wireless](protocols.md#cherry-pixiu-75-and-mx-20s-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
 | [CHERRY MX 2.0S WL Pro](protocols.md#cherry-pixiu-75-and-mx-20s-wireless) | 2.4 GHz receiver or USB | Reported | Unverified | Receiver and cable are separate entries. |
+| [AULA HERO 68 XS](protocols.md#aula-hero-68-air) | USB cable | Reported | Unverified |  |
+| [AULA MINI60HE MAX](protocols.md#aula-keyboards) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [CHERRY MX 3.0S Wireless](protocols.md#cherry-mx-30s-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [CHERRY MX-LP 2.1 Compact Wireless](protocols.md#cherry-mx-lp-21-compact-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [CHERRY PIXIU 75](protocols.md#cherry-pixiu-75-and-mx-20s-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
