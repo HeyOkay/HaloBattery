@@ -64,7 +64,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
         return Guarded(() => PollCore(true, cancellationToken), cancellationToken);
     }
     public Task<byte[]?> QueryLegacyAsync(byte[] path, CancellationToken cancellationToken = default) => Guarded(() => QueryLegacy(path, false, cancellationToken), cancellationToken);
-    public Task<(int Level, bool? Charging)?> QueryBragiAsync(byte[] path, double deadline, int pid, CancellationToken cancellationToken = default) => Guarded(() => QueryBragi(path, deadline, pid, false, cancellationToken), cancellationToken);
+    public Task<(int Level, bool? Charging)?> QueryBragiAsync(byte[] path, double deadline, int pid, CancellationToken cancellationToken = default) => Guarded(() => QueryBragi(path, deadline, pid, false, cancellationToken) is { } got ? (got.Level, got.Charging) : ((int Level, bool? Charging)?)null, cancellationToken);
     public Task<(int Level, bool? Charging)?> QuerySabreV3Async(byte[] path, int pid, CancellationToken cancellationToken = default) => Guarded(() => QuerySabreV3(path, pid, cancellationToken), cancellationToken);
     public Task<(int Level, bool Charging)?> QueryVoidAsync(byte[] path, CancellationToken cancellationToken = default) => Guarded(() => QueryVoid(path, cancellationToken), cancellationToken);
     public Task<int?> QueryHs80UsbAsync(IReadOnlyList<HidDeviceInfo> infos, int target = 8, CancellationToken cancellationToken = default) => Guarded(() => QueryHs80Usb(infos, target, cancellationToken), cancellationToken);
@@ -123,7 +123,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
             result.Add(new("corsair:sabre-v3", SabreV3Pids[pid], got.Level, charging ?? false, true, Name,
                 Kind: "mouse", Via: pid == 0x2b43 ? "USB cable" : "2.4 GHz receiver", ChargingKnown: charging.HasValue));
         }
-        var found = new Dictionary<string, (int Level, bool Charging, string Name, string Kind)>(StringComparer.Ordinal);
+        var found = new Dictionary<string, (int Level, bool Charging, bool Known, string Name, string Kind)>(StringComparer.Ordinal);
         var slots = new List<DeviceStatus>();
         var present = infos.Select(i => Convert.ToHexString(i.Path)).ToHashSet(StringComparer.Ordinal);
         foreach (var gone in hubSlots.Keys.Where(path => !present.Contains(path)).ToArray()) hubSlots.Remove(gone);
@@ -143,11 +143,12 @@ public sealed partial class CorsairProvider : IDeviceProvider
                 // Slot 1 keeps the receiver's key; with a known product id it is named after the device itself.
                 var (shown, kind) = child is ushort c && BragiModel(c) is { } model ? model : (name, BragiKind(pid));
                 string key = BragiKey(pid); bool charge = got.Value.Charging ?? false;
-                if (!found.TryGetValue(key, out var old) || charge && !old.Charging) found[key] = (got.Value.Level, charge, shown, kind);
+                // An ambiguous charge answer (the same frame as a level answer, see BragiCharge) shows as charging not known.
+                if (!found.TryGetValue(key, out var old) || charge && !old.Charging) found[key] = (got.Value.Level, charge, !got.Value.ChargeAmbiguous, shown, kind);
                 break;
             }
         }
-        foreach (var (key, got) in found) result.Add(new(key, got.Name, got.Level, got.Charging, true, Name, Kind: got.Kind));
+        foreach (var (key, got) in found) result.Add(new(key, got.Name, got.Level, got.Charging, true, Name, Kind: got.Kind, ChargingKnown: got.Known));
         result.AddRange(slots);
         foreach (var (pid, model) in BragiCables)
         {

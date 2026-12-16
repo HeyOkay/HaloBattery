@@ -46,6 +46,10 @@ public sealed partial class AsusProvider : IDeviceProvider
     }
     private async ValueTask Delay(int milliseconds, CancellationToken token)
     { token.ThrowIfCancellationRequested(); await clock.DelayAsync(TimeSpan.FromMilliseconds(milliseconds), token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); }
+    /// <summary>The pause before a mouse's FF AA is resent (Ask in AsusProvider.Readers.cs).</summary>
+    public const int WakeRetryMilliseconds = 40;
+    // Ask runs synchronously on the poll's thread (its callers are synchronous); the injected clock keeps tests instant.
+    private void WakeDelay(CancellationToken token) => Delay(WakeRetryMilliseconds, token).AsTask().GetAwaiter().GetResult();
     private static byte[] Receive(IHidDevice dev, int length, int timeout, CancellationToken token)
     { token.ThrowIfCancellationRequested(); var r = dev.Read(length, timeout); token.ThrowIfCancellationRequested(); return r; }
     private int Send(IHidDevice dev, byte[] request, bool feature, CancellationToken token)

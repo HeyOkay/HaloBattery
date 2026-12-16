@@ -91,19 +91,31 @@ public sealed partial class AsusProvider
                 dev.SetNonBlocking(false); token.ThrowIfCancellationRequested();
             }
             catch (Exception e) when (IsIo(e)) { }
+            // Mouse requests only: on the first FF AA of this call, wait 40 ms and send the same request once more
+            // (the resend does not count as one of the three attempts). A mouse coming out of idle can NAK the
+            // command that woke it; if the resend is NAKed too, the mouse really is asleep or refusing, as before.
+            // OpenMouse-Project/mouse-protocol src/drivers/asus/hid.ts:124-128,243-255,272-275 @fbb6b751 (AGPL-3.0,
+            // facts only); its docs/asus-harpe-ace-mini.md "Sleep and refusals" marks the behaviour as captured.
+            bool wakeRetry = wanted is AsusReplyKind.Mouse or AsusReplyKind.OmniMouse;
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 try { Send(dev, Pad(request, length), false, token); }
                 catch (Exception e) when (IsIo(e)) { Note("    write: " + e.Message); return null; }
+                bool again = false;
                 for (int read = 0; read < 8; read++)
                 {
                     var response = Receive(dev, length, 300, token); if (response.Length == 0) break;
-                    if (IsError(Body(response, rid))) { Note("    reply: error " + Hex(response, 12) + " (not known, or asleep)"); return null; }
+                    if (IsError(Body(response, rid)))
+                    {
+                        if (wakeRetry) { wakeRetry = false; again = true; Note("    reply: error " + Hex(response, 12) + " (waking?); asking once more"); break; }
+                        Note("    reply: error " + Hex(response, 12) + " (not known, or asleep)"); return null;
+                    }
                     if (!Body(response, rid).Any(value => value != 0)) { Note("    reply: all zeros (off or asleep)"); return null; }
                     if (!Wanted(response, wanted)) continue;
                     Note("    reply: " + Hex(response, 12));
                     return response;
                 }
+                if (again) { WakeDelay(token); attempt--; }
             }
             Note($"    no reply with the {request[1]:x2} {request[2]:x2} echo");
             return null;

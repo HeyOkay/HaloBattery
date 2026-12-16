@@ -9,19 +9,27 @@ public sealed partial class CorsairProvider
     private static int? ParseBragiValue(byte[] frame, BragiParser parser) => parser switch
     {
         BragiParser.CableLevel => ParseBragiCable(frame), BragiParser.XtCableLevel => ParseBragiXtCable(frame),
-        BragiParser.Charge => ParseBragiCharge(frame) is bool c ? c ? 1 : 0 : null,
+        BragiParser.Charge => ParseBragiChargeState(frame) is int s ? s == 2 ? 0 : s : null,
         BragiParser.CableChargeState => ParseBragiChargeCableState(frame),
         BragiParser.XtCableCharge => ParseBragiXtCableCharge(frame) is bool c ? c ? 1 : 0 : null,
         _ => ParseBragi(frame)
     };
-    private int? AskBragi(IHidDevice dev, double window, BragiParser parser, CancellationToken token)
+    /// <summary>The number a Bragi answer carries before it is read as a level or a charge state. The answer names
+    /// no property, so a level answer and a charge answer with the same number are the same frame.</summary>
+    private static long? BragiRawValue(byte[] frame, BragiParser parser) => parser switch
     {
-        double deadline = Now() + window;
+        BragiParser.CableLevel or BragiParser.CableChargeState => ParseBragiCableRaw(frame),
+        BragiParser.XtCableLevel or BragiParser.XtCableCharge => XtCableRaw(frame),
+        _ => ParseBragiRaw(frame)
+    };
+    private int? AskBragi(IHidDevice dev, double window, BragiParser parser, out long? raw, CancellationToken token)
+    {
+        raw = null; double deadline = Now() + window;
         for (int i = 0; i < 96; i++)
         {
             token.ThrowIfCancellationRequested(); if (Now() >= deadline) return null;
             var r = Read(dev, 65, 500, token); if (r.Length == 0) continue;
-            Note("  reply: " + Hex(r)); if (ParseBragiValue(r, parser) is int value) return value;
+            Note("  reply: " + Hex(r)); if (ParseBragiValue(r, parser) is int value) { raw = BragiRawValue(r, parser); return value; }
         }
         return null;
     }
@@ -55,41 +63,49 @@ public sealed partial class CorsairProvider
             ReadWindow(dev, Math.Min(.8, Math.Max(0, deadline - Now())), entry.Label, token);
         }
     }
-    private bool? BragiCharge(IHidDevice dev, double deadline, int pid, int route, CancellationToken token)
+    /// <remarks>A charge answer carrying the same number as one of this read's level answers (1-3 tenths of a percent)
+    /// can be a late level answer: the frame does not say which property it answers. Charging is then left unknown
+    /// (<paramref name="ambiguous"/>: the row shows it as not known) and the level is kept; a real state at exactly
+    /// that level reads as unknown too (docs/protocols.md).</remarks>
+    private bool? BragiCharge(IHidDevice dev, double deadline, int pid, int route, long? firstLevelRaw, long? secondLevelRaw, out bool ambiguous, CancellationToken token)
     {
+        ambiguous = false;
         if (!HasCharge(pid) || Now() >= deadline) return null;
         if (!WriteBragi(dev, 0x10, route, pid, token)) return null;
         var parser = pid == 0x1bb5 ? BragiParser.CableChargeState : AnswersForItself(pid) && route == 8 ? BragiParser.XtCableCharge : BragiParser.Charge;
-        var state = AskBragi(dev, Math.Min(3, deadline - Now()), parser, token);
-        return state is null ? null : pid == 0x1bb5 ? state == 1 : state != 0;
+        var state = AskBragi(dev, Math.Min(3, deadline - Now()), parser, out long? raw, token);
+        if (state is not null && raw is long value && (value == firstLevelRaw || value == secondLevelRaw))
+        { Note($"  the charge answer ({value}) is the same frame as a level answer - charging left unknown"); ambiguous = true; return null; }
+        return state is null ? null : pid == 0x1bb5 ? state == 1 : state == 3 && !ChargedIsCharging(pid) ? null : state != 0;
     }
     /// <param name="after">Runs on the same handle once slot 1 has been asked (true when it gave a reading),
     /// also when it stayed silent or disagreed; not after a refused write or an I/O error.</param>
-    private (int Level, bool? Charging)? QueryBragi(byte[] path, double deadline, int pid, bool diagnostic, CancellationToken token, Action<IHidDevice, bool>? after = null)
+    private (int Level, bool? Charging, bool ChargeAmbiguous)? QueryBragi(byte[] path, double deadline, int pid, bool diagnostic, CancellationToken token, Action<IHidDevice, bool>? after = null)
     {
         IHidDevice? dev = null;
         try
         {
             token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); Drain(dev, diagnostic, token);
             if (pid == 0x0a40) BragiSession(dev, deadline, pid, token);
-            var routes = Routes(pid); int? first = null; int route = routes[0]; BragiParser parser = BragiParser.Level;
+            var routes = Routes(pid); int? first = null; long? firstRaw = null; int route = routes[0]; BragiParser parser = BragiParser.Level;
             foreach (int candidate in routes)
             {
                 route = candidate; if (!WriteBragi(dev, 15, route, pid, token)) return null;
                 parser = AnswersForItself(pid) && route == 8 ? BragiParser.XtCableLevel : pid == 0x1bb5 ? BragiParser.CableLevel : BragiParser.Level;
-                first = AskBragi(dev, Math.Min(6, deadline - Now()), parser, token); if (first is not null) break;
+                first = AskBragi(dev, Math.Min(6, deadline - Now()), parser, out firstRaw, token); if (first is not null) break;
             }
-            (int Level, bool? Charging)? got = null;
+            (int Level, bool? Charging, bool ChargeAmbiguous)? got = null;
             if (first is null) Note("  no battery answer");
             else
             {
                 if (!WriteBragi(dev, 15, route, pid, token)) return null;
-                int? second = AskBragi(dev, Math.Min(3, deadline - Now()), parser, token);
+                int? second = AskBragi(dev, Math.Min(3, deadline - Now()), parser, out long? secondRaw, token);
                 if (second is not null && second != first) Note($"  the two answers disagree ({first} % / {second} %) - refused");
                 else
                 {
                     if (second is null) Note("  (the confirming ask stayed silent; taking the single reading)");
-                    got = (first.Value, BragiCharge(dev, deadline, pid, route, token));
+                    bool? charging = BragiCharge(dev, deadline, pid, route, firstRaw, secondRaw, out bool ambiguous, token);
+                    got = (first.Value, charging, ambiguous);
                 }
             }
             if (after is not null)
