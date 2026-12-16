@@ -50,35 +50,49 @@ internal readonly record struct WidgetTaskbar(nint Shell, int Right, int Top, in
     internal void StackChild(nint window)
     {
         nint content = FindWindowExW(Shell, 0, "Windows.UI.Composition.DesktopWindowContentBridge", null);
-        if (content == 0)
-        {
-            if (GetWindow(Shell, 5) != window) PlaceChild(window, 0); // GW_CHILD
-            return;
-        }
-        EnsureAboveContent(window, content, static h => GetWindow(h, 3), PlaceChild); // GW_HWNDPREV
+        if (content == 0) return;
+        // While Quick Settings is open, GetWindow(GW_HWNDPREV) can return
+        // NULL for every sibling. Walking from the taskbar's first child
+        // still gives the actual order without fighting other widgets.
+        EnsureAboveContent(Shell, window, content,
+            static (shell, after) => FindWindowExW(shell, after, null, null), PlaceChild);
     }
 
     private static void PlaceChild(nint window, nint after) =>
         SetWindowPos(window, after, 0, 0, 0, 0, 0x0013); // NOMOVE | NOSIZE | NOACTIVATE
 
-    internal static void EnsureAboveContent(nint window, nint content,
-        Func<nint, nint> previous, Action<nint, nint> place)
+    internal static void EnsureAboveContent(nint shell, nint window, nint content,
+        Func<nint, nint, nint> next, Action<nint, nint> place)
     {
-        bool IsAbove(nint sibling)
+        bool IsBehind(out nint anchor)
         {
-            // Bound the walk in case Explorer reorders siblings while we read them.
-            for (int i = 0; sibling != 0 && i < 64; i++, sibling = previous(sibling))
-                if (sibling == window) return true;
+            anchor = 0;
+            nint previous = 0;
+            bool sawContent = false;
+            // Only a complete, positive observation warrants a move. Explorer
+            // may recreate or reorder children partway through the walk.
+            for (int i = 0; i < 64; i++)
+            {
+                nint child = next(shell, previous);
+                if (child == 0 || child == previous) return false;
+                if (child == window) return sawContent;
+                if (child == content)
+                {
+                    if (sawContent) return false;
+                    sawContent = true;
+                    anchor = previous;
+                }
+                previous = child;
+            }
             return false;
         }
 
-        nint anchor = previous(content);
-        if (IsAbove(anchor)) return;
+        if (!IsBehind(out nint anchor)) return;
         place(window, anchor);
 
         // A sibling can disappear or move during placement. Verify the actual
         // order before falling back to HWND_TOP within the taskbar's children.
-        if (anchor != 0 && !IsAbove(previous(content))) place(window, 0);
+        if (anchor != 0 && IsBehind(out _)) place(window, 0);
     }
 
     // Insert directly above the shell, preserving Start, popups and other
@@ -94,7 +108,7 @@ internal readonly record struct WidgetTaskbar(nint Shell, int Right, int Top, in
     [DllImport("user32", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern nint FindWindowW(string cls, string? name);
     [DllImport("user32", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern nint FindWindowExW(nint parent, nint after, string cls, string? name);
+    private static extern nint FindWindowExW(nint parent, nint after, string? cls, string? name);
     [DllImport("user32")] private static extern bool IsWindowVisible(nint hwnd);
     [DllImport("user32", ExactSpelling = true)] private static extern unsafe int GetClassNameW(nint hwnd, char* buffer, int length);
 }
