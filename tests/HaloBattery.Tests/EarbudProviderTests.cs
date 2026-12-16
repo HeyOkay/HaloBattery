@@ -15,23 +15,35 @@ internal sealed class BudsRig : IAsyncDisposable
     public double T = 1000;
     public readonly FakeBleWatcherApi Api = new();
     public readonly BleAdvertisementHub Hub;
+    public readonly ConnectedBluetoothDevices Connected;
     public readonly AdvertBudsProvider Provider;
     private readonly List<BackgroundDeviceUpdate> published = [];
     private CancellationTokenSource cancel = new();
     private Task? watch;
 
-    private BudsRig(Func<BleAdvertisementHub, Func<double>, AdvertBudsProvider> create)
+    private BudsRig(Func<BleAdvertisementHub, Func<double>, ConnectedBluetoothDevices, AdvertBudsProvider> create)
     {
         Hub = new(Api);
-        Provider = create(Hub, () => T);
+        Connected = new(() => T);
+        Provider = create(Hub, () => T, Connected);
     }
 
+    /// <summary>The Bluetooth reader's list of devices connected to this PC, with an Apple
+    /// product id per device (null: not an Apple device).</summary>
+    public void Connect(params ushort?[] products) => Connected.Publish(products.Select((product, i) =>
+        new ConnectedBluetoothDevice("A0B1C2D3E4" + i.ToString("X2", System.Globalization.CultureInfo.InvariantCulture), "My device " + i, "headset", true, product)));
+
     // Quiet republish and coalesce: after its first publication the watch loop projects nothing
-    // by itself, so a test reads the state deterministically through Project().
-    public static BudsRig AirPods(TimeSpan? republish = null, TimeSpan? coalesce = null, TimeSpan? listenFirst = null) =>
-        new((hub, clock) => new AirPodsProvider(hub, clock, listenFirst ?? TimeSpan.Zero, republish ?? Quiet, coalesce ?? Quiet));
+    // by itself, so a test reads the state deterministically through Project(). The user's own
+    // AirPods 3 (0x2013, the model of Capture) are connected unless a test says otherwise.
+    public static BudsRig AirPods(TimeSpan? republish = null, TimeSpan? coalesce = null, TimeSpan? listenFirst = null, bool connected = true)
+    {
+        var rig = new BudsRig((hub, clock, list) => new AirPodsProvider(hub, clock, listenFirst ?? TimeSpan.Zero, republish ?? Quiet, coalesce ?? Quiet, list));
+        if (connected) rig.Connect(0x2013);
+        return rig;
+    }
     public static BudsRig FastPair() =>
-        new((hub, clock) => new FastPairProvider(hub, clock, TimeSpan.Zero, Quiet, Quiet));
+        new((hub, clock, _) => new FastPairProvider(hub, clock, TimeSpan.Zero, Quiet, Quiet));
 
     public IReadOnlyList<BackgroundDeviceUpdate> Published { get { lock (published) return published.ToArray(); } }
     public Task? Watch => watch;
@@ -214,6 +226,7 @@ public sealed class EarbudProviderTests
         Assert.Equal(1, rig.Api.MaxRunning);
         late(FakeBleWatcherApi.Apple(Capture));                        // still not let in
         Assert.Empty(rig.Rows());
+        rig.Connect(0x2013);                                           // the Bluetooth reader's next list
         rig.Hear(Capture);                                             // the new watcher's
         Assert.Equal([("airpods:2013", "AirPods 3", 80, false, true)], rig.Rows());
     }
@@ -311,8 +324,200 @@ public sealed class EarbudProviderTests
         await rig.StartAsync();                                        // and on again: nothing heard yet
         Assert.Empty(rig.Published[^1].Statuses);
         Assert.Empty(rig.Rows());
+        rig.Connect(0x2013);                                           // the Bluetooth reader's next list
         rig.Hear(Capture);                                             // only what it hears from now on
         Assert.Equal([("airpods:2013", "AirPods 3", 80, false, true)], rig.Rows());
+    }
+
+    // ---- only your own AirPods: BatteryTray's rule (qu1ncky/BatteryTray
+    // src/providers/bluetooth/windows.rs @0d0cb99): advertisements count only while AirPods of the
+    // same model are connected to this PC
+
+    [Fact]
+    public async Task AStrangersAirPodsMakeNoEntryWhileNoAirPodsAreConnectedHere()
+    {
+        await using var rig = BudsRig.AirPods(connected: false);
+        await rig.StartAsync();
+        rig.Hear(Capture);                                             // no list yet (Bluetooth type off)
+        Assert.Empty(rig.Rows());
+        Assert.Contains("[AirPods] no recent list of Bluetooth devices connected to this PC (the Bluetooth device type is off or has not read yet); nothing is shown", rig.Diagnostics);
+        Assert.Contains("[AirPods] no recent list of Bluetooth devices connected to this PC (the Bluetooth device type is off or has not read yet): 1 advertisement(s) ignored", rig.Diagnostics);
+        rig.Connect(null, 0x200A);                                     // a mouse, and AirPods Max: no earbud model
+        rig.Hear(Capture);
+        rig.Hear(Capture, rssi: -40);
+        Assert.Empty(rig.Rows());
+        Assert.Contains("[AirPods] no AirPods connected to this PC; advertisements are shown only for a model connected here", rig.Diagnostics);
+        Assert.Contains("[AirPods] AirPods 3 heard, but no AirPods 3 connected to this PC: 2 advertisement(s) ignored", rig.Diagnostics);
+        Assert.Empty(rig.Published.SelectMany(update => update.Statuses));
+    }
+
+    [Fact]
+    public async Task YourOwnConnectedAirPodsMakeAnEntry()
+    {
+        await using var rig = BudsRig.AirPods(connected: false);
+        await rig.StartAsync();
+        rig.Connect(null, 0x2013);
+        rig.Hear(Capture);
+        Assert.Equal([("airpods:2013", "AirPods 3", 80, false, true)], rig.Rows());
+        Assert.Contains("[AirPods] connected to this PC: AirPods 3", rig.Diagnostics);
+    }
+
+    [Fact]
+    public async Task AirPodsOfAnotherModelThanTheConnectedOnesMakeNoEntry()
+    {
+        await using var rig = BudsRig.AirPods(connected: false);
+        await rig.StartAsync();
+        rig.Connect(0x2014);                                           // your AirPods Pro 2
+        rig.Hear(Capture, rssi: -40);                                  // someone's AirPods 3, close by
+        Assert.Empty(rig.Rows());
+        Assert.Contains("[AirPods] AirPods 3 heard, but no AirPods 3 connected to this PC: 1 advertisement(s) ignored", rig.Diagnostics);
+        rig.Hear(Message(model: 0x2014, pods: 0x66), rssi: -55);       // yours
+        Assert.Equal([("airpods:2014", "AirPods Pro 2", 60, false, true)], rig.Rows());
+        Assert.Contains("[AirPods] connected to this PC: AirPods Pro 2", rig.Diagnostics);
+    }
+
+    [Fact]
+    public async Task AfterYourAirPodsDisconnectNothingNewIsLetInAndTheLastReadingGreysThenGoes()
+    {
+        await using var rig = BudsRig.AirPods();
+        await rig.StartAsync();
+        rig.Hear(Message(status: 0x75, pods: 0x99, flags: 0x76));      // yours, in the open case
+        Assert.Equal([("airpods:2013", "AirPods 3", 90, true, true), ("airpods:2013:case", "AirPods 3 case", 60, true, true)], rig.Rows());
+        rig.T += 10;
+        rig.Connect();                                                 // disconnected from this PC
+        rig.Hear(Capture);                                             // 80 %: no longer let in
+        Assert.Equal([("airpods:2013", "AirPods 3", 90, true, true), ("airpods:2013:case", "AirPods 3 case", 60, true, true)], rig.Rows());
+        rig.T += 51;                                                   // 61 s after the last reading kept
+        Assert.Equal([("airpods:2013", "AirPods 3", 90, false, false), ("airpods:2013:case", "AirPods 3 case", 60, false, false)], rig.Rows());
+        rig.T += 1800;
+        Assert.Empty(rig.Rows());
+    }
+
+    [Fact]
+    public async Task AListOfConnectedDevicesOlderThanFourMinutesCountsAsNone()
+    {
+        await using var rig = BudsRig.AirPods();                       // listed at T = 1000
+        await rig.StartAsync();
+        rig.T += 240;
+        rig.Hear(Message(pods: 0x55));
+        Assert.Equal([("airpods:2013", "AirPods 3", 50, false, true)], rig.Rows());
+        rig.T += 1;
+        rig.Hear(Message(pods: 0x44));                                 // 241 s old: ignored
+        Assert.Equal([("airpods:2013", "AirPods 3", 50, false, true)], rig.Rows());
+        Assert.Contains("[AirPods] no recent list of Bluetooth devices connected to this PC (the Bluetooth device type is off or has not read yet); nothing is shown", rig.Diagnostics);
+        rig.Connect(0x2013);
+        rig.Hear(Message(pods: 0x44));
+        Assert.Equal([("airpods:2013", "AirPods 3", 40, false, true)], rig.Rows());
+    }
+
+    [Fact]
+    public async Task AfterForgettingTheListFromBeforeIsNotTrustedUntilANewerOne()
+    {
+        // Sleep or turning the type off: the earbuds may have gone while the PC slept, so the
+        // list read before is not used again.
+        await using var rig = BudsRig.AirPods();
+        rig.Provider.ForgetReadings();
+        await rig.StartAsync();
+        rig.Hear(Capture);
+        Assert.Empty(rig.Rows());
+        Assert.Contains("[AirPods] no recent list of Bluetooth devices connected to this PC (the Bluetooth device type is off or has not read yet); nothing is shown", rig.Diagnostics);
+        rig.Connect(0x2013);
+        rig.Hear(Capture);
+        Assert.Equal([("airpods:2013", "AirPods 3", 80, false, true)], rig.Rows());
+    }
+
+    /// <summary>Holds the next advertisement on the watcher's thread after it is decoded and before
+    /// it is checked and kept, until the test releases it.</summary>
+    private static (TaskCompletionSource Reached, TaskCompletionSource Release) HoldNextAdvertisement(BudsRig rig)
+    {
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Provider.BeforeKeeping = () =>
+        {
+            rig.Provider.BeforeKeeping = null;
+            reached.SetResult();
+            release.Task.Wait(TimeSpan.FromSeconds(10));
+        };
+        return (reached, release);
+    }
+
+    [Fact]
+    public async Task AnAdvertisementInFlightWhenReadingsAreForgottenIsNotKeptFromTheListBefore()
+    {
+        // Review on #836: the connected-model check ran before the reader's lock, so an
+        // advertisement could pass it, ForgetReadings (sleep, the type turned off) could clear
+        // everything and stop trusting the list, and the advertisement was then kept anyway from
+        // the list read before. The check now runs under the lock, after the forget.
+        await using var rig = BudsRig.AirPods();
+        await rig.StartAsync();
+        var (reached, release) = HoldNextAdvertisement(rig);
+        var hear = Task.Run(() => rig.Hear(Capture));                  // Windows' thread
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));         // decoded, not yet kept
+        rig.Provider.ForgetReadings();                                 // the PC goes to sleep
+        release.SetResult();
+        await hear.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Empty(rig.Rows());
+        Assert.Contains("[AirPods] no recent list of Bluetooth devices connected to this PC (the Bluetooth device type is off or has not read yet): 1 advertisement(s) ignored", rig.Diagnostics);
+    }
+
+    [Fact]
+    public async Task AnAdvertisementInFlightIsCheckedAgainstTheListWhenItIsKept()
+    {
+        await using var rig = BudsRig.AirPods();
+        await rig.StartAsync();
+        var (reached, release) = HoldNextAdvertisement(rig);           // no forget: your AirPods as usual
+        var hear = Task.Run(() => rig.Hear(Message(pods: 0x77)));
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        release.SetResult();
+        await hear.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal([("airpods:2013", "AirPods 3", 70, false, true)], rig.Rows());
+        (reached, release) = HoldNextAdvertisement(rig);
+        hear = Task.Run(() => rig.Hear(Capture));
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        rig.Provider.ForgetReadings();                                 // sleep ...
+        rig.Connect(0x2013);                                           // ... and the Bluetooth reader's newer list
+        release.SetResult();
+        await hear.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal([("airpods:2013", "AirPods 3", 80, false, true)], rig.Rows());
+    }
+
+    [Theory]
+    [InlineData(@"BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&2014\7&2B2A3C4D&0&A0B1C2D3E4F5_C00000000", 0x2014)]
+    [InlineData(@"bthenum\{0000111e-0000-1000-8000-00805f9b34fb}_vid&0001004c_pid&200e\7&1&0&a0b1c2d3e4f5_c00000000", 0x200E)]
+    [InlineData(@"BTHENUM\{00001124-0000-1000-8000-00805F9B34FB}_VID&000205AC_PID&030D\7&1&0&A0B1C2D3E4F5_C00000000", null)]   // Apple's USB vendor id
+    [InlineData(@"BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_LOCALMFG&0002\7&1&0&A0B1C2D3E4F5_C00000000", null)]
+    [InlineData(@"BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&20\7&1", null)]
+    [InlineData(@"BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&20145\7&1", null)]
+    [InlineData(@"BTHENUM\DEV_A0B1C2D3E4F5\7&1", null)]
+    public void TheAppleProductComesFromTheDeviceIdRecordInTheInstanceId(string instanceId, int? product) =>
+        Assert.Equal(product is int value ? (ushort?)value : null, BluetoothPnpProvider.AppleProductOf(instanceId));
+
+    [Fact]
+    public void TheBluetoothReaderListsTheAppleProductOfEachConnectedDevice()
+    {
+        var board = new ConnectedBluetoothDevices(() => 5);
+        new BluetoothPnpProvider(connectedDevices: board).HandleSnapshot(new BluetoothSnapshot([
+            // a profile node first, then the root node without the record: the product id stays
+            new BluetoothNode(@"BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&2014\7&2B2A3C4D&0&A0B1C2D3E4F5_C00000000", "My AirPods Pro", "OK", null, true),
+            new BluetoothNode(@"BTHENUM\DEV_A0B1C2D3E4F5\1", "My AirPods Pro", "OK", null, true),
+            new BluetoothNode(@"BTHENUM\DEV_223344556677\1", "Speaker", "OK", null, true),
+            new BluetoothNode(@"BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_LOCALMFG&0002\7&1&0&223344556677_C00000000", "Speaker", "OK", null, true)], []));
+        Assert.Equal(new (string, ushort?)[] { ("223344556677", null), ("A0B1C2D3E4F5", 0x2014) },
+            board.Latest!.Devices.OrderBy(d => d.Address, StringComparer.Ordinal).Select(d => (d.Address, d.AppleProduct)));
+    }
+
+    [Fact]
+    public async Task TheRegistryGivesTheAirPodsReaderTheBluetoothReadersList()
+    {
+        var bluetooth = Substitute.For<IBluetoothSnapshotSource>();
+        bluetooth.ReadAsync(default).ReturnsForAnyArgs(new BluetoothSnapshot([
+            new BluetoothNode(@"BTHENUM\DEV_A0B1C2D3E4F5\1", "My AirPods Pro", "OK", null, true),
+            new BluetoothNode(@"BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&2014\7&2B2A3C4D&0&A0B1C2D3E4F5_C00000000", "My AirPods Pro", "OK", null, true)], []));
+        var providers = ProviderRegistry.Create(hid: Substitute.For<IHidTransport>(), bluetooth: bluetooth);
+        await providers.OfType<BluetoothPnpProvider>().Single().PollAsync();
+        var airPods = providers.OfType<AirPodsProvider>().Single();
+        airPods.Project();
+        Assert.Contains("[AirPods] connected to this PC: AirPods Pro 2", airPods.Diagnostics);
     }
 
     // ---- Fast Pair
@@ -376,11 +581,20 @@ public sealed class EarbudProviderTests
 
     // ---- the coordinator's lease: off means no watcher
 
+    private static readonly ConnectedBluetoothDevice MyAirPods3 = new("A0B1C2D3E4F5", "My AirPods", "headset", true, 0x2013);
+
+    private static ConnectedBluetoothDevices ConnectedAirPods3()
+    {
+        var connected = new ConnectedBluetoothDevices();
+        connected.Publish([MyAirPods3]);
+        return connected;
+    }
+
     private static (PollingCoordinator Polling, FakeBleWatcherApi Api, BleAdvertisementHub Hub, AirPodsProvider AirPods, FastPairProvider FastPair) Coordinated()
     {
         var api = new FakeBleWatcherApi();
         var hub = new BleAdvertisementHub(api);
-        var airPods = new AirPodsProvider(hub, listenFirst: TimeSpan.Zero, republish: BudsRig.Quiet, coalesce: TimeSpan.Zero);
+        var airPods = new AirPodsProvider(hub, listenFirst: TimeSpan.Zero, republish: BudsRig.Quiet, coalesce: TimeSpan.Zero, connected: ConnectedAirPods3());
         var fastPair = new FastPairProvider(hub, listenFirst: TimeSpan.Zero, republish: BudsRig.Quiet, coalesce: TimeSpan.Zero);
         return (new PollingCoordinator([new(airPods), new(fastPair)]), api, hub, airPods, fastPair);
     }
@@ -458,7 +672,8 @@ public sealed class EarbudProviderTests
         // with no new advertisement, the restarted watch shows nothing from before.
         var api = new FakeBleWatcherApi { FailStart = new IOException("The Bluetooth LE advertisement watcher is aborted (Bluetooth off?).") };
         var hub = new BleAdvertisementHub(api);
-        var airPods = new AirPodsProvider(hub, listenFirst: TimeSpan.FromSeconds(5), republish: BudsRig.Quiet, coalesce: TimeSpan.Zero);
+        var connected = ConnectedAirPods3();
+        var airPods = new AirPodsProvider(hub, listenFirst: TimeSpan.FromSeconds(5), republish: BudsRig.Quiet, coalesce: TimeSpan.Zero, connected: connected);
         var time = new Seconds();
         using var polling = new PollingCoordinator([new(airPods)], time);
         for (int failed = 1; failed <= 3; failed++)
@@ -482,6 +697,7 @@ public sealed class EarbudProviderTests
         await polling.PollOnceAsync();                                 // a new watch and its first publication
         await FakeBleWatcherApi.Until(() => api.Runs == 5 && hub.Listening, "the new watch");
         Assert.DoesNotContain(polling.Snapshot.Statuses, s => s.Key.StartsWith("airpods", StringComparison.Ordinal));
+        connected.Publish([MyAirPods3]);                               // the Bluetooth reader's next list
         api.Hear(FakeBleWatcherApi.Apple(Capture));
         await FakeBleWatcherApi.Until(() => polling.Snapshot.Statuses.Any(s => s.Key == "airpods:2013" && s.Level == 80), "the new reading");
         polling.SetProviderEnabled("airpods", false);
@@ -497,7 +713,7 @@ public sealed class EarbudProviderTests
         // must not bring them back as stale rows either.
         var api = new FakeBleWatcherApi { FailStart = new IOException("The Bluetooth LE advertisement watcher is aborted (Bluetooth off?).") };
         var hub = new BleAdvertisementHub(api);
-        var airPods = new AirPodsProvider(hub, listenFirst: TimeSpan.FromSeconds(5), republish: BudsRig.Quiet, coalesce: TimeSpan.Zero);
+        var airPods = new AirPodsProvider(hub, listenFirst: TimeSpan.FromSeconds(5), republish: BudsRig.Quiet, coalesce: TimeSpan.Zero, connected: ConnectedAirPods3());
         var time = new Seconds();
         using var polling = new PollingCoordinator([new(airPods)], time);
         for (int failed = 1; failed <= 3; failed++)

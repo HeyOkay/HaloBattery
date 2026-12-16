@@ -151,7 +151,9 @@ back, while the ring fades, slides and scales through native Composition animati
   The two earbud readers are off by default, each with its own warning and toggle:
   turned on, the app listens for the battery the earbuds broadcast over Bluetooth
   LE (earbuds and case; AirPods in 10% steps), and earbuds of the same kind nearby
-  can show instead of yours. While both are off, no Bluetooth LE scan runs.
+  can show instead of yours. AirPods are shown only while AirPods of the same model
+  are connected to this PC (the Bluetooth device type has to be on); without them,
+  nearby AirPods never show. While both are off, no Bluetooth LE scan runs.
   The HUAWEI FreeBuds reader, also off by default with its own warning and toggle,
   asks FreeBuds connected to this PC for each earbud and the case over Bluetooth, at
   most every 5 minutes; Windows' own single-level entry for them is then hidden.

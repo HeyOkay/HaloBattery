@@ -273,7 +273,7 @@
     "rename.title": "Halo Battery - Zmiana nazwy",
     "settings.about": "O aplikacji",
     "settings.advanced": "Zaawansowane",
-    "settings.airpods_hint": "Pokazuje s\u0142uchawki AirPods i etui na podstawie poziomu baterii, kt\u00f3ry rozg\u0142aszaj\u0105 przez Bluetooth, w krokach co 10%. Tylko nas\u0142uchuje; zamiast Twoich mog\u0105 pojawi\u0107 si\u0119 pobliskie AirPods tego samego modelu.",
+    "settings.airpods_hint": "Pokazuje s\u0142uchawki AirPods i etui na podstawie poziomu baterii, kt\u00f3ry rozg\u0142aszaj\u0105 przez Bluetooth, w krokach co 10%, tylko gdy AirPods tego modelu s\u0105 po\u0142\u0105czone z tym komputerem. Tylko nas\u0142uchuje; zamiast Twoich nadal mog\u0105 pojawi\u0107 si\u0119 inne pobliskie AirPods tego samego modelu.",
     "settings.all_devices": "Wszystkie urz\u0105dzenia",
     "settings.appearance": "Wygl\u0105d",
     "settings.application": "Aplikacja",

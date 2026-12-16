@@ -64,6 +64,12 @@ advertisements are never written to settings, history, logs or diagnostics, sinc
 the earbuds heard may be a bystander's. Turning a reader off stops listening and
 forgets what it heard.
 
+The AirPods reader keeps an advertisement only while AirPods of the same model are
+connected to this PC. It takes the model from the Bluetooth reader's list of
+connected devices (the product id Windows records when AirPods pair, part of the
+Bluetooth device names the Bluetooth reader already reads), so it asks Windows for
+nothing more. With no AirPods connected, nearby AirPods are ignored.
+
 The HUAWEI FreeBuds reader is off by default too. Turned on, it connects only to
 earbuds that Windows reports as connected to this PC and are named FreeBuds or
 HUAWEI, at most once every 5 minutes, and sends them one battery request; nothing

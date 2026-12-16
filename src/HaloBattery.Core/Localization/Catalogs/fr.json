@@ -267,7 +267,7 @@
     "rename.title": "Halo Battery - Renommer",
     "settings.about": "\u00c0 propos",
     "settings.advanced": "Avanc\u00e9",
-    "settings.airpods_hint": "Affiche les \u00e9couteurs AirPods et leur bo\u00eetier \u00e0 partir de la batterie qu\u2019ils diffusent en Bluetooth, par paliers de 10 %. \u00c9coute seulement ; des AirPods du m\u00eame mod\u00e8le \u00e0 proximit\u00e9 peuvent appara\u00eetre \u00e0 la place des v\u00f4tres.",
+    "settings.airpods_hint": "Affiche les \u00e9couteurs AirPods et leur bo\u00eetier \u00e0 partir de la batterie qu\u2019ils diffusent en Bluetooth, par paliers de 10 %, uniquement tant que des AirPods de ce mod\u00e8le sont connect\u00e9s \u00e0 ce PC. \u00c9coute seulement ; d\u2019autres AirPods du m\u00eame mod\u00e8le \u00e0 proximit\u00e9 peuvent encore appara\u00eetre \u00e0 la place des v\u00f4tres.",
     "settings.all_devices": "Tous les appareils",
     "settings.appearance": "Apparence",
     "settings.application": "Application",

@@ -267,7 +267,7 @@
     "rename.title": "Halo Battery - Renomear",
     "settings.about": "Sobre",
     "settings.advanced": "Avan\u00e7ado",
-    "settings.airpods_hint": "Mostra os fones AirPods e o estojo a partir da bateria que eles transmitem por Bluetooth, em passos de 10%. Apenas escuta; AirPods do mesmo modelo por perto podem aparecer no lugar dos seus.",
+    "settings.airpods_hint": "Mostra os fones AirPods e o estojo a partir da bateria que eles transmitem por Bluetooth, em passos de 10%, apenas enquanto AirPods desse modelo estiverem conectados a este PC. Apenas escuta; outros AirPods do mesmo modelo por perto ainda podem aparecer no lugar dos seus.",
     "settings.all_devices": "Todos os dispositivos",
     "settings.appearance": "Apar\u00eancia",
     "settings.application": "Aplicativo",

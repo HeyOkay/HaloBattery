@@ -502,7 +502,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 
 | Device | Connection | Charging | Status | Notes |
 |---|---|---|---|---|
-| [AirPods, AirPods Pro (experimental)](protocols.md#airpods-experimental) | Bluetooth LE advertisement, listen only | Reported | Unverified | Off until turned on in Settings > Advanced. Earbuds and case in 10% steps; AirPods of the same model nearby can show instead of yours. |
+| [AirPods, AirPods Pro (experimental)](protocols.md#airpods-experimental) | Bluetooth LE advertisement, listen only | Reported | Unverified | Off until turned on in Settings > Advanced. Earbuds and case in 10% steps, shown only while AirPods of that model are connected to this PC; another pair of the same model nearby can still show instead of yours. |
 | [AKG N9 Hybrid](protocols.md#akg) | USB-C receiver | Not reported | Unverified |  |
 | [Akko Verge S9 Ultra](protocols.md#akko-verge-s9-ultra) | 2.4 GHz receiver; USB cable | USB-inferred | Verified |  |
 | [Alienware AW920H](protocols.md#alienware-aw920h) | 2.4 GHz receiver | Reported | Unverified |  |
