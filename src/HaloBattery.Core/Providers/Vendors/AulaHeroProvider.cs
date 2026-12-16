@@ -25,6 +25,11 @@ namespace HaloBattery.Core.Providers.Vendors;
 // The flags byte follows OpenMouse-Project/keyboard-protocol src/aula/index.ts and src/aula/transport.ts @53c81135
 // (AGPL-3.0, facts only), which tested the 87 00 read on a HERO 68 XS over this receiver: any bit of the high
 // nibble means charging, any bit of the low nibble means full (shown as charging and full).
+// The same keyboard on its USB cable (372E:103E, same FF60:0061 collection on interface 2, per that source's
+// docs/aula-support.md, hardware-tested there) takes the same V3 message unfragmented: one 64-byte report
+// 09 87 00 00 01 00 00 .. <sum> whose last byte is FF - sum of bytes 0..62, answered by 09 87 00 00 01 00 02
+// <level> <flags> .. <sum> (or a pushed 09 FE 05 <level> <flags>). The cable keeps its own icon and is asked
+// next to the receiver, never instead of it.
 // A silent keyboard keeps its last level greyed as asleep, tied to the receiver collection it was read
 // from: a successful enumeration without that path (receiver gone or another one in its place) drops it.
 public sealed class AulaHeroProvider : IDeviceProvider
@@ -33,6 +38,9 @@ public sealed class AulaHeroProvider : IDeviceProvider
     public const int FrameLength = 20, DeadlineMs = 1000, ResendMs = 150;
     public const double AsleepKeepSeconds = 1800;
     public const string Key = "aula:372e:106c", DisplayName = "AULA HERO 68 Air";
+    public const ushort CableProductId = 0x103e;
+    public const int CableReportLength = 64;
+    public const string CableKey = "aula:372e:103e", CableName = "AULA HERO 68 XS";
     public const byte ReportId = 0x09, Magic = 0x66, TypeData = 0x0e, TypeAck = 0x00, TypeHostTrailer = 0x08, TypeKeyboardTrailer = 0x07;
 
     private readonly IHidTransport transport;
@@ -87,6 +95,16 @@ public sealed class AulaHeroProvider : IDeviceProvider
 
     public static (bool Charging, bool Full) PowerState(int flags)
     { bool full = (flags & 0x0f) != 0; return ((flags & 0xf0) != 0 || full, full); }
+
+    public static byte[] CableRequest()
+    {
+        var r = new byte[CableReportLength]; r[0] = ReportId; r[1] = 0x87; r[4] = 0x01;
+        r[^1] = (byte)(0xff - Sum(r.AsSpan(0, CableReportLength - 1)));
+        return r;
+    }
+
+    public static bool CableChecksumOk(ReadOnlySpan<byte> r) =>
+        r.Length >= CableReportLength && r[0] == ReportId && r[CableReportLength - 1] == (byte)(0xff - Sum(r[..(CableReportLength - 1)]));
 
     public static bool IsAckFor(ReadOnlySpan<byte> r, ReadOnlySpan<byte> sent) =>
         r.Length >= 6 && r[0] == ReportId && r[1] == Magic && (r[4] & 0x7f) == TypeAck && r[2] == sent[2] && r[3] == sent[3]
@@ -202,26 +220,81 @@ public sealed class AulaHeroProvider : IDeviceProvider
         finally { BatteryHubHid.Close(device); }
     }
 
+    // One 64-byte request and reply on the cable within the same 1 s deadline; a pushed FE 05 counts only
+    // when no reply arrives. A report whose checksum does not match is ignored.
+    private (int Level, bool Charging, bool Full)? QueryCable(byte[] path, CancellationToken token)
+    {
+        IHidDevice device;
+        token.ThrowIfCancellationRequested();
+        try { device = transport.OpenPath(path); }
+        catch (Exception e) when (BatteryHubHid.IsIo(e)) { diagnostics.Add("  cable open: " + e.Message); return null; }
+        try
+        {
+            if (BatteryHubHid.Write(device, CableRequest(), nativeWriteErrorsAsNegative) < 0) { diagnostics.Add("  cable request refused"); return null; }
+            double deadline = monotonic() + DeadlineMs / 1000.0;
+            (int Level, int Flags)? pushed = null;
+            for (int reads = 0; reads < 64; reads++)
+            {
+                int left = (int)Math.Ceiling((deadline - monotonic()) * 1000);
+                if (left <= 0) break;
+                token.ThrowIfCancellationRequested(); var r = device.Read(CableReportLength, left); token.ThrowIfCancellationRequested();
+                if (r.Length == 0) break;
+                if (!CableChecksumOk(r)) continue;
+                if (r[1] == 0x87 && r[2] == 0x00 && r[4] == 0x01 && r[5] == 0x00 && r[7] is >= 1 and <= 100)
+                {
+                    diagnostics.Add($"  cable battery -> {r[7]}% flags={r[8]:x2}");
+                    var power = PowerState(r[8]);
+                    return (r[7], power.Charging, power.Full);
+                }
+                if (r[1] == 0xfe && r[2] == 0x05 && r[3] is >= 1 and <= 100) pushed ??= (r[3], r[4]);
+            }
+            if (pushed is { } p)
+            {
+                diagnostics.Add($"  cable pushed battery -> {p.Level}% flags={p.Flags:x2}");
+                var power = PowerState(p.Flags);
+                return (p.Level, power.Charging, power.Full);
+            }
+            diagnostics.Add("  cable: no battery reply"); return null;
+        }
+        catch (Exception e) when (BatteryHubHid.IsIo(e)) { diagnostics.Add("  cable query: " + e.Message); return null; }
+        finally { BatteryHubHid.Close(device); }
+    }
+
     private IReadOnlyList<DeviceStatus> Poll(CancellationToken token)
     {
         diagnostics.Clear(); token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(VendorId); }
         catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested();
+        var output = new List<DeviceStatus>();
+        if (Receiver(infos, token) is { } receiver) output.Add(receiver);
+        var cable = infos.FirstOrDefault(d => d.ProductId == CableProductId && d.UsagePage == 0xff60 && d.Usage == 0x61
+            && BatteryHubHid.Fits(caps, d, HidReportField.Output, CableReportLength, token) && BatteryHubHid.Fits(caps, d, HidReportField.Input, CableReportLength, token));
+        if (cable is not null)
+        {
+            diagnostics.Add($"[AULA HERO cable] iface={cable.InterfaceNumber}");
+            if (QueryCable(cable.Path, token) is { } wired)
+                output.Add(new(CableKey, CableName, wired.Level, wired.Charging, true, Name, Kind: "keyboard", Via: "USB cable", Full: wired.Full));
+        }
+        return output;
+    }
+
+    private DeviceStatus? Receiver(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token)
+    {
         var mine = infos.Where(d => d.ProductId == ProductId && d.UsagePage == 0xff60 && d.Usage == 0x61
             && BatteryHubHid.Fits(caps, d, HidReportField.Output, FrameLength, token) && BatteryHubHid.Fits(caps, d, HidReportField.Input, FrameLength, token)).ToArray();
-        if (mine.Length == 0) { last = null; return []; }
+        if (mine.Length == 0) { last = null; return null; }
         if (last is { } held && !mine.Any(d => held.Path.AsSpan().SequenceEqual(d.Path))) { last = null; diagnostics.Add("[AULA HERO] receiver at another path: held level dropped"); }
         foreach (var d in mine)
         {
             diagnostics.Add($"[AULA HERO] iface={d.InterfaceNumber}");
             if (Query(d.Path, token) is not { } reading) continue;
             last = (reading.Level, monotonic(), d.Path.ToArray());
-            return [new(Key, DisplayName, reading.Level, reading.Charging, true, Name, Kind: "keyboard", Via: "2.4 GHz receiver", Full: reading.Full)];
+            return new(Key, DisplayName, reading.Level, reading.Charging, true, Name, Kind: "keyboard", Via: "2.4 GHz receiver", Full: reading.Full);
         }
         if (last is { } old && monotonic() - old.When <= AsleepKeepSeconds)
-            return [new(Key, DisplayName, old.Level, false, false, Name, Kind: "keyboard", Via: "2.4 GHz receiver", WakeOnInput: true, ChargingKnown: false, Asleep: true)];
+            return new(Key, DisplayName, old.Level, false, false, Name, Kind: "keyboard", Via: "2.4 GHz receiver", WakeOnInput: true, ChargingKnown: false, Asleep: true);
         last = null;
-        return [];
+        return null;
     }
 }

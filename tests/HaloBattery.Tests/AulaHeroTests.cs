@@ -169,4 +169,83 @@ public sealed class AulaHeroTests
         var s = Assert.Single(await new AulaHeroProvider(hid, clock).PollAsync());
         Assert.Equal((82, charging, full), (s.Level, s.Charging, s.Full));
     }
+
+    // HERO 68 XS on its USB cable (372E:103E): one unfragmented 64-byte V3 report each way, last byte
+    // FF - sum of bytes 0..62 (OpenMouse keyboard-protocol docs/aula-support.md, src/aula/transport.ts @53c81135).
+    private static byte[] CableFrame(params int[] body)
+    {
+        var f = new byte[64]; f[0] = 0x09;
+        for (int i = 0; i < body.Length; i++) f[1 + i] = (byte)body[i];
+        f[63] = (byte)(0xff - AulaHeroProvider.Sum(f.AsSpan(0, 63)));
+        return f;
+    }
+
+    private static HidDeviceInfo[] CableLayout() =>
+    [
+        Info(0x372e, 0x103e, "cable-kbd", 0x0001, 0x0006, 0, "HERO 68 XS"),
+        Info(0x372e, 0x103e, "cable-cfg", 0xff00, 0x0001, 1, "HERO 68 XS"),
+        Info(0x372e, 0x103e, "cable", 0xff60, 0x0061, 2, "HERO 68 XS"),
+    ];
+
+    [Fact]
+    public async Task CableSendsOneChecksummedReportAndKeepsItsOwnIcon()
+    {
+        var clock = new BhFakeClock();
+        var cable = new BhScriptHid(clock, [CableFrame(0x87, 0, 0, 1, 0, 2, 91, 0x10)]);
+        var hid = new BhPathTransport(CableLayout(), new Dictionary<string, IHidDevice> { ["cable"] = cable });
+        var s = Assert.Single(await new AulaHeroProvider(hid, clock).PollAsync());
+        Assert.Equal(("aula:372e:103e", "AULA HERO 68 XS", 91, true, false, "keyboard", "USB cable"), (s.Key, s.Name, s.Level, s.Charging, s.Full, s.Kind, s.Via));
+        Assert.Equal(["cable"], hid.Opened);
+        var request = Assert.Single(cable.Sent);
+        Assert.Equal(64, request.Length);
+        Assert.Equal(Bytes(0x09, 0x87, 0x00, 0x00, 0x01, 0x00, 0x00), request[..7]);
+        Assert.All(request[7..63], b => Assert.Equal(0, b));
+        Assert.Equal(0x6e, request[63]);   // FF - (09 + 87 + 01)
+    }
+
+    [Fact]
+    public async Task CableIgnoresBadChecksumsAndPrefersTheReplyOverAPush()
+    {
+        var clock = new BhFakeClock();
+        var damaged = CableFrame(0x87, 0, 0, 1, 0, 2, 12, 0x00); damaged[63] ^= 1;
+        var cable = new BhScriptHid(clock, [damaged, CableFrame(0xfe, 0x05, 40, 0x00), CableFrame(0x87, 0, 0, 1, 0, 2, 66, 0x01)]);
+        var hid = new BhPathTransport(CableLayout(), new Dictionary<string, IHidDevice> { ["cable"] = cable });
+        var s = Assert.Single(await new AulaHeroProvider(hid, clock).PollAsync());
+        Assert.Equal((66, true, true), (s.Level, s.Charging, s.Full));
+    }
+
+    [Fact]
+    public async Task CablePushIsUsedOnlyWhenNoReplyArrives()
+    {
+        var clock = new BhFakeClock();
+        var cable = new BhScriptHid(clock, [CableFrame(0xfe, 0x05, 40, 0x20)]);
+        var hid = new BhPathTransport(CableLayout(), new Dictionary<string, IHidDevice> { ["cable"] = cable });
+        double before = clock.UnixSeconds;
+        var s = Assert.Single(await new AulaHeroProvider(hid, clock).PollAsync());
+        Assert.Equal((40, true, false), (s.Level, s.Charging, s.Full));
+        Assert.True(clock.UnixSeconds - before <= AulaHeroProvider.DeadlineMs / 1000.0 + 0.01);
+        var silent = new BhPathTransport(CableLayout(), new Dictionary<string, IHidDevice> { ["cable"] = new BhScriptHid(clock) });
+        Assert.Empty(await new AulaHeroProvider(silent, clock).PollAsync());
+    }
+
+    [Fact]
+    public async Task ReceiverAndCableAreBothAskedAndKeepSeparateIcons()
+    {
+        var clock = new BhFakeClock(); var kb = new FakeHero(clock, 55, 0);
+        var cable = new BhScriptHid(clock, [CableFrame(0x87, 0, 0, 1, 0, 2, 57, 0x10)]);
+        var hid = new BhPathTransport([.. Layout(), .. CableLayout()], new Dictionary<string, IHidDevice> { ["hero"] = kb, ["cable"] = cable });
+        var found = await new AulaHeroProvider(hid, clock).PollAsync();
+        Assert.Equal(new[] { ("aula:372e:106c", 55, false), ("aula:372e:103e", 57, true) }, found.Select(s => (s.Key, s.Level ?? -1, s.Charging)));
+        Assert.Equal(["hero", "cable"], hid.Opened);
+    }
+
+    [Fact]
+    public async Task CableOtherCollectionsAndProductsAreNotOpened()
+    {
+        var clock = new BhFakeClock();
+        HidDeviceInfo[] layout = [Info(0x372e, 0x103e, "cfg", 0xff00, 0x0001, 1), Info(0x372e, 0x103e, "kbd", 0x0001, 0x0006, 0), Info(0x372e, 0x103f, "other", 0xff60, 0x0061, 2)];
+        var hid = new BhPathTransport(layout, new Dictionary<string, IHidDevice>());
+        Assert.Empty(await new AulaHeroProvider(hid, clock).PollAsync());
+        Assert.Empty(hid.Opened);
+    }
 }

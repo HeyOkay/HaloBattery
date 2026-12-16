@@ -5,7 +5,7 @@
     "providers/aula.py: request, parse_level, AulaProvider._read/poll; AULA HUB CDP HID capture and hardware replay, HaloBattery issue #325 and pull #327.",
     "tests/test_device_pr327_aula.py: full and incremental frames, cable exclusion and receiver collection tests; tests/test_edge_parsers.py: Aula parser edges.",
     "docs/protocols.md: AULA receiver read-only AA 10 exchange.",
-    "OpenMouse-Project/keyboard-protocol src/aula/index.ts (decodeAulaHfdDeviceInfo), src/aula/transport.ts (HFD framing) and docs/aula-hfd-support.md @53c81135 (AGPL-3.0, facts only): the getDeviceInfo block's byte 18 is the charging flag (reply offset 26, after the 8-byte 55 10 header), hardware-tested there on the MINI60HE MAX receiver 0C45:FEFC."
+    "OpenMouse-Project/keyboard-protocol src/aula/index.ts (decodeAulaHfdDeviceInfo), src/aula/transport.ts (HFD framing) and docs/aula-hfd-support.md @53c81135 (AGPL-3.0, facts only): the getDeviceInfo block's byte 18 is the charging flag (reply offset 26, after the 8-byte 55 10 header), hardware-tested there on the MINI60HE MAX receiver 0C45:FEFC and its USB cable 0C45:80A1 (FF68:0061, 64-byte reports, request AA 10 38 00 00 00 01 00)."
   ],
   "vendorIds": [
     3141
@@ -30,6 +30,25 @@
       "emitAll": true,
       "nameFromProduct": true,
       "trimProductName": true
+    },
+    {
+      "key": "aula:80a1",
+      "name": "AULA MINI60HE MAX",
+      "bindings": [
+        {
+          "pid": 32929,
+          "cable": true,
+          "exchange": "statusUsb",
+          "filter": {
+            "page": 65384,
+            "usage": 97
+          }
+        }
+      ],
+      "kind": "keyboard",
+      "order": "enumeration",
+      "selection": "first",
+      "cableVia": "USB cable"
     }
   ],
   "exchanges": [
@@ -40,6 +59,22 @@
         "length": 33
       },
       "readLength": 33,
+      "parser": "reply",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 100,
+      "attempts": 2,
+      "deadlineMs": 1500,
+      "deadlineScope": "exchange",
+      "negativeSendFails": false
+    },
+    {
+      "id": "statusUsb",
+      "packet": {
+        "prefix": "00 AA 10 38 00 00 00 01",
+        "length": 65
+      },
+      "readLength": 65,
       "parser": "reply",
       "sendKind": "output",
       "readKind": "input",

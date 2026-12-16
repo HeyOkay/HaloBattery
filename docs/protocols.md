@@ -3268,6 +3268,33 @@ LADM v2.0.1.1 UI side-by-side at 83% charging).
   State mapping: OpenMouse-Project/mouse-protocol
   `src/drivers/keychron/mouse-4k-hid.ts` @fbb6b751 (AGPL-3.0, facts only),
   decoded from Keychron Launcher, not hardware-tested there.
+- **8K Nordic (nRF54L) mice: Ultra-Link 8K receivers `3434:d05b` / `d078`,
+  G3 Air `3434:d077` and LM7 Air `3434:2801` on their cable.** Same `ff0a:0001`
+  collection and 64-byte framing as the 4K receiver (byte 0 command, byte 2
+  `80 | payload length`, byte 3 sub-command, byte 63 = `a1` minus the sum of
+  the others; `40` added to byte 0 routes a command through the receiver and
+  comes back in the reply). The receiver answers the unrouted `01 00 81 01`
+  itself: bytes 6-7 carry `3434` or `362d` (Lemokey) when a Nordic mouse is
+  paired, bytes 8-9 that mouse's product id (`d077` G3 Air, `2801` LM7 Air;
+  another id is shown as "Keychron 8K mouse"). Any other tag gets no battery
+  request. The battery is the routed status `41 00 81 01`, sent again up to
+  three times while unanswered (0.5 s each); the reply must echo `41`. On the
+  cable the mouse answers the unrouted `01 00 81 01` once. Status bytes:
+  10 = state (1 charging, 2 full, 3 none), 11 = percent; a level outside
+  1-100 is no reading. Each receiver or cable collection keeps its own icon.
+  Source: OpenMouse-Project/mouse-protocol `src/keychron/index.ts` and
+  `src/drivers/keychron/mouse-8k-nordic-hid.ts` @fbb6b751 (AGPL-3.0, facts
+  only), decoded from Keychron Launcher; neither pairing is confirmed on
+  hardware there, nor in Halo.
+- **More 8K-protocol receivers: TurboLink 8K `3434:d05a`, "Keychron Receiver"
+  `3434:d027`, CANDYSIGN Link `3434:d024`.** Read exactly like the Ultra-Link 8K
+  (`b3 06` on `ffc1:0001`, level in bits 0-6 of byte 20, bit 7 charging),
+  each receiver under its own key. Ids and names from Keychron Launcher's
+  receiver list as recorded in OpenMouse-Project/mouse-protocol
+  `src/keychron/index.ts` @fbb6b751 (AGPL-3.0, facts only), whose 8K driver
+  (`src/drivers/keychron/mouse-8k-hid.ts`) reads any Keychron `ffc1:0001`
+  collection this way. That these three receivers publish `ffc1:0001` is
+  inferred there; none is hardware-tested there or in Halo.
 - **1K Link receivers, `3434:d030` / `d031`.** Usage page `008c`, feature
   report `51` command `06`; reply bytes 4..5 are `3434`, 6..7 the mouse pid,
   11 the level and 12 the charging flag.
@@ -3987,6 +4014,19 @@ same reply bytes. Halo's own reader is still untested on hardware, so the
 status stays Unverified. The flags decode above follows that source's
 `src/aula/index.ts` and `src/aula/transport.ts`.
 
+**HERO 68 XS on its USB cable** (`372E:103E`, `FF60:0061` on interface 2,
+reports of 64 bytes): the same V3 message, unfragmented and unacknowledged.
+The request is the single report `09 87 00 00 01 00 00 .. <sum>` (64 bytes,
+last byte = `FF` minus the sum of bytes 0-62, here `6E`); the reply is
+`09 87 00 00 01 00 02 <level> <flags> .. <sum>` with the same checksum rule
+and the same flags. A report with a wrong checksum is ignored; a pushed
+`09 FE 05 <level> <flags>` counts only if no reply arrives within the 1 s
+deadline. The cable has its own icon ("AULA HERO 68 XS") and the receiver is
+still asked next to it; nothing moves between the two keys. Source:
+OpenMouse-Project/keyboard-protocol `docs/aula-support.md` and
+`src/aula/transport.ts` @53c81135 (AGPL-3.0, facts only), tested on hardware
+there (battery and charging); Halo has not tested it.
+
 ### MCHOSE K87 / K99 on the 05AC:024F receiver
 
 Some MCHOSE K87 / K99 receivers enumerate as `05AC:024F` (Apple's vendor id,
@@ -4162,6 +4202,15 @@ receiver id (product string "MINI60HE MAX Dongle"). Our own
 [GS3075T](#ganss-gs3075t) reader already reads the same byte on the same
 SONiX layout. On the F87 Pro V2C, whose level is confirmed, the charging flag
 has not been seen on hardware; the frames recorded for it carry 0 there.
+
+The **MINI60HE MAX on its USB cable** (`0C45:80A1`, collection `FF68:0061`,
+64-byte reports) takes the same read as one 65-byte output report
+`00 AA 10 38 00 00 00 01 00 ..` (chunk length `38` = the whole 56-byte block,
+address 0, last chunk); the 64-byte `55 10` reply carries the level at 25 and
+the flag at 26 like the receiver's. The cable has its own icon (key
+`aula:80a1`, "AULA MINI60HE MAX") and never replaces the receiver, which is
+still asked. Tested on hardware in the same source; Halo has not tested the
+MINI60HE MAX on either connection.
 
 Sources are the AULA HUB HID capture and replay in
 [#325](https://github.com/HeyOkay/HaloBattery/issues/325) and

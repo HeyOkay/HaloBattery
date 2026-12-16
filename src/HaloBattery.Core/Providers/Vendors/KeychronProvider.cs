@@ -22,6 +22,22 @@ public sealed class KeychronProvider : IDeviceProvider
     public const ushort FourK = 0xd038, LinkKmMouse = 0xd029, RawUsagePage = 0xff60, RawUsage = 0x0061;
     public static IReadOnlyList<ushort> LegacyPids { get; } = [0xd030, 0xd031];
     public static IReadOnlyList<ushort> KeyboardPids { get; } = [0x0a50, 0x1260];
+    // More receivers whose mice take the same B3 06 status as Pids (level in bits 0-6 of r[20], bit 7 charging).
+    // Ids and names from the "Bridge" receivers of Keychron Launcher's product list as recorded by
+    // OpenMouse-Project/mouse-protocol src/keychron/index.ts @fbb6b751 (AGPL-3.0, facts only), whose 8K driver
+    // (src/drivers/keychron/mouse-8k-hid.ts) reads any 3434 FFC1:0001 collection that way. That these three
+    // publish FFC1:0001 is inferred there, not tested; Halo has not tested them either.
+    public static IReadOnlyDictionary<ushort, string> BridgeReceiverPids { get; } = new Dictionary<ushort, string>
+    { [0xd05a] = "Keychron TurboLink 8K", [0xd027] = "Keychron Receiver", [0xd024] = "CANDYSIGN Link" };
+    // Launcher's "8k_nordic" family (nRF54L): Ultra-Link 8K receivers D05B / D078 and the G3 Air / LM7 Air on
+    // their cable, all on FF0A:0001 with the 4K framing. OpenMouse mouse-protocol src/keychron/index.ts and
+    // src/drivers/keychron/mouse-8k-nordic-hid.ts @fbb6b751 (AGPL-3.0, facts only), decoded from Launcher and
+    // not confirmed on hardware there or in Halo.
+    public static IReadOnlyList<ushort> NordicReceiverPids { get; } = [0xd05b, 0xd078];
+    public static IReadOnlyDictionary<ushort, string> NordicMice { get; } = new Dictionary<ushort, string>
+    { [0xd077] = "Keychron G3 Air", [0x2801] = "Keychron LM7 Air" };
+    public const double NordicSendWindowSeconds = 0.5;
+    public const int NordicRoutedSends = 4;
     private readonly IHidTransport transport;
     private readonly IClock clock;
     private readonly Func<double> monotonic;
@@ -127,6 +143,15 @@ public sealed class KeychronProvider : IDeviceProvider
         if (b[6] is < 1 or > 100) return null;
         return (b[6], b[5] is 1 or 2 or 3, b[5] == 2);
     }
+    /// <summary>8K Nordic status 01/81/01: byte 10 = state (1 charging, 2 full, 3 or anything else none),
+    /// byte 11 = percent. Through a receiver the reply echoes 41 (routed), on the cable 01.</summary>
+    public static (int Level, bool Charging, bool Full)? ParseNordic(ReadOnlySpan<byte> reply, bool routed)
+    {
+        var b = StripId(reply);
+        if (b.Length < 12 || b[0] != (routed ? 0x41 : 0x01) || b[3] != 0x01) return null;
+        if (b[11] is < 1 or > 100) return null;
+        return (b[11], b[10] is 1 or 2, b[10] == 2);
+    }
     /// <summary>(mouse pid, percent, charging) from the D030/D031 feature reply.</summary>
     public static (int MousePid, int Level, bool Charging)? ParseLegacy(ReadOnlySpan<byte> reply)
     {
@@ -213,6 +238,55 @@ public sealed class KeychronProvider : IDeviceProvider
         catch (Exception e) when (IsIo(e)) { diagnostics.Add("  [4K] query: " + e.Message); return null; }
         finally { try { dev.Dispose(); } catch { } }
     }
+    // 8K Nordic: a receiver answers the unrouted 01 handshake itself, with VID 3434 or 362D (Lemokey) in bytes 6-7
+    // and the paired mouse's pid in 8-9; the battery is then the routed 41 status, sent again up to three times
+    // while unanswered (Launcher's receiver queue, per the source). A mouse on its cable answers 01 once.
+    private (int Level, bool Charging, bool Full, string Name)? ReadNordic(HidDeviceInfo d, bool receiver, CancellationToken token)
+    {
+        IHidDevice dev;
+        try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(d.Path); token.ThrowIfCancellationRequested(); }
+        catch (Exception e) when (IsIo(e)) { diagnostics.Add("  [8K Nordic] open: " + e.Message); return null; }
+        try
+        {
+            for (int i = 0; i < 4; i++) { token.ThrowIfCancellationRequested(); if (dev.Read(64, 30).Length == 0) break; }
+            string name = NordicMice.GetValueOrDefault(d.ProductId, "Keychron 8K mouse");
+            if (receiver)
+            {
+                token.ThrowIfCancellationRequested(); WriteIgnoringNativeError(dev, Make4kRequest(0x01));
+                byte[]? hello = null; double until = monotonic() + NordicSendWindowSeconds;
+                while (hello is null && monotonic() < until)
+                {
+                    token.ThrowIfCancellationRequested(); var b = StripId(dev.Read(64, 100));
+                    if (b.Length >= 10 && b[0] == 0x01 && b[3] == 0x01) hello = b;
+                }
+                if (hello is null) { diagnostics.Add("  [8K Nordic] no 01 reply"); return null; }
+                int tag = hello[6] | (hello[7] << 8), mouse = hello[8] | (hello[9] << 8);
+                if (tag is not (0x3434 or 0x362d)) { diagnostics.Add($"  [8K Nordic] receiver reports no paired 8K Nordic mouse (tag {tag:x4})"); return null; }
+                name = NordicMice.GetValueOrDefault((ushort)mouse, "Keychron 8K mouse");
+                diagnostics.Add($"  [8K Nordic] paired mouse {tag:x4}:{mouse:x4}");
+            }
+            byte command = receiver ? (byte)0x41 : (byte)0x01;
+            int sends = receiver ? NordicRoutedSends : 1;
+            for (int send = 0; send < sends; send++)
+            {
+                token.ThrowIfCancellationRequested(); WriteIgnoringNativeError(dev, Make4kRequest(command));
+                double until = monotonic() + NordicSendWindowSeconds;
+                while (monotonic() < until)
+                {
+                    token.ThrowIfCancellationRequested(); var reply = dev.Read(64, 100);
+                    if (reply.Length == 0) continue;
+                    if (ParseNordic(reply, receiver) is { } parsed)
+                    {
+                        diagnostics.Add($"  [8K Nordic] status: {Convert.ToHexString(StripId(reply).AsSpan(0, 12))}");
+                        return (parsed.Level, parsed.Charging, parsed.Full, name);
+                    }
+                }
+            }
+            diagnostics.Add($"  [8K Nordic] no {command:x2} status reply after {sends} send(s)"); return null;
+        }
+        catch (Exception e) when (IsIo(e)) { diagnostics.Add("  [8K Nordic] query: " + e.Message); return null; }
+        finally { try { dev.Dispose(); } catch { } }
+    }
     private static readonly int[] LegacyFeatureLengths = [1001, 65];
     private async Task<(int MousePid, int Level, bool Charging)?> ReadLegacy(HidDeviceInfo d, CancellationToken token)
     {
@@ -281,6 +355,14 @@ public sealed class KeychronProvider : IDeviceProvider
         if (infos.FirstOrDefault(x => x.ProductId == FourK && x.UsagePage == 0xff0a && x.Usage == 0x0001) is { } fourK
             && Read4k(fourK, token) is { } mouse)
             output.Add(new($"keychron:{FourK:x4}:{Identity(fourK)}", mouse.Name, mouse.Level, mouse.Charging, true, Name, Kind: "mouse", Full: mouse.Full));
+        // 8K Nordic receivers and mice on their cable, each collection under its own key
+        foreach (var nordic in infos.Where(x => (NordicReceiverPids.Contains(x.ProductId) || NordicMice.ContainsKey(x.ProductId)) && x.UsagePage == 0xff0a && x.Usage == 0x0001))
+        {
+            bool receiver = NordicReceiverPids.Contains(nordic.ProductId);
+            if (ReadNordic(nordic, receiver, token) is { } got)
+                output.Add(new($"keychron:{nordic.ProductId:x4}:{Identity(nordic)}", got.Name, got.Level, got.Charging, true, Name, Kind: "mouse",
+                    Via: receiver ? "" : "USB cable", Full: got.Full));
+        }
         // 1K receivers: mouse via feature 51/06 and K5 Max via raw A4
         foreach (var pid in LegacyPids)
         {
@@ -306,7 +388,7 @@ public sealed class KeychronProvider : IDeviceProvider
         try { infos = transport.Enumerate(0x3434); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested(); var output = new List<DeviceStatus>();
         output.AddRange(await Special(infos, token).ConfigureAwait(false));
-        foreach (var item in Pids)
+        foreach (var item in Pids.Concat(BridgeReceiverPids))
         {
             var mine = infos.Where(d => d.ProductId == item.Key).ToArray(); if (mine.Length == 0) continue;
             var candidates = Picks(mine); int found = 0;
