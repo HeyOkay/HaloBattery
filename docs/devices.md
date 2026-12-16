@@ -315,7 +315,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [CM81 Zeno](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Compx BY receiver keyboards (second receiver id)](protocols.md#compx-by-keyboard-receiver-3554fb40) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Corsair K65 PLUS Wireless](protocols.md#corsair-k65-plus-wireless) | Slipstream receiver | Not reported | Unverified |  |
-| [Corsair VANGUARD 96 Wireless](protocols.md#corsair-slipstream-v2-receiver-1b1c2b1b) | Slipstream v2 receiver | Reported | Unverified |  |
+| [Corsair VANGUARD 96 Wireless](protocols.md#corsair-slipstream-v2-receiver-1b1c2b1b) | Slipstream v2 receiver or USB | Reported | Unverified |  |
 | [DAREU A84](protocols.md#dareu-ek75-pro-and-a84) | Wired or 2.4 GHz | Not reported | Unverified |  |
 | [DAREU EK75 Pro](protocols.md#dareu-ek75-pro-and-a84) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [ENDORFY Celeris 1800](protocols.md#endorfy-celeris-1800) | 2.4 GHz receiver | Reported | Unverified |  |

@@ -13,6 +13,9 @@ public sealed partial class CorsairProvider : IDeviceProvider
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim pollGate = new(1, 1);
     private readonly List<string> diagnostics = [];
+    // #729: the device each Slipstream v2 receiver (by HID path) last named, so the same device on its own
+    // cable can keep the receiver's icon while the receiver is silent. Dropped when the receiver is gone.
+    private readonly Dictionary<string, ushort> slipstreamPaired = new(StringComparer.Ordinal);
     public string Name => "corsair";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public CorsairProvider(IHidTransport transport, IClock? clock = null,
@@ -117,6 +120,9 @@ public sealed partial class CorsairProvider : IDeviceProvider
                 Kind: "mouse", Via: pid == 0x2b43 ? "USB cable" : "2.4 GHz receiver", ChargingKnown: charging.HasValue));
         }
         var slip = infos.FirstOrDefault(i => i.ProductId == SlipstreamV2Receiver && !Seen(i) && i.UsagePage == 0xff42 && i.Usage == 1);
+        string? slipPath = slip is null ? null : Convert.ToHexString(slip.Path);
+        foreach (var gone in slipstreamPaired.Keys.Where(k => k != slipPath).ToArray()) slipstreamPaired.Remove(gone);
+        ushort? slipAnswered = null; bool slipSilent = false;
         if (slip is not null)
         {
             token.ThrowIfCancellationRequested(); Mark(slip); Note($"[Corsair Slipstream v2] pid=2b1b iface={slip.InterfaceNumber}");
@@ -124,10 +130,27 @@ public sealed partial class CorsairProvider : IDeviceProvider
             {
                 var (name, kind) = got.Pid is ushort p && SlipstreamV2Devices.TryGetValue(p, out var known) ? known : (SlipstreamV2Unknown, "");
                 Note("  paired product id: " + (got.Pid is ushort id ? id.ToString("x4") : "not answered"));
+                if (got.Pid is ushort named) { slipstreamPaired[slipPath!] = named; slipAnswered = named; }
                 // The paired device on its own cable is charging even if the receiver doesn't say so.
                 bool? charging = got.Charging; if (charging is null && got.Pid is ushort own && infos.Any(i => i.ProductId == own)) charging = true;
                 result.Add(new("corsair:2b1b", name, got.Level, charging ?? false, true, Name, Kind: kind, Via: "2.4 GHz receiver", ChargingKnown: charging.HasValue));
             }
+            else slipSilent = true;
+        }
+        // #729: the device itself on its USB cable. Not asked when the receiver just answered for it (it is
+        // already shown). It keeps the receiver's icon only on the handoff seen in the reporter's files: the
+        // receiver is plugged in, silent this poll, and last named this device; otherwise it has its own icon.
+        foreach (var wire in infos.Where(i => SlipstreamV2Devices.ContainsKey(i.ProductId) && !Seen(i) && i.UsagePage == 0xff42 && i.Usage == 1).ToArray())
+        {
+            token.ThrowIfCancellationRequested(); Mark(wire);
+            if (slipAnswered == wire.ProductId) { Note($"[Corsair Slipstream v2 cable] pid={wire.ProductId:x4}: read through the receiver"); continue; }
+            Note($"[Corsair Slipstream v2 cable] pid={wire.ProductId:x4} iface={wire.InterfaceNumber}");
+            if (QuerySlipstreamCable(wire.Path, token) is not { } wired) continue;
+            var (name, kind) = SlipstreamV2Devices[wire.ProductId];
+            bool folded = slipSilent && slipstreamPaired.TryGetValue(slipPath!, out var last) && last == wire.ProductId;
+            if (folded) Note("  shown on the receiver's icon: the receiver is silent and last named this device");
+            result.Add(new(folded ? "corsair:2b1b" : $"corsair:{wire.ProductId:x4}", name, wired.Level, wired.Charging ?? false, true, Name,
+                Kind: kind, Via: "USB cable", ChargingKnown: wired.Charging.HasValue));
         }
         var found = new Dictionary<string, (int Level, bool Charging, string Name, string Kind)>(StringComparer.Ordinal);
         foreach (var (pid, name) in BragiPids)
