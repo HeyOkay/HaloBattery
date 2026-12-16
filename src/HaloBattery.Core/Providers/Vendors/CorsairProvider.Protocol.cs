@@ -128,7 +128,8 @@ public sealed partial class CorsairProvider
     /// <summary>The Bragi charge property 0x10 behind a receiver: 1 charging, 2 on battery, 3 charged; null otherwise.</summary>
     /// <remarks>ckb-next's Bragi battery enum, as OpenMouse-Project/mouse-protocol src/corsair/bragi.ts @fbb6b751
     /// (AGPL-3.0, facts only; <c>batteryState</c>, property <c>batteryStatus</c> 0x10) decodes it. The reply names no
-    /// property, so a late level answer of 1-3 tenths would also pass as a state (docs/protocols.md).</remarks>
+    /// property, so a late level answer of 1-3 tenths would also pass as a state; BragiCharge leaves charging unknown
+    /// when the number equals one of the read's level answers (docs/protocols.md).</remarks>
     public static int? ParseBragiChargeState(ReadOnlySpan<byte> r) => ParseBragiRaw(r) is int v && v is >= 1 and <= 3 ? v : null;
     /// <summary>State 3 (charged) is shown as charging, which Halo draws as full at 100 %, for the Bragi mice and
     /// keyboards behind a receiver (the source's Bragi device table). Headsets stay unknown on 3: HeadsetControl's

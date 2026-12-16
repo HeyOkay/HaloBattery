@@ -453,15 +453,72 @@ public sealed class CorsairTests
         Assert.Equal(96, got?.Level); Assert.Null(got?.Charging); test.Complete();
     }
 
-    // Documented limitation (docs/protocols.md): the charge answer names no property, so a late third level answer of
-    // 3 tenths in the charge slot is the same frame as "charged" and is taken as one.
+    // Review of #840: the charge answer names no property, so two level answers of 3 tenths followed by a 3 in the
+    // charge slot may be a late third level answer. It used to read as "charged" (1 % and charging); the level is
+    // kept and charging is now left unknown.
     [Fact]
-    public async Task LateLevelAnswerOfThreeTenthsInTheChargeSlotReadsAsCharged()
+    public async Task LateLevelAnswerOfThreeTenthsInTheChargeSlotLeavesChargeUnknown()
     {
         var steps = new List<HidReplayStep> { Open(Info(0x2b00)), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply(3)),
             Send(Bragi(9, 15)), Read(65, 500, BragiReply(3)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(3)), Close() };
         var test = new Replay(steps); var got = await test.Provider().QueryBragiAsync(Info(0x2b00).Path, 7, 0x2b00);
-        Assert.Equal(0, got?.Level); Assert.True(got?.Charging); test.Complete();
+        Assert.Equal(0, got?.Level); Assert.Null(got?.Charging); test.Complete();
+    }
+
+    // The reviewer's scenario through the whole poll: the Scimitar Elite Wireless SE receiver row keeps the
+    // near-empty level with charging NOT known (no charging, no Full), instead of charging.
+    [Fact]
+    public async Task ScimitarEliteSeLateThreeTenthsInTheChargeSlotKeepsTheLevelWithChargeUnknown()
+    {
+        HidDeviceInfo[] infos = [Info(0x2b00, 0, 0x0001, 0x0002, "mouse"), Info(0x2b00, 1, 0xff42, 1, "bragi"), Info(0x2b00, 2, 0xff42, 2, "notice")];
+        var steps = new List<HidReplayStep> { Enumerate(infos), Open(infos[1]), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply(3)),
+            Send(Bragi(9, 15)), Read(65, 500, BragiReply(3)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(3)), Close() };
+        var test = new Replay(steps); var result = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((0, false, false), (result.Level.GetValueOrDefault(), result.Charging, result.ChargingKnown));
+        Assert.False(result.WithPowerState().Full);
+        test.Complete();
+    }
+
+    // A charge answer equal to EITHER level answer is ambiguous (charging unknown); a state that differs from both
+    // level answers is a real state and keeps its meaning, also at a near-empty level (3 = charged, 1 = charging).
+    [Theory]
+    [InlineData(1, 1, 1, null)]
+    [InlineData(2, 2, 2, null)]
+    [InlineData(3, 5, 3, null)]
+    [InlineData(5, 3, 3, null)]
+    [InlineData(5, 5, 3, true)]
+    [InlineData(2, 2, 1, true)]
+    [InlineData(1, 1, 2, false)]
+    public async Task BragiReceiverChargeAnswerEqualToALevelAnswerLeavesChargeUnknown(int firstRaw, int secondRaw, int charge, bool? charging)
+    {
+        var steps = new List<HidReplayStep> { Open(Info(0x2b00)), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply((ushort)firstRaw)),
+            Send(Bragi(9, 15)), Read(65, 500, BragiReply((ushort)secondRaw)), Send(Bragi(9, 16)), Read(65, 500, BragiReply((ushort)charge)), Close() };
+        var test = new Replay(steps); var got = await test.Provider().QueryBragiAsync(Info(0x2b00).Path, 7, 0x2b00);
+        Assert.Equal(0, got?.Level); Assert.Equal(charging, got?.Charging); test.Complete();
+    }
+
+    // Same ambiguity on the M65 cable (1 tenth, then a 1 in the charge slot): it used to read as charging.
+    [Fact]
+    public async Task M65CableChargeAnswerEqualToTheLevelAnswerLeavesChargeUnknown()
+    {
+        var steps = new List<HidReplayStep> { Open(Info(0x1bb5)), Read(64, 30), Send(Bragi(8, 15)), Read(65, 500, CableReply(1)),
+            Send(Bragi(8, 15)), Read(65, 500, CableReply(1)), Send(Bragi(8, 16)), Read(65, 500, CableReply(1)), Close() };
+        var test = new Replay(steps); var got = await test.Provider().QueryBragiAsync(Info(0x1bb5).Path, 7, 0x1bb5);
+        Assert.Equal(0, got?.Level); Assert.Null(got?.Charging); test.Complete();
+    }
+
+    // Same ambiguity on the Virtuoso RGB Wireless XT cable's 32-bit frame (0A62, route 8): a 1 after two level answers of 1 tenth
+    // used to read as charging. A 1 after a 640-tenths level is still charging.
+    [Theory]
+    [InlineData(1, null)]
+    [InlineData(640, true)]
+    public async Task XtCableChargeAnswerEqualToTheLevelAnswerLeavesChargeUnknown(int levelRaw, bool? charging)
+    {
+        static byte[] Xt(int raw) => Packet(64, 1, 0, 2, 0, (byte)raw, (byte)(raw >> 8));
+        var steps = new List<HidReplayStep> { Open(Info(0x0a62)), Read(64, 30), Send(Packet(64, 2, 8, 2, 15)), Read(65, 500, Xt(levelRaw)),
+            Send(Packet(64, 2, 8, 2, 15)), Read(65, 500, Xt(levelRaw)), Send(Packet(64, 2, 8, 2, 16)), Read(65, 500, Xt(1)), Close() };
+        var test = new Replay(steps); var got = await test.Provider().QueryBragiAsync(Info(0x0a62).Path, 7, 0x0a62);
+        Assert.Equal(levelRaw / 10, got?.Level); Assert.Equal(charging, got?.Charging); test.Complete();
     }
 
     [Fact]
