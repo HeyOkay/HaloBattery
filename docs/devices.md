@@ -155,8 +155,8 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [CRDRAKO KO-ONE](protocols.md#mice-added-from-batterytray-other-brands) | 2.4 GHz receiver or USB cable | Reported | Unverified |  |
 | [CROCIRIS X7 / X7 Ultra Max](protocols.md#crociris) | 8K receiver | Reported | Unverified |  |
 | [DAREU A950](protocols.md#dareu-a950) | 2.4 GHz receiver | Reported | Verified |  |
-| [DAREU A980 Pro](protocols.md#mice-added-from-batterytray-other-brands) | 2.4 GHz receiver or USB cable | Reported | Unverified |  |
 | [DAREU A950 PRO Mg / A950 Wing](protocols.md#dareu-a950-pro-mg-and-a950-wing-jm) | USB cable; 8K receiver | Reported | Unverified |  |
+| [DAREU A980 Pro](protocols.md#mice-added-from-batterytray-other-brands) | 2.4 GHz receiver or USB cable | Reported | Unverified |  |
 | [DAREU CompX mouse (alternate receiver)](protocols.md#dareu-a950) | 2.4 GHz receiver | Reported | Unverified |  |
 | [DAREU EM901X (USB cable)](protocols.md#dareu-em901x-usb-cable) | USB cable | Reported | Unverified |  |
 | [Dark Project ME5 Pro](protocols.md#dark-project-me5-pro) | 8K receiver; USB cable | Reported | Verified | Charging percentage is estimated. |

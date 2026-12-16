@@ -36,7 +36,9 @@ public sealed class BatteryTrayVgnKeyboardTests
     [InlineData("VXE V87", 0x5055)]
     [InlineData("VXE V87 RGB", 0x5088)]
     [InlineData("VGN V98 Pro V3 2.4G Dongle", 0x5088)]
-    [InlineData("Wireless Gaming Keyboard", 0x5088)]
+    // "Wireless Gaming Keyboard" on 5088 was pinned here (#834 left the generic string out); #847 reads it
+    // under its own name, read after any named receiver (AtkKeyboardTests).
+    [InlineData("Wireless Gaming Keyboard", 0x5055)]
     public async Task OtherStringsOnTheSharedIdsAreNeverOpened(string product, int pid)
     {
         var a = Atk() with { Product = product, ProductId = (ushort)pid };
@@ -85,7 +87,7 @@ public sealed class BatteryTrayVgnKeyboardTests
     [Fact]
     public void EveryProductNameHasItsOwnKey()
     {
-        Assert.Equal(8, AtkKeyboardProvider.ProductNames.Count);
+        Assert.Equal(9, AtkKeyboardProvider.ProductNames.Count); // 8 + "Wireless Gaming Keyboard" (#847)
         Assert.Equal(AtkKeyboardProvider.ProductNames.Values.Distinct().Order(), AtkKeyboardProvider.ProductKeys.Keys.Order());
         Assert.Equal(AtkKeyboardProvider.ProductKeys.Count, AtkKeyboardProvider.ProductKeys.Values.Distinct().Count());
         Assert.Equal("atk_keyboard:320f:5088", AtkKeyboardProvider.ProductKeys["ATK V75X"]);

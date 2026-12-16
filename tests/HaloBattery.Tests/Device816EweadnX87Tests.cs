@@ -434,8 +434,8 @@ public sealed class Device816EweadnX87Tests
         var x87 = GenericHidDefinitions.Get("eweadn_x87");
         var gs = GenericHidDefinitions.Get("gs3075t");
         Assert.Equal("00 AA 10 18 00 00 00 01", x87.Exchanges.Single().Packet.Prefix);
-        Assert.Equal(gs.Exchanges.Single().Packet.Length, x87.Exchanges.Single().Packet.Length);
-        Assert.Equal("00 AA 10 18", gs.Exchanges.Single().Packet.Prefix); // the GS3075T's request is unchanged
+        // gs3075t.json also carries the WEIKAV NUT75 exchange (#726), with the same request: every one keeps it.
+        Assert.All(gs.Exchanges, exchange => Assert.Equal((x87.Exchanges.Single().Packet.Length, "00 AA 10 18"), (exchange.Packet.Length, exchange.Packet.Prefix)));
         Assert.Equal(new[] { 3141 }, x87.VendorIds);
         var group = Assert.Single(x87.Groups);
         Assert.Equal((0xff59, 0x61, (int?)4), (group.RequireSibling!.Page, group.RequireSibling.Usage, group.RequireSibling.Interface));
