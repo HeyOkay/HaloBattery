@@ -4545,7 +4545,12 @@ Both reported no audio problems while Halo read the headset.
 - BlackShark V3 (`1532:0579`) and V3 Pro (`1532:0576`) on their USB cables take the V3
   receivers' exchange on `ff14:0001`.
 - BlackShark V2 Pro for Xbox (`1532:0a49`) takes the same `PA` exchange as the 2023 V2 Pro
-  receiver.
+  receiver. **Confirmed on hardware** by the [#739](https://github.com/HeyOkay/HaloBattery/issues/739)
+  reporter ([comment](https://github.com/HeyOkay/HaloBattery/issues/739#issuecomment-7771001173)):
+  with the receiver's switch on USB, where it shows up as `1532:0a49` with the vendor collection
+  `ff00:0001` on interface 3, the level matched Razer Synapse and charging showed within a minute
+  of plugging the cable in. In Xbox mode the same receiver shows up as `1532:0a41`, which Halo
+  has no reader for.
 - Nari (`1532:051c`) takes the 2020 Avnera feature report `ff` on interface 5 only
   (request `ff 0a 00 fd 04 12 f1 02 05`), shown as an approximate level.
 

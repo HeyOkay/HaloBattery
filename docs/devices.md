@@ -605,7 +605,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Razer BlackShark V2 HyperSpeed](protocols.md#razer-blackshark-v2-hyperspeed-mediatek) | 2.4 GHz receiver or USB-C | Reported | Partial | Battery confirmed; receiver and cable not separately verified. |
 | [Razer BlackShark V2 Pro (2020)](protocols.md#razer-blackshark-v2-pro-2020) | 2.4 GHz receiver | Reported | Verified | Charging can make the percentage unreliable. |
 | [Razer BlackShark V2 Pro (2023)](protocols.md#razer-blackshark-v2-pro-2023) | 2.4 GHz receiver | Reported | Verified |  |
-| [Razer BlackShark V2 Pro (Xbox)](protocols.md#razer-blackshark-v3-cables-v2-pro-xbox-and-nari) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Razer BlackShark V2 Pro (Xbox)](protocols.md#razer-blackshark-v3-cables-v2-pro-xbox-and-nari) | 2.4 GHz receiver | Reported | Verified | Only with the receiver switched to USB mode; in Xbox mode it is not read. |
 | [Razer BlackShark V3](protocols.md#razer-blackshark-v3-blackshark-v3-pro) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Razer BlackShark V3 and V3 Pro (USB cable)](protocols.md#razer-blackshark-v3-cables-v2-pro-xbox-and-nari) | USB cable | Reported | Unverified |  |
 | [Razer BlackShark V3 Pro](protocols.md#razer-blackshark-v3-blackshark-v3-pro) | 2.4 GHz receiver | Reported | Verified |  |
