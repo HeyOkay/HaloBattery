@@ -4,7 +4,8 @@
   "sources": [
     "providers/hyperx_ngenuity.py: request, parse_battery/link, CHARGE, HyperXNgenuityProvider; PMarinov1994/ngenuity-linux-cli protocol reverse-engineered from NGENUITY 3.1.0, confirmed Pulsefire Haste 2 Wireless.",
     "tests/test_hyperx_ngenuity.py; docs/protocols.md: HyperX Pulsefire NGENUITY universal HID.",
-    "BatteryHub src/drivers/hyperx.cpp @ 1f964ae1 (GPL-3.0; protocol reference only, clean-room port): the same 52 01 link / 50 02 battery pair on the dongle's vendor collection for the Pulsefire Haste 2 Core Wireless (03F0:0AB5, hardware-tested there), Haste 2 Mini (03F0:0DA0, hardware-tested there) and Pulsefire Saga Pro (03F0:06BF, tested by a BatteryHub user). Not tested on hardware in Halo."
+    "BatteryHub src/drivers/hyperx.cpp @ 1f964ae1 (GPL-3.0; protocol reference only, clean-room port): the same 52 01 link / 50 02 battery pair on the dongle's vendor collection for the Pulsefire Haste 2 Core Wireless (03F0:0AB5, hardware-tested there), Haste 2 Mini (03F0:0DA0, hardware-tested there) and Pulsefire Saga Pro (03F0:06BF, tested by a BatteryHub user). Not tested on hardware in Halo.",
+    "OpenMouse-Project/mouse-protocol src/hyperx/universal.ts and docs/hyperx-pulsefire-haste-2-s.md @fbb6b751 (AGPL-3.0, facts only): the Pulsefire Haste 2 S takes the same 52 01 / 50 02 pair (reply 51 02 <level> <charge status> <temperature> <mV>), but on a vendor collection with usage page FF90 and usage FF00: receiver 03F0:0BB8 and the mouse on its USB-C cable 03F0:0AB8, both marked verified there (battery read on the receiver; level and charging also read on the cable). On the cable 52 01 answers 0, so the cable id is asked for the battery only. Each id keeps its own key. Not tested on hardware in Halo."
   ],
   "vendorIds": [
     1008
@@ -239,6 +240,77 @@
           }
         ]
       }
+    },
+    {
+      "key": "hyperx_ngenuity:0bb8",
+      "name": "HyperX Pulsefire Haste 2 S",
+      "bindings": [
+        {
+          "pid": 3000,
+          "exchange": "link",
+          "filter": {
+            "page": 65424,
+            "usage": 65280
+          }
+        }
+      ],
+      "kind": "mouse",
+      "order": "ranked",
+      "ranking": {
+        "usage": 65280,
+        "usageWeight": 1
+      },
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true,
+      "preserveOfflineChargingKnown": true,
+      "wakeOnInput": true,
+      "wakeOnlyOffline": true,
+      "markRetainedAsleep": true,
+      "clearOnNoIdentity": true,
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "link",
+            "role": "link",
+            "onMissing": "continue",
+            "onSendFailure": "continue",
+            "onReadFailure": "noReading",
+            "onDisconnected": "noReading"
+          },
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "noReading"
+          }
+        ]
+      }
+    },
+    {
+      "key": "hyperx_ngenuity:0ab8",
+      "name": "HyperX Pulsefire Haste 2 S",
+      "bindings": [
+        {
+          "pid": 2744,
+          "exchange": "battery",
+          "filter": {
+            "page": 65424,
+            "usage": 65280
+          }
+        }
+      ],
+      "kind": "mouse",
+      "order": "ranked",
+      "ranking": {
+        "usage": 65280,
+        "usageWeight": 1
+      },
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "clearOnNoIdentity": true
     }
   ],
   "exchanges": [

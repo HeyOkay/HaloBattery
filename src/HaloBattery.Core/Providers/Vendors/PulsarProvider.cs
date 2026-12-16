@@ -19,6 +19,18 @@ public sealed record PulsarSnapshotState(IReadOnlyDictionary<string, PulsarCache
     public PulsarTrackerState? Trackers { get; init; }
     internal string? LeviatanReceiverPath { get; init; }
     internal TrackerSnapshot? Saved { get; init; }
+    internal PulsarHandoff? Handoff { get; init; }
+}
+/// <summary>#761 review: handoff evidence for the cables in <c>HandoffCables</c>, by poll number. Per receiver
+/// key, its control collection's path and the last poll it answered on that path; per cable control path, the
+/// poll it first enumerated and whether it took the receiver's icon (null until its first answer; false
+/// once a second cable of the id is enumerated next to it). The
+/// dictionaries are rebuilt every poll and never changed afterwards, so a snapshot can keep the reference.</summary>
+internal sealed record PulsarHandoff(long Poll, IReadOnlyDictionary<string, (string Path, long? Answered)> Receivers,
+    IReadOnlyDictionary<string, (long Seen, bool? Handoff)> Cables)
+{
+    public static readonly PulsarHandoff Empty = new(0, new Dictionary<string, (string, long?)>(StringComparer.Ordinal),
+        new Dictionary<string, (long, bool?)>(StringComparer.Ordinal));
 }
 internal sealed record TrackerSnapshot((double When, int Level)? Me5Anchor, Me5Charge? Me5Charge, Dictionary<string, (double When, int Level)> PulsarAnchor,
     Dictionary<string, Me5Charge> PulsarCharge, Dictionary<string, PulsarBattery> PulsarBattery);
@@ -40,6 +52,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
     private readonly Dictionary<string, string> models = new(StringComparer.Ordinal);
     private Dictionary<string, string> aliases = new(StringComparer.Ordinal);
     private readonly HashSet<string> viaCable = new(StringComparer.Ordinal);
+    private PulsarHandoff handoff = PulsarHandoff.Empty;
     // #607: the ME5 Pro's last reading on battery (monotonic seconds, level) and its charge.
     private (double When, int Level)? me5Anchor;
     private Me5Charge? me5Charge;
@@ -95,11 +108,11 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
             pulsarBattery.ToDictionary(item => item.Key, item => item.Value.Describe(), StringComparer.Ordinal));
         return new(new Dictionary<string, PulsarCachedReading>(last, StringComparer.Ordinal),
             new Dictionary<string, string>(models, StringComparer.Ordinal), new Dictionary<string, string>(aliases, StringComparer.Ordinal),
-            new HashSet<string>(viaCable, StringComparer.Ordinal), compx.SnapshotCaps()) { Trackers = trackers, Saved = saved, LeviatanReceiverPath = leviatanReceiverPath };
+            new HashSet<string>(viaCable, StringComparer.Ordinal), compx.SnapshotCaps()) { Trackers = trackers, Saved = saved, LeviatanReceiverPath = leviatanReceiverPath, Handoff = handoff };
     }
     private void Restore(PulsarSnapshotState state)
     {
-        leviatanReceiverPath = state.LeviatanReceiverPath;
+        leviatanReceiverPath = state.LeviatanReceiverPath; handoff = state.Handoff ?? PulsarHandoff.Empty;
         last.Clear(); foreach (var item in state.Last) last[item.Key] = item.Value;
         models.Clear(); foreach (var item in state.Models) models[item.Key] = item.Value;
         aliases = new(state.Aliases, StringComparer.Ordinal); viaCable.Clear(); viaCable.UnionWith(state.ViaCable); compx.RestoreCaps(state.Caps);
@@ -152,6 +165,10 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
     private HidDeviceInfo? PickCore(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token, bool strictControl = false)
     {
         var control = infos.Where(d => d.UsagePage == 0xff02 && d.Usage == 2).ToArray();
+        // G-Wolves XVI 0 cables: gwolves.json asks these ids on a 65-byte feature collection, so this
+        // reader never falls back to any other collection (no ff02:0002 = nothing sent).
+        if (infos.Count > 0 && ControlOnlyPids.Contains((infos[0].VendorId, infos[0].ProductId)))
+            return control.FirstOrDefault(d => compx.OutputLength(d.Path, token) is null or CompXProtocol.PayloadLength);
         // #607: the ME5 Pro is read only on its interface-1 control collection.
         if (strictControl) return control.FirstOrDefault(d => d.InterfaceNumber == 1 && compx.OutputLength(d.Path, token) is null or CompXProtocol.PayloadLength);
         foreach (var d in control.Concat(infos))
@@ -231,11 +248,17 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
         double now = clock.UnixSeconds; var found = new HashSet<string>(StringComparer.Ordinal); var present = new HashSet<string>(StringComparer.Ordinal); var currentAliases = new Dictionary<string, string>(StringComparer.Ordinal);
         // The plugged-in cables that share their receiver's icon this poll (see CableReceiver).
         var cableOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        // #761 review: this poll's handoff evidence (see PulsarHandoff and HandoffCables).
+        long poll = handoff.Poll + 1;
+        var receiversNow = new Dictionary<string, (string Path, long? Answered)>(StringComparer.Ordinal);
+        var cablesNow = new Dictionary<string, (long Seen, bool? Handoff)>(StringComparer.Ordinal);
         // #743 review: whether every F517 receiver this poll enumerated names a Revenger (null: none seen).
         bool? revengerReceivers = null;
         var protocols = Pids.ToDictionary(v => v.Key, v => v.Value.ToDictionary(p => p.Key, p => p.Value));
         foreach (var item in BitMouseProtocol.Pids)
         { if (!protocols.TryGetValue(item.Key.Vid, out var pids)) protocols[item.Key.Vid] = pids = []; pids[item.Key.Pid] = item.Value; }
+        // OpenMouse ATK HUB catalog ids (PulsarProvider.AtkHub.cs), asked only on an exact 17-byte FF02:0002.
+        foreach (var item in AtkHubPids) protocols[0x373b][item.Key] = item.Value;
         bool leviatanWirelessPresent = false;
         bool zeroCable = false, me5WiredReply = false; (double When, int Level)? me5Wireless = null;
         foreach (var vendor in protocols)
@@ -249,7 +272,9 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 leviatanReceiverPath = null;
             // A cable id before its receiver's (stable order): both may answer in one poll,
             // and the cable's reply decides before any shared level tracker is updated (#694).
-            foreach (var product in vendor.Value.OrderBy(p => !ReceiverOf.ContainsKey($"pulsar:{vendor.Key:x4}{p.Key:x4}"))
+            // A HandoffCables id goes after its receiver instead: whether that receiver answered
+            // this poll decides whether the cable may take its icon (#761 review).
+            foreach (var product in vendor.Value.OrderBy(p => PollOrder($"pulsar:{vendor.Key:x4}{p.Key:x4}"))
                 .ThenBy(p => vendor.Key == 0x373b && p.Key == 0x12cc))
             {
                 ushort vid = vendor.Key, pid = product.Key; var mine = infos.Where(d => d.ProductId == pid).ToArray(); if (mine.Length == 0) continue;
@@ -268,13 +293,14 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 { Note($"[Pulsar] pid={vid:x4}:{pid:x4}: ATK Zero is on the cable; receiver skipped"); continue; }
                 present.Add(key); bool isBitMouse = BitMouseProtocol.Pids.ContainsKey((vid, pid)); bool me5 = IsMe5(vid, pid);
                 if (key == RevengerReceiver) revengerReceivers = mine.All(IsRevenger);
-                if (CableReceiver(key, mine, infos) is { } cableReceiver)
+                bool handoffCable = HandoffCables.Contains(key);
+                if (!handoffCable && CableReceiver(key, mine, infos) is { } cableReceiver)
                 {
                     // An earlier poll may have kept this cable on its own key (next to another
                     // brand's receiver); now it shares the receiver's icon, so drop that row.
                     cableOf[key] = cableReceiver; last.Remove(key);
                 }
-                else if (ReceiverOf.TryGetValue(key, out string? sharedReceiver) && viaCable.Remove(sharedReceiver))
+                else if (!handoffCable && ReceiverOf.TryGetValue(key, out string? sharedReceiver) && viaCable.Remove(sharedReceiver))
                 {
                     // #743 review: another brand's receiver is now plugged in next to this cable.
                     // The receiver's kept reading came from this cable, so it is not that mouse's.
@@ -283,8 +309,51 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 // #604: only the CompX report-8 collection, never the feature-only FF04 one.
                 var d = fb40 ? verifiedControl : redragon4k ? mine.FirstOrDefault(x => x.UsagePage == 0xff02 && x.Usage == 2 && compx.OutputLength(x.Path, token) is null or >= CompXProtocol.PayloadLength)
                     : key is RevengerCable or RevengerReceiver ? PickRevengerControl(mine, token)
-                    : isBitMouse ? BitMouseProtocol.Pick(mine) : PickCore(mine, token, me5);
+                    : isBitMouse ? BitMouseProtocol.Pick(mine)
+                    : vid == 0x373b && AtkHubPids.ContainsKey(pid) ? PickAtkHubControl(mine, token)
+                    : PickCore(mine, token, me5);
                 if (d is null) { Note($"[Pulsar] pid={vid:x4}:{pid:x4}: no collection to read among {mine.Length}"); continue; }
+                string? handoffReceiver = null; string cablePath = ""; (long Seen, bool? Handoff) cable = default;
+                if (handoffCable)
+                {
+                    // #761 review: the receiver names no brand, so it may serve another mouse that answers
+                    // too. The cable takes its icon only on the observed handoff: the receiver was answering,
+                    // then this cable appeared in the poll the receiver went silent or the next one. A cable
+                    // that was already there while the receiver answered is another mouse. Decided once, at
+                    // the cable's first answer; a receiver that answers next to the cable, or left, or changed
+                    // path, ends the claim, and from then on both keep their own rows.
+                    string receiverKey = ReceiverOf[key]; cablePath = Convert.ToHexString(d.Path);
+                    cable = handoff.Cables.TryGetValue(cablePath, out var known) ? known : (poll, null);
+                    bool receiverSilent = receiversNow.TryGetValue(receiverKey, out var rcv) && rcv.Answered != poll;
+                    bool sameReceiver = receiverSilent && handoff.Receivers.TryGetValue(receiverKey, out var was) && was.Path == rcv.Path;
+                    if (cable.Handoff == true && !sameReceiver)
+                    { cable = (cable.Seen, false); Note($"    its receiver {receiverKey} answered, left or changed: the cable keeps its own icon from now on"); }
+                    // Two cables of this id at once can't say which one left the receiver: neither takes it,
+                    // also when one of them already did (review round 2 on #824). Whichever path PickCore reads,
+                    // every cable enumerated keeps its own icon from then on, for as long as it stays plugged in.
+                    // Each path is carried, so the one not read this poll can't come back later as a new cable
+                    // inside the handoff window once the other is unplugged.
+                    var controls = mine.Where(x => x.InterfaceNumber == 1 && x.UsagePage == 0xff02 && x.Usage == 2)
+                        .Select(x => Convert.ToHexString(x.Path)).Distinct(StringComparer.Ordinal).ToArray();
+                    bool single = controls.Length == 1;
+                    if (!single)
+                    {
+                        if (controls.Append(cablePath).Any(p => handoff.Cables.TryGetValue(p, out var held) && held.Handoff == true))
+                            Note($"    {controls.Length} cables of this id are plugged in: none of them shows on {receiverKey}'s icon from now on");
+                        foreach (string other in controls)
+                            cablesNow[other] = handoff.Cables.TryGetValue(other, out var carried) ? (carried.Seen, false) : (poll, false);
+                        cable = (cable.Seen, false);
+                    }
+                    // A receiver that answered this poll has Answered == poll, never before the cable's Seen.
+                    bool fold = cable.Handoff ?? (single && rcv.Answered is long live && live < cable.Seen && cable.Seen - live <= 2);
+                    cablesNow[cablePath] = cable;
+                    if (fold)
+                    {
+                        handoffReceiver = receiverKey;
+                        if (cable.Handoff == true) { cableOf[key] = receiverKey; last.Remove(key); }
+                    }
+                    else if (viaCable.Remove(receiverKey)) last.Remove(receiverKey);   // that kept reading came from a cable
+                }
                 string name = product.Value;
                 if (vid == 0x3554 && pid == 0xf5d5 && (d.Product ?? "").ToUpperInvariant().Contains("TSG", StringComparison.Ordinal)) name = "Taidu TSG808";
                 if (vid == 0x3554 && pid == IoFb40Pid && (d.Product ?? "").Contains("Aurora Pro", StringComparison.OrdinalIgnoreCase)) name = "IO Aurora Pro (8K receiver)";
@@ -296,7 +365,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 if (isBitMouse)
                     parsed = BitMouseProtocol.ZeroPids.Contains(pid)
                         ? await bitmouse.ReadZeroPowerAsync(d.Path, pid == BitMouseProtocol.ZeroCable, diagnostics, token).ConfigureAwait(false)
-                        : await bitmouse.ReadPowerAsync(d.Path, diagnostics, token).ConfigureAwait(false);
+                        : await bitmouse.ReadPowerAsync(d.Path, BitMouseProtocol.Target(pid), diagnostics, token).ConfigureAwait(false);
                 else if (SetReportPids.Contains((vid, pid)))
                 {
                     // providers/pulsar.py (#571): WriteFile is refused, so only HID SET_REPORT.
@@ -319,7 +388,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 }
                 else
                 {
-                    reply = await Query(d.Path, null, me5 ? PulsarQueryKind.Me5Power : PulsarQueryKind.Power, token).ConfigureAwait(false); parsed = CompXProtocol.ParsePower(reply);
+                    reply = await Query(d.Path, null, me5 ? PulsarQueryKind.Me5Power : PowerKind(vid, pid), token).ConfigureAwait(false); parsed = CompXProtocol.ParsePower(reply);
                     // Same-target source accepts only a boolean charging flag and
                     // refuses level 0 (mouse-api.js readBattery: level < 1).
                     if (redragon4k && parsed is { } redragon && (reply![7] is not (0 or 1) || redragon.Level < 1)) parsed = null;
@@ -354,7 +423,20 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                         name = LeviatanWireless;
                     }
                 }
+                if (HandoffReceivers.Contains(key))
+                {
+                    string path = Convert.ToHexString(d.Path);
+                    receiversNow[key] = (path, parsed is not null ? poll
+                        : handoff.Receivers.TryGetValue(key, out var before) && before.Path == path ? before.Answered : null);
+                }
                 if (parsed is not { } reading) { if (reply is null || reply.Length == 0) Note("    no reply (asleep, or the mouse is idle)"); continue; }
+                if (handoffCable && cable.Handoff is null)
+                {
+                    bool taken = handoffReceiver is not null; cablesNow[cablePath] = (cable.Seen, taken);
+                    Note(taken ? $"    appeared as its receiver {handoffReceiver} went silent: shown on the receiver's icon"
+                        : "    answered without a handoff from its receiver: it keeps its own icon");
+                    if (taken) { cableOf[key] = handoffReceiver!; last.Remove(key); }
+                }
                 if (zero && pid == BitMouseProtocol.ZeroCable) zeroCable = true;
                 if (!cableOf.ContainsKey(key) && currentAliases.ContainsValue(key))
                 {
@@ -401,7 +483,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
         // as its receiver is still in the USB tree, however long it sleeps. Only a
         // receiver pulled out drops the device: Windows re-creates a removed icon at
         // a new tray position (the 2026-10-03 screen-off report).
-        aliases = currentAliases;
+        aliases = currentAliases; handoff = new(poll, receiversNow, cablesNow);
         if (!present.Contains("pulsar:3554fb2d"))
         {
             me5Charge = null;
@@ -483,6 +565,9 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
         var dongles = infos.Where(d => d.VendorId == 0x3554 && d.ProductId == 0xf517).ToArray();
         return dongles.Length == 0 || (cable.All(IsRevenger) && dongles.All(IsRevenger)) ? receiver : null;
     }
+    /// <summary>The order ids are asked in, per vendor: cables first, then receivers and the rest,
+    /// then the HandoffCables ids (#761 review), each group in table order.</summary>
+    private static int PollOrder(string key) => HandoffCables.Contains(key) ? 2 : ReceiverOf.ContainsKey(key) ? 0 : 1;
     private static string MvText(int? mv) => mv?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "None";
 
     /// <summary>3554:FB40, shared by IO (Red Square) Aurora Pro / Ergo Pro mouse receivers and BY

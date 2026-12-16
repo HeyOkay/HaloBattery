@@ -22,8 +22,19 @@ public sealed class JabraProvider : IDeviceProvider
     //   Both expose GNP on FF00:0005 (BatteryHub prefers 0005 and falls back to 0001), and are read in this
     //   separate pass so the original dongles' recorded exchanges stay as they are.
     public const int DongleAddress = 4, CableAddress = 8;
+    // The other Jabra Direct variants of the same products, from HeadsetControl lib/devices/jabra_link_390.hpp,
+    // jabra_evolve2_65_flex.hpp and jabra_evolve3_75.hpp at 34831c9a (each lists all its ids with one firmware and
+    // tests only one) and qu1ncky/BatteryTray src/providers/devices/usb_headsets.rs @0d0cb99 (MIT): Link 390 2E50
+    // (USB-A UC) and 2E56 (USB-C UC) at the dongle address; Evolve2 65 Flex 2517 / 2518 / 2519 (UC / Data / MS) on
+    // its cable, GNP on FF00:0001; Evolve3 75 2546 / 2547 (UC / Data) on its cable. Untested here.
     public static IReadOnlyDictionary<ushort, (string Name, int Address)> GnpPids { get; } = new Dictionary<ushort, (string Name, int Address)>
-    { [0x2e51] = ("Jabra Link 390", DongleAddress), [0x2548] = ("Jabra Evolve3 75", CableAddress) };
+    {
+        [0x2e51] = ("Jabra Link 390", DongleAddress), [0x2548] = ("Jabra Evolve3 75", CableAddress),
+        [0x2e50] = ("Jabra Link 390", DongleAddress), [0x2e56] = ("Jabra Link 390", DongleAddress),
+        [0x2517] = ("Jabra Evolve2 65 Flex", CableAddress), [0x2518] = ("Jabra Evolve2 65 Flex", CableAddress),
+        [0x2519] = ("Jabra Evolve2 65 Flex", CableAddress), [0x2546] = ("Jabra Evolve3 75", CableAddress),
+        [0x2547] = ("Jabra Evolve3 75", CableAddress)
+    };
     private readonly IHidTransport transport;
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim gate = new(1, 1);

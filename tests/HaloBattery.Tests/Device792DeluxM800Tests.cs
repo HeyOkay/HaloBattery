@@ -179,7 +179,7 @@ public sealed class Device792DeluxM800Tests
         Answer(hid, Status, _ => ReporterReply("0c 01 20 00 03 01 10 00 4d 32 36 33 27 01 00 95 36 ff 35 00"));
         var provider = Provider(hid, caps, clock);
         var status = Assert.Single(await provider.PollAsync());
-        Assert.Equal("Machenike M7 Pro", status.Name);
+        Assert.Equal("Machenike M7 Pro", status.Name); Assert.Equal("delux_m800:5b2f", status.Key);
         Assert.Equal(53, status.Level); Assert.False(status.Charging); Assert.True(status.ChargingKnown); Assert.False(status.Full);
         Assert.Contains("  model='M263' sensor=0x95 link=16 percent=53 state=0", provider.Diagnostics);
     }
@@ -299,9 +299,216 @@ public sealed class Device792DeluxM800Tests
     [Fact]
     public async Task TheReceiversSoraNameCarriesOverToTheCable()
     {
+        // M802 is the M800 Pro the Sora is built on: no contradiction, one icon, and the receiver (which would
+        // throw if asked) is not asked while the cable answers
         var (hid, caps, clock) = Setup(); AddReceiver(hid, caps, "Ninjutso Sora"); AddCable(hid, caps, "USB Gaming Mouse");
         Answer(hid, CableStatus, _ => Reply(90, 1, model: "M802"));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal(("Ninjutso Sora", "delux_m800:5b2f", (int?)90), (status.Name, status.Key, status.Level));
+        Assert.Equal([CableStatus], hid.Opened);
+    }
+
+    // Review on #838: the name comes from the endpoint that answered, and a cable whose own answer contradicts the sole
+    // receiver's product string (an M7 Pro's M263 next to a Sora receiver) is another mouse: it gets its own icon and
+    // the receiver is still asked, so a live Sora on the receiver neither disappears nor lends the M7 Pro its key.
+    [Fact]
+    public async Task AWiredM7ProNextToALiveSoraReceiverShowsBothMiceOnTheirOwnKeys()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps, "Ninjutso Sora"); AddCable(hid, caps, "USB Gaming Mouse");
+        var cable = Answer(hid, CableStatus, _ => Reply(64, 0, model: "M263"));
+        var sora = Answer(hid, Status, _ => Reply(80, 0, model: "M802"));
+        var statuses = await Provider(hid, caps, clock).PollAsync();
+        Assert.Equal(2, statuses.Count);
+        Assert.Equal(("delux_m800:5b2e", "Machenike M7 Pro", (int?)64, "USB cable", true), (statuses[0].Key, statuses[0].Name, statuses[0].Level, statuses[0].Via, statuses[0].Online));
+        Assert.Equal(("delux_m800:5b2f", "Ninjutso Sora", (int?)80, "2.4 GHz receiver", true), (statuses[1].Key, statuses[1].Name, statuses[1].Level, statuses[1].Via, statuses[1].Online));
+        Assert.Equal([CableStatus, Status], hid.Opened);
+        Assert.Equal(new byte[] { 1 }, cable.Sequences); Assert.Equal(new byte[] { 2 }, sora.Sequences);
+    }
+
+    [Fact]
+    public async Task AWiredM7ProThatGoesQuietKeepsItsOwnGreyedIconNextToTheSora()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps, "Ninjutso Sora"); AddCable(hid, caps, "USB Gaming Mouse");
+        bool m7Awake = true;
+        Answer(hid, CableStatus, _ => m7Awake ? Reply(64, 0, model: "M263") : Reply(0, 0, link: 0));
+        Answer(hid, Status, _ => Reply(80, 0, model: "M802"));
+        var provider = Provider(hid, caps, clock);
+        Assert.Equal(["delux_m800:5b2e=64", "delux_m800:5b2f=80"], (await provider.PollAsync()).Select(s => $"{s.Key}={s.Level}"));
+
+        // the cable answers with no mouse linked: its last level stays greyed on its own key, the Sora stays live
+        m7Awake = false; clock.Now = 299;
+        var quiet = await provider.PollAsync();
+        Assert.Equal(2, quiet.Count);
+        Assert.Equal(("delux_m800:5b2e", "Machenike M7 Pro", (int?)64, false, true), (quiet[0].Key, quiet[0].Name, quiet[0].Level, quiet[0].Online, quiet[0].Asleep));
+        Assert.Equal(("delux_m800:5b2f", "Ninjutso Sora", (int?)80, true), (quiet[1].Key, quiet[1].Name, quiet[1].Level, quiet[1].Online));
+
+        // the cable is unplugged: its held level goes, and it is not shown again when it comes back silent
+        var cableInfos = hid.Infos.Where(d => d.ProductId == CablePid).ToList();
+        foreach (var d in cableInfos) hid.Infos.Remove(d);
+        Assert.Equal(["delux_m800:5b2f=80"], (await provider.PollAsync()).Select(s => $"{s.Key}={s.Level}"));
+        hid.Infos.AddRange(cableInfos);
+        Assert.Equal(["delux_m800:5b2f=80"], (await provider.PollAsync()).Select(s => $"{s.Key}={s.Level}"));
+    }
+
+    [Fact]
+    public async Task TheReportersWiredM7ProOnHisOwnReceiverKeepsTheReceiverKeyAndName()
+    {
+        // his receiver names no mouse (Wireless-Receiver), so his M263 on the cable is the receiver's mouse: one icon
+        // on delux_m800:5b2f, and the receiver (which would throw if asked) is not asked while the cable answers
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps); AddCable(hid, caps, "USB Gaming Mouse");
+        Answer(hid, CableStatus, _ => ReporterReply("0c 01 20 00 03 01 10 00 4d 32 36 33 27 01 00 95 36 ff 35 00"));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal(("delux_m800:5b2f", "Machenike M7 Pro", (int?)53, "USB cable"), (status.Key, status.Name, status.Level, status.Via));
+        Assert.Equal([CableStatus], hid.Opened);
+    }
+
+    [Theory]
+    [InlineData("Machenike M7 Pro", "Ninjutso Sora", true)]
+    [InlineData("Machenike M7 Pro", "NINJUTSO SORA Receiver", true)]
+    [InlineData("Machenike M7 Pro", "Wireless-Receiver", false)]
+    [InlineData("Machenike M7 Pro", null, false)]
+    [InlineData("Delux M800 Pro", "Ninjutso Sora", false)]
+    [InlineData("Ninjutso Sora", "Ninjutso Sora", false)]
+    [InlineData("Wireless mouse (248A:5B2F receiver)", "Ninjutso Sora", false)]
+    public void OnlyAKnownOtherMouseContradictsASoraReceiver(string cableName, string? receiverProduct, bool contradicts) =>
+        Assert.Equal(contradicts, DeluxM800Provider.Contradicts(cableName, receiverProduct));
+
+    [Fact]
+    public async Task ACableWithAnUnknownCodeTakesTheSoleSoraReceiversName()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps, "Ninjutso Sora"); AddCable(hid, caps, "USB Gaming Mouse");
+        Answer(hid, CableStatus, _ => Reply(58, 0, model: "ABCD"));
         Assert.Equal("Ninjutso Sora", Assert.Single(await Provider(hid, caps, clock).PollAsync()).Name);
+    }
+
+    /// <summary>A receiver's FF00:0001 status collection under its own path (one receiver per path in these tests).</summary>
+    private static void AddStatus(Hid hid, Caps caps, string path, string product, ushort pid = ReceiverPid)
+    {
+        hid.Infos.Add(Info(path, pid, 0xff00, 0x0001, 1, product));
+        caps.Lengths[path] = new(0, 0, 33);
+    }
+
+    private const string SecondStatus = "rx2-if1-ff00";
+
+    [Fact]
+    public async Task TheSecondReceiverAnsweringKeepsItsOwnName()
+    {
+        // the Sora's receiver is listed first and has no mouse linked; the M7 Pro's receiver answers M263
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps, "Ninjutso Sora"); AddStatus(hid, caps, SecondStatus, "Wireless-Receiver");
+        var sora = Answer(hid, Status, _ => Reply(0, 0, link: 0));
+        Answer(hid, SecondStatus, _ => Reply(47, 0, model: "M263"));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal(new byte[] { 1, 2 }, sora.Sequences);
+        Assert.Equal("Machenike M7 Pro", status.Name); Assert.Equal(47, status.Level);
+        Assert.Equal("delux_m800:5b2f:rx2-if1-ff00", status.Key);
+    }
+
+    [Fact]
+    public async Task TwoReceiversWithAMouseEachShowTwoIconsAndHoldThemApart()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps, "Ninjutso Sora"); AddStatus(hid, caps, SecondStatus, "Wireless-Receiver");
+        bool secondAwake = true;
+        Answer(hid, Status, _ => Reply(80, 0, model: "M802"));
+        Answer(hid, SecondStatus, _ => secondAwake ? Reply(40, 1, model: "M263") : Reply(0, 0, link: 0));
+        var provider = Provider(hid, caps, clock);
+
+        var both = await provider.PollAsync();
+        Assert.Equal(2, both.Count);
+        Assert.Equal(("delux_m800:5b2f", "Ninjutso Sora", (int?)80, false), (both[0].Key, both[0].Name, both[0].Level, both[0].Charging));
+        Assert.Equal(("delux_m800:5b2f:rx2-if1-ff00", "Machenike M7 Pro", (int?)40, true), (both[1].Key, both[1].Name, both[1].Level, both[1].Charging));
+
+        // the second mouse goes to sleep: its own reading is held greyed, the first stays live
+        secondAwake = false; clock.Now = 299;
+        var held = await provider.PollAsync();
+        Assert.Equal(2, held.Count);
+        Assert.Equal(("delux_m800:5b2f", (int?)80, true), (held[0].Key, held[0].Level, held[0].Online));
+        Assert.Equal(("delux_m800:5b2f:rx2-if1-ff00", "Machenike M7 Pro", (int?)40, false, true), (held[1].Key, held[1].Name, held[1].Level, held[1].Online, held[1].Asleep));
+
+        clock.Now = 301;
+        Assert.Equal("delux_m800:5b2f", Assert.Single(await provider.PollAsync()).Key);
+    }
+
+    [Fact]
+    public async Task AnUnpluggedSecondReceiverForgetsItsHeldLevel()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps, "Ninjutso Sora"); AddStatus(hid, caps, SecondStatus, "Wireless-Receiver");
+        bool secondAwake = true;
+        Answer(hid, Status, _ => Reply(80));
+        Answer(hid, SecondStatus, _ => secondAwake ? Reply(40, model: "M263") : Reply(0, 0, link: 0));
+        var provider = Provider(hid, caps, clock);
+        Assert.Equal(2, (await provider.PollAsync()).Count);
+        var second = hid.Infos.Single(d => Encoding.Latin1.GetString(d.Path) == SecondStatus);
+        hid.Infos.Remove(second);
+        Assert.Equal("delux_m800:5b2f", Assert.Single(await provider.PollAsync()).Key);
+        // back, but silent: the level it had before it was unplugged is not shown again
+        hid.Infos.Add(second); secondAwake = false;
+        Assert.Equal("delux_m800:5b2f", Assert.Single(await provider.PollAsync()).Key);
+    }
+
+    [Fact]
+    public async Task ReceiverKeysFollowTheReceiverNotItsPlaceInTheList()
+    {
+        var (hid, caps, clock) = Setup();
+        foreach (var (path, level) in new[] { ("rxA", 61), ("rxB", 62), ("rx0", 63) }) { AddStatus(hid, caps, path, "Wireless-Receiver"); Answer(hid, path, _ => Reply(level)); }
+        var all = hid.Infos.ToList();
+        var provider = Provider(hid, caps, clock);
+        async Task<string[]> Poll(params string[] present)
+        {
+            hid.Infos.Clear(); hid.Infos.AddRange(all.Where(d => present.Contains(Encoding.Latin1.GetString(d.Path))));
+            return (await provider.PollAsync()).Select(s => $"{s.Key}={s.Level}").ToArray();
+        }
+        Assert.Equal(["delux_m800:5b2f=61", "delux_m800:5b2f:rxb=62"], await Poll("rxA", "rxB"));
+        // A unplugged: B keeps its own key instead of taking over A's settings and history
+        Assert.Equal(["delux_m800:5b2f:rxb=62"], await Poll("rxB"));
+        // a new receiver while A is away gets its own key too, though it sorts first
+        Assert.Equal(["delux_m800:5b2f:rx0=63", "delux_m800:5b2f:rxb=62"], await Poll("rxB", "rx0"));
+        Assert.Equal(["delux_m800:5b2f:rx0=63", "delux_m800:5b2f=61", "delux_m800:5b2f:rxb=62"], await Poll("rxA", "rxB", "rx0"));
+    }
+
+    [Fact]
+    public async Task ALoneReceiverMovedToAnotherPortKeepsThePlainKey()
+    {
+        var (hid, caps, clock) = Setup();
+        AddStatus(hid, caps, "rxA", "Wireless-Receiver"); Answer(hid, "rxA", _ => Reply(70));
+        var provider = Provider(hid, caps, clock);
+        Assert.Equal("delux_m800:5b2f", Assert.Single(await provider.PollAsync()).Key);
+        hid.Infos.Clear(); AddStatus(hid, caps, "rxZ", "Wireless-Receiver"); Answer(hid, "rxZ", _ => Reply(69));
+        Assert.Equal("delux_m800:5b2f", Assert.Single(await provider.PollAsync()).Key);
+    }
+
+    [Fact]
+    public async Task ACableNextToTwoReceiversGetsItsOwnIconAndNoBorrowedName()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps, "Ninjutso Sora"); AddStatus(hid, caps, SecondStatus, "Wireless-Receiver"); AddCable(hid, caps);
+        Answer(hid, CableStatus, _ => Reply(72, 1, model: "M802"));
+        Answer(hid, Status, _ => Reply(0, 0, link: 0));
+        Answer(hid, SecondStatus, _ => Reply(33, 0, model: "M263"));
+        var statuses = await Provider(hid, caps, clock).PollAsync();
+        Assert.Equal(["delux_m800:5b2e", "delux_m800:5b2f:rx2-if1-ff00"], statuses.Select(s => s.Key));
+        // nothing ties the cable to the Sora's receiver, so the cable's own M802 names it
+        Assert.Equal(("Delux M800 Pro", (int?)72, "USB cable"), (statuses[0].Name, statuses[0].Level, statuses[0].Via));
+        Assert.Equal(("Machenike M7 Pro", (int?)33), (statuses[1].Name, statuses[1].Level));
+        Assert.Equal([CableStatus, Status, SecondStatus], hid.Opened);
+    }
+
+    [Fact]
+    public async Task OneReceiverWithTwoStatusCollectionsIsStillOneReceiver()
+    {
+        // Windows paths: both collections sit on interface 1 of one receiver, so they share its device instance
+        const string first = @"\\?\hid#vid_248a&pid_5b2f&mi_01&col04#7&2a3b4c5d&0&0003#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+        const string second = @"\\?\hid#vid_248a&pid_5b2f&mi_01&col05#7&2a3b4c5d&0&0004#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+        var (hid, caps, clock) = Setup(); AddStatus(hid, caps, first, "Ninjutso Sora"); AddStatus(hid, caps, second, "Ninjutso Sora");
+        AddCable(hid, caps, "USB Gaming Mouse");
+        Answer(hid, CableStatus, _ => Reply(0, 0, link: 0));
+        Answer(hid, first, _ => Reply(52, 0, model: "XY12"));
+        Answer(hid, second, _ => throw new InvalidOperationException("the receiver already answered"));
+        var provider = Provider(hid, caps, clock);
+        var status = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("delux_m800:5b2f", "Ninjutso Sora", (int?)52), (status.Key, status.Name, status.Level));
+        // the cable answers next: one receiver, so the Sora name carries over to the shared icon
+        Answer(hid, CableStatus, _ => Reply(53, 1, model: "ABCD"));
+        status = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("delux_m800:5b2f", "Ninjutso Sora", "USB cable"), (status.Key, status.Name, status.Via));
     }
 
     [Fact]

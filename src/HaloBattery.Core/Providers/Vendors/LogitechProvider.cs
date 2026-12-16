@@ -24,7 +24,11 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
     public const double AsleepKeep = 300;
     public const double Timeout = .6;
     public const double PingTimeout = 2;
-    private static readonly HashSet<int> Receivers = [0xc548, 0xc52b, 0xc532, 0xc52f, 0xc518, 0xc51a, 0xc51b, 0xc521, 0xc525, 0xc526, 0xc52e, 0xc531, 0xc534, 0xc535, 0xc537, 0xc539, 0xc53a, 0xc53d, 0xc53f, 0xc541, 0xc545, 0xc547, 0xc54d, 0xc54f];
+    // Every 046D:C5xx id is a receiver (Unifying, Bolt, LIGHTSPEED, Nano), as qu1ncky/BatteryTray
+    // src/providers/logitech.rs @0d0cb99 (MIT) treats them; the 24-id list this replaced lay inside that range.
+    public static bool IsReceiver(int pid, string product) => pid is >= 0xc500 and <= 0xc5ff || product.Contains("receiver", StringComparison.OrdinalIgnoreCase);
+    // Webcams (046D:0800-09FF) are never opened: BatteryTray logitech.rs @0d0cb99 skips them because they lock up.
+    public static bool IsWebcam(int pid) => pid is >= 0x0800 and <= 0x09ff;
     private static readonly IReadOnlyDictionary<int, string> Headsets = new Dictionary<int, string>
     {
         [0x0a66] = "Logitech G533", [0x0ac4] = "Logitech G535", [0x0a5c] = "Logitech G633", [0x0a89] = "Logitech G635",
@@ -99,6 +103,7 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
         }
         foreach (var info in infos)
         {
+            if (IsWebcam(info.ProductId)) continue;
             var key = ((int)info.ProductId, Instance(info));
             if (info.UsagePage == 0xff00 && info.Usage is 1 or 2) Paths(groups, key)[info.Usage] = info.Path;
             else if (info.ProductId is 0xc54f or 0xc0a9 && info.UsagePage == 0xff43 && info.Usage is 0x301 or 0x302) Paths(pro, key)[info.Usage - 0x300] = info.Path;
@@ -138,7 +143,7 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!paths.TryGetValue(2, out var longPath)) continue;
                 string product = infos.FirstOrDefault(info => info.ProductId == pid)?.Product ?? "";
-                bool receiver = Receivers.Contains(pid) || product.Contains("receiver", StringComparison.OrdinalIgnoreCase);
+                bool receiver = IsReceiver(pid, product);
                 diagnostics.Add($"[Logitech] pid={pid:x4} '{product}' group={groupNumber}{(Headsets.ContainsKey(pid) ? " (headset)" : "")}");
                 diagnostics.Add("  collections=" + string.Join(",", infos.Where(info => paths.Values.Any(path => path.AsSpan().SequenceEqual(info.Path)))
                     .Select(info => $"{info.UsagePage:x4}:{info.Usage:x4}")));
@@ -165,6 +170,14 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
                         {
                             index = slot;
                             var status = await ReadAsync(channel, pid, slot, instance, repeats.Contains(pid), cancellationToken).ConfigureAwait(false);
+                            // A directly connected HID++ 1.0 device answers on index 0x00 instead of 0xFF; 0xFF
+                            // said "no such device" (error 08), so it is asked there (BatteryTray logitech.rs
+                            // @0d0cb99). Headsets and the PRO X3 cable keep 0xFF only.
+                            if (status is null && slot == 255 && noDevice && RetriesIndexZero(pid))
+                            {
+                                index = 0;
+                                status = await ReadAsync(channel, pid, 0, instance, repeats.Contains(pid), cancellationToken).ConfigureAwait(false);
+                            }
                             if (status is not null) readings.Add(status);
                         }
                     }
@@ -230,11 +243,15 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
         slotKeys.Clear(); foreach (var pair in slotKeysBefore) slotKeys[pair.Key] = pair.Value;
         discharge.Clear(); foreach (var pair in dischargeBefore) discharge[pair.Key] = pair.Value;
     }
+    // Set by the last ping: it answered HID++ error 08 (no device at that index).
+    private bool noDevice;
+    private static bool RetriesIndexZero(int pid) => !Headsets.ContainsKey(pid) && pid != 0xc0a9;
     public async Task<bool> PingAsync(LogitechHidppChannel channel, int pid, string instance, int index, CancellationToken cancellationToken = default)
     {
-        var slot = (pid, instance, index);
+        var slot = (pid, instance, index); noDevice = false;
         var reply = await channel.RequestAsync(index, 0, 1, timeout: asleep.Contains(slot) ? Timeout : PingTimeout, cancellationToken: cancellationToken).ConfigureAwait(false);
         if (reply is { Length: >= 3 }) { asleep.Remove(slot); return true; }
+        noDevice = channel.Error && channel.ErrorCode == 8;
         string name = identities.GetValueOrDefault(slot).Name;
         if (string.IsNullOrEmpty(name)) name = "paired device";
         if (!channel.Error) { asleep.Add(slot); diagnostics.Add($"  idx={index} '{name}': no answer (asleep)"); return false; }

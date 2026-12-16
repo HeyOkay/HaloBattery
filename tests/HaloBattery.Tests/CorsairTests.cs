@@ -28,7 +28,7 @@ public sealed class CorsairTests
     {
         var hid = Substitute.For<IHidTransport>(); var bluetooth = Substitute.For<IBluetoothSnapshotSource>(); var controllers = Substitute.For<IControllerSnapshotSource>();
         var providers = ProviderRegistry.Create(hid: hid, bluetooth: bluetooth, controllers: controllers, phones: () => throw new InvalidOperationException("must remain lazy"));
-        Assert.Equal(155, providers.Count); Assert.Single(providers.OfType<CorsairProvider>());
+        Assert.Equal(163, providers.Count); Assert.Single(providers.OfType<CorsairProvider>());
         Assert.Single(providers, provider => provider.Name == "corsair");
         var names = providers.Select(provider => provider.Name).ToArray(); int position = Array.IndexOf(names, "corsair");
         Assert.Equal("astro", names[position - 1]); Assert.Equal("kraken_v4", names[position + 1]);
@@ -50,6 +50,13 @@ public sealed class CorsairTests
     [InlineData(0x2a1a, 4, 0xff42, 1)]
     [InlineData(0x2a1a, 3, 0xff42, 2)]
     [InlineData(0x2a1a, 3, 0xff13, 1)]
+    // BatteryTray port: each new receiver only on its own interface (OpenLinkHub devices.go).
+    [InlineData(0x2a0f, 3, 0xff42, 1)]
+    [InlineData(0x2a03, 3, 0xff42, 1)]
+    [InlineData(0x2a0c, 4, 0xff42, 1)]
+    [InlineData(0x2a12, 4, 0xff42, 1)]
+    [InlineData(0x2a05, 4, 0xff42, 1)]
+    [InlineData(0x2a0c, 3, 0xff42, 2)]
     public async Task UnclaimedPidOrNoticeCollectionNeverReceivesARequest(int pid, int iface, int page, int usage)
     {
         var hid = Substitute.For<IHidTransport>(); var caps = Substitute.For<IGenericHidReportCaps>();
@@ -61,6 +68,11 @@ public sealed class CorsairTests
     [InlineData(0x2a08)]
     [InlineData(0x2a02)]
     [InlineData(0x0a97)]
+    [InlineData(0x2a0f)]
+    [InlineData(0x2a03)]
+    [InlineData(0x2a0c, 3)]
+    [InlineData(0x2a12, 3)]
+    [InlineData(0x2a05, 3)]
     public async Task OrdinaryLegacyPollUsesOnlyFirmwareHeartbeatAndBatteryWithoutModeOrCaps(int pid, int iface = 4)
     {
         var info = Info(pid, iface); var steps = Start(info); AddLegacyHandshake(steps);
@@ -338,6 +350,11 @@ public sealed class CorsairTests
     [InlineData(0x0a3e, "0908")]
     [InlineData(0x0a64, "0908")]
     [InlineData(0x1b7f, "09")]
+    [InlineData(0x0a3f, "0809")]
+    [InlineData(0x0a41, "0809")]
+    [InlineData(0x0a43, "0809")]
+    [InlineData(0x0a42, "0908")]
+    [InlineData(0x0a44, "0908")]
     public void BragiRoutesAreTheExactSourcedPerPidOrder(int pid, string hex)
     {
         Assert.Equal(Convert.FromHexString(hex).Select(value => (int)value), CorsairProvider.Routes(pid).Select(value => (int)value));
@@ -346,6 +363,9 @@ public sealed class CorsairTests
     // #764: the reporter's 2B00 receiver lists FF42:0001 on interface 1 and FF42:0002 on interface 2,
     // with mouse/keyboard collections on 0, 3 and 4. Only FF42:0001 is opened; route 09 is asked the
     // level twice and then the charge property 10 (2 = on battery).
+    // Multi-slot change (BatteryTray corsair.rs @0d0cb99): the confirmed slot-1 exchange is unchanged and still
+    // comes first; after it, on the same handle, slot 1 is asked its product id (0x12, twice, first poll only) and
+    // the receiver its linked-slot bitmap (0x36). Before, the handle closed right after the charge reply.
     [Fact]
     public async Task ScimitarEliteSeReceiverIsReadOnItsFf42Collection()
     {
@@ -355,10 +375,280 @@ public sealed class CorsairTests
             Info(0x2b00, 3, 0x0001, 0x0006, "kbd"), Info(0x2b00, 4, 0x000c, 0x0001, "consumer"),
         ];
         var steps = new List<HidReplayStep> { Enumerate(infos), Open(infos[1]), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply(780)),
-            Send(Bragi(9, 15)), Read(65, 500, BragiReply(781)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(2)), Close() };
+            Send(Bragi(9, 15)), Read(65, 500, BragiReply(781)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(2)) };
+        Ask(steps, 9, 0x12, SlotReply(1, 0x2b22)); Ask(steps, 9, 0x12, SlotReply(1, 0x2b22)); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
         var test = new Replay(steps); var result = Assert.Single(await test.Provider().PollAsync());
         Assert.Equal(("corsair:2b00", "Corsair Scimitar Elite Wireless SE", 78, false, "mouse"), (result.Key, result.Name, result.Level.GetValueOrDefault(), result.Charging, result.Kind));
         test.Complete();
+    }
+
+    // BatteryTray port: the new legacy receivers keep their own key and the OpenLinkHub name.
+    [Theory]
+    [InlineData(0x2a0f, 4, "Corsair HS80 Max Wireless")]
+    [InlineData(0x2a03, 4, "Corsair Virtuoso Max Wireless")]
+    [InlineData(0x2a0c, 3, "Corsair HS80 Max Wireless")]
+    [InlineData(0x2a12, 3, "Corsair Void Max Wireless v2")]
+    [InlineData(0x2a05, 3, "Corsair Void Max Wireless v2")]
+    public async Task NewLegacyReceiversAreReadOnTheirOwnInterfaceUnderTheirOwnKey(int pid, int iface, string name)
+    {
+        var info = Info(pid, iface); var steps = Start(info); AddLegacyHandshake(steps);
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(560))); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(($"corsair:{pid:x4}", name, 56, "headset"), (r.Key, r.Name, r.Level.GetValueOrDefault(), r.Kind)); test.Complete();
+    }
+
+    // BatteryTray port: the Virtuoso RGB Wireless on its cable (0A41) answers route 08 for itself with the
+    // 64-byte 32-bit value frame (01 00 02 00 <value>), like the XT cable; route 09 is never needed.
+    [Theory]
+    [InlineData(0x0a41)]
+    [InlineData(0x0a43)]
+    public async Task VirtuosoCableAnswersRoute08ForItselfWithTheXtFrame(int pid)
+    {
+        static byte[] SelfReply(ushort raw) => Packet(64, 1, 0, 2, 0, (byte)raw, (byte)(raw >> 8));
+        var info = Info(pid, 3); var steps = Start(info); steps.Add(Read(64, 30));
+        steps.Add(Send(Packet(64, 2, 8, 2, 15))); steps.Add(Read(65, 500, SelfReply(740)));
+        steps.Add(Send(Packet(64, 2, 8, 2, 15))); steps.Add(Read(65, 500, SelfReply(740)));
+        steps.Add(Send(Packet(64, 2, 8, 2, 16))); steps.Add(Read(65, 500, SelfReply(1))); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(($"corsair:{pid:x4}", "Corsair Virtuoso RGB Wireless", 74, true), (r.Key, r.Name, r.Level.GetValueOrDefault(), r.Charging)); test.Complete();
+    }
+
+    // BatteryTray port: the Virtuoso RGB Wireless receiver (0A42) relays to the headset on route 09 with the bare
+    // 64-byte request; its own icon (no fold with a cable).
+    [Theory]
+    [InlineData(0x0a42)]
+    [InlineData(0x0a44)]
+    public async Task VirtuosoReceiverIsAskedOnRoute09UnderItsOwnKey(int pid)
+    {
+        var info = Info(pid, 3); var steps = Start(info); steps.Add(Read(64, 30));
+        steps.Add(Send(Packet(64, 2, 9, 2, 15))); steps.Add(Read(65, 500, SeReply(610)));
+        steps.Add(Send(Packet(64, 2, 9, 2, 15))); steps.Add(Read(65, 500, SeReply(610)));
+        steps.Add(Send(Packet(64, 2, 9, 2, 16))); steps.Add(Read(65, 500, SeReply(2))); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(($"corsair:{pid:x4}", "Corsair Virtuoso RGB Wireless", 61, false), (r.Key, r.Name, r.Level.GetValueOrDefault(), r.Charging)); test.Complete();
+    }
+
+    // BatteryTray port: 0A3F is a Virtuoso SE on its cable; like 0A3D it tries 08 first (the SE refuses it) and
+    // reads the level on 09. Its own key, not the SE receiver's.
+    [Fact]
+    public async Task VirtuosoSeCable0A3FFallsBackToRoute09UnderItsOwnKey()
+    {
+        var info = Info(0x0a3f, 3); var steps = Start(info); steps.Add(Read(64, 30));
+        steps.Add(Send(Packet(64, 2, 8, 2, 15))); steps.AddRange(Enumerable.Range(0, 12).Select(_ => Read(65, 500)));
+        steps.Add(Send(Packet(64, 2, 9, 2, 15))); steps.Add(Read(65, 500, SeReply(880)));
+        steps.Add(Send(Packet(64, 2, 9, 2, 15))); steps.Add(Read(65, 500, SeReply(880)));
+        steps.Add(Send(Packet(64, 2, 9, 2, 16))); steps.Add(Read(65, 500, SeReply(1))); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(("corsair:0a3f", "Corsair Virtuoso RGB Wireless SE", 88, true), (r.Key, r.Name, r.Level.GetValueOrDefault(), r.Charging)); test.Complete();
+    }
+
+    // BatteryTray port: the second HS80 RGB receiver id 0A73 is asked like 0A6B (target 09), even while the cable
+    // answers, and keeps its own key with charging unknown (no cable-presence fold).
+    [Fact]
+    public async Task Hs80Receiver0A73IsAlwaysAskedUnderItsOwnKey()
+    {
+        var usb = Info(0x0a69, 3, path: "usb"); var receiver = Info(0x0a73, 3, path: "receiver");
+        var steps = new List<HidReplayStep> { Enumerate(usb, receiver), Open(usb, "usb") }; AddHs80(steps, 8, 970, "usb"); steps.Add(Close("usb"));
+        steps.Add(Open(receiver, "receiver")); AddHs80(steps, 9, 450, "receiver"); steps.Add(Close("receiver"));
+        var test = new Replay(steps); var statuses = await test.Provider().PollAsync();
+        Assert.Equal(2, statuses.Count);
+        var r = Assert.Single(statuses, s => s.Key == "corsair:0a73");
+        Assert.Equal(("Corsair HS80 RGB Wireless", 45, false, false), (r.Name, r.Level.GetValueOrDefault(), r.Charging, r.ChargingKnown));
+        Assert.Equal(97, Assert.Single(statuses, s => s.Key == "corsair:hs80").Level); test.Complete();
+    }
+
+    // BatteryTray corsair.rs @0d0cb99: a SLIPSTREAM receiver takes up to seven devices (target 08 + slot); 0x36 to
+    // the receiver lists the linked slots, 0x12 gives each device's own product id. Before this change a 1BDC was
+    // always "Corsair M75 Wireless" and only slot 1 was read; now slot 1 keeps its key but is named after the
+    // device (an M65 here) and slot 2 gets an icon of its own, named after its product id (a K65 PLUS keyboard).
+    [Fact]
+    public async Task TwoDevicesOnOneSlipstreamReceiverAreReadAndNamedByTheirOwnProductIds()
+    {
+        var info = Info(0x1bdc, 1, path: "hub"); var steps = Start(info); AddHubSlot1(steps, 780, 781, 0x1bb5);
+        Ask(steps, 8, 0x36, SlotReply(0, 0x06));
+        // Slot 2 answers once with its slot number and once with its address (0A): both are its answers.
+        Ask(steps, 10, 0x0f, SlotReply(2, 500)); Ask(steps, 10, 0x0f, SlotReply(10, 505));
+        Ask(steps, 10, 0x10, SlotReply(2, 1)); Ask(steps, 10, 0x10, SlotReply(2, 1));
+        Ask(steps, 10, 0x12, SlotReply(2, 0x2b10)); Ask(steps, 10, 0x12, SlotReply(2, 0x2b10)); steps.Add(Close());
+        var test = new Replay(steps); var statuses = await test.Provider().PollAsync(); test.Complete();
+        Assert.Equal(2, statuses.Count);
+        Assert.Equal(("corsair:1bdc", "Corsair M65 RGB Ultra Wireless", 78, false, "mouse"), (statuses[0].Key, statuses[0].Name, statuses[0].Level.GetValueOrDefault(), statuses[0].Charging, statuses[0].Kind));
+        Assert.Equal(("corsair:1bdc:slot2", "Corsair K65 PLUS Wireless", 50, true, true, false, "keyboard"),
+            (statuses[1].Key, statuses[1].Name, statuses[1].Level.GetValueOrDefault(), statuses[1].Charging, statuses[1].ChargingKnown, statuses[1].Full, statuses[1].Kind));
+    }
+
+    // A slot that answered at the last poll is asked once more even when the bitmap no longer lists it (the
+    // bitmap can be the answer to iCUE's request); silent there, it gets no icon and is not asked again.
+    // Slot 1's product id is re-read at every poll; one read that matches the last poll's id confirms it.
+    [Fact]
+    public async Task ASlotThatGoesSilentIsAskedOnceMoreThenForgotten()
+    {
+        var info = Info(0x1ba6, 1, path: "hub"); var steps = Start(info); AddHubSlot1(steps, 600, 600, 0x1bb5, charge: 2);
+        Ask(steps, 8, 0x36, SlotReply(0, 0x06));
+        Ask(steps, 10, 0x0f, SlotReply(2, 420)); Ask(steps, 10, 0x0f, SlotReply(2, 420));
+        Ask(steps, 10, 0x10, SlotReply(2, 2)); Ask(steps, 10, 0x10, SlotReply(2, 2));
+        Ask(steps, 10, 0x12, SlotReply(2, 0x1bf2)); Ask(steps, 10, 0x12, SlotReply(2, 0x1bf2)); steps.Add(Close());
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 590, 590, 0x1bb5, charge: 2, asks: 1); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); Ask(steps, 10, 0x0f, null); steps.Add(Close());
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 590, 590, 0x1bb5, charge: 2, asks: 1); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
+        var test = new Replay(steps); var provider = test.Provider();
+        var first = await provider.PollAsync();
+        Assert.Equal(new[] { ("corsair:m65", "Corsair M65 RGB Ultra Wireless", 60), ("corsair:1ba6:slot2", "Corsair M75 Air", 42) }, first.Select(s => (s.Key, s.Name, s.Level.GetValueOrDefault())));
+        var second = Assert.Single(await provider.PollAsync()); Assert.Equal(("corsair:m65", 59), (second.Key, second.Level.GetValueOrDefault()));
+        Assert.Equal("corsair:m65", Assert.Single(await provider.PollAsync()).Key);
+        test.Complete();
+    }
+
+    // Unknown product ids: slot 1 keeps the receiver's name, another slot is a neutral "Corsair wireless device".
+    // A slot whose levels don't agree, or that gives no product id, gets no icon. Without a bitmap answer and with
+    // nothing remembered only slot 1 is asked, as before.
+    [Fact]
+    public async Task UnknownProductIdsGetNeutralNamesAndUnsettledOrAnonymousSlotsAreNotShown()
+    {
+        var info = Info(0x2b00, 1, path: "hub"); var steps = Start(info); AddHubSlot1(steps, 700, 700, 0x1234, charge: 2);
+        Ask(steps, 8, 0x36, SlotReply(0, 0x1c));
+        Ask(steps, 10, 0x0f, SlotReply(2, 300)); Ask(steps, 10, 0x0f, SlotReply(2, 300));
+        Ask(steps, 10, 0x10, SlotReply(2, 9)); Ask(steps, 10, 0x10, SlotReply(2, 9)); Ask(steps, 10, 0x10, SlotReply(2, 9));
+        Ask(steps, 10, 0x12, SlotReply(2, 0x4321)); Ask(steps, 10, 0x12, SlotReply(2, 0x4321));
+        Ask(steps, 11, 0x0f, SlotReply(3, 300)); Ask(steps, 11, 0x0f, SlotReply(3, 700)); Ask(steps, 11, 0x0f, SlotReply(3, 300));
+        Ask(steps, 12, 0x0f, SlotReply(4, 800)); Ask(steps, 12, 0x0f, SlotReply(4, 800));
+        Ask(steps, 12, 0x10, null); Ask(steps, 12, 0x12, null); steps.Add(Close());
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 700, 700, 0x1234, charge: 2, asks: 1); Ask(steps, 8, 0x36, null); Ask(steps, 10, 0x0f, null); steps.Add(Close());
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 700, 700, 0x1234, charge: 2, asks: 1); Ask(steps, 8, 0x36, null); steps.Add(Close());
+        var test = new Replay(steps); var provider = test.Provider(); var statuses = await provider.PollAsync();
+        Assert.Equal(new[] { ("corsair:2b00", "Corsair Scimitar Elite Wireless SE", "mouse", 70), ("corsair:2b00:slot2", "Corsair wireless device", "", 30) },
+            statuses.Select(s => (s.Key, s.Name, s.Kind, s.Level.GetValueOrDefault())));
+        Assert.False(statuses[1].ChargingKnown);
+        Assert.Single(await provider.PollAsync()); Assert.Single(await provider.PollAsync()); test.Complete();
+    }
+
+    // Review (HeyOkay, PR #833): iCUE can put another device in a slot between two Halo polls, and the new one
+    // answers its level like the old one did. Before, a slot that had answered kept the product id of its first
+    // device until it went silent, so the keyboard below was still shown as the M75 Air mouse. Now the id is read at
+    // every poll: one read matching the last poll's id confirms it, another id needs two agreeing reads, and a slot
+    // whose new id doesn't settle gets no icon rather than the old device's name.
+    [Fact]
+    public async Task ADeviceSwappedIntoSlotTwoBetweenPollsIsNamedAfterItsOwnProductId()
+    {
+        var info = Info(0x1bdc, 1, path: "hub"); var steps = Start(info); AddHubSlot1(steps, 780, 780, 0x1bb5);
+        Ask(steps, 8, 0x36, SlotReply(0, 0x06));
+        Ask(steps, 10, 0x0f, SlotReply(2, 420)); Ask(steps, 10, 0x0f, SlotReply(2, 420));
+        Ask(steps, 10, 0x10, SlotReply(2, 2)); Ask(steps, 10, 0x10, SlotReply(2, 2));
+        Ask(steps, 10, 0x12, SlotReply(2, 0x1bf2)); Ask(steps, 10, 0x12, SlotReply(2, 0x1bf2)); steps.Add(Close());
+        // Poll 2: slot 2 still answers, now from a K65 PLUS keyboard (no silent poll in between).
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 770, 770, 0x1bb5, asks: 1); Ask(steps, 8, 0x36, SlotReply(0, 0x06));
+        Ask(steps, 10, 0x0f, SlotReply(2, 650)); Ask(steps, 10, 0x0f, SlotReply(2, 650));
+        Ask(steps, 10, 0x10, SlotReply(2, 1)); Ask(steps, 10, 0x10, SlotReply(2, 1));
+        Ask(steps, 10, 0x12, SlotReply(2, 0x2b10)); Ask(steps, 10, 0x12, SlotReply(2, 0x2b10)); steps.Add(Close());
+        // Poll 3: the same keyboard; one matching read confirms it.
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 770, 770, 0x1bb5, asks: 1); Ask(steps, 8, 0x36, SlotReply(0, 0x06));
+        Ask(steps, 10, 0x0f, SlotReply(2, 640)); Ask(steps, 10, 0x0f, SlotReply(2, 640));
+        Ask(steps, 10, 0x10, SlotReply(2, 1)); Ask(steps, 10, 0x10, SlotReply(2, 1));
+        Ask(steps, 10, 0x12, SlotReply(2, 0x2b10)); steps.Add(Close());
+        // Poll 4: the id doesn't settle (no two reads in a row agree, the first isn't the last poll's id).
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 770, 770, 0x1bb5, asks: 1); Ask(steps, 8, 0x36, SlotReply(0, 0x06));
+        Ask(steps, 10, 0x0f, SlotReply(2, 630)); Ask(steps, 10, 0x0f, SlotReply(2, 630));
+        Ask(steps, 10, 0x10, SlotReply(2, 2)); Ask(steps, 10, 0x10, SlotReply(2, 2));
+        Ask(steps, 10, 0x12, SlotReply(2, 0x1bf2)); Ask(steps, 10, 0x12, SlotReply(2, 0x2b10)); Ask(steps, 10, 0x12, SlotReply(2, 0x1bf2)); steps.Add(Close());
+        var test = new Replay(steps); var provider = test.Provider();
+        static (string, string, string, int, bool) Row(DeviceStatus s) => (s.Key, s.Name, s.Kind, s.Level.GetValueOrDefault(), s.Charging);
+        Assert.Equal(new[] { ("corsair:1bdc", "Corsair M65 RGB Ultra Wireless", "mouse", 78, false), ("corsair:1bdc:slot2", "Corsair M75 Air", "mouse", 42, false) },
+            (await provider.PollAsync()).Select(Row));
+        Assert.Equal(new[] { ("corsair:1bdc", "Corsair M65 RGB Ultra Wireless", "mouse", 77, false), ("corsair:1bdc:slot2", "Corsair K65 PLUS Wireless", "keyboard", 65, true) },
+            (await provider.PollAsync()).Select(Row));
+        Assert.Equal(new[] { ("corsair:1bdc", "Corsair M65 RGB Ultra Wireless", "mouse", 77, false), ("corsair:1bdc:slot2", "Corsair K65 PLUS Wireless", "keyboard", 64, true) },
+            (await provider.PollAsync()).Select(Row));
+        Assert.Equal(("corsair:1bdc", "Corsair M65 RGB Ultra Wireless", "mouse", 77, false), Row(Assert.Single(await provider.PollAsync())));
+        test.Complete();
+    }
+
+    // The same review, slot 1: its product id was asked on the first poll only. Swapped for a K65 PLUS keyboard
+    // between two polls, slot 1 now keeps its key but takes the keyboard's name and kind at once; an id that
+    // doesn't settle falls back to the receiver's own name, never the old device's.
+    [Fact]
+    public async Task ADeviceSwappedIntoSlotOneBetweenPollsIsNamedAfterItsOwnProductId()
+    {
+        var info = Info(0x1bdc, 1, path: "hub"); var steps = Start(info); AddHubSlot1(steps, 780, 780, 0x1bb5); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 650, 650, 0x2b10); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 640, 640, 0x2b10, asks: 1); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
+        steps.AddRange(Start(info)); AddHubSlot1(steps, 630, 630, null);
+        Ask(steps, 9, 0x12, SlotReply(1, 0x1bb5)); Ask(steps, 9, 0x12, SlotReply(1, 0x2b10)); Ask(steps, 9, 0x12, SlotReply(1, 0x1bb5));
+        Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
+        var test = new Replay(steps); var provider = test.Provider();
+        static (string, string, string, int) Row(DeviceStatus s) => (s.Key, s.Name, s.Kind, s.Level.GetValueOrDefault());
+        Assert.Equal(("corsair:1bdc", "Corsair M65 RGB Ultra Wireless", "mouse", 78), Row(Assert.Single(await provider.PollAsync())));
+        Assert.Equal(("corsair:1bdc", "Corsair K65 PLUS Wireless", "keyboard", 65), Row(Assert.Single(await provider.PollAsync())));
+        Assert.Equal(("corsair:1bdc", "Corsair K65 PLUS Wireless", "keyboard", 64), Row(Assert.Single(await provider.PollAsync())));
+        Assert.Equal(("corsair:1bdc", "Corsair M75 Wireless", "mouse", 63), Row(Assert.Single(await provider.PollAsync())));
+        test.Complete();
+    }
+
+    // BatteryTray corsair.rs @0d0cb99 (RECEIVERS): one-device receivers on the Dark Core RGB Pro SE's route-09
+    // exchange; the AA-powered Katar Pro is never asked the charge property.
+    [Theory]
+    [InlineData(0x1b81, "Corsair Dark Core RGB Pro", "mouse", true)]
+    [InlineData(0x1b65, "Corsair Harpoon RGB Wireless", "mouse", true)]
+    [InlineData(0x1b66, "Corsair Ironclaw RGB Wireless", "mouse", true)]
+    [InlineData(0x1b62, "Corsair K57 RGB Wireless", "keyboard", true)]
+    [InlineData(0x1b94, "Corsair Katar Pro Wireless", "mouse", false)]
+    public async Task OneDeviceReceiversReadSlotOneOnly(int pid, string name, string kind, bool charge)
+    {
+        var info = Info(pid, 1); var steps = Start(info);
+        steps.AddRange(new[] { Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply(640)), Send(Bragi(9, 15)), Read(65, 500, BragiReply(640)) });
+        if (charge) { steps.Add(Send(Bragi(9, 16))); steps.Add(Read(65, 500, BragiReply(1))); }
+        steps.Add(Close());
+        var test = new Replay(steps); var status = Assert.Single(await test.Provider().PollAsync()); test.Complete();
+        Assert.Equal(($"corsair:{pid:x4}", name, 64, charge, kind), (status.Key, status.Name, status.Level.GetValueOrDefault(), status.Charging, status.Kind));
+    }
+
+    // BatteryTray corsair.rs @0d0cb99 (MODELS with a cable): the device on its cable answers target 08 as slot 0.
+    // A flat 100 % there is a level only when the charge state is 3 (charged); state 1 is charging.
+    [Theory]
+    [InlineData(0x1bf1, "Corsair M75 Wireless", "mouse", 830, 1, 83, true, false)]
+    [InlineData(0x2b04, "Corsair MAKR 75", "keyboard", 450, 2, 45, false, false)]
+    [InlineData(0x1b4c, "Corsair Ironclaw RGB Wireless", "mouse", 1000, 3, 100, true, true)]
+    [InlineData(0x1b4c, "Corsair Ironclaw RGB Wireless", "mouse", 1000, 2, null, false, false)]
+    [InlineData(0x1b4c, "Corsair Ironclaw RGB Wireless", "mouse", 1000, 1, null, true, false)]
+    public async Task DevicesOnTheirCableAnswerTargetZeroEight(int pid, string name, string kind, int raw, int state, int? level, bool charging, bool full)
+    {
+        var info = Info(pid, 1); var steps = Start(info);
+        // A frame from slot 1 on the cable is not its answer.
+        steps.Add(Read(64, 30)); steps.Add(Send(Bragi(8, 15))); steps.Add(Read(65, 500, SlotReply(1, 300))); steps.Add(Read(65, 500, SlotReply(0, (uint)raw)));
+        Ask(steps, 8, 0x0f, SlotReply(8, (uint)raw)); Ask(steps, 8, 0x10, SlotReply(0, (uint)state)); Ask(steps, 8, 0x10, SlotReply(0, (uint)state)); steps.Add(Close());
+        var test = new Replay(steps); var status = Assert.Single(await test.Provider().PollAsync()); test.Complete();
+        Assert.Equal(($"corsair:{pid:x4}", name, kind, level, charging, true, full), (status.Key, status.Name, status.Kind, status.Level, status.Charging, status.ChargingKnown, status.Full));
+    }
+
+    // Review of #855 (#840's clash check with #833's slots): a slot frame names the slot, not the property, so a level
+    // of 3 tenths followed by two late 3 frames would settle as "charged" and draw a secondary slot full. The charge
+    // state equal to ANY level value read in the same exchange (also the first of two agreeing reads, 3 then 2) stays
+    // unknown; a state that differs from them keeps its meaning.
+    [Theory]
+    [InlineData(3u, 3u, 3u, false, false, false)]
+    [InlineData(2u, 2u, 2u, false, false, false)]
+    [InlineData(3u, 2u, 3u, false, false, false)]
+    [InlineData(3u, 3u, 1u, true, true, false)]
+    [InlineData(500u, 500u, 3u, true, true, true)]
+    public async Task SecondarySlotChargeAnswerEqualToALevelAnswerLeavesChargeUnknown(uint firstLevel, uint levelRaw, uint state, bool known, bool charging, bool full)
+    {
+        var info = Info(0x1bdc, 1, path: "hub"); var steps = Start(info); AddHubSlot1(steps, 780, 781, 0x1bb5);
+        Ask(steps, 8, 0x36, SlotReply(0, 0x06));
+        Ask(steps, 10, 0x0f, SlotReply(2, firstLevel)); Ask(steps, 10, 0x0f, SlotReply(2, levelRaw));
+        Ask(steps, 10, 0x10, SlotReply(2, state)); Ask(steps, 10, 0x10, SlotReply(2, state));
+        Ask(steps, 10, 0x12, SlotReply(2, 0x2b10)); Ask(steps, 10, 0x12, SlotReply(2, 0x2b10)); steps.Add(Close());
+        var test = new Replay(steps); var statuses = await test.Provider().PollAsync(); test.Complete();
+        var slot = Assert.Single(statuses, s => s.Key == "corsair:1bdc:slot2");
+        Assert.Equal((Math.Max(1, (int)levelRaw / 10), charging, known, full), (slot.Level.GetValueOrDefault(), slot.Charging, slot.ChargingKnown, slot.Full));
+    }
+
+    // The same clash on a device on its own cable (target 08): level 2 tenths, then two late 2 frames.
+    [Fact]
+    public async Task CableChargeAnswerEqualToALevelAnswerLeavesChargeUnknown()
+    {
+        var info = Info(0x1bf1, 1); var steps = Start(info);
+        Ask(steps, 8, 0x0f, SlotReply(0, 2)); Ask(steps, 8, 0x0f, SlotReply(0, 2));
+        Ask(steps, 8, 0x10, SlotReply(0, 2)); Ask(steps, 8, 0x10, SlotReply(0, 2)); steps.Add(Close());
+        var test = new Replay(steps); var status = Assert.Single(await test.Provider().PollAsync()); test.Complete();
+        Assert.Equal(("corsair:1bf1", 1, false, false, false), (status.Key, status.Level.GetValueOrDefault(), status.Charging, status.ChargingKnown, status.Full));
     }
 
     [Fact]
@@ -423,6 +713,106 @@ public sealed class CorsairTests
         steps.Add(Send(Packet(64, 2, 9, 2, 16))); steps.Add(Read(65, 500, SeReply(2))); steps.Add(Close());
         var test = new Replay(steps); var got = await test.Provider().QueryBragiAsync(Info(0x0a40).Path, 7, 0x0a40);
         Assert.Equal(96, got?.Level); Assert.False(got?.Charging); test.Complete();
+    }
+
+    // Charge state 3 (charged; ckb-next's Bragi enum, as OpenMouse mouse-protocol src/corsair/bragi.ts @fbb6b751
+    // decodes it) used to be skipped like noise: the 3 s charge window ran out and the mouse showed no charging.
+    // It now reads as charging, which WithPowerState turns into full at 100 % (and leaves as charging at 99 %).
+    [Theory]
+    [InlineData(1000, 100, true)]
+    [InlineData(990, 99, false)]
+    public async Task ScimitarEliteSeChargedStateShowsChargingAndFullAtOneHundred(int raw, int level, bool full)
+    {
+        HidDeviceInfo[] infos = [Info(0x2b00, 0, 0x0001, 0x0002, "mouse"), Info(0x2b00, 1, 0xff42, 1, "bragi"), Info(0x2b00, 2, 0xff42, 2, "notice")];
+        var steps = new List<HidReplayStep> { Enumerate(infos), Open(infos[1]), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply((ushort)raw)),
+            Send(Bragi(9, 15)), Read(65, 500, BragiReply((ushort)raw)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(3)) };
+        // With #833 merged, slot 1 is then asked its product id (twice, first poll) and the receiver its slot bitmap.
+        Ask(steps, 9, 0x12, SlotReply(1, 0x2b22)); Ask(steps, 9, 0x12, SlotReply(1, 0x2b22)); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
+        var test = new Replay(steps); var result = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((level, true, true), (result.Level.GetValueOrDefault(), result.Charging, result.ChargingKnown));
+        Assert.Equal(full, result.WithPowerState().Full);
+        test.Complete();
+    }
+
+    // A Virtuoso SE receiver (a headset) answering 3 to the charge property stays "charging unknown": only
+    // HeadsetControl's 1 = charging is sourced for it. The 3 ends the read at once instead of waiting out the window.
+    [Fact]
+    public async Task VirtuosoSeReceiverChargedStateStaysUnknown()
+    {
+        var steps = new List<HidReplayStep> { Open(Info(0x0a3e)), Read(64, 30), Send(Packet(64, 2, 9, 2, 15)), Read(65, 500, SeReply(960)),
+            Send(Packet(64, 2, 9, 2, 15)), Read(65, 500, SeReply(960)), Send(Packet(64, 2, 9, 2, 16)), Read(65, 500, SeReply(3)), Close() };
+        var test = new Replay(steps); var got = await test.Provider().QueryBragiAsync(Info(0x0a3e).Path, 7, 0x0a3e);
+        Assert.Equal(96, got?.Level); Assert.Null(got?.Charging); test.Complete();
+    }
+
+    // Review of #840: the charge answer names no property, so two level answers of 3 tenths followed by a 3 in the
+    // charge slot may be a late third level answer. It used to read as "charged" (1 % and charging); the level is
+    // kept and charging is now left unknown.
+    [Fact]
+    public async Task LateLevelAnswerOfThreeTenthsInTheChargeSlotLeavesChargeUnknown()
+    {
+        var steps = new List<HidReplayStep> { Open(Info(0x2b00)), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply(3)),
+            Send(Bragi(9, 15)), Read(65, 500, BragiReply(3)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(3)), Close() };
+        var test = new Replay(steps); var got = await test.Provider().QueryBragiAsync(Info(0x2b00).Path, 7, 0x2b00);
+        Assert.Equal(0, got?.Level); Assert.Null(got?.Charging); test.Complete();
+    }
+
+    // The reviewer's scenario through the whole poll: the Scimitar Elite Wireless SE receiver row keeps the
+    // near-empty level with charging NOT known (no charging, no Full), instead of charging.
+    [Fact]
+    public async Task ScimitarEliteSeLateThreeTenthsInTheChargeSlotKeepsTheLevelWithChargeUnknown()
+    {
+        HidDeviceInfo[] infos = [Info(0x2b00, 0, 0x0001, 0x0002, "mouse"), Info(0x2b00, 1, 0xff42, 1, "bragi"), Info(0x2b00, 2, 0xff42, 2, "notice")];
+        var steps = new List<HidReplayStep> { Enumerate(infos), Open(infos[1]), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply(3)),
+            Send(Bragi(9, 15)), Read(65, 500, BragiReply(3)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(3)) };
+        // With #833 merged, slot 1 is then asked its product id (twice, first poll) and the receiver its slot bitmap.
+        Ask(steps, 9, 0x12, SlotReply(1, 0x2b22)); Ask(steps, 9, 0x12, SlotReply(1, 0x2b22)); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
+        var test = new Replay(steps); var result = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((0, false, false), (result.Level.GetValueOrDefault(), result.Charging, result.ChargingKnown));
+        Assert.False(result.WithPowerState().Full);
+        test.Complete();
+    }
+
+    // A charge answer equal to EITHER level answer is ambiguous (charging unknown); a state that differs from both
+    // level answers is a real state and keeps its meaning, also at a near-empty level (3 = charged, 1 = charging).
+    [Theory]
+    [InlineData(1, 1, 1, null)]
+    [InlineData(2, 2, 2, null)]
+    [InlineData(3, 5, 3, null)]
+    [InlineData(5, 3, 3, null)]
+    [InlineData(5, 5, 3, true)]
+    [InlineData(2, 2, 1, true)]
+    [InlineData(1, 1, 2, false)]
+    public async Task BragiReceiverChargeAnswerEqualToALevelAnswerLeavesChargeUnknown(int firstRaw, int secondRaw, int charge, bool? charging)
+    {
+        var steps = new List<HidReplayStep> { Open(Info(0x2b00)), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply((ushort)firstRaw)),
+            Send(Bragi(9, 15)), Read(65, 500, BragiReply((ushort)secondRaw)), Send(Bragi(9, 16)), Read(65, 500, BragiReply((ushort)charge)), Close() };
+        var test = new Replay(steps); var got = await test.Provider().QueryBragiAsync(Info(0x2b00).Path, 7, 0x2b00);
+        Assert.Equal(0, got?.Level); Assert.Equal(charging, got?.Charging); test.Complete();
+    }
+
+    // Same ambiguity on the M65 cable (1 tenth, then a 1 in the charge slot): it used to read as charging.
+    [Fact]
+    public async Task M65CableChargeAnswerEqualToTheLevelAnswerLeavesChargeUnknown()
+    {
+        var steps = new List<HidReplayStep> { Open(Info(0x1bb5)), Read(64, 30), Send(Bragi(8, 15)), Read(65, 500, CableReply(1)),
+            Send(Bragi(8, 15)), Read(65, 500, CableReply(1)), Send(Bragi(8, 16)), Read(65, 500, CableReply(1)), Close() };
+        var test = new Replay(steps); var got = await test.Provider().QueryBragiAsync(Info(0x1bb5).Path, 7, 0x1bb5);
+        Assert.Equal(0, got?.Level); Assert.Null(got?.Charging); test.Complete();
+    }
+
+    // Same ambiguity on the Virtuoso RGB Wireless XT cable's 32-bit frame (0A62, route 8): a 1 after two level answers of 1 tenth
+    // used to read as charging. A 1 after a 640-tenths level is still charging.
+    [Theory]
+    [InlineData(1, null)]
+    [InlineData(640, true)]
+    public async Task XtCableChargeAnswerEqualToTheLevelAnswerLeavesChargeUnknown(int levelRaw, bool? charging)
+    {
+        static byte[] Xt(int raw) => Packet(64, 1, 0, 2, 0, (byte)raw, (byte)(raw >> 8));
+        var steps = new List<HidReplayStep> { Open(Info(0x0a62)), Read(64, 30), Send(Packet(64, 2, 8, 2, 15)), Read(65, 500, Xt(levelRaw)),
+            Send(Packet(64, 2, 8, 2, 15)), Read(65, 500, Xt(levelRaw)), Send(Packet(64, 2, 8, 2, 16)), Read(65, 500, Xt(1)), Close() };
+        var test = new Replay(steps); var got = await test.Provider().QueryBragiAsync(Info(0x0a62).Path, 7, 0x0a62);
+        Assert.Equal(levelRaw / 10, got?.Level); Assert.Equal(charging, got?.Charging); test.Complete();
     }
 
     [Fact]
@@ -557,6 +947,16 @@ public sealed class CorsairTests
     private static byte[] Bragi(byte route, byte prop) => Packet(65, 0, route, 2, prop);
     private static byte[] BragiReply(ushort raw) => Packet(64, 1, 2, 0, (byte)raw, (byte)(raw >> 8));
     private static byte[] CableReply(ushort raw) => Packet(64, 0, 2, 0, (byte)raw, (byte)(raw >> 8));
+    private static byte[] SlotReply(byte slot, uint value) => Packet(64, slot, 2, 0, (byte)value, (byte)(value >> 8), (byte)(value >> 16), (byte)(value >> 24));
+    // One slot read: the drain, the request, and the answer (null: nothing within the 500 ms window).
+    private static void Ask(List<HidReplayStep> steps, byte target, byte prop, byte[]? reply) { steps.Add(Read(64, 30)); steps.Add(Send(Bragi(target, prop))); steps.Add(Read(65, 500, reply)); }
+    // asks: 2 for a new id (two agreeing reads), 1 when it matches the id slot 1 settled on at the last poll.
+    private static void AddHubSlot1(List<HidReplayStep> steps, ushort level, ushort confirm, int? product, byte? charge = null, int asks = 2)
+    {
+        steps.AddRange(new[] { Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply(level)), Send(Bragi(9, 15)), Read(65, 500, BragiReply(confirm)) });
+        if (charge is byte state) { steps.Add(Send(Bragi(9, 16))); steps.Add(Read(65, 500, BragiReply(state))); }
+        if (product is int pid) for (int i = 0; i < asks; i++) Ask(steps, 9, 0x12, SlotReply(1, (uint)pid));
+    }
     private static byte[] SeReply(ushort raw) => Packet(64, 1, 1, 2, 0, (byte)raw, (byte)(raw >> 8));
     private static byte[] Sabre(byte endpoint, int size, byte prop) => Packet(size, 0, endpoint, 1, 1, 2, prop);
     private static byte[] SabreReply(byte endpoint, ushort raw) => Packet(7, endpoint, 0, 1, 2, 0, (byte)raw, (byte)(raw >> 8));

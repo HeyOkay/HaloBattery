@@ -6,6 +6,48 @@ namespace HaloBattery.Tests;
 public sealed class WidgetTooltipTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DepartingExplorerTipPostponesRevealWithoutRestartingHover(bool animate)
+    {
+        var tip = new WidgetTooltipMotion();
+        tip.Update(0, 0, 400, animate);
+        Assert.False(tip.ReadyToShow(399, 0));
+        Assert.True(tip.ReadyToShow(400, 0));
+        tip.Update(400, 0, 0, animate, true);
+        tip.Update(720, 0, 0, animate, true);
+        Assert.Equal(-1, tip.Showing);
+        tip.Update(740, 0, 0, animate);
+        Assert.Equal(0, tip.Showing);
+        Assert.Equal(animate ? 0 : 255, tip.Alpha);
+        Assert.False(tip.ReadyToShow(750, 0));
+    }
+
+    [Fact]
+    public void LeavingWhileExplorerIsFadingCancelsThePendingTip()
+    {
+        var tip = new WidgetTooltipMotion();
+        tip.Update(0, 1, 400, true);
+        tip.Update(450, 1, 0, true, true);
+        tip.Update(475, -1, 0, true);
+        tip.Update(750, -1, 0, true);
+        Assert.Equal(-1, tip.Showing);
+        Assert.False(tip.Moving);
+    }
+
+    [Theory]
+    [InlineData(2070, 1320, 2196, 1375, true)]
+    [InlineData(2080, 1250, 2270, 1365, true)]
+    [InlineData(1980, 1320, 2100, 1375, false)]
+    [InlineData(2070, 1000, 2196, 1375, false)]
+    [InlineData(2070, 1020, 2196, 1095, false)]
+    public void OnlyNotificationAreaPopupsCanHoldOffRingTip(int left, int top, int right, int bottom, bool expected)
+    {
+        var bar = new WidgetTaskbar(0, 2113, 1380, 60, 120);
+        Assert.Equal(expected, bar.IsTrayTip(new(left, top, right, bottom)));
+    }
+
+    [Theory]
     [InlineData(96, 12)]
     [InlineData(120, 15)]
     [InlineData(144, 18)]

@@ -15,9 +15,11 @@ public sealed class FeatureStatusDefinitionTests
         var definition = GenericHidDefinitions.Get("gwolves");
         var models = fixture.RootElement.GetProperty("gwolves_models");
         Assert.Equal(48, models.GetArrayLength());
-        Assert.Equal(23, definition.Groups.Length);
-        // 60 from the Python tables + 3 x19 cables from BatteryHub 1.1.4 glorious.cpp (2619, 1619, 2119).
-        Assert.Equal(63, definition.Groups.Sum(group => group.Bindings.Length));
+        // + the HT-S ACE group (OpenMouse mouse-protocol @fbb6b751 products.ts: 001A cable, 00AA receiver).
+        Assert.Equal(24, definition.Groups.Length);
+        // 60 from the Python tables + 3 x19 cables from BatteryHub 1.1.4 glorious.cpp (2619, 1619, 2119)
+        // + the 2 HT-S ACE ids.
+        Assert.Equal(65, definition.Groups.Sum(group => group.Bindings.Length));
         foreach (var row in models.EnumerateArray())
         {
             var pid = row.GetProperty("pid").GetInt32();

@@ -542,6 +542,12 @@ internal sealed class TaskbarWidget : IDisposable
         {
             if (pressed >= 0) { CancelPress(); return; }
             if (hover < 0) return;
+            if (user && location is { } bar)
+            {
+                if (window != controller && GetForegroundWindow() == bar.Shell && WidgetTaskbar.InputPicker() != 0)
+                    SetFocus(window);
+                WidgetTaskButtons.CollapseOverflow(bar);
+            }
             pressed = hover;
             pressedButton = message;
             if (message == 0x0204) clicks.Reset();

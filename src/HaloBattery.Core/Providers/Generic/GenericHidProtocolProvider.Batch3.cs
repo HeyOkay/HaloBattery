@@ -17,12 +17,12 @@ public sealed partial class GenericHidProtocolProvider
         return value;
     }
 
-    private IEnumerable<HidDeviceGroupDefinition> GroupsForPoll(IReadOnlyList<HidDeviceInfo> infos)
+    private IEnumerable<HidDeviceGroupDefinition> GroupsForPoll(IReadOnlyList<HidDeviceInfo> infos, SiblingScope? siblings = null)
     {
         if (!Definition.GroupOrderByEnumeration) return Definition.Groups;
         int FirstEligible(HidDeviceGroupDefinition group)
         {
-            foreach (var candidate in Ordered(group, infos).Where(candidate => CollectionMatches(candidate.Binding.Filter, candidate.Info)))
+            foreach (var candidate in Ordered(group, infos, scope: siblings).Where(candidate => CollectionMatches(candidate.Binding.Filter, candidate.Info)))
                 if (CapsMatch(candidate.Binding.Filter, candidate.Info.Path)) return candidate.Position;
             return int.MaxValue;
         }

@@ -110,7 +110,28 @@ public static partial class AsusAdapters
             };
             return normalized with { Failure = error };
         }).ToArray();
-        return PollKey(steps, record.Expected.GetProperty("return"), record.Record.GetProperty("enumeration"));
+        return PollKey(WakeResend(record.Test, steps), record.Expected.GetProperty("return"), record.Record.GetProperty("enumeration"));
+    }
+    /// <summary>
+    /// Deliberate difference from the Python reader: a mouse's first FF AA is now resent once, 40 ms later
+    /// (OpenMouse-Project/mouse-protocol src/drivers/asus/hid.ts @fbb6b751, facts only). In these two recorded
+    /// polls the mouse answers every write FF AA, so the C# trace has the same write and FF AA read once more
+    /// right after the recorded one; the result (no icon) is unchanged. Only these tests, and only a trace with
+    /// exactly one mouse write answered FF AA, get the extra pair.
+    /// </summary>
+    private static readonly HashSet<string> WakeResendTests = new(StringComparer.Ordinal)
+    {
+        "test_asus.PollTest.test_error_and_zeros_are_final_answers",
+        "test_asus.PollTest.test_error_zeros_and_silence_give_no_icon"
+    };
+    private static HidReplayStep[] WakeResend(string test, HidReplayStep[] steps)
+    {
+        if (!WakeResendTests.Contains(test)) return steps;
+        int[] naks = Enumerable.Range(1, Math.Max(0, steps.Length - 1)).Where(i => steps[i].Operation == HidReplayOperation.Read && steps[i].Response is [0xff, 0xaa, ..] &&
+            steps[i - 1].Operation == HidReplayOperation.Write && steps[i - 1].Request is [0, 0x12, 7, ..]).ToArray();
+        if (naks.Length == 0) return steps;
+        int at = Assert.Single(naks);
+        return [.. steps[..(at + 1)], steps[at - 1], steps[at], .. steps[(at + 1)..]];
     }
     private static string SnapshotKey(Snapshot snapshot) => PollKey(snapshot.Steps, JsonSerializer.SerializeToElement(snapshot.Statuses.Select(VendorWaveOneAdapters.Status).ToArray()), snapshot.Enumerations);
     /// <summary>
