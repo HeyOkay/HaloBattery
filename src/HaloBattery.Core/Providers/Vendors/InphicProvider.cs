@@ -22,6 +22,12 @@ public sealed class InphicProvider : IDeviceProvider
     {
         [0xfa65] = ("Inphic In9 Pro", [0x95, 0x90, 0x93, 0x99, 0x3f, 0x30, 0x73, 0x74, 0x08]), [0xfa60] = ("Attack Shark X11 / R1 / X3 Max", [0x55, 0x10, 0x4e, 0x07, 0x41, 0x24, 0x47]),
         [0xfa41] = ("Inphic IN6", [0x41]),
+        // OpenMouse-Project/mouse-protocol docs/vortexseries-ignix-f3-pro.md and
+        // src/vortexseries/index.ts @fbb6b751 (AGPL-3.0, facts only): the VortexSeries IGNIX F3 Pro
+        // on its USB cable (BEKEN / "USB Gaming Mouse") pushes this report on its 000a:0000
+        // collection with model byte 0xBC, "03 bc 40 03 64" while charging (tested there on one
+        // unit). Its own icon: no frame says which receiver the mouse is paired with.
+        [0x211b] = ("VortexSeries IGNIX F3 Pro (USB cable)", [0xbc]),
         // BatteryHub src/drivers/misc_mice.cpp PollXenta @ 1f964ae1: an Attack Shark X6 reported
         // the FA61 receiver (device request, untested) with model 10, level in tens.
         [0xfa61] = ("Attack Shark X6", [0x10])
@@ -182,7 +188,8 @@ public sealed class InphicProvider : IDeviceProvider
         foreach (var d in budget)
         {
             bool isChosen = knownPath is not null && d.Path.AsSpan().SequenceEqual(knownPath), patience = d.UsagePage == 10 && d.Usage == 0;
-            int attempts = isChosen || patience ? pid == 0xfa65 ? 12 : 5 : 2;
+            // 211B: the IGNIX cable announces about every 2 s (OpenMouse's capture), longer than 5 reads.
+            int attempts = isChosen || patience ? pid is 0xfa65 or 0x211b ? 12 : 5 : 2;
             diagnostics.Add($"  listening on iface={d.InterfaceNumber} usage={d.UsagePage:x4}:{d.Usage:x4}");
             got = Listen(d, attempts, models, pid, token); token.ThrowIfCancellationRequested(); if (got is null) continue;
             if (knownPath is null || !knownPath.AsSpan().SequenceEqual(d.Path)) chosen[pid] = d.Path.ToArray(); break;

@@ -14,7 +14,14 @@ namespace HaloBattery.Core.Providers.Vendors;
 public sealed class FantechProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x25a7;
-    public static IReadOnlyList<ushort> Pids { get; } = new ushort[] { 0xfa7b, 0xfa7c, 0xfa7e };
+    public static IReadOnlyList<ushort> Pids { get; } = new ushort[] { 0xfa7b, 0xfa7c, 0xfa7e, InvaderProCable };
+    /// <summary>The Redragon M719RGB-PRO (Invader Pro) on its USB cable: OpenMouse-Project/mouse-protocol
+    /// src/redragon/m719-pro.ts and src/drivers/vendors.ts @fbb6b751 (AGPL-3.0, facts only) list it next
+    /// to the FA7E receiver, hardware-tested there, with the same 08/04 request and the same reply (level
+    /// in tenths, charging flag). It keeps its own key and is asked in every poll, after the receiver
+    /// ids; never folded into the receiver's icon (no handoff evidence).</summary>
+    public const ushort InvaderProCable = 0xfab0;
+    private static bool InTenths(ushort pid) => pid is 0xfa7e or InvaderProCable;
     private readonly IHidTransport transport;
     private readonly IClock clock;
     private readonly bool nativeWriteErrorsAsNegative;
@@ -108,19 +115,23 @@ public sealed class FantechProvider : IDeviceProvider
         try { infos = transport.Enumerate(VendorId); }
         catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return Task.FromResult<IReadOnlyList<DeviceStatus>>([]); }
         token.ThrowIfCancellationRequested();
+        var output = new List<DeviceStatus>();
         foreach (ushort pid in Pids)
         {
+            // The first answering id of the original three ends their round, as before; the Invader
+            // Pro's cable has its own key and is asked as well.
+            if (output.Count != 0 && pid != InvaderProCable) continue;
             var entries = infos.Where(d => d.ProductId == pid).ToArray();
             (int Level, bool Charging, bool ChecksumOk)? result = null;
             // Each candidate is tried in turn: a failing first one no longer stops the right one.
             foreach (var cmd in CommandCandidates(entries, d => Caps(d.Path, token)?.Feature))
-                if ((result = Read(cmd, entries, pid == 0xfa7e, token)) is not null) break;
+                if ((result = Read(cmd, entries, InTenths(pid), token)) is not null) break;
             if (result is not { } got) continue;
-            string name = OwnName(entries) ?? (pid == 0xfa7e ? "Redragon Invader Pro" : "Fantech Helios Go XD5");
+            string name = OwnName(entries) ?? (InTenths(pid) ? "Redragon Invader Pro" : "Fantech Helios Go XD5");
             diagnostics.Add($"  -> {got.Level}% charging={got.Charging}");
-            return Task.FromResult<IReadOnlyList<DeviceStatus>>([new($"fantech:{pid:x4}", name, got.Level, got.Charging, true, Name, Kind: "mouse", Via: pid == 0xfa7b ? "USB cable" : "2.4 GHz receiver")]);
+            output.Add(new($"fantech:{pid:x4}", name, got.Level, got.Charging, true, Name, Kind: "mouse", Via: pid is 0xfa7b or InvaderProCable ? "USB cable" : "2.4 GHz receiver"));
         }
-        return Task.FromResult<IReadOnlyList<DeviceStatus>>([]);
+        return Task.FromResult<IReadOnlyList<DeviceStatus>>(output);
     }
     private (int Level, bool Charging, bool ChecksumOk)? Read(HidDeviceInfo cmdEntry, IReadOnlyList<HidDeviceInfo> entries, bool tenths, CancellationToken token)
     {
