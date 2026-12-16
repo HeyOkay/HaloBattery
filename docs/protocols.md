@@ -113,6 +113,21 @@ as rejected historical evidence, not as the current C# request contract.
 
 One dongle id serves several mice - the XM2w 4K, the OP1w 4K and their v2 revisions - so the adapter id alone does not identify a paired model. The rejected implementation borrowed the XM2we's 17-byte exchange from okms/xm2we-linux and Janlhin/Endgame_Gear_Web_Configurator: feature report `0x08` carried `<opcode> 00 ...` with a `0x55 - sum` checksum, and input report `0x09` was expected to carry data from byte 6 with a total sum of `0x55`. It interpreted battery opcode `0x04` as `data[0]` percentage and `data[1]` charging, and read battery before link state to accommodate cable transitions. It paired the `ff02:0002` feature collection with the receiver's `ff01` reply collection using their HID paths. These details document the failed historical approach; they do not authorize those frames on the 4K dongle. The current acknowledged A1 diagnostic contract and its freshness/recovery limitations are documented [below](#explicit-diagnostic-readers).
 
+**BatteryTray's stale-reply workaround (reviewed; the hold stays).** [qu1ncky/BatteryTray](https://github.com/qu1ncky/BatteryTray)
+`src/providers/devices/mice_brands.rs` at `0d0cb99` (MIT) polls this dongle normally. It sends the `0E`
+mouse-info command first and trusts it only when the status byte is `01` and bytes 16-17 hold Endgame
+Gear's vendor id (`67 33`); then `B4`, whose byte 16 is the level. If `B4` did not run, the read-back is
+still the `0E` reply, and its `0x67` is refused as a level above 100. Only after a failed `0E` through the
+dongle does it send a `0F` probe addressed to the mouse (`A1 0F 0F`, which Endgame Gear's own tool sends
+before every command) and retry `0E` once when the probe answers `01`. Busy (`03`) replies are re-read
+after 150, 200, 400 and 600 ms. On the cable it shows charging without a level unless the byte is 100.
+Halo's acknowledged diagnostic reader already sends `0E` then `B4` on one handle and refuses a level above
+100, so the same anchor applies there (`BatteryReplyStillHoldingTheIdentityIsRefusedAsStale` pins it). The
+anchor does not cover another application writing the same feature report between the two commands,
+BatteryTray marks the reader as not yet verified on hardware, and nothing shows that the `0F` probe clears
+a persistent status `08`. Normal polling therefore stays held. The OP1w 4K identities (`1972`, `1984`) are
+not added to the diagnostic table either: the golden corpus records `1972` as one it refuses.
+
 ### HyperX Cloud Alpha 2
 
 **Connection:** 2.4 GHz station (03F0:08BE - the station's other function, 03F0:0ABE, is the audio-only "Chat" half and has nothing to read)
@@ -1578,6 +1593,76 @@ the percentage. The VT9 Pro V2's cable `24ae:46a9` shares its icon. No output, f
 or mode command is sent. The source record identifies Rapoo HUB's Gen 2 report
 layout; the older original VT9 Pro uses its separate [captured BB/B0 reader](#passive-inphic--attack-shark-and-rapoo-readers).
 Halo hardware confirmation for the Gen 2 models is not established here.
+
+### Mice added from BatteryTray (other brands)
+
+Ids and protocol facts from [qu1ncky/BatteryTray](https://github.com/qu1ncky/BatteryTray) at
+`0d0cb99209a38fb96aaddb406ffbb043af733a2e` (v2.4.14, MIT), taken as facts only: Halo's code is its own.
+Every device below is **Unverified** in Halo; BatteryTray marks only the ARDOR GAMING Renegade and the
+AJAZZ T520 Max as tested on hardware. Wherever a receiver and a cable are both listed, each keeps its own
+icon, the receiver is always asked, and a cable is never folded into the receiver's icon.
+
+- **ARDOR GAMING Renegade**, receiver `25A7:FA4A` (`src/providers/oem_mouse.rs`): the Areson feature
+  request on `FF02:0002` and report-9 reply on `FF01:0000`, read by `AresonProvider` like `FA07` / `FA08`.
+  The level comes in tens: the owner's capture there read a level byte of `07` while Ardor's software
+  showed 70 %.
+- **Endgame Gear XM2we / OP1we on its cable**, `3367:1960` (`oem_mouse.rs`): the same 17-byte `08 04`
+  feature request and `09 04` reply as the `1961` receiver, on the cable's own `FF02:0002` / `FF01:0000`
+  pair. Only the battery is asked (no `03` link query, since the cable is the mouse itself), and the
+  reading is always online with the reply's own charge byte.
+- **Glorious** (`src/providers/devices/compx_page.rs`): receivers `258A:2027` (Model O PRO Wireless,
+  cable `2015`), `2031` (Series One PRO Wireless, cable `2018`), `2039` (Series 2 PRO, cable `201D`) and
+  `2035` (Model O 2 PRO 4K/8KHz, cable `201B`) on the same page-00 command-83 report-0 query; the cables
+  `2019` (with the `2033` receiver) and `201C` (with `2036`) join the existing rows. BatteryTray calls
+  `2033` "Model O 2 PRO" and `2036` the "Model D 2 PRO 4K/8KHz"; Halo keeps its existing names. As for the
+  other Glorious rows, a present cable id only marks the receiver's reading as charging.
+- **Attack Shark R5 Ultra cable `373E:0046`, R6 (`0022` receiver, `0021` cable), R8 (`003B` / `003A`),
+  CRDRAKO KO-ONE (`006B` / `006A`), LunaFury LUNA33 (`0033` / `0032`) and TYPE33 (`0084` / `0054`)**
+  (`compx_page.rs`): groups of the `attackshark_r5` definition. Feature report 0, 65 bytes, on the vendor
+  collection that declares it (`FFFF`, 65-byte feature report): `00 00 00 TT 02 00 83`, with target `TT` =
+  `02` (the mouse) except on the three cables `006A`, `0032` and `0054`, which answer only when asked as
+  the device itself (`00`). The reply read back is `A1 00 TT 02 00 83 CC LL` (report id first): `CC` 1 =
+  charging, 2 = full on the cable (both shown as charging), `LL` the percentage. Any other status (`A0`
+  busy, `A2` refused, `A4` no mouse) is no reading, and so is a level of 0 on either connection: a receiver
+  answers that for a mouse that is off. The R5 Ultra receiver group is unchanged.
+- **Keychron 8K mice on their cable**, `3434:D049` (M6 8K), `D050` (M3 8K), `D051` (M3 Mini 8K), `D052`
+  (M2 8K), `D053` (M4 8K), `D054` (M1 8K), `D055` (M2 Mini 8K), `D056` (M7 8K) and `D060` (M6)
+  (`src/providers/devices/mice_platforms.rs`, from the Keychron Launcher's 8K list): the M5's `B3 06`
+  exchange on `FFC1:0001`, level in bits 0-6 of byte 20 and charging in bit 7.
+- **AJAZZ AJ179 cables** `248A:5C2E` and `5E2E` (`mice_platforms.rs`): the same 33-byte `10` device-info
+  read as the `5D2E` cable. They are looked for in the same enumeration as `5D2E`, which runs only when the
+  `249A:5C2F` receiver gave no reading, and each keeps its own icon ("AJAZZ AJ179", USB cable).
+  BatteryTray reads byte 12 of the info frame as the power flag and byte 14 as "the receiver reaches the
+  mouse", and names the mouse from model bytes 4-7 (`M179`, `M603`); Halo's confirmed AJ179 V2 MAX reads
+  byte 14 = 0 as charging and its capture carries the model `N625`, so the parse and the name are
+  unchanged.
+- **AJAZZ / K-Snake / MCHOSE mice of the `2255` family on their cable**, `A8A4:2255`
+  (`src/providers/ajazz_mouse.rs`): the MCHOSE G7 reader's `55 30 A5 0B 2E 01 01 01` output request on
+  `FF01:0010` only, the `AA 30` reply's byte 8 the level and byte 9 the charging flag; named from the
+  product string. BatteryTray tries two other forms of the request first (the checksummed
+  `55 30 A5 CC 2E` and the web panel's `55 30 A5 0B 2E 01 01`); Halo sends only the form confirmed on the
+  G7. `A8A4` is enumerated after the four existing MCHOSE vendor ids.
+- **AJAZZ T520 Max**, receiver `A8A5:2266` and cable `A8A4:2266` (`ajazz_mouse.rs`, tested there with
+  firmware `20250830111206-T520-3395`): first the read-only model report `55 52 01 00 1A`, answered
+  `AA 52 ..` with the firmware id's length in byte 8 and its text from byte 9; only when the id is exactly
+  that firmware is the battery asked, with the same G7 request. The reply must read
+  `AA 30 A5 .. 0A 01 01 01 LL PP` (`PP` 0 or 1), and a 0 on battery is refused. The mouse can report 100
+  while it charges before it is full, so a charging 100 shows charging without a level. Another firmware
+  gets no battery request (its id goes to Diagnostics).
+- **MCHOSE cables on `3837`** (`mice_platforms.rs`, ids from M HUB): L7 Pro+ `4015`, A7 V2 Ultra `4019`,
+  A7 V2 Ultra+ `4021` and A7 V2 Pro+ `4023` on the inverted `06` status (as the A7 V2 Pro's `4018`), and
+  the newer mice's cables `4026`, `4027`, `4029`, `402A` and `4030`-`4038` on the `0900` device-info
+  frame (as the K7 V2 Ultra+'s `4028`), all on `FF01:0001` on any interface. Unlike the receivers, which
+  share the `mchose:3837` icon, each cable has its own. M HUB's receivers `1016`, `102C` and `102D` are in
+  BatteryTray's list as well, with no more evidence than before, so they stay held.
+- **DAREU A980 Pro**, receiver `260D:1131` and cable `260D:1148` (`mice_platforms.rs`): the EK75 Pro's
+  Togran feature exchange (report `0A`) on the consumer collection `000C:0001`. The cable answers on slot
+  0; on the receiver the slot list (`00 A0`) is read and only a slot holding device id `1148` is asked
+  (`07 80`: status 1 = charging, level, maximum). BatteryTray reads whichever mouse is first in the list;
+  Halo stays with the one model it names.
+
+Left out on purpose: the Endgame Gear OP1w 4K cables `3367:1972` / `1984` (the 4K reader stays held, and
+the golden corpus records `1972` as an identity that reader refuses), and the MCHOSE receivers above.
 
 ## Mice and keyboards
 
