@@ -44,7 +44,9 @@ Windows registration, optional autostart and tray-visibility migration use the
 current-user registry. Old tray records are backed up locally before cleanup.
 
 Adaptive icon contrast can inspect Windows theme/accent information, window/process
-context and the desktop wallpaper. The MyDockFinder contrast path can fall back
+context and the desktop wallpaper. The MyDockFinder contrast path samples small strips
+at both ends of its menu bar (the logo and app name, and the clock) to see its text colour, checks which
+windows are on top over any part of those strips (so another window's content isn't taken for the bar), and can fall back
 to downscaled screen samples when the wallpaper cannot be read. These samples
 are processed locally in memory and are not uploaded.
 
