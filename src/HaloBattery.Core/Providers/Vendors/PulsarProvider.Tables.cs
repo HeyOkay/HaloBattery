@@ -52,12 +52,22 @@ public sealed partial class PulsarProvider
             [0xfa09] = "Compx 2.4 GHz keyboard",
             [0xf520] = "Teevolution Terra Pro (1K receiver)",
             [0xf523] = "Teevolution Terra Pro (2.4 GHz)",
+            // OpenMouse-Project/mouse-protocol src/teevolution/index.ts TEEVOLUTION_PRODUCT_IDS
+            // @fbb6b751 (AGPL-3.0, facts only): two more Terra Pro family ids, read with the same
+            // command 04 (level byte 5, charging byte 6 after the report id). Untested there and
+            // unnamed, so the icons keep a neutral name.
+            [0xf5bb] = "Teevolution mouse",
+            [0xf522] = "Teevolution mouse",
             [0xf526] = "Zaopin Z2 4K (wired)",
             [0xf527] = "Zaopin Z2 4K (2.4 GHz)",
             // #526: ids from the owner's GravaStar firmware tool log; level and charging
             // confirmed by the owner against GravaStar's software on a 1.18 test build.
             [0xf54b] = "GravaStar Mercury X Pro (4K receiver)",
             [0xf549] = "GravaStar Mercury X Pro (wired)",
+            // OpenMouse-Project/mouse-protocol src/drivers/gravastar/products.ts @fbb6b751 (AGPL-3.0,
+            // facts only; ids from GravaStar's Control Hub cfg.json): another GravaStar cable on the
+            // same 08 04 read. Untested there; the model is unknown, so it keeps its own icon.
+            [0xf576] = "GravaStar mouse (wired)",
             // #744: "Compx" / "incott 2K receiver", with the CompX ff02:0002 collection on
             // interface 1 next to ff03-ff06, like the other 3554 receivers read here.
             [0xf53e] = "INCOTT mouse (2K receiver)",
@@ -181,6 +191,25 @@ public sealed partial class PulsarProvider
         [0x33e4] = new Dictionary<ushort, string>
         {
             [0x3854] = "G-Wolves mouse (8K receiver)",
+            // OpenMouse-Project/mouse-protocol src/drivers/gwolves/products.ts + hid.ts @fbb6b751
+            // (AGPL-3.0, facts only): the XVI 0 cables of the models behind the 3854 receiver take
+            // the same report-8 command 04 on their ff02 collection (16-byte input and output), with
+            // the same 0x55 checksum; HTX Ultra 5618 is hardware-verified there, the rest come from
+            // mouse.xyz env-models.json. gwolves.json binds these ids to the 65-byte feature exchange,
+            // which sends nothing to an ff02-only cable. Each cable keeps its own icon (the receiver
+            // serves many models; no handoff was observed).
+            [0x5618] = "G-Wolves HTX Ultra (wired)",
+            [0x5619] = "G-Wolves HTX Ultra (wired)",
+            [0x5219] = "G-Wolves HTS Plus Pro (wired)",
+            [0x5418] = "G-Wolves HTS Plus (wired)",
+            [0x5419] = "G-Wolves HTS Plus (wired)",
+            [0x4718] = "G-Wolves Lycan (wired)",
+            [0x4719] = "G-Wolves Lycan (wired)",
+            [0x3619] = "G-Wolves Fenrir Pro (wired)",
+            [0x3519] = "G-Wolves Fenrir Asym (wired)",
+            [0x2719] = "G-Wolves HTX Mini (wired)",
+            [0x4219] = "G-Wolves WARG (wired)",
+            [0x2619] = "G-Wolves HTX Mini Asym (wired)",
         },
         // #748: iRocks M49R receiver ("Compx" / "Wireless mouse 2K"). Unlike the M31R (C009/C010,
         // IRocksProvider: feature write on ff02, reply on ff01) it has no ff01 collection, only the
@@ -296,6 +325,14 @@ public sealed partial class PulsarProvider
     private const string RevengerCable = "pulsar:3554f515";
     private const string RevengerReceiver = "pulsar:3554f517";
     private const string RevengerName = "Cougar Revenger Pro 8K";
+    /// <summary>Ids read only on their ff02:0002 control collection, with no fallback to another
+    /// collection: the G-Wolves XVI 0 cables, which gwolves.json also binds to its 65-byte
+    /// feature collection (OpenMouse mouse-protocol drivers/gwolves @fbb6b751).</summary>
+    public static IReadOnlySet<(ushort Vid, ushort Pid)> ControlOnlyPids { get; } = new HashSet<(ushort, ushort)>
+    {
+        (0x33e4, 0x5618), (0x33e4, 0x5619), (0x33e4, 0x5219), (0x33e4, 0x5418), (0x33e4, 0x5419), (0x33e4, 0x4718),
+        (0x33e4, 0x4719), (0x33e4, 0x3619), (0x33e4, 0x3519), (0x33e4, 0x2719), (0x33e4, 0x4219), (0x33e4, 0x2619),
+    };
     public static IReadOnlyDictionary<(ushort Vid, ushort Pid), string> Kinds { get; } = new Dictionary<(ushort, ushort), string>
     {
         [(0x3554, 0xfa09)] = "keyboard",
