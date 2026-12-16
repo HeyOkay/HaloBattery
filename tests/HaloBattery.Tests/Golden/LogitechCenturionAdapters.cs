@@ -38,8 +38,8 @@ public static class LogitechCenturionAdapters
                     actual = new("logitech-centurion:0b45", "Logitech PRO X 3 LIGHTSPEED", reading.Value.Level, reading.Value.Charging, Source: "logitech", Kind: "headset");
                     // The v2 release hold on this PID was lifted for a verified reason, so no
                     // "poll stays empty" expectation is recorded here any more: normal polling
-                    // reads the X3 through the captured 50/23 exchange, covered by
-                    // LogitechCenturionTests.X3IsReadDuringNormalPollWithTheCapturedExchange.
+                    // reads the X3 through the 50/23 exchange, covered by
+                    // LogitechCenturionTests.X3IsReadDuringNormalPollWithThe5023Exchange.
                     // This fixture's own 51-framed reading above stays a protocol observation of
                     // the old Python corpus, not a statement about the released policy.
                 }
@@ -81,12 +81,19 @@ public static class LogitechCenturionAdapters
                     Assert.Equal(80, (await provider.PollAsync(token)).Single().Level);
                 }
             }
-            // The corpus was recorded while 046D:0B45 was held: its X3 records carry either the
-            // release-policy expectation (empty poll, no device I/O) or an X2-shaped exchange.
-            // Drop the held PID from the enumeration this corpus sees, so those recorded
-            // expectations still replay; the released X3 behaviour is covered by the captured
-            // 50/23 exchange tests in LogitechCenturionTests rather than by these steps.
-            context.ConfigureTransport(Steps(record)); bus.Inner = new WithoutHeldX3(context.Transport);
+            // The corpus was recorded while 046D:0B45 was held. Exactly two poll records outside
+            // Group enumerate it, both recording the release-policy expectation (empty poll, no
+            // device I/O): only for those named records is the held PID dropped from what the
+            // provider sees, so they still replay. Any other record with an X3 in its enumeration
+            // fails here instead of being filtered silently. The released X3 read is covered by
+            // the 50/23 exchange tests in LogitechCenturionTests.
+            context.ConfigureTransport(Steps(record));
+            if (Enumeration(record).Any(device => device.ProductId == 0x0b45))
+            {
+                Assert.Contains(record.Test.Split('.').Last(), HeldX3Records);
+                bus.Inner = new WithoutHeldX3(context.Transport);
+            }
+            else bus.Inner = context.Transport;
         }
         public async ValueTask<GoldenResult> InvokeAsync(GoldenScenarioContext context, CancellationToken token)
         {
@@ -197,6 +204,7 @@ public static class LogitechCenturionAdapters
             public byte[]? GetReportDescriptor(int maximumLength = 4096) => inner.GetReportDescriptor(maximumLength);
         }
     }
+    internal static readonly string[] HeldX3Records = ["test_pro_x_3_does_not_open_its_centurion_collection", "test_two_receivers_refuse_diagnostic_and_normal_x3_stays_held"];
     private sealed class WithoutHeldX3(IHidTransport inner) : IHidTransport
     {
         public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0) =>

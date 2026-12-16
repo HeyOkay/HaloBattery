@@ -287,7 +287,7 @@ setting, recovery or PRO X 2 fallback is sent. **Level and charging state confir
 hardware**: the three exchanges were replayed against a real `046D:0B45` receiver (bridge
 index 3, battery feature 5) and 93 % was read, and plugging the headset into its charger
 took byte 13 from `00` to `02` - which the released reader shows as charging, and which made
-the running app reset that device's battery history
+the running app reset that device's battery history.
 
 ### Plantronics Voyager 8200 UC (BT600 adapter)
 

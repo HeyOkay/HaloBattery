@@ -59,10 +59,12 @@ public sealed class LogitechCenturionTests
     }
     private static HidDeviceInfo X3(string path = "X3") => new(Encoding.UTF8.GetBytes(path), 0x046d, 0x0b45, null, 0, null, null, 0xffa0, 1, 3);
     [Fact]
-    public async Task X3IsReadDuringNormalPollWithTheCapturedExchange()
+    public async Task X3IsReadDuringNormalPollWithThe5023Exchange()
     {
-        // The three 50/23 exchanges captured from a 046D:0B45 receiver: bridge index 3,
-        // battery feature 5, level 78 and a discharging state.
+        // The three 50/23 exchanges in HeadsetControl's layout, with the indexes reported for a
+        // 046D:0B45 receiver (bridge index 3, battery feature 5): level 78 and a discharging
+        // state. The reply frame is built for the test (software id 01, as Halo sends), not a
+        // hardware capture.
         var steps = new List<HidReplayStep> { new(HidReplayOperation.Enumerate) { VendorId = 0x046d, Devices = [X3("x3")] } };
         steps.AddRange(BatteryExchange());
         steps.Add(new(HidReplayOperation.Read) { Length = 64, TimeoutMilliseconds = 100, Response = Wire("50 23 0b 00 03 10 00 06 00 05 01 4e 50 00") });
