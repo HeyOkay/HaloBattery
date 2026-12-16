@@ -128,4 +128,11 @@ public sealed partial class SteelSeriesProvider
         SteelSeriesClassicExchange.NovaProOmni => ExchangeNovaProOmni(ask),
         _ => throw new ArgumentOutOfRangeException(nameof(exchange))
     };
+    /// <summary>The full-charge answer of the <see cref="FullChargeMarkerModels"/>: a D2 echo whose level bits
+    /// are 0x7F reads as 100 %, with bit 7 as the charging flag. Any other reply gives no reading.</summary>
+    public static (int? Level, bool Charging, bool Online) ParseAeroxFullCharge(ReadOnlySpan<byte> r)
+    {
+        int m = r.Length > 1 && r[0] == 0 ? 1 : 0;
+        return r.Length >= m + 2 && r[m] == 0xd2 && (r[m + 1] & 0x7f) == 0x7f ? (100, (r[m + 1] & 0x80) != 0, true) : NoReading;
+    }
 }

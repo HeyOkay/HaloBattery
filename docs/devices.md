@@ -195,6 +195,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [HyperX Pulsefire Dart](protocols.md#hyperx-pulsefire-haste-2-core-mini-saga-pro-and-dart) | 2.4 GHz receiver | Reported | Unverified |  |
 | [HyperX Pulsefire Haste 2 Core Wireless](protocols.md#hyperx-pulsefire-haste-2-core-mini-saga-pro-and-dart) | 2.4 GHz receiver | Reported | Unverified |  |
 | [HyperX Pulsefire Haste 2 Mini](protocols.md#hyperx-pulsefire-haste-2-core-mini-saga-pro-and-dart) | 2.4 GHz receiver | Reported | Unverified |  |
+| [HyperX Pulsefire Haste 2 S](protocols.md#hyperx-pulsefire-haste-2-s-ngenuity-protocol-on-ff90) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [HyperX Pulsefire Haste 2 Wireless](protocols.md#hyperx-pulsefire-haste-2-wireless-ngenuity-protocol) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [HyperX Pulsefire Haste Wireless (original)](protocols.md#hyperx-pulsefire-haste-wireless-original) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [HyperX Pulsefire Saga Pro](protocols.md#hyperx-pulsefire-haste-2-core-mini-saga-pro-and-dart) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -318,7 +319,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Redragon M916 Pro 4K](protocols.md#redragon-m916-pro-4k) | 1K or 4K receiver; USB cable | Reported | Partial | One 4K receiver confirmed; other transports unverified. |
 | [Redragon M991 / K1NG Max](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [RK M3](protocols.md#eweadn-s9-rk-m3-and-machenike-l9-x1-beiying-protocol) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
-| [ROCCAT Kone Pro Air](protocols.md#roccat-kone-pro-air) | 2.4 GHz receiver; USB cable | USB-inferred | Unverified |  |
+| [ROCCAT Kone Pro Air](protocols.md#roccat-kone-pro-air) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Royal Kludge MG6 Pro](protocols.md#royal-kludge-mg6-pro) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Scyrox 8K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Unverified |  |
 | [Scyrox V12M](protocols.md#scyrox) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -337,7 +338,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [SteelSeries Prime Mini Wireless](protocols.md#steelseries-aerox-3-wireless) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [SteelSeries Prime Wireless](protocols.md#steelseries-aerox-3-wireless) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [SteelSeries Rival 3 Wireless](protocols.md#steelseries-rival-3-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
-| [SteelSeries Rival 3 Wireless Gen 2](protocols.md#steelseries-rival-3-wireless) | 2.4 GHz receiver | Reported | Likely |  |
+| [SteelSeries Rival 3 Wireless Gen 2](protocols.md#steelseries-rival-3-wireless) | 2.4 GHz receiver | Not reported | Likely |  |
 | [SteelSeries Rival 650 Wireless](protocols.md#steelseries-rival-3-wireless) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Taidu TSG808](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Verified |  |
 | [Teevolution Terra Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 1K or 2.4 GHz receiver | Reported | Partial | 1K receiver level confirmed. |

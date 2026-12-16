@@ -666,6 +666,14 @@ Packets are paced at least 10 ms apart, as NGENUITY does. A full battery on the 
 
 Claimed from [#304](https://github.com/HeyOkay/HaloBattery/issues/304)'s collection list - `03F0:0D97` publishes exactly `ff00:0001` on interface 2 - and the reference project's dongle is `03F0:0F98`, while `0x0D97` appears in the device-information reply of that hardware. **Unverified on this app's side** until the reporter runs the test build.
 
+OpenMouse-Project/mouse-protocol `docs/hyperx-pulsefire-haste-2-s.md` @fbb6b751 (AGPL-3.0) lists `03F0:0D97` as the Haste 2 Wireless **on its USB-C cable** (`bcdDevice` 0x1114) and says `52 01` answers `0` there, so it skips the link query on the cable. If that holds, the link step above hides the cable's reading (an answer of 0 means asleep here). Not changed: the id came from #304's own collection list, and the golden and transport tests pin the link-then-battery flow for it; a Diagnostics file from the cable would settle it.
+
+### HyperX Pulsefire Haste 2 S (NGENUITY protocol on FF90)
+
+**Connection:** 2.4 GHz receiver `03F0:0BB8` and the mouse on its USB-C cable `03F0:0AB8`, both on a vendor collection with usage page `0xFF90` and usage `0xFF00` (numbered 64-byte reports).
+
+Source: OpenMouse-Project/mouse-protocol `src/hyperx/universal.ts` and `docs/hyperx-pulsefire-haste-2-s.md` @fbb6b751 (AGPL-3.0, facts only; Halo's definition is its own). The Haste 2 S speaks the same NGENUITY "universal" protocol as the Haste 2 Wireless above - `50 02` answered by `51 02 <level> <charge status> <temperature> <mV>`, `52 01` answered by `53 01 <connected>` - and OpenMouse marks both ids verified on hardware: battery level, charge status, temperature and millivolts read through the receiver (a real reply is `51 02 2f 00 1c 00 e8 0e ...`, 47 %, 3816 mV), and level and charging readable on the cable. Only the usage page differs, so the ids join [`hyperx_ngenuity.json`](../src/HaloBattery.Core/Providers/Definitions/hyperx_ngenuity.json) as two groups filtered on `FF90:FF00`. The receiver asks the link first, as for the other NGENUITY dongles; on the cable `52 01` answers `0`, so the cable is asked for the battery only. Each id has its own key and icon. **Unverified in Halo.**
+
 ### IO Aurora
 
 **Connection:** the receiver `3554:fb08` (product `IO Aurora Receiver`), or the mouse on its charging cable as `3554:fb09` (product `IO Aurora`, without "Receiver").
@@ -1369,6 +1377,32 @@ review of [#389](https://github.com/HeyOkay/HaloBattery/pull/389). Levels are fi
 coarse steps (`0/25/50/75/100`); the protocol does not supply charging state.
 The PR author observed 75% on hardware. Local validation uses fake HID, including
 no reply, refused writes, valid off status and partial/malformed battery replies.
+
+### SteelSeries mice: OpenMouse notes (Aerox and Rival 3 Wireless Gen 2)
+
+Source: OpenMouse-Project/mouse-protocol `src/steelseries/` and `docs/steelseries-testing.md`
+@fbb6b751 (AGPL-3.0, facts only; Halo's C# is its own). These notes extend the two sections
+below.
+
+- **Aerox 3 Wireless, also observed by OpenMouse.** OpenMouse's hardware notes for
+  `1038:1838` show the same dongle exchange Halo sends: `00 d2` answered by `d2 15`
+  (discharging, 100 %), and over the cable `92 95` (charging, 100 %) on `1038:183A`. That is
+  another project's capture, not a Halo report, so the Aerox 3 Wireless row stays Unverified.
+  The same notes say a sleeping mouse makes the dongle answer every query with `40 ff 01`;
+  that frame has no `d2` echo and gives no reading.
+- **Aerox 5 / Aerox 9 Wireless full charge.** OpenMouse's Aerox 5 and Aerox 9 codecs say a
+  fully charged mouse answers with `0x7f` in the level bits (bit 7 is still the charging
+  flag), which the step formula `(value - 1) * 5` would turn into 630 %. Halo used to refuse
+  that byte, so a full mouse lost its icon. For the Aerox 5 Wireless (`1852`, `185C`, `1860`)
+  and Aerox 9 Wireless (`1858`, `1874`) exactly `7f` / `ff` now reads as 100 % (charging when
+  bit 7 is set). Every other value above 100 is still refused, and the Aerox 3 Wireless,
+  whose full answer is `15`, is unchanged. Not seen on hardware in Halo; Python's test corpus
+  treated `d2 ff` as invalid, and the golden replay records that one deliberate difference.
+- **Rival 3 Wireless Gen 2 (`1038:1872`).** OpenMouse decodes its `aa 01` answer as a
+  two-byte little-endian level with **no charging flag**. Halo's Gen 1 parser took byte 2 as
+  charging, so the Gen 2 could show charging from a byte that means nothing. Its charging
+  state is now reported as unknown (the level is read as before). The Gen 1 (`1830`) keeps
+  its charging byte.
 
 ### SteelSeries Aerox 3 Wireless
 
@@ -4973,9 +5007,23 @@ Settings toggle.
 Source: `src/drivers/roccat.cpp` (from eruption and OpenMouse-Project's Kone Pro Air
 notes). [`roccat_kone.json`](../src/HaloBattery.Core/Providers/Definitions/roccat_kone.json)
 sends `00 90 0a`; `90 0a 04 00 00 <percent>` is a reading, `90 0a 03` means
-asleep. The cable counts as charging. Not confirmed on hardware in BatteryHub. The
+asleep. Not confirmed on hardware in BatteryHub. The
 Kone XP Air (`2cb2` / `2cb6`, feature report 06 behind a polled link check) is not
 ported. Shares the ROCCAT Settings toggle.
+
+Exact percent and charging flag: OpenMouse-Project/mouse-protocol
+`src/roccat/index.ts` and `docs/roccat-kone-pro-air-testing.md` @fbb6b751 (AGPL-3.0,
+facts only), written from konectl's protocol notes and checked on hardware on the
+dongle and the cable, read the same answer further: byte 4 is `01` while the mouse is
+powered over the cable, byte 6 is `01` while it charges, and byte 10 is the exact
+percent (above 100 = unknown). Byte 5, which Halo read before, is the percent rounded
+down to 10 % steps: `90 0a 04 00 00 32 00 00 e4 0a 36` is 54 % (byte 5 says 50), and
+OpenMouse's own dongle capture `90 0a 04 00 00 14 01 00 44 0b 1c` is 28 % (byte 5 says
+20) with the charging byte set and no cable power. Halo now reads byte 10 with byte 6
+as the charging flag; when byte 10 is not 1-100 it shows byte 5 instead, still with
+byte 6. A cable reply with byte 6 = `00` (`90 0a 04 00 01 64 00 ...`, full) is not
+charging. Only a reply too short to carry byte 6 still counts the cable as charging.
+Not tested on hardware in Halo.
 
 ### Motospeed X6
 
