@@ -73,6 +73,7 @@
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/sinowealth.json" LogicalName="HaloBattery.ProtocolDefinitions.sinowealth.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/fnatic.json" LogicalName="HaloBattery.ProtocolDefinitions.fnatic.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/motospeed.json" LogicalName="HaloBattery.ProtocolDefinitions.motospeed.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/pulsar_es.json" LogicalName="HaloBattery.ProtocolDefinitions.pulsar_es.json" />
   </ItemGroup>
   <Target Name="RequireHaloBatteryReleaseVersion" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(Version)' != '$(HaloBatteryReleaseVersion)' or '$(InformationalVersion)' != '$(HaloBatteryReleaseVersion)'" Text="Use the canonical HaloBatteryReleaseVersion from Directory.Build.props." />

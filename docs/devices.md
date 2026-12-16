@@ -204,6 +204,8 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Ninjutso Ten / Ten Air](protocols.md#ninjutso-ten-and-ten-air) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [NZXT Lift Elite Wireless](protocols.md#nzxt-lift-elite-wireless-1e712101) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Press Play ICARUS V2 Nearlink](protocols.md#press-play) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Pulsar eS X2](protocols.md#pulsar-es-xlite-and-es-x2-es-link-dongle) | eS LINK dongle; USB cable | Reported | Unverified | Same protocol as the VAXEE mice. |
+| [Pulsar eS Xlite](protocols.md#pulsar-es-xlite-and-es-x2-es-link-dongle) | eS LINK dongle; USB cable | Reported | Verified | Level matches Pulsar's web driver on the dongle; charging shows on the cable. |
 | [Pulsar Feinmann FO1](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 8K receiver | Reported | Unverified |  |
 | [Pulsar Gen.2 8K families (X2 / X2H / X2N / X2F / X3 / Xlite and editions)](protocols.md#pulsar-mice-on-the-8k-dongle-gen2-model-names) | 8K or LED 8K receiver; supported USB cable | Reported | Likely |  |
 | [Pulsar PRO Dongle / ZYWOO The Chosen X](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |

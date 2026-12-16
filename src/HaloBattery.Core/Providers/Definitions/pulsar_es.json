@@ -1,0 +1,347 @@
+{
+  "schemaVersion": 1,
+  "name": "pulsar_es",
+  "providerName": "vaxee",
+  "sources": [
+    "Pulsar Bibimbap web driver (bb.pulsar.gg, cfg.json version 1.2.3): vendor 0x3710 products 0x9604, 0x5602 and 0x9605 are routed to its /vMouse driver. /vMouse/assets/index-Bv6AeQYZ.js device table: 'Pulsar eS Xlite' with mouse_pid 0x9604 and dongle_pid 0x5602; model variant 'es-x2' ('eS X2') for mouse pid 0x9605, chosen from the mouse pid the dongle reports. Protocol facts only, no code copied.",
+    "Same driver's command set, which is the VAXEE exchange (vaxee.json): feature report 14 with payload A5 <cmd> 01 <len> <data>, the reply read back with get-feature 14 as A5 <cmd> <status> ...; a reply command 0xFF is busy and status 3 for the asked command is pending (both skipped). Battery 0x0B: value x 5 = percent, 0xFF = not ready. Charging 0x10: value 1 = charging, asked only on the dongle; the cable counts as charging. WebHID filter: usage page 0xFF05 usage 1.",
+    "Issue 794 Diagnostics: 3710:5602 'Pulsar eS LINK Dongle', interface 1 lists ff05:0001 (feature 64) next to ff00:0001, 0001:0002, 000c:0001 and 0001:0080. docs/protocols.md: Pulsar eS Xlite and eS X2."
+  ],
+  "vendorIds": [
+    14096
+  ],
+  "groups": [
+    {
+      "key": "pulsar_es",
+      "name": "Pulsar eS mouse",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 38404,
+          "vid": 14096,
+          "cable": true,
+          "name": "Pulsar eS Xlite",
+          "exchange": "battery",
+          "filter": {
+            "page": 65285,
+            "usage": 1
+          }
+        },
+        {
+          "pid": 22018,
+          "vid": 14096,
+          "cable": false,
+          "name": "Pulsar eS mouse",
+          "exchange": "battery",
+          "filter": {
+            "page": 65285,
+            "usage": 1
+          }
+        }
+      ],
+      "order": "cableFirst",
+      "selection": "all",
+      "deduplicatePaths": true,
+      "deduplicateBeforeOrder": true,
+      "choose": "firstChargingAfterAllPids",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "preserveOfflineCharging": false,
+      "preserveOfflineChargingKnown": false,
+      "offlineChargingKnown": false,
+      "clearOnNoIdentity": true,
+      "clearOnNoCollection": true,
+      "clearOnExpiry": true,
+      "cacheName": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "continue"
+          },
+          {
+            "exchange": "charging",
+            "role": "charging",
+            "onMissing": "continue"
+          }
+        ],
+        "attempts": 2,
+        "retryDelayMs": 300,
+        "requireCharging": false,
+        "chargingKnownOnMissing": false
+      }
+    },
+    {
+      "key": "pulsar_es_x2",
+      "name": "Pulsar eS X2",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 38405,
+          "vid": 14096,
+          "cable": true,
+          "name": "Pulsar eS X2",
+          "exchange": "battery",
+          "filter": {
+            "page": 65285,
+            "usage": 1
+          }
+        }
+      ],
+      "order": "cableFirst",
+      "selection": "all",
+      "deduplicatePaths": true,
+      "deduplicateBeforeOrder": true,
+      "choose": "firstChargingAfterAllPids",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "preserveOfflineCharging": false,
+      "preserveOfflineChargingKnown": false,
+      "offlineChargingKnown": false,
+      "clearOnNoIdentity": true,
+      "clearOnNoCollection": true,
+      "clearOnExpiry": true,
+      "cacheName": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "sequence": {
+        "steps": [
+          {
+            "exchange": "battery",
+            "role": "battery",
+            "onMissing": "continue"
+          },
+          {
+            "exchange": "charging",
+            "role": "charging",
+            "onMissing": "continue"
+          }
+        ],
+        "attempts": 2,
+        "retryDelayMs": 300,
+        "requireCharging": false,
+        "chargingKnownOnMissing": false
+      }
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "0E A5 0B 01 01",
+        "length": 64
+      },
+      "readLength": 64,
+      "parser": "battery",
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 14,
+      "command": 11,
+      "alternativeReadLengths": [
+        64,
+        65
+      ],
+      "attemptReadDelaysMs": [
+        100
+      ],
+      "readErrorPolicy": "continue",
+      "ignoredReplyChecks": {
+        "minLength": 4,
+        "checks": [
+          {
+            "offset": 0,
+            "allowedValues": [
+              14
+            ]
+          },
+          {
+            "offset": 1,
+            "allowedValues": [
+              165
+            ]
+          },
+          {
+            "offset": 2,
+            "echoCommand": true
+          },
+          {
+            "offset": 3,
+            "allowedValues": [
+              3
+            ]
+          }
+        ]
+      },
+      "stopAfterReplyChecks": {
+        "minLength": 6,
+        "checks": [
+          {
+            "offset": 0,
+            "allowedValues": [
+              14
+            ]
+          },
+          {
+            "offset": 1,
+            "allowedValues": [
+              165
+            ]
+          },
+          {
+            "offset": 2,
+            "allowedValues": [
+              11
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "charging",
+      "packet": {
+        "prefix": "0E A5 10 01 01",
+        "length": 64
+      },
+      "readLength": 64,
+      "parser": "charging",
+      "sendKind": "setFeature",
+      "readKind": "getFeature",
+      "reportId": 14,
+      "command": 16,
+      "alternativeReadLengths": [
+        64,
+        65
+      ],
+      "attemptReadDelaysMs": [
+        100
+      ],
+      "readErrorPolicy": "continue",
+      "ignoredReplyChecks": {
+        "minLength": 4,
+        "checks": [
+          {
+            "offset": 0,
+            "allowedValues": [
+              14
+            ]
+          },
+          {
+            "offset": 1,
+            "allowedValues": [
+              165
+            ]
+          },
+          {
+            "offset": 2,
+            "echoCommand": true
+          },
+          {
+            "offset": 3,
+            "allowedValues": [
+              3
+            ]
+          }
+        ]
+      },
+      "stopAfterReplyChecks": {
+        "minLength": 6,
+        "checks": [
+          {
+            "offset": 0,
+            "allowedValues": [
+              14
+            ]
+          },
+          {
+            "offset": 1,
+            "allowedValues": [
+              165
+            ]
+          },
+          {
+            "offset": 2,
+            "allowedValues": [
+              16
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "parsers": [
+    {
+      "id": "battery",
+      "cases": [
+        {
+          "minLength": 6,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                14
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                165
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                11
+              ]
+            }
+          ],
+          "level": {
+            "offset": 5,
+            "min": 0,
+            "max": 20,
+            "scale": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "charging",
+      "cases": [
+        {
+          "minLength": 6,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                14
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                165
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                16
+              ]
+            }
+          ],
+          "charging": {
+            "offset": 5,
+            "values": [
+              1
+            ],
+            "orCable": true
+          }
+        }
+      ]
+    }
+  ]
+}

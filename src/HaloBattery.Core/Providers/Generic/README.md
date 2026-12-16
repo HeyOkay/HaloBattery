@@ -1,6 +1,6 @@
 # Declarative HID protocols
 
-Only the explicitly named embedded resources in GenericHidDefinitions.Names (thirty-five) are executable definitions. The loader uses ProtocolJsonContext source generation and validates the whole graph before a provider can enumerate or send. Definitions are repository-reviewed protocol data, not a user-configurable command language.
+Only the explicitly named embedded resources in GenericHidDefinitions.Names (thirty-six) are executable definitions. The loader uses ProtocolJsonContext source generation and validates the whole graph before a provider can enumerate or send. Definitions are repository-reviewed protocol data, not a user-configurable command language.
 
 - Groups define stable keys, source names/kinds, PID bindings, ordering, successful-identity deduplication, collection gates and retention.
 - Bindings declare cable identity, exact gates and the exchange. Product identity and page/usage/interface gates precede read-only metadata. A report-length rule (exact/min/max) rejects a candidate whose known length breaks it; an unknown length (neither hidapi nor Windows reports one) rejects it too unless the rule sets allowUnknown, which mirrors Python's hidlist.length_is / length_at_least (unknown is not zero).
