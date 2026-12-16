@@ -60,6 +60,20 @@ public sealed class GloriousTests
     public async Task AllFourSourceModelsUseTheirOwnCablePidAndIdentity(int pid,int wired,string name)
     {var a=Glorious(pid:pid);var c=Glorious("c",wired);var s=new List<HidReplayStep>{Enum(0x258a,a,c)};GloriousQuery(s,a,AuroraReply(75));var t=new AuroraMouseTransport(s);var r=Assert.Single(await new GloriousProvider(t,t.Clock,t.Caps).PollAsync());Assert.Equal(($"glorious:{pid:x4}",name,75,true,true),(r.Key,r.Name,r.Level,r.Charging,r.Online));t.Complete();}
 
+    // qu1ncky/BatteryTray compx_page.rs @0d0cb99 (MIT): receiver/cable pairs read with the same report-0 query.
+    [Theory]
+    [InlineData(0x2027,0x2015,"Glorious Model O PRO Wireless")] [InlineData(0x2031,0x2018,"Glorious Series One PRO Wireless")]
+    [InlineData(0x2039,0x201d,"Glorious Series 2 PRO")] [InlineData(0x2035,0x201b,"Glorious Model O 2 PRO 4K/8KHz")]
+    [InlineData(0x2033,0x2019,"Glorious Model O 2 Wireless")] [InlineData(0x2036,0x201c,"Glorious Model D 2 PRO")]
+    public async Task BatteryTrayReceiversAndCablesUseTheReportZeroQuery(int pid,int wired,string name)
+    {var a=Glorious(pid:pid);var s=new List<HidReplayStep>{Enum(0x258a,a)};GloriousQuery(s,a,AuroraReply(64));var t=new AuroraMouseTransport(s);var r=Assert.Single(await new GloriousProvider(t,t.Clock,t.Caps).PollAsync());Assert.Equal(($"glorious:{pid:x4}",name,64,false,true),(r.Key,r.Name,r.Level,r.Charging,r.Online));t.Complete();
+     var c=Glorious("c",wired);s=new List<HidReplayStep>{Enum(0x258a,a,c)};GloriousQuery(s,a,AuroraReply(64));t=new AuroraMouseTransport(s);r=Assert.Single(await new GloriousProvider(t,t.Clock,t.Caps).PollAsync());Assert.Equal(($"glorious:{pid:x4}",64,true),(r.Key,r.Level,r.Charging));t.Complete();}
+
+    [Theory]
+    [InlineData(0x2015)] [InlineData(0x2018)] [InlineData(0x2019)] [InlineData(0x201b)] [InlineData(0x201c)] [InlineData(0x201d)]
+    public async Task NewCableIdsAloneAreNeverOpened(int wired)
+    {var t=new AuroraMouseTransport([Enum(0x258a,Glorious(pid:wired))]);Assert.Empty(await new GloriousProvider(t,t.Clock,t.Caps).PollAsync());Assert.Empty(t.Caps.Calls);t.Complete();}
+
     [Fact]
     public async Task CableWithoutReceiverDoesNotCreateInventedReading()
     {var t=new AuroraMouseTransport([Enum(0x258a,Glorious(pid:0x2011))]);Assert.Empty(await new GloriousProvider(t,t.Clock,t.Caps).PollAsync());Assert.Empty(t.Caps.Calls);t.Complete();}

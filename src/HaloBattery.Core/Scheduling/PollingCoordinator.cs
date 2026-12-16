@@ -40,11 +40,14 @@ public sealed class PollingCoordinator : IDisposable
         // halo/polling.py _Slot.refresh_interval/refresh_due (#604): optional targeted refresh.
         public double? RefreshInterval;
         public double RefreshDue;
-        // #816: a forced pass found every ordinary lease taken. The slot stays forced until it is
-        // admitted (by any pass, forced or not), so a freed lease starts it even before it is due,
-        // without forcing the other slots again. No other path clears it: turning the provider off
-        // or on, RequestRefresh and Resume all set Due = 0, which makes the slot due anyway.
-        public bool ForcePending;
+        // #816: a forced pass found every ordinary lease taken. The slot keeps that pass's token and
+        // stays forced until it is admitted (by any pass, forced or not), so a freed lease starts it
+        // even before it is due, without forcing the other slots again. A cancelled force no longer
+        // counts: admission drops cancelled tokens, and the slot stays forced only while one of the
+        // forced passes that deferred it is still live (null = not forced). No other path clears it:
+        // turning the provider off or on, RequestRefresh and Resume all set Due = 0, which makes the
+        // slot due anyway.
+        public List<CancellationToken>? ForceTokens;
     }
     private sealed class BackgroundSession(CancellationTokenSource cancellation, long epoch, long admissionVersion)
     {
@@ -226,13 +229,15 @@ public sealed class PollingCoordinator : IDisposable
             _deferredForCapacity = false;
             // #816: readers a forced pass left waiting for a lease first, then most overdue first
             // (registry order among equals), so a full set of leases can only delay a reader, never
-            // skip the same readers on every pump.
-            foreach (Slot slot in _slots.OrderBy(slot => !slot.ForcePending).ThenBy(AdmissionDueLocked))
+            // skip the same readers on every pump. A force whose caller has cancelled it is dropped
+            // here, at admission, before it can order or start anything.
+            foreach (Slot slot in _slots) DropCancelledForceLocked(slot);
+            foreach (Slot slot in _slots.OrderBy(slot => slot.ForceTokens is null).ThenBy(AdmissionDueLocked))
             {
                 if (!slot.Enabled) continue;
                 if (force && slot.Failures == 0 && slot.Background is { Accepting: true } && slot.Registration.Provider is IBackgroundDeviceProvider active)
                     SignalRefresh(active);
-                bool forced = force || slot.ForcePending;
+                bool forced = force || slot.ForceTokens is not null;
                 if (slot.Operation is not null || (Now < slot.Due && !RefreshDueLocked(slot) && (!forced || slot.Failures > 0))) continue;
                 if (_slots.Any(other => !ReferenceEquals(other, slot) && other.Operation is not null &&
                     (SameReceiver(slot, other) || Conflict(slot.Registration.Provider.Name, other.Registration.Provider.Name)))) continue;
@@ -241,8 +246,12 @@ public sealed class PollingCoordinator : IDisposable
                 // including timed-out native calls, without queuing work behind a stuck call.
                 // A freed lease admits deferred slots at once (RetireAsync); deadlines start on admission.
                 if (!watch && _slots.Count(other => other.Operation is not null && other.Background is null) >= _maxConcurrentReaders)
-                { _deferredForCapacity = true; slot.ForcePending |= force; continue; }
-                slot.ForcePending = false;
+                {
+                    _deferredForCapacity = true;
+                    if (force) DeferForcedLocked(slot, cancellationToken);
+                    continue;
+                }
+                slot.ForceTokens = null;
                 slot.Cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 if (watch && slot.Registration.Provider is IBackgroundDeviceProvider background)
                 {
@@ -267,6 +276,24 @@ public sealed class PollingCoordinator : IDisposable
         }
         await Task.WhenAll(jobs).WaitAsync(cancellationToken).ConfigureAwait(false);
         return Snapshot;
+    }
+
+    // #816: a forced pass deferred this slot for capacity. Its token joins the still-live tokens of
+    // earlier forced passes (the pass dropped the cancelled ones on entry), so cancelling the newer
+    // force leaves an older live one in effect. Each token is kept once: that bounds the list while
+    // one caller keeps forcing, and it has no other effect.
+    private static void DeferForcedLocked(Slot slot, CancellationToken token)
+    {
+        var tokens = slot.ForceTokens ??= [];
+        if (!tokens.Contains(token)) tokens.Add(token);
+    }
+
+    // Drops the tokens of cancelled forced passes; the slot stays forced while one is still live.
+    private static void DropCancelledForceLocked(Slot slot)
+    {
+        if (slot.ForceTokens is not { } tokens) return;
+        tokens.RemoveAll(pending => pending.IsCancellationRequested);
+        if (tokens.Count == 0) slot.ForceTokens = null;
     }
 
     // halo/polling.py pump (#604): an opted-in provider is polled again once its own refresh
@@ -358,7 +385,7 @@ public sealed class PollingCoordinator : IDisposable
         }
         cancellation.Dispose();
         // #816: a lease just freed while due readers waited for one: admit them now. The pass is
-        // not forced; a slot a forced pass deferred carries its own ForcePending.
+        // not forced; a slot a forced pass deferred carries that pass's token in ForceTokens.
         if (admitMore && !token.IsCancellationRequested) _ = AdmitDeferredAsync(token);
     }
 

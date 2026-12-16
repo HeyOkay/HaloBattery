@@ -7,15 +7,14 @@ namespace HaloBattery.Core.Providers.Vendors.Controllers;
 // src/ultimate2/protocol.py QUERY_PAD/ANSWER_PAD and device.py pad_status,
 // reverse engineered official Ultimate Software V2; see providers/eightbitdo_ultimate2.py.
 // The Ultimate 2C Wireless receiver in XInput mode (2DC8:310A, #758) has the same ff7a:0001 vendor
-// collection, and BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0) at 1f964ae1,
-// src/drivers/eightbitdo.cpp (PollVendorCollection), sends it the same read-only pad query.
-// Protocol reference only; untested on a 2C by BatteryHub and by Halo.
+// collection, but on hardware it answered neither question, and 8BitDo's own software shows no
+// battery for it either. It is only named here (NameFor), never asked.
 public sealed class EightbitdoUltimate2BatteryReader(IHidTransport hid, IClock? clock = null)
 {
     private readonly IClock clock = clock ?? new SystemClock();
     public const ushort Vid = 0x2DC8, Pid = 0x310B, Ultimate2cPid = 0x310A;
     public const string Name = "8BitDo Ultimate 2", Ultimate2cName = "8BitDo Ultimate 2C Wireless";
-    public static bool IsSupported(int pid) => pid is Pid or Ultimate2cPid;
+    public static bool IsSupported(int pid) => pid == Pid;
     public static string NameFor(int pid) => pid == Ultimate2cPid ? Ultimate2cName : Name;
     public static byte[] QueryPad => [0x81, 4, 0x21, 1, 0, 0, 6];
     public static byte[] AnswerPad => [2, 4, 4, 0, 0x21, 1];

@@ -10,14 +10,22 @@ namespace HaloBattery.Core.Providers.Vendors;
 // Areson/CompX GetPower, report8 feature on FF02:2, report9 input on FF01:0.
 // ONLY 25A7:FA07/FA08 and the Xtrfy M4 RGB Wireless FA99 (Python ceae4fa9, from
 // BatteryHub 1.1.2 src/drivers/areson.cpp). FA7B/FA7C are the separate Fantech protocol/scale.
+// 25A7:FA4A, the ARDOR GAMING Renegade receiver: same feature request and report-9 reply, level
+// in tens. qu1ncky/BatteryTray src/providers/oem_mouse.rs @0d0cb99 (MIT): its owner captured
+// a level byte of 07 while Ardor's software showed 70 %; hardware-tested there, not in Halo.
 public sealed class AresonProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x25a7;
-    public static IReadOnlyList<ushort> Pids { get; } = new ushort[] { 0xfa07, 0xfa08, 0xfa99 };
+    public static IReadOnlyList<ushort> Pids { get; } = new ushort[] { 0xfa07, 0xfa08, 0xfa99, 0xfa4a };
     /// <summary>areson.py FLEXIBLE_PIDS: ids whose Fantech-style reply layouts are accepted.</summary>
     public static bool IsFlexible(ushort pid) => pid == 0xfa99;
     /// <summary>areson.py NAMES, falling back to the generic NAME.</summary>
-    public static string ModelName(ushort pid) => pid == 0xfa99 ? "Xtrfy M4 RGB Wireless" : "Redragon wireless mouse";
+    public static string ModelName(ushort pid) => pid switch
+    {
+        0xfa99 => "Xtrfy M4 RGB Wireless",
+        0xfa4a => "ARDOR GAMING Renegade",
+        _ => "Redragon wireless mouse"
+    };
     private readonly IHidTransport transport;
     private readonly IClock clock;
     private readonly bool nativeWriteErrorsAsNegative;

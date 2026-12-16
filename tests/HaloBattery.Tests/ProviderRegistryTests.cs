@@ -14,6 +14,19 @@ namespace HaloBattery.Tests;
 public sealed class ProviderRegistryTests
 {
     [Fact]
+    public void TheFullRegistryStartsThePollingCoordinator()
+    {
+        // The #730/#784/#792/#794 test builds registered 129 readers and the coordinator then
+        // threw "At most 128 distinct provider instances" at startup, before any window or
+        // tray icon. Build the coordinator from the whole registry, as TrayApplication does.
+        var providers = ProviderRegistry.Create(new() { BluetoothEnabled = true }, Substitute.For<IHidTransport>(),
+            bluetooth: Substitute.For<IBluetoothSnapshotSource>(), controllers: Substitute.For<IControllerSnapshotSource>(),
+            phones: () => throw new InvalidOperationException("must remain lazy"));
+        Assert.True(providers.Count > 128, $"only {providers.Count} providers");
+        using var polling = new PollingCoordinator(providers.Select(provider => new PollRegistration(provider, TimeSpan.FromSeconds(15))).ToArray());
+    }
+
+    [Fact]
     public void EveryAdmittedFamilyHasASettingsEntryAndLabelsInEveryCatalog()
     {
         // Bluetooth has its dedicated toggle; source-held Lamzu SW and Endgame 4K
@@ -68,7 +81,19 @@ public sealed class ProviderRegistryTests
         }, Substitute.For<IHidTransport>());
         Assert.Equal(new[] { "aula", "aula_f108", "crociris", "xiberia", "scyrox", "semico", "zebronics", "evga", "niceboy", "piao", "airpods", "fastpair", "huawei_buds", "pressplay", "lenovo_m410", "ninjutso_sprime", "ninjutso_sprime", "moondrop", "msi", "machenike", "arbiter", "areson", "alienware", "alienware_aw920h", "akg", "endorfy", "evision", "compx", "aula_a7pro", "hecate", "pslink", "barracuda", "barracuda_x", "barracuda_x", "audeze", "razer", "wlmouse", "wraith", "mchose", "mchose_k99", "mchose_v9", "mchose_v9pro2", "vgn", "maono", "roccat", "flydigi", "logitech", "logitech_g435_rtk", "logitech_g325", "logitech_centurion", "logitech_g321", "steelseries", "steelseries_elite", "jbl", "jbl", "jbl", "keychron",
             "nuphy", "darkrim", "atk_extra",
-            "pulsar", "dareu", "hyperx", "hyperx_alpha2", "hyperx_cloud3", "hyperx_cloud_core", "hyperx_cloud3s", "playstation", "nintendo", "shield", "asus", "glorious", "gs3075t", "lamzu_sw", "akko_s9", "gwolves", "lofree", "astro", "corsair", "kraken_v4", "cherry", "coolermaster", "royal_kludge", "zowie", "dji", "darmoshark", "darmoshark_telink", "lamzu", "lamzu", "lamzu", "io_aurora", "vaxee", "am_infinity", "blackshark_mtk", "nzxt", "steam", "inphic", "attackshark_r5", "irocks", "turtlebeach", "urx", "waizowl", "skullcandy", "rapoo", "ajazz", "sony_inzone", "sony_h9ii", "atk_nearlink", "fantech", "fantech", "finalmouse", "fractal", "atk_keyboard", "attackshark_x66", "attackshark_r11", "hyperx_alpha_wireless", "jabra", "hyperx_cloud_flight", "hyperx_ngenuity", "hyperx_ngenuity", "hyperx_haste", "monsgeek", "royuan", "eweadn", "eweadn", "eweadn_ydx", "mchose_kb", "endgame_we", "endgame_4k", "plantronics", "blackshark_v3x", "ninjutso_sora_v3", "redsquare", "atk_n9", "atk_n9", "atk_n9", "sonix_kb", "ichip", "dareu", "pmo", "aula", "mchose_kb", "thunderobot", "sinowealth", "fnatic", "motospeed", "roccat", "hid_battery" }, providers.Select(provider => provider.Name));
+            "pulsar", "dareu", "hyperx", "hyperx_alpha2", "hyperx_cloud3", "hyperx_cloud_core", "hyperx_cloud3s", "playstation", "nintendo", "shield", "asus", "glorious", "gs3075t", "lamzu_sw", "akko_s9", "gwolves", "lofree", "astro", "corsair", "kraken_v4", "cherry", "coolermaster", "royal_kludge", "zowie", "dji", "darmoshark", "darmoshark_telink", "lamzu", "lamzu", "lamzu", "io_aurora", "vaxee", "am_infinity", "blackshark_mtk", "nzxt", "steam", "inphic", "attackshark_r5", "irocks", "turtlebeach", "urx", "waizowl", "skullcandy", "rapoo", "ajazz", "sony_inzone", "sony_inzone", "sony_h9ii", "atk_nearlink", "fantech", "fantech", "finalmouse", "fractal", "atk_keyboard", "attackshark_x66", "attackshark_r11", "hyperx_alpha_wireless", "jabra", "hyperx_cloud_flight", "hyperx_ngenuity", "hyperx_ngenuity", "hyperx_haste", "monsgeek", "royuan", "royuan", "eweadn", "eweadn", "eweadn_ydx", "mchose_kb", "endgame_we", "endgame_4k", "plantronics", "blackshark_v3x", "ninjutso_sora_v3", "redsquare", "delux_m800", "atk_n9", "atk_n9", "atk_n9", "sonix_kb", "ichip", "dareu", "pmo", "aula", "mchose_kb", "vaxee", "mchose_v9", "mchose_kb", "thunderobot", "sinowealth", "fnatic", "motospeed", "roccat", "hyperx_cloud_flight", "hyperx_alpha_wireless", "eweadn_x87", "hid_battery" }, providers.Select(provider => provider.Name));
+    }
+
+    [Fact]
+    public void EveryRegisteredReaderFitsInOnePollingCoordinator()
+    {
+        // Test builds with 129 readers exited silently at startup: the coordinator used to throw
+        // "At most 128 distinct provider instances are supported" before any window or tray icon.
+        var providers = ProviderRegistry.Create(hid: Substitute.For<IHidTransport>(), bluetooth: Substitute.For<IBluetoothSnapshotSource>(),
+            controllers: Substitute.For<IControllerSnapshotSource>(), phones: () => throw new InvalidOperationException("must remain lazy"));
+        Assert.True(providers.Count > 128, $"only {providers.Count} readers");
+        using var polling = new PollingCoordinator(providers.Select(provider => new PollRegistration(provider)));
+        Assert.Equal(providers.Count, polling.ProviderPollHeadTimings.Length);
     }
 
     [Fact]

@@ -21,9 +21,16 @@ namespace HaloBattery.Core.Providers.Vendors;
 //   "DAREU A84 THREE MODE MECHANICAL KEYBOARD V1.6") sends one command on interface 0's keyboard
 //   collection (0001:0006) with its 65-byte feature report: SET_FEATURE [00][04 F6 ..], discards
 //   three GET_FEATURE 0 reads, then reads until byte 15 is nonzero; byte 5 is the level. No charging.
+// * A980 Pro mouse on its 2.4 GHz receiver 260D:1131 or USB cable 260D:1148: the same Togran exchange
+//   on the same 000C:0001 collection, from qu1ncky/BatteryTray src/providers/devices/mice_platforms.rs
+//   @0d0cb99 (MIT; unverified there and in Halo). The cable answers on slot 0; on the receiver only a
+//   slot holding device pid 1148 is read (BatteryTray reads any first mouse present; Halo stays with
+//   the one model it names). Receiver and cable keep separate icons and both are asked.
 public sealed class DareuKeyboardProvider : IDeviceProvider
 {
-    public const ushort VendorId = 0x260d, Ek75ReceiverPid = 0x0042, Ek75CablePid = 0x0046, A84Pid = 0x0022;
+    public const ushort VendorId = 0x260d, Ek75ReceiverPid = 0x0042, Ek75CablePid = 0x0046, A84Pid = 0x0022,
+        A980ReceiverPid = 0x1131, A980CablePid = 0x1148;
+    public const string A980Name = "DAREU A980 Pro";
     public const int FeatureLength = 65, TogranReads = 15;
     public const string Ek75Key = "dareu:260d:0042:0046", Ek75Name = "DAREU EK75 Pro", A84Key = "dareu:260d:0022", A84Name = "DAREU A84";
     private readonly IHidTransport transport;
@@ -105,7 +112,10 @@ public sealed class DareuKeyboardProvider : IDeviceProvider
         return null;
     }
 
-    private async Task<(int Level, bool Charging)?> Ek75(byte[] path, bool cable, CancellationToken token)
+    private Task<(int Level, bool Charging)?> Ek75(byte[] path, bool cable, CancellationToken token) => Togran(path, cable, Ek75CablePid, token);
+
+    /// <summary>Slot 0 on a cable; on a receiver the slot whose device pid is <paramref name="devicePid"/>.</summary>
+    private async Task<(int Level, bool Charging)?> Togran(byte[] path, bool cable, ushort devicePid, CancellationToken token)
     {
         IHidDevice device;
         token.ThrowIfCancellationRequested();
@@ -120,9 +130,9 @@ public sealed class DareuKeyboardProvider : IDeviceProvider
                 if (list is null) { diagnostics.Add("  no slot list"); return null; }
                 var slots = ParseSlots(list);
                 diagnostics.Add("  slots: " + string.Join(", ", slots.Select(s => $"{s.Slot}={s.Pid:x4}")));
-                var ek75 = slots.FirstOrDefault(s => s.Pid == Ek75CablePid);
-                if (ek75.Slot == 0) return null;
-                slot = ek75.Slot;
+                var mine = slots.FirstOrDefault(s => s.Pid == devicePid);
+                if (mine.Slot == 0) return null;
+                slot = mine.Slot;
             }
             var battery = await Togran(device, TogranRequest(slot, 4, 0x07, 0x80), 0x07, 0x80, token).ConfigureAwait(false);
             if (battery is null || ParseTogranBattery(battery) is not { } reading) { diagnostics.Add("  no battery reply"); return null; }
@@ -177,6 +187,14 @@ public sealed class DareuKeyboardProvider : IDeviceProvider
             if (await Ek75(d.Path, cable, token).ConfigureAwait(false) is not { } reading) continue;
             output.Add(new(Ek75Key, Ek75Name, reading.Level, reading.Charging, true, Name, Kind: "keyboard", Via: cable ? "USB cable" : "2.4 GHz receiver"));
             break;
+        }
+        foreach (ushort pid in new[] { A980CablePid, A980ReceiverPid })
+        {
+            if (Single(infos, pid, d => d.UsagePage == 0x000c && d.Usage == 0x0001, token) is not { } d) continue;
+            bool cable = pid == A980CablePid;
+            diagnostics.Add($"[DAREU A980 Pro] {pid:x4} iface={d.InterfaceNumber}");
+            if (await Togran(d.Path, cable, A980CablePid, token).ConfigureAwait(false) is { } reading)
+                output.Add(new($"dareu:260d:{pid:x4}", A980Name, reading.Level, reading.Charging, true, Name, Kind: "mouse", Via: cable ? "USB cable" : "2.4 GHz receiver"));
         }
         if (Single(infos, A84Pid, d => d.InterfaceNumber == 0 && d.UsagePage == 0x0001 && d.Usage == 0x0006, token) is { } a84)
         {

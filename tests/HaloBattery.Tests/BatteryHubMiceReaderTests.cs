@@ -234,9 +234,12 @@ public sealed class BatteryHubMiceReaderTests
     }
 
     // roccat.cpp PollKoneProAir: output 00 90 0A; reply 90 0A 04 00 00 <percent>; 90 0A 03 = asleep.
+    // Deliberate change (OpenMouse-Project/mouse-protocol src/roccat/index.ts @fbb6b751): byte 6 is the
+    // charging flag, so this full-length frame (byte 6 = 0) is not charging on the cable either; before,
+    // the cable always counted as charging. Byte 10 is 0 here, so the level still comes from byte 5.
     [Theory]
     [InlineData(0x2c8e, 0xff00, 0, false, "2.4 GHz receiver")]
-    [InlineData(0x2c92, 0xff13, 1, true, "USB cable")]
+    [InlineData(0x2c92, 0xff13, 1, false, "USB cable")]
     public async Task RoccatKoneProAirReadsDongleOrCable(int pid, int page, int iface, bool charging, string via)
     {
         var info = Info(0x1e7d, pid, page, 1, iface, "ROCCAT Kone Pro Air");

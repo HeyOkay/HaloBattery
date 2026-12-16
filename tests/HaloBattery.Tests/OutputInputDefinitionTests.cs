@@ -126,6 +126,26 @@ public sealed class OutputInputDefinitionTests
     }
 
     [Fact]
+    public void WeikavReplyChargesOnlyOnStateOneWhileGs3075tKeepsStateTwo()
+    {
+        // #726 review: WEIKAV's driver (battery-hub table.js 380f3ff5, SONIX_INFO_STEPS) reports
+        // charging only for byte 26 == 1; the GS3075T's own parser keeps 1 and 2 as charging.
+        var provider = Provider("gs3075t");
+        byte[] reply = new byte[27];
+        reply[0] = 0x55; reply[1] = 0x10; reply[2] = 0x18; reply[25] = 84;
+        foreach (byte charge in new byte[] { 0, 1, 2, 255 })
+        {
+            reply[26] = charge;
+            var weikav = provider.Parse("weikav_reply", reply);
+            Assert.Equal(((int?)84, (bool?)(charge == 1), (bool?)true), (weikav?.Level, weikav?.Charging, weikav?.ChargingKnown));
+        }
+        reply[26] = 2;
+        Assert.True(provider.Parse("reply", reply)?.Charging);
+        Assert.Equal(new byte[] { 0, 0xaa, 0x10, 0x18 }, provider.BuildRequest("weikav_status")[..4]);
+        Assert.Equal(33, provider.BuildRequest("weikav_status").Length);
+    }
+
+    [Fact]
     public void Alpha2OnlyAcceptsItsBatteryFrameAndBitSeven()
     {
         var provider = Provider("hyperx_alpha2");
