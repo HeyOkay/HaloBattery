@@ -11,7 +11,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 // ferloom PR #703 and Dark Project HIDUsb.dll 1.0.0.32 (#607); Pulsar web driver
 // bbb.pulsar.gg/cMouse cfg.json v1.3.14 and app.js (#660/#694); ATK HUB 3.2.35 BITMOUSE
 // filters (#671).
-public enum PulsarQueryKind { Power, Model, Me5Power }
+public enum PulsarQueryKind { Power, Model, Me5Power, LinkedPower }
 public sealed partial class PulsarProvider
 {
     public static IReadOnlyDictionary<ushort, IReadOnlyDictionary<ushort, string>> Pids { get; } = new Dictionary<ushort, IReadOnlyDictionary<ushort, string>>
@@ -94,6 +94,21 @@ public sealed partial class PulsarProvider
             [0xfb54] = "VGN Y2 Pro Max (2.4 GHz)",
             [0xfb56] = "VGN F2 Master (2.4 GHz)",
             [0xfb58] = "VGN mouse (USB receiver)",
+            // qu1ncky/BatteryTray src/providers/oem_mouse.rs @0d0cb99 (MIT; facts only): more ids of
+            // the same 08 04 frame on FF02:0002, all untested there. Each id has its own icon; no
+            // cable folds into a receiver (no handoff was ever observed for these).
+            [0xf509] = "Pulsar X2 V2 (2.4 GHz)",
+            [0xf57c] = "Kysona M600 (2.4 GHz)",
+            [0xf57d] = "Kysona M600 (wired)",
+            // "2.4G Wireless" / "2.4G Wireless Receiver": the product strings name no brand (an ARDOR
+            // GAMING Phantom PRO V2 was seen behind F52D), so the icons keep a neutral name.
+            [0xf524] = "Compx 2.4 GHz mouse",
+            [0xf52d] = "Compx 2.4 GHz mouse",
+            [0xfb5a] = "Red Square Kiro (1K receiver)",
+            // The Kiro's cable id, also seen on other makers' mice: a neutral name.
+            [0xf511] = "Compx mouse (wired)",
+            [0xf575] = "GravaStar mouse (2.4 GHz)",
+            [0xf577] = "GravaStar mouse (2.4 GHz)",
         },
         [0x35bb] = new Dictionary<ushort, string>
         {
@@ -107,6 +122,12 @@ public sealed partial class PulsarProvider
         [0x1b1c] = new Dictionary<ushort, string>
         {
             [0x2b2a] = "Corsair Sabre v2 Pro Ultralight",
+            // BatteryTray oem_mouse.rs @0d0cb99 (from OpenLinkHub): the other Sabre v2 Pro ids.
+            [0x2b28] = "Corsair Sabre v2 Pro Ultralight (wired)",
+            [0x2b34] = "Corsair Sabre v2 Pro MG",
+            [0x2b29] = "Corsair Sabre v2 Pro MG (wired)",
+            [0x2b35] = "Corsair Sabre v2 Pro CF",
+            [0x2b25] = "Corsair Sabre v2 Pro CF (wired)",
         },
         [0x373b] = new Dictionary<ushort, string>
         {
@@ -131,6 +152,15 @@ public sealed partial class PulsarProvider
             // BatteryHub 1.1.4 src/drivers/kysona.cpp @ 1f964ae1 kR1Links: the R1 Pro on its cable,
             // paired with the 3554:F58A receiver (a user's device dump, BatteryHub issue #364).
             [0x1272] = "VXE R1 Pro (wired)",
+            // BatteryTray oem_mouse.rs @0d0cb99: the VXE MAD R's 1K dongle and cable (separate icons,
+            // not folded into the 1040 8K dongle), the A9 Ultra Max 2.0's NANO dongle and four cables.
+            [0x104d] = "VXE MAD R (1K dongle)",
+            [0x103f] = "VXE MAD R (wired)",
+            [0x11fe] = "ATK A9 Ultra Max 2.0 (8K NANO dongle)",
+            [0x1017] = "ATK X1 Pro Max (wired)",
+            [0x1115] = "ATK A9 Plus (wired)",
+            [0x11e4] = "ATK F1 Ultimate 2.0 (wired)",
+            [0x128e] = "ATK A9 Mini+ (wired)",
         },
         [0x3770] = new Dictionary<ushort, string>
         {
@@ -182,6 +212,12 @@ public sealed partial class PulsarProvider
             [0x0cec] = "HATOR Quasar 3 Ultra",
             [0x3319] = "HATOR Quasar 3 Ultima",
         },
+        // BatteryTray oem_mouse.rs @0d0cb99: CHERRY's own vendor id; only this receiver takes the
+        // CompX frame (CherryProvider reads the keyboards on 046A).
+        [0x046a] = new Dictionary<ushort, string>
+        {
+            [0x0330] = "CHERRY XTRFY mouse (1K receiver)",
+        },
     };
     /// <summary>Pulsar ids (vendor 0x3710) whose mouse is asked for its model, and how it is connected.</summary>
     public static IReadOnlyDictionary<ushort, string> ModelPids { get; } = new Dictionary<ushort, string>
@@ -196,6 +232,16 @@ public sealed partial class PulsarProvider
     public static IReadOnlySet<(ushort Vid, ushort Pid)> PulsarSmoothed { get; } = new HashSet<(ushort, ushort)> { (0x3710, 0x5502), (0x3710, 0x3524) };
     /// <summary>providers/pulsar.py SET_REPORT_PIDS (#571): this 8K dongle rejects WriteFile on its
     /// vendor collection and only answers HID SET_REPORT (CompXProtocol.SetOutputQuery).</summary>
+    /// <summary>BatteryTray oem_mouse.rs @0d0cb99 (MIT, facts only): receivers asked command 03
+    /// (is the mouse linked?) before the level, as that source asks its newer rows. A receiver
+    /// that answers "not linked" gets no level request, so its kept reading greys out as asleep
+    /// instead of showing a level the receiver repeats for a mouse that is off; no answer to 03
+    /// still asks the level. Only these BatteryTray receivers: no shipped id's exchange changes.</summary>
+    public static IReadOnlySet<(ushort Vid, ushort Pid)> LinkCheckPids { get; } = new HashSet<(ushort, ushort)>
+    {
+        (0x3554, 0xf509), (0x3554, 0xf57c), (0x3554, 0xf524), (0x3554, 0xf52d), (0x3554, 0xfb5a), (0x3554, 0xf575),
+        (0x3554, 0xf577), (0x373b, 0x104d), (0x1b1c, 0x2b34), (0x1b1c, 0x2b35), (0x046a, 0x0330),
+    };
     public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x1278) };
     /// <summary>providers/pulsar.py SET_REPORT_FALLBACK_PIDS (#571): try the normal write first, then SET_REPORT.</summary>
     public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportFallbackPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x12a7), (0x373b, 0x129d), (0x373b, 0x12cc) };

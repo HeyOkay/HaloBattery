@@ -744,7 +744,43 @@ The same feature report exchange as the WLmouse and G-Wolves mice (`00 00 02 02 
 
 **Connection:** 8K receiver (`37B0:0048`, "LAMZU Orbital 8K Dongle") or USB cable (`37B0:0044`, `0050`, `0052`, `0056`, `0058`, `005A`)
 
-LAMZU's own web driver (`www.xvalleyinno.top/LAMZU`, `Config/env-models.json`) lists `37B0:0048` as the 4K/8K receiver of every LM20 model: Maya X, Maya M, Maya, Orcus V2, LX11 and Inca V2 (LM20), with their own cable ids (Maya X `0044`, Maya M `0052`, Maya `0050`, Orcus V2 `0056`, LX11 `0058`, Inca V2 `005A`). The reporter's receiver in [#766](https://github.com/HeyOkay/HaloBattery/issues/766) has the Maya X's layout (`ffff:0000` on interface 2; interface 1 also carries `ffa0:0001` and `ffff:0001`, which are not used). That driver is the same Aurora web driver as WL MOUSE HUB, so the receiver gets the Maya X feature exchange above (`00 00 02 02 00 83` out, `a1 00 02 02 00 83 <charging> <battery %>` back) on interface 2 only, under its own name and icon (`lamzu:37b00048`) because it can't tell which LM20 mouse is paired. **Confirmed on hardware** on the receiver by the [#766](https://github.com/HeyOkay/HaloBattery/issues/766#issuecomment-7706052222) reporter with a Maya X V2: the level is close to LAMZU's driver. With the cable in, that mouse also enumerates as `37B0:0044` ("LAMZU Maya X V2", the same `ffff:0000` on interface 2) and the dongle stops answering. Each cable id is read with the same exchange under its own icon (`lamzu:37b0<id>`, e.g. `lamzu:37b00044`), with charging from the reply, and the dongle is always asked too. No pairing query is known, so a cable joins the dongle's icon only on that observed handoff, tracked by each device's HID path: the dongle was answering, then the cable appeared in the poll in which the dongle went silent or in the next one, and it was the only cable to do so. A newly plugged cable is evidence of a handoff, not proof of pairing: a different LM20 mouse plugged in by cable just as the dongle's mouse falls asleep would also be shown on the dongle's icon. A cable that was already plugged in while the dongle answered is another mouse: it keeps its own icon when the dongle later goes silent, and the dongle's icon keeps its own greyed reading. A cable also keeps its own icon once the dongle answers next to it, when it appears two or more polls after the dongle went silent (so a mouse that was already asleep on the dongle before its cable went in gets two icons), when the dongle is unplugged or never answered, and when two cables appear together. Every cable enumerated in that window counts, also one that hasn't answered yet: if one answers first and the other only a poll later, neither takes the dongle's icon. When a cable moves onto or off the dongle's icon, its reading is not left behind greyed on the icon it left. **Confirmed on hardware** on the cable by the same reporter with [test build 2](https://github.com/HeyOkay/HaloBattery/issues/766#issuecomment-7710067758): the icon shows charging about a minute after the cable goes in and goes back to normal on the dongle, on one icon throughout. The other LM20 cable ids come from the model table and are unverified. A reply from another exchange is written to the diagnostics once per poll. Other `37B0` ids in the model table are not claimed, and the LAMZU Tachi (`37B0:000C`) keeps its own held reader.
+LAMZU's own web driver (`www.xvalleyinno.top/LAMZU`, `Config/env-models.json`) lists `37B0:0048` as the 4K/8K receiver of every LM20 model: Maya X, Maya M, Maya, Orcus V2, LX11 and Inca V2 (LM20), with their own cable ids (Maya X `0044`, Maya M `0052`, Maya `0050`, Orcus V2 `0056`, LX11 `0058`, Inca V2 `005A`). The reporter's receiver in [#766](https://github.com/HeyOkay/HaloBattery/issues/766) has the Maya X's layout (`ffff:0000` on interface 2; interface 1 also carries `ffa0:0001` and `ffff:0001`, which are not used). That driver is the same Aurora web driver as WL MOUSE HUB, so the receiver gets the Maya X feature exchange above (`00 00 02 02 00 83` out, `a1 00 02 02 00 83 <charging> <battery %>` back) on interface 2 only, under its own name and icon (`lamzu:37b00048`) because it can't tell which LM20 mouse is paired. **Confirmed on hardware** on the receiver by the [#766](https://github.com/HeyOkay/HaloBattery/issues/766#issuecomment-7706052222) reporter with a Maya X V2: the level is close to LAMZU's driver. With the cable in, that mouse also enumerates as `37B0:0044` ("LAMZU Maya X V2", the same `ffff:0000` on interface 2) and the dongle stops answering. Each cable id is read with the same exchange under its own icon (`lamzu:37b0<id>`, e.g. `lamzu:37b00044`), with charging from the reply, and the dongle is always asked too. No pairing query is known for this receiver (the `8B` query of the [shared LAMZU receivers](#lamzu-aurora-mice-and-shared-receivers-batterytray) has never been sent to it), so a cable joins the dongle's icon only on that observed handoff, tracked by each device's HID path: the dongle was answering, then the cable appeared in the poll in which the dongle went silent or in the next one, and it was the only cable to do so. A newly plugged cable is evidence of a handoff, not proof of pairing: a different LM20 mouse plugged in by cable just as the dongle's mouse falls asleep would also be shown on the dongle's icon. A cable that was already plugged in while the dongle answered is another mouse: it keeps its own icon when the dongle later goes silent, and the dongle's icon keeps its own greyed reading. A cable also keeps its own icon once the dongle answers next to it, when it appears two or more polls after the dongle went silent (so a mouse that was already asleep on the dongle before its cable went in gets two icons), when the dongle is unplugged or never answered, and when two cables appear together. Every cable enumerated in that window counts, also one that hasn't answered yet: if one answers first and the other only a poll later, neither takes the dongle's icon. When a cable moves onto or off the dongle's icon, its reading is not left behind greyed on the icon it left. **Confirmed on hardware** on the cable by the same reporter with [test build 2](https://github.com/HeyOkay/HaloBattery/issues/766#issuecomment-7710067758): the icon shows charging about a minute after the cable goes in and goes back to normal on the dongle, on one icon throughout. The other LM20 cable ids come from the model table and are unverified. A reply from another exchange is written to the diagnostics once per poll. The other `37B0` ids are read under their own icons ([LAMZU Aurora mice](#lamzu-aurora-mice-and-shared-receivers-batterytray)), and the LAMZU Tachi (`37B0:000C`) keeps its own held reader.
+
+### LAMZU Aurora mice and shared receivers (BatteryTray)
+
+**Connection:** 2.4 GHz receiver or USB cable, `ffff:0000` on interface 2.
+
+The other `37B0` ids of LAMZU's model table take the same Aurora `0x83` feature exchange as the
+[Orbital dongle](#lamzu-orbital-8k-dongle-lm20-mice) (`00 00 02 02 00 83` out,
+`a1 00 02 02 00 83 <charging> <battery %>` back). Source: `qu1ncky/BatteryTray
+src/providers/devices/compx_page.rs @0d0cb99 (MIT)`, facts only; untested there and in Halo.
+
+- Maya X receiver `003B`, cable `003A`; Maya X V2 cable `001F`; Tachi Lite `001E` / cable `001C`;
+  Inca `000F`, `0010` / cable `0009`; Maya `0013`, `0015` / cables `0011`, `003C`; Maya M cable
+  `002C`; Paro `000D`, `000E` / cable `0007`; Thorn `0019`, `001B` / cable `0017`; Thorn V2 `0023`,
+  `0032` / cables `0021`, `0030`, `0040`; Atlantis OG Champion `0027` / cable `0025`; Atlantis Mini
+  `002B`, `002A` / cable `0028`; Orcus cable `0042`; Mini `0054` / cable `0046`.
+- Shared receivers sold with several models: `0001` (8K), `0003` (1K), `002E` and `0036`, named
+  "LAMZU mouse (... receiver)".
+
+Each id has its own icon (`lamzu:37b0<pid>`) and its own five-minute asleep hold. None takes part
+in the Orbital handoff, and no cable joins a receiver's icon, because no handoff has been observed
+for them.
+
+**Which mouse a shared receiver holds.** After a level answer, the `0001` and `0003` receivers are
+asked page `00` command `8B` with target `01` (the receiver itself) and argument `02`:
+`00 00 01 06 00 8b 02`. The answer `a1 00 01 06 00 8b <2 bytes> <vid hi lo> <pid hi lo>` carries the
+paired mouse's own cable id; BatteryTray quotes OpenMouse's capture of a Paro behind an Aurora
+receiver, `a1 00 01 06 00 8b 02 01 37 b0 00 07` (`37B0:0007`, the Paro). When the tables know the
+id (these `37B0` ids, the LM20 cables, or the Maya X's `373E` ids), the receiver's icon takes that
+model's name ("LAMZU Paro"); otherwise the icon takes the neutral name back (also after a known
+mouse: a re-pair to a mouse the tables don't know drops the old model's name) and the id is written
+to the diagnostics. A missed answer keeps the last name for as long as the receiver stays at the
+same path. The key never changes. Only these two receivers are asked, as in the source: `002E`, `0036`
+and the Orbital dongle `0048` are not.
+
+Left out: the Tachi's other receiver `000B` and cable `0005` (the Tachi stays held, see
+`37B0:000C` below).
 
 ### LAMZU Atlantis V2
 
@@ -1114,6 +1150,49 @@ The Compx 8K dongle `3554:F517` (interface 1 lists `ff02:0002` next to `ff03`-`f
 
 The ARDOR GAMING Impact PRO's receiver `3554:F53C` ("Compx" / "2.4G Wireless Receiver", [#761](https://github.com/HeyOkay/HaloBattery/issues/761)) lists the same CompX `ff02:0002` collection on interface 1 next to `ff03`-`ff05`, so it gets the same read-only power query. Its product string names no brand, so the icon is called "Compx 2.4 GHz mouse". **Confirmed on hardware** on the receiver by the [#761](https://github.com/HeyOkay/HaloBattery/issues/761#issuecomment-7708071009) reporter: the level was within a few percent of ARDOR's software. With the USB cable in, the receiver stops answering and the mouse becomes `3554:F59A` ("Compx" / "2.4G Dual Mode Mouse"), with the same `ff02:0002` collection on interface 1. That id is read with the same frame. Because the receiver's product string names no brand, it may serve another mouse that answers too, so the cable shares the receiver's icon only on the handoff seen in #761: the receiver was answering, then the cable appeared in the poll the receiver went silent or the next one. Then the cable's live reading (with its charging flag) replaces the receiver's greyed last level, and after unplugging the icon goes back to the receiver. Halo asks the receiver first in each poll to tell. A cable that was already plugged in while the receiver answered, a cable plugged in later than that (the receiver's mouse was already asleep), a cable present when Halo starts, or two such cables at once keep their own `3554:F59A` icon next to the receiver's, so a second mouse on the receiver keeps its own row and level; a receiver that answers next to a cable that took its icon, or a second `3554:F59A` cable plugged in next to it, ends that for as long as the cable stays plugged in. With two `3554:F59A` cables plugged in, Halo reads one of them on the `3554:F59A` icon. A cable appearing as the receiver goes silent is evidence, not proof, that it is the same mouse. The cable is **confirmed on hardware** too, by the same reporter with [test build 2](https://github.com/HeyOkay/HaloBattery/issues/761#issuecomment-7735503159): on the cable the icon stays coloured and shows charging, and it goes back to normal on the receiver.
 
+### CompX mice from BatteryTray
+
+**Connection:** 2.4 GHz receiver or USB cable, CompX `FF02:0002` collection on interface 1.
+
+These ids answer the same 17-byte `08 04` power frame as the
+[Pulsar / CompX reader](#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max)
+above (level byte 6, charging byte 7, millivolts bytes 8-9, `0x55`-sum checksum). Source:
+`qu1ncky/BatteryTray src/providers/oem_mouse.rs @0d0cb99 (MIT)`, facts only (own C# code; that
+project marks none of these as tested on hardware). Halo has not tested any of them either.
+
+- Receivers: Pulsar X2 V2 second receiver `3554:F509`, Kysona M600 `3554:F57C`, the unbranded
+  "2.4G Wireless" `3554:F524` and "2.4G Wireless Receiver" `3554:F52D` (an ARDOR GAMING Phantom
+  PRO V2 was seen behind F52D; both keep the neutral name "Compx 2.4 GHz mouse"), Red Square Kiro
+  `3554:FB5A`, GravaStar `3554:F575` / `F577`, VXE MAD R 1K dongle `373B:104D`, Corsair Sabre v2
+  Pro MG `1B1C:2B34` and CF `1B1C:2B35`, CHERRY XTRFY `046A:0330` (CHERRY's own vendor id, now
+  enumerated by this reader too; the CHERRY keyboard reader keeps its own ids), and the ATK A9
+  Ultra Max 2.0's 8K NANO dongle `373B:11FE`.
+- Cables: Kysona M600 `3554:F57D`, the Kiro's cable `3554:F511` (also seen on other makers' mice,
+  so it keeps the neutral name "Compx mouse (wired)"), VXE MAD R `373B:103F`, ATK X1 Pro Max
+  `373B:1017`, A9 Plus `1115`, F1 Ultimate 2.0 `11E4`, A9 Mini+ `128E`, and the Corsair Sabre v2
+  Pro Ultralight `1B1C:2B28`, MG `2B29` and CF `2B25`.
+
+Every id has its own icon (`pulsar:<vid><pid>`). No cable joins a receiver's icon: no handoff
+has been observed for any of them, so the receiver is always asked and both show while both are
+plugged in.
+
+**Link check (command 03), these receivers only.** BatteryTray asks its newer receivers whether
+the mouse is linked before the level, because some receivers repeat the last level of a mouse
+that is off. The same frame with command `03` (`08 03 00 .. 00 4a`) is answered
+`08 03 00 00 00 <len> <linked> ..`: `<linked>` 1 means the mouse is there, 0 that it is off or on
+its cable. Halo asks it, on the same handle and before `08 04`, only for the receivers in
+`PulsarProvider.LinkCheckPids` (every receiver in the list above except the A9 Ultra Max 2.0's
+NANO dongle, which BatteryTray asks for the level alone). "Not linked" ends the exchange without
+the level request, so the last reading stays greyed as asleep instead of showing a repeated
+level. A refused or missing answer asks the level as before. Cables and every id Halo already
+shipped keep their exchange unchanged (no `03` frame).
+
+Left out: the VGN Dragonfly F2 cable `3554:FB57` (VGN's own notes, see the
+[BatteryHub CompX section](#compx-layout-receivers-and-cables-batteryhub-114), say these mice
+report nothing over the cable), the G-Wolves HTX Ultra cable `33E4:5618` (the G-Wolves definition
+reads it with the 8K page exchange), GravaStar `3554:F548` (its own pending change) and the
+DAREU / Areson / Endgame Gear rows of the same file (other readers).
+
 ### Attack Shark R5 Ultra
 
 **Connection:** 2.4 GHz receiver (373E:0047)
@@ -1253,7 +1332,7 @@ Evidence: the reporter of [#794](https://github.com/HeyOkay/HaloBattery/issues/7
 
 **Connection:** 8K or 1K receiver, or USB cable
 
-The same feature-report exchange as the Beast X Max (`00 00 02 02 00 83` out, `a1 00 02 02 00 83 <charging> <battery %>` back), on the vendor collection `ffff:0000`. The provider's receiver table lists `0xA887` (Beast X), `0xA868` (Beast X Mini Pro), `0xA856` (Beast X V2 8K receiver) and `0xA860` (Beast G 8K receiver) with `0xA861` as the Beast G cable; only the Max is confirmed, the rest are not. The V2 and Beast G ids and their cable pairing come from BatteryHub's `src/drivers/wlmouse.cpp`, which reads the same query on the same collection.
+The same feature-report exchange as the Beast X Max (`00 00 02 02 00 83` out, `a1 00 02 02 00 83 <charging> <battery %>` back), on the vendor collection `ffff:0000`. The provider's receiver table lists `0xA887` (Beast X), `0xA868` (Beast X Mini Pro), `0xA856` (Beast X V2 8K receiver) and `0xA860` (Beast G 8K receiver) with `0xA861` as the Beast G cable; only the Max is confirmed, the rest are not. The V2 and Beast G ids and their cable pairing come from BatteryHub's `src/drivers/wlmouse.cpp`, which reads the same query on the same collection. `qu1ncky/BatteryTray src/providers/devices/compx_page.rs @0d0cb99 (MIT)` leaves `A887` (and `A888`) out, saying those Beast X receivers never answer this query; Halo keeps `A887` because incconutwo/mouse-battery-tray (MIT) lists it in its Beast X family table, where this query comes from. Neither side has a Halo hardware result for `A887`: a reporter's diagnostics would settle it.
 
 ### WLmouse Beast X Max
 
@@ -1307,6 +1386,22 @@ charging cable plugged in (97 %, charging). Whether that reading came from the
 `A871` cable id or from the receiver's own charging byte isn't known, so the
 cable id itself is still unverified. The receiver and the cable share one icon,
 and a charging cable wins.
+
+### WLmouse Huan, Strider, Ying and Beast X V2 cable (BatteryTray)
+
+**Connection:** 8K receiver or USB cable, `ffff:0000` on interface 2.
+
+The same report-0 `0x83` feature query as the Beast X Max, for ids from WL MOUSE HUB's model
+table as `qu1ncky/BatteryTray src/providers/devices/compx_page.rs @0d0cb99 (MIT)` lists them
+(facts only; untested there and in Halo): Beast X V2 cable `36A7:A857`, the Huan / Huan M 8K
+receiver `A863` with cables `A864` and `A859` (the table doesn't say which cable is which model, so
+both carry both names), Strider `A872` / cable `A873`, Ying `A874` / cable `A875`. Unlike the older
+WLmouse ids, which share one icon and let a charging cable skip the receiver, each of these has its
+own icon (`wlmouse:36a7<pid>`) and its own five-minute asleep hold, and every one is asked; no
+cable joins a receiver's icon. They get no passive heartbeat fallback (the source reads them only
+with the feature query). The 1K receiver `A882` stays unlisted: the recorded Python tests use it as
+the id that must get no feature query, and its paired-mouse answer (page 00 command 8B, as on the
+LAMZU shared receivers) is therefore not read either.
 
 ### Akko Verge S9 Ultra
 

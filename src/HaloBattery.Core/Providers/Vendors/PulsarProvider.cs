@@ -380,7 +380,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 }
                 else
                 {
-                    reply = await Query(d.Path, null, me5 ? PulsarQueryKind.Me5Power : PulsarQueryKind.Power, token).ConfigureAwait(false); parsed = CompXProtocol.ParsePower(reply);
+                    reply = await Query(d.Path, null, me5 ? PulsarQueryKind.Me5Power : PowerKind(vid, pid), token).ConfigureAwait(false); parsed = CompXProtocol.ParsePower(reply);
                     // Same-target source accepts only a boolean charging flag and
                     // refuses level 0 (mouse-api.js readBattery: level < 1).
                     if (redragon4k && parsed is { } redragon && (reply![7] is not (0 or 1) || redragon.Level < 1)) parsed = null;

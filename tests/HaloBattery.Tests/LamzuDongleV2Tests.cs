@@ -44,10 +44,11 @@ public sealed class LamzuDongleV2Tests
     [Fact]
     public async Task TachiAndOtherLamzuIdsAreNeverOpened()
     {
-        // The Tachi (37B0:000C) stays with its own held reader; other 37B0 ids in the model table,
-        // including the 8K Dongle V2 (002E) and the Thorn V2 cable (0040), aren't claimed here.
-        var t = new AuroraMouseTransport([Enum(0x37b0, Tachi(), Info(0x37b0, 0x0032, "thorn-v2-other-receiver"), Info(0x37b0, 0x002c, "maya-m-cable"),
-            Info(0x37b0, 0x002e, "dongle-v2", 0xffff, 0x00, 2, "LAMZU 8K Dongle V2 Dongle"), Info(0x37b0, 0x0040, "thorn-v2-cable", 0xffff, 0x00, 2, "LAMZU THORN V2"))]);
+        // The Tachi (37B0:000C) stays with its own held reader, and its other receiver and cable
+        // (000B / 0005) stay out with it. 0034 is in no table. (The 8K Dongle V2 002E, the Thorn V2's
+        // 0032 / 0040 and the Maya M's 002C are read since the BatteryTray port: BatteryTrayLamzuPortTests.)
+        var t = new AuroraMouseTransport([Enum(0x37b0, Tachi(), Info(0x37b0, 0x000b, "tachi-other-receiver"), Info(0x37b0, 0x0005, "tachi-cable"),
+            Info(0x37b0, 0x0034, "unlisted", 0xffff, 0x00, 2, "LAMZU DM198"))]);
         Assert.Empty(await new LamzuDongleV2Provider(t, t.Clock).PollAsync()); t.Complete();
     }
 
