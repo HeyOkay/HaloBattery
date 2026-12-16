@@ -197,7 +197,7 @@ public sealed class OpenMouseOemModelTests
     }
 
     // The verified AJ179 V2 MAX paths stay as they were: one receiver (info, announcement, silence)
-    // and its receiver's reading carried to the cable that takes over.
+    // and the docked mouse read from its cable's own info reply while the receiver stays plugged in.
     [Fact]
     public async Task TheAj179OnOneReceiverKeepsItsReadingsAndHold()
     {
@@ -224,15 +224,65 @@ public sealed class OpenMouseOemModelTests
         t.Complete();
     }
 
-    [Fact]
-    public async Task TheAj179sReceiverReadingStillCarriesToItsSilentCable()
+    // A cable is never taken for the receiver's mouse without its own info reply: these ids carry
+    // several mice and no serial. The reviewer's replacement: the receiver with a held level is
+    // unplugged and a different, silent mouse's cable appears in the same poll. Whether the
+    // receiver's last reply named the AJ179's own code (an info reply) or nothing (an announcement),
+    // the cable shows no level.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADirectReplacementByAnotherSilentCableDoesNotShowTheReceiversLevel(bool receiverSentInfo)
     {
-        var a = Push.Aj(); var w = Push.Aj("wire", true); var s = new List<HidReplayStep> { Push.Enum(0x249a, a) }; Push.AjAsk(s, a, Push.AjInfo(56, 0));
+        var a = Push.Aj(); var w = Push.Aj("other-mouse-cable", true); var s = new List<HidReplayStep> { Push.Enum(0x249a, a) };
+        if (receiverSentInfo) Push.AjAsk(s, a, Push.AjInfo(56, 0)); else AnnouncementOnly(s, a, 56);
         s.Add(Push.Enum(0x249a)); s.Add(Push.Enum(0x248a, w)); Push.AjAsk(s, w, null);
         var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps);
-        await p.PollAsync();
+        Assert.Equal(56, Assert.Single(await p.PollAsync()).Level);
         var r = Assert.Single(await p.PollAsync());
-        Assert.Equal(("AJAZZ AJ179 V2 MAX", (int?)56, true, false), (r.Name, r.Level, r.Charging, r.Online));
+        Assert.Equal(("ajazz:5c2f", (int?)null, false, false), (r.Key, r.Level, r.Charging, r.Online));
+        Assert.Null(p.SnapshotState().Last);
+        t.Complete();
+    }
+
+    // An announcement on a cable that has sent no info reply of its own starts fresh: it doesn't
+    // take the receiver's charging state, whether the receiver was unplugged or stays enumerated.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnAnnouncementOnAnUnconfirmedCableDoesNotTakeTheReceiversCharging(bool receiverStays)
+    {
+        var a = Push.Aj(); var w = Push.Aj("other-mouse-cable", true); var s = new List<HidReplayStep> { Push.Enum(0x249a, a) }; Push.AjAsk(s, a, Push.AjInfo(56, 0));
+        if (receiverStays) { s.Add(Push.Enum(0x249a, a)); Push.AjAsk(s, a, null); } else s.Add(Push.Enum(0x249a));
+        s.Add(Push.Enum(0x248a, w)); AnnouncementOnly(s, w, 75);
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps);
+        Assert.True(Assert.Single(await p.PollAsync()).Charging);
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("AJAZZ AJ179 V2 MAX", (int?)75, false, true), (r.Name, r.Level, r.Charging, r.Online));
+        Assert.False(p.SnapshotState().Charging);
+        t.Complete();
+    }
+
+    // The #74 docked shape: the receiver stays plugged in with its radio down (silent) and the mouse
+    // answers on its cable. While the cable is still silent the receiver keeps its own held level;
+    // the cable's info reply (the AJ179's own code) then carries its own level and charging, which
+    // its later announcement and silence keep.
+    [Fact]
+    public async Task TheDockedAj179IsReadFromItsCablesOwnInfoReply()
+    {
+        var a = Push.Aj(); var w = Push.Aj("wire", true); var s = new List<HidReplayStep> { Push.Enum(0x249a, a) }; Push.AjAsk(s, a, Push.AjInfo(56, 1));
+        s.Add(Push.Enum(0x249a, a)); Push.AjAsk(s, a, null); s.Add(Push.Enum(0x248a, w)); Push.AjAsk(s, w, null);
+        s.Add(Push.Enum(0x249a, a)); Push.AjAsk(s, a, null); s.Add(Push.Enum(0x248a, w)); Push.AjAsk(s, w, Push.AjInfo(80, 0));
+        s.Add(Push.Enum(0x249a, a)); Push.AjAsk(s, a, null); s.Add(Push.Enum(0x248a, w)); AnnouncementOnly(s, w, 79);
+        s.Add(Push.Enum(0x249a, a)); Push.AjAsk(s, a, null); s.Add(Push.Enum(0x248a, w)); Push.AjAsk(s, w, null);
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps);
+        var wireless = Assert.Single(await p.PollAsync()); var docking = Assert.Single(await p.PollAsync());
+        var cable = Assert.Single(await p.PollAsync()); var announced = Assert.Single(await p.PollAsync()); var held = Assert.Single(await p.PollAsync());
+        Assert.Equal(("AJAZZ AJ179 V2 MAX", (int?)56, false, true), (wireless.Name, wireless.Level, wireless.Charging, wireless.Online));
+        Assert.Equal(((int?)56, false, false), (docking.Level, docking.Charging, docking.Online));
+        Assert.Equal(("ajazz:5c2f", "AJAZZ AJ179 V2 MAX", (int?)80, true, true, true), (cable.Key, cable.Name, cable.Level, cable.Charging, cable.ChargingKnown, cable.Online));
+        Assert.Equal(((int?)79, true, true), (announced.Level, announced.Charging, announced.Online));
+        Assert.Equal(((int?)79, true, false), (held.Level, held.Charging, held.Online));
         t.Complete();
     }
 

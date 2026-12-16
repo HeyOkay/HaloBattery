@@ -246,14 +246,17 @@ public sealed class AjazzProvider : IDeviceProvider
         if (got is null) { var wired = AskWired(token); token.ThrowIfCancellationRequested(); got = wired.Reading; wiredPresent = wired.Present; wiredFailed = wired.Failed; wiredEndpoints = wired.Endpoints; from = wired.From; }
         // The cached model, level and charging belong to the endpoint that produced them. Another
         // endpoint answering is another device (a receiver or cable swapped in, even without an empty
-        // poll between them) and starts from nothing, except for the AJ179 V2 MAX's own handoff: its
-        // receiver's reading carries to the cable that takes over (the cable's announcement keeps the
-        // charging state of the receiver's last info reply). A VK M3 has no such evidence.
-        bool Handoff(string to) => owner is not null && owner.StartsWith("rx:", StringComparison.Ordinal) && to.StartsWith("usb:", StringComparison.Ordinal) && !OtherModels.ContainsKey(model ?? "");
+        // poll between them) and starts from nothing. That includes a cable taking over from the
+        // receiver: these ids carry several mice and no serial, so nothing proves a new cable is the
+        // receiver's mouse. The only identity the protocol has is the info reply's model code, and a
+        // cable that sends one also sends its own level and charging, so it needs nothing carried;
+        // until it does, its announcement or silence starts fresh. While the receiver itself is still
+        // enumerated (the AJ179 V2 MAX's dongle stays in when the mouse is docked; only its radio
+        // goes down) its own held reading stays, below.
         void Forget() { model = null; last = null; charging = false; owner = null; }
         if (got is { } reading)
         {
-            if (from != owner && !Handoff(from!)) Forget();
+            if (from != owner) Forget();
             owner = from;
             if (reading.Kind == "info") model = askedModel;
             bool other = OtherModels.ContainsKey(model ?? "");
@@ -263,9 +266,9 @@ public sealed class AjazzProvider : IDeviceProvider
         }
         // Gone from enumerations that worked: the next mouse on these ids starts from nothing.
         if (mine.Count == 0 && !wiredPresent) { if (!wiredFailed) Forget(); return []; }
-        // Silence: the held reading stays only while its own endpoint (or, for the AJ179's handoff, a
-        // cable) is still enumerated; a cable list that failed to enumerate can't prove its cable gone.
-        bool kept = owner is not null && (mine.Any(d => Endpoint(false, d.Path) == owner) || wiredEndpoints.Contains(owner) || wiredEndpoints.Any(Handoff) || wiredFailed && owner.StartsWith("usb:", StringComparison.Ordinal));
+        // Silence: the held reading stays only while its own endpoint is still enumerated; a cable
+        // list that failed to enumerate can't prove its cable gone.
+        bool kept = owner is not null && (mine.Any(d => Endpoint(false, d.Path) == owner) || wiredEndpoints.Contains(owner) || wiredFailed && owner.StartsWith("usb:", StringComparison.Ordinal));
         if (!kept) Forget();
         bool otherModel = OtherModels.ContainsKey(model ?? "");
         if (last is { } previous)
