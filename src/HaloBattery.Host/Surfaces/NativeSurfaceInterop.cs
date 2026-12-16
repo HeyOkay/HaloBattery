@@ -197,7 +197,7 @@ internal static class NativeSurfaceInterop
         if(shell!=0&&(!IsWindowVisible(shell)||MonitorFromWindow(shell,2)!=monitor||(GetWindowLongPtrW(shell,-20).ToInt64()&8)==0))shell=0;
         return shell!=0?shell:-1;
     }
-    [DllImport("user32")] private static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
+    [DllImport("user32")] internal static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
 
     internal static bool ObstructsPopup(RECT popup, RECT other, bool sameProcess) =>
         !sameProcess && other.Width > 0 && other.Height > 0 &&

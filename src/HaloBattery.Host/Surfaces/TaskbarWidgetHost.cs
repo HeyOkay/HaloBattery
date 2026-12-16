@@ -131,6 +131,7 @@ internal sealed class TaskbarWidgetHost : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        WidgetInputLease.Shutdown();
         pump.Stop();
         thread.Join();
         artwork?.Dispose();
