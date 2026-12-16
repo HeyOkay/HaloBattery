@@ -48,6 +48,37 @@ public sealed class OpenMouseOemTests
         t.Complete();
     }
 
+    private static void IgnixListen(List<HidReplayStep> s, HidDeviceInfo cable, byte[] frame)
+    { s.Add(Wire.Open(cable)); s.Add(Wire.Read(100, 250, frame)); if (frame[3] != 1) for (int i = 0; i < 11; i++) s.Add(Wire.Read(100, 250)); s.Add(Wire.Close()); }
+
+    [Fact]
+    public async Task AnotherIgnixCableInTheSamePollDoesNotKeepTheOldCablesLevel()
+    {
+        // Cable A reads 61 % on battery; in the next poll only cable B is enumerated and sends a
+        // charging frame (no level): B's icon shows no level, not A's 61.
+        var a = Selectors.Inphic("ignix-a", pid: 0x211b); var b = Selectors.Inphic("ignix-b", pid: 0x211b);
+        var s = new List<HidReplayStep> { Wire.Enum(0x1d57, a) }; IgnixListen(s, a, [0x03, 0xbc, 0x40, 0x01, 0x3d]);
+        s.Add(Wire.Enum(0x1d57, b)); IgnixListen(s, b, IgnixCableCharging);
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false }; var p = new InphicProvider(t, t.Clock);
+        Assert.Equal(61, Assert.Single(await p.PollAsync()).Level);
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:211b", (int?)null, true, true), (r.Key, r.Level, r.Charging, r.Online));
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task TheSameIgnixCableKeepsItsLevelThroughAChargingFrame()
+    {
+        var a = Selectors.Inphic("ignix-a", pid: 0x211b);
+        var s = new List<HidReplayStep> { Wire.Enum(0x1d57, a) }; IgnixListen(s, a, [0x03, 0xbc, 0x40, 0x01, 0x3d]);
+        s.Add(Wire.Enum(0x1d57, a)); IgnixListen(s, a, IgnixCableCharging);
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false }; var p = new InphicProvider(t, t.Clock);
+        await p.PollAsync();
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(((int?)61, true, true), (r.Level, r.Charging, r.Online));
+        t.Complete();
+    }
+
     private static void FantechAsk(List<HidReplayStep> s, HidDeviceInfo cmd, string id, byte[] reply)
     { s.Add(Compx.Open(cmd, id)); s.Add(Compx.Feature(id)); s.Add(Compx.Read(reply, id)); s.Add(Compx.Close(id)); }
 

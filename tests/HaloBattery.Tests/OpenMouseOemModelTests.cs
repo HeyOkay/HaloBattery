@@ -88,8 +88,8 @@ public sealed class OpenMouseOemModelTests
         t.Complete();
     }
 
-    private static void AnnouncementOnly(List<HidReplayStep> s, HidDeviceInfo a)
-    { s.Add(Push.Open(a)); s.Add(Push.Write(Push.AjRequest())); s.Add(Push.Read(33, 250, Push.Announce(70))); for (int n = 0; n < 4; n++) s.Add(Push.Read(33, 250)); s.Add(Push.Close()); }
+    private static void AnnouncementOnly(List<HidReplayStep> s, HidDeviceInfo a, byte level = 70)
+    { s.Add(Push.Open(a)); s.Add(Push.Write(Push.AjRequest())); s.Add(Push.Read(33, 250, Push.Announce(level))); for (int n = 0; n < 4; n++) s.Add(Push.Read(33, 250)); s.Add(Push.Close()); }
 
     [Fact]
     public async Task AnAnnouncementKeepsTheModelOfTheLastInfoReplyAndASilentPollToo()
@@ -117,6 +117,131 @@ public sealed class OpenMouseOemModelTests
         var next = Assert.Single(await p.PollAsync());
         Assert.Equal(("AJAZZ AJ179 V2 MAX", true), (next.Name, next.ChargingKnown));
         t.Complete();
+    }
+
+    // The model, the held level and the charging state belong to the endpoint that produced them.
+    // A direct swap: the old receiver is gone and another one is enumerated in the SAME poll.
+    [Fact]
+    public async Task ADirectSwapToAnotherReceiverThatOnlyAnnouncesIsNotNamedAfterTheOldMouse()
+    {
+        var vk = Push.Aj("vk-receiver"); var other = Push.Aj("aj179-receiver"); var s = new List<HidReplayStep> { Push.Enum(0x249a, vk) }; Push.AjAsk(s, vk, ValkyrieReceiver);
+        s.Add(Push.Enum(0x249a, other)); AnnouncementOnly(s, other);
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps);
+        Assert.Equal("Valkyrie VK M3 Lite", Assert.Single(await p.PollAsync()).Name);
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("AJAZZ AJ179 V2 MAX", (int?)70, false, true, true), (r.Name, r.Level, r.Charging, r.ChargingKnown, r.Online));
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task ADirectSwapFromAValkyrieReceiverToACableThatOnlyAnnouncesIsNotNamedAfterTheValkyrie()
+    {
+        // The receiver-to-cable carry is the AJ179 V2 MAX's own handoff; a VK M3 never takes it.
+        var vk = Push.Aj("vk-receiver"); var w = Push.Aj("wire", true); var s = new List<HidReplayStep> { Push.Enum(0x249a, vk) }; Push.AjAsk(s, vk, ValkyrieReceiver);
+        s.Add(Push.Enum(0x249a)); s.Add(Push.Enum(0x248a, w)); AnnouncementOnly(s, w, 66);
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps);
+        await p.PollAsync();
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("AJAZZ AJ179 V2 MAX", (int?)66, false, true, true), (r.Name, r.Level, r.Charging, r.ChargingKnown, r.Online));
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task ADirectSwapToASilentReceiverDoesNotHoldTheOldMousesLevel()
+    {
+        var vk = Push.Aj("vk-receiver"); var other = Push.Aj("aj179-receiver"); var s = new List<HidReplayStep> { Push.Enum(0x249a, vk) }; Push.AjAsk(s, vk, ValkyrieReceiver);
+        s.Add(Push.Enum(0x249a, other)); Push.AjAsk(s, other, null); s.Add(Push.Enum(0x248a));
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps);
+        await p.PollAsync();
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("ajazz:5c2f", "AJAZZ AJ179 V2 MAX", (int?)null, false, true), (r.Key, r.Name, r.Level, r.Online, r.ChargingKnown));
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task AnEmptyPollDropsTheHeldLevelAsWellAsTheModel()
+    {
+        var vk = Push.Aj("vk-receiver"); var s = new List<HidReplayStep> { Push.Enum(0x249a, vk) }; Push.AjAsk(s, vk, ValkyrieReceiver);
+        s.Add(Push.Enum(0x249a)); s.Add(Push.Enum(0x248a)); s.Add(Push.Enum(0x3151));
+        s.Add(Push.Enum(0x249a, vk)); Push.AjAsk(s, vk, null); s.Add(Push.Enum(0x248a));
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps);
+        await p.PollAsync(); Assert.Empty(await p.PollAsync());
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("AJAZZ AJ179 V2 MAX", (int?)null, false), (r.Name, r.Level, r.Online));
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task AFailedCableEnumerationDoesNotDropTheModel()
+    {
+        var vk = Push.Aj("vk-receiver"); var s = new List<HidReplayStep> { Push.Enum(0x249a, vk) }; Push.AjAsk(s, vk, ValkyrieReceiver);
+        s.Add(Push.Enum(0x249a)); s.Add(Push.Enum(0x248a) with { Failure = new IOException("enumeration failed") }); s.Add(Push.Enum(0x3151));
+        s.Add(Push.Enum(0x249a, vk)); AnnouncementOnly(s, vk);
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps);
+        await p.PollAsync(); Assert.Empty(await p.PollAsync());
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("Valkyrie VK M3 Lite", (int?)70), (r.Name, r.Level));
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task AFailedCableEnumerationKeepsTheCablesHeldLevel()
+    {
+        var w = Push.Aj("wire", true); var a = Push.Aj(); var s = new List<HidReplayStep> { Push.Enum(0x249a), Push.Enum(0x248a, w) }; Push.AjAsk(s, w, Push.AjInfo(64, 0));
+        s.Add(Push.Enum(0x249a, a)); Push.AjAsk(s, a, null); s.Add(Push.Enum(0x248a) with { Failure = new IOException("enumeration failed") });
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps);
+        await p.PollAsync();
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("AJAZZ AJ179 V2 MAX", (int?)64, true, false), (r.Name, r.Level, r.Charging, r.Online));
+        t.Complete();
+    }
+
+    // The verified AJ179 V2 MAX paths stay as they were: one receiver (info, announcement, silence)
+    // and its receiver's reading carried to the cable that takes over.
+    [Fact]
+    public async Task TheAj179OnOneReceiverKeepsItsReadingsAndHold()
+    {
+        var a = Push.Aj(); var s = new List<HidReplayStep> { Push.Enum(0x249a, a) }; Push.AjAsk(s, a, Push.AjInfo(56, 0));
+        s.Add(Push.Enum(0x249a, a)); AnnouncementOnly(s, a, 74);
+        s.Add(Push.Enum(0x249a, a)); Push.AjAsk(s, a, null); s.Add(Push.Enum(0x248a));
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps);
+        var info = Assert.Single(await p.PollAsync()); var announced = Assert.Single(await p.PollAsync()); var held = Assert.Single(await p.PollAsync());
+        Assert.Equal(("AJAZZ AJ179 V2 MAX", (int?)56, true, true), (info.Name, info.Level, info.Charging, info.Online));
+        Assert.Equal(("AJAZZ AJ179 V2 MAX", (int?)74, false, true), (announced.Name, announced.Level, announced.Charging, announced.Online));
+        Assert.Equal(("AJAZZ AJ179 V2 MAX", (int?)74, false), (held.Name, held.Level, held.Online));
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task ASilentCableKeepsItsOwnHeldLevel()
+    {
+        var w = Push.Aj("wire", true); var s = new List<HidReplayStep> { Push.Enum(0x249a), Push.Enum(0x248a, w) }; Push.AjAsk(s, w, Push.AjInfo(64, 0));
+        s.Add(Push.Enum(0x249a)); s.Add(Push.Enum(0x248a, w)); Push.AjAsk(s, w, null);
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps);
+        await p.PollAsync();
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("AJAZZ AJ179 V2 MAX", (int?)64, true, false), (r.Name, r.Level, r.Charging, r.Online));
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task TheAj179sReceiverReadingStillCarriesToItsSilentCable()
+    {
+        var a = Push.Aj(); var w = Push.Aj("wire", true); var s = new List<HidReplayStep> { Push.Enum(0x249a, a) }; Push.AjAsk(s, a, Push.AjInfo(56, 0));
+        s.Add(Push.Enum(0x249a)); s.Add(Push.Enum(0x248a, w)); Push.AjAsk(s, w, null);
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps);
+        await p.PollAsync();
+        var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("AJAZZ AJ179 V2 MAX", (int?)56, true, false), (r.Name, r.Level, r.Charging, r.Online));
+        t.Complete();
+    }
+
+    [Fact]
+    public void TheEndpointIsTheHidPathsDeviceInstance()
+    {
+        Assert.Equal("rx:8&2a1b&0", AjazzProvider.Endpoint(false, System.Text.Encoding.ASCII.GetBytes(@"\\?\HID#VID_249A&PID_5C2F&MI_02&Col01#8&2A1B&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}")));
+        Assert.Equal("rx:8&2a1b&0", AjazzProvider.Endpoint(false, System.Text.Encoding.ASCII.GetBytes(@"\\?\HID#VID_249A&PID_5C2F&MI_02&Col02#8&2A1B&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}")));
+        Assert.Equal("usb:wire", AjazzProvider.Endpoint(true, "wire"u8.ToArray()));
     }
 
     // captures/ajazz-aj159-apex.json and captures/angry-miao-infinity/*.json: the two product

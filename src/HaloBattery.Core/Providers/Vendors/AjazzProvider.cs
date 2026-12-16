@@ -94,14 +94,24 @@ public sealed class AjazzProvider : IDeviceProvider
         return System.Text.Encoding.ASCII.GetString(frame.Slice(4, 4));
     }
     public static string NameFor(string? code) => code is not null && OtherModels.TryGetValue(code, out var name) ? name : ModelName;
+    /// <summary>The physical endpoint behind a primary-id path: the transport ("rx:" receiver,
+    /// "usb:" cable) plus the device instance of the Windows HID path (shared by the collections of
+    /// one interface), or the whole path when it has no instance part.</summary>
+    public static string Endpoint(bool cable, byte[] path)
+    {
+        string text = VendorHid.Text(path).ToLowerInvariant(); var parts = text.Split('#');
+        string id = parts.Length > 2 ? parts[2].LastIndexOf('&') is int cut and > 0 ? parts[2][..cut] : parts[2] : text;
+        return (cable ? "usb:" : "rx:") + id;
+    }
     // Model code of the primary ids' last info reply (an announcement carries none and keeps it),
-    // and the one Ask set together with the info reading it returned.
-    private string? model, askedModel;
+    // and the one Ask set together with the info reading it returned. owner is the endpoint whose
+    // replies produced model, last and charging: they describe that physical device only.
+    private string? model, askedModel, owner;
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
     {
-        await gate.WaitAsync(token).ConfigureAwait(false); var before = SnapshotState(); string? modelBefore = model;
+        await gate.WaitAsync(token).ConfigureAwait(false); var before = SnapshotState(); string? modelBefore = model, ownerBefore = owner;
         try { token.ThrowIfCancellationRequested(); var result = await operation().ConfigureAwait(false); token.ThrowIfCancellationRequested(); return result; }
-        catch { RestoreState(before); model = modelBefore; throw; } finally { gate.Release(); }
+        catch { RestoreState(before); model = modelBefore; owner = ownerBefore; throw; } finally { gate.Release(); }
     }
     private static bool Io(Exception error) => error is IOException or ArgumentException;
     private static void Close(IDisposable? device) { try { device?.Dispose(); } catch (Exception e) when (e is not OperationCanceledException) { } }
@@ -189,22 +199,22 @@ public sealed class AjazzProvider : IDeviceProvider
         catch (Exception e) when (Io(e)) { diagnostics.Add("    AJ159 feature exchange: " + e.Message); return (null, false); }
         finally { Close(device); }
     }
-    public Task<((int Level, string Kind, bool? Charging)? Reading, bool Present)> AskWiredAsync(CancellationToken cancellationToken = default) => Guarded(() => Task.FromResult(AskWired(cancellationToken)), cancellationToken);
-    private ((int Level, string Kind, bool? Charging)? Reading, bool Present) AskWired(CancellationToken token)
+    public Task<((int Level, string Kind, bool? Charging)? Reading, bool Present)> AskWiredAsync(CancellationToken cancellationToken = default) => Guarded(() => { var wired = AskWired(cancellationToken); return Task.FromResult((wired.Reading, wired.Present)); }, cancellationToken);
+    private ((int Level, string Kind, bool? Charging)? Reading, bool Present, bool Failed, string? From, string[] Endpoints) AskWired(CancellationToken token)
     {
         IReadOnlyList<HidDeviceInfo> wired;
         try { token.ThrowIfCancellationRequested(); wired = transport.Enumerate(WiredVendorId).Where(d => d.VendorId == WiredVendorId && d.ProductId == WiredProductId).ToArray(); token.ThrowIfCancellationRequested(); }
-        catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("hid.enumerate(ajazz wired): " + e.Message); return (null, false); }
-        if (wired.Count == 0) return (null, false);
+        catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("hid.enumerate(ajazz wired): " + e.Message); return (null, false, true, null, []); }
+        if (wired.Count == 0) return (null, false, false, null, []);
         diagnostics.Add("[AJAZZ] usb mouse pid=5d2e (its wireless link is down)");
         var order = Candidates(wired, token); token.ThrowIfCancellationRequested(); if (wiredChosen is not null) order = order.OrderBy(d => !d.Path.AsSpan().SequenceEqual(wiredChosen)).ToArray();
-        (int Level, string Kind, bool? Charging)? got = null;
+        (int Level, string Kind, bool? Charging)? got = null; string? from = null;
         foreach (var d in order.Take(MaxCandidates))
         {
-            token.ThrowIfCancellationRequested(); var answer = Ask(d, token); token.ThrowIfCancellationRequested(); got = answer.Reading;
+            token.ThrowIfCancellationRequested(); var answer = Ask(d, token); token.ThrowIfCancellationRequested(); got = answer.Reading; from = got is null ? null : Endpoint(true, d.Path);
             if (answer.Accepted) { wiredChosen = d.Path.ToArray(); break; } if (got is not null) break;
         }
-        return (got, true);
+        return (got, true, false, from, wired.Select(d => Endpoint(true, d.Path)).ToArray());
     }
     private async Task<IReadOnlyList<DeviceStatus>> PollCore(IReadOnlySet<(ushort VendorId, ushort ProductId)> targets, CancellationToken token)
     { diagnostics.Clear(); var primary = PollPrimary(token); token.ThrowIfCancellationRequested(); return primary.Count != 0 ? primary : await PollAlt(targets, token).ConfigureAwait(false); }
@@ -222,28 +232,41 @@ public sealed class AjazzProvider : IDeviceProvider
         IReadOnlyList<HidDeviceInfo> mine;
         try { token.ThrowIfCancellationRequested(); mine = transport.Enumerate(VendorId).Where(d => d.VendorId == VendorId && d.ProductId == ProductId).ToArray(); token.ThrowIfCancellationRequested(); }
         catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("hid.enumerate(ajazz): " + e.Message); return []; }
-        (int Level, string Kind, bool? Charging)? got = null;
+        (int Level, string Kind, bool? Charging)? got = null; string? from = null;
         if (mine.Count != 0)
         {
             var order = Candidates(mine, token); token.ThrowIfCancellationRequested(); if (chosen is not null) order = order.OrderBy(d => !d.Path.AsSpan().SequenceEqual(chosen)).ToArray();
             foreach (var d in order.Take(MaxCandidates))
             {
-                token.ThrowIfCancellationRequested(); var answer = Ask(d, token); token.ThrowIfCancellationRequested(); got = answer.Reading;
+                token.ThrowIfCancellationRequested(); var answer = Ask(d, token); token.ThrowIfCancellationRequested(); got = answer.Reading; from = got is null ? null : Endpoint(false, d.Path);
                 if (answer.Accepted) { chosen = d.Path.ToArray(); break; } if (got is not null) break;
             }
         }
-        bool wiredPresent = false;
-        if (got is null) { var wired = AskWired(token); token.ThrowIfCancellationRequested(); got = wired.Reading; wiredPresent = wired.Present; }
+        bool wiredPresent = false, wiredFailed = false; string[] wiredEndpoints = [];
+        if (got is null) { var wired = AskWired(token); token.ThrowIfCancellationRequested(); got = wired.Reading; wiredPresent = wired.Present; wiredFailed = wired.Failed; wiredEndpoints = wired.Endpoints; from = wired.From; }
+        // The cached model, level and charging belong to the endpoint that produced them. Another
+        // endpoint answering is another device (a receiver or cable swapped in, even without an empty
+        // poll between them) and starts from nothing, except for the AJ179 V2 MAX's own handoff: its
+        // receiver's reading carries to the cable that takes over (the cable's announcement keeps the
+        // charging state of the receiver's last info reply). A VK M3 has no such evidence.
+        bool Handoff(string to) => owner is not null && owner.StartsWith("rx:", StringComparison.Ordinal) && to.StartsWith("usb:", StringComparison.Ordinal) && !OtherModels.ContainsKey(model ?? "");
+        void Forget() { model = null; last = null; charging = false; owner = null; }
         if (got is { } reading)
         {
+            if (from != owner && !Handoff(from!)) Forget();
+            owner = from;
             if (reading.Kind == "info") model = askedModel;
             bool other = OtherModels.ContainsKey(model ?? "");
             bool currentCharging; if (other) currentCharging = charging = false; else if (reading.Charging is null) currentCharging = wiredPresent && charging; else { currentCharging = reading.Charging.Value; charging = currentCharging; }
             double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); last = (reading.Level, now);
             return [new(Key, NameFor(model), reading.Level, currentCharging, true, Name, Kind: "mouse", ChargingKnown: !other)];
         }
-        // Gone from an enumeration that worked: the next mouse on these ids names itself again.
-        if (mine.Count == 0 && !wiredPresent) { model = null; return []; }
+        // Gone from enumerations that worked: the next mouse on these ids starts from nothing.
+        if (mine.Count == 0 && !wiredPresent) { if (!wiredFailed) Forget(); return []; }
+        // Silence: the held reading stays only while its own endpoint (or, for the AJ179's handoff, a
+        // cable) is still enumerated; a cable list that failed to enumerate can't prove its cable gone.
+        bool kept = owner is not null && (mine.Any(d => Endpoint(false, d.Path) == owner) || wiredEndpoints.Contains(owner) || wiredEndpoints.Any(Handoff) || wiredFailed && owner.StartsWith("usb:", StringComparison.Ordinal));
+        if (!kept) Forget();
         bool otherModel = OtherModels.ContainsKey(model ?? "");
         if (last is { } previous)
         {

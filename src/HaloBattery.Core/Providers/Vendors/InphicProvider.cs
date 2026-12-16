@@ -49,6 +49,9 @@ public sealed class InphicProvider : IDeviceProvider
     public static IReadOnlySet<int> Event41Models { get; } = new HashSet<int> { 0x73, 0x74, 0x24 };
     /// <summary>inphic.py CABLE_ICON: cable id -> (receiver id, the model code both must carry).</summary>
     public static IReadOnlyDictionary<ushort, (ushort Receiver, int Model)> CableIcons { get; } = new Dictionary<ushort, (ushort, int)> { [0xfa41] = (0xfa60, 0x41) };
+    /// <summary>Ids that are the mouse itself on its USB cable, with their own icon (the IGNIX F3
+    /// Pro's 211B): their reading belongs to the cable path it came from.</summary>
+    public static IReadOnlySet<ushort> OwnCables { get; } = new HashSet<ushort> { 0x211b };
     /// <summary>inphic.py ONE_CODE_PER_MOUSE: receivers whose model code names the mouse.</summary>
     private static bool OneCodePerMouse(ushort icon) => CableIcons.Values.Any(cable => cable.Receiver == icon);
     public static IReadOnlyDictionary<(ushort Pid, int Model), string> ModelNames { get; } = new Dictionary<(ushort, int), string>
@@ -248,6 +251,11 @@ public sealed class InphicProvider : IDeviceProvider
                 charging.Remove(pid);
             }
         }
+        // An own-cable id's reading goes with its cable: unplugged, or another mouse's cable on the
+        // id in the same poll (a level-less charging frame would otherwise keep the old level).
+        foreach (ushort pid in OwnCables)
+            if (chosen.TryGetValue(pid, out var from) && !infos.Any(d => d.ProductId == pid && d.Path.AsSpan().SequenceEqual(from)))
+            { chosen.Remove(pid); swept.Remove(pid); last.Remove(pid); charging.Remove(pid); owner.Remove(pid); model.Remove(pid); }
         foreach (var cable in CableIcons)
             // the cable came out: the mouse is back on battery until its receiver announces again
             if (onCable.Contains(cable.Key) && !present.Contains(cable.Key)) charging[cableIcon.GetValueOrDefault(cable.Key, cable.Value.Receiver)] = false;
