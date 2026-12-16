@@ -3,7 +3,8 @@
   "name": "ninjutso_sprime",
   "sources": [
     "providers/ninjutso_sprime.py; NinjaForce status feature report 0x05 command 0x15; only sourced read; source devices unverified in this app.",
-    "tests/test_device_wdbm_ninjutso_sprime.py; docs/protocols.md: Ninjutso Sora V2; Sprime PM1."
+    "tests/test_device_wdbm_ninjutso_sprime.py; docs/protocols.md: Ninjutso Sora V2; Sprime PM1.",
+    "OpenMouse-Project/mouse-protocol src/ninjutso/index.ts and src/drivers/ninjutso/hid.ts @fbb6b751 (AGPL-3.0, facts only, no code copied; ids from NinjaForce's WebHID client, not hardware-verified there): the Sora V2's other ids on the same legacy report-5 protocol, the mice AE12-AE16 (its cable ids, like AE11) and the receivers AE8C and AE8A (NinjaForce's 1000-8000 Hz receivers, like the Sprime PM1's AD8C next to AC1C). That source reads them with a report-4 settings block, not command 0x15; Halo sends them only the 0x15 status read the Sora V2 and Sprime PM1 ids already get. Each id has its own group and key: no frame says which receiver a cabled mouse belongs to, so none is folded into another icon. Unverified in Halo."
   ],
   "vendorIds": [
     6421
@@ -128,6 +129,223 @@
             }
           },
           "allowFull": true
+        }
+      ],
+      "order": "enumeration",
+      "selection": "all",
+      "onSilence": "omit",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "nullLevelOffline": true,
+      "preserveOfflineVia": true
+    },
+    {
+      "key": "ninjutso:sora_v2:ae8c",
+      "name": "Ninjutso Sora V2",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 44684,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1,
+            "featureLength": {
+              "allowUnknown": true,
+              "min": 32
+            }
+          },
+          "allowFull": false
+        }
+      ],
+      "order": "enumeration",
+      "selection": "all",
+      "onSilence": "omit",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "nullLevelOffline": true,
+      "preserveOfflineVia": true
+    },
+    {
+      "key": "ninjutso:sora_v2:ae8a",
+      "name": "Ninjutso Sora V2",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 44682,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1,
+            "featureLength": {
+              "allowUnknown": true,
+              "min": 32
+            }
+          },
+          "allowFull": false
+        }
+      ],
+      "order": "enumeration",
+      "selection": "all",
+      "onSilence": "omit",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "nullLevelOffline": true,
+      "preserveOfflineVia": true
+    },
+    {
+      "key": "ninjutso:sora_v2:ae12",
+      "name": "Ninjutso Sora V2",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 44562,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1,
+            "featureLength": {
+              "allowUnknown": true,
+              "min": 32
+            }
+          },
+          "allowFull": false
+        }
+      ],
+      "order": "enumeration",
+      "selection": "all",
+      "onSilence": "omit",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "nullLevelOffline": true,
+      "preserveOfflineVia": true
+    },
+    {
+      "key": "ninjutso:sora_v2:ae13",
+      "name": "Ninjutso Sora V2",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 44563,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1,
+            "featureLength": {
+              "allowUnknown": true,
+              "min": 32
+            }
+          },
+          "allowFull": false
+        }
+      ],
+      "order": "enumeration",
+      "selection": "all",
+      "onSilence": "omit",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "nullLevelOffline": true,
+      "preserveOfflineVia": true
+    },
+    {
+      "key": "ninjutso:sora_v2:ae14",
+      "name": "Ninjutso Sora V2",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 44564,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1,
+            "featureLength": {
+              "allowUnknown": true,
+              "min": 32
+            }
+          },
+          "allowFull": false
+        }
+      ],
+      "order": "enumeration",
+      "selection": "all",
+      "onSilence": "omit",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "nullLevelOffline": true,
+      "preserveOfflineVia": true
+    },
+    {
+      "key": "ninjutso:sora_v2:ae15",
+      "name": "Ninjutso Sora V2",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 44565,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1,
+            "featureLength": {
+              "allowUnknown": true,
+              "min": 32
+            }
+          },
+          "allowFull": false
+        }
+      ],
+      "order": "enumeration",
+      "selection": "all",
+      "onSilence": "omit",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver",
+      "nullLevelOffline": true,
+      "preserveOfflineVia": true
+    },
+    {
+      "key": "ninjutso:sora_v2:ae16",
+      "name": "Ninjutso Sora V2",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 44566,
+          "cable": true,
+          "exchange": "status",
+          "filter": {
+            "page": 65440,
+            "usage": 1,
+            "featureLength": {
+              "allowUnknown": true,
+              "min": 32
+            }
+          },
+          "allowFull": false
         }
       ],
       "order": "enumeration",

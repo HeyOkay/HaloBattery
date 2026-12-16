@@ -18,6 +18,11 @@ namespace HaloBattery.Core.Providers.Vendors;
 // on the K7 V2 Ultra+ receiver 1014 and its USB cable 4028 (both tested there), on FF01:0001.
 // src/drivers/mchose_g3.cpp reads the G3 V2 (receiver 4245, cable 418C; tested there, from
 // Jstdi001/MCHOSE-Monitor) with the G7's own 55 30 A5 0B 2E frame on FF01:0010.
+// OpenMouse-Project/mouse-protocol src/mchose/index.ts, src/drivers/mchose/hid.ts and
+// docs/mchose-protocol.md @fbb6b751 (AGPL-3.0, facts only, own code): the L7 Ultra+ on its USB
+// cable enumerates as 3837:4016 (its own mouse id, as the A7 V2 Pro's 4018 does) and answers the
+// same inverted 06 status on FF01:0001; both links were hardware-tested there. Its receiver is
+// the 5253:1020 one, so the cable gets its own key and never folds into another icon.
 public sealed partial class MchoseProvider
 {
     public static IReadOnlyList<ushort> VendorIds { get; } = Array.AsReadOnly(new ushort[] { 0x5253, 0x3837, 0xa8a5, 0x2023 });
@@ -91,7 +96,8 @@ public sealed partial class MchoseProvider
     // only). BatteryHub tested only the Turbo+; these two ids are unverified on hardware.
     public const int V9TurboHeadsetPid = 0x6009, V9TurboPid = 0x600d;
     private static bool IsV9TurboBare(int pid) => pid is V9TurboHeadsetPid or V9TurboPid;
-    private static bool IsNewMouse(int pid) => pid is 0x100b or 0x100a or 0x4018 or 0x100c or 0x1001;
+    private static bool IsNewMouse(int pid) => pid is 0x100b or 0x100a or 0x4018 or 0x100c or 0x1001 or L7UltraPlusCable;
+    public const int L7UltraPlusCable = 0x4016;
     // mchose.py A5_PIDS: A5 Pro (wired) F017 and A5 Pro Max (1K receiver) F018 (1759c059).
     private static bool IsA5(int pid) => pid is 0xf013 or 0xf015 or 0xf017 or 0xf018 or 0xf019;
     // mchose.py MC_TARGETS / MC_KINDS: the K87 V3 keyboard receiver (3837:1015, #618) answers
@@ -100,7 +106,8 @@ public sealed partial class MchoseProvider
     private static bool IsMcTarget(int pid) => pid is 0x1018 or K87Pid or 0x1014 or 0x4028;
     // The BatteryHub ids (1014/4028 0900 frame, 100C/1001 06 status) are read on FF01:0001 on any
     // interface, as BatteryHub matches them; M HUB's other new receiver ids (1016, 102C, 102D) stay held.
-    private static bool IsAnyInterface3837(int pid) => pid is 0x1014 or 0x4028 or 0x100c or 0x1001;
+    // The L7 Ultra+ cable too: OpenMouse matches FF01:0001 on any interface.
+    private static bool IsAnyInterface3837(int pid) => pid is 0x1014 or 0x4028 or 0x100c or 0x1001 or L7UltraPlusCable;
     // G3 V2 receiver and cable: one icon of its own, read with the G7 frame.
     public const int G3V2ReceiverPid = 0x4245, G3V2CablePid = 0x418c;
     private static bool IsG3V2(int pid) => pid is G3V2ReceiverPid or G3V2CablePid;
@@ -108,5 +115,5 @@ public sealed partial class MchoseProvider
     private static int McTargetPage(int pid) => pid == K87Pid ? 0xff80 : 0xff01;
     public static string DeviceKey(int vid, int pid) => vid == 0x5253 ? "mchose"
         : IsHeadset(pid) ? $"mchose:{vid:x4}:{(pid == 0x600a ? 0x6008 : pid):x4}"
-        : IsMcKeyboard(pid) ? $"mchose:{vid:x4}:{pid:x4}" : vid == 0x3837 && IsG3V2(pid) ? "mchose:3837:g3v2" : $"mchose:{vid:x4}";
+        : IsMcKeyboard(pid) || vid == 0x3837 && pid == L7UltraPlusCable ? $"mchose:{vid:x4}:{pid:x4}" : vid == 0x3837 && IsG3V2(pid) ? "mchose:3837:g3v2" : $"mchose:{vid:x4}";
 }
