@@ -650,11 +650,14 @@ use also shows (`00 64 00 00 01 01 01` after the report id, #372); it sends no
 new hardware commands.
 
 The same reply also holds the receiver's mouse slot. A mouse paired to the `5026` or `5006`
-receiver gets its own row (`monsgeek:<pid>:mouse`). That row is read from the reply the keyboard
-came from, or from the last reply when no keyboard answer was accepted, and follows the slot rules
-in [Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots). The keyboard
-row, its key, the request and the three attempts are unchanged. Unverified: no mouse has been seen on
-these receivers.
+receiver gets its own row (`monsgeek:<pid>:mouse`). That row is read from the last reply of one
+receiver and follows the slot rules in
+[Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots). With two
+receivers of the same id plugged in, the row belongs to the one it was last read from while that one
+is listed, otherwise to the first one listed; a mouse level in the other receiver's reply is not
+shown, so a level, the receiver it is kept for and the row's name always come from the same
+receiver. The keyboard row, its key, the request and the three attempts are unchanged. Unverified:
+no mouse has been seen on these receivers.
 
 ### ROYUAN 2.4 GHz keyboards (3151:4011)
 
@@ -709,9 +712,10 @@ boards, so the icon names the receiver family.
 
 The same reply also holds the receiver's mouse slot. A mouse paired to the `4011` or `5038`
 receiver gets its own row (`royuan:<pid>:mouse`), read from the same reply under the slot rules in
-[Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots). The keyboard row,
-its key, its cable handling, the request and the three attempts are unchanged. Unverified: no mouse
-has been seen on these receivers.
+[Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots). With two
+receivers of the same id, the mouse row is read only from one receiver's own reply, picked as in
+the MonsGeek section above. The keyboard row, its key, its cable handling, the request and the
+three attempts are unchanged. Unverified: no mouse has been seen on these receivers.
 
 ### Inphic and Attack Shark mice (1D57 receivers)
 
@@ -2688,7 +2692,8 @@ The report-05 frame has the same layout as the Rongyuan status reply (`05 00 00 
 in #289: keyboard link 1, mouse link 0, device types 2). So the keyboard slot is read from replies
 the mouse read already fetched: [2] level, [4] link and [7] type bit, under the slot rules in
 [Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots). A keyboard on
-`3151:402D` or `3151:5031` gets its own row (`ajazz:<pid>:keyboard`). The mouse read still refuses a
+`3151:402D` or `3151:5031` gets its own row (`ajazz:<pid>:keyboard`), named after the receiver
+collection that was asked (with two receivers of one id, not the first one listed). The mouse read still refuses a
 non-zero byte 2, except when that byte is the level of an online keyboard and byte 7 says both device
 types are connected (3). Before this change, a keyboard on the same receiver hid the mouse level.
 Unverified: no keyboard has been seen on these receivers.

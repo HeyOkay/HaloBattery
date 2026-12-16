@@ -68,6 +68,12 @@ public sealed class RongyuanSlotMemory
     /// <summary>Drops every kept sample whose key matches.</summary>
     public void Forget(Func<string, bool> key) { foreach (string k in seen.Keys.Where(key).ToArray()) seen.Remove(k); }
 
+    /// <summary>The one receiver collection (HID path) whose own reply may fill the row of
+    /// <paramref name="key"/> when several same-id receivers are listed: the one its kept sample came
+    /// from while that one is still listed, else the first listed. A level read from another
+    /// receiver's reply is never stored under this one's path.</summary>
+    public string Owner(string key, IReadOnlyList<string> receivers) => seen.TryGetValue(key, out var kept) && receivers.Contains(kept.Receiver) ? kept.Receiver : receivers[0];
+
     /// <param name="receiver">The receiver collection's path this poll read (or would have read).</param>
     /// <param name="now">Read only when needed (a live level, or a slot seen before on this receiver).</param>
     public DeviceStatus? Row(string key, string receiver, string name, string slot, string source, int? onlineLevel, Func<double> now)

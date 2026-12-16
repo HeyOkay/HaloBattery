@@ -17,9 +17,10 @@ public sealed record AjazzSnapshot((int Level, double When)? Last, bool Charging
 // slot ([2] level, [4] link, [7] device types; RongyuanSlots). A keyboard paired to one gets its own
 // row under "ajazz:<pid>:keyboard" once seen online, read from replies the mouse read already
 // fetched (no extra request). A frame whose [2] holds that online keyboard's level, with both device
-// types connected ([7] = 3), no longer hides the mouse level at [3]. The keyboard's kept (greyed)
-// level belongs to the receiver path it was read from (the FFFF:0002 collection asked) and is
-// dropped when the receiver leaves an enumeration that worked (RongyuanSlotMemory).
+// types connected ([7] = 3), no longer hides the mouse level at [3]. The keyboard row's level, path
+// and name all come from the one FFFF:0002 collection asked (never another same-id receiver's); its
+// kept (greyed) level is dropped when that receiver leaves an enumeration that worked
+// (RongyuanSlotMemory).
 public sealed class AjazzProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x249a, ProductId = 0x5c2f, WiredVendorId = 0x248a, WiredProductId = 0x5d2e, AltVendorId = 0x3151;
@@ -253,7 +254,7 @@ public sealed class AjazzProvider : IDeviceProvider
             }
             var mine = infos.Where(d => d.ProductId == target.ProductId).ToArray();
             if (!alt.TryGetValue(target.ProductId, out var state)) alt[target.ProductId] = state = new(null, null, false);
-            (int Level, string Kind, bool? Charging)? got = null; int? keyboard = null; byte[]? asked = null;
+            (int Level, string Kind, bool? Charging)? got = null; int? keyboard = null; HidDeviceInfo? asked = null;
             if (mine.Length != 0)
             {
                 var control = mine.Where(d => d.UsagePage == 0xffff && d.Usage == 2).ToArray();
@@ -261,7 +262,7 @@ public sealed class AjazzProvider : IDeviceProvider
                 else
                 {
                     if (state.Chosen is not null) control = control.OrderBy(d => !d.Path.AsSpan().SequenceEqual(state.Chosen)).ToArray();
-                    var answer = await AskSeries(control[0], token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); got = answer.Reading; keyboard = seriesKeyboard; asked = control[0].Path;
+                    var answer = await AskSeries(control[0], token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); got = answer.Reading; keyboard = seriesKeyboard; asked = control[0];
                     if (answer.Accepted) { state = state with { Chosen = control[0].Path.ToArray() }; alt[target.ProductId] = state; }
                 }
             }
@@ -284,7 +285,7 @@ public sealed class AjazzProvider : IDeviceProvider
             if (mine.Length != 0)
             {
                 if (keyboard is not null) diagnostics.Add($"  keyboard slot -> {keyboard}%");
-                string product = (mine[0].Product ?? "").Trim(), receiver = Convert.ToHexString(asked ?? mine[0].Path);
+                var from = asked ?? mine[0]; string product = (from.Product ?? "").Trim(), receiver = Convert.ToHexString(from.Path);   // name and path of the receiver read
                 if (altKeyboards.Row($"{key}:keyboard", receiver, RongyuanSlots.SlotName(product, RongyuanSlots.Keyboard), RongyuanSlots.Keyboard, Name, keyboard, () => { token.ThrowIfCancellationRequested(); double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); return now; }) is { } row) output.Add(row);
             }
         }

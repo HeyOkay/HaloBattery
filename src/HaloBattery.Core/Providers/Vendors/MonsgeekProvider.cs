@@ -9,9 +9,11 @@ namespace HaloBattery.Core.Providers.Vendors;
 // Config FFFF:0002 only, keyboard link/type gate; checksum only gen2 PID5006.
 // The same reply also carries the receiver's mouse slot (RongyuanSlots); a mouse paired to one of
 // these receivers gets its own row under "monsgeek:<pid>:mouse" once it has been seen online. The
-// keyboard row, its key, requests and retries are unchanged. Its kept (greyed) level belongs to the
-// receiver path it was read from (that id's first FFFF:0002 collection) and is dropped when the
-// receiver leaves an enumeration that worked (RongyuanSlotMemory).
+// keyboard row, its key, requests and retries are unchanged. The mouse row reads one receiver's own
+// reply only (RongyuanSlotMemory.Owner: the receiver it was last read from while listed, else that
+// id's first FFFF:0002 collection), never another same-id receiver's, so its level, path and name
+// belong to one physical receiver. Its kept (greyed) level is dropped when that receiver leaves an
+// enumeration that worked.
 public sealed class MonsgeekProvider : IDeviceProvider
 {
     public static IReadOnlyDictionary<ushort, (string Name, string Kind)> Dongles { get; } = new Dictionary<ushort, (string, string)>
@@ -73,15 +75,15 @@ public sealed class MonsgeekProvider : IDeviceProvider
         token.ThrowIfCancellationRequested(); diagnostics.Clear(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(0x3151); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested(); var output = new List<DeviceStatus>(); var seen = new HashSet<string>(StringComparer.Ordinal);
-        var receivers = new List<(ushort Pid, string Product, string Path)>(); var replies = new Dictionary<ushort, byte[]>();
+        var receivers = new List<(ushort Pid, string Product, string Path)>(); var replies = new Dictionary<string, byte[]>(StringComparer.Ordinal);   // by receiver path
         foreach (var d in infos)
         {
             if (d.VendorId != 0x3151 || !Dongles.TryGetValue(d.ProductId, out var model)) continue;
             string product = Strip(d.Product ?? ""), name = product.Length != 0 ? product : model.Name, key = $"monsgeek:{d.ProductId:x4}";
-            if (d.UsagePage == 0xffff && d.Usage == 2 && !receivers.Any(r => r.Pid == d.ProductId)) receivers.Add((d.ProductId, product, Convert.ToHexString(d.Path)));
+            if (d.UsagePage == 0xffff && d.Usage == 2) receivers.Add((d.ProductId, product, Convert.ToHexString(d.Path)));
             if (seen.Contains(key) || d.UsagePage != 0xffff || d.Usage != 2) continue;
             diagnostics.Add($"[MonsGeek] pid={d.ProductId:x4} product='{product}' iface={d.InterfaceNumber} usage=ffff:{d.Usage:x4}");
-            var got = await Query(d.Path, d.ProductId, token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); if (lastReply is not null) replies[d.ProductId] = lastReply; if (got is not { } reading) continue;
+            var got = await Query(d.Path, d.ProductId, token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); if (lastReply is not null) replies[Convert.ToHexString(d.Path)] = lastReply; if (got is not { } reading) continue;
             seen.Add(key); diagnostics.Add($"  -> {key}: {reading.Level}% (device type {reading.Kind})");
             double when = clock.UnixSeconds; token.ThrowIfCancellationRequested(); last[key] = (reading.Level, name, when);
             output.Add(new(key, name, reading.Level, false, true, Name, Kind: "keyboard", ChargingKnown: false));
@@ -92,13 +94,16 @@ public sealed class MonsgeekProvider : IDeviceProvider
             if (seen.Contains(item.Key) || now - item.Value.When >= 300) continue;
             output.Add(new(item.Key, item.Value.Name, item.Value.Level, false, false, Name, Kind: "keyboard", ChargingKnown: false));
         }
-        // The mouse slot of the reply the keyboard was read from (or, with no keyboard answer, the
-        // last reply received): no row until a mouse has been seen online on that receiver.
-        // A receiver this (working) enumeration no longer lists loses its kept mouse level.
+        // The mouse slot of one receiver's own last reply (the receiver the row was last read from
+        // while it is listed, else the first one with this id): no row until a mouse has been seen
+        // online there. Another same-id receiver's reply never fills it. A receiver this (working)
+        // enumeration no longer lists loses its kept mouse level.
         mice.Forget(k => !receivers.Any(r => k == $"monsgeek:{r.Pid:x4}:mouse"));
-        foreach (var (pid, product, path) in receivers)
+        foreach (ushort pid in receivers.Select(r => r.Pid).Distinct().ToArray())
         {
-            int? level = replies.TryGetValue(pid, out var reply) ? RongyuanSlots.OnlineLevel(reply, RongyuanSlots.Mouse) : null;
+            var listed = receivers.Where(r => r.Pid == pid).ToArray(); string path = mice.Owner($"monsgeek:{pid:x4}:mouse", listed.Select(r => r.Path).ToArray());
+            string product = listed.First(r => r.Path == path).Product;
+            int? level = replies.TryGetValue(path, out var reply) ? RongyuanSlots.OnlineLevel(reply, RongyuanSlots.Mouse) : null;
             if (level is not null) diagnostics.Add($"  -> monsgeek:{pid:x4}:mouse: {level}%");
             if (mice.Row($"monsgeek:{pid:x4}:mouse", path, RongyuanSlots.SlotName(product, RongyuanSlots.Mouse), RongyuanSlots.Mouse, Name, level, () => { token.ThrowIfCancellationRequested(); double at = clock.UnixSeconds; token.ThrowIfCancellationRequested(); return at; }) is { } mouse) output.Add(mouse);
         }

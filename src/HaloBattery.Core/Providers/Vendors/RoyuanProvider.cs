@@ -15,9 +15,11 @@ namespace HaloBattery.Core.Providers.Vendors;
 // (aeff0f47, 7d70547c, 49058bfe).
 // The same reply also carries the receiver's mouse slot (RongyuanSlots); a mouse paired to one of
 // these receivers gets its own row under "royuan:<pid>:mouse" once it has been seen online. The
-// keyboard row, its key, requests and retries are unchanged. Its kept (greyed) level belongs to the
-// receiver path it was read from (interface 2's FFFF:0002 collection first) and is dropped when the
-// receiver leaves an enumeration that worked (RongyuanSlotMemory).
+// keyboard row, its key, requests and retries are unchanged. The mouse row reads one receiver's own
+// reply only (RongyuanSlotMemory.Owner: the receiver it was last read from while listed, else the
+// first FFFF:0002 collection, interface 2 first), never another same-id receiver's, so its level,
+// path and name belong to one physical receiver. Its kept (greyed) level is dropped when the
+// receiver leaves an enumeration that worked.
 public sealed class RoyuanProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x3151, ProductId = 0x4011, CablePid = 0x4015, EpomakerPid = 0x5038, EpomakerCablePid = 0x5030;
@@ -34,7 +36,8 @@ public sealed class RoyuanProvider : IDeviceProvider
     private readonly List<string> diagnostics = [];
     private Dictionary<ushort, (int Level, double When)> last = [];   // per receiver id
     private readonly RongyuanSlotMemory mice = new();
-    private byte[]? lastReply, receiverReply;
+    private byte[]? lastReply;
+    private readonly Dictionary<string, byte[]> receiverReplies = new(StringComparer.Ordinal);   // this poll's last reply per receiver path
     public string Name => "royuan";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public RoyuanProvider(IHidTransport transport, IClock? clock = null, bool? nativeWriteErrorsAsNegative = null)
@@ -107,7 +110,7 @@ public sealed class RoyuanProvider : IDeviceProvider
             if (onCable) diagnostics.Add($"[ROYUAN] cable keyboard {cable:x4} is present");
             if (mine.Length > 0)
             {
-                receiverReply = null; output.Add(await PollReceiver(pid, mine, onCable, token).ConfigureAwait(false));
+                receiverReplies.Clear(); output.Add(await PollReceiver(pid, mine, onCable, token).ConfigureAwait(false));
                 if (MouseRow(pid, mine, token) is { } mouse) output.Add(mouse);
             }
             else
@@ -130,7 +133,7 @@ public sealed class RoyuanProvider : IDeviceProvider
         foreach (var d in mine.OrderBy(d => d.InterfaceNumber != 2))
         {
             diagnostics.Add($"[ROYUAN] pid={d.ProductId:x4} iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
-            var got = await Query(d.Path, token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); receiverReply = lastReply ?? receiverReply; if (got is not { } reading) continue;
+            var got = await Query(d.Path, token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); if (lastReply is not null) receiverReplies[Convert.ToHexString(d.Path)] = lastReply; if (got is not { } reading) continue;
             if (onCable)
             {
                 // A charging cell reads high and a wired keyboard is offline to its receiver:
@@ -148,13 +151,16 @@ public sealed class RoyuanProvider : IDeviceProvider
     }
     /// <summary>The 64-byte payload form gets its report-id byte back, so both forms index alike.</summary>
     private static byte[]? WithReportId(byte[]? r) => r is null ? null : r.Length >= 65 && r[0] == 0 ? r : r.Length >= 64 ? [0, .. r.AsSpan(0, 64)] : null;
-    /// <summary>The mouse slot of the reply the keyboard was read from (or, with no keyboard answer,
-    /// the last reply received): no row until a mouse has been seen online there.</summary>
+    /// <summary>The mouse slot of one receiver's own last reply this poll (the receiver the row was last
+    /// read from while it is listed, else the first one): no row until a mouse has been seen online
+    /// there. Another same-id receiver's reply never fills it.</summary>
     private DeviceStatus? MouseRow(ushort pid, HidDeviceInfo[] mine, CancellationToken token)
     {
-        var reply = WithReportId(receiverReply); int? level = reply is null ? null : RongyuanSlots.OnlineLevel(reply, RongyuanSlots.Mouse);
+        string key = $"royuan:{pid:x4}:mouse"; var listed = mine.OrderBy(d => d.InterfaceNumber != 2).ToArray();
+        string path = mice.Owner(key, listed.Select(d => Convert.ToHexString(d.Path)).ToArray()); var receiver = listed.First(d => Convert.ToHexString(d.Path) == path);
+        var reply = WithReportId(receiverReplies.GetValueOrDefault(path)); int? level = reply is null ? null : RongyuanSlots.OnlineLevel(reply, RongyuanSlots.Mouse);
         if (level is not null) diagnostics.Add($"  mouse slot -> {level}%");
-        var receiver = mine.OrderBy(d => d.InterfaceNumber != 2).First(); string name = RongyuanSlots.SlotName(receiver.Product, RongyuanSlots.Mouse);
-        return mice.Row($"royuan:{pid:x4}:mouse", Convert.ToHexString(receiver.Path), name, RongyuanSlots.Mouse, "royuan", level, () => { token.ThrowIfCancellationRequested(); double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); return now; });
+        string name = RongyuanSlots.SlotName(receiver.Product, RongyuanSlots.Mouse);
+        return mice.Row(key, path, name, RongyuanSlots.Mouse, "royuan", level, () => { token.ThrowIfCancellationRequested(); double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); return now; });
     }
 }

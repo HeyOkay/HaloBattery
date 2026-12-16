@@ -131,6 +131,66 @@ public sealed class RongyuanSlotTests
         var row = Assert.Single(await p.PollAsync()); Assert.Equal(("monsgeek:5026", (int?)40, true), (row.Key, row.Level, row.Online)); t.Complete();
     }
 
+    // Two receivers with one id: the mouse row reads one receiver's own reply. Receiver A (listed
+    // first) stays silent and B answers with a mouse level: that level is not stored as A's, and
+    // once B is gone A shows nothing of it.
+    [Fact]
+    public async Task MonsgeekSilentReceiverDoesNotTakeASameIdReceiversMouse()
+    {
+        var a = KT.Info(0x3151, 0x5026, "a"); var b = KT.Info(0x3151, 0x5026, "b"); var s = new List<HidReplayStep> { KT.Enum(0x3151, a, b) }; Thrice(s, a, [], false); Thrice(s, b, Mg(0, 66, 1, 0, 2), false);
+        s.Add(KT.Enum(0x3151, a)); Thrice(s, a, [], false);
+        var t = new KeyboardTransactionsTransport(s); var p = new MonsgeekProvider(t, t.Clock);
+        Assert.Empty(await p.PollAsync()); Assert.Empty(await p.PollAsync()); t.Complete();
+    }
+
+    [Fact]
+    public async Task MonsgeekMouseRowReadsItsOwnReceiverBesideASameIdReceiver()
+    {
+        // A (mouse only) is read first; B then answers the keyboard read with no mouse. The mouse row
+        // keeps A's level and A's name.
+        var a = KT.Info(0x3151, 0x5026, "a", product: "Alpha Board"); var b = KT.Info(0x3151, 0x5026, "b", product: "Beta Board"); var s = new List<HidReplayStep> { KT.Enum(0x3151, a, b) }; Thrice(s, a, Mg(0, 66, 1, 0, 2), false); KT.F7Query(s, b, Mg(40, 0, 0, 1, 1));
+        var t = new KeyboardTransactionsTransport(s); var rows = await new MonsgeekProvider(t, t.Clock).PollAsync();
+        Assert.Equal(new[] { ("monsgeek:5026", "Beta Board", (int?)40, true), ("monsgeek:5026:mouse", "Alpha Board (mouse)", (int?)66, true) }, rows.Select(r => (r.Key, r.Name, r.Level, r.Online))); t.Complete();
+    }
+
+    [Fact]
+    public async Task MonsgeekMouseStaysWithItsReceiverWhenTheListOrderChanges()
+    {
+        // A's mouse was read; next poll B is listed first and answers the keyboard read (A is not
+        // asked). The mouse row is still A's kept level under A's name, not B's empty slot.
+        var a = KT.Info(0x3151, 0x5026, "a", product: "Alpha Board"); var b = KT.Info(0x3151, 0x5026, "b", product: "Beta Board"); var s = new List<HidReplayStep> { KT.Enum(0x3151, a, b) }; KT.F7Query(s, a, Mg(54, 76, 0, 0, 3));
+        s.Add(KT.Enum(0x3151, b, a)); KT.F7Query(s, b, Mg(40, 0, 0, 1, 1));
+        var t = new KeyboardTransactionsTransport(s); var p = new MonsgeekProvider(t, t.Clock); Assert.Equal(76, (await p.PollAsync())[1].Level);
+        var rows = await p.PollAsync(); Assert.Equal(("monsgeek:5026:mouse", "Alpha Board (mouse)", (int?)76, false), (rows[1].Key, rows[1].Name, rows[1].Level, rows[1].Online)); t.Complete();
+    }
+
+    [Fact]
+    public async Task RoyuanSilentReceiverDoesNotTakeASameIdReceiversMouse()
+    {
+        var a = KT.Info(0x3151, 0x4011, "a"); var b = KT.Info(0x3151, 0x4011, "b"); var s = new List<HidReplayStep> { KT.Enum(0x3151, a, b) }; Thrice(s, a, [], true); Thrice(s, b, Ry(0, 60, 1, 0, 2), true);
+        s.Add(KT.Enum(0x3151, a)); Thrice(s, a, [], true);
+        var t = new KeyboardTransactionsTransport(s); var p = new RoyuanProvider(t, t.Clock);
+        for (int poll = 0; poll < 2; poll++) { var row = Assert.Single(await p.PollAsync()); Assert.Equal(("royuan:4011", (int?)null, false), (row.Key, row.Level, row.Online)); }
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task RoyuanMouseRowReadsItsOwnReceiverBesideASameIdReceiver()
+    {
+        var a = KT.Info(0x3151, 0x4011, "a", product: "Alpha Board"); var b = KT.Info(0x3151, 0x4011, "b", product: "Beta Board"); var s = new List<HidReplayStep> { KT.Enum(0x3151, a, b) }; Thrice(s, a, Ry(0, 60, 1, 0, 2), true); KT.F7Query(s, b, Ry(40, 0, 0, 1, 1), true);
+        var t = new KeyboardTransactionsTransport(s); var rows = await new RoyuanProvider(t, t.Clock).PollAsync();
+        Assert.Equal(new[] { ("royuan:4011", (int?)40, true), ("royuan:4011:mouse", (int?)60, true) }, rows.Select(r => (r.Key, r.Level, r.Online))); Assert.Equal("Alpha Board (mouse)", rows[1].Name); t.Complete();
+    }
+
+    [Fact]
+    public async Task RoyuanMouseStaysWithItsReceiverWhenTheListOrderChanges()
+    {
+        var a = KT.Info(0x3151, 0x4011, "a", product: "Alpha Board"); var b = KT.Info(0x3151, 0x4011, "b", product: "Beta Board"); var s = new List<HidReplayStep> { KT.Enum(0x3151, a, b) }; KT.F7Query(s, a, Ry(80, 76, 0, 0, 3), true);
+        s.Add(KT.Enum(0x3151, b, a)); KT.F7Query(s, b, Ry(40, 0, 0, 1, 1), true);
+        var t = new KeyboardTransactionsTransport(s); var p = new RoyuanProvider(t, t.Clock); Assert.Equal(76, (await p.PollAsync())[1].Level);
+        var rows = await p.PollAsync(); Assert.Equal(("royuan:4011:mouse", "Alpha Board (mouse)", (int?)76, false), (rows[1].Key, rows[1].Name, rows[1].Level, rows[1].Online)); t.Complete();
+    }
+
     // AJAZZ alternate path: report 05, [0] = 5.
     [Theory]
     [InlineData(new byte[] { 5, 0, 80, 70, 0, 0, 1, 3 }, 70)]     // new: [2] is the online keyboard beside the mouse
@@ -190,6 +250,17 @@ public sealed class RongyuanSlotTests
         var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps); Assert.Equal(76, (await p.PollAsync())[1].Level);
         if (emptyPollBetween) Assert.Empty(await p.PollAsync());
         var row = Assert.Single(await p.PollAsync()); Assert.Equal(("ajazz:402d", (int?)60, true), (row.Key, row.Level, row.Online)); t.Complete();
+    }
+
+    [Fact]
+    public async Task AjazzKeyboardRowIsNamedAfterTheReceiverItWasReadFrom()
+    {
+        // B became the chosen receiver; next poll A (same id, another name) is listed first, but B is
+        // the one asked, so the keyboard row carries B's name with B's level.
+        var a = RP.Alt() with { Product = "Alpha Pad" }; var b = RP.Alt("alt2") with { Product = "Beta Pad" }; var s = AltRound(b); RP.SeriesAsk(s, b, [5, 0, 80, 70, 0, 0, 1, 3]);
+        s.AddRange([RP.Enum(0x249a), RP.Enum(0x248a), RP.Enum(0x3151, a, b)]); RP.SeriesAsk(s, b, [5, 0, 81, 70, 0, 0, 1, 3]);
+        var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps); Assert.Equal("Beta Pad (keyboard)", (await p.PollAsync())[1].Name);
+        var rows = await p.PollAsync(); Assert.Equal(("ajazz:402d:keyboard", "Beta Pad (keyboard)", (int?)81, true), (rows[1].Key, rows[1].Name, rows[1].Level, rows[1].Online)); t.Complete();
     }
 
     [Fact]
