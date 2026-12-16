@@ -147,6 +147,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [HyperX Pulsefire Dart](protocols.md#hyperx-pulsefire-haste-2-core-mini-saga-pro-and-dart) | 2.4 GHz receiver | Reported | Unverified |  |
 | [HyperX Pulsefire Haste 2 Core Wireless](protocols.md#hyperx-pulsefire-haste-2-core-mini-saga-pro-and-dart) | 2.4 GHz receiver | Reported | Unverified |  |
 | [HyperX Pulsefire Haste 2 Mini](protocols.md#hyperx-pulsefire-haste-2-core-mini-saga-pro-and-dart) | 2.4 GHz receiver | Reported | Unverified |  |
+| [HyperX Pulsefire Haste 2 S](protocols.md#hyperx-pulsefire-haste-2-s-ngenuity-protocol-on-ff90) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [HyperX Pulsefire Haste 2 Wireless](protocols.md#hyperx-pulsefire-haste-2-wireless-ngenuity-protocol) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [HyperX Pulsefire Haste Wireless (original)](protocols.md#hyperx-pulsefire-haste-wireless-original) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [HyperX Pulsefire Saga Pro](protocols.md#hyperx-pulsefire-haste-2-core-mini-saga-pro-and-dart) | 2.4 GHz receiver | Reported | Unverified |  |

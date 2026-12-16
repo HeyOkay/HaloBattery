@@ -13,6 +13,61 @@ public sealed class OpenMouseHyperXRoccatTests
 {
     private static byte[] Frame(int length, string hex) { var bytes = Convert.FromHexString(hex.Replace(" ", "")); var r = new byte[length]; bytes.CopyTo(r, 0); return r; }
 
+    // docs/hyperx-pulsefire-haste-2-s.md: receiver 03F0:0BB8 and cable 03F0:0AB8 on FF90:FF00; the real
+    // battery packet from universal-hid.test.ts is 51 02 2f 00 1c 00 e8 0e 01 01 0a (47 %, discharging, 3816 mV).
+    private const string Haste2SBattery = "51 02 2f 00 1c 00 e8 0e 01 01 0a";
+
+    [Fact]
+    public async Task HyperXHaste2SReceiverUsesTheLinkThenBatteryPairOnItsFf90Collection()
+    {
+        var input = Info(0x03f0, 0x0bb8, 1, 2, 0, path: "mouse-input");
+        var vendor = Info(0x03f0, 0x0bb8, 0xff90, 0xff00, 1, path: "vendor");
+        var steps = new List<HidReplayStep> { Enumerate(0x03f0, input, vendor), Open(vendor) };
+        steps.Add(Send(false, Packet(64, 0x52, 1))); steps.Add(Read(64, 50, Packet(64, 0x53, 1, 1)));
+        steps.Add(Send(false, Packet(64, 0x50, 2))); steps.Add(Read(64, 50, Frame(64, Haste2SBattery)));
+        steps.Add(Close());
+        var test = new Replay(steps);
+        var s = Assert.Single(await test.Provider("hyperx_ngenuity").PollAsync());
+        Assert.Equal(("hyperx_ngenuity:0bb8", "HyperX Pulsefire Haste 2 S", (int?)47, false, true, "mouse"), (s.Key, s.Name, s.Level, s.Charging, s.ChargingKnown, s.Kind));
+        test.Complete();
+    }
+
+    [Fact]
+    public async Task HyperXHaste2SReceiverWithTheMouseAsleepGivesNoDevice()
+    {
+        var vendor = Info(0x03f0, 0x0bb8, 0xff90, 0xff00, 1);
+        var steps = new List<HidReplayStep> { Enumerate(0x03f0, vendor), Open(vendor), Send(false, Packet(64, 0x52, 1)), Read(64, 50, Packet(64, 0x53, 1, 0)), Close() };
+        var test = new Replay(steps); Assert.Empty(await test.Provider("hyperx_ngenuity").PollAsync()); test.Complete();
+    }
+
+    // On the cable 52 01 answers 0 (OpenMouse skips it there), so the cable is asked for the battery only
+    // and keeps its own key. Charge status 1 = charging.
+    [Fact]
+    public async Task HyperXHaste2SCableIsAskedForTheBatteryOnly()
+    {
+        var vendor = Info(0x03f0, 0x0ab8, 0xff90, 0xff00, 1, path: "cable");
+        var reply = Frame(64, Haste2SBattery); reply[2] = 0x58; reply[3] = 1;
+        var steps = new List<HidReplayStep> { Enumerate(0x03f0, vendor), Open(vendor), Send(false, Packet(64, 0x50, 2)), Read(64, 50, reply), Close() };
+        var test = new Replay(steps);
+        var s = Assert.Single(await test.Provider("hyperx_ngenuity").PollAsync());
+        Assert.Equal(("hyperx_ngenuity:0ab8", "HyperX Pulsefire Haste 2 S", (int?)88, true, true), (s.Key, s.Name, s.Level, s.Charging, s.ChargingKnown));
+        test.Complete();
+    }
+
+    // The Haste 2 S is only asked on FF90:FF00; the Haste 2 Wireless page (FF00:0001) or another usage
+    // on FF90 gets nothing.
+    [Theory]
+    [InlineData(0x0bb8, 0xff00, 1)]
+    [InlineData(0x0bb8, 0xff90, 1)]
+    [InlineData(0x0ab8, 0xff00, 1)]
+    [InlineData(0x0ab8, 0xff90, 0xff01)]
+    [InlineData(0x0cb8, 0xff90, 0xff00)]
+    public async Task HyperXHaste2SNeedsItsOwnCollection(int pid, int page, int usage)
+    {
+        var test = new Replay([Enumerate(0x03f0, Info(0x03f0, pid, page, usage, 1))]);
+        Assert.Empty(await test.Provider("hyperx_ngenuity").PollAsync()); test.Complete();
+    }
+
     // Kone Pro Air, 90 0A answer: byte 4 = 01 on cable power, byte 6 = 01 charging, byte 10 = exact percent,
     // byte 5 = percent rounded down to 10 % (roccat/index.test.ts frames from konectl's hardware notes).
     private static async Task<HaloBattery.Core.Abstractions.DeviceStatus?> KonePoll(bool cable, byte[] reply)

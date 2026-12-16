@@ -591,6 +591,14 @@ Packets are paced at least 10 ms apart, as NGENUITY does. A full battery on the 
 
 Claimed from [#304](https://github.com/HeyOkay/HaloBattery/issues/304)'s collection list - `03F0:0D97` publishes exactly `ff00:0001` on interface 2 - and the reference project's dongle is `03F0:0F98`, while `0x0D97` appears in the device-information reply of that hardware. **Unverified on this app's side** until the reporter runs the test build.
 
+OpenMouse-Project/mouse-protocol `docs/hyperx-pulsefire-haste-2-s.md` @fbb6b751 (AGPL-3.0) lists `03F0:0D97` as the Haste 2 Wireless **on its USB-C cable** (`bcdDevice` 0x1114) and says `52 01` answers `0` there, so it skips the link query on the cable. If that holds, the link step above hides the cable's reading (an answer of 0 means asleep here). Not changed: the id came from #304's own collection list, and the golden and transport tests pin the link-then-battery flow for it; a Diagnostics file from the cable would settle it.
+
+### HyperX Pulsefire Haste 2 S (NGENUITY protocol on FF90)
+
+**Connection:** 2.4 GHz receiver `03F0:0BB8` and the mouse on its USB-C cable `03F0:0AB8`, both on a vendor collection with usage page `0xFF90` and usage `0xFF00` (numbered 64-byte reports).
+
+Source: OpenMouse-Project/mouse-protocol `src/hyperx/universal.ts` and `docs/hyperx-pulsefire-haste-2-s.md` @fbb6b751 (AGPL-3.0, facts only; Halo's definition is its own). The Haste 2 S speaks the same NGENUITY "universal" protocol as the Haste 2 Wireless above - `50 02` answered by `51 02 <level> <charge status> <temperature> <mV>`, `52 01` answered by `53 01 <connected>` - and OpenMouse marks both ids verified on hardware: battery level, charge status, temperature and millivolts read through the receiver (a real reply is `51 02 2f 00 1c 00 e8 0e ...`, 47 %, 3816 mV), and level and charging readable on the cable. Only the usage page differs, so the ids join [`hyperx_ngenuity.json`](../src/HaloBattery.Core/Providers/Definitions/hyperx_ngenuity.json) as two groups filtered on `FF90:FF00`. The receiver asks the link first, as for the other NGENUITY dongles; on the cable `52 01` answers `0`, so the cable is asked for the battery only. Each id has its own key and icon. **Unverified in Halo.**
+
 ### IO Aurora
 
 **Connection:** the receiver `3554:fb08` (product `IO Aurora Receiver`), or the mouse on its charging cable as `3554:fb09` (product `IO Aurora`, without "Receiver").

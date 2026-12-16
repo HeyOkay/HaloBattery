@@ -1,3 +1,8 @@
+### Added
+
+- Show the battery level and charging state of the HyperX Pulsefire Haste 2 S on its
+  2.4 GHz receiver and on its USB cable (untested on hardware).
+
 ### Changed
 
 - ROCCAT Kone Pro Air: show the exact battery percentage instead of the value rounded
