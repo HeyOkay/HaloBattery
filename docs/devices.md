@@ -159,6 +159,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Darmoshark N3 / M3 / M3S](protocols.md#darmoshark-n3--m3--m3s-telink) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Darmoshark N5](protocols.md#darmoshark-n5) | 2.4 GHz receiver; USB cable | Not reported | Partial | Receiver level confirmed; cable unverified. |
 | [Delux M600 Pro](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver; USB cable | Reported | Unverified | The USB cable shows as a separate entry. |
+| [Delux M800 Pro](protocols.md#delux-m800-pro-ninjutso-sora-and-machenike-m7-pro) | 2.4 GHz receiver; USB cable | Reported | Unverified | Ported from BatteryHub. |
 | [Delux M900 Mini](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified |  |
 | [Delux M900 Pro](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Partial | Level and charging confirmed on a unit announcing model `30`; model `50` is unverified. |
 | [Endgame Gear XM2we](protocols.md#endgame-gear-xm2we) | Original 2.4 GHz receiver | Reported | Verified |  |
@@ -236,6 +237,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Machenike L7 Arctic / L7 Mix](protocols.md#machenike-l7) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [MACHENIKE L9 X1](protocols.md#eweadn-s9-rk-m3-and-machenike-l9-x1-beiying-protocol) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [MAMBASNAKE M3](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified |  |
+| [Machenike M7 Pro](protocols.md#delux-m800-pro-ninjutso-sora-and-machenike-m7-pro) | 2.4 GHz receiver | Reported | Verified | Level and charging confirmed; no level while charging, since the mouse reports 100 % then. |
 | [MCHOSE A5 Pro](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver; USB cable | Reported | Likely |  |
 | [MCHOSE A5 Pro Max](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver; USB cable | Reported | Partial | 1K receiver confirmed; 4K receiver and cable unconfirmed. |
 | [MCHOSE A5 V2 Ultra](protocols.md#mchose-a5-v2-ultra-k7-ultra-and-k7-v2-ultra-batteryhub-ids) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -255,6 +257,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [MSI VERSA 300 ELITE WIRELESS](protocols.md#msi-versa-300-elite-clutch-gm31--gm41) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MSI VERSA PRO WIRELESS](protocols.md#msi-versa-pro-wireless-and-strike-pro-wireless) | 2.4 GHz receiver | Reported | Verified | Shows external power. |
 | [Niceboy MW400](protocols.md#niceboy) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Ninjutso Sora](protocols.md#delux-m800-pro-ninjutso-sora-and-machenike-m7-pro) | 2.4 GHz receiver; USB cable | Reported | Unverified | Ported from BatteryHub. |
 | [Ninjutso Sora V2](protocols.md#ninjutso-sora-v2-sprime-pm1) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Ninjutso Sora V3](protocols.md#ninjutso-sora-v3-093aeb02) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Ninjutso Ten / Ten Air](protocols.md#ninjutso-ten-and-ten-air) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
