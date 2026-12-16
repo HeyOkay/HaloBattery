@@ -286,6 +286,108 @@ public sealed class WraithReceiverGroupTests
         Assert.Equal([("wraithw1:522c", (int?)44), ("wraithw1:522c:7&0000cccc&0", (int?)30), ("wraithw1:522c:7&bbbb2222&0", (int?)61)], (await Poll(p)).Select(r => (r.Key, r.Level)));
     }
 
+    // Follow-up review on #842: a poll cancelled after its own last cancellation check (the cancellation lands just
+    // before PollAsync's final check, so the caller gets no result) must leave every piece of key state as it was:
+    // the next poll publishes the keys it would have published had the cancelled poll never run. Each case also runs
+    // the same published polls on a twin provider that never saw the cancelled poll.
+    private static async Task CancelLate(WraithProvider provider)
+    {
+        using var cts = new CancellationTokenSource();
+        provider.BeforeFinalCancellationCheck = cts.Cancel;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.PollAsync(cts.Token));
+        provider.BeforeFinalCancellationCheck = null;
+    }
+
+    // Populate: the cancelled first poll would have remembered both receivers' USB names, made A the plain-key holder
+    // and recorded the model. With the lookup failing on the next poll, the receivers are named by HID instance, as
+    // on a first poll.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACancelledPollRemembersNoNamesHolderOrModel(bool reversed)
+    {
+        var bench = new Bench(); var p = new WraithProvider(bench, bench.Clock, bench.Caps); var twin = new WraithProvider(bench, bench.Clock, bench.Caps);
+        var a = WraithFreestyle("7&aaaa1111&0", 44, parent: ParentA); var b = WraithFreestyle("7&bbbb2222&0", 61, parent: ParentB);
+        if (reversed) bench.Plug(b, a); else bench.Plug(a, b);
+        await CancelLate(p);
+        Assert.Equal(0, p.RememberedPaths); Assert.Empty(p.SnapshotState());
+        bench.ParentsFail = true;
+        var expected = new[] { ("wraithw1:522c", (int?)44), ("wraithw1:522c:7&bbbb2222&0", (int?)61) };
+        Assert.Equal(expected, (await Poll(p)).Select(r => (r.Key, r.Level)));
+        Assert.Equal(expected, (await Poll(twin)).Select(r => (r.Key, r.Level)));
+    }
+
+    // Prune: B is unplugged during the cancelled poll, which would have forgotten its remembered name. Back with the
+    // lookup failing, it keeps the key it was first read under.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACancelledPollForgetsNoNames(bool reversed)
+    {
+        var bench = new Bench(); var p = new WraithProvider(bench, bench.Clock, bench.Caps); var twin = new WraithProvider(bench, bench.Clock, bench.Caps);
+        var a = WraithFreestyle("7&aaaa1111&0", 44, parent: ParentA); var b = WraithFreestyle("7&bbbb2222&0", 61, parent: ParentB);
+        void PlugBoth() { if (reversed) bench.Plug(b, a); else bench.Plug(a, b); }
+        var known = new[] { ("wraithw1:522c", (int?)44), ("wraithw1:522c:6&5d6e&0&4", (int?)61) };
+        PlugBoth();
+        Assert.Equal(known, (await Poll(p)).Select(r => (r.Key, r.Level)));
+        Assert.Equal(known, (await Poll(twin)).Select(r => (r.Key, r.Level)));
+        bench.Plug(a); await CancelLate(p);
+        Assert.Equal(4, p.RememberedPaths);
+        PlugBoth(); bench.ParentsFail = true;
+        Assert.Equal(known, (await Poll(p)).Select(r => (r.Key, r.Level)));
+        Assert.Equal(known, (await Poll(twin)).Select(r => (r.Key, r.Level)));
+    }
+
+    // Holder/suffix: B arriving next to A in the cancelled poll would have been recorded as suffixed, which reserves
+    // the plain key for A. Without that poll B is a lone receiver on a new port and takes the plain key.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACancelledPollGivesNoReceiverASuffix(bool reversed)
+    {
+        var bench = new Bench(); var p = new WraithProvider(bench, bench.Clock, bench.Caps); var twin = new WraithProvider(bench, bench.Clock, bench.Caps);
+        var a = WraithFreestyle("7&aaaa1111&0", 44); var b = WraithFreestyle("7&bbbb2222&0", 61);
+        bench.Plug(a);
+        Assert.Equal([("wraithw1:522c", (int?)44)], (await Poll(p)).Select(r => (r.Key, r.Level)));
+        Assert.Equal([("wraithw1:522c", (int?)44)], (await Poll(twin)).Select(r => (r.Key, r.Level)));
+        if (reversed) bench.Plug(b, a); else bench.Plug(a, b);
+        await CancelLate(p);
+        bench.Plug(b);
+        Assert.Equal([("wraithw1:522c", (int?)61)], (await Poll(p)).Select(r => (r.Key, r.Level)));
+        Assert.Equal([("wraithw1:522c", (int?)61)], (await Poll(twin)).Select(r => (r.Key, r.Level)));
+    }
+
+    // Holder: A held the plain key alone; the cancelled poll saw only B (a lone receiver on a new port) and would have
+    // handed it the plain key. Without that poll A still holds it when both are listed, whichever comes first.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACancelledPollMovesNoPlainKey(bool reversed)
+    {
+        var bench = new Bench(); var p = new WraithProvider(bench, bench.Clock, bench.Caps); var twin = new WraithProvider(bench, bench.Clock, bench.Caps);
+        var a = WraithFreestyle("7&aaaa1111&0", 44); var b = WraithFreestyle("7&bbbb2222&0", 61);
+        bench.Plug(a);
+        Assert.Equal([("wraithw1:522c", (int?)44)], (await Poll(p)).Select(r => (r.Key, r.Level)));
+        Assert.Equal([("wraithw1:522c", (int?)44)], (await Poll(twin)).Select(r => (r.Key, r.Level)));
+        bench.Plug(b); await CancelLate(p);
+        if (reversed) bench.Plug(b, a); else bench.Plug(a, b);
+        var expected = new[] { ("wraithw1:522c", (int?)44), ("wraithw1:522c:7&bbbb2222&0", (int?)61) };
+        Assert.Equal(expected, (await Poll(p)).Select(r => (r.Key, r.Level)));
+        Assert.Equal(expected, (await Poll(twin)).Select(r => (r.Key, r.Level)));
+    }
+
+    // The positive side: the same late hook without a cancellation commits the poll as usual.
+    [Fact]
+    public async Task APollThatIsNotCancelledStillCommitsItsKeys()
+    {
+        var bench = new Bench(); var p = new WraithProvider(bench, bench.Clock, bench.Caps); int hooked = 0;
+        p.BeforeFinalCancellationCheck = () => hooked++;
+        var a = WraithFreestyle("7&aaaa1111&0", 44, parent: ParentA); var b = WraithFreestyle("7&bbbb2222&0", 61, parent: ParentB);
+        bench.Plug(a, b);
+        Assert.Equal([("wraithw1:522c", (int?)44), ("wraithw1:522c:6&5d6e&0&4", (int?)61)], (await Poll(p)).Select(r => (r.Key, r.Level)));
+        Assert.Equal(1, hooked); Assert.Equal(4, p.RememberedPaths); Assert.Equal(20, Assert.Single(p.SnapshotState()).Value);
+    }
+
     [Fact]
     public async Task ALoneReceiverMovedToAnotherPortKeepsThePlainKey()
     {

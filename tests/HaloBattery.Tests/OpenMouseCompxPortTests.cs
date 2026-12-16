@@ -164,11 +164,56 @@ public sealed class OpenMouseCompxPortTests
         Assert.Null(CompxMiceProvider.ParseJmPower(Jm(101, 0)));
     }
 
+    // Follow-up review on #842 (the Wraith key cache), same class on this reader: a poll cancelled after a DAREU id
+    // answered must not leave that reading in the asleep-hold cache, or the next poll greys in a level no delivered
+    // poll read. The cancellation lands as the answering device is closed: after the poll's last read (the 8K
+    // receiver alone, last in Order) or before the next id is asked (the Wing cable alone; 1154 follows it).
+    [Theory]
+    [InlineData(0x1154, "compx:1154")]
+    [InlineData(0x1196, "compx:1196")]
+    public async Task AReadingFromACancelledPollIsNotHeldOnTheNextPoll(int pid, string key)
+    {
+        var clock = new ReceiverClock(); var transport = new SwitchTransport(); var provider = new CompxMiceProvider(transport, clock);
+        void Plug(byte[]? reply)
+        {
+            transport.Inner = new ScriptedHidTransport(Dareu((ushort)pid, 1)) { Clock = clock };
+            if (reply is not null) transport.Inner.ByPath[$"cmd-{pid:x4}"] = new ScriptedHidDevice(reply);
+        }
+        using (var cts = new CancellationTokenSource())
+        {
+            Plug(Jm(70, 0)); transport.OnClose = cts.Cancel;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.PollAsync(cts.Token));
+            transport.OnClose = null;
+        }
+        Plug(null);
+        Assert.Empty(await provider.PollAsync());
+        // Not cancelled: the reading is delivered and held, greyed, while the mouse is silent.
+        Plug(Jm(70, 0));
+        var live = Assert.Single(await provider.PollAsync());
+        Assert.Equal((key, (int?)70, true), (live.Key, live.Level, live.Online));
+        Plug(null);
+        var held = Assert.Single(await provider.PollAsync());
+        Assert.Equal((key, (int?)70, false), (held.Key, held.Level, held.Online));
+    }
+
     private sealed class SwitchTransport : IHidTransport
     {
         public ScriptedHidTransport Inner = new();
+        // Runs when a device opened through this transport is closed (a cancellation landing there).
+        public Action? OnClose;
         public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0) => Inner.Enumerate(vendorId, productId);
-        public IHidDevice OpenPath(byte[] path) => Inner.OpenPath(path);
+        public IHidDevice OpenPath(byte[] path) => OnClose is null ? Inner.OpenPath(path) : new Closing(Inner.OpenPath(path), OnClose);
+        private sealed class Closing(IHidDevice inner, Action onClose) : IHidDevice
+        {
+            public int Write(ReadOnlySpan<byte> report) => inner.Write(report);
+            public int SendFeatureReport(ReadOnlySpan<byte> report) => inner.SendFeatureReport(report);
+            public byte[] GetFeatureReport(byte reportId, int length) => inner.GetFeatureReport(reportId, length);
+            public byte[] Read(int length, int timeoutMilliseconds) => inner.Read(length, timeoutMilliseconds);
+            public void SetNonBlocking(bool nonBlocking) => inner.SetNonBlocking(nonBlocking);
+            public byte[]? GetReportDescriptor(int maximumLength = 4096) => inner.GetReportDescriptor(maximumLength);
+            public HidReportLengths? GetReportLengths() => inner.GetReportLengths();
+            public void Dispose() { inner.Dispose(); onClose(); }
+        }
     }
 
     // --- G-Wolves HT-S ACE on gwolves.json -----------------------------------------------------

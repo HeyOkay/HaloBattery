@@ -103,7 +103,16 @@ public sealed class CompxMiceProvider : IDeviceProvider
     public async Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try { return Poll(cancellationToken); }
+        try
+        {
+            // Follow-up review on #842 (same rule as the Wraith reader's keys): the poll's readings are staged and
+            // join the asleep-hold cache only after the last cancellation check, so a poll cancelled after reading one
+            // id (or after its last read) never shows its level greyed on the next poll.
+            var read = new Dictionary<string, (int Level, bool? Charging, double When)>(StringComparer.Ordinal);
+            var result = Poll(read, cancellationToken); cancellationToken.ThrowIfCancellationRequested();
+            foreach (var item in read) last[item.Key] = item.Value;
+            return result;
+        }
         finally { gate.Release(); }
     }
 
@@ -154,7 +163,8 @@ public sealed class CompxMiceProvider : IDeviceProvider
         catch (Exception e) when (IsIo(e)) { diagnostics.Add("  output read: " + e.Message); return null; }
         finally { if (dev is not null) try { dev.Dispose(); } catch { } }
     }
-    private IReadOnlyList<DeviceStatus> Poll(CancellationToken token)
+    /// <param name="read">Receives this poll's readings by key; PollAsync commits them to the cache.</param>
+    private IReadOnlyList<DeviceStatus> Poll(Dictionary<string, (int Level, bool? Charging, double When)> read, CancellationToken token)
     {
         diagnostics.Clear(); token.ThrowIfCancellationRequested();
         IReadOnlyList<HidDeviceInfo> infos;
@@ -178,7 +188,7 @@ public sealed class CompxMiceProvider : IDeviceProvider
                     output.Add(new(model.Key, model.Name, cached.Level, cached.Charging ?? false, false, Name, Kind: "mouse", ChargingKnown: cached.Charging is not null));
                 continue;
             }
-            last[model.Key] = (reading.Level, reading.Charging, clock.UnixSeconds);
+            read[model.Key] = (reading.Level, reading.Charging, clock.UnixSeconds);
             done.Add(model.Key);
             output.Add(new(model.Key, model.Name, reading.Level, reading.Charging ?? false, true, Name, Kind: "mouse", ChargingKnown: reading.Charging is not null));
         }
