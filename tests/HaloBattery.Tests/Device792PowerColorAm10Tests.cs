@@ -453,6 +453,30 @@ public sealed class Device792PowerColorAm10Tests
         Assert.Empty(await provider.PollAsync());
     }
 
+    // #861 review: receiver A gives a level and is replaced by receiver B before the next poll, with no empty
+    // poll in between. B is silent: A's level is not shown for it. When B then reads, its own level is held.
+    [Fact]
+    public async Task AnotherReceiverInPlaceOfTheOneThatGaveTheLevelDoesNotShowIt()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        hid.Devices[Status] = new Receiver(clock, _ => [Battery(64)]);
+        var provider = Provider(hid, caps, clock);
+        Assert.Equal(64, Assert.Single(await provider.PollAsync()).Level);
+
+        const string Other = "rx2-if2-ff00-0001"; bool awake = false;
+        hid.Infos.Clear(); hid.Infos.Add(Info(Other, 0xff00, 0x0001, 2)); caps.Lengths[Other] = new(65, 65, 0);
+        hid.Devices[Other] = new Receiver(clock, _ => awake ? [Battery(37)] : []);
+        clock.Now = 15;
+        Assert.Empty(await provider.PollAsync());
+        Assert.Contains("  the receiver that gave the held level is gone: held level dropped", provider.Diagnostics);
+
+        awake = true; clock.Now = 30;
+        Assert.Equal(37, Assert.Single(await provider.PollAsync()).Level);
+        awake = false; clock.Now = 45;
+        var held = Assert.Single(await provider.PollAsync());
+        Assert.Equal((37, true), (held.Level.GetValueOrDefault(), held.Asleep));
+    }
+
     [Fact]
     public void TheProviderIsRegisteredUnderItsOwnFamily()
     {

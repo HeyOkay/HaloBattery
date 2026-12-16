@@ -38,7 +38,8 @@ public sealed class PowerColorAm10Provider : IDeviceProvider
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
-    private (int Level, double When)? last;
+    // The last level, when it was read, and the receiver collection it came from (#861 review).
+    private (int Level, double When, byte[] Path)? last;
     public string Name => "powercolor_am10";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
 
@@ -128,10 +129,10 @@ public sealed class PowerColorAm10Provider : IDeviceProvider
 
     // The status for a battery frame, or null when it carries no level (0 or above 100: never seen,
     // most likely the mouse asleep or off).
-    private DeviceStatus? Show(Status s)
+    private DeviceStatus? Show(Status s, byte[] path)
     {
         if (s.Level is 0 or > 100) { diagnostics.Add($"  level byte {s.Level} is not a level (mouse asleep or off?)"); return null; }
-        last = (s.Level, monotonic());
+        last = (s.Level, monotonic(), path.ToArray());
         // 0 and 1 are the two values Keystone was seen with; any other charging value stays unknown
         bool known = s.Charging is 0 or 1;
         return new(Key, DeviceName, s.Level, s.Charging == 1, true, Name, Kind: "mouse", Via: Via, ChargingKnown: known);
@@ -148,13 +149,17 @@ public sealed class PowerColorAm10Provider : IDeviceProvider
         token.ThrowIfCancellationRequested();
         var picked = Pick(infos, token);
         if (picked.Count == 0) { last = null; return []; }
+        // #861 review: a held level belongs to the receiver that gave it. Another receiver in its place
+        // (no empty poll in between) must not show it.
+        if (last is { } held && !picked.Any(d => d.Path.AsSpan().SequenceEqual(held.Path)))
+        { last = null; diagnostics.Add("  the receiver that gave the held level is gone: held level dropped"); }
         foreach (var d in picked)
         {
             diagnostics.Add($"[PowerColor AM10] pid={ProductId:x4} iface={d.InterfaceNumber} product='{d.Product}' output={OutputReportLength(d)?.ToString() ?? "unknown"}");
             if (Query(d, token) is not { } status) continue;
             token.ThrowIfCancellationRequested();
             diagnostics.Add($"  level={status.Level} charging={status.Charging} voltage={status.Voltage} (probably mV)");
-            if (Show(status) is { } shown) { diagnostics.Add($"  -> {Key}: {DeviceName}, {shown.Level}{(shown.Charging ? ", charging" : "")}"); return [shown]; }
+            if (Show(status, d.Path) is { } shown) { diagnostics.Add($"  -> {Key}: {DeviceName}, {shown.Level}{(shown.Charging ? ", charging" : "")}"); return [shown]; }
             break;   // the receiver answered: the mouse sent no level
         }
         if (last is { } old && monotonic() - old.When <= AsleepKeepSeconds)
