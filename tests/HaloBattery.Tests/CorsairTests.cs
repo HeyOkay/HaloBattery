@@ -425,6 +425,45 @@ public sealed class CorsairTests
         Assert.Equal(96, got?.Level); Assert.False(got?.Charging); test.Complete();
     }
 
+    // Charge state 3 (charged; ckb-next's Bragi enum, as OpenMouse mouse-protocol src/corsair/bragi.ts @fbb6b751
+    // decodes it) used to be skipped like noise: the 3 s charge window ran out and the mouse showed no charging.
+    // It now reads as charging, which WithPowerState turns into full at 100 % (and leaves as charging at 99 %).
+    [Theory]
+    [InlineData(1000, 100, true)]
+    [InlineData(990, 99, false)]
+    public async Task ScimitarEliteSeChargedStateShowsChargingAndFullAtOneHundred(int raw, int level, bool full)
+    {
+        HidDeviceInfo[] infos = [Info(0x2b00, 0, 0x0001, 0x0002, "mouse"), Info(0x2b00, 1, 0xff42, 1, "bragi"), Info(0x2b00, 2, 0xff42, 2, "notice")];
+        var steps = new List<HidReplayStep> { Enumerate(infos), Open(infos[1]), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply((ushort)raw)),
+            Send(Bragi(9, 15)), Read(65, 500, BragiReply((ushort)raw)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(3)), Close() };
+        var test = new Replay(steps); var result = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((level, true, true), (result.Level.GetValueOrDefault(), result.Charging, result.ChargingKnown));
+        Assert.Equal(full, result.WithPowerState().Full);
+        test.Complete();
+    }
+
+    // A Virtuoso SE receiver (a headset) answering 3 to the charge property stays "charging unknown": only
+    // HeadsetControl's 1 = charging is sourced for it. The 3 ends the read at once instead of waiting out the window.
+    [Fact]
+    public async Task VirtuosoSeReceiverChargedStateStaysUnknown()
+    {
+        var steps = new List<HidReplayStep> { Open(Info(0x0a3e)), Read(64, 30), Send(Packet(64, 2, 9, 2, 15)), Read(65, 500, SeReply(960)),
+            Send(Packet(64, 2, 9, 2, 15)), Read(65, 500, SeReply(960)), Send(Packet(64, 2, 9, 2, 16)), Read(65, 500, SeReply(3)), Close() };
+        var test = new Replay(steps); var got = await test.Provider().QueryBragiAsync(Info(0x0a3e).Path, 7, 0x0a3e);
+        Assert.Equal(96, got?.Level); Assert.Null(got?.Charging); test.Complete();
+    }
+
+    // Documented limitation (docs/protocols.md): the charge answer names no property, so a late third level answer of
+    // 3 tenths in the charge slot is the same frame as "charged" and is taken as one.
+    [Fact]
+    public async Task LateLevelAnswerOfThreeTenthsInTheChargeSlotReadsAsCharged()
+    {
+        var steps = new List<HidReplayStep> { Open(Info(0x2b00)), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply(3)),
+            Send(Bragi(9, 15)), Read(65, 500, BragiReply(3)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(3)), Close() };
+        var test = new Replay(steps); var got = await test.Provider().QueryBragiAsync(Info(0x2b00).Path, 7, 0x2b00);
+        Assert.Equal(0, got?.Level); Assert.True(got?.Charging); test.Complete();
+    }
+
     [Fact]
     public async Task M65CableReadingDeduplicatesAndSkipsReceiverEvenWhenReceiverEnumeratedFirst()
     {

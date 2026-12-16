@@ -8,7 +8,7 @@ public sealed partial class CorsairProvider
     private static int? ParseBragiValue(byte[] frame, BragiParser parser) => parser switch
     {
         BragiParser.CableLevel => ParseBragiCable(frame), BragiParser.XtCableLevel => ParseBragiXtCable(frame),
-        BragiParser.Charge => ParseBragiCharge(frame) is bool c ? c ? 1 : 0 : null,
+        BragiParser.Charge => ParseBragiChargeState(frame) is int s ? s == 2 ? 0 : s : null,
         BragiParser.CableChargeState => ParseBragiChargeCableState(frame),
         BragiParser.XtCableCharge => ParseBragiXtCableCharge(frame) is bool c ? c ? 1 : 0 : null,
         _ => ParseBragi(frame)
@@ -60,7 +60,7 @@ public sealed partial class CorsairProvider
         if (!WriteBragi(dev, 0x10, route, pid, token)) return null;
         var parser = pid == 0x1bb5 ? BragiParser.CableChargeState : pid == 0x0a62 && route == 8 ? BragiParser.XtCableCharge : BragiParser.Charge;
         var state = AskBragi(dev, Math.Min(3, deadline - Now()), parser, token);
-        return state is null ? null : pid == 0x1bb5 ? state == 1 : state != 0;
+        return state is null ? null : pid == 0x1bb5 ? state == 1 : state == 3 && !ChargedIsCharging(pid) ? null : state != 0;
     }
     private (int Level, bool? Charging)? QueryBragi(byte[] path, double deadline, int pid, bool diagnostic, CancellationToken token)
     {
