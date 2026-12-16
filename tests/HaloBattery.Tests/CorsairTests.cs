@@ -618,6 +618,39 @@ public sealed class CorsairTests
         Assert.Equal(($"corsair:{pid:x4}", name, kind, level, charging, true, full), (status.Key, status.Name, status.Kind, status.Level, status.Charging, status.ChargingKnown, status.Full));
     }
 
+    // Review of #855 (#840's clash check with #833's slots): a slot frame names the slot, not the property, so a level
+    // of 3 tenths followed by two late 3 frames would settle as "charged" and draw a secondary slot full. The charge
+    // state equal to ANY level value read in the same exchange (also the first of two agreeing reads, 3 then 2) stays
+    // unknown; a state that differs from them keeps its meaning.
+    [Theory]
+    [InlineData(3u, 3u, 3u, false, false, false)]
+    [InlineData(2u, 2u, 2u, false, false, false)]
+    [InlineData(3u, 2u, 3u, false, false, false)]
+    [InlineData(3u, 3u, 1u, true, true, false)]
+    [InlineData(500u, 500u, 3u, true, true, true)]
+    public async Task SecondarySlotChargeAnswerEqualToALevelAnswerLeavesChargeUnknown(uint firstLevel, uint levelRaw, uint state, bool known, bool charging, bool full)
+    {
+        var info = Info(0x1bdc, 1, path: "hub"); var steps = Start(info); AddHubSlot1(steps, 780, 781, 0x1bb5);
+        Ask(steps, 8, 0x36, SlotReply(0, 0x06));
+        Ask(steps, 10, 0x0f, SlotReply(2, firstLevel)); Ask(steps, 10, 0x0f, SlotReply(2, levelRaw));
+        Ask(steps, 10, 0x10, SlotReply(2, state)); Ask(steps, 10, 0x10, SlotReply(2, state));
+        Ask(steps, 10, 0x12, SlotReply(2, 0x2b10)); Ask(steps, 10, 0x12, SlotReply(2, 0x2b10)); steps.Add(Close());
+        var test = new Replay(steps); var statuses = await test.Provider().PollAsync(); test.Complete();
+        var slot = Assert.Single(statuses, s => s.Key == "corsair:1bdc:slot2");
+        Assert.Equal((Math.Max(1, (int)levelRaw / 10), charging, known, full), (slot.Level.GetValueOrDefault(), slot.Charging, slot.ChargingKnown, slot.Full));
+    }
+
+    // The same clash on a device on its own cable (target 08): level 2 tenths, then two late 2 frames.
+    [Fact]
+    public async Task CableChargeAnswerEqualToALevelAnswerLeavesChargeUnknown()
+    {
+        var info = Info(0x1bf1, 1); var steps = Start(info);
+        Ask(steps, 8, 0x0f, SlotReply(0, 2)); Ask(steps, 8, 0x0f, SlotReply(0, 2));
+        Ask(steps, 8, 0x10, SlotReply(0, 2)); Ask(steps, 8, 0x10, SlotReply(0, 2)); steps.Add(Close());
+        var test = new Replay(steps); var status = Assert.Single(await test.Provider().PollAsync()); test.Complete();
+        Assert.Equal(("corsair:1bf1", 1, false, false, false), (status.Key, status.Level.GetValueOrDefault(), status.Charging, status.ChargingKnown, status.Full));
+    }
+
     [Fact]
     public async Task BragiConfirmationComparesDisplayedPercentAndClosesItsOnlyHandle()
     {

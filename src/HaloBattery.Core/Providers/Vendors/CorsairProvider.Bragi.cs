@@ -148,12 +148,14 @@ public sealed partial class CorsairProvider
     }
     /// <summary>Up to three reads until two in a row are valid and agree.</summary>
     /// <param name="known">The value settled at the last poll; a first read that matches it settles at once.</param>
-    private (SlotRead State, uint Value) BragiSettled(IHidDevice dev, int target, int prop, int pid, Func<uint, bool> valid, Func<uint, uint, bool> same, CancellationToken token, uint? known = null)
+    /// <param name="seen">Collects every value read, valid or not (the level reads, for the charge clash check).</param>
+    private (SlotRead State, uint Value) BragiSettled(IHidDevice dev, int target, int prop, int pid, Func<uint, bool> valid, Func<uint, uint, bool> same, CancellationToken token, uint? known = null, List<uint>? seen = null)
     {
         uint? before = known;
         for (int i = 0; i < 3; i++)
         {
             if (BragiGet(dev, target, prop, pid, token) is not uint now) return (SlotRead.Absent, 0);
+            seen?.Add(now);
             if (valid(now) && before is uint b && same(b, now)) return (SlotRead.Settled, now);
             before = valid(now) ? now : null;
         }
@@ -171,13 +173,20 @@ public sealed partial class CorsairProvider
     }
     /// <summary>Level (whole percent, at least 1) and charge state of the device answering for <paramref name="target"/>;
     /// null when nobody answered; Level null when it answered without two agreeing levels.</summary>
+    /// <remarks>The slot frame names the slot but not the property, so a late level answer of 1-3 tenths can settle as a
+    /// charge state. As on slot 1 (<see cref="BragiCharge"/>), a state equal to any level value read in this exchange is
+    /// left unknown (#840's clash check, carried to the other slots and the cables).</remarks>
     private (int? Level, int Raw, int? State)? BragiBattery(IHidDevice dev, int target, int pid, CancellationToken token)
     {
-        var level = BragiSettled(dev, target, 0x0f, pid, v => v is >= 1 and <= 1000, (a, b) => Math.Abs((long)a - b) <= 10, token);
+        var levels = new List<uint>();
+        var level = BragiSettled(dev, target, 0x0f, pid, v => v is >= 1 and <= 1000, (a, b) => Math.Abs((long)a - b) <= 10, token, seen: levels);
         if (level.State == SlotRead.Absent) return null;
         if (level.State == SlotRead.Unsettled) return (null, 0, null);
         var state = BragiSettled(dev, target, 0x10, pid, v => v is >= 1 and <= 3, (a, b) => a == b, token);
-        return (Math.Max(1, (int)level.Value / 10), (int)level.Value, state.State == SlotRead.Settled ? (int)state.Value : null);
+        int? charge = state.State == SlotRead.Settled ? (int)state.Value : null;
+        if (charge is int c && levels.Contains((uint)c))
+        { Note($"  {target:x2}: the charge answer ({c}) is the same frame as a level answer - charging left unknown"); charge = null; }
+        return (Math.Max(1, (int)level.Value / 10), (int)level.Value, charge);
     }
     private static DeviceStatus SlotStatus(string key, string name, string kind, int? level, int? state, string source) =>
         new(key, name, level, state is 1 or 3, true, source, Kind: kind, ChargingKnown: state is not null, Full: state == 3);
