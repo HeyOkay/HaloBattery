@@ -38,6 +38,65 @@ internal readonly record struct WidgetTaskbar(nint Shell, int Right, int Top, in
         frame.Left <= screen.Left && frame.Top <= screen.Top &&
         frame.Right >= screen.Right && frame.Bottom >= screen.Bottom;
 
+    internal bool IsTrayTip(RECT bounds)
+    {
+        int margin = (int)(32 * Dpi / 96);
+        return bounds.Width > 0 && bounds.Width <= 720 * Dpi / 96 &&
+            bounds.Height > 0 && bounds.Height <= 160 * Dpi / 96 &&
+            bounds.Right >= Right && bounds.Left <= Right + 1024 * Dpi / 96 &&
+            (Math.Abs(bounds.Bottom - Top) <= margin || Math.Abs(bounds.Top - Top - Height) <= margin);
+    }
+
+    internal bool HasTrayTip()
+    {
+        GetWindowThreadProcessId(Shell, out uint explorer);
+        return explorer != 0 && (HasTrayTip("Xaml_WindowedPopupClass", explorer) ||
+            HasTrayTip("tooltips_class32", explorer));
+    }
+
+    // The widget is a non-activating child of Shell_TrayWnd. Explorer's
+    // outside-click handling treats it as part of the notification area.
+    internal nint ActiveOverflow()
+    {
+        nint overflow = GetForegroundWindow();
+        if (overflow == 0 || overflow != FindWindowW("TopLevelWindowForOverflowXamlIsland", null) ||
+            !IsWindowVisible(overflow) || ReadDwmInt(overflow, 14) != 0) return 0;
+        GetWindowThreadProcessId(Shell, out uint explorer);
+        GetWindowThreadProcessId(overflow, out uint owner);
+        return explorer != 0 && owner == explorer ? overflow : 0;
+    }
+
+    internal static nint InputPicker()
+    {
+        nint shell = FindWindowW("Shell_TrayWnd", null);
+        if (shell == 0 || GetWindowThreadProcessId(shell, out uint explorer) == 0) return 0;
+        nint picker = 0;
+        while ((picker = FindWindowExW(0, picker, "Shell_InputSwitchTopLevelWindow", null)) != 0)
+        {
+            GetWindowThreadProcessId(picker, out uint pid);
+            if (pid == explorer && IsWindowVisible(picker) && ReadDwmInt(picker, 14) == 0) return picker;
+        }
+        return 0;
+    }
+
+    internal bool IsOverflowAnchor(RECT button, RECT flyout) =>
+        Math.Abs(button.Left - Right) <= 2 && button.Width > 0 && button.Width <= Height &&
+        button.Top >= Top && button.Bottom <= Top + Height && button.Height > 0 &&
+        flyout.Width > 0 && flyout.Height > 0 && flyout.Bottom <= Top + Height &&
+        flyout.Bottom >= Top - Height && button.Contains(flyout.Left + flyout.Width / 2, button.Top);
+
+    private bool HasTrayTip(string className, uint explorer)
+    {
+        nint tip = 0;
+        while ((tip = FindWindowExW(0, tip, className, null)) != 0)
+        {
+            if (!IsWindowVisible(tip)) continue;
+            GetWindowThreadProcessId(tip, out uint pid);
+            if (pid == explorer && IsTrayTip(Bounds(tip)) && ReadDwmInt(tip, 14) == 0) return true;
+        }
+        return false;
+    }
+
     private static unsafe bool Desktop(nint window)
     {
         char* buffer = stackalloc char[64];

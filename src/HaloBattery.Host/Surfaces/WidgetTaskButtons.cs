@@ -22,7 +22,20 @@ internal static unsafe class WidgetTaskButtons
         if (obj != 0) ((delegate* unmanaged[Stdcall]<nint, uint>)Method(obj, 2))(obj);
     }
 
-    internal static int? RightEdge(WidgetTaskbar bar)
+    internal static int? RightEdge(WidgetTaskbar bar) => QueryButtons(bar, 0, 0);
+
+    internal static void CollapseOverflow(WidgetTaskbar bar)
+    {
+        nint overflow = bar.ActiveOverflow();
+        if (overflow == 0) return;
+        long started = Environment.TickCount64;
+        _ = Task.Run(() =>
+        {
+            if (bar.ActiveOverflow() == overflow) QueryButtons(bar, overflow, started);
+        });
+    }
+
+    private static int? QueryButtons(WidgetTaskbar bar, nint overflow, long started)
     {
         if (CoInitializeEx(0, 0) < 0) return null;
         nint client = 0, root = 0, condition = 0, matches = 0, button = 0, text = 0;
@@ -34,7 +47,7 @@ internal static unsafe class WidgetTaskButtons
             var fromHandle = (delegate* unmanaged[Stdcall]<nint, nint, nint*, int>)Method(client, 6);
             if (fromHandle(client, bar.Shell, &root) < 0 || root == 0) return null;
 
-            text = Marshal.StringToBSTR("Taskbar.TaskListButtonAutomationPeer");
+            text = Marshal.StringToBSTR(overflow == 0 ? "Taskbar.TaskListButtonAutomationPeer" : "SystemTray.NormalButton");
             var byProperty = (delegate* unmanaged[Stdcall]<nint, int, Variant, nint*, int>)Method(client, 23);
             if (byProperty(client, 30012, new Variant { Type = 8, Text = text }, &condition) < 0 || condition == 0)
                 return null;
@@ -53,7 +66,14 @@ internal static unsafe class WidgetTaskButtons
                 var bounds = (delegate* unmanaged[Stdcall]<nint, RECT*, int>)Method(button, 43);
                 if (bounds(button, &rect) >= 0 && rect.Width > 0 && rect.Right > 0 &&
                     rect.Top < bar.Top + bar.Height && rect.Bottom > bar.Top)
-                    return Math.Min(bar.Right, rect.Right);
+                {
+                    if (overflow == 0) return Math.Min(bar.Right, rect.Right);
+                    if (bar.IsOverflowAnchor(rect, Bounds(overflow)))
+                    {
+                        InvokeChevron(bar, button, overflow, started);
+                        return null;
+                    }
+                }
                 Release(button);
                 button = 0;
             }
@@ -68,6 +88,28 @@ internal static unsafe class WidgetTaskButtons
             Release(client);
             if (text != 0) Marshal.FreeBSTR(text);
             CoUninitialize();
+        }
+    }
+
+    // Explorer exposes the chevron as an Invoke button, not ExpandCollapse.
+    // Never toggle it after a focus change or a slow provider call.
+    private static void InvokeChevron(WidgetTaskbar bar, nint button, nint overflow, long started)
+    {
+        nint pattern = 0, id = 0;
+        try
+        {
+            var automationId = (delegate* unmanaged[Stdcall]<nint, nint*, int>)Method(button, 29);
+            if (automationId(button, &id) < 0 || id == 0 || Marshal.PtrToStringBSTR(id) != "SystemTrayIcon") return;
+            Guid iid = new("fb377fbe-8ea6-46d5-9c73-6499642d3059"); // IUIAutomationInvokePattern
+            var getPattern = (delegate* unmanaged[Stdcall]<nint, int, Guid*, nint*, int>)Method(button, 14);
+            if (getPattern(button, 10000, &iid, &pattern) < 0 || pattern == 0 ||
+                Environment.TickCount64 - started > 250 || bar.ActiveOverflow() != overflow) return;
+            ((delegate* unmanaged[Stdcall]<nint, int>)Method(pattern, 3))(pattern);
+        }
+        finally
+        {
+            Release(pattern);
+            if (id != 0) Marshal.FreeBSTR(id);
         }
     }
 
