@@ -375,6 +375,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [SKN Qinglong](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [SONiX wireless keyboard dongles](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Spade65](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [SteelSeries Apex Pro TKL Wireless](protocols.md#steelseries-apex-pro-tkl-wireless) | 2.4 GHz receiver; USB cable | Reported | Verified | Level on the receiver and charging on the cable confirmed. |
 | [URX Core75](protocols.md#urx-core75-24-ghz) | 2.4 GHz receiver | Not reported | Verified | Battery level only; EVO75 is not supported by this reader. |
 | [VGN N75 PRO](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Partial | Earlier level confirmation; one active ATK or VGN keyboard at a time. |
 | [Vortex NS75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |

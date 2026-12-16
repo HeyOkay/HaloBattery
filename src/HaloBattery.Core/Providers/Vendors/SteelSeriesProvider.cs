@@ -14,12 +14,14 @@ public sealed partial class SteelSeriesProvider : IDeviceProvider
     private readonly SemaphoreSlim pollGate = new(1, 1);
     private readonly List<string> diagnostics = [];
     private readonly Dictionary<ushort, byte[]> classicPaths = [];
+    private readonly IHyperXSessionFactory sessions;
     public string Name => "steelseries";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public SteelSeriesProvider(IHidTransport transport, IClock? clock = null, bool? nativeWriteErrorsAsNegative = null,
-        TimeSpan? timeout = null, Func<byte[], CancellationToken, Task<byte[]?>>? readOverride = null)
+        TimeSpan? timeout = null, Func<byte[], CancellationToken, Task<byte[]?>>? readOverride = null, IHyperXSessionFactory? sessions = null)
     {
         ArgumentNullException.ThrowIfNull(transport); this.transport = transport; this.clock = clock ?? new SystemClock();
+        this.sessions = sessions ?? NativeHyperXSessionFactory.FromTransport(transport);
         timeoutSeconds = (timeout ?? TimeSpan.FromSeconds(1)).TotalSeconds;
         this.nativeWriteErrorsAsNegative = nativeWriteErrorsAsNegative ?? transport is HidApiNative;
         this.readOverride = readOverride;
@@ -83,6 +85,20 @@ public sealed partial class SteelSeriesProvider : IDeviceProvider
         foreach (ushort pid in infos.Select(d => d.ProductId).Distinct().Order())
         {
             token.ThrowIfCancellationRequested();
+            if (ApexCables.Values.Contains(pid) && !infos.Any(d => ApexCables.TryGetValue(d.ProductId, out ushort c) && c == pid))
+            {
+                // only the cable is plugged in: read it under its receiver's icon
+                ushort rx = ApexCables.First(item => item.Value == pid).Key;
+                if (PollApex(rx, [], infos.Where(d => d.ProductId == pid).ToArray(), token) is { } wired) output.Add(wired);
+                continue;
+            }
+            if (ApexCables.Values.Contains(pid)) continue;   // read together with its receiver
+            if (ApexKeyboards.ContainsKey(pid))
+            {
+                ushort cableId = ApexCables.GetValueOrDefault(pid);
+                if (PollApex(pid, infos.Where(d => d.ProductId == pid).ToArray(), infos.Where(d => cableId != 0 && d.ProductId == cableId).ToArray(), token) is { } apex) output.Add(apex);
+                continue;
+            }
             if (!MouseModels.ContainsKey(pid) && !Models.ContainsKey(pid)) continue;
             var d = Pick(infos.Where(d => d.ProductId == pid).ToArray()); if (d is null) continue;
             if (MouseModels.TryGetValue(pid, out var mouse))
