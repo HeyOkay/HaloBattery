@@ -274,7 +274,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Ninjutso Sora V3](protocols.md#ninjutso-sora-v3-093aeb02) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Ninjutso Ten / Ten Air](protocols.md#ninjutso-ten-and-ten-air) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [NZXT Lift Elite Wireless](protocols.md#nzxt-lift-elite-wireless-1e712101) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
-| [PowerColor ALPHYN AM10](protocols.md#powercolor-alphyn-am10) | 2.4 GHz receiver | Reported | Unverified |  |
+| [PowerColor ALPHYN AM10](protocols.md#powercolor-alphyn-am10) | 2.4 GHz receiver | Reported | Verified | Level and charging confirmed on the receiver. |
 | [Press Play ICARUS V2 Nearlink](protocols.md#press-play) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Pulsar eS X2](protocols.md#pulsar-es-xlite-and-es-x2-es-link-dongle) | eS LINK dongle; USB cable | Reported | Unverified | Same protocol as the VAXEE mice. |
 | [Pulsar eS Xlite](protocols.md#pulsar-es-xlite-and-es-x2-es-link-dongle) | eS LINK dongle; USB cable | Reported | Verified | Level matches Pulsar's web driver on the dongle; charging shows on the cable. |

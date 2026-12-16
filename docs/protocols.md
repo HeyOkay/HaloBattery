@@ -2384,7 +2384,9 @@ Reply: `c0 0a 09 00 00 <level> <charging> 00 <lo> <hi>`, zero-filled to 64 bytes
 - Keystone showing 100 %, not charging: `c0 0a 09 00 00 64 00 00 32 10` (4146).
 - Keystone showing 100 % with the charging cable plugged in: `c0 0a 09 00 00 64 01 00 dd 0f` (4061).
 
-Unknown: both captures show 100 %, so byte 5 being the level is inferred from Keystone showing 100; no other level has been seen, nor the reply while the mouse is off or asleep. A level byte of 0 or above 100 is therefore treated as no reading, and a charging byte other than 0 or 1 keeps the level with charging unknown. When the receiver is present but no level comes back, the last level stays greyed for 5 minutes. The reader's Diagnostics lines show the collection, how many stale reports were drained, the first 12 bytes of every frame read, and the decoded level, charging byte and voltage. **Unverified in this app.**
+Unknown: both captures show 100 %, so byte 5 being the level is inferred from Keystone showing 100; no other level has been seen, nor the reply while the mouse is off or asleep. A level byte of 0 or above 100 is therefore treated as no reading, and a charging byte other than 0 or 1 keeps the level with charging unknown. When the receiver is present but no level comes back, the last level stays greyed for 5 minutes. The reader's Diagnostics lines show the collection, how many stale reports were drained, the first 12 bytes of every frame read, and the decoded level, charging byte and voltage.
+
+**Confirmed on hardware** by the #792 reporter with test build 3: Halo and Keystone both showed 80 %, and charging showed with the cable in. A later Diagnostics file has `c0 0a 09 00 00 5a 00 00 d0 0f` = 90 %, 4048 mV. With the cable plugged into the PC the receiver once answered `c0 0a 03 00 ec fa 0a ...` instead: a shorter frame (byte 2 `03`) with no battery fields, so Halo kept the last level greyed. Its meaning is unknown.
 
 ### MSI VERSA 300 ELITE, Clutch GM31 / GM41
 

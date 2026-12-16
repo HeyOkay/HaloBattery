@@ -406,6 +406,26 @@ public sealed class Device792PowerColorAm10Tests
         Assert.Empty(await provider.PollAsync());
     }
 
+    // #792, the reporter's fourth Diagnostics (cable plugged into the PC, 90 % a moment earlier): the
+    // receiver answered c0 0a with a short 03 frame, not the 09 battery frame. It carries no level, so
+    // the last one stays greyed, as for a silent mouse, and the next battery frame shows it again.
+    [Fact]
+    public async Task TheShortFrameSeenWhileChargingFromThePcKeepsTheLastLevelGreyed()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps);
+        var reply = Battery(90, 1);
+        hid.Devices[Status] = new Receiver(clock, _ => [reply]);
+        var provider = Provider(hid, caps, clock);
+        var first = Assert.Single(await provider.PollAsync()); Assert.Equal((90, true), (first.Level.GetValueOrDefault(), first.Charging));
+        reply = Frame("c0 0a 03 00 ec fa 0a"); clock.Now = 15;
+        var held = Assert.Single(await provider.PollAsync());
+        Assert.Equal((90, false, true), (held.Level.GetValueOrDefault(), held.Online, held.Asleep));
+        Assert.Contains(provider.Diagnostics, line => line.Contains("reply: c0 0a 03 00 ec fa 0a", StringComparison.Ordinal));
+        reply = Battery(91, 1); clock.Now = 30;
+        var back = Assert.Single(await provider.PollAsync());
+        Assert.Equal((91, true, true), (back.Level.GetValueOrDefault(), back.Online, back.Charging));
+    }
+
     [Fact]
     public async Task AZeroLevelAfterAReadingIsHeldLikeSleep()
     {
