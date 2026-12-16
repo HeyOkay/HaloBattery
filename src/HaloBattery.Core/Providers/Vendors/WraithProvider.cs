@@ -141,7 +141,7 @@ public sealed class WraithProvider : IDeviceProvider
         finally { foreach (var reader in readers) Close(reader); Close(command); }
     }
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => Poll(cancellationToken), cancellationToken);
-    /// <summary>Which physical receiver (or cable) a collection belongs to: in a Windows HID path
+    /// <summary>Which USB interface of which receiver (or cable) a collection belongs to: in a Windows HID path
     /// (<c>\\?\hid#vid_..&amp;pid_..&amp;mi_..&amp;col..#&lt;instance&gt;&amp;&lt;collection&gt;#{guid}</c>) the instance without its last
     /// field, which every collection of one USB interface shares. A path of another shape stands for itself.</summary>
     public static string ReceiverOf(byte[] path)
@@ -150,14 +150,31 @@ public sealed class WraithProvider : IDeviceProvider
         if (parts.Length < 3) return text;
         int cut = parts[2].LastIndexOf('&'); return cut > 0 ? parts[2][..cut] : parts[2];
     }
-    /// <summary>Null while the FF05 collections of one id can belong to only one physical device (every USB
-    /// interface number carries one instance: a device spreading its collections over two interfaces is still
-    /// one device); otherwise the collections grouped by instance (KeyOf, not this order, decides the keys).</summary>
-    private static IGrouping<string, HidDeviceInfo>[]? ReceiverGroups(IReadOnlyList<HidDeviceInfo> entries)
+    private sealed record ReceiverGroup(string Receiver, string? Parent, List<HidDeviceInfo> Members);
+    /// <summary>The FF05 collections of one id, one group per physical receiver (follow-up review on #842). Collections
+    /// of one USB interface share the instance in their HID path and always belong together. Collections on different
+    /// interfaces are joined only when IHidTransport.PhysicalParentOf names the same USB device for both: interface
+    /// numbers prove nothing (A's collections on interface 1 and B's on interface 2 look like one device). An
+    /// interface whose USB device is unknown stays a group of its own, so one receiver's identity never labels
+    /// another's status; a device spreading its collections over two interfaces then shows its name without a
+    /// level rather than a guessed one. A group is named by its USB device's instance (the last part of the id:
+    /// serial number or port), else by its HID instance; KeyOf, not this order, decides the keys.</summary>
+    private List<ReceiverGroup> ReceiverGroups(IEnumerable<HidDeviceInfo> ff05, CancellationToken token)
     {
-        bool several = entries.Where(d => d.UsagePage == 0xff05).GroupBy(d => d.InterfaceNumber)
-            .Any(g => g.Select(d => ReceiverOf(d.Path)).Distinct(StringComparer.Ordinal).Count() > 1);
-        return several ? entries.GroupBy(d => ReceiverOf(d.Path), StringComparer.Ordinal).ToArray() : null;
+        var groups = new List<ReceiverGroup>();
+        foreach (var instance in ff05.GroupBy(d => ReceiverOf(d.Path), StringComparer.Ordinal))
+        {
+            string? parent = null;
+            foreach (var d in instance)
+            {
+                token.ThrowIfCancellationRequested(); parent = transport.PhysicalParentOf(d.Path); token.ThrowIfCancellationRequested();
+                if (parent is not null) break;
+            }
+            if (parent is not null && groups.FirstOrDefault(g => string.Equals(g.Parent, parent, StringComparison.OrdinalIgnoreCase)) is { } same)
+            { same.Members.AddRange(instance); continue; }
+            groups.Add(new(parent is null ? instance.Key : parent[(parent.LastIndexOf('\\') + 1)..].ToLowerInvariant(), parent, [.. instance]));
+        }
+        return groups;
     }
     // Keys follow the receiver, never its place in the list (review on #842, same rule as the Stinger 2 on #788):
     // per icon key one receiver holds the plain key, so a single device keeps the key it always had, and every other
@@ -190,20 +207,22 @@ public sealed class WraithProvider : IDeviceProvider
             // Wraith and INCOTT receivers share these ids (review on #842): with two physical receivers the identity
             // and the pushed status must come from the same one, so each is probed, asked and listened to on its own
             // collections only. One receiver keeps reading all collections of its id together, as before.
-            if (ReceiverGroups(entries) is not { } receivers)
+            var receivers = ReceiverGroups(entries.Where(d => d.UsagePage == 0xff05), token);
+            if (receivers.Count == 1)
             {
                 if (Probe(colls, token) is not int model) continue;
-                models[pid] = model; read.Add((pid, ReceiverOf(colls[^1].Path), model, await ReadStatus(entries, colls, pid == Cable, token).ConfigureAwait(false)));
+                models[pid] = model; read.Add((pid, receivers[0].Receiver, model, await ReadStatus(entries, colls, pid == Cable, token).ConfigureAwait(false)));
                 continue;
             }
-            diagnostics.Add($"pid {pid:x4}: {receivers.Length} receivers, each read on its own");
+            diagnostics.Add($"pid {pid:x4}: {receivers.Count} receivers, each read on its own");
+            if (receivers.Any(r => r.Parent is null)) diagnostics.Add("  USB device unknown for some interfaces: their collections are not combined with another interface's");
             foreach (var receiver in receivers)
             {
-                var own = colls.Where(d => ReceiverOf(d.Path) == receiver.Key).ToArray();
+                var own = colls.Where(receiver.Members.Contains).ToArray();
                 if (own.Length == 0) continue;
-                diagnostics.Add($"  receiver {receiver.Key}");
+                diagnostics.Add($"  receiver {receiver.Receiver}");
                 if (Probe(own, token) is not int model) continue;
-                models[pid] = model; read.Add((pid, receiver.Key, model, await ReadStatus(receiver.ToArray(), own, pid == Cable, token).ConfigureAwait(false)));
+                models[pid] = model; read.Add((pid, receiver.Receiver, model, await ReadStatus(receiver.Members, own, pid == Cable, token).ConfigureAwait(false)));
             }
         }
         token.ThrowIfCancellationRequested(); var output = new List<DeviceStatus>();

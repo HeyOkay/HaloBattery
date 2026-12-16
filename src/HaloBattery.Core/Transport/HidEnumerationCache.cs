@@ -273,6 +273,7 @@ public sealed class HidEnumerationCache(IHidTransport? inner = null, IHidPresenc
     private static HidDeviceInfo[] Filter(HidDeviceInfo[] devices, ushort productId) => devices.Where(device => productId == 0 || device.ProductId == productId).Select(Clone).ToArray();
     public IHidDevice OpenPath(byte[] path) => inner.OpenPath(path);
     public IHidOutputReportChannel? OpenOutputReportChannel(byte[] path) => inner.OpenOutputReportChannel(path);
+    public string? PhysicalParentOf(byte[] path) => inner.PhysicalParentOf(path);
     public IReadOnlySet<string>? InterfacePaths()
     {
         lock (presenceGate) return presence.InterfacePaths();
