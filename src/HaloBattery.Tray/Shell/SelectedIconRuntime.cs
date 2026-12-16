@@ -33,6 +33,7 @@ internal sealed class SelectedIconRuntime : IDisposable
         found=new(glyph,name);assets[id]=found;return found;
     }
     internal CustomIconSelection Selection(string id) {var asset=Load(id);return new(id,asset.Name.Length>0?asset.Name:id,asset.Glyph is not null);}
+    internal VerifiedPreviewGlyphData? Glyph(string id) => Load(id).Glyph;
     internal bool Available(string id)=>Load(id).Glyph is not null;
     internal SafeHIcon Render(IconRenderOptions options,string id)=>SafeHIcon.Create(renderer.Render(options,Load(id).Glyph));
     internal SafeHIcon[] Frames(IconRenderOptions options,string id)

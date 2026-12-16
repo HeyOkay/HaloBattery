@@ -40,8 +40,12 @@ public sealed class DiagnosticsContext
     public IReadOnlyList<string>? RecentLogLines { get; init; }
 }
 
-public static class DiagnosticsReport
+public static partial class DiagnosticsReport
 {
+    // Device keys can also occur in settings, history and recent log lines.
+    [System.Text.RegularExpressions.GeneratedRegex(@"huawei:[0-9a-fA-F]{8}([0-9a-fA-F]{2})([0-9a-fA-F]{2})")]
+    private static partial System.Text.RegularExpressions.Regex HuaweiKey();
+
     public static string Generate(DiagnosticsContext c)
     {
         var localizer = new Localizer();
@@ -148,7 +152,7 @@ public static class DiagnosticsReport
             lines.AddRange(c.RecentLogLines.TakeLast(120).Select(l => l.TrimEnd('\n')));
         }
 
-        return string.Join("\n", lines);
+        return HuaweiKey().Replace(string.Join("\n", lines), "huawei:xx:xx:xx:xx:$1:$2");
     }
 
     public static IReadOnlyList<string> DumpHid(DiagnosticsContext c)

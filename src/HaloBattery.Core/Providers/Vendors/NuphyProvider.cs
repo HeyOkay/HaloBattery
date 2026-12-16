@@ -16,6 +16,10 @@ namespace HaloBattery.Core.Providers.Vendors;
 // after 35 s. Protocol and hardware evidence: BatteryHub 1.1.1 docs/nuphy.md and
 // docs/nuphy-halo96-v2.md (GPL-3.0-or-later; protocol reference only), based on NuPhyIO's
 // SDK and a Halo96 V2 capture.
+// Kick75 IO 2.4 GHz dongle (19f5:2620): the same WH80 query on its interface 3 0001:0000
+// collection. Clean-room port (protocol reference only, no code copied) of BatteryHub 1.1.4
+// src/drivers/nuphy.cpp + autodetect.cpp at 1f964ae1 (GPL-3.0), where only an autodetect test
+// covers it (66 %); neither BatteryHub nor Halo has tested it on hardware.
 public sealed class NuphyHalo96Frame
 {
     public const int Start = 0, ChargingPrefix = 1, High = 2, Low = 3, Release = 4;
@@ -117,7 +121,7 @@ public sealed class NuphyHalo96Reader : INuphyHalo96Reader
 
 public sealed class NuphyProvider : IDeviceProvider, IDisposable
 {
-    public const ushort VendorId = 0x19f5, Wh80ProductId = 0xa011, Halo96ProductId = 0x3247;
+    public const ushort VendorId = 0x19f5, Wh80ProductId = 0xa011, Halo96ProductId = 0x3247, Kick75IoProductId = 0x2620;
     public static ReadOnlySpan<byte> Wh80Request => [0x55, 0x05, 0x00, 0x00, 0x01, 0x20, 0x00, 0x00];
     public const int Wh80ReportLength = 64;
     public const double Wh80DeadlineSeconds = 0.4;
@@ -182,19 +186,25 @@ public sealed class NuphyProvider : IDeviceProvider, IDisposable
 
     private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
 
-    private DeviceStatus? Wh80(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token)
+    private DeviceStatus? Wh80(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token) =>
+        NuphyIo(infos, Wh80ProductId, 1, "WH80", "nuphy:wh80", "NuPhy WH80", token);
+
+    private DeviceStatus? Kick75Io(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token) =>
+        NuphyIo(infos, Kick75IoProductId, 3, "Kick75 IO", "nuphy:kick75io", "NuPhy Kick75", token);
+
+    private DeviceStatus? NuphyIo(IReadOnlyList<HidDeviceInfo> infos, ushort productId, int iface, string label, string key, string displayName, CancellationToken token)
     {
-        var mine = infos.Where(d => d.ProductId == Wh80ProductId).ToArray();
+        var mine = infos.Where(d => d.ProductId == productId).ToArray();
         if (mine.Length == 0) return null;
-        var picked = mine.FirstOrDefault(d => d.InterfaceNumber == 1 && d.UsagePage == 0x0001 && d.Usage == 0x0000);
+        var picked = mine.FirstOrDefault(d => d.InterfaceNumber == iface && d.UsagePage == 0x0001 && d.Usage == 0x0000);
         if (picked is null)
         {
-            diagnostics.Add($"[NuPhy] WH80: no interface 1 0001:0000 collection among {mine.Length}; not queried");
+            diagnostics.Add($"[NuPhy] {label}: no interface {iface} 0001:0000 collection among {mine.Length}; not queried");
             return null;
         }
         IHidDevice dev;
         try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(picked.Path); token.ThrowIfCancellationRequested(); }
-        catch (Exception e) when (IsIo(e)) { diagnostics.Add("[NuPhy] WH80 open: " + e.Message); return null; }
+        catch (Exception e) when (IsIo(e)) { diagnostics.Add($"[NuPhy] {label} open: " + e.Message); return null; }
         try
         {
             for (int i = 0; i < 4; i++) { token.ThrowIfCancellationRequested(); if (dev.Read(Wh80ReportLength, 30).Length == 0) break; }
@@ -205,17 +215,17 @@ public sealed class NuphyProvider : IDeviceProvider, IDisposable
             {
                 token.ThrowIfCancellationRequested(); byte[] r;
                 try { r = dev.Read(Wh80ReportLength, 100); }
-                catch (Exception e) when (IsIo(e)) { diagnostics.Add("[NuPhy] WH80 read: " + e.Message); return null; }
+                catch (Exception e) when (IsIo(e)) { diagnostics.Add($"[NuPhy] {label} read: " + e.Message); return null; }
                 token.ThrowIfCancellationRequested();
                 if (r.Length == 0) continue;
-                diagnostics.Add("[NuPhy] WH80 reply: " + VendorHid.Hex(r, 12));
+                diagnostics.Add($"[NuPhy] {label} reply: " + VendorHid.Hex(r, 12));
                 if (ParseWh80(r) is not { } parsed) continue;
-                return new("nuphy:wh80", "NuPhy WH80", parsed.Level, parsed.Charging, true, Name, Kind: "keyboard");
+                return new(key, displayName, parsed.Level, parsed.Charging, true, Name, Kind: "keyboard", Via: productId == Kick75IoProductId ? "2.4 GHz receiver" : "");
             }
-            diagnostics.Add("[NuPhy] WH80: no battery reply");
+            diagnostics.Add($"[NuPhy] {label}: no battery reply");
             return null;
         }
-        catch (Exception e) when (IsIo(e)) { diagnostics.Add("[NuPhy] WH80 query: " + e.Message); return null; }
+        catch (Exception e) when (IsIo(e)) { diagnostics.Add($"[NuPhy] {label} query: " + e.Message); return null; }
         finally { try { dev.Dispose(); } catch { } }
     }
 
@@ -266,6 +276,7 @@ public sealed class NuphyProvider : IDeviceProvider, IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             var output = new List<DeviceStatus>();
             if (Wh80(infos, cancellationToken) is { } wh80) output.Add(wh80);
+            if (Kick75Io(infos, cancellationToken) is { } kick75) output.Add(kick75);
             cancellationToken.ThrowIfCancellationRequested();
             if (Halo96(infos) is { } halo) output.Add(halo);
             return output;

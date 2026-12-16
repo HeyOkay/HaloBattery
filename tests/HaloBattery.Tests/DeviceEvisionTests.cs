@@ -90,6 +90,30 @@ public sealed class DeviceEvisionTests
         Assert.Equal(new byte[] { 0x1A, 0x03, 0x00, 0x00, 0x55 }, dev.Writes[0][3..8]);
     }
 
+    // ENDORFY Celeris 1800 (BatteryHub 1.1.4 endorfy.cpp @ 1f964ae1): seq frame with flag 00 on its
+    // 64-byte FF1C:0092 receiver collection; the reply is built from BatteryHub's parser (bytes 4..7
+    // zero, level at 8, charge state at 9), as BatteryHub has no Celeris frame in its tests.
+    [Fact]
+    public async Task TheCeleris1800ReceiverIsAKeyboardAndUsesFlagZero()
+    {
+        var (provider, hid) = Reader(new ReceiverClock(), Entry(0x3738, 0x00BB, iface: 2));
+        var reply = SeqReply(1, 63, 1); reply[4] = 0x00;
+        var dev = new ScriptedHidDevice(reply); hid.Next.Enqueue(dev);
+        var res = await provider.PollAsync();
+        Assert.Equal(new[] { ("evision:3738:00bb", "ENDORFY Celeris 1800", (int?)63, true, "keyboard") }, res.Select(s => (s.Key, s.Name, s.Level, s.Charging, s.Kind)));
+        Assert.Equal(new byte[] { 0x04, 0x01, 0x00, 0x1A, 0x00 }, dev.Writes[0][..5]);
+        Assert.Equal(64, dev.Writes[0].Length);
+        Assert.Equal(["path-3738-00bb"], hid.Opened);
+    }
+
+    [Fact]
+    public async Task TheEndorfyViroHeadsetIdIsNotOpenedByTheEvisionReader()
+    {
+        var (provider, hid) = Reader(new ReceiverClock(), Entry(0x3738, 0x0072, iface: 3));
+        Assert.Empty(await provider.PollAsync());
+        Assert.Empty(hid.Opened);
+    }
+
     [Fact]
     public async Task AnotherCollectionIsNotOpened()
     {

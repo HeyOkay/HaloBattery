@@ -5,7 +5,9 @@ using System.Text.RegularExpressions;
 namespace HaloBattery.Core.Transport;
 
 // ChargeState: System.Devices.ChargingState where Windows exposes it on the node (#608).
-public sealed record BluetoothNode(string InstanceId, string? Name, string Status, object? Battery, bool? Connected, object? ChargeState = null);
+// ContainerId: DEVPKEY_Device_ContainerId, the physical device Windows groups the node under (#774).
+public sealed record BluetoothNode(string InstanceId, string? Name, string Status, object? Battery, bool? Connected, object? ChargeState = null,
+    Guid? ContainerId = null);
 public sealed record BluetoothConnection(string Address, bool? Connected, string? Name = null, uint? Class = null, bool LowEnergy = false, bool Error = false)
 {
     public string? NativeError { get; init; }

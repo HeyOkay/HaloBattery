@@ -12,7 +12,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 // ATK N9 Pro local equivalent of pyserial's serial.tools.list_ports (Windows) and
 // serial.Serial, as providers/atk_n9.py uses them (#604). Discovery reads present
 // Ports/Modem-class metadata only: no port is opened while listing, and Open refuses
-// any port that is not the ATK N9 Pro receiver (373b:11cb) at that moment.
+// any port that is not an ATK N9 Pro / N9 Ultra receiver or cable at that moment.
 public sealed record AtkN9SerialPort(string Device, ushort? Vid, ushort? Pid, string? SerialNumber);
 public interface IAtkN9SerialConnection : IDisposable
 {
@@ -49,8 +49,8 @@ public sealed class AtkN9SerialTransport : IAtkN9SerialTransport
     public IAtkN9SerialConnection Open(string device, int baudRate, int readTimeoutMilliseconds, int writeTimeoutMilliseconds)
     {
         // Recheck identity immediately before activation, including direct callers of this adapter.
-        if (!discovery.Ports().Any(p => p.Vid == AtkN9Provider.VendorId && p.Pid == AtkN9Provider.ProductId && string.Equals(p.Device, device, StringComparison.OrdinalIgnoreCase)))
-            throw new IOException("Not an ATK N9 Pro serial port.");
+        if (!discovery.Ports().Any(p => AtkN9Provider.IsSerialProduct(p.Vid, p.Pid) && string.Equals(p.Device, device, StringComparison.OrdinalIgnoreCase)))
+            throw new IOException("Not an ATK N9 Pro or N9 Ultra serial port.");
         return open(device, baudRate, readTimeoutMilliseconds, writeTimeoutMilliseconds);
     }
     private static IAtkN9SerialConnection OpenNative(string device, int baud, int readTimeout, int writeTimeout)

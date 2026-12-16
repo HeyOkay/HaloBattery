@@ -25,6 +25,7 @@ internal sealed partial class NativeApplication
         {
             if (nativeDay is not null) return nativeDay;
             nativeDay = new(Dispatch);
+            nativeDay.Changed += SyncWidgetPin;
             nativeDay.Hidden += () => memory.SurfaceClosed("native-day");
             nativeDay.RefreshRequested += () =>
             {
@@ -39,7 +40,11 @@ internal sealed partial class NativeApplication
         get
         {
             if (nativeMenu is not null) return nativeMenu;
-            nativeMenu = new(Dispatch, TrayTrace.Log);
+            nativeMenu = new(Dispatch, TrayTrace.Log)
+            {
+                ContextAnchor = (x, y) => widget?.IsAnchor(x, y) == true
+            };
+            nativeMenu.Changed += SyncWidgetPin;
             nativeMenu.Hidden += () => memory.SurfaceClosed("native-menu");
             return nativeMenu;
         }
@@ -59,6 +64,7 @@ internal sealed partial class NativeApplication
         if (runtime.DayCard(key, SurfaceLight) is not { } model) return;
         memory.SurfaceOpened("native-day");
         nativeDayKey = key; nativeDayAnchor = anchor;
+        Day.FromWidget = widget is not null;
         Day.NextShowIsNonActivatingResourceProbe = !nativeInputIntent;
         Day.Show(model, anchor);
         dayRequestFirstFrameMs = Day.FirstFrameTicks >= start ? System.Diagnostics.Stopwatch.GetElapsedTime(start, Day.FirstFrameTicks).TotalMilliseconds : null;
@@ -68,8 +74,7 @@ internal sealed partial class NativeApplication
     {
         var config = runtime.Config;
         string language = config["language"]?.GetValue<string>() ?? "en";
-        var disabled = (config["disabled_providers"] as JsonArray)?.OfType<JsonValue>()
-            .Select(v => v.TryGetValue<string>(out string? name) ? name : null).OfType<string>() ?? [];
+        var disabled = HaloBattery.Core.Config.ProviderPolicy.Disabled(config);
         return TrayPreferencesFallback.Build(localizer, language, config,
             localizer.Languages.Values.Select(value => new SettingsCatalogChoice(value.Code, value.Name)).ToArray(),
             SettingsParityCatalog.Families(localizer, language, disabled), runtime.AutostartEnabled,
@@ -112,12 +117,12 @@ internal sealed partial class NativeApplication
         Menu.Language = language;
         Menu.NextShowIsNonActivatingResourceProbe = !nativeInputIntent;
         memory.SurfaceOpened("native-menu");
-        Menu.Show(anchor, entries, SurfaceLight);
+        Menu.Show(anchor, entries, SurfaceLight, fromWidget: widget is not null);
         menuRequestFirstFrameMs = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         TrayTrace.Log("Native Skia menu shown key=" + key);
     }
     private static bool IsNativeQaCommand(string command) => command is
-        "native-cursor-check" or "snapshot" or "day" or "menu" or "menu-pixels" or "expand" or "invoke" or "rename" or "commit-rename" or "cancel-rename" or
+        "widget-preview" or "native-cursor-check" or "snapshot" or "day" or "menu" or "menu-pixels" or "expand" or "invoke" or "rename" or "commit-rename" or "cancel-rename" or
         "dismiss-menu" or "dismiss-day" or "close" or "theme" or "native-info-hover" or "native-select" or "native-settings" or "native-child-state" or "native-key" or "native-text" or "pointer" or "pointer-reconcile" or "native-backdrop-mode";
     private JsonObject HandleNativeQa(JsonObject request)
     {
@@ -126,6 +131,11 @@ internal sealed partial class NativeApplication
         TrayAnchor Anchor() => runtime.AnchorFor(key) ?? throw new InvalidOperationException("No registered tray icon anchor: " + key);
         switch (command)
         {
+            case "widget-preview":
+                if (!options.Demo || widget is null) throw new InvalidOperationException("Widget demo required.");
+                widget.Preview(request["slot"]?.GetValue<int>(), request["light"]?.GetValue<bool>(),
+                    request["action"]?.GetValue<string>());
+                break;
             case "native-cursor-check":
                 if(!options.Demo)throw new InvalidOperationException("Cursor verification requires isolated Demo.");
                 if(request["showHint"]?.GetValue<bool>()==true)nativeMenu?.ArmHintForCursorProbe();
@@ -203,6 +213,7 @@ internal sealed partial class NativeApplication
         ["NativeBackdropConfiguration"] = NativeSkiaSurface.BackdropConfigurationDiagnostics(),
         ["UiPid"] = child.ProcessId, ["UiRunning"] = child.ProcessId.HasValue,
         ["UiLaunchCount"] = child.LaunchCount, ["UiLastExitCode"] = child.LastExitCode,
+        ["Widget"] = widget?.Snapshot(),
         ["Day"] = nativeDay?.Diagnostics(), ["Menu"] = nativeMenu?.Diagnostics(),
         ["NativeTextCache"] = new JsonObject
         {

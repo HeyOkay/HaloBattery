@@ -59,11 +59,8 @@ public sealed partial class TrayApplication
     public void SetProviderEnabled(string name, bool enabled)
     {
         if (!SettingsParityCatalog.IsFamily(name)) throw new ArgumentException("Provider is not available for normal polling.");
-        var disabled = preferences.Disabled.ToHashSet(StringComparer.Ordinal);
-        if (enabled) disabled.Remove(name); else disabled.Add(name);
-        var next = (JsonObject)config.DeepClone();
-        next["disabled_providers"] = new JsonArray(disabled.Order(StringComparer.Ordinal).Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
-        CommitSettings(next);
+        // Opt-in types (the experimental earbud readers, #40) are turned on in enabled_providers.
+        CommitSettings(ProviderPolicy.WithProvider(config, name, enabled));
         polling.SetProviderEnabled(name, enabled);
         if (!enabled) RemoveProviderDevices(name);
         Apply(polling.Snapshot with { FreshKeys = new HashSet<string>() });
@@ -100,7 +97,7 @@ public sealed partial class TrayApplication
     }
     private void CommitSettings(JsonObject next)
     {
-        if (disposed || !SettingsConfigTransaction.TryCommit(config, next, value => options.Demo || configStore.Save(value)))
+        if (disposed || !SettingsConfigTransaction.TryCommit(config, next, SaveSettings))
             throw new IOException("Config save failed.");
     }
     private void RefreshSettingsPresentation()
@@ -116,7 +113,7 @@ public sealed partial class TrayApplication
     }
     private void ApplyGlobalSetting(string key, JsonNode? value)
     {
-        if (!ConfigStore.IsValidSetting(key, value) || key == "disabled_providers") throw new ArgumentException("Invalid setting: " + key);
+        if (!ConfigStore.IsValidSetting(key, value) || key is ProviderPolicy.DisabledKey or ProviderPolicy.EnabledKey or "widget_order") throw new ArgumentException("Invalid setting: " + key);
         if (key == "icon_theme" && (value is not JsonValue theme || !theme.TryGetValue<string>(out string? name) || name is not ("auto" or "white" or "black" or "windows" or "topbar")))
             throw new ArgumentException("Invalid icon theme.");
         if (key is "interval" or "low" && value is JsonValue number && number.TryGetValue<string>(out string? numeric))
@@ -230,7 +227,7 @@ public sealed partial class TrayApplication
     });
     private void NotifyUpdate(UpdateNotice notice)
     {
-        if (options.Demo || !Flag("notify", true)) return;
+        if (options.Demo || options.TaskbarWidget || !Flag("notify", true)) return;
         if (Flag("quiet_fullscreen", true) && userState.FullscreenAppRunning())
         {
             if (!heldUpdates.ContainsKey(notice.Kind) && heldUpdates.Count >= 16) heldUpdates.Remove(heldUpdates.Keys.First());
