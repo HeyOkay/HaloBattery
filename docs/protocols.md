@@ -756,6 +756,12 @@ same receiver ships with other Sonix boards (other GANSS T-series models, the
 ATTACKSHARK X66), so only a receiver whose product string contains "GS3075T"
 (the reporter's says "GS3075T 2.4G") is asked.
 
+### WEIKAV NUT75
+
+**Connection:** 2.4 GHz receiver (`0C45:FEF9`, product `NUT75 2.4G`, manufacturer `HFD`), interface 3, usage `FF60:0061`
+
+The same SONiX receiver family as the GANSS GS3075T above, read with the same 32-byte query `AA 10 18 00 ...` (sent as `00 AA 10 18 ...`): the reply `55 10 18 ...` has the level at byte 25 and the charge state at byte 26. This is the first packet of the GET_DEVICE_INFO request that WEIKAV's own web driver (`weikav.driveall.cn`) sends to this receiver, as recorded by [battery-hub's driver table at `380f3ff5`](https://github.com/battery-hub/battery-hub/blob/380f3ff50d93180f4c17914bd7cb6097de326c77/src/main/hid/drivers/table.js) for its issue #364 (protocol reference only): level `info[17]`, charging `info[18] == 1`. Only byte 26 value 1 is shown as charging, as in that driver's `SONIX_INFO_STEPS` (`f[26] === 1`); 2 and 0 show as not charging. The GS3075T keeps its own rule (1 and 2 charging), so the NUT75 uses its own exchange and parser for the same query. The receiver's second vendor collection (`FF70:0071`, interface 4) is never used. WEIKAV's driver lists the same receiver for the NUT65 V2 and MOX65; only a receiver whose product string contains `NUT75` is asked until their product strings are known. **Level confirmed on hardware** in [#726](https://github.com/HeyOkay/HaloBattery/issues/726): with the test build the NUT75 showed its battery level on the receiver. Charging (byte 26) is unconfirmed.
+
 ### Waizowl OGM Pro V2
 
 **Connection:** OGM 8K 2.4 GHz receiver (`1915:0728`) or USB cable (`1915:07A2`, "OGM V2 GV"); vendor collection `ff0a:0001`, 64-byte frames on report id 0.
