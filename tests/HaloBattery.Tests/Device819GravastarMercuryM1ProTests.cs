@@ -36,4 +36,23 @@ public sealed class Device819GravastarMercuryM1ProTests
         Assert.Equal(("pulsar:3554f548", "Compx 2.4 GHz mouse", level, shown, true), (r.Key, r.Name, r.Level.GetValueOrDefault(), r.Charging, r.Online));
         t.Complete();
     }
+
+    // #859 review: only the interface-1 ff02:0002 control was seen answering, and the generic receiver name may
+    // cover other variants. Without that control (missing, on another interface, or with an output report that
+    // can't take the 17-byte frame) the receiver is skipped: no other collection is opened.
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("other-interface")]
+    [InlineData("wrong-length")]
+    public async Task WithoutItsInterfaceOneControlNothingIsOpened(string layout)
+    {
+        var infos = Reporter().ToList();
+        if (layout == "missing") infos.RemoveAt(1);
+        if (layout == "other-interface") infos[1] = infos[1] with { InterfaceNumber = 2 };
+        var steps = new List<HidReplayStep>(); Poll(steps, [.. infos]);
+        var t = new PulsarTestTransport(steps);
+        if (layout == "wrong-length") t.Caps.Answers[Convert.ToHexString(infos[1].Path)] = 65;
+        Assert.Empty(await t.Provider().PollAsync());
+        t.Complete();
+    }
 }
