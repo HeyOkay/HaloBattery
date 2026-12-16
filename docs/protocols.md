@@ -4831,3 +4831,110 @@ frame, decoded like the [MCHOSE X9](#mchose-x9) (2 on battery, 3 charging, 4 ful
 are read by the MCHOSE reader with their own keys and the product string as the name. Source:
 BatteryHub `src/drivers/mchose_v9turbo.cpp` (from M HUB's `audio.v9Turbo.readBattery`), where only
 the V9 Turbo+ is hardware-tested; these two ids are untested there.
+
+## Ported BatteryTray headsets
+
+These additions take protocol facts (ids, byte layouts, request and answer shapes, timing) from
+`qu1ncky/BatteryTray src/providers/<file>.rs @0d0cb99 (MIT)`, mainly `headset.rs`,
+`devices/usb_headsets.rs`, `devices/centurion.rs`, `devices/razer_audio.rs` and `barracuda.rs`,
+cross-checked against the sources named per device. No code was copied. BatteryTray marks none of these as tested, and none
+has been confirmed in Halo: every row is Unverified. All exchanges are read-only.
+
+### Corsair receivers and Virtuoso ids from BatteryTray
+
+More receivers take the existing [`02 09 02 0F` exchange](#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless):
+`1b1c:2a0f` (HS80 MAX) and `1b1c:2a03` (Virtuoso MAX, Xbox) on interface 4, and `1b1c:2a0c`
+(HS80 MAX, Xbox), `1b1c:2a12` and `1b1c:2a05` (Void MAX Wireless v2, the second one for Xbox) on
+interface 3, like the HS80 MAX v2. The interfaces and names are OpenLinkHub's
+(`src/devices/devices.go` at `cad8201d`). Each receiver keeps its own key.
+
+The [Virtuoso 64-byte property reads](#corsair-virtuoso-rgb-wireless-se--xt) also cover `1b1c:0a3f`
+(Virtuoso SE on its cable: route `08` first, then `09` like `0a3d`), `1b1c:0a41` / `0a43` (Virtuoso RGB
+Wireless on its cable: route `08` answers for the headset itself, with the 32-bit value frame of the
+XT cable) and `1b1c:0a42` / `0a44` (its receivers: route `09` first). The HS80 RGB Wireless receiver
+id `1b1c:0a73` is read like `0a6b` (target `09` on interface 3) but always asked and under its own
+key; nothing ties it to the HS80 cable, so charging stays unknown for it.
+
+### SteelSeries Arctis 9 later revision
+
+`1038:12c4` is read like the Arctis 9 (`12c2`): the `00 20` exchange on interface 0. HeadsetControl
+lists it as a later hardware revision, "reported, not verified on hardware"
+(`lib/devices/steelseries_arctis_9.hpp` at `34831c9a`).
+
+Not added from the same BatteryTray tables: `1038:1280`, which HeadsetControl names the Arctis Pro
+GameDAC (a wired DAC; HeadsetControl issue 167 reports the Arctis 7 exchange failing on it), and
+the Nova Elite ids `2246`, `2249`, `2270`, which the golden corpus pins as ignored (see
+[SteelSeries Arctis Nova Elite](#steelseries-arctis-nova-elite)).
+
+### Jabra Link 390 and Evolve variants
+
+The other Jabra Direct ids of products Halo already reads take the [GN Protocol pass](#jabra-link-390-variant-and-evolve3-75-cable):
+Link 390 `0b0e:2e50` (USB-A, UC) and `0b0e:2e56` (USB-C, UC) at the dongle address `04`; Evolve2 65
+Flex on its cable `0b0e:2517` / `2518` / `2519` (UC / Data / MS) at the headset address `08`, which
+carries GN Protocol on `ff00:0001`; Evolve3 75 on its cable `0b0e:2546` / `2547` (UC / Data) at `08`.
+HeadsetControl (`lib/devices/jabra_link_390.hpp`, `jabra_evolve2_65_flex.hpp`, `jabra_evolve3_75.hpp`
+at `34831c9a`) lists all ids of each product with one firmware and tests one of them.
+
+### HyperX Cloud Flight and Cloud Alpha Wireless under the other vendor id
+
+- Cloud Flight `0951:1749` is one more group in `Definitions/hyperx_cloud_flight.json`.
+- Cloud Flight `03f0:0e90` (HP-era) and Cloud Alpha Wireless `0951:1743` / `0951:1765`
+  (Kingston-era) are sibling definitions, `hyperx_cloud_flight_hp.json` and
+  `hyperx_alpha_kingston.json`, with the exchanges, parsers and curve copied unchanged. They sit
+  under the Settings toggle of their family. BatteryTray and LennardKittner/HyperHeadset
+  (`45757661`, MIT) list `1743` / `1765` under HP's `03f0`. The hardware ids of HyperX's Windows
+  driver for the Cloud Alpha Wireless, as driver databases list them, put both under Kingston's
+  `0951` (next to `03f0:098d`), so Halo reads them there. HeadsetControl has neither id.
+
+### FIFINE HT6
+
+**Connection:** 2.4 GHz dongle `3142:00c3`, vendor collection `ff90:0001` (64-byte reports).
+
+The dongle takes the [MCHOSE X9](#mchose-x9) status request, output report `55 65 01`, and
+answers `55 65 <level> <status>`: `02` on battery, `03` charging, `04` full. Status `1a` means the
+dongle has lost the headset (asleep or out of range). The last level then stays greyed for up to
+300 s, and without an earlier level nothing is shown. Other `55 xx` reports (`55 0a` when the
+headset is switched off) and statuses nobody has named are skipped. It sits under the MCHOSE V9
+Pro headset toggle. Source: BatteryTray `headset.rs` (spec `fifine-ht6`).
+
+### ASTRO A20 X on its USB cable
+
+`046d:0b2e` is the A20 X itself on its USB cable ("A20 X - USB wired mode"). It speaks the same
+`50 23 <len> 00` frames on `ffa0:0001` as the [transmitter](#logitech-g522-lightspeed-and-astro-a20-x),
+but without a bridge: Root `getFeature(0104)` directly, then function 0 of the battery feature at
+the index it returns (`[level][..][state]`, state 1 or 2 charging, 3 charged). A missing battery
+feature or a refusal (`ff <index> 01`) gives no status. Cable and transmitter keep their own icons
+and are both asked. Sources: HeadsetControl `lib/devices/logitech_astro_a20x.hpp` at `34831c9a` and
+BatteryTray `devices/centurion.rs`.
+
+### Razer Kraken V4 Pro and Kraken Kitty V3 Pro
+
+The [Kraken V4](#razer-kraken-v4) GETs (`21` level, `2a` charging; domain `00` on the cable, `80`
+behind the receiver) also read the Kraken V4 Pro (control hub `1532:0568`, headset on its cable
+`1532:0567`) and the Kraken Kitty V3 Pro (dongle `1532:0588`, cable `1532:0587`). Their channel is
+`ff14:0001`, or `ff00:0001` on the V4 Pro hub. Cable and receiver are both asked, each under its own
+key, and a silent one keeps its last level greyed for up to 180 s. When the cable gives no charging
+answer, charging stays unknown. The pair readers for `056b` / `056c` and the BlackShark V3 X keep
+their recorded exchanges. Source: BatteryTray `devices/razer_audio.rs` (after OpenRazer pull request
+2794, razer-kraken-v4-pro-linux and HeadsetControl pull request 587).
+
+### Razer Barracuda X (2022): the headset's own notifications
+
+Besides answering the voltage request, the Barracuda X headset sends RACE notifications through the
+`0552` dongle by itself: frames of type `08` (`50 49 08 .. <length LE> <id> 02 01 <value>`) inside the
+usual `01 80 <length>` input report. Id `21` carries the headset's own battery percentage and id `2a`,
+sent right after it, the charger (`01` charging, `00` unplugged or stopped at full). Id `20` is the
+link (`01` connected, `00` lost). The headset sends `21` / `2a` only when its level changes, so they
+cannot be asked for.
+
+Halo keeps a second, read-only handle open on the same collection and collects these notifications
+in the background. Windows hands each open handle its own copy of an input report, so the poll's own
+exchange is not disturbed. Once a percentage has been heard it replaces the voltage estimate, and a
+heard charger state replaces the inferred one. A link event (lost or back) forgets both: away from the
+dongle the headset may have charged or drained, and once back it stays quiet until its level next
+changes, so the voltage estimate shows again until the first new `21`. A poll that gets no answer
+keeps the last level Halo showed, greyed, as before. The listener
+stops on a read error, when the dongle goes away, or when no poll has come for 15 minutes, and what
+it heard goes with it: the next listener starts empty, so the voltage estimate shows until the
+headset reports again. Source: BatteryTray `barracuda.rs` (found there by listening while plugging
+the cable and switching the headset off and on). Not yet confirmed on hardware in Halo.

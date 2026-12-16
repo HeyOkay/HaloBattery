@@ -28,7 +28,7 @@ public sealed class CorsairTests
     {
         var hid = Substitute.For<IHidTransport>(); var bluetooth = Substitute.For<IBluetoothSnapshotSource>(); var controllers = Substitute.For<IControllerSnapshotSource>();
         var providers = ProviderRegistry.Create(hid: hid, bluetooth: bluetooth, controllers: controllers, phones: () => throw new InvalidOperationException("must remain lazy"));
-        Assert.Equal(154, providers.Count); Assert.Single(providers.OfType<CorsairProvider>());
+        Assert.Equal(157, providers.Count); Assert.Single(providers.OfType<CorsairProvider>());
         Assert.Single(providers, provider => provider.Name == "corsair");
         var names = providers.Select(provider => provider.Name).ToArray(); int position = Array.IndexOf(names, "corsair");
         Assert.Equal("astro", names[position - 1]); Assert.Equal("kraken_v4", names[position + 1]);
@@ -50,6 +50,13 @@ public sealed class CorsairTests
     [InlineData(0x2a1a, 4, 0xff42, 1)]
     [InlineData(0x2a1a, 3, 0xff42, 2)]
     [InlineData(0x2a1a, 3, 0xff13, 1)]
+    // BatteryTray port: each new receiver only on its own interface (OpenLinkHub devices.go).
+    [InlineData(0x2a0f, 3, 0xff42, 1)]
+    [InlineData(0x2a03, 3, 0xff42, 1)]
+    [InlineData(0x2a0c, 4, 0xff42, 1)]
+    [InlineData(0x2a12, 4, 0xff42, 1)]
+    [InlineData(0x2a05, 4, 0xff42, 1)]
+    [InlineData(0x2a0c, 3, 0xff42, 2)]
     public async Task UnclaimedPidOrNoticeCollectionNeverReceivesARequest(int pid, int iface, int page, int usage)
     {
         var hid = Substitute.For<IHidTransport>(); var caps = Substitute.For<IGenericHidReportCaps>();
@@ -61,6 +68,11 @@ public sealed class CorsairTests
     [InlineData(0x2a08)]
     [InlineData(0x2a02)]
     [InlineData(0x0a97)]
+    [InlineData(0x2a0f)]
+    [InlineData(0x2a03)]
+    [InlineData(0x2a0c, 3)]
+    [InlineData(0x2a12, 3)]
+    [InlineData(0x2a05, 3)]
     public async Task OrdinaryLegacyPollUsesOnlyFirmwareHeartbeatAndBatteryWithoutModeOrCaps(int pid, int iface = 4)
     {
         var info = Info(pid, iface); var steps = Start(info); AddLegacyHandshake(steps);
@@ -338,6 +350,11 @@ public sealed class CorsairTests
     [InlineData(0x0a3e, "0908")]
     [InlineData(0x0a64, "0908")]
     [InlineData(0x1b7f, "09")]
+    [InlineData(0x0a3f, "0809")]
+    [InlineData(0x0a41, "0809")]
+    [InlineData(0x0a43, "0809")]
+    [InlineData(0x0a42, "0908")]
+    [InlineData(0x0a44, "0908")]
     public void BragiRoutesAreTheExactSourcedPerPidOrder(int pid, string hex)
     {
         Assert.Equal(Convert.FromHexString(hex).Select(value => (int)value), CorsairProvider.Routes(pid).Select(value => (int)value));
@@ -359,6 +376,81 @@ public sealed class CorsairTests
         var test = new Replay(steps); var result = Assert.Single(await test.Provider().PollAsync());
         Assert.Equal(("corsair:2b00", "Corsair Scimitar Elite Wireless SE", 78, false, "mouse"), (result.Key, result.Name, result.Level.GetValueOrDefault(), result.Charging, result.Kind));
         test.Complete();
+    }
+
+    // BatteryTray port: the new legacy receivers keep their own key and the OpenLinkHub name.
+    [Theory]
+    [InlineData(0x2a0f, 4, "Corsair HS80 Max Wireless")]
+    [InlineData(0x2a03, 4, "Corsair Virtuoso Max Wireless")]
+    [InlineData(0x2a0c, 3, "Corsair HS80 Max Wireless")]
+    [InlineData(0x2a12, 3, "Corsair Void Max Wireless v2")]
+    [InlineData(0x2a05, 3, "Corsair Void Max Wireless v2")]
+    public async Task NewLegacyReceiversAreReadOnTheirOwnInterfaceUnderTheirOwnKey(int pid, int iface, string name)
+    {
+        var info = Info(pid, iface); var steps = Start(info); AddLegacyHandshake(steps);
+        steps.Add(Send(Legacy(9, 15))); steps.Add(Read(64, 500, LegacyReply(560))); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(($"corsair:{pid:x4}", name, 56, "headset"), (r.Key, r.Name, r.Level.GetValueOrDefault(), r.Kind)); test.Complete();
+    }
+
+    // BatteryTray port: the Virtuoso RGB Wireless on its cable (0A41) answers route 08 for itself with the
+    // 64-byte 32-bit value frame (01 00 02 00 <value>), like the XT cable; route 09 is never needed.
+    [Theory]
+    [InlineData(0x0a41)]
+    [InlineData(0x0a43)]
+    public async Task VirtuosoCableAnswersRoute08ForItselfWithTheXtFrame(int pid)
+    {
+        static byte[] SelfReply(ushort raw) => Packet(64, 1, 0, 2, 0, (byte)raw, (byte)(raw >> 8));
+        var info = Info(pid, 3); var steps = Start(info); steps.Add(Read(64, 30));
+        steps.Add(Send(Packet(64, 2, 8, 2, 15))); steps.Add(Read(65, 500, SelfReply(740)));
+        steps.Add(Send(Packet(64, 2, 8, 2, 15))); steps.Add(Read(65, 500, SelfReply(740)));
+        steps.Add(Send(Packet(64, 2, 8, 2, 16))); steps.Add(Read(65, 500, SelfReply(1))); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(($"corsair:{pid:x4}", "Corsair Virtuoso RGB Wireless", 74, true), (r.Key, r.Name, r.Level.GetValueOrDefault(), r.Charging)); test.Complete();
+    }
+
+    // BatteryTray port: the Virtuoso RGB Wireless receiver (0A42) relays to the headset on route 09 with the bare
+    // 64-byte request; its own icon (no fold with a cable).
+    [Theory]
+    [InlineData(0x0a42)]
+    [InlineData(0x0a44)]
+    public async Task VirtuosoReceiverIsAskedOnRoute09UnderItsOwnKey(int pid)
+    {
+        var info = Info(pid, 3); var steps = Start(info); steps.Add(Read(64, 30));
+        steps.Add(Send(Packet(64, 2, 9, 2, 15))); steps.Add(Read(65, 500, SeReply(610)));
+        steps.Add(Send(Packet(64, 2, 9, 2, 15))); steps.Add(Read(65, 500, SeReply(610)));
+        steps.Add(Send(Packet(64, 2, 9, 2, 16))); steps.Add(Read(65, 500, SeReply(2))); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(($"corsair:{pid:x4}", "Corsair Virtuoso RGB Wireless", 61, false), (r.Key, r.Name, r.Level.GetValueOrDefault(), r.Charging)); test.Complete();
+    }
+
+    // BatteryTray port: 0A3F is a Virtuoso SE on its cable; like 0A3D it tries 08 first (the SE refuses it) and
+    // reads the level on 09. Its own key, not the SE receiver's.
+    [Fact]
+    public async Task VirtuosoSeCable0A3FFallsBackToRoute09UnderItsOwnKey()
+    {
+        var info = Info(0x0a3f, 3); var steps = Start(info); steps.Add(Read(64, 30));
+        steps.Add(Send(Packet(64, 2, 8, 2, 15))); steps.AddRange(Enumerable.Range(0, 12).Select(_ => Read(65, 500)));
+        steps.Add(Send(Packet(64, 2, 9, 2, 15))); steps.Add(Read(65, 500, SeReply(880)));
+        steps.Add(Send(Packet(64, 2, 9, 2, 15))); steps.Add(Read(65, 500, SeReply(880)));
+        steps.Add(Send(Packet(64, 2, 9, 2, 16))); steps.Add(Read(65, 500, SeReply(1))); steps.Add(Close());
+        var test = new Replay(steps); var r = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(("corsair:0a3f", "Corsair Virtuoso RGB Wireless SE", 88, true), (r.Key, r.Name, r.Level.GetValueOrDefault(), r.Charging)); test.Complete();
+    }
+
+    // BatteryTray port: the second HS80 RGB receiver id 0A73 is asked like 0A6B (target 09), even while the cable
+    // answers, and keeps its own key with charging unknown (no cable-presence fold).
+    [Fact]
+    public async Task Hs80Receiver0A73IsAlwaysAskedUnderItsOwnKey()
+    {
+        var usb = Info(0x0a69, 3, path: "usb"); var receiver = Info(0x0a73, 3, path: "receiver");
+        var steps = new List<HidReplayStep> { Enumerate(usb, receiver), Open(usb, "usb") }; AddHs80(steps, 8, 970, "usb"); steps.Add(Close("usb"));
+        steps.Add(Open(receiver, "receiver")); AddHs80(steps, 9, 450, "receiver"); steps.Add(Close("receiver"));
+        var test = new Replay(steps); var statuses = await test.Provider().PollAsync();
+        Assert.Equal(2, statuses.Count);
+        var r = Assert.Single(statuses, s => s.Key == "corsair:0a73");
+        Assert.Equal(("Corsair HS80 RGB Wireless", 45, false, false), (r.Name, r.Level.GetValueOrDefault(), r.Charging, r.ChargingKnown));
+        Assert.Equal(97, Assert.Single(statuses, s => s.Key == "corsair:hs80").Level); test.Complete();
     }
 
     [Fact]

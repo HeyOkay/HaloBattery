@@ -470,15 +470,19 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Corsair HS80 Max v2 Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Verified | Level read; iCUE shows no percentage to compare. Charging confirmed. |
 | [Corsair HS80 Max Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Unverified |  |
 | [Corsair HS80 RGB Wireless (original)](protocols.md#corsair-hs80-rgb-wireless-original-direct-usb-and-wireless-receiver) | 2.4 GHz receiver or USB | USB-inferred | Verified |  |
+| [Corsair HS80 RGB Wireless (original) (other receiver revision)](protocols.md#corsair-receivers-and-virtuoso-ids-from-batterytray) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [Corsair Virtuoso Max Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Unverified |  |
+| [Corsair Virtuoso RGB Wireless](protocols.md#corsair-receivers-and-virtuoso-ids-from-batterytray) | Slipstream receiver or USB | Reported | Unverified | With both plugged in, each shows its own icon. |
 | [Corsair Virtuoso RGB Wireless SE](protocols.md#corsair-virtuoso-rgb-wireless-se--xt) | Slipstream receiver or USB | Reported | Partial | Multi-device receiver verified; other revisions unconfirmed. |
 | [Corsair Virtuoso RGB Wireless XT](protocols.md#corsair-virtuoso-rgb-wireless-se--xt) | Slipstream receiver or USB | Reported | Unverified |  |
 | [Corsair Void / Void Pro / Void Elite / HS70 Wireless (other receivers)](protocols.md#corsair-void-wireless-family) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Corsair Void Elite Wireless](protocols.md#corsair-void-elite-wireless) | 2.4 GHz receiver | Reported | Verified | Battery level and charging confirmed on both receivers (`0a55`, `0a51`). |
+| [Corsair Void Max Wireless v2](protocols.md#corsair-receivers-and-virtuoso-ids-from-batterytray) | Wireless receiver | Reported | Unverified |  |
 | [Corsair Void v2 Wireless](protocols.md#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless) | Wireless receiver | Reported | Unverified |  |
 | [Dark Project HS6 PRO](protocols.md#bluetooth-only-headset-limits) | Bluetooth | Windows-dependent | Partial | Battery via Bluetooth only; USB receiver is unsupported. |
 | [DARKRIM SHADOW](protocols.md#darkrim-shadow) | USB receiver | Reported | Unverified | Coarse battery levels. |
 | [ENDORFY Viro Wireless](protocols.md#endorfy-viro-wireless) | 2.4 GHz receiver | Not reported | Unverified |  |
+| [FIFINE HT6](protocols.md#fifine-ht6) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Fractal Design Scape](protocols.md#fractal-design-scape) | 2.4 GHz receiver or USB-C | Reported | Unverified |  |
 | [Google Fast Pair earbuds, e.g. Pixel Buds (experimental)](protocols.md#google-fast-pair-earbuds-experimental) | Bluetooth LE advertisement, listen only | Reported | Unverified | Off until turned on in Settings > Advanced. Shown as "Fast Pair earbuds"; other Fast Pair earbuds nearby can show instead of yours. |
 | [HECATE G5 Max](protocols.md#hecate-g5-max) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
@@ -498,6 +502,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [HyperX Cloud Stinger 2 Wireless](protocols.md#hyperx-cloud-stinger-2-wireless) | 2.4 GHz receiver | Reported | Unverified | Read at most once a minute. |
 | [HyperX Cloud Stinger 3 Wireless](protocols.md#hyperx-ids-on-existing-readers) | 2.4 GHz receiver | Reported | Unverified |  |
 | [HyperX Cloud Stinger Core Wireless](protocols.md#hyperx-cloud-stinger-core-wireless) | 2.4 GHz receiver | Reported | Unverified | Approximate voltage-derived level. |
+| [Jabra Evolve2 65 Flex (USB cable)](protocols.md#jabra-link-390-and-evolve-variants) | USB cable | Reported | Unverified |  |
 | [Jabra Evolve2 65 via Link 380](protocols.md#jabra-link-380--link-390) | Link 380 adapter | Reported | Verified | Level confirmed; charging transitions unconfirmed. |
 | [Jabra Evolve3 75 (USB cable)](protocols.md#jabra-link-390-variant-and-evolve3-75-cable) | USB cable | Reported | Unverified |  |
 | [Jabra Evolve3 75 via Link 390](protocols.md#jabra-link-390-variant-and-evolve3-75-cable) | Link 390 adapter | Reported | Unverified |  |
@@ -506,7 +511,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [JBL Quantum 360 / 610 / 810 Wireless](protocols.md#jbl-quantum-350-wireless) | 2.4 GHz receiver | Reported | Partial | Quantum 810 level and charging from the PC's USB port confirmed; with a wall charger the charging state stays unknown. |
 | [JBL Quantum 520 / 650 / 850 / 950 Wireless and X variants](protocols.md#jbl-quantum-hidv3-520--650--850--950) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [JBL Quantum 910 Wireless](protocols.md#jbl-quantum-910-wireless) | 2.4 GHz receiver | Not reported | Verified | Updates arrive as device events; quiet readings are shown stale. |
-| [Logitech ASTRO A20 X](protocols.md#logitech-g522-lightspeed-and-astro-a20-x) | LIGHTSPEED receiver | Reported | Unverified |  |
+| [Logitech ASTRO A20 X](protocols.md#logitech-g522-lightspeed-and-astro-a20-x) | LIGHTSPEED receiver or USB cable | Reported | Unverified | With both plugged in, each shows its own icon. |
 | [Logitech G PRO X 2 LIGHTSPEED](protocols.md#logitech-g-pro-x-2-lightspeed) | LIGHTSPEED receiver | Reported | Verified |  |
 | [Logitech G-series headsets (other HID++ models)](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED receiver | Reported | Likely |  |
 | [Logitech G321 LIGHTSPEED](protocols.md#logitech-g321-lightspeed) | LIGHTSPEED receiver or Bluetooth | Windows-dependent | Verified | Receiver supplies level only; Bluetooth charging depends on Windows. |
@@ -526,7 +531,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [PULSE Elite](protocols.md#pulse-elite) | PlayStation Link adapter | Not reported | Verified |  |
 | [PULSE Explore](protocols.md#pulse-explore) | PlayStation Link adapter | Not reported | Unverified | Shows the lower earbud level. |
 | [Razer Barracuda Pro](protocols.md#razer-barracuda-pro-24-ghz) | 2.4 GHz receiver | Reported | Verified |  |
-| [Razer Barracuda X (2022)](protocols.md#razer-barracuda-x-2022-24-ghz) | 2.4 GHz receiver | Varies | Verified | Approximate voltage-derived level and charging estimate. |
+| [Razer Barracuda X (2022)](protocols.md#razer-barracuda-x-2022-24-ghz) | 2.4 GHz receiver | Varies | Verified | Approximate voltage-derived level and charging estimate until the headset reports its own; that report is unconfirmed. |
 | [Razer Barracuda X (2022) (earlier receiver revisions)](protocols.md#razer-barracuda-x-2022-24-ghz) | 2.4 GHz receiver | Reported | Partial | Level confirmed on the `054E` receiver; charging isn't shown yet. Read at most once a minute; see protocol notes to identify your receiver. |
 | [Razer Barracuda X Chroma](protocols.md#razer-barracuda-x-chroma) | 2.4 GHz receiver | Reported | Verified | Level matches Razer Synapse; charging shows with the cable in. |
 | [Razer BlackShark V2 HyperSpeed](protocols.md#razer-blackshark-v2-hyperspeed-mediatek) | 2.4 GHz receiver or USB-C | Reported | Partial | Battery confirmed; receiver and cable not separately verified. |
@@ -540,7 +545,9 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Razer BlackShark V3 X HyperSpeed](protocols.md#razer-blackshark-v3-x-hyperspeed) | 2.4 GHz receiver or USB | Reported | Verified |  |
 | [Razer BlackShark V3 X Xbox](protocols.md#razer-blackshark-v3-x-hyperspeed) | 2.4 GHz receiver | Reported | Verified | USB mode on a PC does not provide battery data. |
 | [Razer Hammerhead V3 X HyperSpeed](protocols.md#razer-hammerhead-v3-x-hyperspeed) | Charging-case receiver | Not reported | Verified | Earbud level confirmed; charging and in-case behavior unconfirmed. |
+| [Razer Kraken Kitty V3 Pro](protocols.md#razer-kraken-v4-pro-and-kraken-kitty-v3-pro) | 2.4 GHz receiver or USB cable | Reported | Unverified | With both plugged in, each shows its own icon. |
 | [Razer Kraken V4](protocols.md#razer-kraken-v4) | 2.4 GHz receiver or USB-C | Reported | Verified |  |
+| [Razer Kraken V4 Pro](protocols.md#razer-kraken-v4-pro-and-kraken-kitty-v3-pro) | Control hub or USB cable | Varies | Unverified | Charging may be unknown on the cable. With both plugged in, each shows its own icon. |
 | [Razer Nari](protocols.md#razer-blackshark-v3-cables-v2-pro-xbox-and-nari) | 2.4 GHz receiver | Reported | Unverified | Approximate level. |
 | [ROCCAT Syn Max Air](protocols.md#roccat-syn-max-air) | 2.4 GHz receiver | Reported | Unverified | Approximate level; percentage unavailable while charging. |
 | [Skullcandy PLYR / Crusher PLYR 720](protocols.md#skullcandy-plyr--crusher-plyr-720) | 2.4 GHz receiver | Reported | Partial | PLYR transport evidence does not verify every variant. |
@@ -548,6 +555,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Sony INZONE H5](protocols.md#sony-inzone-h5) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Sony INZONE H9](protocols.md#sony-inzone-h9) | 2.4 GHz receiver | Reported | Verified |  |
 | [Sony INZONE H9 II](protocols.md#sony-inzone-h9-ii) | 2.4 GHz receiver | Reported | Partial | Earlier level confirmation; bounded reader and charging await retest. |
+| [SteelSeries Arctis 9 (later hardware revision)](protocols.md#steelseries-arctis-9-later-revision) | 2.4 GHz receiver | Reported | Unverified |  |
 | [SteelSeries Arctis and GameBuds (other models)](protocols.md#steelseries-arctis-and-gamebuds-other-models) | Wireless base station or receiver | Varies | Likely | GameBuds shows the lower earbud level. |
 | [SteelSeries Arctis Nova 3P Wireless](protocols.md#steelseries-arctis-and-gamebuds-other-models) | 2.4 GHz receiver | Reported | Verified |  |
 | [SteelSeries Arctis Nova 7](protocols.md#steelseries-arctis-nova-7) | 2.4 GHz receiver | Reported | Verified |  |

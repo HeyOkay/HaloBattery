@@ -58,7 +58,7 @@ public sealed partial class CorsairProvider
     {
         if (!HasCharge(pid) || Now() >= deadline) return null;
         if (!WriteBragi(dev, 0x10, route, pid, token)) return null;
-        var parser = pid == 0x1bb5 ? BragiParser.CableChargeState : pid == 0x0a62 && route == 8 ? BragiParser.XtCableCharge : BragiParser.Charge;
+        var parser = pid == 0x1bb5 ? BragiParser.CableChargeState : AnswersForItself(pid) && route == 8 ? BragiParser.XtCableCharge : BragiParser.Charge;
         var state = AskBragi(dev, Math.Min(3, deadline - Now()), parser, token);
         return state is null ? null : pid == 0x1bb5 ? state == 1 : state != 0;
     }
@@ -73,7 +73,7 @@ public sealed partial class CorsairProvider
             foreach (int candidate in routes)
             {
                 route = candidate; if (!WriteBragi(dev, 15, route, pid, token)) return null;
-                parser = pid == 0x0a62 && route == 8 ? BragiParser.XtCableLevel : pid == 0x1bb5 ? BragiParser.CableLevel : BragiParser.Level;
+                parser = AnswersForItself(pid) && route == 8 ? BragiParser.XtCableLevel : pid == 0x1bb5 ? BragiParser.CableLevel : BragiParser.Level;
                 first = AskBragi(dev, Math.Min(6, deadline - Now()), parser, token); if (first is not null) break;
             }
             if (first is null) { Note("  no battery answer"); return null; }
