@@ -74,11 +74,34 @@ public sealed class AjazzProvider : IDeviceProvider
         }
         return ranked.OrderBy(x => x.Rank[0]).ThenBy(x => x.Rank.Length > 1 ? x.Rank[1] : 0).Select(x => x.Info).ToArray();
     }
+    /// <summary>Model codes (info bytes 4-7, ASCII) of other mice on the same receiver and cable ids
+    /// (249A:5C2F / 248A:5D2E) and the same 0x10 info read: OpenMouse-Project/mouse-protocol
+    /// docs/valkyrie-m3-series.md and src/valkyrie/index.ts @fbb6b751 (AGPL-3.0, facts only), from
+    /// the VK M3 Series app's config: M220 = Valkyrie VK M3 Lite (identity read captured there on the
+    /// receiver and the cable), E023 = Valkyrie VK M3 (config only). Any other code, such as the
+    /// AJ179 V2 MAX's N625, keeps <see cref="ModelName"/>. That source leaves info bytes 12 and 14
+    /// uninterpreted for these mice (both read 01 on the cable at 100 %), so their charging is
+    /// shown as unknown instead of through the AJ179's byte-14 rule.</summary>
+    public static IReadOnlyDictionary<string, string> OtherModels { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["M220"] = "Valkyrie VK M3 Lite", ["E023"] = "Valkyrie VK M3"
+    };
+    /// <summary>The four-letter model code of a valid info reply (bytes 4-7), else null.</summary>
+    public static string? ModelCode(ReadOnlySpan<byte> frame)
+    {
+        if (ParseReply(frame) is not { Kind: "info" }) return null;
+        if (frame.Length == 33 && frame[0] == 0) frame = frame[1..];
+        return System.Text.Encoding.ASCII.GetString(frame.Slice(4, 4));
+    }
+    public static string NameFor(string? code) => code is not null && OtherModels.TryGetValue(code, out var name) ? name : ModelName;
+    // Model code of the primary ids' last info reply (an announcement carries none and keeps it),
+    // and the one Ask set together with the info reading it returned.
+    private string? model, askedModel;
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
     {
-        await gate.WaitAsync(token).ConfigureAwait(false); var before = SnapshotState();
+        await gate.WaitAsync(token).ConfigureAwait(false); var before = SnapshotState(); string? modelBefore = model;
         try { token.ThrowIfCancellationRequested(); var result = await operation().ConfigureAwait(false); token.ThrowIfCancellationRequested(); return result; }
-        catch { RestoreState(before); throw; } finally { gate.Release(); }
+        catch { RestoreState(before); model = modelBefore; throw; } finally { gate.Release(); }
     }
     private static bool Io(Exception error) => error is IOException or ArgumentException;
     private static void Close(IDisposable? device) { try { device?.Dispose(); } catch (Exception e) when (e is not OperationCanceledException) { } }
@@ -104,7 +127,7 @@ public sealed class AjazzProvider : IDeviceProvider
                     token.ThrowIfCancellationRequested(); var response = device.Read(ReadSize, ReadTimeoutMs); token.ThrowIfCancellationRequested(); if (response.Length == 0) continue;
                     var got = ParseReply(response); diagnostics.Add("    report: " + VendorHid.Hex(response, response.Length)); if (got is null) continue;
                     if (got.Value.Kind == "announcement") { announcement = got; continue; }
-                    return (got, true);
+                    askedModel = ModelCode(response); return (got, true);
                 }
                 if (announcement is not null) return (announcement, true);
                 diagnostics.Add("    silence after the read (mouse off or asleep)"); return (null, true);
@@ -213,17 +236,21 @@ public sealed class AjazzProvider : IDeviceProvider
         if (got is null) { var wired = AskWired(token); token.ThrowIfCancellationRequested(); got = wired.Reading; wiredPresent = wired.Present; }
         if (got is { } reading)
         {
-            bool currentCharging; if (reading.Charging is null) currentCharging = wiredPresent && charging; else { currentCharging = reading.Charging.Value; charging = currentCharging; }
+            if (reading.Kind == "info") model = askedModel;
+            bool other = OtherModels.ContainsKey(model ?? "");
+            bool currentCharging; if (other) currentCharging = charging = false; else if (reading.Charging is null) currentCharging = wiredPresent && charging; else { currentCharging = reading.Charging.Value; charging = currentCharging; }
             double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); last = (reading.Level, now);
-            return [new(Key, ModelName, reading.Level, currentCharging, true, Name, Kind: "mouse")];
+            return [new(Key, NameFor(model), reading.Level, currentCharging, true, Name, Kind: "mouse", ChargingKnown: !other)];
         }
-        if (mine.Count == 0 && !wiredPresent) return [];
+        // Gone from an enumeration that worked: the next mouse on these ids names itself again.
+        if (mine.Count == 0 && !wiredPresent) { model = null; return []; }
+        bool otherModel = OtherModels.ContainsKey(model ?? "");
         if (last is { } previous)
         {
             double when = clock.UnixSeconds; token.ThrowIfCancellationRequested();
-            if (when - previous.When < AsleepKeep) return [new(Key, ModelName, previous.Level, charging, false, Name, Kind: "mouse")];
+            if (when - previous.When < AsleepKeep) return [new(Key, NameFor(model), previous.Level, charging, false, Name, Kind: "mouse", ChargingKnown: !otherModel)];
         }
-        return [new(Key, ModelName, null, false, false, Name, Kind: "mouse")];
+        return [new(Key, NameFor(model), null, false, false, Name, Kind: "mouse", ChargingKnown: !otherModel)];
     }
     private async Task<IReadOnlyList<DeviceStatus>> PollAlt(IReadOnlySet<(ushort VendorId, ushort ProductId)> enabledTargets, CancellationToken token)
     {
