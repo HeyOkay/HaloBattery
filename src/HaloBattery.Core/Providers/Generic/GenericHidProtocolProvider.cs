@@ -22,6 +22,14 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
     private readonly Dictionary<(string Group, ushort Pid), byte[]> selectedPaths = new();
     private sealed record CachedReading(int Level, bool Charging, double When, bool ChargingKnown = true, string? DisplayName = null);
     private sealed record Candidate(HidDeviceGroupDefinition Group, HidDeviceBinding Binding, HidDeviceInfo Info, int Position, int BindingPosition);
+    // #816: one poll's physical-receiver lookups for requireSibling groups (each HID path asked at
+    // most once) and whether the "can't tell the receivers apart" line was already written.
+    private sealed class SiblingScope(Action<string>? note)
+    {
+        public readonly Dictionary<string, string?> Parents = new(StringComparer.Ordinal);
+        public readonly Action<string>? Note = note;
+        public bool Noted;
+    }
     public HidProtocolDefinition Definition { get; }
     public string Name => Definition.ProviderName ?? Definition.Name;
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
@@ -99,21 +107,26 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
     public IReadOnlyList<HidDeviceInfo> SelectCandidates(IReadOnlyList<HidDeviceInfo> infos, bool requireIdentity = true)
     {
         var group = Definition.Groups[0];
-        var candidates = Ordered(group, infos, requireIdentity, enforceVendor: group.Bindings.Any(binding => binding.Filter.RequireVendorInSelector)).Where(c => CollectionMatches(c.Binding.Filter, c.Info));
+        var candidates = Ordered(group, infos, requireIdentity, enforceVendor: group.Bindings.Any(binding => binding.Filter.RequireVendorInSelector), new(null)).Where(c => CollectionMatches(c.Binding.Filter, c.Info));
         if (group.DeduplicatePaths) candidates = candidates.DistinctBy(c => Convert.ToHexString(c.Info.Path));
         if (group.ProductAfterDedup) candidates = candidates.Where(c => ProductMatches(c.Binding.Filter, c.Info));
         return (group.Selection == HidGroupSelection.First ? candidates.Take(1) : candidates).Select(c => c.Info).ToArray();
     }
 
-    private IEnumerable<Candidate> Ordered(HidDeviceGroupDefinition group, IReadOnlyList<HidDeviceInfo> infos, bool identity = true, bool enforceVendor = true)
+    private IEnumerable<Candidate> Ordered(HidDeviceGroupDefinition group, IReadOnlyList<HidDeviceInfo> infos, bool identity = true, bool enforceVendor = true, SiblingScope? scope = null)
     {
         var candidates = new List<Candidate>();
+        if (group.RequireSibling is not null) scope ??= new(Note);
         for (int index = 0; index < infos.Count; index++)
         for (int bindingIndex = 0; bindingIndex < group.Bindings.Length; bindingIndex++)
         {
             var binding = group.Bindings[bindingIndex];
             if (identity && !IdentityMatches(binding, infos[index], enforceVendor, group.ProductAfterDedup)) continue;
             if (!identity && bindingIndex != 0) continue;
+            // Only a collection the binding would read is checked (and only it costs a lookup);
+            // the others can never be read anyway.
+            if (group.RequireSibling is { } sibling && !(CollectionMatches(binding.Filter, infos[index]) &&
+                HasSibling(sibling, infos, infos[index], scope!))) continue;
             var effective = binding.AnyPid ? new HidDeviceBinding
             {
                 Pid = infos[index].ProductId, Vid = binding.Vid, Cable = !group.DonglePids.Contains((int)infos[index].ProductId),
@@ -139,6 +152,44 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                 selectedPaths.TryGetValue((group.Key, candidate.Info.ProductId), out var path) && candidate.Info.Path.AsSpan().SequenceEqual(path) ? 0 : 1)
                 .ThenBy(candidate => candidate.Position);
         return ordered;
+    }
+
+    /// <summary>#816: the sibling collection must be on the same physical receiver as the candidate
+    /// (the same composite USB device; Windows gives each interface its own HID instance id, so the
+    /// path alone can't tell). Only a positive match counts: the candidate's receiver and a
+    /// sibling's receiver both resolve and are equal. When the candidate's receiver is unknown, or
+    /// no known sibling matches and some sibling's receiver is unknown, nothing is asked and one
+    /// Diagnostics line per poll says so. Counting collections is no substitute (#850 review): one
+    /// receiver exposing only the interface-3 collection and another exposing only the interface-4
+    /// one also look like "one candidate, one sibling".</summary>
+    private bool HasSibling(HidSiblingCollection sibling, IReadOnlyList<HidDeviceInfo> infos, HidDeviceInfo info, SiblingScope scope)
+    {
+        var siblings = infos.Where(other => other.VendorId == info.VendorId && other.ProductId == info.ProductId &&
+            string.Equals(other.Product ?? "", info.Product ?? "", StringComparison.Ordinal) &&
+            other.UsagePage == sibling.Page && other.Usage == sibling.Usage &&
+            (sibling.Interface is null || other.InterfaceNumber == sibling.Interface)).DistinctBy(other => Convert.ToHexString(other.Path)).ToArray();
+        if (siblings.Length == 0) return false;
+        string? parent = PhysicalParent(info.Path, scope);
+        if (parent is not null && siblings.Any(other => PhysicalParent(other.Path, scope) == parent)) return true;
+        if (parent is not null && siblings.All(other => PhysicalParent(other.Path, scope) is not null)) return false;
+        if (!scope.Noted)
+        {
+            scope.Noted = true;
+            scope.Note?.Invoke($"[{Name}] {info.VendorId:x4}:{info.ProductId:x4} \"{info.Product}\": Windows didn't say which USB receiver " +
+                $"a candidate collection or its {sibling.Page:x4}:{sibling.Usage:x4} sibling belongs to; not asking it");
+        }
+        return false;
+    }
+
+    private string? PhysicalParent(byte[] path, SiblingScope scope)
+    {
+        string key = Convert.ToHexString(path);
+        if (scope.Parents.TryGetValue(key, out var known)) return known;
+        string? parent;
+        try { parent = transport.PhysicalParentOf(path); }
+        catch (Exception error) when (IsIoError(error)) { parent = null; }
+        if (string.IsNullOrWhiteSpace(parent)) parent = null;
+        return scope.Parents[key] = parent?.ToUpperInvariant();
     }
 
     private bool IdentityMatches(HidDeviceBinding binding, HidDeviceInfo info, bool enforceVendor = true, bool deferProduct = false)
@@ -222,10 +273,11 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
             catch (Exception error) when (IsIoError(error)) { Note("enumerate: " + error.Message); return []; }
             cancellationToken.ThrowIfCancellationRequested();
             var result = new List<DeviceStatus>();
+            var siblings = new SiblingScope(Note);
             if (Definition.InterleaveGroups)
             {
                 var handled = new HashSet<string>(StringComparer.Ordinal);
-                var all = Definition.Groups.SelectMany(group => Ordered(group, infos)
+                var all = Definition.Groups.SelectMany(group => Ordered(group, infos, scope: siblings)
                     .Where(c => CollectionMatches(c.Binding.Filter, c.Info))).OrderBy(c => c.Position);
                 foreach (var candidate in all)
                 {
@@ -241,10 +293,10 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                 cancellationToken.ThrowIfCancellationRequested();
                 return result;
             }
-            foreach (var group in GroupsForPoll(infos))
+            foreach (var group in GroupsForPoll(infos, siblings))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var identities = Ordered(group, infos).ToArray();
+                var identities = Ordered(group, infos, scope: siblings).ToArray();
                 if (identities.Length == 0) { if (group.ClearOnNoIdentity) ClearRetained(group); AddMissing(result, group, group.OnNoIdentity, false); continue; }
                 var collected = identities.Where(c => CollectionMatches(c.Binding.Filter, c.Info)).ToArray();
                 if (collected.Length == 0) { if (group.ClearOnNoCollection) ClearRetained(group); AddMissing(result, group, group.OnNoCollection, group.RetainOnNoCollection); continue; }
@@ -446,6 +498,8 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
         double exchangeDeadline = exchange.DeadlineScope == HidDeadlineScope.Exchange && exchange.DeadlineMs is int totalMs
             ? Now() + totalMs / 1000.0 : 0;
         int attempts = exchange.AlternativeSendLengths.Length == 0 ? exchange.Attempts : exchange.AlternativeSendLengths.Length;
+        int traced = 0;
+        void Trace(string what, byte[] bytes) { if (exchange.TraceReplies && traced++ < 8) Note($"[{Name}] {what} {Convert.ToHexString(bytes.AsSpan(0, Math.Min(bytes.Length, 12))).ToLowerInvariant()} ({bytes.Length} bytes)"); }
         for (int attempt = 0; attempt < attempts; attempt++)
         {
             token.ThrowIfCancellationRequested();
@@ -460,6 +514,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                     HidSendKind.Output => device.Write(packet),
                     _ => packet.Length
                 };
+                Trace("sent", packet);
                 if (sent < 0 && exchange.NegativeSendFails || exchange.RequireExactWrite && sent != (expectedWriteLength ?? packet.Length))
                     return new(null, ExchangeFailure.Send);
             }
@@ -491,6 +546,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                     continue;
                 }
                 token.ThrowIfCancellationRequested();
+                if (response.Length != 0) Trace("reply", response);
                 byte? expectedCommand = exchange.Command is int expected ? (byte)expected : null;
                 if (exchange.IgnoredReplyChecks is { } ignored && response.Length >= ignored.MinLength &&
                     HidReplyDecoder.ChecksMatch(ignored.Checks, response, 0, binding.Cable, expectedCommand)) continue;
@@ -515,10 +571,12 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                 // rejects an out-of-range value; it must not resend the query.
                 if (parsed.Level is int level &&
                     (exchange.AcceptMin is int min && level < min || exchange.AcceptMax is int max && level > max)) return new(null, ExchangeFailure.Missing);
+                if (exchange.TraceReplies) Note($"[{Name}] read: {parsed.Level}%{(parsed.Charging ? " charging" : "")}");
                 return Completed(parsed);
             }
             if (exchange.DeadlineScope == HidDeadlineScope.Exchange && exchange.DeadlineMs.HasValue && Now() >= exchangeDeadline) break;
         }
+        if (exchange.TraceReplies) Note($"[{Name}] no reply of the expected shape" + (exchange.DeadlineMs is int waited ? $" within {waited} ms" : ""));
         return new(null, ExchangeFailure.Missing);
     }
     private static bool IsIoError(Exception error) => error is IOException or ArgumentException or Win32Exception;

@@ -889,6 +889,57 @@ Left out: the Tachi's other receiver `000B` and cable `0005` (the Tachi stays he
 
 The Compx 17-byte power query used by the Pulsar / ATK family: the receiver publishes `ff02:0002` and answers level byte 6, on-cable byte 7 and millivolts in bytes 8-9. The cable id `3554:F50F` is shared with the LAMZU Thorn; Windows exposes the product string, so only a cable whose product string contains "ATLANTIS" is treated as the Atlantis Pro, and it shares the `pulsar:3554f50d` icon with the receiver. Confirmed on hardware in [#408](https://github.com/HeyOkay/HaloBattery/issues/408): receiver 70% matching the Lamzu driver, cable 95% while charging. The Atlantis cable is shown as "LAMZU Atlantis Pro (wired)" because that is the name Windows reports.
 
+### EWEADN X87
+
+**Connection:** the Sonix 2.4 GHz receiver `0C45:FEFE` with the product string
+"2.4G Dongle", interface 3 `FF60:0061` and interface 4 `FF59:0061`.
+
+EWEADN's (前行者) web driver lists the X87 on exactly that receiver id and product
+string, with the Huafenda keyboard driver and the `FF60` collection for 2.4 GHz
+(keyboard table in the Internet Archive capture of `new-hub.eweadn.cn`
+`main.84b752d991b850fda23b.js`, 2026-10-16: identifier `3141:65278:2.4G Dongle:2:5`,
+`keyboardType` `huafenda87`). The same driver family's status read is the one
+described under [GANSS GS3075T](#ganss-gs3075t): the 32-byte output report
+`AA 10 18 00 ...` (sent as `00 AA 10 18 ...`) on `FF60:0061`, answered by
+`55 10 18 00 00 00 <0|1> 00 ...` with the level at byte 25 and the charge state at
+byte 26 (2 charging, 1 full on the cable, 0 on battery; both cable states are shown as
+charging). Besides the GS3075T, that exchange was captured from EWEADN's own web driver
+by the owner of an EWEADN Smart875 on `0C45:FEFE`
+([s0ng1v/Octans#143](https://github.com/s0ng1v/Octans/issues/143)), whose receiver has
+the same interface 3 and interface 4 collections as the X87 reporter's.
+
+The receiver id and the generic product string are shared with other boards (a
+"2.4G Dongle" mouse receiver lists `FF60:0061` on interfaces 3 and 4 instead), so
+Halo asks only a "2.4G Dongle" receiver whose interface 3 is `FF60:0061` and which
+also lists `FF59:0061` on interface 4 (the definition's `requireSibling`), once per
+poll, and only a reply of that exact shape counts. Both collections must belong to the
+same physical receiver: Windows gives each interface its own HID instance id, so Halo
+looks up the composite USB device above each collection (`USB\VID_0C45&PID_FEFE\...`
+in the device tree). With an X87 and a "2.4G Dongle" mouse receiver plugged in together,
+only the X87's interface 3 is asked. If Windows can't name the receiver of the interface-3
+collection or of its interface-4 sibling, Halo doesn't ask it and says so in Diagnostics,
+even when the PC lists only one of each: two receivers, one listing only interface 3 and
+the other only interface 4, look the same by count. So the X87 reads only on a PC where
+this device-tree lookup works. With two X87 receivers, the one listed first is read for the one icon. The icon is named "2.4G Dongle
+keyboard", after the receiver. The cable (`0C45:8006`) is not queried.
+
+Test build 1 sent the GS3075T's request (`AA 10 18 00 00 00 00 00 ...`) and got no reading
+on the #816 reporter's X87; the JSON reader wrote nothing to Diagnostics, so it isn't known
+whether the receiver answered at all. In the Smart875 capture EWEADN's web driver sets the
+request's last-packet flag (`AA 10 18 00 00 00 01 00 ...`), which a Huafenda receiver may
+wait for before it answers. Test build 2 sends that exact request, drains stale reports
+first, waits up to 1.5 s, and writes the request and every reply's first bytes to
+Diagnostics (`traceReplies`).
+
+**Level confirmed on hardware** by the #816 reporter with test build 3
+([comment](https://github.com/HeyOkay/HaloBattery/issues/816#issuecomment-7755897777)):
+the "2.4G Dongle keyboard" icon showed 88 %, close to what EWEADN's own driver showed.
+Their Diagnostics show the request `00 AA 10 18 00 00 00 01 ...` and the reply
+`55 10 18 00 00 00 01 00 ...` read as 88 %. Test build 2 had already read 89 % under
+`--probe` on the same keyboard. Its tray copy never asked, because the tray never polled the
+last-registered readers (fixed in [#837](https://github.com/HeyOkay/HaloBattery/pull/837)).
+The charge state at byte 26 wasn't checked on the cable.
+
 ### GANSS GS3075T
 
 The 2.4 GHz receiver (`0C45:FEFE`) exposes the Sonix vendor collection
