@@ -73,7 +73,10 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ARDOR GAMING Impact PRO](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Verified | Level confirmed on the receiver; charging confirmed on the cable. |
 | [ARDOR GAMING Phantom PRO V2](protocols.md#compx-mice-from-batterytray) | 2.4 GHz receiver | Reported | Unverified | Shown under a neutral receiver name. |
 | [ARDOR GAMING Renegade](protocols.md#mice-added-from-batterytray-other-brands) | 2.4 GHz receiver | Reported | Unverified | Level uses 10% steps. |
+| [ASUS MD200](protocols.md#asus-rog-mice-on-their-own-receiver) | 2.4 GHz receiver | Reported | Unverified |  |
+| [ASUS ProArt Mouse MD301](protocols.md#asus-rog-mice-on-their-own-receiver) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Chakram / Chakram X](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable | Reported | Unverified | Chakram uses coarse levels. |
+| [ASUS ROG Gladius II Wireless](protocols.md#asus-rog-mice-on-their-own-receiver) | 2.4 GHz receiver | Reported | Unverified | Coarse levels. |
 | [ASUS ROG Gladius III Aimpoint / Eva 2 / Wireless](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Harpe Ace Aim Lab Edition](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz or OMNI receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Harpe Ace Extreme](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI or own 2.4 GHz receiver; USB cable | Reported | Unverified | Own receiver and USB cable unverified. |
@@ -85,6 +88,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ASUS ROG Keris Wireless / Keris EVA Edition](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable | Reported | Unverified | Coarse levels. |
 | [ASUS ROG Keris Wireless Aimpoint](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz or OMNI receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Pugio II / Spatha X / Strix Impact II Wireless](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable | Reported | Unverified | Pugio II and Impact II use coarse levels. |
+| [ASUS ROG Strix Carry](protocols.md#asus-rog-mice-on-their-own-receiver) | 2.4 GHz receiver | Not reported | Unverified | Runs on AA cells; coarse levels. |
 | [ASUS ROG Strix Impact III Wireless](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Unverified |  |
 | [ASUS TUF Gaming M4 Wireless](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver | Reported | Unverified |  |
 | [ASUS TUF Gaming Mini Miku Edition / TX Gaming Mouse / TX Gaming Mouse Mini / Mini Miku](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable where supported | Reported | Unverified |  |
@@ -319,12 +323,19 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Sony INZONE Mouse-A](protocols.md#sony-inzone-mouse-a) | 2.4 GHz receiver or USB cable | Reported | Verified | Four steps (low, medium, good, high), shown as an approximate level. |
 | [Sprime PM1](protocols.md#ninjutso-sora-v2-sprime-pm1) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [SteelSeries Aerox 3 Wireless](protocols.md#steelseries-aerox-3-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
+| [SteelSeries Aerox 3 Wireless (USB cable)](protocols.md#steelseries-aerox-3-wireless) | USB cable | Reported | Unverified | Its own entry next to the receiver's. |
 | [SteelSeries Aerox 3 Wireless CS2 Dragon Lore](protocols.md#steelseries-aerox-3-wireless) | 2.4 GHz receiver | Reported | Likely |  |
+| [SteelSeries Aerox 3 Wireless Gen 2](protocols.md#steelseries-aerox-3-wireless) | 2.4 GHz receiver; USB cable | Reported | Unverified | No level for about a minute after the cable goes in or out. |
+| [SteelSeries Aerox 5 Wireless (USB cable)](protocols.md#steelseries-aerox-3-wireless) | USB cable | Reported | Unverified | Its own entry next to the receiver's. |
 | [SteelSeries Aerox 5 Wireless / Destiny 2 Edition / Diablo IV Edition](protocols.md#steelseries-aerox-3-wireless) | 2.4 GHz receiver | Reported | Likely |  |
 | [SteelSeries Aerox 9 Wireless](protocols.md#steelseries-aerox-3-wireless) | 2.4 GHz receiver | Reported | Verified |  |
+| [SteelSeries Aerox 9 Wireless (USB cable)](protocols.md#steelseries-aerox-3-wireless) | USB cable | Reported | Unverified | Its own entry next to the receiver's. |
 | [SteelSeries Aerox 9 Wireless WOW Edition](protocols.md#steelseries-aerox-3-wireless) | 2.4 GHz receiver | Reported | Likely |  |
+| [SteelSeries Prime Mini Wireless](protocols.md#steelseries-aerox-3-wireless) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [SteelSeries Prime Wireless](protocols.md#steelseries-aerox-3-wireless) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [SteelSeries Rival 3 Wireless](protocols.md#steelseries-rival-3-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
 | [SteelSeries Rival 3 Wireless Gen 2](protocols.md#steelseries-rival-3-wireless) | 2.4 GHz receiver | Reported | Likely |  |
+| [SteelSeries Rival 650 Wireless](protocols.md#steelseries-rival-3-wireless) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Taidu TSG808](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Verified |  |
 | [Teevolution Terra Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 1K or 2.4 GHz receiver | Reported | Partial | 1K receiver level confirmed. |
 | [Thunderobot ML903](protocols.md#thunderobot-ml903-nearlink) | NearLink receiver | Not reported | Unverified |  |
@@ -368,12 +379,18 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [AJAZZ AK992](protocols.md#evision-family-receivers) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Alienware Pro Wireless Gaming Keyboard](protocols.md#alienware-pro-wireless-gaming-keyboard) | 2.4 GHz receiver | Reported | Verified |  |
 | [ASUS ROG Azoth](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Verified |  |
+| [ASUS ROG Azoth (USB cable)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | USB cable | Reported | Unverified | Shares the OMNI receiver's entry. |
 | [ASUS ROG Azoth 96 HE](hid-target-safety.md#asus-shared-speednova-receiver) | Shared SPEEDNOVA receiver | Reported | Partial | Earlier hardware confirmation; hardened path awaits retest. |
 | [ASUS ROG Azoth Extreme / Extreme SE](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Likely |  |
+| [ASUS ROG Azoth Extreme / Extreme SE (USB cable)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | USB cable | Reported | Unverified | Shares the OMNI receiver's entry. |
 | [ASUS ROG Azoth X](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Verified |  |
+| [ASUS ROG Azoth X (USB cable)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | USB cable | Reported | Unverified | Shares the OMNI receiver's entry. |
+| [ASUS ROG Falchion](protocols.md#asus-rog-keyboards-on-their-own-dongle) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Falchion RX Low Profile](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Verified |  |
+| [ASUS ROG Falchion RX Low Profile (USB cable)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | USB cable | Reported | Unverified | Shares the OMNI receiver's entry. |
 | [ASUS ROG Strix Morph 96 Wireless](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Verified |  |
 | [ASUS ROG Strix Scope II 96 / RX Wireless](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Likely |  |
+| [ASUS ROG Strix Scope II 96 / RX Wireless (USB cable)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | USB cable | Reported | Unverified | Shares the OMNI receiver's entry. |
 | [ASUS ROG Strix Scope RX TKL Wireless / Deluxe](protocols.md#asus-rog-keyboards-on-their-own-dongle) | 2.4 GHz receiver | Reported | Partial | Deluxe confirmed; cable is not a battery connection. |
 | [ATK A87 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [ATK A98 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
@@ -389,8 +406,11 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [AULA F87 Pro V2C](protocols.md#aula-keyboards) | 2.4 GHz receiver | Not reported | Verified |  |
 | [AULA F99 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard; charging unconfirmed. |
 | [AULA HERO 68 Air](protocols.md#aula-hero-68-air) | 2.4 GHz receiver | Reported | Unverified |  |
+| [CHERRY MX 2.0S Wireless](protocols.md#cherry-pixiu-75-and-mx-20s-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
+| [CHERRY MX 2.0S WL Pro](protocols.md#cherry-pixiu-75-and-mx-20s-wireless) | 2.4 GHz receiver or USB | Reported | Unverified | Receiver and cable are separate entries. |
 | [CHERRY MX 3.0S Wireless](protocols.md#cherry-mx-30s-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [CHERRY MX-LP 2.1 Compact Wireless](protocols.md#cherry-mx-lp-21-compact-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |
+| [CHERRY PIXIU 75](protocols.md#cherry-pixiu-75-and-mx-20s-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
 | [CIDOO QK104 PRO](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [CIDOO QK61](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [CM81 Zeno](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
@@ -413,6 +433,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Essential75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [GANSS GS3075T](protocols.md#ganss-gs3075t) | 2.4 GHz receiver | Reported | Verified |  |
 | [I-CHIP receiver keyboards (Yunzii B87, MageGee Light87)](protocols.md#i-chip-keyboard-receiver) | 2.4 GHz receiver | Not reported | Unverified | The receiver repeats the level from the last reconnect. |
+| [iLovBee B75 (shared receiver)](protocols.md#vgn-and-ilovbee-keyboard-receivers) | 2.4 GHz receiver | Reported | Unverified | Shown under a generic name; other brands use the same receiver. |
 | [IO Custom 68](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [JZM5](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Keychron K5 Max](protocols.md#keychron-additions) | Receiver or USB | Reported | Unverified |  |
@@ -468,7 +489,10 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [SteelSeries Apex Pro TKL Wireless](protocols.md#steelseries-apex-pro-tkl-wireless) | 2.4 GHz receiver; USB cable | Reported | Verified | Level on the receiver and charging on the cable confirmed. |
 | [URX Core75](protocols.md#urx-core75-24-ghz) | 2.4 GHz receiver | Not reported | Verified | Battery level only; EVO75 is not supported by this reader. |
 | [VGN N75 PRO](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Partial | Earlier level confirmation; one active ATK or VGN keyboard at a time. |
+| [VGN N75 V2 / V108 / V87 V2 / V98 Pro V3](protocols.md#vgn-and-ilovbee-keyboard-receivers) | 2.4 GHz receiver | Reported | Unverified |  |
+| [VGN S99 / V98 PRO / V98 PRO V2 / VXE75 / VXE75 V2](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Unverified | Only one ATK / VGN / VXE receiver of this kind is read at a time, even if its keyboard is idle. |
 | [Vortex NS75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [VXE V87](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Unverified | Only one ATK / VGN / VXE receiver of this kind is read at a time, even if its keyboard is idle. |
 | [W-SOFLE](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [WEIKAV Lucky65 V2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [WEIKAV MAX102](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
