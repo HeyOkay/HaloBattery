@@ -43,6 +43,60 @@ public sealed class KeychronOpenMouseTests
         Assert.Empty(dev.Writes);
     }
 
+    // Review: the new Bridge ids are asked on FFC1:0001 only. The shared Picks() also takes any non-FF60 vendor page
+    // on interface 4 and returns only those when one exists, so it sent B3 06 as a feature report to an unrelated
+    // collection and never reached the real FFC1:0001 sibling on another interface.
+    [Theory]
+    [InlineData(0xd05a)]
+    [InlineData(0xd027)]
+    [InlineData(0xd024)]
+    public async Task BridgeReceiverSkipsAnUnrelatedInterface4CollectionForItsFfc1Sibling(int pid)
+    {
+        var real = Info(0x3434, (ushort)pid, "rx", 0xffc1, 0x0001, 1);
+        var t = new BhPortTransport(
+            Info(0x3434, (ushort)pid, "other4", 0xff00, 0x0001, 4),
+            Info(0x3434, (ushort)pid, "ffc1-2", 0xffc1, 0x0002, 4),
+            real);
+        var other = t.Device("other4", [B4Status(11, false)]);
+        var nearMiss = t.Device("ffc1-2", [B4Status(12, false)]);
+        var dev = t.Device("rx", [B4Status(64, false)]);
+        var s = Assert.Single(await Provider(t).PollAsync());
+        Assert.Equal(($"keychron:{pid:x4}:{KeychronProvider.Identity(real)}", 64, false), (s.Key, s.Level!.Value, s.Charging));
+        Assert.Equal(["rx"], t.Opened);
+        Assert.Empty(other.Features);
+        Assert.Empty(nearMiss.Features);
+        Assert.Equal(KeychronProvider.MakeRequest(), Assert.Single(dev.Features));
+    }
+
+    [Theory]
+    [InlineData(0xd05a)]
+    [InlineData(0xd027)]
+    [InlineData(0xd024)]
+    public async Task BridgeReceiverWithoutFfc1IsNotAskedOnAnUnrelatedInterface4Collection(int pid)
+    {
+        var t = new BhPortTransport(Info(0x3434, (ushort)pid, "kbd", 0x0001, 0x0006, 0), Info(0x3434, (ushort)pid, "other4", 0xff00, 0x0001, 4));
+        var other = t.Device("other4", [B4Status(11, false)]);
+        var provider = Provider(t);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Empty(t.Opened);
+        Assert.Empty(other.Features);
+        Assert.Contains(provider.Diagnostics, line => line.Contains($"pid={pid:x4}", StringComparison.Ordinal)
+            && line.Contains("no battery collection (ffc1:0001) among 2; nothing opened", StringComparison.Ordinal));
+    }
+
+    // The ids that were there before keep the legacy fallback to a vendor page on interface 4.
+    [Fact]
+    public async Task ExistingKeychronIdsKeepTheInterface4Fallback()
+    {
+        var other = Info(0x3434, 0xd028, "other4", 0xff00, 0x0001, 4);
+        var t = new BhPortTransport(Info(0x3434, 0xd028, "kbd", 0x0001, 0x0006, 0), other);
+        var dev = t.Device("other4", [B4Status(42, true)]);
+        var s = Assert.Single(await Provider(t).PollAsync());
+        Assert.Equal(($"keychron:d028:{KeychronProvider.Identity(other)}", "Keychron Ultra-Link 8K", 42, true), (s.Key, s.Name, s.Level!.Value, s.Charging));
+        Assert.Equal(["other4"], t.Opened);
+        Assert.Single(dev.Features);
+    }
+
     [Fact]
     public void BridgeReceiversStayOutOfTheOriginalTable()
     {

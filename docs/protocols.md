@@ -3294,7 +3294,10 @@ LADM v2.0.1.1 UI side-by-side at 83% charging).
   `src/keychron/index.ts` @fbb6b751 (AGPL-3.0, facts only), whose 8K driver
   (`src/drivers/keychron/mouse-8k-hid.ts`) reads any Keychron `ffc1:0001`
   collection this way. That these three receivers publish `ffc1:0001` is
-  inferred there; none is hardware-tested there or in Halo.
+  inferred there; none is hardware-tested there or in Halo. So they are asked
+  on `ffc1:0001` only, on whichever interface it sits: unlike the older ids
+  above, they get no fallback to another vendor collection on interface 4, and
+  a receiver without `ffc1:0001` is not opened.
 - **1K Link receivers, `3434:d030` / `d031`.** Usage page `008c`, feature
   report `51` command `06`; reply bytes 4..5 are `3434`, 6..7 the mouse pid,
   11 the level and 12 the charging flag.

@@ -26,7 +26,9 @@ public sealed class KeychronProvider : IDeviceProvider
     // Ids and names from the "Bridge" receivers of Keychron Launcher's product list as recorded by
     // OpenMouse-Project/mouse-protocol src/keychron/index.ts @fbb6b751 (AGPL-3.0, facts only), whose 8K driver
     // (src/drivers/keychron/mouse-8k-hid.ts) reads any 3434 FFC1:0001 collection that way. That these three
-    // publish FFC1:0001 is inferred there, not tested; Halo has not tested them either.
+    // publish FFC1:0001 is inferred there, not tested; Halo has not tested them either. So they are asked on
+    // FFC1:0001 only (BridgePicks): the legacy Picks() fallback to any vendor page on interface 4 stays with the
+    // ids in Pids, since nothing documents B3 06 on another collection of these receivers.
     public static IReadOnlyDictionary<ushort, string> BridgeReceiverPids { get; } = new Dictionary<ushort, string>
     { [0xd05a] = "Keychron TurboLink 8K", [0xd027] = "Keychron Receiver", [0xd024] = "CANDYSIGN Link" };
     // Launcher's "8k_nordic" family (nRF54L): Ultra-Link 8K receivers D05B / D078 and the G3 Air / LM7 Air on
@@ -68,6 +70,8 @@ public sealed class KeychronProvider : IDeviceProvider
         if (battery.Length > 0) diagnostics.Add($"  no interface 4 vendor collection; using iface={battery[0].InterfaceNumber} {battery[0].UsagePage:x4}:{battery[0].Usage:x4}");
         return battery;
     }
+    /// <summary>Collections of a BridgeReceiverPids receiver that get B3 06: FFC1:0001 only, on any interface.</summary>
+    public static IReadOnlyList<HidDeviceInfo> BridgePicks(IReadOnlyList<HidDeviceInfo> infos) => infos.Where(OutputFallbackAllowed).ToArray();
     private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
     private int Send(IHidDevice dev, bool feature, CancellationToken token)
     {
@@ -391,8 +395,10 @@ public sealed class KeychronProvider : IDeviceProvider
         foreach (var item in Pids.Concat(BridgeReceiverPids))
         {
             var mine = infos.Where(d => d.ProductId == item.Key).ToArray(); if (mine.Length == 0) continue;
-            var candidates = Picks(mine); int found = 0;
-            if (candidates.Count == 0) diagnostics.Add($"[Keychron] pid={item.Key:x4} '{item.Value}': no battery collection (ffc1:0001, or a vendor page on interface 4) among {mine.Length}; nothing opened");
+            bool bridge = BridgeReceiverPids.ContainsKey(item.Key);
+            var candidates = bridge ? BridgePicks(mine) : Picks(mine); int found = 0;
+            if (candidates.Count == 0) diagnostics.Add($"[Keychron] pid={item.Key:x4} '{item.Value}': no battery collection ("
+                + (bridge ? "ffc1:0001" : "ffc1:0001, or a vendor page on interface 4") + $") among {mine.Length}; nothing opened");
             foreach (var d in candidates)
             {
                 diagnostics.Add($"[Keychron] pid={item.Key:x4} '{item.Value}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");

@@ -1,7 +1,8 @@
 ### Added
 
 - Keychron: the TurboLink 8K, "Keychron Receiver" and CANDYSIGN Link receivers,
-  read like the Ultra-Link 8K, and the 8K Nordic mice (G3 Air, LM7 Air) on their
+  read like the Ultra-Link 8K but only on that receiver's battery collection,
+  and the 8K Nordic mice (G3 Air, LM7 Air) on their
   Ultra-Link 8K receivers and USB cable. All unverified.
 - AULA: the HERO 68 XS on its USB cable and the MINI60HE MAX on its USB cable,
   each with its own icon next to the receiver. Unverified.
