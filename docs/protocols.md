@@ -760,7 +760,16 @@ whether the receiver answered at all. In the Smart875 capture EWEADN's web drive
 request's last-packet flag (`AA 10 18 00 00 00 01 00 ...`), which a Huafenda receiver may
 wait for before it answers. Test build 2 sends that exact request, drains stale reports
 first, waits up to 1.5 s, and writes the request and every reply's first bytes to
-Diagnostics (`traceReplies`). Not confirmed on an X87 yet.
+Diagnostics (`traceReplies`).
+
+**Level confirmed on hardware** by the #816 reporter with test build 3
+([comment](https://github.com/HeyOkay/HaloBattery/issues/816#issuecomment-7755897777)):
+the "2.4G Dongle keyboard" icon showed 88 %, close to what EWEADN's own driver showed.
+Their Diagnostics show the request `00 AA 10 18 00 00 00 01 ...` and the reply
+`55 10 18 00 00 00 01 00 ...` read as 88 %. Test build 2 had already read 89 % under
+`--probe` on the same keyboard. Its tray copy never asked, because the tray never polled the
+last-registered readers (fixed in [#837](https://github.com/HeyOkay/HaloBattery/pull/837)).
+The charge state at byte 26 wasn't checked on the cable.
 
 ### GANSS GS3075T
 
