@@ -268,12 +268,27 @@ on its USB cable, and a charging state (the reply has none).
 
 Not HID++ on ff43: Logitech's "Centurion" transport on the vendor collection `ffa0:0001`, report 0x51. The app lists the receiver's features, reaches the headset through the receiver's bridge feature (0x0003), lists the headset's features and reads its battery feature 0x0104 (percent, charging state), all with read-only functions. From Solaar (tested on this headset) and HeadsetControl; firmware without 0x0104 gets HeadsetControl's fixed request. Confirmed on hardware in #103 (75 %, level and charging equal to G HUB)
 
-The PRO X 3 LIGHTSPEED (`046D:0B45`) was tried with the PRO X 2 exchange because
-its collections match. Hardware tests in [#343](https://github.com/HeyOkay/HaloBattery/issues/343)
-report no reply even to discovery, so collection layout does not establish compatibility.
-**Not enabled for normal polling in v2.0.0:** this PID is excluded before opening HID.
-The separately acknowledged [diagnostic reader](#explicit-diagnostic-readers)
-does not enable it. Confirmed PRO X 2 (`046D:0AF7`) remains enabled.
+### Logitech PRO X 3 LIGHTSPEED
+
+**Connection:** 2.4 GHz receiver (`046D:0B45`), vendor collection `ffa0:0001` on interface 3
+
+The PRO X 2's report 0x51 is refused by this collection, which is why the PRO X 2 exchange
+got no reply even to discovery ([#343](https://github.com/HeyOkay/HaloBattery/issues/343)):
+collection layout alone does not establish compatibility. The 50/23 framing is used instead -
+report id 0x50, marker byte 0x23, the operation in byte 2 (0x03 acknowledgement, 0x05 power,
+0x0b battery) and the PRO X 2's Centurion fields one byte later. Three read-only exchanges go
+out: a Root lookup for the bridge feature (0x0003), a bridge request for the battery feature
+id through the bridge and a bridge read of that feature. The battery reply `50 23 0b ...`
+carries the level in byte 11 and the charging state in byte 13 - 0 discharging, 1 or 2 on the
+cable, anything else unknown, which also decides whether a charging ring is shown. From
+HeadsetControl at `1d2ccd1412246d85b2f8733d739cc865ba466aab`
+(`logitech_gpro_x3_lightspeed.hpp`, `logitech_centurion_protocol.hpp`); no FeatureSet scan,
+setting, recovery or PRO X 2 fallback is sent. **Level and charging state confirmed on
+hardware**: the three exchanges were replayed against a real `046D:0B45` receiver (bridge
+index 3, battery feature 5) and 93 % was read, and plugging the headset into its charger
+took byte 13 from `00` to `02` - which the released reader shows as charging, and which made
+the running app reset that device's battery history
+
 ### Plantronics Voyager 8200 UC (BT600 adapter)
 
 **Connection:** the headset's Bluetooth link through the BT600 USB adapter (`047f:02ee`, `047f:02f7`)
@@ -3492,6 +3507,10 @@ change normal provider allowlists.
   `tests/test_protocols.cpp` L1589-1596,1643-1666. Only 046D:0B45 interface3
   FFA0:0001 and three 50/23 Root/bridge/battery exchanges. No FeatureSet scan,
   setup, settings, optional offline probe, recovery or X2 fallback.
+  The hold on this PID is lifted: normal polling reads the same three exchanges
+  through [the provider path](#logitech-pro-x-3-lightspeed) after they
+  were replayed against a real receiver, so this diagnostic now exists for the
+  strict single-target report rather than as the only way to read the headset.
 - Sony H9 II uses the reviewed [SonyH9IIProvider.cs](../src/HaloBattery.Core/Providers/Vendors/SonyH9IIProvider.cs) reader without
   changes. No response category or magic is inferred from the outgoing request.
 - Endgame 4K: johanneszab/vole

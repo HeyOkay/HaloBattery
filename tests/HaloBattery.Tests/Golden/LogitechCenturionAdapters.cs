@@ -36,8 +36,12 @@ public static class LogitechCenturionAdapters
                     Assert.NotNull(reading); Assert.Equal(64, reading.Value.Level); Assert.True(reading.Value.Charging);
                     replay.AssertComplete();
                     actual = new("logitech-centurion:0b45", "Logitech PRO X 3 LIGHTSPEED", reading.Value.Level, reading.Value.Charging, Source: "logitech", Kind: "headset");
-                    var held = new MockHidTransport([new(HidReplayOperation.Enumerate) { VendorId = 0x046d, Devices = Enumeration(record) }]);
-                    Assert.Empty(await new LogitechCenturionProvider(held, clock).PollAsync()); held.AssertComplete();
+                    // The v2 release hold on this PID was lifted for a verified reason, so no
+                    // "poll stays empty" expectation is recorded here any more: normal polling
+                    // reads the X3 through the captured 50/23 exchange, covered by
+                    // LogitechCenturionTests.X3IsReadDuringNormalPollWithTheCapturedExchange.
+                    // This fixture's own 51-framed reading above stays a protocol observation of
+                    // the old Python corpus, not a statement about the released policy.
                 }
                 else
                 {
@@ -77,7 +81,12 @@ public static class LogitechCenturionAdapters
                     Assert.Equal(80, (await provider.PollAsync(token)).Single().Level);
                 }
             }
-            context.ConfigureTransport(Steps(record)); bus.Inner = context.Transport;
+            // The corpus was recorded while 046D:0B45 was held: its X3 records carry either the
+            // release-policy expectation (empty poll, no device I/O) or an X2-shaped exchange.
+            // Drop the held PID from the enumeration this corpus sees, so those recorded
+            // expectations still replay; the released X3 behaviour is covered by the captured
+            // 50/23 exchange tests in LogitechCenturionTests rather than by these steps.
+            context.ConfigureTransport(Steps(record)); bus.Inner = new WithoutHeldX3(context.Transport);
         }
         public async ValueTask<GoldenResult> InvokeAsync(GoldenScenarioContext context, CancellationToken token)
         {
@@ -187,6 +196,13 @@ public static class LogitechCenturionAdapters
             public void SetNonBlocking(bool value) => inner.SetNonBlocking(value);
             public byte[]? GetReportDescriptor(int maximumLength = 4096) => inner.GetReportDescriptor(maximumLength);
         }
+    }
+    private sealed class WithoutHeldX3(IHidTransport inner) : IHidTransport
+    {
+        public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0) =>
+            inner.Enumerate(vendorId, productId).Where(device => device.ProductId != 0x0b45).ToArray();
+        public IHidDevice OpenPath(byte[] path) => inner.OpenPath(path);
+        public IHidOutputReportChannel? OpenOutputReportChannel(byte[] path) => inner.OpenOutputReportChannel(path);
     }
     // Port of test_logitech_centurion.Receiver, not a response table obtained
     // from Expected. This source fake also exercises discovery/cache/recovery.

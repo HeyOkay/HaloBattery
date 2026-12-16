@@ -6,9 +6,13 @@ namespace HaloBattery.Core.Providers.Vendors;
 
 // Sources: providers/logitech_centurion.py; Solaar e7304c4 base.py/device.py/
 // centurion.py and PRO X 2 0AF7 dump; HeadsetControl 25dadae Centurion protocol.
-// Diagnostic-only PRO X 3: HeadsetControl 1d2ccd1412246d85b2f8733d739cc865ba466aab,
+// PRO X 3: HeadsetControl 1d2ccd1412246d85b2f8733d739cc865ba466aab,
 // logitech_centurion_protocol.hpp L89-145,237-275,305-325,394-448,554-670;
+// logitech_gpro_x3_lightspeed.hpp L14-24,46-64,80-93;
 // tests/test_protocols.cpp L1589-1596,1643-1666. All requests read only.
+// The PRO X 3 answers the 50/23 framing the diagnostic reader was built from: the
+// three exchanges below were replayed against a 046D:0B45 receiver (bridge index 3,
+// battery feature 5, level and charging state read), so normal polling reads it too.
 public sealed class LogitechCenturionProvider(IHidTransport transport, IClock? clock = null) : IDeviceProvider
 {
     private readonly IClock clock = clock ?? new SystemClock();
@@ -82,9 +86,14 @@ public sealed class LogitechCenturionProvider(IHidTransport transport, IClock? c
                     continue;
                 }
                 if (info.ProductId is not (0x0af7 or 0x0b45) || info.UsagePage != 0xffa0 || info.Usage != 1) continue;
-                if (info.ProductId == 0x0b45) { diagnostics.Add("[Logitech] pid=0b45: release hold; not opening"); continue; }
                 try
                 {
+                    if (info.ProductId == 0x0b45)
+                    {
+                        var x3 = await ReadX3Async(info.Path, cancellationToken).ConfigureAwait(false);
+                        output.Add(new("logitech-centurion:0b45", "Logitech PRO X 3 LIGHTSPEED", x3.Level, x3.Charging, Source: "logitech", Kind: "headset", ChargingKnown: x3.ChargingKnown));
+                        continue;
+                    }
                     var reading = await ReadAsync(info.Path, cancellationToken).ConfigureAwait(false);
                     if (reading is { } value) output.Add(new("logitech-centurion:0af7", "Logitech G PRO X 2 LIGHTSPEED", value.Level, value.Charging, Source: "logitech", Kind: "headset"));
                 }
@@ -166,7 +175,8 @@ public sealed class LogitechCenturionProvider(IHidTransport transport, IClock? c
         }
         return Task.FromResult<(int, bool)?>(null);
     }
-    // Explicit diagnostic entry point. Normal Poll never calls the held X3 reader.
+    // Explicit diagnostic entry point. Normal Poll reads the X3 through ReadX3Async as
+    // well; this stays for the acknowledged, single-target diagnostic report.
     public async Task<DeviceStatus?> ProbeX3DiagnosticAsync(bool acknowledged, CancellationToken cancellationToken = default)
     {
         if (!acknowledged) return null;
