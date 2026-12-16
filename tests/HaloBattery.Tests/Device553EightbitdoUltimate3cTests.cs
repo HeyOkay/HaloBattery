@@ -181,4 +181,161 @@ public sealed class Device553EightbitdoUltimate3cTests
         await new ControllerProvider(source, hid, clock).PollAsync();
         Assert.Empty(hid.Opened);
     }
+
+    // --- next to other pads (Python PR #721, test build 2's diagnostics): XInputGetCapabilitiesEx
+    // gave no ids; slot 0 "wired" (the 3C+ on its dongle), slot 1 "alkaline" (an Xbox pad on its
+    // wireless adapter); Windows.Gaming.Input listed both with remain=full=1000.
+
+    private const byte Wired = 1, Alkaline = 2, Nimh = 3;
+    private static readonly WgiReading Dongle3c = Named(0x2DC8, 0x2069, "Xbox 360 Controller for Windows");
+    private static readonly WgiReading XboxPad = Named(0x045E, 0x0B12, "Xbox One Game Controller");
+    private static WgiReading Named(ushort vid, ushort pid, string name, int remain = 1000) => new(vid, pid, name, true, "Discharging", remain, 1000);
+    private static XInputReading Slot(int slot, byte type, byte grade) => new(slot, true, type, grade);
+
+    private static async Task<(IReadOnlyList<HaloBattery.Core.Abstractions.DeviceStatus> Res, ControllerProvider Provider, ScriptedHidTransport Hid)> PollPads(
+        XInputReading[] slots, WgiReading[] reports, bool answers = true, int level = 57)
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(Collection()) { Clock = clock };
+        if (answers) hid.Next.Enqueue(new ScriptedHidDevice([], Full(level)));
+        var provider = new ControllerProvider(new Source(new(slots, reports)), hid, clock);
+        return (await provider.PollAsync(), provider, hid);
+    }
+    private static (string Key, string Name, int? Level)[] Rows(IReadOnlyList<HaloBattery.Core.Abstractions.DeviceStatus> res) =>
+        res.Select(r => (r.Key, r.Name, r.Level)).ToArray();
+
+    [Fact]
+    public async Task WithAnXboxPadEachKeepsItsOwnNameAndLevel()
+    {
+        var (res, provider, hid) = await PollPads([Slot(0, Wired, 3), Slot(1, Alkaline, 3)], [Dongle3c, XboxPad]);
+        Assert.Equal(new[] { ("xinput:0", "8BitDo Ultimate 3C+", (int?)57), ("xinput:1", "Xbox One Game Controller", (int?)100) }, Rows(res));
+        Assert.False(res[0].ChargingKnown);                    // the dongle's answer has no charging flag
+        Assert.True(res[1].ChargingKnown);
+        Assert.Equal(new[] { "vendor" }, hid.Opened);         // only the dongle's 0xFFA0 collection
+        Assert.Contains(provider.Diagnostics, line => line.Contains("the only \"wired\" slot"));
+    }
+
+    [Fact]
+    public async Task TheSlotOrderDoesNotMatter()
+    {
+        var (res, _, _) = await PollPads([Slot(0, Alkaline, 2), Slot(1, Wired, 3)], [XboxPad, Dongle3c]);
+        Assert.Equal(new[] { ("xinput:0", "Xbox One Game Controller", (int?)55), ("xinput:1", "8BitDo Ultimate 3C+", (int?)57) }, Rows(res));
+    }
+
+    [Fact]
+    public async Task TwoWiredSlotsNameNeitherAndTheDongleIsNotAsked()
+    {
+        var (res, _, hid) = await PollPads([Slot(0, Wired, 3), Slot(1, Wired, 3)], [Dongle3c, XboxPad]);
+        Assert.Equal(new[] { "Gamepad 1", "Gamepad 2" }, res.Select(r => r.Name));
+        Assert.Equal(new int?[] { null, null }, res.Select(r => r.Level));
+        Assert.Empty(hid.Opened);
+    }
+
+    [Fact]
+    public async Task AnIdle3cDongleNextToAWiredPadNamesNothing()
+    {
+        var (res, _, hid) = await PollPads([Slot(0, Wired, 3), Slot(1, Alkaline, 3)], [Named(0x2DC8, Eightbitdo3cBatteryReader.IdlePid, "Xbox 360 Controller for Windows"), XboxPad]);
+        Assert.Empty(hid.Opened);
+        Assert.DoesNotContain("8BitDo Ultimate 3C+", res.Select(r => r.Name));
+    }
+
+    [Fact]
+    public async Task APadOnAUsbCableIsNotTakenForThe3c()
+    {
+        var (res, _, hid) = await PollPads([Slot(0, Wired, 3), Slot(1, Alkaline, 3)], [XboxPad, Named(0x045E, 0x0B13, "Xbox Wireless Controller", 800)]);
+        Assert.Empty(hid.Opened);
+        Assert.DoesNotContain("8BitDo Ultimate 3C+", res.Select(r => r.Name));
+        Assert.Equal(new[] { "Gamepad 1", "Gamepad 2" }, res.Select(r => r.Name));
+    }
+
+    [Fact]
+    public async Task AnotherEightbitdoDongleListedNamesNothing()
+    {
+        var (res, _, hid) = await PollPads([Slot(0, Wired, 3), Slot(1, Alkaline, 3)], [Dongle3c, XboxPad, Named(0x2DC8, 0x310B, "8BitDo Ultimate 2")]);
+        Assert.Empty(hid.Opened);
+        Assert.DoesNotContain("8BitDo Ultimate 3C+", res.Select(r => r.Name));
+    }
+
+    [Fact]
+    public async Task The3cNotAnsweringKeepsItsNameWithoutALevel()
+    {
+        var (res, provider, _) = await PollPads([Slot(0, Wired, 3), Slot(1, Alkaline, 3)], [Dongle3c, XboxPad], answers: false);
+        Assert.Equal(new[] { ("xinput:0", "8BitDo Ultimate 3C+", (int?)null), ("xinput:1", "Xbox One Game Controller", (int?)100) }, Rows(res));
+        Assert.False(res[0].Charging); Assert.False(res[0].ChargingKnown); Assert.Equal("state.unreported", res[0].UiMessage);
+        Assert.Contains(provider.Diagnostics, line => line.Contains("did not answer its dongle"));
+    }
+
+    [Fact]
+    public async Task WithTwoOtherPadsOnlyThe3cIsNamed()
+    {
+        var (res, _, _) = await PollPads([Slot(0, Wired, 3), Slot(1, Alkaline, 3), Slot(2, Nimh, 1)], [Dongle3c, XboxPad, Named(0x045E, 0x0B13, "Xbox Wireless Controller")]);
+        Assert.Equal(new[] { ("xinput:0", "8BitDo Ultimate 3C+", (int?)57), ("xinput:1", "Gamepad 1", (int?)100), ("xinput:2", "Gamepad 2", (int?)20) }, Rows(res));
+    }
+
+    [Fact]
+    public async Task TheOtherPadIsNotNamedFromAnUntrustedVendorReport()
+    {
+        // a third-party Xbox-protocol pad (#596's 2c16:a2b3): its vendor is not one whose Windows
+        // identity names a pad, so it keeps the generic name - unnumbered, nothing else reads the same
+        var (res, _, _) = await PollPads([Slot(0, Wired, 3), Slot(1, Alkaline, 2)], [Dongle3c, Named(0x2C16, 0xA2B3, "Xbox One Game Controller")]);
+        Assert.Equal(new[] { ("xinput:0", "8BitDo Ultimate 3C+", (int?)57), ("xinput:1", "Gamepad", (int?)55) }, Rows(res));
+    }
+
+    [Fact]
+    public async Task TheOtherPadTakesItsReportsDisplayName()
+    {
+        // the same normalisation as a single pad's name: Windows' generic Xbox names read "Xbox controller"
+        var (res, _, _) = await PollPads([Slot(0, Alkaline, 1), Slot(1, Wired, 3)], [Named(0x045E, 0x0B12, "Xbox Wireless Controller"), Dongle3c]);
+        Assert.Equal(new[] { ("xinput:0", "Xbox controller", (int?)20), ("xinput:1", "8BitDo Ultimate 3C+", (int?)57) }, Rows(res));
+    }
+
+    [Fact]
+    public async Task ASlotWhoseBatteryQueryFailedIsNotCountedAsWired()
+    {
+        // type byte 1 with the battery query failing is not XInput saying "wired"
+        var (res, _, hid) = await PollPads([new(0, true, Wired, 3, BatteryAvailable: false), Slot(1, Alkaline, 3)], [Dongle3c, XboxPad]);
+        Assert.Empty(hid.Opened);
+        Assert.DoesNotContain("8BitDo Ultimate 3C+", res.Select(r => r.Name));
+    }
+
+    [Fact]
+    public async Task The3csQueryFailingNextToAUsbPadNamesNeither()
+    {
+        // Review on #746: the 3C+'s battery query fails while an Xbox pad on a USB cable answers
+        // "wired". The USB pad is then the only "wired" slot, but nothing shows the other slot is
+        // wireless, so neither gets the 3C+'s name or its dongle's level.
+        var (res, _, hid) = await PollPads([new(0, true, Wired, 3, BatteryAvailable: false), Slot(1, Wired, 3)],
+            [Dongle3c, Named(0x045E, 0x0B12, "Xbox Wireless Controller")]);
+        Assert.Empty(hid.Opened);
+        Assert.Equal(new[] { "Gamepad 1", "Gamepad 2" }, res.Select(r => r.Name));
+        Assert.DoesNotContain(57, res.Select(r => r.Level));
+    }
+
+    [Theory]
+    [InlineData(true, (byte)0)]      // battery query answered "disconnected"
+    [InlineData(true, (byte)0xFF)]   // battery query answered "unknown"
+    [InlineData(false, (byte)2)]     // battery query failed: its type byte means nothing
+    public void AnOtherSlotWithoutAKnownBatteryTypeNamesNothing(bool available, byte type) =>
+        Assert.Equal(Ultimate3cPairing.None, ControllerProvider.PairUltimate3c(
+            [Slot(0, Wired, 3), new(1, true, type, 3, BatteryAvailable: available)], [Dongle3c, XboxPad]));
+
+    [Theory]
+    [InlineData(Alkaline)]
+    [InlineData(Nimh)]
+    public void EveryOtherSlotWithARealBatteryTypeLetsThe3cBeNamed(byte type) =>
+        Assert.Equal(0, ControllerProvider.PairUltimate3c([Slot(0, Wired, 3), Slot(1, type, 2), Slot(2, Nimh, 1)],
+            [Dongle3c, XboxPad, Named(0x045E, 0x0B13, "Xbox Wireless Controller")]).Ultimate3cSlot);
+
+    [Fact]
+    public void PairingNeedsMoreThanOneSlot() =>
+        Assert.Equal(Ultimate3cPairing.None, ControllerProvider.PairUltimate3c([Slot(0, Wired, 3)], [Dongle3c]));
+
+    [Fact]
+    public void NamesAreNumberedOnlyWhereTheyCollide()
+    {
+        Assert.Equal(new[] { "8BitDo Ultimate 3C+", "Gamepad 1", "Xbox controller", "Gamepad 2" },
+            ControllerProvider.NumberCollidingNames(["8BitDo Ultimate 3C+", "Gamepad", "Xbox controller", "Gamepad"]));
+        Assert.Equal(new[] { "Gamepad" }, ControllerProvider.NumberCollidingNames(["Gamepad"]));
+        Assert.Equal(new[] { "Gamepad 1", "Gamepad 2", "Gamepad 3" }, ControllerProvider.NumberCollidingNames(["Gamepad", "Gamepad", "Gamepad"]));
+    }
 }

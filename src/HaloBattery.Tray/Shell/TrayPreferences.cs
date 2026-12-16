@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Config;
 using HaloBattery.Core.Presentation;
 using HaloBattery.Core.Rendering;
 
@@ -41,9 +42,8 @@ internal sealed class TrayPreferences(JsonObject config)
             Brand: brand, BrandColor: brand != "default" && Boolean(Map("controller_colors", status.Key)),
             FullyCharged: status.Full);
     }
-    public IReadOnlySet<string> Disabled => (config["disabled_providers"] as JsonArray)?
-        .OfType<JsonValue>().Select(v => v.TryGetValue<string>(out string? text) ? text : null)
-        .Where(v => v is not null).Select(v => v!).ToHashSet(StringComparer.Ordinal) ?? [];
+    /// <summary>Device types turned off, including opt-in types not turned on (ProviderPolicy).</summary>
+    public IReadOnlySet<string> Disabled => ProviderPolicy.Disabled(config);
     private JsonNode? Map(string name, string key) => (config[name] as JsonObject)?[key];
     private static string String(JsonNode? node, string fallback) => node is JsonValue value && value.TryGetValue<string>(out string? text) && !string.IsNullOrWhiteSpace(text) ? text : fallback;
     private static bool Boolean(JsonNode? node, bool fallback = false) => node is JsonValue value && value.TryGetValue<bool>(out bool flag) ? flag : fallback;

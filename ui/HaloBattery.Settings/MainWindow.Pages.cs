@@ -370,8 +370,10 @@ public sealed partial class MainWindow
         ], () => WidgetSelected && OneRing());
         var animationCard = Card(T("settings.widget_animation"), "", animation, "loader-circle");
         p.Children.Add(animationCard);
+        var caption = GlobalToggle(p, "widget_caption", "settings.widget_caption", icon: "eye");
         pageBindings.Add(() =>
         {
+            caption.Visibility = ContentMode != "percent" ? Visibility.Visible : Visibility.Collapsed;
             var text = T(OneRing() ? "settings.widget_one_ring_hint" : "settings.widget_all_hint");
             if (hint.Text != text)
             {
@@ -412,6 +414,18 @@ public sealed partial class MainWindow
         Section(p, T("settings.compatibility"));
         p.Children.Add(Warning(T("settings.experimental"), T("settings.playstation_hint")));
         GlobalToggle(p, "playstation_full_mode", "preferences.playstation", icon: "info");
+        // Opt-in device types (the AirPods and Fast Pair earbud readers, #40, and HUAWEI FreeBuds,
+        // #663): each gets its own
+        // experimental warning and toggle here rather than a row in the long family list, so that
+        // turning one on is a visible, deliberate choice.
+        foreach (var name in HaloBattery.Core.Config.ProviderPolicy.OptIn)
+        {
+            var provider = State.Providers.FirstOrDefault(s => s.Name == name);
+            if (provider is null) continue;
+            p.Children.Add(Warning(T("settings.experimental"), T("settings." + name + "_hint")));
+            p.Children.Add(Card(provider.Label, "", ToggleControl(provider.Label, () => State.Providers.FirstOrDefault(s => s.Name == name)?.Enabled == true,
+                enabled => Bridge.SendCommand("setProvider", SettingsJson.Object(("name", name), ("enabled", enabled)))), "bluetooth"));
+        }
         Section(p, T("settings.integrations"));
         GlobalToggle(p, "status_file", hint: "settings.status_hint", icon: "folder-open");
         var path = Text(State.StatusPath, 12, true);
@@ -421,13 +435,15 @@ public sealed partial class MainWindow
         Section(p, T("settings.providers"));
         var providers = Expander(T("settings.providers"), T("settings.providers_hint"), icon: "wrench");
         providers.ViewportBoundMotion = true;
+        var listed = 0;
         for (int i = 0; i < State.Providers.Count; i++)
         {
             var providerName = State.Providers[i].Name;
+            if (HaloBattery.Core.Config.ProviderPolicy.IsOptIn(providerName)) continue;   // own card above
             var provider = State.Providers[i];
             var control = ToggleControl(provider.Label, () => State.Providers.FirstOrDefault(s => s.Name == providerName)?.Enabled == true,
                 enabled => Bridge.SendCommand("setProvider", SettingsJson.Object(("name", providerName), ("enabled", enabled))));
-            var row = DetailRow(provider.Label, control, i != 0);
+            var row = DetailRow(provider.Label, control, listed++ != 0);
             if (row is FrameworkElement element) element.Margin = new(60, 0, 24, 0);
             providers.AddBody(row);
         }

@@ -19,15 +19,43 @@ public sealed partial class CorsairProvider
     public const ushort VendorId = 0x1b1c;
     public static IReadOnlyDictionary<ushort, string> Pids { get; } = new Dictionary<ushort, string>
     {
-        [0x2a08] = "Corsair Void v2 Wireless", [0x2a02] = "Corsair Virtuoso Max Wireless", [0x0a97] = "Corsair HS80 Max Wireless"
+        [0x2a08] = "Corsair Void v2 Wireless", [0x2a02] = "Corsair Virtuoso Max Wireless", [0x0a97] = "Corsair HS80 Max Wireless",
+        [0x2a1a] = "Corsair HS80 Max v2 Wireless"
     };
+    // #783: the HS80 MAX v2 receiver (1B1C:2A1A) carries the same control collection on
+    // interface 3 instead of 4 (OpenLinkHub devices.go / hs80maxV2dongle at cad8201d; same
+    // 02 09 02 0F battery exchange as the HS80 MAX). The other receivers stay on interface 4.
+    public static int ControlInterface(int pid) => pid == 0x2a1a ? 3 : 4;
+    // #783: OpenLinkHub asks these headsets' charge state with the same "get" on property 0x10
+    // (hs80maxV2W / hs80maxW / voidV2W / virtuosomaxW updateStats: 02 10 to endpoint 09, state
+    // in reply byte 4; stats.go: 0 and 2 not charging, 1 charging, 3 full). Only the HS80 MAX v2
+    // asks it for now, because its reporter can test it; the others keep the level-only poll.
+    public static bool HasLegacyCharge(int pid) => pid == 0x2a1a;
+    /// <summary>The 0x10 reply: the same <c>01 01 02 00 &lt;value:2 LE&gt;</c> frame as the level,
+    /// accepted only for the four known states (0-3).</summary>
+    /// <remarks>Limit: the reply doesn't echo the property (OpenLinkHub's transfer just reads byte 4
+    /// of whatever comes back), so nothing in it tells a charge state from a late level reply. A late
+    /// level reply of raw 4-1000 is refused here, but one of raw 0-3 (a level of 0 %) reads as a state.
+    /// After a retried level ask, <see cref="RepeatsLevelReply"/> skips the common case, a second answer
+    /// to a level ask carrying the value just read; a late reply whose value differs still passes, and a
+    /// real state equal to that level is skipped too (docs/protocols.md).</remarks>
+    public static int? ParseLegacyChargeState(ReadOnlySpan<byte> r)
+    { if (r.Length < 6 || r[2] != 2 || r[3] != 0) return null; int v = r[4] | r[5] << 8; return v <= 3 ? v : null; }
+    /// <summary>True when a charge candidate repeats the level reply's frame (header and value,
+    /// bytes 0-5): a late second answer to a level ask, not a charge state.</summary>
+    public static bool RepeatsLevelReply(ReadOnlySpan<byte> candidate, ReadOnlySpan<byte> level)
+        => candidate.Length >= 6 && level.Length >= 6 && candidate[..6].SequenceEqual(level[..6]);
     public static IReadOnlyDictionary<ushort, string> BragiPids { get; } = new Dictionary<ushort, string>
     {
         [0x1b7f] = "Corsair Dark Core RGB Pro SE", [0x1bb5] = "Corsair M65 RGB Ultra Wireless",
         [0x1ba6] = "Corsair M65 RGB Ultra Wireless", [0x2b07] = "Corsair K65 PLUS Wireless",
         [0x1bdc] = "Corsair M75 Wireless", [0x0a40] = "Corsair Virtuoso RGB Wireless SE",
         [0x0a3e] = "Corsair Virtuoso RGB Wireless SE", [0x0a3d] = "Corsair Virtuoso RGB Wireless SE",
-        [0x0a64] = "Corsair Virtuoso RGB Wireless XT", [0x0a62] = "Corsair Virtuoso RGB Wireless XT"
+        [0x0a64] = "Corsair Virtuoso RGB Wireless XT", [0x0a62] = "Corsair Virtuoso RGB Wireless XT",
+        // #764: the Scimitar Elite Wireless SE's "SLIPSTREAM WIRELESS USB Receiver" publishes the same
+        // FF42:0001/FF42:0002 pair as the M75 receiver. BatteryHub (1f964ae1) reads it with the same
+        // unnumbered route-09 GET and the charge property 10.
+        [0x2b00] = "Corsair Scimitar Elite Wireless SE"
     };
     public static IReadOnlyDictionary<ushort, string> SabreV3Pids { get; } = new Dictionary<ushort, string>
     { [0x2b43] = "Corsair SABRE v3 PRO Ultralight", [0x2b42] = "Corsair SABRE v3 PRO Ultralight" };
@@ -45,15 +73,23 @@ public sealed partial class CorsairProvider
     public const string SlipstreamV2Unknown = "Corsair wireless device (Slipstream)";
     public static ushort? ParseSlipstreamPid(ReadOnlySpan<byte> r) => r.Length < 2 || (r[0] | r[1] << 8) == 0 ? null : (ushort)(r[0] | r[1] << 8);
     public static IReadOnlyDictionary<ushort, string> VoidPids { get; } = new Dictionary<ushort, string>
-    { [0x0a55] = "Corsair Void Elite Wireless" };
+    { [0x0a51] = "Corsair Void Elite Wireless", [0x0a55] = "Corsair Void Elite Wireless" };
+    // The rest of the Void / Void Pro / Void Elite / HS70 family as BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor,
+    // GPL-3.0) src/drivers/corsair.cpp at 1f964ae1 lists it (kVoidPids, the same list as HeadsetControl
+    // lib/devices/corsair_void_rich.hpp SUPPORTED_PRODUCT_IDS); the same C9 64 request on FFC5:0001. Neither names the
+    // models per id, so the headset is named by its USB product string. Untested there and here. 1B1C (the vendor id
+    // repeated as a product id in both lists) is left out.
+    public static IReadOnlySet<ushort> VoidFamilyPids { get; } = new HashSet<ushort>
+    { 0x1b27, 0x0a14, 0x0a16, 0x0a17, 0x0a1d, 0x0a1a, 0x1b2a, 0x1b23, 0x1b29, 0x0a52, 0x0a38, 0x0a4f, 0x0a2b, 0x0a75, 0x0a56 };
+    public const string VoidFamilyName = "Corsair wireless headset";
     public static string BragiKey(int pid) => pid switch
     {
         0x1bb5 or 0x1ba6 => "corsair:m65", 0x0a40 or 0x0a3e or 0x0a3d => "corsair:virtuoso-se",
         0x0a64 or 0x0a62 => "corsair:virtuoso-xt", _ => $"corsair:{pid:x4}"
     };
-    public static string BragiKind(int pid) => pid switch { 0x1b7f or 0x1bb5 or 0x1ba6 or 0x1bdc => "mouse", 0x2b07 => "keyboard", _ => "headset" };
+    public static string BragiKind(int pid) => pid switch { 0x1b7f or 0x1bb5 or 0x1ba6 or 0x1bdc or 0x2b00 => "mouse", 0x2b07 => "keyboard", _ => "headset" };
     private static bool IsBare(int pid) => pid is 0x0a40 or 0x0a3e or 0x0a3d or 0x0a64 or 0x0a62;
-    private static bool HasCharge(int pid) => IsBare(pid) || pid is 0x1bb5 or 0x1ba6;
+    private static bool HasCharge(int pid) => IsBare(pid) || pid is 0x1bb5 or 0x1ba6 or 0x2b00;
     public static bool InProbe(string? value) => value == "1";
     public static byte[] MakeRequest(int endpoint, int sub, int command)
     { var r = new byte[65]; r[1] = 2; r[2] = checked((byte)endpoint); r[3] = checked((byte)sub); r[4] = checked((byte)command); return r; }
@@ -120,8 +156,8 @@ public sealed partial class CorsairProvider
     public static int? ParseSabreV3Level(ReadOnlySpan<byte> r)
     { if (r.Length < 2) return null; int v = r[0] | r[1] << 8; return v is >= 10 and <= 1000 ? v / 10 : null; }
     public static bool? ParseSabreV3Charge(ReadOnlySpan<byte> r) => r.IsEmpty ? null : r[0] switch { 1 => true, 2 or 3 => false, _ => null };
-    public static IReadOnlyList<HidDeviceInfo> ControlCollections(IReadOnlyList<HidDeviceInfo> infos) => infos.Where(i => i.InterfaceNumber == 4 && i.UsagePage == 0xff42 && i.Usage == 1).ToArray();
-    public static HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos) => ControlCollections(infos).FirstOrDefault();
+    public static IReadOnlyList<HidDeviceInfo> ControlCollections(IReadOnlyList<HidDeviceInfo> infos, int iface = 4) => infos.Where(i => i.InterfaceNumber == iface && i.UsagePage == 0xff42 && i.Usage == 1).ToArray();
+    public static HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos, int iface = 4) => ControlCollections(infos, iface).FirstOrDefault();
     public static IReadOnlyList<HidDeviceInfo> PickBragi(IReadOnlyList<HidDeviceInfo> infos) => infos.Where(i => i.UsagePage == 0xff42 && i.Usage == 1).OrderBy(i => i.InterfaceNumber == 0 ? 99 : i.InterfaceNumber).ToArray();
     public static int[] Routes(int pid) => pid switch { 0x1bb5 => [8], 0x0a3d or 0x0a62 => [8, 9], 0x0a3e or 0x0a64 => [9, 8], _ => [9] };
 }

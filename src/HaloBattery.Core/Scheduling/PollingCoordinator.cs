@@ -85,8 +85,9 @@ public sealed class PollingCoordinator : IDisposable
             throw new ArgumentOutOfRangeException(nameof(maxConcurrentReaders));
         _maxConcurrentReaders = maxConcurrentReaders;
         PollRegistration[] items = registrations.ToArray();
-        if (items.Length > 128 || items.Select(r => r.Provider).Distinct(ReferenceEqualityComparer.Instance).Count() != items.Length)
-            throw new ArgumentException("At most 128 distinct provider instances are supported.", nameof(registrations));
+        // Limit concurrent reads, not the number of registered devices or protocol families.
+        if (items.Select(r => r.Provider).Distinct(ReferenceEqualityComparer.Instance).Count() != items.Length)
+            throw new ArgumentException("Each provider instance can only be registered once.", nameof(registrations));
         foreach (var item in items)
         {
             if (item.Provider is null || string.IsNullOrEmpty(item.Provider.Name) || item.Provider.Name.Length > 64 ||
@@ -523,7 +524,7 @@ public sealed class PollingCoordinator : IDisposable
     public int SetProviderEnabled(string name, bool enabled)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        List<CancellationTokenSource> cancellations=[];PollSnapshot? changed=null;int matched=0;
+        List<CancellationTokenSource> cancellations=[];List<IBackgroundDeviceProvider> forget=[];PollSnapshot? changed=null;int matched=0;
         lock(_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed,this);
@@ -537,6 +538,8 @@ public sealed class PollingCoordinator : IDisposable
                     session.Accepting=false;session.FirstPublication.TrySetResult();session.Activity.TrySetResult();
                 }
                 if(slot.Cancellation is { } active)cancellations.Add(active);
+                // A finished lease leaves no token to cancel; the provider forgets its readings itself.
+                if(!enabled && slot.Registration.Provider is IBackgroundDeviceProvider background)forget.Add(background);
                 slot.Statuses=[];slot.Aliases=System.Collections.ObjectModel.ReadOnlyDictionary<string,string>.Empty;
                 slot.Diagnostics=[];slot.DiagnosticSnapshot=new(slot.Registration.Provider.Name,Array.Empty<string>());
                 _fresh.Clear();_revision++;changed=SnapshotLocked();
@@ -549,6 +552,7 @@ public sealed class PollingCoordinator : IDisposable
         }
         // Callbacks may enter provider/native code. Never invoke them under admission lock.
         foreach(var active in cancellations)_=CancelSafelyAsync(active);
+        foreach(var background in forget)ForgetSafely(background);
         if(changed is not null)Publish(changed);
         return matched;
     }
@@ -575,9 +579,42 @@ public sealed class PollingCoordinator : IDisposable
     public void Suspend()
     {
         CancellationTokenSource[] cancellations;
-        lock (_gate) { _suspended = true; _epoch++; _fresh.Clear(); cancellations = ActiveCancellations(); }
+        IBackgroundDeviceProvider[] background;
+        PollSnapshot? changed = null;
+        // Provider instances never change; read the opt-in outside the admission lock.
+        var forgetting = _slots.Select(slot => slot.Registration.Provider is IBackgroundDeviceProvider provider && ForgetsSafely(provider)).ToArray();
+        lock (_gate)
+        {
+            _suspended = true; _epoch++; _fresh.Clear(); cancellations = ActiveCancellations();
+            background = _slots.Select(slot => slot.Registration.Provider).OfType<IBackgroundDeviceProvider>().ToArray();
+            bool cleared = false;
+            for (int index = 0; index < _slots.Length; index++)
+            {
+                if (!forgetting[index]) continue;
+                var slot = _slots[index];
+                slot.Statuses = [];
+                slot.Aliases = System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+                slot.Diagnostics = [];
+                slot.DiagnosticSnapshot = new(slot.Registration.Provider.Name, Array.Empty<string>());
+                slot.Error = null;
+                cleared = true;
+            }
+            if (cleared)
+            {
+                _diagnostics = Array.AsReadOnly(_slots.Select(slot => slot.DiagnosticSnapshot).ToArray());
+                _revision++;
+                changed = SnapshotLocked();
+            }
+        }
         foreach (var cancellation in cancellations) _ = CancelSafelyAsync(cancellation);
+        // Sleep ends every listening session; nothing heard before it is shown after it.
+        foreach (var provider in background) ForgetSafely(provider);
+        if (changed is not null) Publish(changed);
     }
+    private static void ForgetSafely(IBackgroundDeviceProvider provider)
+    { try { provider.ForgetReadings(); } catch (Exception) { /* the next lease still starts its own session */ } }
+    private static bool ForgetsSafely(IBackgroundDeviceProvider provider)
+    { try { return provider.ForgetsReadings; } catch (Exception) { return false; } }
     public void Resume()
     {
         lock (_gate) { _suspended = false; foreach (Slot slot in _slots) { slot.Due = 0; slot.Failures = 0; } }
