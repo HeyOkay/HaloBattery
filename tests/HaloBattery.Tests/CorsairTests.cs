@@ -658,6 +658,21 @@ public sealed class CorsairTests
     }
 
     [Fact]
+    public async Task AnUnpluggedReceiverForgetsWhichDeviceItNamedEvenWhenOneComesBackAtTheSamePath()
+    {
+        var d = Slipstream2(); var cable = Vanguard96Cable(); var steps = new List<HidReplayStep>();
+        AddReporterReceiverPoll(steps, d);
+        steps.Add(Enumerate(cable)); steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(530)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable"));
+        steps.Add(Enumerate([.. cable, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, []); steps.Add(Close());
+        steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(540)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable"));
+        var test = new Replay(steps); var provider = test.Provider();
+        Assert.Equal("corsair:2b1b", Assert.Single(await provider.PollAsync()).Key);
+        Assert.Equal("corsair:2b0f", Assert.Single(await provider.PollAsync()).Key);
+        Assert.Equal("corsair:2b0f", Assert.Single(await provider.PollAsync()).Key);
+        test.Complete();
+    }
+
+    [Fact]
     public async Task ACableThatGivesNoValidLevelIsNotAskedForChargeAndShowsNothing()
     {
         var cable = Vanguard96Cable(); var steps = new List<HidReplayStep> { Enumerate(cable), Open(cable[2], "cable") };
