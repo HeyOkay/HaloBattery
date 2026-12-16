@@ -751,7 +751,14 @@ The receiver id and the generic product string are shared with other boards (a
 "2.4G Dongle" mouse receiver lists `FF60:0061` on interfaces 3 and 4 instead), so
 Halo asks only a "2.4G Dongle" receiver whose interface 3 is `FF60:0061` and which
 also lists `FF59:0061` on interface 4 (the definition's `requireSibling`), once per
-poll, and only a reply of that exact shape counts. The icon is named "2.4G Dongle
+poll, and only a reply of that exact shape counts. Both collections must belong to the
+same physical receiver: Windows gives each interface its own HID instance id, so Halo
+looks up the composite USB device above each collection (`USB\VID_0C45&PID_FEFE\...`
+in the device tree). With an X87 and a "2.4G Dongle" mouse receiver plugged in together,
+only the X87's interface 3 is asked. If Windows can't name the receiver of a collection,
+Halo asks only when the PC lists exactly one interface-3 `FF60:0061` and one interface-4
+`FF59:0061` collection with that id and name; otherwise it asks none and says so in
+Diagnostics. With two X87 receivers, the one listed first is read for the one icon. The icon is named "2.4G Dongle
 keyboard", after the receiver. The cable (`0C45:8006`) is not queried.
 
 Test build 1 sent the GS3075T's request (`AA 10 18 00 00 00 00 00 ...`) and got no reading

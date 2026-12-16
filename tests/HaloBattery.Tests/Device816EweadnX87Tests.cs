@@ -198,6 +198,152 @@ public sealed class Device816EweadnX87Tests
         Assert.Single(device.Writes);
     }
 
+    // #850 review: two physical receivers on the same id. Every collection's path starts with its
+    // receiver's tag, and the transport names each receiver's composite USB device when asked.
+    private static HidDeviceInfo At(string receiver, int iface, ushort page, ushort usage) =>
+        ScriptedHidTransport.Info($"{receiver}-{iface}-{page:x4}-{usage:x4}", Sonix, Dongle, page, usage, iface, "2.4G Dongle");
+    private static HidDeviceInfo[] X87(string receiver) =>
+    [
+        At(receiver, 0, 0x0001, 0x0006), At(receiver, 1, 0x0001, 0x0002), At(receiver, 2, 0x000c, 0x0001),
+        At(receiver, 3, 0xff60, 0x0061), At(receiver, 4, 0xff59, 0x0061),
+    ];
+    // A "2.4G Dongle" mouse receiver: FF60:0061 on interfaces 3 and 4, no FF59.
+    private static HidDeviceInfo[] Mouse(string receiver) =>
+        [At(receiver, 0, 0x0001, 0x0002), At(receiver, 1, 0x000c, 0x0001), At(receiver, 3, 0xff60, 0x0061), At(receiver, 4, 0xff60, 0x0061)];
+    // A receiver that lists only the FF59 collection on interface 4.
+    private static HidDeviceInfo[] SiblingOnly(string receiver) => [At(receiver, 0, 0x0001, 0x0006), At(receiver, 4, 0xff59, 0x0061)];
+
+    private static ScriptedHidTransport Receivers(ReceiverClock clock, string? knownParents, params HidDeviceInfo[][] receivers)
+    {
+        var hid = new ScriptedHidTransport([.. receivers.SelectMany(r => r)]) { Clock = clock };
+        foreach (var info in hid.Devices)
+        {
+            string path = System.Text.Encoding.ASCII.GetString(info.Path), receiver = path.Split('-')[0];
+            if (knownParents is not null && knownParents.Contains(receiver)) hid.Parents[path] = @"USB\VID_0C45&PID_FEFE\6&" + receiver + "&0&2";
+        }
+        return hid;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NextToAMouseReceiverOnlyTheX87sOwnInterface3IsAsked(bool x87First)
+    {
+        var clock = new ReceiverClock();
+        var hid = Receivers(clock, "ab", x87First ? [X87("a"), Mouse("b")] : [Mouse("b"), X87("a")]);
+        hid.ByPath["a-3-ff60-0061"] = Device(Reply(64));
+        hid.ByPath["b-3-ff60-0061"] = Device(Reply(17));
+        var provider = Provider(hid, clock);
+
+        var status = Assert.Single(await provider.PollAsync());
+
+        Assert.Equal(("eweadn:x87", (int?)64), (status.Key, status.Level));
+        Assert.Equal("a-3-ff60-0061", Assert.Single(hid.Opened));
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("which receiver", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheReceiverWithTheSiblingIsAskedEvenWhenTheMouseReceiverIsUnknown(bool x87First)
+    {
+        // The X87's receiver is known; the mouse receiver's isn't, so it alone is skipped.
+        var clock = new ReceiverClock();
+        var hid = Receivers(clock, "a", x87First ? [X87("a"), Mouse("b")] : [Mouse("b"), X87("a")]);
+        hid.ByPath["a-3-ff60-0061"] = Device(Reply(64));
+        hid.ByPath["b-3-ff60-0061"] = Device(Reply(17));
+
+        Assert.Equal(64, Assert.Single(await Provider(hid, clock).PollAsync()).Level);
+        Assert.Equal("a-3-ff60-0061", Assert.Single(hid.Opened));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TwoX87ReceiversGiveOneIconFromTheFirstListed(bool aFirst)
+    {
+        // The definition's selection is "first": one "eweadn:x87" icon, read from the X87 listed
+        // first; the second X87 is not asked.
+        var clock = new ReceiverClock();
+        var hid = Receivers(clock, "ab", aFirst ? [X87("a"), X87("b")] : [X87("b"), X87("a")]);
+        hid.ByPath["a-3-ff60-0061"] = Device(Reply(64));
+        hid.ByPath["b-3-ff60-0061"] = Device(Reply(31));
+
+        var status = Assert.Single(await Provider(hid, clock).PollAsync());
+
+        Assert.Equal(("eweadn:x87", aFirst ? 64 : 31), (status.Key, status.Level!.Value));
+        Assert.Equal(aFirst ? "a-3-ff60-0061" : "b-3-ff60-0061", Assert.Single(hid.Opened));
+    }
+
+    [Theory]
+    [InlineData("mouse", true, 1)]
+    [InlineData("mouse", false, 1)]
+    [InlineData("x87", true, 2)]
+    [InlineData("x87", false, 2)]
+    public async Task WithoutReceiverIdentitiesTwoReceiversAreNeitherAsked(string other, bool x87First, int siblings)
+    {
+        var clock = new ReceiverClock();
+        var second = other == "mouse" ? Mouse("b") : X87("b");
+        var hid = Receivers(clock, null, x87First ? [X87("a"), second] : [second, X87("a")]);
+        hid.ByPath["a-3-ff60-0061"] = Device(Reply(64));
+        hid.ByPath["b-3-ff60-0061"] = Device(Reply(17));
+        var provider = Provider(hid, clock);
+
+        Assert.Empty(await provider.PollAsync());
+        Assert.Empty(hid.Opened);
+        Assert.Single(provider.Diagnostics, line => line ==
+            $"[eweadn_x87] 0c45:fefe \"2.4G Dongle\": 2 candidate and {siblings} ff59:0061 sibling collections, " +
+            "and Windows didn't say which receiver each belongs to; asking none of them");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WithoutReceiverIdentitiesTwoSiblingCollectionsAreAmbiguousToo(bool x87First)
+    {
+        var clock = new ReceiverClock();
+        var hid = Receivers(clock, null, x87First ? [X87("a"), SiblingOnly("b")] : [SiblingOnly("b"), X87("a")]);
+        hid.ByPath["a-3-ff60-0061"] = Device(Reply(64));
+        Assert.Empty(await Provider(hid, clock).PollAsync());
+        Assert.Empty(hid.Opened);
+    }
+
+    [Fact]
+    public async Task WithoutReceiverIdentitiesTheReportersSingleReceiverIsStillAsked()
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(Reporter()) { Clock = clock };
+        hid.Next.Enqueue(Device(Reply(88, last: 1)));
+        var provider = Provider(hid, clock);
+
+        Assert.Equal(88, Assert.Single(await provider.PollAsync()).Level);
+        Assert.Contains("x87-fefe-3-ff60-0061-2.4G Dongle", hid.ParentQueries);   // asked, and unknown
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("which receiver", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task EachPathIsLookedUpAtMostOncePerPoll()
+    {
+        var clock = new ReceiverClock();
+        var hid = Receivers(clock, "abc", X87("a"), Mouse("b"), X87("c"));
+        var provider = Provider(hid, clock);
+        string[] expected = ["a-3-ff60-0061", "a-4-ff59-0061", "b-3-ff60-0061", "c-3-ff60-0061", "c-4-ff59-0061"];
+
+        await provider.PollAsync();
+        Assert.Equal(expected, hid.ParentQueries.Order(StringComparer.Ordinal));
+        await provider.PollAsync();   // a receiver can be replugged between polls: asked again
+        Assert.Equal(expected.Concat(expected).Order(StringComparer.Ordinal), hid.ParentQueries.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task OtherDefinitionsNeverLookUpAReceiver()
+    {
+        var clock = new ReceiverClock();
+        var hid = Receivers(clock, "ab", X87("a"), Mouse("b"));
+        await new GenericHidProtocolProvider("gs3075t", hid, clock).PollAsync();
+        Assert.Empty(hid.ParentQueries);
+    }
+
     [Fact]
     public void TheDefinitionKeepsTheGs3075tExchangeAndTheSiblingGate()
     {
@@ -211,4 +357,46 @@ public sealed class Device816EweadnX87Tests
         Assert.Equal((0xff59, 0x61, (int?)4), (group.RequireSibling!.Page, group.RequireSibling.Usage, group.RequireSibling.Interface));
         Assert.Equal("2.4G Dongle", Assert.Single(group.Bindings).Filter.ProductEquals);
     }
+}
+
+// #850 review: the physical receiver of a HID collection, from its Windows path and device tree.
+public sealed class HidPhysicalParentTests
+{
+    [Theory]
+    [InlineData(@"\\?\hid#vid_0c45&pid_fefe&mi_03#8&2a1b3c4d&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", @"HID\VID_0C45&PID_FEFE&MI_03\8&2A1B3C4D&0&0000")]
+    [InlineData(@"\\?\HID#VID_0C45&PID_FEFE&MI_02&Col01#8&11aa22&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", @"HID\VID_0C45&PID_FEFE&MI_02&COL01\8&11AA22&0&0000")]
+    [InlineData("x87-fefe-3-ff60-0061", null)]
+    [InlineData(@"\\?\hid#vid_0c45&pid_fefe#{4d1e55b2-f16f-11cf-88cb-001111000030}", null)]
+    [InlineData(@"\\?\hid#vid_0c45&pid_fefe&mi_03#8&2a1b3c4d&0&0000", null)]
+    public void TheInstanceIdComesFromTheHidPath(string path, string? expected) =>
+        Assert.Equal(expected, HidPhysicalParent.InstanceIdFromPath(path));
+
+    [Fact]
+    public void BothInterfacesOfOneReceiverNameTheSameCompositeDevice()
+    {
+        string[] interface3 = [@"USB\VID_0C45&PID_FEFE&MI_03\7&3A4B&0&0003", @"USB\VID_0C45&PID_FEFE\6&1F2E&0&2", @"USB\ROOT_HUB30\4&ABC&0&0"];
+        string[] interface4 = [@"USB\VID_0C45&PID_FEFE&MI_04\7&3A4B&0&0004", @"USB\VID_0C45&PID_FEFE\6&1F2E&0&2", @"USB\ROOT_HUB30\4&ABC&0&0"];
+        Assert.Equal(@"USB\VID_0C45&PID_FEFE\6&1F2E&0&2", HidPhysicalParent.PickComposite(interface3));
+        Assert.Equal(@"USB\VID_0C45&PID_FEFE\6&1F2E&0&2", HidPhysicalParent.PickComposite(interface4));
+        Assert.Equal(@"USB\VID_0C45&PID_FEFE\6&5D6E&0&4",
+            HidPhysicalParent.PickComposite([@"usb\vid_0c45&pid_fefe&mi_03\7&9&0&0003", @"usb\vid_0c45&pid_fefe\6&5d6e&0&4"]));
+    }
+
+    [Fact]
+    public void ADeviceWithoutInterfacesIsItsOwnParent() =>
+        Assert.Equal(@"USB\VID_1234&PID_5678\SN01", HidPhysicalParent.PickComposite([@"USB\VID_1234&PID_5678\SN01", @"USB\ROOT_HUB30\4&ABC&0&0"]));
+
+    [Fact]
+    public void AnAdapterOrHubFurtherUpIsNeverTheReceiver()
+    {
+        // Bluetooth: the USB node above is the PC's Bluetooth adapter, shared by every paired device.
+        Assert.Null(HidPhysicalParent.PickComposite([@"BTHLEDEVICE\{00001812-0000-1000-8000-00805F9B34FB}_DEV_VID&02046D_PID&B023\8&1&0&0016",
+            @"BTHLE\DEV_D1A2B3C4D5E6\7&2&0&D1A2B3C4D5E6", @"BTH\MS_BTHLE\6&3&0&2", @"USB\VID_8087&PID_0029\5&4&0&10"]));
+        Assert.Null(HidPhysicalParent.PickComposite([@"USB\VID_0C45&PID_FEFE&MI_03\7&3A4B&0&0003"]));
+        Assert.Null(HidPhysicalParent.PickComposite([]));
+    }
+
+    [Fact]
+    public void APathThatIsNotAWindowsHidPathResolvesToUnknown() =>
+        Assert.Null(HidPhysicalParent.Resolve(System.Text.Encoding.ASCII.GetBytes("x87-fefe-3-ff60-0061")));
 }
