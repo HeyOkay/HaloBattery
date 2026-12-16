@@ -116,10 +116,10 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Attack Shark R11 Ultra](protocols.md#attack-shark-r11-ultra) | 8K receiver | Reported | Verified |  |
 | [Attack Shark R11 Ultra (USB cable)](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | USB cable | Reported | Unverified | Ported from BatteryHub; shares the receiver's entry |
 | [Attack Shark R5 Ultra](protocols.md#attack-shark-r5-ultra) | 2.4 GHz receiver | Reported | Verified |  |
-| [Attack Shark V3 Pro](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified | A level shows once two status frames agree. |
 | [Attack Shark R5 Ultra (USB cable)](protocols.md#mice-added-from-batterytray-other-brands) | USB cable | Reported | Unverified |  |
 | [Attack Shark R6](protocols.md#mice-added-from-batterytray-other-brands) | 2.4 GHz receiver or USB cable | Reported | Unverified |  |
 | [Attack Shark R8](protocols.md#mice-added-from-batterytray-other-brands) | 2.4 GHz receiver or USB cable | Reported | Unverified |  |
+| [Attack Shark V3 Pro](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified | A level shows once two status frames agree. |
 | [Attack Shark V6](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Attack Shark X11 (USB cable)](protocols.md#xenta-model-codes-and-cables-from-batterytray) | USB cable | Reported | Unverified | Shown as a separate entry. |
 | [Attack Shark X6](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 2.4 GHz receiver | Reported | Unverified | Level in steps of ten. |
@@ -243,8 +243,8 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [LunaFury LUNA33 / TYPE33](protocols.md#mice-added-from-batterytray-other-brands) | 2.4 GHz receiver or USB cable | Reported | Unverified |  |
 | [Machenike L7 Arctic / L7 Mix](protocols.md#machenike-l7) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [MACHENIKE L9 X1](protocols.md#eweadn-s9-rk-m3-and-machenike-l9-x1-beiying-protocol) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
-| [MAMBASNAKE M3](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified |  |
 | [Machenike M7 Pro](protocols.md#delux-m800-pro-ninjutso-sora-and-machenike-m7-pro) | 2.4 GHz receiver | Reported | Verified | Level and charging confirmed; no level while charging, since the mouse reports 100 % then. |
+| [MAMBASNAKE M3](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified |  |
 | [MCHOSE A5 Pro](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver; USB cable | Reported | Likely |  |
 | [MCHOSE A5 Pro Max](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver; USB cable | Reported | Partial | 1K receiver confirmed; 4K receiver and cable unconfirmed. |
 | [MCHOSE A5 V2 Ultra](protocols.md#mchose-a5-v2-ultra-k7-ultra-and-k7-v2-ultra-batteryhub-ids) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -420,10 +420,10 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [AULA F87 Pro V2C](protocols.md#aula-keyboards) | 2.4 GHz receiver | Reported | Verified | Charging unconfirmed. |
 | [AULA F99 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard; charging unconfirmed. |
 | [AULA HERO 68 Air](protocols.md#aula-hero-68-air) | 2.4 GHz receiver | Reported | Unverified |  |
-| [CHERRY MX 2.0S Wireless](protocols.md#cherry-pixiu-75-and-mx-20s-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
-| [CHERRY MX 2.0S WL Pro](protocols.md#cherry-pixiu-75-and-mx-20s-wireless) | 2.4 GHz receiver or USB | Reported | Unverified | Receiver and cable are separate entries. |
 | [AULA HERO 68 XS](protocols.md#aula-hero-68-air) | USB cable | Reported | Unverified |  |
 | [AULA MINI60HE MAX](protocols.md#aula-keyboards) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [CHERRY MX 2.0S Wireless](protocols.md#cherry-pixiu-75-and-mx-20s-wireless) | 2.4 GHz receiver | Reported | Unverified |  |
+| [CHERRY MX 2.0S WL Pro](protocols.md#cherry-pixiu-75-and-mx-20s-wireless) | 2.4 GHz receiver or USB | Reported | Unverified | Receiver and cable are separate entries. |
 | [CHERRY MX 3.0S Wireless](protocols.md#cherry-mx-30s-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [CHERRY MX-LP 2.1 Compact Wireless](protocols.md#cherry-mx-lp-21-compact-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [CHERRY PIXIU 75](protocols.md#cherry-pixiu-75-and-mx-20s-wireless) | 2.4 GHz receiver | Reported | Unverified |  |

@@ -28,7 +28,7 @@ public sealed class CorsairTests
     {
         var hid = Substitute.For<IHidTransport>(); var bluetooth = Substitute.For<IBluetoothSnapshotSource>(); var controllers = Substitute.For<IControllerSnapshotSource>();
         var providers = ProviderRegistry.Create(hid: hid, bluetooth: bluetooth, controllers: controllers, phones: () => throw new InvalidOperationException("must remain lazy"));
-        Assert.Equal(160, providers.Count); Assert.Single(providers.OfType<CorsairProvider>());
+        Assert.Equal(161, providers.Count); Assert.Single(providers.OfType<CorsairProvider>());
         Assert.Single(providers, provider => provider.Name == "corsair");
         var names = providers.Select(provider => provider.Name).ToArray(); int position = Array.IndexOf(names, "corsair");
         Assert.Equal("astro", names[position - 1]); Assert.Equal("kraken_v4", names[position + 1]);
@@ -692,7 +692,9 @@ public sealed class CorsairTests
     {
         HidDeviceInfo[] infos = [Info(0x2b00, 0, 0x0001, 0x0002, "mouse"), Info(0x2b00, 1, 0xff42, 1, "bragi"), Info(0x2b00, 2, 0xff42, 2, "notice")];
         var steps = new List<HidReplayStep> { Enumerate(infos), Open(infos[1]), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply((ushort)raw)),
-            Send(Bragi(9, 15)), Read(65, 500, BragiReply((ushort)raw)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(3)), Close() };
+            Send(Bragi(9, 15)), Read(65, 500, BragiReply((ushort)raw)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(3)) };
+        // With #833 merged, slot 1 is then asked its product id (twice, first poll) and the receiver its slot bitmap.
+        Ask(steps, 9, 0x12, SlotReply(1, 0x2b22)); Ask(steps, 9, 0x12, SlotReply(1, 0x2b22)); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
         var test = new Replay(steps); var result = Assert.Single(await test.Provider().PollAsync());
         Assert.Equal((level, true, true), (result.Level.GetValueOrDefault(), result.Charging, result.ChargingKnown));
         Assert.Equal(full, result.WithPowerState().Full);
@@ -729,7 +731,9 @@ public sealed class CorsairTests
     {
         HidDeviceInfo[] infos = [Info(0x2b00, 0, 0x0001, 0x0002, "mouse"), Info(0x2b00, 1, 0xff42, 1, "bragi"), Info(0x2b00, 2, 0xff42, 2, "notice")];
         var steps = new List<HidReplayStep> { Enumerate(infos), Open(infos[1]), Read(64, 30), Send(Bragi(9, 15)), Read(65, 500, BragiReply(3)),
-            Send(Bragi(9, 15)), Read(65, 500, BragiReply(3)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(3)), Close() };
+            Send(Bragi(9, 15)), Read(65, 500, BragiReply(3)), Send(Bragi(9, 16)), Read(65, 500, BragiReply(3)) };
+        // With #833 merged, slot 1 is then asked its product id (twice, first poll) and the receiver its slot bitmap.
+        Ask(steps, 9, 0x12, SlotReply(1, 0x2b22)); Ask(steps, 9, 0x12, SlotReply(1, 0x2b22)); Ask(steps, 8, 0x36, SlotReply(0, 0x02)); steps.Add(Close());
         var test = new Replay(steps); var result = Assert.Single(await test.Provider().PollAsync());
         Assert.Equal((0, false, false), (result.Level.GetValueOrDefault(), result.Charging, result.ChargingKnown));
         Assert.False(result.WithPowerState().Full);
