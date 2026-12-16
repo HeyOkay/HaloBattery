@@ -455,6 +455,8 @@ variants. A shared product family name does not authorize an unlisted USB ID.
 
 The battery command G-Helper uses: output report 0 `12 07` (65 bytes) on the vendor collection of interface 0, answered by a report echoing `12 07` with the battery in byte 5 (a percentage, or a level 0-4 on older models such as the Chakram and Keris Wireless) and charging in byte 10. 0 without charging is standby, not empty, so it shows nothing; `ff aa` (command not known) and an all-zero reply are not read as a level. Receiver and cable share one icon. Other layouts are described in their own sections below. **Unverified** - no ASUS mouse was on hand
 
+**Wake resend.** A mouse that answers its battery request with `ff aa` is asked once more, 40 ms later, before the poll gives up on it; a second `ff aa` ends the ask with no level, as before. This holds for every mouse request (`00 12 07` here and on the Harpe II cable, `03 12 07` on the Harpe II receiver and on the OMNI receiver's mouse slot); the keyboards and the OMNI pair list still stop at the first `ff aa`. The resend does not count as one of the three attempts used for silence, so a mouse that answers `ff aa` costs one extra write and read per poll. Source: OpenMouse-Project/mouse-protocol `src/drivers/asus/hid.ts` (lines 124-128, 243-255, 272-275: 40 ms, one resend, `ff aa` recognised in the first two bytes) at `fbb6b751` (AGPL-3.0, facts only); its `docs/asus-harpe-ace-mini.md` ("Sleep and refusals", marked captured) notes that a mouse coming out of idle often NAKs the request that woke it. Not tried on hardware in Halo.
+
 ### ASUS ROG Harpe II Ace / Harpe II Extreme
 
 **Connection:** its own 2.4 GHz receiver (0B05:1AD0) or USB cable (0B05:1C69)
