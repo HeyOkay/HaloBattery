@@ -152,6 +152,10 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
     private HidDeviceInfo? PickCore(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token, bool strictControl = false)
     {
         var control = infos.Where(d => d.UsagePage == 0xff02 && d.Usage == 2).ToArray();
+        // G-Wolves XVI 0 cables: gwolves.json asks these ids on a 65-byte feature collection, so this
+        // reader never falls back to any other collection (no ff02:0002 = nothing sent).
+        if (infos.Count > 0 && ControlOnlyPids.Contains((infos[0].VendorId, infos[0].ProductId)))
+            return control.FirstOrDefault(d => compx.OutputLength(d.Path, token) is null or CompXProtocol.PayloadLength);
         // #607: the ME5 Pro is read only on its interface-1 control collection.
         if (strictControl) return control.FirstOrDefault(d => d.InterfaceNumber == 1 && compx.OutputLength(d.Path, token) is null or CompXProtocol.PayloadLength);
         foreach (var d in control.Concat(infos))

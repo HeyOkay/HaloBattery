@@ -7,6 +7,13 @@ namespace HaloBattery.Core.Providers.Vendors;
 // providers/wraith.py: Wraith web-driver's read-only09/8F device-info and
 //09/86 button reads trigger pushed09 status. Shared PixArt IDs093A:522C/622C
 // are claimed ONLY after the model query identifies18 or20, never from PID alone.
+// INCOTT mice share 093A:522C / 622C and the same 09 8F identity reply (byte 2 a fixed 01 guard,
+// byte 3 the model code) and the same pushed 09 status (byte 1: above 100 = charging, level =
+// raw - 128; identical to the bit-7 rule below for every value that passes it), per
+// OpenMouse-Project/mouse-protocol src/incott/index.ts INCOTT_MODEL_BY_CODE / incottDecodeIdentity /
+// incottDecodeInputStatus and docs/incott-testing.md @fbb6b751 (AGPL-3.0, facts only): the status
+// was hardware-checked over a full charge cycle on a G23V2 (code 0x0e). The mouse pushes that
+// status only while it is in use, so an idle INCOTT may give no level in a poll.
 public sealed class WraithProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x093a, Receiver = 0x522c, Cable = 0x622c;
@@ -26,6 +33,18 @@ public sealed class WraithProvider : IDeviceProvider
     public IReadOnlyDictionary<ushort, int> SnapshotState() => new Dictionary<ushort, int>(models);
     public void RestoreState(IReadOnlyDictionary<ushort, int> snapshot) { models.Clear(); foreach (var item in snapshot) models[item.Key] = item.Value; }
     public static string ModelName(int model) => model == 20 ? "Wraith W1 Freestyle" : "Wraith W1";
+    /// <summary>INCOTT identity codes (the vendor configurator's model table, as transcribed by
+    /// OpenMouse): 08 and 0E are both the G23V2.</summary>
+    public static IReadOnlyDictionary<int, string> IncottModels { get; } = new Dictionary<int, string>
+    {
+        [0x01] = "INCOTT Ghero", [0x02] = "INCOTT G23", [0x03] = "INCOTT G24", [0x06] = "INCOTT Zero 29",
+        [0x08] = "INCOTT G23V2", [0x09] = "INCOTT Zero 39", [0x0e] = "INCOTT G23V2",
+    };
+    public static bool IsIncott(int model) => IncottModels.ContainsKey(model);
+    /// <summary>Icon name per identified model: Wraith codes keep ModelName, INCOTT codes their model.</summary>
+    public static string DisplayName(int model) => IncottModels.TryGetValue(model, out var name) ? name : ModelName(model);
+    /// <summary>Icon key: Wraith keeps wraithw1:pid; an INCOTT gets its own incott:pid history.</summary>
+    public static string KeyFor(int model, ushort pid) => IsIncott(model) ? $"incott:{pid:x4}" : $"wraithw1:{pid:x4}";
     public static (int Level, bool Charging)? ParseStatus(ReadOnlySpan<byte> response) => response.Length >= 2 && response[0] == 9 && (response[1] & 0x7f) <= 100 ? (response[1] & 0x7f, (response[1] & 0x80) != 0) : null;
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
     {
@@ -49,6 +68,9 @@ public sealed class WraithProvider : IDeviceProvider
                     token.ThrowIfCancellationRequested(); var r = device.GetFeatureReport(9, 9); token.ThrowIfCancellationRequested();
                     if (r.Length < 4 || r[0] != 9 || r[1] != 0x8f) continue;
                     if (r[3] is 18 or 20) { diagnostics.Add($"  model {r[3]} on {System.Text.Encoding.UTF8.GetString(d.Path)}"); return r[3]; }
+                    // INCOTT: only with the identity guard byte the vendor app requires.
+                    if (r[2] == 1 && IsIncott(r[3])) { diagnostics.Add($"  INCOTT model 0x{r[3]:x2} on {System.Text.Encoding.UTF8.GetString(d.Path)}"); return r[3]; }
+                    diagnostics.Add($"  model reply {VendorHid.Hex(r, 4)}: not a known Wraith or INCOTT");
                     return null;
                 }
             }
@@ -128,7 +150,7 @@ public sealed class WraithProvider : IDeviceProvider
             var colls = entries.Where(d => d.UsagePage == 0xff05 && LongEnough(lengths, d, HidReportField.Feature, 9, token)).ToArray();
             if (colls.Length == 0 || Probe(colls, token) is not int model) continue;
             models[pid] = model; var got = await ReadStatus(entries, colls, pid == Cable, token).ConfigureAwait(false);
-            output.Add(new($"wraithw1:{pid:x4}", ModelName(model), got?.Level, got?.Charging ?? false, got is not null, Name, Kind: "mouse", Via: pid == Cable ? "USB cable" : "2.4 GHz receiver"));
+            output.Add(new(KeyFor(model, pid), DisplayName(model), got?.Level, got?.Charging ?? false, got is not null, Name, Kind: "mouse", Via: pid == Cable ? "USB cable" : "2.4 GHz receiver"));
         }
         token.ThrowIfCancellationRequested(); return output;
     }
