@@ -121,13 +121,27 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Chimera V2](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub |
 | [Compx 2.4 GHz mice (unbranded receiver)](protocols.md#compx-mice-from-batterytray) | 2.4 GHz receiver | Reported | Unverified | Shown under a neutral receiver name. |
 | [Cooler Master MM712 / MM731](protocols.md#cooler-master-mm712--mm731) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Corsair Dark Core RGB Pro](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Corsair Dark Core RGB Pro SE](protocols.md#corsair-dark-core-rgb-pro-se) | 2.4 GHz receiver | Not reported | Verified |  |
+| [Corsair Darkstar Wireless](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
+| [Corsair Harpoon RGB Wireless](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Corsair Harpoon V2 Wireless](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
+| [Corsair Ironclaw RGB Wireless](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | 2.4 GHz receiver; USB cable | Reported | Unverified | A flat 100 % on the cable is shown without a level unless the mouse reports a full charge. |
+| [Corsair Ironclaw Wireless SE](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
+| [Corsair Katar Pro Wireless](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | 2.4 GHz receiver | Not reported | Unverified | Runs on AA batteries. |
 | [Corsair M65 RGB Ultra Wireless](protocols.md#corsair-m65-rgb-ultra-wireless) | Slipstream receiver; USB cable | Reported | Verified |  |
+| [Corsair M65 RGB Ultra Wireless (second USB id)](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
+| [Corsair M75 Air](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
 | [Corsair M75 Wireless](protocols.md#corsair-dark-core-rgb-pro-se) | Slipstream receiver | Not reported | Verified |  |
+| [Corsair M75 Wireless (USB cable)](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
+| [Corsair Nightsabre Wireless](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
+| [Corsair Sabre RGB Pro Wireless](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
 | [Corsair SABRE v2 PRO MG / CF](protocols.md#compx-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified | Receiver and cable have separate icons. |
 | [Corsair SABRE v2 PRO Ultralight](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Unverified | The cable has its own icon. |
 | [Corsair SABRE v3 PRO Ultralight](protocols.md#corsair-sabre-v3-pro-ultralight) | Slipstream receiver; USB cable | Reported | Verified |  |
 | [Corsair Scimitar Elite Wireless SE](protocols.md#corsair-dark-core-rgb-pro-se) | Slipstream receiver | Reported | Verified | Level and charging read; iCUE shows no percentage to compare. |
+| [Corsair Scimitar Elite Wireless SE (USB cable)](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
+| [Corsair Scimitar RGB Elite Wireless](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
 | [Cougar Revenger Pro / Revenger Pro 4K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; 4K receiver or USB cable for Pro 4K | Reported | Unverified |  |
 | [Cougar Revenger Pro 8K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Verified | Other brands' mice on the receiver show as "Compx 8K receiver". |
 | [CRDRAKO KO-ONE](protocols.md#mice-added-from-batterytray-other-brands) | 2.4 GHz receiver or USB cable | Reported | Unverified |  |
@@ -277,8 +291,13 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Rapoo VT9S V2 / VT9S Max V2 / VT9S Pro V2 / VT9S Air Max V2 / VT9S Max Master V2](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Rapoo wireless mouse (Rapoo Gaming Device receiver)](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver | Reported | Unverified | Named after the paired mouse when its status report says which. |
 | [Razer Basilisk Ultimate / Basilisk V3 Pro](protocols.md#razer-basilisk-v3-pro-razer-basilisk-ultimate) | 2.4 GHz receiver | Reported | Verified |  |
+| [Razer Basilisk V4 HyperSpeed](protocols.md#razer-newer-mouse-and-keyboard-ids) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Razer Basilisk V4 Pro](protocols.md#razer-wireless-mice-other-openrazer-models) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
+| [Razer Cobra HyperSpeed](protocols.md#razer-newer-mouse-and-keyboard-ids) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Razer DeathAdder V4 Pro](protocols.md#razer-deathadder-v4-pro) | 2.4 GHz receiver | Reported | Verified |  |
+| [Razer DeathAdder V4 Pro (newer USB ids)](protocols.md#razer-newer-mouse-and-keyboard-ids) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Razer Naga V3 Pro](protocols.md#razer-newer-mouse-and-keyboard-ids) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Razer Orochi V2 (newer USB ids)](protocols.md#razer-newer-mouse-and-keyboard-ids) | 2.4 GHz receiver | Not reported | Unverified | Runs on AA or AAA batteries. |
 | [Razer Pro Click V2 Vertical Edition](protocols.md#razer-wireless-mice-other-openrazer-models) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Razer Viper V3 Pro SE](protocols.md#razer-wireless-mice-other-openrazer-models) | 2.4 GHz receiver; USB cable | Reported | Likely |  |
 | [Razer Viper V4 Pro](protocols.md#razer-wireless-mice-other-openrazer-models) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
@@ -376,7 +395,13 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [CIDOO QK61](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [CM81 Zeno](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Compx BY receiver keyboards (second receiver id)](protocols.md#compx-by-keyboard-receiver-3554fb40) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Corsair K100 Air Wireless](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
+| [Corsair K57 RGB Wireless](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Corsair K65 PLUS Wireless](protocols.md#corsair-k65-plus-wireless) | Slipstream receiver | Not reported | Unverified |  |
+| [Corsair K65 PLUS Wireless (USB cable)](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
+| [Corsair K70 Core TKL Wireless](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
+| [Corsair K70 Pro Mini Wireless](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
+| [Corsair MAKR 75](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
 | [DAREU A84](protocols.md#dareu-ek75-pro-and-a84) | Wired or 2.4 GHz | Not reported | Unverified |  |
 | [DAREU EK75 Pro](protocols.md#dareu-ek75-pro-and-a84) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [ENDORFY Celeris 1800](protocols.md#endorfy-celeris-1800) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -426,8 +451,11 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Razer BlackWidow V3 Mini / V4 Mini / V4 Tenkeyless HyperSpeed](protocols.md#razer-deathstalker-v2-pro-blackwidow-v3-mini-v4-mini-and-v4-tenkeyless-hyperspeed) | HyperSpeed receiver or USB | Reported | Unverified |  |
 | [Razer BlackWidow V3 Pro](protocols.md#razer-blackwidow-v3-pro) | HyperSpeed receiver or USB | Reported | Unverified |  |
 | [Razer BlackWidow V4 Low-profile HyperSpeed](protocols.md#razer-deathstalker-v2-pro-blackwidow-v3-mini-v4-mini-and-v4-tenkeyless-hyperspeed) | HyperSpeed receiver or USB | Reported | Partial | Receiver level confirmed; cable and charging unconfirmed. |
+| [Razer BlackWidow V4 Low-profile TKL HyperSpeed](protocols.md#razer-newer-mouse-and-keyboard-ids) | HyperSpeed receiver or USB | Reported | Unverified |  |
 | [Razer DeathStalker V2 Pro](protocols.md#razer-deathstalker-v2-pro-blackwidow-v3-mini-v4-mini-and-v4-tenkeyless-hyperspeed) | HyperSpeed receiver or USB | Reported | Unverified |  |
 | [Razer DeathStalker V2 Pro TKL](protocols.md#razer-deathstalker-v2-pro-tkl) | HyperSpeed receiver or USB | Reported | Partial | Receiver confirmed; USB battery path unconfirmed. |
+| [Razer Joro](protocols.md#razer-newer-mouse-and-keyboard-ids) | HyperSpeed receiver | Reported | Unverified |  |
+| [Razer Pro Type Ergo](protocols.md#razer-newer-mouse-and-keyboard-ids) | HyperSpeed receiver or USB | Reported | Unverified |  |
 | [Razer Pro Type Ultra](protocols.md#razer-pro-type-ultra) | HyperSpeed receiver | Reported | Unverified |  |
 | [Red Square Alumix TKL](protocols.md#red-square-alumix-tkl-rsq-20055) | 2.4 GHz receiver | Not reported | Verified |  |
 | [Redragon Arlokks K742B](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
@@ -630,6 +658,7 @@ shared multi-device receiver.
 | Device | Connection | Charging | Status | Notes |
 |---|---|---|---|---|
 | [ASUS ROG OMNI receiver](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | Shared 2.4 GHz receiver | Reported | Partial | Mouse and keyboard read separately; only some paired models verified. |
+| [Corsair Slipstream receivers (other paired devices)](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | Shared Slipstream receiver | Reported | Unverified | Each paired device read separately and named by its own model. |
 | [Logitech HID++ mice and keyboards](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED, Unifying or Bolt receiver | Varies | Likely | Model-dependent percentage or coarse levels; paired devices read separately. |
 
 Is your device missing, or does it show an incorrect level? See [Add your device](../README.md#add-your-device). For safe collection selection and limitations, see [HID target safety](hid-target-safety.md).

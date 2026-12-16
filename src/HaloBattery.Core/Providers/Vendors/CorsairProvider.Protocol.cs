@@ -70,8 +70,43 @@ public sealed partial class CorsairProvider
         // receiver/cable fold without an observed handoff). Untested there and here.
         [0x0a3f] = "Corsair Virtuoso RGB Wireless SE", [0x0a41] = "Corsair Virtuoso RGB Wireless",
         [0x0a43] = "Corsair Virtuoso RGB Wireless", [0x0a42] = "Corsair Virtuoso RGB Wireless",
-        [0x0a44] = "Corsair Virtuoso RGB Wireless"
+        [0x0a44] = "Corsair Virtuoso RGB Wireless",
+        // Receivers sold with one device, read like the Dark Core RGB Pro SE's (route 09, 0F/10). The
+        // ids and models are from qu1ncky/BatteryTray src/providers/devices/corsair.rs @0d0cb99 (MIT),
+        // RECEIVERS; untested there and here.
+        [0x1b81] = "Corsair Dark Core RGB Pro", [0x1b65] = "Corsair Harpoon RGB Wireless",
+        [0x1b66] = "Corsair Ironclaw RGB Wireless", [0x1b62] = "Corsair K57 RGB Wireless",
+        [0x1b94] = "Corsair Katar Pro Wireless"
     };
+    /// <summary>Bragi devices on their own USB cable, asked on target 08 as slot 0 (<see cref="TryParseBragiSlot"/>).</summary>
+    /// <remarks>qu1ncky/BatteryTray src/providers/devices/corsair.rs @0d0cb99 (MIT), MODELS with a cable. 1BB5 (the
+    /// confirmed M65 cable) keeps its own route in <see cref="BragiPids"/>; 1B7E stays left out (docs/protocols.md).</remarks>
+    public static IReadOnlyDictionary<ushort, (string Name, string Kind)> BragiCables { get; } = new Dictionary<ushort, (string Name, string Kind)>
+    {
+        [0x1b80] = ("Corsair Dark Core RGB Pro", "mouse"), [0x1b4c] = ("Corsair Ironclaw RGB Wireless", "mouse"),
+        [0x2b32] = ("Corsair Ironclaw Wireless SE", "mouse"), [0x1b5e] = ("Corsair Harpoon RGB Wireless", "mouse"),
+        [0x2b2e] = ("Corsair Harpoon V2 Wireless", "mouse"), [0x1b98] = ("Corsair Sabre RGB Pro Wireless", "mouse"),
+        [0x1bd6] = ("Corsair M65 RGB Ultra Wireless", "mouse"), [0x1bf1] = ("Corsair M75 Wireless", "mouse"),
+        [0x2b08] = ("Corsair M75 Wireless", "mouse"), [0x1bf2] = ("Corsair M75 Air", "mouse"),
+        [0x1bdb] = ("Corsair Scimitar RGB Elite Wireless", "mouse"), [0x2b22] = ("Corsair Scimitar Elite Wireless SE", "mouse"),
+        [0x1bb8] = ("Corsair Nightsabre Wireless", "mouse"), [0x1bb2] = ("Corsair Darkstar Wireless", "mouse"),
+        [0x1b6e] = ("Corsair K57 RGB Wireless", "keyboard"), [0x1bab] = ("Corsair K100 Air Wireless", "keyboard"),
+        [0x1bb6] = ("Corsair K70 Pro Mini Wireless", "keyboard"), [0x1bd3] = ("Corsair K70 Pro Mini Wireless", "keyboard"),
+        [0x2b02] = ("Corsair K70 Core TKL Wireless", "keyboard"), [0x2b10] = ("Corsair K65 PLUS Wireless", "keyboard"),
+        [0x2b11] = ("Corsair K65 PLUS Wireless", "keyboard"), [0x2b23] = ("Corsair K65 PLUS Wireless", "keyboard"),
+        [0x2b04] = ("Corsair MAKR 75", "keyboard")
+    };
+    /// <summary>The model behind a product id a paired device answers to property 0x12 (its cable id), or null.</summary>
+    /// <remarks>The cable table plus the ids only used for naming: the M65 cable 1BB5, the Dark Core RGB Pro SE's
+    /// 1B7E and the M55 Wireless 1BFB (AA cells, no cable), from the same MODELS table.</remarks>
+    public static (string Name, string Kind)? BragiModel(int pid) => BragiCables.TryGetValue((ushort)pid, out var model) ? model : pid switch
+    {
+        0x1bb5 => ("Corsair M65 RGB Ultra Wireless", "mouse"), 0x1b7e => ("Corsair Dark Core RGB Pro SE", "mouse"),
+        0x1bfb => ("Corsair M55 Wireless", "mouse"), _ => null
+    };
+    public const string BragiUnknownDevice = "Corsair wireless device";
+    /// <summary>The SLIPSTREAM receivers that take any device, in slots 1-7 (BatteryTray RECEIVERS with no own model).</summary>
+    public static bool IsSlipstreamHub(int pid) => pid is 0x1ba6 or 0x1bdc or 0x2b00;
     public static IReadOnlyDictionary<ushort, string> SabreV3Pids { get; } = new Dictionary<ushort, string>
     { [0x2b43] = "Corsair SABRE v3 PRO Ultralight", [0x2b42] = "Corsair SABRE v3 PRO Ultralight" };
     public static IReadOnlyDictionary<ushort, string> VoidPids { get; } = new Dictionary<ushort, string>
@@ -89,13 +124,18 @@ public sealed partial class CorsairProvider
         0x1bb5 or 0x1ba6 => "corsair:m65", 0x0a40 or 0x0a3e or 0x0a3d => "corsair:virtuoso-se",
         0x0a64 or 0x0a62 => "corsair:virtuoso-xt", _ => $"corsair:{pid:x4}"
     };
-    public static string BragiKind(int pid) => pid switch { 0x1b7f or 0x1bb5 or 0x1ba6 or 0x1bdc or 0x2b00 => "mouse", 0x2b07 => "keyboard", _ => "headset" };
+    public static string BragiKind(int pid) => pid switch
+    {
+        0x1b7f or 0x1bb5 or 0x1ba6 or 0x1bdc or 0x2b00 or 0x1b81 or 0x1b65 or 0x1b66 or 0x1b94 => "mouse",
+        0x2b07 or 0x1b62 => "keyboard", _ => "headset"
+    };
     private static bool IsBare(int pid) => pid is 0x0a40 or 0x0a3e or 0x0a3d or 0x0a64 or 0x0a62 or 0x0a3f or 0x0a41 or 0x0a42 or 0x0a43 or 0x0a44;
     /// <summary>A headset on its cable that answers route 08 for itself, with the 64-byte 32-bit value frame: the
     /// Virtuoso XT (HeadsetControl corsair_virtuoso_xt.hpp) and, per BatteryTray headset.rs, the Virtuoso RGB
     /// Wireless cables 0A41 / 0A43. The wired SE refuses 08 and answers on 09 like a receiver.</summary>
     private static bool AnswersForItself(int pid) => pid is 0x0a62 or 0x0a41 or 0x0a43;
-    private static bool HasCharge(int pid) => IsBare(pid) || pid is 0x1bb5 or 0x1ba6 or 0x2b00;
+    // The Katar Pro Wireless (1B94) runs on AA cells and is never asked 0x10.
+    private static bool HasCharge(int pid) => IsBare(pid) || pid is 0x1bb5 or 0x1ba6 or 0x2b00 or 0x1b81 or 0x1b65 or 0x1b66 or 0x1b62;
     public static bool InProbe(string? value) => value == "1";
     public static byte[] MakeRequest(int endpoint, int sub, int command)
     { var r = new byte[65]; r[1] = 2; r[2] = checked((byte)endpoint); r[3] = checked((byte)sub); r[4] = checked((byte)command); return r; }
@@ -126,6 +166,18 @@ public sealed partial class CorsairProvider
         return null;
     }
     public static int? ParseBragi(ReadOnlySpan<byte> r) => ParseBragiRaw(r) is int v && v is > 0 and <= 1000 ? v / 10 : null;
+    /// <summary>An answer from slot <paramref name="slot"/> (0 = the receiver or a device on its cable):
+    /// <c>SS 02 ST VV VV VV VV</c>, SS the slot or the target address (08 + slot), ST 00 for a value.</summary>
+    /// <returns>False when the frame isn't from that slot; <paramref name="value"/> is null when it refused the read.</returns>
+    /// <remarks>qu1ncky/BatteryTray src/providers/devices/corsair.rs @0d0cb99 (MIT): reply layout, slot or address
+    /// in byte 0 (ckb-next masks the low three bits), refusal status 05 for a missing property.</remarks>
+    public static bool TryParseBragiSlot(ReadOnlySpan<byte> r, int slot, out uint? value)
+    {
+        value = null; if (r.Length >= 65) r = r[1..];
+        if (r.Length < 7 || r[1] != 2 || r[0] != slot && r[0] != (8 | slot)) return false;
+        if (r[2] == 0) value = (uint)(r[3] | r[4] << 8 | r[5] << 16 | r[6] << 24);
+        return true;
+    }
     private static uint? XtCableRaw(ReadOnlySpan<byte> r)
     {
         if (r.Length == 65 && r[0] == 0) r = r[1..];

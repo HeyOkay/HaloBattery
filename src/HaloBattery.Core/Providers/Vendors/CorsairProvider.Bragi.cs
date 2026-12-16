@@ -1,3 +1,4 @@
+using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Transport;
 
 namespace HaloBattery.Core.Providers.Vendors;
@@ -62,7 +63,9 @@ public sealed partial class CorsairProvider
         var state = AskBragi(dev, Math.Min(3, deadline - Now()), parser, token);
         return state is null ? null : pid == 0x1bb5 ? state == 1 : state != 0;
     }
-    private (int Level, bool? Charging)? QueryBragi(byte[] path, double deadline, int pid, bool diagnostic, CancellationToken token)
+    /// <param name="after">Runs on the same handle once slot 1 has been asked (true when it gave a reading),
+    /// also when it stayed silent or disagreed; not after a refused write or an I/O error.</param>
+    private (int Level, bool? Charging)? QueryBragi(byte[] path, double deadline, int pid, bool diagnostic, CancellationToken token, Action<IHidDevice, bool>? after = null)
     {
         IHidDevice? dev = null;
         try
@@ -76,15 +79,149 @@ public sealed partial class CorsairProvider
                 parser = AnswersForItself(pid) && route == 8 ? BragiParser.XtCableLevel : pid == 0x1bb5 ? BragiParser.CableLevel : BragiParser.Level;
                 first = AskBragi(dev, Math.Min(6, deadline - Now()), parser, token); if (first is not null) break;
             }
-            if (first is null) { Note("  no battery answer"); return null; }
-            if (!WriteBragi(dev, 15, route, pid, token)) return null;
-            int? second = AskBragi(dev, Math.Min(3, deadline - Now()), parser, token);
-            if (second is not null && second != first) { Note($"  the two answers disagree ({first} % / {second} %) - refused"); return null; }
-            if (second is null) Note("  (the confirming ask stayed silent; taking the single reading)");
-            return (first.Value, BragiCharge(dev, deadline, pid, route, token));
+            (int Level, bool? Charging)? got = null;
+            if (first is null) Note("  no battery answer");
+            else
+            {
+                if (!WriteBragi(dev, 15, route, pid, token)) return null;
+                int? second = AskBragi(dev, Math.Min(3, deadline - Now()), parser, token);
+                if (second is not null && second != first) Note($"  the two answers disagree ({first} % / {second} %) - refused");
+                else
+                {
+                    if (second is null) Note("  (the confirming ask stayed silent; taking the single reading)");
+                    got = (first.Value, BragiCharge(dev, deadline, pid, route, token));
+                }
+            }
+            if (after is not null)
+            {
+                // The other slots must not cost slot 1 the reading it already gave.
+                try { after(dev, got is not null); }
+                catch (Exception e) when (IsIo(e)) { Note("  slot query error: " + e.Message); }
+            }
+            return got;
         }
         catch (Exception e) when (IsIo(e)) { Note("  query error: " + e.Message); return null; }
         finally { Close(dev); }
+    }
+
+    // Multi-slot SLIPSTREAM receivers and devices on their cable: facts from qu1ncky/BatteryTray
+    // src/providers/devices/corsair.rs @0d0cb99 (MIT). Target 08 is the receiver (or a device on its cable),
+    // 08 + n the device in slot n (1-7); property 0x36 asked of the receiver is the bitmap of linked slots (bit n
+    // = slot n), 0x0F the level in tenths, 0x10 the charge state (1 charging, 2 on battery, 3 charged), 0x12 the
+    // device's product id (its cable id). The reply names no property and iCUE shares the channel, so a value
+    // counts once two reads in a row agree; a device that is off doesn't answer its slot at all.
+    public const double SlotReadSeconds = .5;
+    public const double HubSlotBudgetSeconds = 4;
+    private readonly Dictionary<string, Dictionary<int, ushort>> hubSlots = new(StringComparer.Ordinal);
+    private enum SlotRead { Absent, Unsettled, Settled }
+
+    /// <summary>One read of <paramref name="prop"/> from <paramref name="target"/>: absent when nothing from that
+    /// slot came within <see cref="SlotReadSeconds"/> or it refused.</summary>
+    private uint? BragiGet(IHidDevice dev, int target, int prop, int pid, CancellationToken token)
+    {
+        Drain(dev, false, token);
+        if (!WriteBragi(dev, prop, target, pid, token)) return null;
+        double deadline = Now() + SlotReadSeconds;
+        for (int i = 0; i < 16 && Now() < deadline; i++)
+        {
+            var r = Read(dev, 65, 500, token); if (r.Length == 0) continue;
+            if (!TryParseBragiSlot(r, target & 7, out var value)) { Note($"  {target:x2}/{prop:x2} other frame: {Hex(r, 12)}"); continue; }
+            Note($"  {target:x2}/{prop:x2} reply: {Hex(r, 12)}"); return value;
+        }
+        return null;
+    }
+    /// <summary>Up to three reads until two in a row are valid and agree.</summary>
+    /// <param name="known">The value settled at the last poll; a first read that matches it settles at once.</param>
+    private (SlotRead State, uint Value) BragiSettled(IHidDevice dev, int target, int prop, int pid, Func<uint, bool> valid, Func<uint, uint, bool> same, CancellationToken token, uint? known = null)
+    {
+        uint? before = known;
+        for (int i = 0; i < 3; i++)
+        {
+            if (BragiGet(dev, target, prop, pid, token) is not uint now) return (SlotRead.Absent, 0);
+            if (valid(now) && before is uint b && same(b, now)) return (SlotRead.Settled, now);
+            before = valid(now) ? now : null;
+        }
+        return (SlotRead.Unsettled, 0);
+    }
+    /// <summary>The product id of the device answering for <paramref name="target"/>, asked at every poll: iCUE can put
+    /// another device in a slot between two polls, and the new one answers its level like the old one did.</summary>
+    /// <param name="known">The id this slot settled on at the last poll: one matching read confirms it (one exchange for a
+    /// device that answers); any other value needs two agreeing reads again, and without them the slot has no id.</param>
+    private ushort? BragiProduct(IHidDevice dev, int target, int pid, ushort? known, CancellationToken token)
+    {
+        ushort? got = BragiSettled(dev, target, 0x12, pid, v => v is >= 1 and < 0xffff, (a, b) => a == b, token, known) is (SlotRead.Settled, var v) ? (ushort)v : null;
+        if (known is ushort k && got != k) Note($"  slot {target - 8}: product {k:x4} at the last poll, {(got is ushort g ? $"{g:x4}" : "not settled")} now");
+        return got;
+    }
+    /// <summary>Level (whole percent, at least 1) and charge state of the device answering for <paramref name="target"/>;
+    /// null when nobody answered; Level null when it answered without two agreeing levels.</summary>
+    private (int? Level, int Raw, int? State)? BragiBattery(IHidDevice dev, int target, int pid, CancellationToken token)
+    {
+        var level = BragiSettled(dev, target, 0x0f, pid, v => v is >= 1 and <= 1000, (a, b) => Math.Abs((long)a - b) <= 10, token);
+        if (level.State == SlotRead.Absent) return null;
+        if (level.State == SlotRead.Unsettled) return (null, 0, null);
+        var state = BragiSettled(dev, target, 0x10, pid, v => v is >= 1 and <= 3, (a, b) => a == b, token);
+        return (Math.Max(1, (int)level.Value / 10), (int)level.Value, state.State == SlotRead.Settled ? (int)state.Value : null);
+    }
+    private static DeviceStatus SlotStatus(string key, string name, string kind, int? level, int? state, string source) =>
+        new(key, name, level, state is 1 or 3, true, source, Kind: kind, ChargingKnown: state is not null, Full: state == 3);
+
+    /// <summary>The device on its own cable (target 08). A flat 100 % is shown as a level only with charge state 3:
+    /// the Ironclaw RGB Wireless reads 100 % on its cable whatever its charge (OpenLinkHub issue 569, as cited by
+    /// the source).</summary>
+    private DeviceStatus? QueryBragiCable(byte[] path, int pid, CancellationToken token)
+    {
+        var (name, kind) = BragiCables[(ushort)pid]; IHidDevice? dev = null;
+        try
+        {
+            token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
+            if (BragiBattery(dev, 8, pid, token) is not { } got) { Note("  no battery answer"); return null; }
+            if (got.Level is null) { Note("  the level answers didn't agree - refused"); return null; }
+            int? level = got.Level;
+            if (got.Raw >= 1000 && got.State != 3) { Note("  a flat 100 % on the cable without charge state 3: level not shown"); level = null; }
+            var status = SlotStatus($"corsair:{pid:x4}", name, kind, level, got.State, Name);
+            return level is null && status.Charging
+                ? status with { Approx = "charging (level not reported while charging)", UiMessage = "state.charging_level_unknown" }
+                : status;
+        }
+        catch (Exception e) when (IsIo(e)) { Note("  query error: " + e.Message); return null; }
+        finally { Close(dev); }
+    }
+
+    /// <summary>Names slot 1 and reads slots 2-7 of a SLIPSTREAM receiver on the handle slot 1 was asked on.</summary>
+    /// <returns>The product id slot 1's device answered, when it gave a reading.</returns>
+    /// <remarks>Slots 2-7 are asked when the receiver's bitmap lists them or when they answered at the last poll
+    /// (a bitmap can be the answer to another program's request). With no bitmap and nothing remembered, only slot 1
+    /// is asked, as before. A slot is shown only with two agreeing levels and a product id; it gets its own key
+    /// per receiver and slot. Slot 1 keeps the receiver's key, so its history stays. Every answering slot's product
+    /// id is re-read at every poll (<see cref="BragiProduct"/>), so a device swapped in between two polls is named
+    /// after its own id at once instead of the one it replaced.</remarks>
+    private ushort? ReadHubSlots(IHidDevice dev, int receiverPid, byte[] path, bool slot1Answered, List<DeviceStatus> output, CancellationToken token)
+    {
+        string receiver = Convert.ToHexString(path);
+        var before = hubSlots.GetValueOrDefault(receiver) ?? []; var now = new Dictionary<int, ushort>();
+        double end = Now() + HubSlotBudgetSeconds; ushort? child = null;
+        if (slot1Answered)
+        {
+            child = BragiProduct(dev, 9, receiverPid, before.TryGetValue(1, out var known) ? known : null, token);
+            if (child is ushort c) { now[1] = c; Note($"  slot 1: product {c:x4} ({BragiModel(c)?.Name ?? "unknown model"})"); }
+        }
+        uint? linked = BragiGet(dev, 8, 0x36, receiverPid, token);
+        Note(linked is uint bits ? $"  linked slots: {bits:x2}" : "  linked slots: no answer");
+        for (int slot = 2; slot <= 7; slot++)
+        {
+            if ((linked is not uint map || (map >> slot & 1) == 0) && !before.ContainsKey(slot)) continue;
+            if (Now() >= end) { Note("  (the slot budget is spent; the remaining slots are skipped)"); break; }
+            int target = 8 + slot; var got = BragiBattery(dev, target, receiverPid, token);
+            if (got is null) { Note($"  slot {slot}: no answer"); continue; }
+            if (got.Value.Level is not int level) { Note($"  slot {slot}: the level answers didn't agree"); continue; }
+            ushort? pid = BragiProduct(dev, target, receiverPid, before.TryGetValue(slot, out var seen) ? seen : null, token);
+            if (pid is not ushort p) { Note($"  slot {slot}: no product id, not shown"); continue; }
+            now[slot] = p; var model = BragiModel(p);
+            Note($"  slot {slot}: product {p:x4} ({model?.Name ?? "unknown model"}) {level} %");
+            output.Add(SlotStatus($"corsair:{receiverPid:x4}:slot{slot}", model?.Name ?? BragiUnknownDevice, model?.Kind ?? "", level, got.Value.State, Name));
+        }
+        hubSlots[receiver] = now; return child;
     }
 
     private byte[] SabreRead(IHidDevice dev, int timeout, CancellationToken token)
