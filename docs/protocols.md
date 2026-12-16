@@ -3233,7 +3233,8 @@ LADM v2.0.1.1 UI side-by-side at 83% charging).
   BITMOUSE framing as the NK NANO, usage `ff05:0001`, but target 0 on the
   cable and 1 on a receiver, and checksum `0x7d`. Command 07 reads the level;
   command 08 answers `02` for charging on the cable. The cable is preferred
-  when both identities are present.
+  when both identities are present. The reader itself asks command `0F` and
+  needs `02` (see [the BITMOUSE disagreements](#atk-and-vxe-nearlink-bitmouse-ids-openmouse)).
 - **NK 8K NANO dongle, `373b:11dc`** ("NK mouse 8K NANO dongle", shipped with
   the ATK A9 Pro Max 3.0 NK, [#671](https://github.com/HeyOkay/HaloBattery/issues/671)).
   Read exactly like the NK NANO dongle `373b:1216`, which is confirmed on
@@ -3453,7 +3454,299 @@ The VXE R1 NK on its USB-C cable `373b:124c` (`src/drivers/atk_bitmouse.cpp`,
 BatteryHub PR #100) answers the NANO dongle's NearLink frames on `FF05:0001`
 (64-byte output report 08, `[08][sum][72][02][00][01][cmd][01]`; command `07` =
 level, `0F` = charging; reply `[08][72][status][seq][00][cmd][01][value]`). It is
-asked first and reports under the `373b:1216` dongle's entry.
+asked first and reports under the `373b:1216` dongle's entry. OpenMouse's capture of
+the same cable uses target `00`; see [the BITMOUSE disagreements](#atk-and-vxe-nearlink-bitmouse-ids-openmouse).
+
+### ATK HUB catalog mice on the CompX frame (OpenMouse)
+
+Source: OpenMouse-Project/mouse-protocol @fbb6b751 (AGPL-3.0, facts only): `src/drivers/atk/device-catalog.generated.ts` (ATK HUB's mouse list, from
+`hub.atk.pro` 3.2.27 and `v3-hub.atk.store`), `src/drivers/atk/hid.ts` (`AtkHidClient.isSupported`,
+`readBattery`) and `docs/atk-testing.md`. Their ATK driver asks every vendor `373B` device that has an
+`FF02:0002` collection with the same request we already send to the ATK receivers in the CompX table:
+output report `08`, 16 bytes plus the id, command `04`, `0x55` checksum in the last byte; the reply
+carries the level in byte 6 and the charging flag in byte 7 (bytes after the declared length in byte 5
+are padding). `docs/atk-testing.md` records it on hardware on two cables that HUB lists on `FF04:0002`:
+the X1 Pro Max (`373B:1017`, `08 04 00 00 00 02 2d 01 0f 06 ..` = 45 %, charging; its 8K receiver
+reported discharging) and the A9 Plus NK (`373B:1115`, `08 04 00 00 00 02 64 01 ..` = 100 %, charging),
+both answering on a separate `FF02:0002` collection. The A9 Plus NK cable also exposes a second
+`FF02:0002` collection with a 19-byte report `13`, which is not this channel. Those two cables and
+`103F`, `11E4`, `128E` are left to another open change that adds them to the CompX table.
+
+Halo reads the 126 ids below (`PulsarProvider.AtkHubPids`, the HUB catalog's names), all listed by HUB
+on `FF04:0002` like the two tested cables. None is tested: each is asked only on the one `FF02:0002`
+collection whose output report is exactly 17 bytes; with none, two, or an unknown length nothing is
+sent, and there is no fallback to another collection. The catalog does not say which id is a cable and
+which a receiver, so every id keeps its own icon and none is folded into another.
+
+| Id | Name |
+| --- | --- |
+| `1014` | ATK F1 PRO |
+| `1015` | ATK F1 PRO MAX |
+| `1016` | ATK X1 PRO |
+| `1018` | ATK Z1 PRO |
+| `1019` | ATK Z1 PRO MAX |
+| `102E` | ATK F1 Ultimate |
+| `102F` | ATK X1 Ultra |
+| `1030` | ATK FIERCE X |
+| `103C` | ATK F1 Ultra |
+| `103D` | ATK X1 Ultimate |
+| `103E` | ATK MAD R MAJOR |
+| `1045` | ATK F1 EXTREME |
+| `104A` | ATK Z1 Ultra |
+| `104C` | ATK MAD R MAJOR+ |
+| `105B` | ATK F1 LEVIATAN |
+| `1065` | VXE R1 NK |
+| `1066` | VXE R1 NK |
+| `1084` | VXE R1S+ |
+| `1086` | ATK U2 MINI |
+| `1087` | ATK U2 Ultimate |
+| `10AC` | ATK U2 Ultra |
+| `10C7` | VXE R1 NK |
+| `10C8` | VXE R1 NK |
+| `10E9` | ATK X1 EXTREME |
+| `10FD` | ATK Y9 PRO MAX |
+| `1106` | ATK X1 S NK |
+| `1107` | ATK X1 SE NK |
+| `110D` | ATK U2 Plus NK |
+| `110E` | ATK U2 NK |
+| `1116` | ATK A9 NK |
+| `1117` | ATK A9 Pro Max |
+| `1119` | ATK A9 Ultra |
+| `1135` | ATK A9 SE NK |
+| `113E` | ATK X1 Lite |
+| `113F` | ATK X1E |
+| `1149` | ATK U2 SE NK |
+| `114A` | ATK DRAGONFLY F1 V2 Plus NK |
+| `114B` | ATK DRAGONFLY F1 V2 NK |
+| `114C` | ATK DRAGONFLY F1 V2 SE NK |
+| `1157` | ATK A9 |
+| `1158` | ATK U2 Pro Max |
+| `115B` | ATK Y9 Plus NK |
+| `115C` | ATK Y9 NK |
+| `115D` | ATK Y9 SE NK |
+| `11A0` | ATK A9 X |
+| `11A6` | ATK Duckbill Ultra |
+| `11AA` | ATK U2 |
+| `11AB` | ATK DRAGONFLY F1 V2 PRO MAX |
+| `11CC` | ATK ZERO EX |
+| `11CF` | ATK Y9 Ultimate |
+| `11D2` | VXE R1 Ultra |
+| `11DD` | ATK A9 Ultra Max 2.0 |
+| `11E3` | ATK F1 EXTREME 2.0 |
+| `11E5` | ATK X1 EXTREME 2.0 |
+| `11E7` | ATK X1 Ultimate 2.0 |
+| `11EC` | ATK X1 Ultra Max 2.0 |
+| `11ED` | ATK F1 Ultra Max 2.0 |
+| `11F0` | ATK F1 LEVIATAN 2.0 |
+| `11F2` | ATK A9 Ultra Max 2.0 Tri-Mode |
+| `11F3` | ATK A9 NB ULTRA |
+| `11F5` | ATK U2 Ultimate 2.0 |
+| `11F6` | ATK U2 Mini 2.0 |
+| `11F7` | ATK U2 Ultra Max 2.0 |
+| `11F9` | VXE R1 Ultra |
+| `1201` | ATK Z1 Ultimate 2.0 |
+| `120A` | ATK A9 Air |
+| `120B` | ATK X1 EXTREME GT |
+| `120D` | ATK Ghost EXTREME |
+| `120E` | ATK Ghost Ultimate |
+| `121F` | VXE R1 S NK |
+| `1230` | ATK Duckbill EXTREME |
+| `1245` | ATK A9 NB |
+| `1248` | VXE X3 |
+| `1249` | VXE X3 Pro |
+| `124A` | VXE X3 Turbo |
+| `124E` | ATK ZERO |
+| `1256` | ATK A9 Mini |
+| `125A` | ATK A9 Mini |
+| `1266` | ATK X EXTREME |
+| `1269` | ATK A9 Mini + |
+| `126C` | ATK U2 Plus NK |
+| `126D` | ATK U2 Pro Max |
+| `126E` | ATK F1 Ultra Max 2.0 |
+| `126F` | ATK A9 Ultra Max 2.0 |
+| `1270` | ATK A9 Ultra Max 2.0 Tri-Mode |
+| `1271` | VXE R1 |
+| `1274` | ATK X1 Ultra Max 2.0 |
+| `127C` | ATK X1 Air + |
+| `127E` | ATK A9 Ultimate + |
+| `127F` | ATK A9 Air + |
+| `1285` | ATK X1 EXTREME 2.0 + |
+| `1286` | ATK X1 Ultimate 2.0 + |
+| `1289` | ATK ZERO EX + |
+| `128A` | ATK Ghost EXTREME + |
+| `128B` | ATK Ghost Ultimate + |
+| `128C` | ATK U2 Ultimate 2.0 + |
+| `128D` | ATK U2 Mini 2.0 + |
+| `1292` | ATK A9 Ultimate + |
+| `1293` | ATK A9 Air + |
+| `1296` | ATK PHANTOM ULTIMATE |
+| `129C` | ATK F1 Ultimate 2.0 + |
+| `12A2` | ATK X1 Air + |
+| `12A8` | ATK F1 V3 ULTIMATE + |
+| `12A9` | ATK F1 V3 ULTIMATE + |
+| `12AB` | ATK A9 NB ULTRA + |
+| `12B0` | ATK Z1 Ultimate 2.0 + |
+| `12B3` | ATK A9 Ultimate Silent |
+| `12B4` | ATK X1 Ultimate 2.0 Silent |
+| `12BF` | VXE R1SE+ Silent |
+| `12C6` | ATK A9 Wireless Charging |
+| `12D7` | ATK Flow 7 |
+| `12F7` | ATK mouse |
+| `12F9` | ATK mouse |
+| `12FA` | ATK F1 V3 ULTIMATE |
+| `12FB` | ATK mouse |
+| `12FF` | ATK X1 Ultra Max 2.0 |
+| `1316` | ATK mouse |
+| `131A` | ATK X1 S NK |
+| `132A` | ATK F1 V3 PIKACHU Edition |
+| `132B` | ATK MAD R |
+| `133B` | ATK A9 Mini SPRIGATITO Edition |
+| `1340` | ATK A9 MAG |
+| `1341` | ATK X1 MAG |
+| `1358` | VXE R1SE+ |
+| `1359` | VXE R1SE+ Silent |
+| `1363` | ATK mouse |
+
+Left out on purpose: `10E7` VXE V3 NK, `10E8` VXE V3 PRO NK and `129B` ATK F1 V3 EXTREME + (HUB sets
+`noShowPower`); `10D8`, `10EC`, `112D`, `112E`, `1175` (HUB page `FF10`, the 8K Nano's Holtek channel),
+`1156`, `11B5` (`FFB2`, a NearLink channel), `1147` (`FFA0`), `1282` ATK Duckbill ELITE (`FF02` but a
+Waizowl controller), `1319` VXE R1 SE+ (`FF05`) and `12F5` (no page). OpenMouse claims some of them
+through its vendor-wide `FF02:0002` match, but nothing there shows the frame on those channels. Halo
+keeps per-id tables for vendor `373B` instead of that vendor-wide match, since other `373B` boards
+take firmware writes.
+
+### ATK and VXE NearLink (BITMOUSE) ids (OpenMouse)
+
+Source: OpenMouse-Project/mouse-protocol @fbb6b751 (AGPL-3.0, facts only): `src/bitmouse/index.ts` (`BITMOUSE_PRODUCTS`, from ATK HUB's BITMOUSE filter list,
+and the frame layout), `src/drivers/atk/bitmouse-hid.ts` (target choice, `readStatus`) and
+`docs/vxe-r1-nk-testing.md` with `captures/vxe-r1-nk/`. The same 64-byte frames as the
+[NK NANO dongle](#atk-zero-8k-nano-mercury-and-z87) on `FF05:0001`: command `07` is the level and
+command `0F` the charging state (`1` = charging). The source addresses a mouse on its own cable on
+target `0` and a mouse behind a receiver on target `1`; its VXE R1 NK cable capture shows target 0
+(`08 7c 72 02 00 00 07 01` answered `.. 07 01 58` = 88 %, then `0f` answered `01`, charging) and the
+receiver capture target 1 (87 %, not charging). Halo reads the 96 ids below (`BitMouseProtocol.Pids`);
+none is tested here. The source tested the ATK ZERO, the VXE R1 NK and the A9 Plus 2.0+ cable `1263`.
+
+Generic receivers, shared by several mice (neutral names, target 1, like `1216`):
+
+| Id | Name |
+| --- | --- |
+| `1290` | ATK VXE mouse (8K receiver) (HUB: "Wireless mouse 8k dongle-M1") |
+| `1291` | ATK VXE mouse (8K NANO receiver) (HUB: "Wireless mouse 8k NANO dongle-M1") |
+| `12AF` | ATK VXE mouse (8K NANO receiver) (HUB: "Wireless mouse 8k NANO dongle-L") |
+| `12CD` | ATK VXE mouse (8K NANO receiver) (HUB: "Wireless mouse 8k NANO dongle-M1") |
+| `12D1` | ATK VXE mouse (8K TOWER receiver) (HUB: "Wireless mouse -8K TOWER dongle") |
+| `12EA` | ATK VXE mouse (8K receiver) (HUB: "Wireless mouse 8k dongle-G") |
+| `1302` | ATK VXE mouse (8K receiver) (HUB: "Wireless mouse 8k dongle-O") |
+| `1315` | ATK VXE mouse (8K NANO receiver) (HUB: "Wireless mouse 8k NANO dongle-M1") |
+| `1332` | ATK VXE mouse (8K receiver) (HUB: "Wireless mouse 8k dongle-G") |
+| `133E` | ATK VXE mouse (8K NANO receiver) (HUB: "Wireless mouse 8k NANO dongle-A1") |
+| `133F` | ATK VXE NK mouse (NANO receiver) (HUB: "NK mouse NANO dongle") |
+| `1346` | ATK VXE mouse (8K receiver) (HUB: "Wireless mouse 8k dongle-M2") |
+| `1347` | ATK VXE mouse (8K NANO receiver) (HUB: "Wireless mouse 8k NANO dongle-M1") |
+| `1348` | ATK VXE mouse (8K NANO receiver) (HUB: "Wireless mouse 8k NANO dongle-M1") |
+| `134B` | ATK VXE mouse (8K receiver) (HUB: "Wireless mouse 8k dongle") |
+| `1375` | ATK VXE mouse (8K receiver) (HUB: "Wireless mouse 8k dongle-O") |
+
+Mice on their own USB cable (`BitMouseProtocol.CableTargetZero`, asked on target 0):
+
+| Id | Name |
+| --- | --- |
+| `11DB` | ATK A9 Pro Max 2.0 NK (wired) |
+| `1211` | ATK A9 Ultimate 3.0 (wired) |
+| `1213` | VXE V3 NK (wired) |
+| `1214` | VXE V3 PRO NK (wired) |
+| `1215` | VXE V3 Plus (wired) |
+| `1222` | ATK A9 SE NK (wired) |
+| `1223` | ATK A9 2.0 NK (wired) |
+| `1224` | ATK A9 Plus NK (wired) |
+| `123A` | ATK Ghost Ultimate (wired) |
+| `124D` | VXE R1 S NK (wired) |
+| `1251` | ATK A9 Mini + (wired) |
+| `1263` | ATK A9 Plus 2.0+ (wired) |
+| `1264` | ATK A9 Pro Max 2.0 NK (wired) |
+| `1268` | ATK A9 Mini (wired) |
+| `127B` | VXE V3 PRO Max (wired) |
+| `1287` | ATK A9 Ultimate + (wired) |
+| `1288` | ATK A9 Air + (wired) |
+| `128F` | ATK A9 ULTRA MAX 2.0 + (wired) |
+| `1299` | ATK X1 SE Nearlink (wired) |
+| `129A` | VXE R1 PRO MAX 2.0 NK (wired) |
+| `129E` | ATK ZERO + (wired) |
+| `12A3` | ATK mouse (wired) |
+| `12B1` | VXE R2 SE NK (wired) |
+| `12CE` | ATK PHANTOM ULTIMATE (wired) |
+| `12D0` | ATK A9 NB ULTRA (wired) |
+| `12D2` | VXE V3 NK (wired) |
+| `12D8` | ATK mouse (wired) |
+| `12D9` | ATK X1 ULTIMATE 2.0+ (wired) |
+| `12DC` | VXE R1 SE+ (wired) |
+| `12DE` | ATK X1 Ultra Max 2.0 + Tri-Mode (wired) |
+| `12E1` | ATK mouse (wired) |
+| `12E3` | ATK U2 Plus NK (wired) |
+| `12EC` | ATK X1 Air+ (wired) |
+| `12F1` | ATK A9 Ultimate + (wired) |
+| `1300` | ATK A9 Plus NK (wired) |
+| `1301` | ATK A9 Pro Max 2.0 NK (wired) |
+| `1304` | ATK F1 V3 ULTIMATE+ (wired) |
+| `1305` | ATK A9 3.0 NK (wired) |
+| `1306` | VXE V3 PRO NK (wired) |
+| `1307` | ATK F1 V3 ULTRA MAX (wired) |
+| `1308` | ATK F1 V3 ULTIMATE+ (wired) |
+| `130B` | ATK mouse (wired) |
+| `130E` | ATK X1 SE NK (wired) |
+| `130F` | ATK A9 SE 3.0 NK (wired) |
+| `1310` | VXE R1 S NK (wired) |
+| `1311` | VXE R1 NK (wired) |
+| `1312` | ATK PHANTOM ULTIMATE (wired) |
+| `1314` | ATK A9 Ultimate (wired) |
+| `1324` | ATK mouse (wired) |
+| `1325` | ATK mouse (wired) |
+| `1326` | ATK mouse (wired) |
+| `1331` | ATK ZERO + GENGAR EDITION (wired) |
+| `1337` | ATK A9 Plus 3.0 NK (wired) |
+| `1338` | ATK A9 Pro Max 3.0 NK (wired) |
+| `133C` | ATK mouse (wired) |
+| `133D` | ATK mouse (wired) |
+| `1343` | ATK A9 Air (wired) |
+| `1344` | ATK F1 V3 ULTIMATE (wired) |
+| `1345` | ATK F1 V3 ULTIMATE+ (wired) |
+| `134C` | ATK mouse (wired) |
+| `134D` | ATK A9 SE 3.0 NK (wired) |
+| `134E` | ATK A9 3.0 NK (wired) |
+| `134F` | ATK A9 Plus 3.0 NK (wired) |
+| `1350` | ATK A9 Pro Max 3.0 NK (wired) |
+| `1357` | ATK mouse (wired) |
+| `135A` | ATK mouse (wired) |
+| `135B` | VXE R1 S NK (wired) |
+| `135C` | VXE R1 NK (wired) |
+| `135D` | VXE V3 NK (wired) |
+| `135E` | ATK mouse (wired) |
+| `1366` | VXE V3 Silent NK (wired) |
+| `1367` | VXE V3 Pro Silent NK (wired) |
+| `1368` | VXE R1 SE+ (wired) |
+| `1369` | ATK mouse (wired) |
+| `1371` | ATK mouse (wired) |
+| `1372` | ATK mouse (wired) |
+| `1374` | ATK mouse (wired) |
+| `1376` | ATK X1 V3 SE NK (wired) |
+| `137E` | ATK PHANTOM ULTIMATE (wired) |
+| `1385` | ATK mouse (wired) |
+
+Every id keeps its own icon: the receivers carry other mice too, so a cable is never folded into one.
+
+Where the sources disagree (kept as shipped, since none of these is confirmed on our side):
+
+- **VXE R1 NK cable `124C`.** OpenMouse addresses it on target 0 (its capture above); BatteryHub's
+  `atk_bitmouse.cpp` (PR #100), which our port follows, sends target 1. Halo keeps target 1 for `124C`
+  and uses target 0 only for the cables added from OpenMouse. If a `124C` owner sees no level or a stale
+  one on the cable, switching it to target 0 is the documented alternative.
+- **ATK ZERO cable charging.** Our ZERO cable read asks command `0F` and treats `02` as charging (from
+  the Python port of BatteryHub). OpenMouse treats `0F` = `1` as charging for every BITMOUSE mouse, ZERO
+  included, but has no ZERO charging capture; BatteryHub and Fan4Metal/mouse_tray (no licence, facts
+  only) ask command `08` instead, which answers `02` on the cable and `00` off it. So our command and
+  value come from different sources and may never show charging on the ZERO cable. Nothing is changed
+  without a ZERO capture.
 
 ### WLmouse Beast X 8K, Beast X Pro and Beast X Mini (BatteryHub 1.1.4)
 

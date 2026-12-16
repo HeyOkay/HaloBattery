@@ -236,6 +236,8 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
         var protocols = Pids.ToDictionary(v => v.Key, v => v.Value.ToDictionary(p => p.Key, p => p.Value));
         foreach (var item in BitMouseProtocol.Pids)
         { if (!protocols.TryGetValue(item.Key.Vid, out var pids)) protocols[item.Key.Vid] = pids = []; pids[item.Key.Pid] = item.Value; }
+        // OpenMouse ATK HUB catalog ids (PulsarProvider.AtkHub.cs), asked only on an exact 17-byte FF02:0002.
+        foreach (var item in AtkHubPids) protocols[0x373b][item.Key] = item.Value;
         bool leviatanWirelessPresent = false;
         bool zeroCable = false, me5WiredReply = false; (double When, int Level)? me5Wireless = null;
         foreach (var vendor in protocols)
@@ -283,7 +285,9 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 // #604: only the CompX report-8 collection, never the feature-only FF04 one.
                 var d = fb40 ? verifiedControl : redragon4k ? mine.FirstOrDefault(x => x.UsagePage == 0xff02 && x.Usage == 2 && compx.OutputLength(x.Path, token) is null or >= CompXProtocol.PayloadLength)
                     : key is RevengerCable or RevengerReceiver ? PickRevengerControl(mine, token)
-                    : isBitMouse ? BitMouseProtocol.Pick(mine) : PickCore(mine, token, me5);
+                    : isBitMouse ? BitMouseProtocol.Pick(mine)
+                    : vid == 0x373b && AtkHubPids.ContainsKey(pid) ? PickAtkHubControl(mine, token)
+                    : PickCore(mine, token, me5);
                 if (d is null) { Note($"[Pulsar] pid={vid:x4}:{pid:x4}: no collection to read among {mine.Length}"); continue; }
                 string name = product.Value;
                 if (vid == 0x3554 && pid == 0xf5d5 && (d.Product ?? "").ToUpperInvariant().Contains("TSG", StringComparison.Ordinal)) name = "Taidu TSG808";
@@ -296,7 +300,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 if (isBitMouse)
                     parsed = BitMouseProtocol.ZeroPids.Contains(pid)
                         ? await bitmouse.ReadZeroPowerAsync(d.Path, pid == BitMouseProtocol.ZeroCable, diagnostics, token).ConfigureAwait(false)
-                        : await bitmouse.ReadPowerAsync(d.Path, diagnostics, token).ConfigureAwait(false);
+                        : await bitmouse.ReadPowerAsync(d.Path, BitMouseProtocol.Target(pid), diagnostics, token).ConfigureAwait(false);
                 else if (SetReportPids.Contains((vid, pid)))
                 {
                     // providers/pulsar.py (#571): WriteFile is refused, so only HID SET_REPORT.
