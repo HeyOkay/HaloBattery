@@ -234,7 +234,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Redragon M916 Pro 4K](protocols.md#redragon-m916-pro-4k) | 1K or 4K receiver; USB cable | Reported | Partial | One 4K receiver confirmed; other transports unverified. |
 | [Redragon M991 / K1NG Max](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [RK M3](protocols.md#eweadn-s9-rk-m3-and-machenike-l9-x1-beiying-protocol) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
-| [ROCCAT Kone Pro Air](protocols.md#roccat-kone-pro-air) | 2.4 GHz receiver; USB cable | USB-inferred | Unverified |  |
+| [ROCCAT Kone Pro Air](protocols.md#roccat-kone-pro-air) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Royal Kludge MG6 Pro](protocols.md#royal-kludge-mg6-pro) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Scyrox 8K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Unverified |  |
 | [Scyrox V12M](protocols.md#scyrox) | 2.4 GHz receiver | Reported | Unverified |  |

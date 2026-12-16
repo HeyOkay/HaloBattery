@@ -1,3 +1,9 @@
+### Changed
+
+- ROCCAT Kone Pro Air: show the exact battery percentage instead of the value rounded
+  down to 10 %, and take the charging state from the mouse's own charging flag instead
+  of assuming the USB cable always charges it (untested on hardware).
+
 ### Fixed
 
 - SteelSeries Aerox 5 Wireless and Aerox 9 Wireless: a fully charged mouse now shows

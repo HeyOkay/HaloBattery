@@ -4396,9 +4396,23 @@ Settings toggle.
 Source: `src/drivers/roccat.cpp` (from eruption and OpenMouse-Project's Kone Pro Air
 notes). [`roccat_kone.json`](../src/HaloBattery.Core/Providers/Definitions/roccat_kone.json)
 sends `00 90 0a`; `90 0a 04 00 00 <percent>` is a reading, `90 0a 03` means
-asleep. The cable counts as charging. Not confirmed on hardware in BatteryHub. The
+asleep. Not confirmed on hardware in BatteryHub. The
 Kone XP Air (`2cb2` / `2cb6`, feature report 06 behind a polled link check) is not
 ported. Shares the ROCCAT Settings toggle.
+
+Exact percent and charging flag: OpenMouse-Project/mouse-protocol
+`src/roccat/index.ts` and `docs/roccat-kone-pro-air-testing.md` @fbb6b751 (AGPL-3.0,
+facts only), written from konectl's protocol notes and checked on hardware on the
+dongle and the cable, read the same answer further: byte 4 is `01` while the mouse is
+powered over the cable, byte 6 is `01` while it charges, and byte 10 is the exact
+percent (above 100 = unknown). Byte 5, which Halo read before, is the percent rounded
+down to 10 % steps: `90 0a 04 00 00 32 00 00 e4 0a 36` is 54 % (byte 5 says 50), and
+OpenMouse's own dongle capture `90 0a 04 00 00 14 01 00 44 0b 1c` is 28 % (byte 5 says
+20) with the charging byte set and no cable power. Halo now reads byte 10 with byte 6
+as the charging flag; when byte 10 is not 1-100 it shows byte 5 instead, still with
+byte 6. A cable reply with byte 6 = `00` (`90 0a 04 00 01 64 00 ...`, full) is not
+charging. Only a reply too short to carry byte 6 still counts the cable as charging.
+Not tested on hardware in Halo.
 
 ### Motospeed X6
 
