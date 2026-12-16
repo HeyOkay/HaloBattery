@@ -14,9 +14,9 @@ public sealed record AtkKeyboardSnapshot(int Sequence, (int Level, bool Charging
 public sealed class AtkKeyboardProvider : IBackgroundDeviceProvider, IDisposable
 {
     public static IReadOnlyDictionary<string, string> ProductNames { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
-    { ["ATK V75X 2.4G Dongle"] = "ATK V75X", ["VGN N75 PRO 2.4G Dongle"] = "VGN N75 PRO" };
+    { ["ATK V75X 2.4G Dongle"] = "ATK V75X", ["VGN N75 PRO 2.4G Dongle"] = "VGN N75 PRO", ["Wireless Gaming Keyboard"] = "Reccazr R66" };
     public static IReadOnlyDictionary<string, string> ProductKeys { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
-    { ["ATK V75X"] = "atk_keyboard:320f:5088", ["VGN N75 PRO"] = "atk_keyboard:320f:5088:vgn-n75-pro" };
+    { ["ATK V75X"] = "atk_keyboard:320f:5088", ["VGN N75 PRO"] = "atk_keyboard:320f:5088:vgn-n75-pro", ["Reccazr R66"] = "atk_keyboard:320f:5088:reccazr-r66" };
     private readonly IHidTransport transport;
     private readonly Func<double> monotonic;
     private readonly IKeyboardActivityGate activity;
