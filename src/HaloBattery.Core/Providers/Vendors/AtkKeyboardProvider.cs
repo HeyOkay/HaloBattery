@@ -13,10 +13,30 @@ public sealed record AtkKeyboardObservationHooks(Action<ushort, IReadOnlyList<st
 public sealed record AtkKeyboardSnapshot(int Sequence, (int Level, bool Charging)? Cached, double? Fresh, double? Tried, byte[]? Path, bool? Paused, string Label, long Revision);
 public sealed class AtkKeyboardProvider : IBackgroundDeviceProvider, IDisposable
 {
+    // The other VGN / VXE receiver product strings on 320F:5088 read with the Evision 04 .. 1A battery command:
+    // qu1ncky/BatteryTray src/providers/devices/keyboards.rs @0d0cb99 (BOARDS_5088; MIT, facts only), from
+    // Wireless-Device-Battery-Monitor's list taken from VGN HUB's device table. Only the receiver strings are
+    // taken (the cable id 5055 stays ATK V75X only) and each board gets its own key. They get the request,
+    // 1 s reply window and typing gate the VGN N75 PRO answers here (PR #407); BatteryTray asks VGN boards
+    // VGN HUB's way instead (zero word, argument 06, 2.5 s), which is not ported. Untested on hardware there
+    // and in Halo. One receiver at a time: the cable, else the first matching 320F:5088 receiver in Windows'
+    // list is watched and asked, even while that keyboard is idle or silent; any other one is only named in
+    // Diagnostics (docs/protocols.md, "Delux M900 Pro and VGN N75 PRO"). Reading several needs per-receiver
+    // activity, wake floors and state, and same-model receivers can't be paired with their own keyboard
+    // collection by product string.
     public static IReadOnlyDictionary<string, string> ProductNames { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
-    { ["ATK V75X 2.4G Dongle"] = "ATK V75X", ["VGN N75 PRO 2.4G Dongle"] = "VGN N75 PRO" };
+    {
+        ["ATK V75X 2.4G Dongle"] = "ATK V75X", ["VGN N75 PRO 2.4G Dongle"] = "VGN N75 PRO",
+        ["VGN S99 2.4G Dongle"] = "VGN S99", ["VGN V98 PRO 2.4G Dongle"] = "VGN V98 PRO", ["VGN V98pro V2 2.4G Dongle"] = "VGN V98 PRO V2",
+        ["VGN VXE75 2.4G Dongle"] = "VGN VXE75", ["VGN VXE75 V2 2.4G Dongle"] = "VGN VXE75 V2", ["VXE V87 2.4G Dongle"] = "VXE V87"
+    };
     public static IReadOnlyDictionary<string, string> ProductKeys { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
-    { ["ATK V75X"] = "atk_keyboard:320f:5088", ["VGN N75 PRO"] = "atk_keyboard:320f:5088:vgn-n75-pro" };
+    {
+        ["ATK V75X"] = "atk_keyboard:320f:5088", ["VGN N75 PRO"] = "atk_keyboard:320f:5088:vgn-n75-pro",
+        ["VGN S99"] = "atk_keyboard:320f:5088:vgn-s99", ["VGN V98 PRO"] = "atk_keyboard:320f:5088:vgn-v98-pro",
+        ["VGN V98 PRO V2"] = "atk_keyboard:320f:5088:vgn-v98-pro-v2", ["VGN VXE75"] = "atk_keyboard:320f:5088:vgn-vxe75",
+        ["VGN VXE75 V2"] = "atk_keyboard:320f:5088:vgn-vxe75-v2", ["VXE V87"] = "atk_keyboard:320f:5088:vxe-v87"
+    };
     private readonly IHidTransport transport;
     private readonly Func<double> monotonic;
     private readonly IKeyboardActivityGate activity;
@@ -59,12 +79,21 @@ public sealed class AtkKeyboardProvider : IBackgroundDeviceProvider, IDisposable
         return (report[8], report[9] is 1 or 2);
     }
     private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
-    private IReadOnlyList<HidDeviceInfo> Found(IReadOnlyList<HidDeviceInfo> infos, ushort pid, IReadOnlyList<string> products, ushort page = 0xff1c, ushort usage = 0x92)
+    private static HidDeviceInfo[] Match(IReadOnlyList<HidDeviceInfo> infos, ushort pid, IReadOnlyList<string> products, ushort page = 0xff1c, ushort usage = 0x92)
     {
         var allowed = products.Select(KeyboardReceiverIdentity.CaseFold).ToHashSet(StringComparer.Ordinal);
-        var result = infos.Where(d => d.VendorId == 0x320f && d.ProductId == pid && d.UsagePage == page && d.Usage == usage && d.Product is not null && allowed.Contains(KeyboardReceiverIdentity.CaseFold(KeyboardReceiverIdentity.Strip(d.Product)))).ToArray();
+        return infos.Where(d => d.VendorId == 0x320f && d.ProductId == pid && d.UsagePage == page && d.Usage == usage && d.Product is not null && allowed.Contains(KeyboardReceiverIdentity.CaseFold(KeyboardReceiverIdentity.Strip(d.Product)))).ToArray();
+    }
+    private IReadOnlyList<HidDeviceInfo> Found(IReadOnlyList<HidDeviceInfo> infos, ushort pid, IReadOnlyList<string> products, ushort page = 0xff1c, ushort usage = 0x92)
+    {
+        var result = Match(infos, pid, products, page, usage);
         observationHooks?.Found?.Invoke(pid, products, page, usage, result); return result;
     }
+    private static string LabelOf(HidDeviceInfo receiver)
+    { string product = KeyboardReceiverIdentity.Strip(receiver.Product!); return ProductNames.First(p => HidProductIdentity.CaseFoldEqualsAscii(product, p.Key)).Value; }
+    // The one-receiver limit, said where the user looks: every eligible receiver that is not read this poll.
+    private void NoteUnread(IEnumerable<HidDeviceInfo> receivers)
+    { foreach (var r in receivers) diagnostics.Add($"  {LabelOf(r)} receiver also connected: not watched or asked (one 320f:5088 receiver is read at a time)"); }
     private void SelectLabel(string next)
     { if (label == next) return; cached = null; fresh = tried = null; paused = null; label = next; }
     private void Switch(byte[] next)
@@ -110,15 +139,16 @@ public sealed class AtkKeyboardProvider : IBackgroundDeviceProvider, IDisposable
             token.ThrowIfCancellationRequested();
             foreach (var d in Found(infos, 0x5055, ["ATK V75X"]))
             {
-                SelectLabel("ATK V75X"); diagnostics.Add("[ATK V75X] 320f:5055 USB cable"); activity.Configure([]); activity.Close(); Switch(d.Path); paused = null;
+                SelectLabel("ATK V75X"); diagnostics.Add("[ATK V75X] 320f:5055 USB cable"); NoteUnread(Match(infos, 0x5088, ProductNames.Keys.ToArray()).Where(r => LabelOf(r) != "ATK V75X")); activity.Configure([]); activity.Close(); Switch(d.Path); paused = null;
                 var answer = ReadCore(d.Path, token); token.ThrowIfCancellationRequested(); if (answer is null) return [IdleStatus(false)];
                 cached = answer; revision++; return [Status()];
             }
-            foreach (var d in Found(infos, 0x5088, ProductNames.Keys.ToArray()))
+            var receivers = Found(infos, 0x5088, ProductNames.Keys.ToArray());
+            foreach (var d in receivers)
             {
                 string product = KeyboardReceiverIdentity.Strip(d.Product!);
-                SelectLabel(ProductNames.First(p => HidProductIdentity.CaseFoldEqualsAscii(product, p.Key)).Value);
-                diagnostics.Add($"[{label}] 320f:5088 2.4 GHz");
+                SelectLabel(LabelOf(d));
+                diagnostics.Add($"[{label}] 320f:5088 2.4 GHz"); NoteUnread(receivers.Skip(1));
                 activity.Configure(Found(infos, 0x5088, [product], 1, 6).Select(e => e.Path)); token.ThrowIfCancellationRequested(); Switch(d.Path);
                 if (!activity.Start(token) || !activity.Active()) { token.ThrowIfCancellationRequested(); paused = true; diagnostics.Add("  queries paused: waiting for ATK keyboard activity"); return [IdleStatus()]; }
                 token.ThrowIfCancellationRequested(); paused = false; double now = monotonic();

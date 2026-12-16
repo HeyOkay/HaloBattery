@@ -130,6 +130,18 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
         return matches.Count == 0 ? null : matches[^1].Groups[1].Value.ToUpperInvariant();
     }
 
+    /// <summary>The product id in an Apple or Beats profile node's instance id, which Windows names
+    /// after the Device ID record the device gave when it paired: vendor <c>004C</c> with source
+    /// <c>0001</c> (a Bluetooth SIG company id), e.g.
+    /// <c>BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_VID&amp;0001004C_PID&amp;2014\7&amp;...</c>.
+    /// A node without that record (<c>_LOCALMFG&amp;</c>) or with Apple's USB vendor id gives null.
+    /// Fact from qu1ncky/BatteryTray src/providers/bluetooth/windows.rs @0d0cb99 (MIT).</summary>
+    public static ushort? AppleProductOf(string? instanceId)
+    {
+        var match = Regex.Match(instanceId ?? "", @"_VID&0001004C_PID&([0-9A-F]{4})(?![0-9A-F])", RegexOptions.IgnoreCase);
+        return match.Success ? ushort.Parse(match.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture) : null;
+    }
+
     public static bool IsRoot(string? instanceId) => Regex.IsMatch(instanceId ?? "", @"^(BTHENUM|BTHLE)\\DEV_[0-9A-F]{12}", RegexOptions.IgnoreCase);
     public static string? NormalizeAddress(string? address)
     {
@@ -201,6 +213,9 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
         public readonly HashSet<Guid> Containers = [];
         // Every charging state a node of this address reported: 0, 1, or null for anything else.
         public readonly HashSet<int?> ChargeStates = [];
+        // The Apple product id from a profile node's instance id; outside Snapshot(), only listed for
+        // the AirPods reader.
+        public ushort? AppleProduct;
         public IReadOnlyDictionary<string, object?> Snapshot() => new Dictionary<string, object?>
         {
             ["level"] = Level, ["pnp_conn"] = Pnp, ["aep_conn"] = Win,
@@ -255,6 +270,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             if (node.Id.StartsWith("BTHLE", StringComparison.OrdinalIgnoreCase)) state.LowEnergy = true;
             else if (node.Id.StartsWith("BTHENUM", StringComparison.OrdinalIgnoreCase)) state.Classic = true;
             if (node.Container is Guid container && IsDeviceContainer(container)) state.Containers.Add(container);
+            state.AppleProduct ??= AppleProductOf(node.Id);
             if (new[] { "0000110b-", "0000111e-", "00001108-", "00001131-" }.Any(service => node.Id.Contains(service, StringComparison.OrdinalIgnoreCase))) state.Audio = true;
         }
         var info = nodes.GroupBy(node => node.Id).ToDictionary(group => group.Key, group => group.Last());
@@ -294,7 +310,8 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             if (connectedOut is not null && (state.Win ?? state.Pnp ?? (!state.WinError && state.StatusOk)) &&
                 (Truthy(state.RootName) ? state.RootName : Truthy(state.WinName) ? state.WinName : state.NodeName) is string listed &&
                 listed.Trim().Length > 0)
-                connectedOut.Add(new(mac, listed.Trim(), state.Kind.Length > 0 ? state.Kind : state.Audio ? "headset" : "", state.Classic));
+                connectedOut.Add(new(mac, listed.Trim(), state.Kind.Length > 0 ? state.Kind : state.Audio ? "headset" : "", state.Classic,
+                    state.AppleProduct));
             bool cached = state.Level is null;
             int? level = state.Level;
             if (level is not null) savedLevels[mac] = level.Value;

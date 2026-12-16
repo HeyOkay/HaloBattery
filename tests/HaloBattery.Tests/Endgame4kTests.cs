@@ -40,6 +40,13 @@ public sealed class Endgame4kTests
     public async Task UnsupportedIdentityOrWiredMismatchNeverSendsBattery(bool wired)
     {var a=FourK(pid:wired?0x1968:0x1970);var t=new HeldStatefulMouseTransport([Enum(0x3367,a),Open(a),Send(A1Request(14)),Feature(A1Identity(wired?0x1982:0x1972)),Close()]);Assert.Null(await new Endgame4kProvider(t,t.Clock,()=>0).ProbeExperimentalAsync(wired?"wired":"receiver",true));t.Complete();}
 
+    // qu1ncky/BatteryTray mice_brands.rs @0d0cb99 (MIT) anchors B4 freshness on the 0E reply sent just before it: a
+    // B4 "ok" that still carries the identity's 67 33 is that reply, and its 0x67 is refused as a level. Pins that
+    // the held diagnostic reader already refuses it.
+    [Fact]
+    public async Task BatteryReplyStillHoldingTheIdentityIsRefusedAsStale()
+    {var a=FourK();var s=new List<HaloBattery.Tests.Golden.HidReplayStep>();FourKProbe(s,a,battery:A1Identity());var t=new HeldStatefulMouseTransport(s);var p=new Endgame4kProvider(t,t.Clock,()=>0);Assert.Null(await p.ProbeExperimentalAsync("receiver",true));Assert.Contains(p.Diagnostics,line=>line.StartsWith("phase=battery",StringComparison.Ordinal));t.Complete();}
+
     [Fact]
     public async Task SuccessFromOneUnitIsNeverCachedForADifferentFailedUnit()
     {var a=FourK();var b=FourK("second");var s=new List<HaloBattery.Tests.Golden.HidReplayStep>();FourKProbe(s,a);s.Add(Enum(0x3367,b));s.Add(Open(b));s.Add(Send(A1Request(14)));s.Add(Feature(A1Reply(95,8)));s.Add(Close());var t=new HeldStatefulMouseTransport(s);var p=new Endgame4kProvider(t,t.Clock,()=>0);Assert.NotNull(await p.ProbeExperimentalAsync("receiver",true));Assert.Null(await p.ProbeExperimentalAsync("receiver",true));t.Complete();}

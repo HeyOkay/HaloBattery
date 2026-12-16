@@ -10,9 +10,12 @@ public sealed class RapooTests
 {
     [Theory]
     [InlineData(0, 1, true)] [InlineData(100, 2, true)] [InlineData(101, 1, false)] [InlineData(50, 0, false)] [InlineData(50, 3, false)]
-    public void Gen2ReportSevenAndBdShareOnlyDocumentedStateAndLevelFields(byte level, byte state, bool valid)
+    public void KeyboardBdReportKeepsOnlyDocumentedStateAndLevelFields(byte level, byte state, bool valid)
     {
-        foreach (bool bd in new[] { false, true }) { var r = RapooFrame(level, state, bd); if (valid) Assert.Equal(((int)level, state == 2), RapooProvider.ParseReport(r)); else Assert.Null(RapooProvider.ParseReport(r)); Assert.Null(RapooProvider.ParseReport(r[..8])); }
+        // Report 07 reads state 3 as charging and level 0 as no level since the BatteryTray port
+        // (BatteryTrayRapooXentaTests); the keyboard's BD 01 report keeps these rules.
+        var bdFrame = RapooFrame(level, state, true); if (valid) Assert.Equal(((int?)level, state == 2), RapooProvider.ParseReport(bdFrame)); else Assert.Null(RapooProvider.ParseReport(bdFrame));
+        foreach (bool bd in new[] { false, true }) Assert.Null(RapooProvider.ParseReport(RapooFrame(level, state, bd)[..8]));
         Assert.Null(RapooProvider.ParseReport(Vt9()));
     }
     [Theory]

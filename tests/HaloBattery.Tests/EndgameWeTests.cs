@@ -42,6 +42,21 @@ public sealed class EndgameWeTests
     public async Task BatteryThenLinkHaveSourceKnownChargeAndTransientLinkPolicies(byte level,byte power,byte link,bool charging,bool online,bool known)
     {var c=We();var r=We("receiver&col02",true);var s=new List<HidReplayStep>{Enum(0x3367,c,r),Open(r,"r"),Open(c,"c")};WeQuery(s,4,WeReply(4,level,power));WeQuery(s,3,WeReply(3,link));s.Add(Close("c"));s.Add(Close("r"));var t=new HeldStatefulMouseTransport(s);t.AdvanceReadTime=false;var v=Assert.Single(await new EndgameWeProvider(t,t.Clock,()=>0).PollAsync());Assert.Equal(((int?)level,charging,online,known,!online),(v.Level,v.Charging,v.Online,v.ChargingKnown,v.WakeOnInput));Assert.Equal("endgame_we:"+Convert.ToHexString(SHA256.HashData(c.Path)).ToLowerInvariant()[..16],v.Key);t.Complete();}
 
+    // qu1ncky/BatteryTray oem_mouse.rs @0d0cb99 (MIT): the XM2we cable 3367:1960 takes the same feature
+    // request and report-9 reply and is asked for the level only.
+    private static HaloBattery.Core.Transport.HidDeviceInfo WeCable(string path="cable&col04",bool reply=false)=>Info(0x3367,0x1960,path,reply?0xff01:0xff02,reply?0:2);
+
+    [Theory]
+    [InlineData(80,0,false)] [InlineData(95,1,true)]
+    public async Task CableAsksOnlyTheBatteryAndIsOnlineUnderItsOwnKey(byte level,byte power,bool charging)
+    {var c=WeCable();var r=WeCable("cable&col02",true);var s=new List<HidReplayStep>{Enum(0x3367,c,r),Open(r,"r"),Open(c,"c")};WeQuery(s,4,WeReply(4,level,power));s.Add(Close("c"));s.Add(Close("r"));var t=new HeldStatefulMouseTransport(s);var v=Assert.Single(await new EndgameWeProvider(t,t.Clock,()=>0).PollAsync());
+     Assert.Equal(((int?)level,charging,true,true,false,"USB cable","Endgame Gear XM2we"),(v.Level,v.Charging,v.Online,v.ChargingKnown,v.WakeOnInput,v.Via,v.Name));Assert.Equal("endgame_we:"+Convert.ToHexString(SHA256.HashData(c.Path)).ToLowerInvariant()[..16],v.Key);t.Complete();}
+
+    [Fact]
+    public async Task CableAndReceiverTogetherAreTwoIconsAndTheReceiverIsStillAsked()
+    {var rc=We();var rr=We("receiver&col02",true);var cc=WeCable();var cr=WeCable("cable&col02",true);var s=new List<HidReplayStep>{Enum(0x3367,rc,rr,cc,cr),Open(rr,"r"),Open(rc,"c")};WeQuery(s,4,WeReply(4,75,0));WeQuery(s,3,WeReply(3,0));s.Add(Close("c"));s.Add(Close("r"));s.Add(Open(cr,"r"));s.Add(Open(cc,"c"));WeQuery(s,4,WeReply(4,76,1));s.Add(Close("c"));s.Add(Close("r"));var t=new HeldStatefulMouseTransport(s);var v=await new EndgameWeProvider(t,t.Clock,()=>0).PollAsync();
+     Assert.Equal(2,v.Count);Assert.NotEqual(v[0].Key,v[1].Key);Assert.Equal((75,false,""),(v[0].Level,v[0].Online,v[0].Via));Assert.Equal((76,true,true,"USB cable"),(v[1].Level,v[1].Online,v[1].Charging,v[1].Via));t.Complete();}
+
     [Fact]
     public async Task MissingChargeByteStaysUnknownAndDoesNotInventAValue()
     {var c=We();var r=We("receiver&col02",true);var s=new List<HidReplayStep>{Enum(0x3367,c,r),Open(r,"r"),Open(c,"c")};WeQuery(s,4,WeReply(4,75));WeQuery(s,3,WeReply(3,1));s.Add(Close("c"));s.Add(Close("r"));var t=new HeldStatefulMouseTransport(s);var v=Assert.Single(await new EndgameWeProvider(t,t.Clock,()=>0).PollAsync());Assert.Equal(75,v.Level);Assert.False(v.Charging);Assert.False(v.ChargingKnown);t.Complete();}

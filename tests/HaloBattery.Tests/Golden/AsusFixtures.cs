@@ -225,7 +225,8 @@ public static partial class AsusAdapters
             case "test_error_zeros_and_silence_give_no_icon":
             case "test_error_and_zeros_are_final_answers":
                 foreach (string mode in test == "test_error_and_zeros_are_final_answers" ? new[] { "error", "zeros" } : new[] { "error", "zeros", "silent" })
-                { var puck = Mouse(mode: mode); Assert.Empty(await Poll()); if (mode != "silent") Assert.Equal(1, puck.Writes); }
+                // FF AA is resent once (WakeResend in AsusAdapters): two writes for "error", one for "zeros".
+                { var puck = Mouse(mode: mode); Assert.Empty(await Poll()); if (mode != "silent") Assert.Equal(mode == "error" ? 2 : 1, puck.Writes); }
                 return snapshots;
             case "test_second_request_is_answered": Mouse(level: 50).AnswerOn = 2; break;
             case "test_cable_and_receiver_share_one_icon":

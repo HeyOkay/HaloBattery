@@ -145,6 +145,20 @@ public class RazerProvider : IDeviceProvider, IDisposable
         [0x00d4] = ("Razer Basilisk Mobile", 0x1f),
         [0x00d6] = ("Razer Basilisk V3 Pro 35K Phantom Green", 0x1f),
         [0x00d7] = ("Razer Basilisk V3 Pro 35K Phantom Green", 0x1f),
+        // qu1ncky/BatteryTray src/providers/razer_peripheral.rs @0d0cb99 (MIT), MODELS: ids OpenRazer has no
+        // release for yet, with the transaction ids their owners' pull requests use. Untested there and here.
+        // The Naga V3 Pro receiver (00E8) and the Basilisk V4 HyperSpeed pair (00EA/00EB) answer on interface 3;
+        // the walk over every collection finds it, and "busy" is waited out within the 1 s deadline.
+        [0x0095] = ("Razer Orochi V2", 0x1f),
+        [0x00e0] = ("Razer Orochi V2", 0x1f),
+        [0x00da] = ("Razer Cobra HyperSpeed", 0x1f),
+        [0x00db] = ("Razer Cobra HyperSpeed", 0x1f),
+        [0x00e7] = ("Razer Naga V3 Pro", 0x1f),
+        [0x00e8] = ("Razer Naga V3 Pro", 0x1f),
+        [0x00ea] = ("Razer Basilisk V4 HyperSpeed", 0x1f),
+        [0x00eb] = ("Razer Basilisk V4 HyperSpeed", 0x1f),
+        [0x00ef] = ("Razer DeathAdder V4 Pro", 0x1f),
+        [0x00f0] = ("Razer DeathAdder V4 Pro", 0x1f),
         [0x025a] = ("Razer BlackWidow V3 Pro", 0x3f),
         [0x025c] = ("Razer BlackWidow V3 Pro", 0x9f),
         [0x027b] = ("Razer Pro Type Ultra", 0x9f),
@@ -153,13 +167,22 @@ public class RazerProvider : IDeviceProvider, IDisposable
         // Tenkeyless pair. The reporter's receiver answered 0x1f with 04 while awake.
         [0x02c9] = ("Razer BlackWidow V4 Low-profile HyperSpeed", 0x9f),
         [0x02cc] = ("Razer BlackWidow V4 Low-profile HyperSpeed", 0x1f),
+        // BatteryTray razer_peripheral.rs @0d0cb99 (MIT): receiver 0x9F on interface 2, cable 0x1F on
+        // interface 3, as the V4 Tenkeyless pair; the Joro answers 0x1F on interface 3. The Pro Type Ultra's
+        // cable 0277 stays out (held since the Python reader, pinned by the golden corpus).
+        [0x02c2] = ("Razer Pro Type Ergo", 0x9f),
+        [0x02c4] = ("Razer Pro Type Ergo", 0x1f),
+        [0x02cd] = ("Razer Joro", 0x1f),
+        [0x02d2] = ("Razer BlackWidow V4 Low-profile TKL HyperSpeed", 0x9f),
+        [0x02d4] = ("Razer BlackWidow V4 Low-profile TKL HyperSpeed", 0x1f),
     });
     private static readonly IReadOnlyDictionary<ushort, int> keyboardInterfaces = new ReadOnlyDictionary<ushort, int>(new Dictionary<ushort, int>
     {
         [0x0290] = 2, [0x0296] = 2, [0x02d5] = 2,
         [0x0292] = 3, [0x0298] = 3, [0x02d7] = 3,
         [0x0271] = 3, [0x0258] = 3, [0x02ba] = 3, [0x02b9] = 3,
-        [0x02c9] = 2, [0x02cc] = 3
+        [0x02c9] = 2, [0x02cc] = 3,
+        [0x02c2] = 2, [0x02c4] = 3, [0x02cd] = 3, [0x02d2] = 2, [0x02d4] = 3
     });
     public static IReadOnlyDictionary<ushort, (string Name, byte Tid)> Known => known;
     public static IReadOnlyDictionary<ushort, int> KeyboardInterfaces => keyboardInterfaces;

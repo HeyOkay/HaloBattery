@@ -769,7 +769,8 @@ public sealed partial class TrayApplication : IDisposable
         // This method is dispatched by the tray/Settings UI. Capture those owned
         // values here; the worker never touches config, statuses or UI services.
         var snapshot = polling.Snapshot;
-        var theme = new[] { $"taskbar icons: {pixels} physical pixels", $"Windows taskbar theme: {(NativeTrayShell.LightTaskbar() ? "light" : "dark")}" };
+        var theme = new[] { $"taskbar icons: {pixels} physical pixels", $"Windows taskbar theme: {(NativeTrayShell.LightTaskbar() ? "light" : "dark")}" }
+            .Concat(themeDetector.Report()).ToArray();
         var context = new DiagnosticsContext
         {
             Version = HaloBattery.Core.Metadata.ApplicationVersion.Current, Timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),

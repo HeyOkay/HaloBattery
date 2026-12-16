@@ -41,9 +41,20 @@ public sealed class GloriousProvider : IDeviceProvider
         // 2036, cable 201A): BatteryHub src/drivers/glorious.cpp @ 1f964ae1 (GPL-3.0, protocol
         // reference only, clean-room port) lists them on this same report-0 query. Only the
         // Model O Wireless is hardware-tested there; these ids are untested in BatteryHub and Halo.
-        [0x2033] = new("Glorious Model O 2 Wireless", new Dictionary<ushort, string>()),
+        // Cable 2019 on 2033, cable 201C on 2036 and the four receivers below (with their cables):
+        // qu1ncky/BatteryTray src/providers/devices/compx_page.rs @0d0cb99 (MIT) reads these
+        // receiver/cable pairs with the same page-00 command-83 feature query (ids from
+        // GloriousBatteryMonitor's model table; the O 2 PRO 4K/8KHz was captured on its cable
+        // there). It names 2033 "Model O 2 PRO" and 2036 the "Model D 2 PRO 4K/8KHz"; Halo keeps
+        // its existing names. Unverified there and in Halo. As for the first four, a cable id
+        // only marks the receiver's reading as charging; the cable itself is not asked.
+        [0x2033] = new("Glorious Model O 2 Wireless", new Dictionary<ushort, string> { [0x2019] = "Model O 2 PRO" }),
         [0x2034] = new("Glorious Model D 2 PRO", new Dictionary<ushort, string> { [0x201a] = "Model D 2 PRO" }),
-        [0x2036] = new("Glorious Model D 2 PRO", new Dictionary<ushort, string> { [0x201a] = "Model D 2 PRO" }),
+        [0x2036] = new("Glorious Model D 2 PRO", new Dictionary<ushort, string> { [0x201a] = "Model D 2 PRO", [0x201c] = "Model D 2 PRO 4K/8KHz" }),
+        [0x2027] = new("Glorious Model O PRO Wireless", new Dictionary<ushort, string> { [0x2015] = "Model O PRO" }),
+        [0x2031] = new("Glorious Series One PRO Wireless", new Dictionary<ushort, string> { [0x2018] = "Series One PRO" }),
+        [0x2039] = new("Glorious Series 2 PRO", new Dictionary<ushort, string> { [0x201d] = "Series 2 PRO" }),
+        [0x2035] = new("Glorious Model O 2 PRO 4K/8KHz", new Dictionary<ushort, string> { [0x201b] = "Model O 2 PRO 4K/8KHz" }),
     };
     private readonly IHidTransport transport;
     private readonly IClock clock;
