@@ -12,10 +12,13 @@ public sealed class TrayThemeDetector
     private bool previous; // halo_battery.pyw:1617 initializes light_taskbar=False before compute_light.
     private double lastProcessCheck = double.NegativeInfinity;
     private bool shellRunning;
-    // #650: once the bar's own text has been read, an unreadable moment (MyDockFinder
-    // fading between light and dark) keeps the last colour instead of falling back to
-    // the wallpaper/window guess, which is what made the icons flash on Start or Alt+Tab.
-    private bool inkSeen;
+    // #650: the colour last read from the bar's own text. Once it has been read, an
+    // unreadable moment (MyDockFinder fading between light and dark, a window over the bar)
+    // keeps it instead of falling back to the wallpaper/window guess, which is what made the
+    // icons flash on Start or Alt+Tab. Kept apart from `previous`, which also holds a forced
+    // White/Black: Auto -> Black -> Auto over an unreadable bar must return to the colour
+    // read from the bar, not keep the forced one. Null until text is read in a top-bar run.
+    private bool? lastInk;
     private string lastRule = "not sampled yet";
     private string lastSamples = "";
     public TrayThemeDetector() : this(new WindowsSource()) { }
@@ -32,7 +35,7 @@ public sealed class TrayThemeDetector
             else
             {
                 bool topBar = mode == "topbar" || mode == "auto" && MyDockFinderRunning();
-                if (!topBar) inkSeen = false;
+                if (!topBar) lastInk = null;
                 result = topBar ? SampleInk() ?? SampleBar() ?? previous : windowsFallback;
             }
             return previous = result;
@@ -57,21 +60,32 @@ public sealed class TrayThemeDetector
         try
         {
             byte[]? left = source.BarLabel(); lastSamples = "left end: " + DescribeInk(left);
-            if (Read(left) is { } label) return Seen(label, "the bar's logo and app name");
+            if (Read(left, BarEnd.Left) is { } label) return Seen(label, "the bar's logo and app name");
         }
         catch { lastSamples = "left end: capture failed"; }
         try
         {
             byte[]? right = source.BarInk(); lastSamples += "; clock: " + DescribeInk(right);
-            if (Read(right) is { } clock) return Seen(clock, "the bar's clock");
+            if (Read(right, BarEnd.Right) is { } clock) return Seen(clock, "the bar's clock");
         }
         catch { lastSamples += "; clock: capture failed"; }
-        if (inkSeen) { lastRule = "the bar's text (unreadable now, colour kept)"; return previous; }
+        if (lastInk is { } kept) { lastRule = "the bar's text (unreadable now, colour kept)"; return kept; }
         return null;
-        static bool? Read(byte[]? pixels) => pixels is null ? null : ClassifyInk(pixels);
+        bool? Read(byte[]? pixels, BarEnd end)
+        {
+            if (pixels is null || ClassifyInk(pixels) is not { } ink) return null;
+            // The strips are plain desktop rectangles: a window over the bar (MyDockFinder still
+            // running) can put its own high-contrast content exactly there. Only a strip that
+            // MyDockFinder's bar is actually drawn on counts; a covered one is unreadable.
+            bool onTop;
+            try { onTop = source.BarOnTop(end); }
+            catch { onTop = false; }
+            if (onTop) return ink;
+            lastSamples += ", covered by another window"; return null;
+        }
         bool Seen(bool light, string where)
         {
-            inkSeen = true; lastRule = where + (light ? " (dark text)" : " (light text)"); return light;
+            lastInk = light; lastRule = where + (light ? " (dark text)" : " (light text)"); return light;
         }
     }
     public bool NeedsMonitoring(string? mode)
@@ -117,7 +131,13 @@ public sealed class TrayThemeDetector
         byte[]? BarLabel();
         /// <summary>BGRA strip over the right end of the top bar, where MyDockFinder draws its clock.</summary>
         byte[]? BarInk();
+        /// <summary>
+        /// True when MyDockFinder's own window is what is drawn over that end's strip, i.e. no
+        /// other window covers it and the bar isn't hidden. Asked only before a sample is accepted.
+        /// </summary>
+        bool BarOnTop(BarEnd end);
     }
+    internal enum BarEnd { Left, Right }
     /// <summary>
     /// #650: MyDockFinder picks its own text colour, and over a mid-tone wallpaper its rule
     /// and our luminance guess disagree. Its text is drawn in the colour our icons should
@@ -201,6 +221,7 @@ public sealed class TrayThemeDetector
     private sealed class WindowsSource : ISource
     {
         private readonly Dictionary<uint, string> processNames = new();
+        private readonly HashSet<uint> dockProcesses = new(); // MyDockFinder pids from the last process list.
         private (string Path, long Modified, long Length)? wallpaperKey;
         private int? wallpaperMean;
         public double UtcSeconds => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
@@ -213,7 +234,12 @@ public sealed class TrayThemeDetector
             {
                 var entry = new ProcessEntry { Size = (uint)Marshal.SizeOf<ProcessEntry>(), ExeFile = "" };
                 if (!Process32FirstW(snapshot, ref entry)) return names;
-                do { names.Add(entry.ExeFile.ToLowerInvariant()); } while (Process32NextW(snapshot, ref entry));
+                dockProcesses.Clear();
+                do
+                {
+                    names.Add(entry.ExeFile.ToLowerInvariant());
+                    if (IsMyDockFinder(entry.ExeFile)) dockProcesses.Add(entry.ProcessId);
+                } while (Process32NextW(snapshot, ref entry));
             }
             finally { CloseHandle(snapshot); }
             return names;
@@ -263,22 +289,67 @@ public sealed class TrayThemeDetector
             byte[]? pixels = Capture(x, (int)Math.Round(4 * scale), width - x, height, Math.Min(width - x, 400), height);
             return pixels is null ? null : MedianLuminance(pixels);
         }
-        public byte[]? BarLabel()
+        private static Rect Strip(BarEnd end)
         {
-            // From just inside the left edge to an eighth of the width: the logo and the app
-            // name (and menu titles after a short name), all in the bar's text colour. Our
+            // Left: from just inside the left edge to an eighth of the width: the logo and the
+            // app name (and menu titles after a short name), all in the bar's text colour. Our
             // icons sit at the right end, so they can't be read back here.
-            int width = GetSystemMetrics(0), x = (int)(width * .005), right = width / 8;
-            double scale = DpiScale(); int height = Math.Max(6, (int)Math.Round(18 * scale));
-            return Capture(x, (int)Math.Round(3 * scale), right - x, height, Math.Min(right - x, 400), height);
-        }
-        public byte[]? BarInk()
-        {
-            // The right tenth of the bar: MyDockFinder's clock and control icon, left of
+            // Right: the right tenth of the bar: MyDockFinder's clock and control icon, left of
             // which sit the tray icons (ours included), so our own colour isn't read back.
-            int width = GetSystemMetrics(0), x = (int)(width * .9), right = (int)(width * .995);
-            double scale = DpiScale(); int height = Math.Max(6, (int)Math.Round(18 * scale));
-            return Capture(x, (int)Math.Round(3 * scale), right - x, height, Math.Min(right - x, 400), height);
+            int width = GetSystemMetrics(0);
+            int x = end == BarEnd.Left ? (int)(width * .005) : (int)(width * .9);
+            int right = end == BarEnd.Left ? width / 8 : (int)(width * .995);
+            double scale = DpiScale(); int top = (int)Math.Round(3 * scale), height = Math.Max(6, (int)Math.Round(18 * scale));
+            return new() { Left = x, Top = top, Right = right, Bottom = top + height };
+        }
+        public byte[]? BarLabel() => CaptureStrip(Strip(BarEnd.Left));
+        public byte[]? BarInk() => CaptureStrip(Strip(BarEnd.Right));
+        private static byte[]? CaptureStrip(Rect strip)
+        {
+            int width = strip.Right - strip.Left, height = strip.Bottom - strip.Top;
+            return Capture(strip.Left, strip.Top, width, height, Math.Min(width, 400), height);
+        }
+        public bool BarOnTop(BarEnd end)
+        {
+            // #650 review: a sample counts only while MyDockFinder's bar is what is drawn over
+            // the strip. Two ways to see that, either is enough:
+            // 1. the hit-tested window at the strip's centre belongs to MyDockFinder;
+            // 2. walking the top-level windows from the top of the z-order, the first visible,
+            //    uncloaked window overlapping the strip belongs to MyDockFinder. Click-through
+            //    overlays (WS_EX_TRANSPARENT) are skipped. This also finds a click-through bar,
+            //    which hit-testing passes over.
+            // A full-screen or other window over the bar, or a hidden bar (the walk reaches the
+            // desktop), fails both.
+            Rect strip = Strip(end);
+            if (strip.Right <= strip.Left || strip.Bottom <= strip.Top) return false;
+            nint hit = WindowFromPoint(new() { X = (strip.Left + strip.Right) / 2, Y = (strip.Top + strip.Bottom) / 2 });
+            if (hit != 0)
+            {
+                nint root = GetAncestor(hit, 2); if (root == 0) root = hit;
+                if (IsDockWindow(root)) return true;
+            }
+            nint window = GetTopWindow(0);
+            for (int guard = 0; window != 0 && guard < 4096; guard++, window = GetWindow(window, 2))
+            {
+                if (!IsWindowVisible(window) || IsIconic(window) || Cloaked(window) || !GetWindowRect(window, out Rect bounds)) continue;
+                if (bounds.Right <= strip.Left || bounds.Left >= strip.Right || bounds.Bottom <= strip.Top || bounds.Top >= strip.Bottom) continue;
+                if (IsDockWindow(window)) return true;
+                if ((GetWindowLongPtrW(window, -20).ToInt64() & 0x20) != 0) continue;
+                return false;
+            }
+            return false;
+        }
+        private bool IsDockWindow(nint window)
+        {
+            GetWindowThreadProcessId(window, out uint pid);
+            return pid != 0 && (dockProcesses.Contains(pid) || IsMyDockFinder(ProcessName(pid)));
+        }
+        private static bool Cloaked(nint window)
+        {
+            // Hidden UWP surfaces (Start, Search) stay "visible" but cloaked over the screen.
+            try { return DwmGetWindowAttribute(window, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0; }
+            catch (DllNotFoundException) { return false; }
+            catch (EntryPointNotFoundException) { return false; }
         }
         public int? WallpaperMean()
         {
@@ -403,6 +474,7 @@ public sealed class TrayThemeDetector
         }
     }
     [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] private struct BitmapInfo
     {
         public uint Size; public int Width, Height; public ushort Planes, BitCount;
@@ -423,6 +495,12 @@ public sealed class TrayThemeDetector
     [DllImport("user32.dll")] private static extern uint GetDpiForSystem();
     [DllImport("user32.dll")] private static extern nint WindowFromPoint(Point point);
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint flags);
+    [DllImport("user32.dll")] private static extern nint GetTopWindow(nint window);
+    [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint command);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsWindowVisible(nint window);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsIconic(nint window);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetWindowRect(nint window, out Rect rect);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint window, uint attribute, out int value, uint size);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint window, StringBuilder name, int maximum);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
     [DllImport("user32.dll")] private static extern nint GetWindowLongPtrW(nint window, int index);

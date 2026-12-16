@@ -317,15 +317,89 @@ public sealed class TrayThemeDetectorTests
         Assert.Contains("top bar text: left end: bar 150, 0 light / 0 dark text pixels (6 needed); clock: no capture", detector.Report());
         Assert.Equal(0, source.WallReads);
     }
+    [Theory]
+    [InlineData("black", true, false)] [InlineData("white", false, true)]
+    public void AForcedColourInBetweenDoesNotReplaceTheColourReadFromTheBar(string forced, bool forcedResult, bool readResult)
+    {
+        // #851 review: Auto reads the bar's text, the user picks the other colour by hand, then
+        // goes back to Auto while neither end of the bar can be read. The icons go back to the
+        // colour read from the bar, not the forced one.
+        var source = new FakeSource { Names = ["dock_64.exe"], Wall = 255, Bar = 255, Label = readResult ? Strip(215, 30) : Strip(124, 250) };
+        var detector = new TrayThemeDetector(source);
+        Assert.Equal(readResult, detector.Detect("auto", forcedResult));
+        Assert.Equal(forcedResult, detector.Detect(forced, readResult));
+        source.Label = Strip(150, 150); source.Ink = Strip(150, 150);
+        Assert.Equal(readResult, detector.Detect("auto", forcedResult));
+        Assert.Contains("top bar colour from: the bar's text (unreadable now, colour kept)", detector.Report());
+        source.Ink = null; source.FailLabel = true;
+        Assert.Equal(readResult, detector.Detect("auto", forcedResult));
+        Assert.Equal(0, source.WallReads); Assert.Equal(0, source.BarReads);
+    }
+    [Fact]
+    public void AWindowCoveringTheBarCannotReplaceTheColourReadFromIt()
+    {
+        // #851 review: the strips are plain desktop rectangles. A full-screen window over the bar
+        // (MyDockFinder still running) puts a white page with black text exactly where the logo
+        // and the clock were. That must not turn the icons black.
+        var source = new FakeSource { Names = ["dock_64.exe"], Wall = 255, Label = Strip(124, 250) };
+        var detector = new TrayThemeDetector(source);
+        Assert.False(detector.Detect("auto", true));
+        source.LabelCovered = source.ClockCovered = true;
+        source.Label = Strip(215, 30); source.Ink = Strip(240, 10);
+        Assert.False(detector.Detect("auto", true));
+        Assert.Contains("top bar colour from: the bar's text (unreadable now, colour kept)", detector.Report());
+        Assert.Contains("top bar text: left end: bar 215, 0 light / 40 dark text pixels (6 needed), covered by another window; " +
+            "clock: bar 240, 0 light / 40 dark text pixels (6 needed), covered by another window", detector.Report());
+        Assert.Equal(new[] { TrayThemeDetector.BarEnd.Left, TrayThemeDetector.BarEnd.Left, TrayThemeDetector.BarEnd.Right }, source.TopChecks);
+        // The window goes away and the bar itself now shows black text: that is read.
+        source.LabelCovered = source.ClockCovered = false;
+        Assert.True(detector.Detect("auto", false));
+        Assert.Contains("top bar colour from: the bar's logo and app name (dark text)", detector.Report());
+        Assert.Equal(0, source.WallReads);
+    }
+    [Fact]
+    public void ACoveredBarBeforeAnyTextWasReadFallsBackToTheOldRulesNotTheWindow()
+    {
+        // Wallpaper 40 means white icons; the window's black text over both strips would say black.
+        var source = new FakeSource { Names = ["dock_64.exe"], Wall = 40, Label = Strip(215, 30), Ink = Strip(215, 30), LabelCovered = true, ClockCovered = true };
+        var detector = new TrayThemeDetector(source);
+        Assert.False(detector.Detect("auto", true));
+        Assert.Contains("top bar colour from: wallpaper, mean luminance 40", detector.Report());
+        Assert.Equal(1, source.WallReads);
+    }
+    [Fact]
+    public void AWindowOverTheLeftEndOnlyLetsTheVisibleClockDecide()
+    {
+        var source = new FakeSource { Names = ["dock_64.exe"], Wall = 255, Label = Strip(215, 30), LabelCovered = true, Ink = Strip(60, 255) };
+        var detector = new TrayThemeDetector(source);
+        Assert.False(detector.Detect("auto", true));
+        Assert.Contains("top bar colour from: the bar's clock (light text)", detector.Report());
+        Assert.Equal(new[] { TrayThemeDetector.BarEnd.Left, TrayThemeDetector.BarEnd.Right }, source.TopChecks);
+    }
+    [Fact]
+    public void AFailedVisibilityCheckDoesNotAcceptTheSample()
+    {
+        var source = new FakeSource { Names = ["dock_64.exe"], Wall = 40, Label = Strip(215, 30), Ink = Strip(215, 30), FailTop = true };
+        Assert.False(new TrayThemeDetector(source).Detect("auto", true));
+        Assert.Equal(1, source.WallReads);
+    }
+    [Fact]
+    public void UnreadableStripsDoNotAskForTheBarsVisibility()
+    {
+        var source = new FakeSource { Names = ["dock_64.exe"], Wall = 255, Label = Strip(150, 150), Ink = null };
+        Assert.True(new TrayThemeDetector(source).Detect("auto", false));
+        Assert.Empty(source.TopChecks);
+    }
     private sealed class FakeSource : TrayThemeDetector.ISource
     {
         internal double Now = 100;
-        internal bool Fail, FailProcesses, Covered, FailLabel;
+        internal bool Fail, FailProcesses, Covered, FailLabel, LabelCovered, ClockCovered, FailTop;
         internal int? Bar = 255, Wall = 255;
         internal IReadOnlyCollection<string> Names = [];
         internal byte[]? Ink, Label;
         internal int ProcessReads, WindowReads, BarReads, WallReads, InkReads, LabelReads;
-        internal int Reads => ProcessReads + WindowReads + BarReads + WallReads + InkReads + LabelReads;
+        internal readonly List<TrayThemeDetector.BarEnd> TopChecks = [];
+        internal int Reads => ProcessReads + WindowReads + BarReads + WallReads + InkReads + LabelReads + TopChecks.Count;
         public double UtcSeconds => Now;
         public IReadOnlyCollection<string> RunningProcessNames() { ProcessReads++; if (Fail || FailProcesses) throw new IOException(); return Names; }
         public bool WindowsUnderBar() { WindowReads++; if (Fail) throw new IOException(); return Covered; }
@@ -333,5 +407,10 @@ public sealed class TrayThemeDetectorTests
         public int? WallpaperMean() { WallReads++; if (Fail) throw new IOException(); return Wall; }
         public byte[]? BarInk() { InkReads++; if (Fail) throw new IOException(); return Ink; }
         public byte[]? BarLabel() { LabelReads++; if (Fail || FailLabel) throw new IOException(); return Label; }
+        public bool BarOnTop(TrayThemeDetector.BarEnd end)
+        {
+            TopChecks.Add(end); if (Fail || FailTop) throw new IOException();
+            return end == TrayThemeDetector.BarEnd.Left ? !LabelCovered : !ClockCovered;
+        }
     }
 }
