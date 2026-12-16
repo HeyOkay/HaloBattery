@@ -19,7 +19,8 @@ public sealed class MchoseTests
         presence.InterfacePaths().Returns(new HashSet<string> { @"hid#vid_dead&pid_beef#fixture" });
         var cache = new HidEnumerationCache(native, presence);
         Assert.Empty(await new MchoseProvider(cache).PollAsync());
-        Assert.Empty(native.ReceivedCalls()); Assert.Equal(4, cache.AbsentSkips);
+        // Five since the BatteryTray port added A8A4 (the 2255 family's and the T520 Max's cables).
+        Assert.Empty(native.ReceivedCalls()); Assert.Equal(5, cache.AbsentSkips);
     }
 
     [Theory]

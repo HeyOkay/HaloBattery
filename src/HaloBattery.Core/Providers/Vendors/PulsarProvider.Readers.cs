@@ -16,18 +16,35 @@ public sealed partial class PulsarProvider
         {
             try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested(); }
             catch (Exception e) when (IsIo(e)) { Note("  open: " + e.Message); return null; }
-            Drain(dev, token); Send(dev, request is { Length: > 0 } ? request : CompXProtocol.MakeRequest(), false, token);
+            Drain(dev, token);
+            if (kind == PulsarQueryKind.LinkedPower && await Linked(dev, token).ConfigureAwait(false) == false)
+            { Note("  the receiver says its mouse is not linked; the level is not asked"); return null; }
+            Send(dev, request is { Length: > 0 } ? request : CompXProtocol.MakeRequest(), false, token);
             for (int i = 0; i < 4; i++)
             {
                 var r = Read(dev, 17, 250, token); if (r.Length == 0) break;
                 Note($"  reply {i + 1}: " + Hex(r));
-                if (kind switch { PulsarQueryKind.Power => CompXProtocol.ParsePower(r) is not null, PulsarQueryKind.Me5Power => ParseMe5Power(r) is not null, _ => ParseModel(r) is not null }) return r.ToArray();
+                if (kind switch { PulsarQueryKind.Power or PulsarQueryKind.LinkedPower => CompXProtocol.ParsePower(r) is not null, PulsarQueryKind.Me5Power => ParseMe5Power(r) is not null, _ => ParseModel(r) is not null }) return r.ToArray();
                 await Delay(.02, token).ConfigureAwait(false);
             }
             Note($"  no {(kind == PulsarQueryKind.Model ? "model" : "power")} reply (events and short frames are ignored)"); return null;
         }
         catch (Exception e) when (IsIo(e)) { Note("  query error: " + e.Message); return null; }
         finally { Close(dev); }
+    }
+    /// <summary>BatteryTray oem_mouse.rs @0d0cb99: command 03 on the open handle, before the level.
+    /// True/false from the receiver's answer; null when nothing answered it (the level is still asked).</summary>
+    private async Task<bool?> Linked(IHidDevice dev, CancellationToken token)
+    {
+        Send(dev, MakeLinkRequest(), false, token);
+        for (int i = 0; i < 4; i++)
+        {
+            var r = Read(dev, 17, 250, token); if (r.Length == 0) break;
+            Note($"  link reply {i + 1}: " + Hex(r));
+            if (ParseLink(r) is bool linked) return linked;
+            await Delay(.02, token).ConfigureAwait(false);
+        }
+        Note("  no link reply; asking for the level anyway"); return null;
     }
     private async Task<string> Model(string key, byte[] path, string link, CancellationToken token)
     {

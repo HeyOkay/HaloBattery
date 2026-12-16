@@ -116,6 +116,33 @@ public sealed class AtkKeyboardTests
         var a = Atk(); var t = new KeyboardTransactionsTransport([Enum(0x320f, a), Enum(0x320f, a)]); var gate = Substitute.For<IKeyboardActivityGate>(); gate.Start(Arg.Any<CancellationToken>()).Returns(true); gate.Active().Returns(false); bool fail = true; gate.When(g => g.Close()).Do(_ => { if (fail) throw new IOException("injected watch close failure"); }); using var p = new AtkKeyboardProvider(t, t.Clock, gate); using var c = new CancellationTokenSource(); var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var watch = p.WatchAsync(_ => ready.TrySetResult(), c.Token);
         await ready.Task.WaitAsync(TimeSpan.FromSeconds(2)); c.Cancel(); await Assert.ThrowsAsync<IOException>(() => watch); fail = false; Assert.True(Assert.Single(await p.PollAsync().WaitAsync(TimeSpan.FromSeconds(2))).PollingPaused); t.Complete();
     }
+    // #847 (Reccazr R66): its receiver reports only "Wireless Gaming Keyboard". The battery collection is picked past a
+    // near-miss collection listed first (same product, usage 0x91), the owner's reply 04 01 00 1A .. 57 00 reads 87 %,
+    // not charging, and the icon keeps the receiver's own name and key, not "Reccazr R66".
+    [Fact]
+    public async Task GenericWirelessGamingKeyboardReceiverIsReadUnderItsOwnName()
+    {
+        var keys = Atk("keys", product: "Wireless Gaming Keyboard") with { UsagePage = 1, Usage = 6 };
+        var nearMiss = Atk("near", product: "Wireless Gaming Keyboard") with { Usage = 0x91 };
+        var receiver = Atk("r66", product: "Wireless Gaming Keyboard");
+        Assert.Equal(Convert.FromHexString("0401001A000000005700"), AtkReply(0x57, 0, 1)[..10]);
+        var s = new List<HidReplayStep> { Enum(0x320f, keys, nearMiss, receiver) }; AtkQuery(s, receiver, 0x57);
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false }; var activity = new MchoseFakeActivity(); using var p = Provider(t, activity);
+        var status = Assert.Single(await p.PollAsync());
+        Assert.Equal(("atk_keyboard:320f:5088:wireless-gaming-keyboard", "Wireless Gaming Keyboard", (int?)87, false), (status.Key, status.Name, status.Level, status.Charging));
+        Assert.Equal(keys.Path, Assert.Single(activity.Configured)); t.Complete();
+    }
+    // A generic receiver listed first never takes the one read slot from a receiver with a brand name.
+    [Fact]
+    public async Task NamedReceiverIsReadBeforeAGenericWirelessGamingKeyboardReceiver()
+    {
+        var generic = Atk("generic", product: "Wireless Gaming Keyboard"); var atk = Atk("atk");
+        var s = new List<HidReplayStep> { Enum(0x320f, generic, atk) }; AtkQuery(s, atk, 64);
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false }; var activity = new MchoseFakeActivity(); using var p = Provider(t, activity);
+        var status = Assert.Single(await p.PollAsync());
+        Assert.Equal(("atk_keyboard:320f:5088", "ATK V75X", (int?)64), (status.Key, status.Name, status.Level));
+        Assert.Contains(p.Diagnostics, d => d.Contains("Wireless Gaming Keyboard receiver also connected", StringComparison.Ordinal)); t.Complete();
+    }
     private sealed class ActivityListener : IKeyboardActivityListener
     {
         public bool Start(Action<int, string> observe, CancellationToken token = default) { token.ThrowIfCancellationRequested(); return true; }

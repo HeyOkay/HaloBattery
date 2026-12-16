@@ -41,6 +41,7 @@ public sealed class HidApiNative(IHidApi? native = null, IHidSetReportApi? setRe
     // compx.set_output_query returns None off Windows; an injected boundary always runs.
     private readonly IHidSetReportApi? setReportApi = setReport ?? (OperatingSystem.IsWindows() ? new PInvokeHidSetReportApi() : null);
     public IHidOutputReportChannel? OpenOutputReportChannel(byte[] path) => setReportApi is null ? null : HidOutputReportNative.Open(setReportApi, path);
+    public string? PhysicalParentOf(byte[] path) => HidPhysicalParent.Resolve(path);
     public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
     {
         nint head = api.Enumerate(vendorId, productId);

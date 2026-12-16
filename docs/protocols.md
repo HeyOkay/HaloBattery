@@ -113,6 +113,21 @@ as rejected historical evidence, not as the current C# request contract.
 
 One dongle id serves several mice - the XM2w 4K, the OP1w 4K and their v2 revisions - so the adapter id alone does not identify a paired model. The rejected implementation borrowed the XM2we's 17-byte exchange from okms/xm2we-linux and Janlhin/Endgame_Gear_Web_Configurator: feature report `0x08` carried `<opcode> 00 ...` with a `0x55 - sum` checksum, and input report `0x09` was expected to carry data from byte 6 with a total sum of `0x55`. It interpreted battery opcode `0x04` as `data[0]` percentage and `data[1]` charging, and read battery before link state to accommodate cable transitions. It paired the `ff02:0002` feature collection with the receiver's `ff01` reply collection using their HID paths. These details document the failed historical approach; they do not authorize those frames on the 4K dongle. The current acknowledged A1 diagnostic contract and its freshness/recovery limitations are documented [below](#explicit-diagnostic-readers).
 
+**BatteryTray's stale-reply workaround (reviewed; the hold stays).** [qu1ncky/BatteryTray](https://github.com/qu1ncky/BatteryTray)
+`src/providers/devices/mice_brands.rs` at `0d0cb99` (MIT) polls this dongle normally. It sends the `0E`
+mouse-info command first and trusts it only when the status byte is `01` and bytes 16-17 hold Endgame
+Gear's vendor id (`67 33`); then `B4`, whose byte 16 is the level. If `B4` did not run, the read-back is
+still the `0E` reply, and its `0x67` is refused as a level above 100. Only after a failed `0E` through the
+dongle does it send a `0F` probe addressed to the mouse (`A1 0F 0F`, which Endgame Gear's own tool sends
+before every command) and retry `0E` once when the probe answers `01`. Busy (`03`) replies are re-read
+after 150, 200, 400 and 600 ms. On the cable it shows charging without a level unless the byte is 100.
+Halo's acknowledged diagnostic reader already sends `0E` then `B4` on one handle and refuses a level above
+100, so the same anchor applies there (`BatteryReplyStillHoldingTheIdentityIsRefusedAsStale` pins it). The
+anchor does not cover another application writing the same feature report between the two commands,
+BatteryTray marks the reader as not yet verified on hardware, and nothing shows that the `0F` probe clears
+a persistent status `08`. Normal polling therefore stays held. The OP1w 4K identities (`1972`, `1984`) are
+not added to the diagnostic table either: the golden corpus records `1972` as one it refuses.
+
 ### HyperX Cloud Alpha 2
 
 **Connection:** 2.4 GHz station (03F0:08BE - the station's other function, 03F0:0ABE, is the audio-only "Chat" half and has nothing to read)
@@ -180,8 +195,21 @@ Only read-only feature reads are sent. There is no charging byte in this protoco
 The same exchange reads the Quantum 360 (`0ecb:2115`), 610 (`205c`) and 810
 (`2069`) on interface 5: the 360 exposes `0x0001:0x0001`, while the 610 and 810
 are matched on whichever interface-5 collection Windows lists (the 810's is
-`ff13:0001`). Ids and collections are BatteryHub's `kHidv1Models` table; none of
-the three is verified here.
+`ff13:0001`). Ids and collections are BatteryHub's `kHidv1Models` table. The 360 and
+610 are not verified here; the 810's level is confirmed on hardware by the reporter of
+[#701](https://github.com/HeyOkay/HaloBattery/issues/701).
+
+The 810's receiver has no charging signal either. While the headset charges from the PC's own
+USB port, it also shows up as its own USB device, `0ecb:206a` "JBL Quantum 810" (interface 0,
+`000c:0001` and `ff13:0001`), next to the receiver (the #701 reporter's Diagnostics). While that
+id is listed, the 810's reading is shown as charging; `206a` is only looked for in the device
+list, never opened or asked. Without it the charging state stays unknown, since a wall charger
+leaves no trace on the PC. The rule applies only while exactly one 810 receiver is attached: the
+`206a` device carries nothing that ties it to a particular receiver, so with two receivers (counted
+as physical receivers, i.e. HID device instances, not as their collections) the charging state stays
+unknown and Diagnostics say why. **Confirmed on hardware** by the same reporter: with the test build the
+icon showed charging while the 810 charged from the PC's USB port and went back to "charging
+status unknown" after unplugging.
 
 ### JBL Quantum HIDV3 (520 / 650 / 850 / 950)
 
@@ -240,12 +268,27 @@ on its USB cable, and a charging state (the reply has none).
 
 Not HID++ on ff43: Logitech's "Centurion" transport on the vendor collection `ffa0:0001`, report 0x51. The app lists the receiver's features, reaches the headset through the receiver's bridge feature (0x0003), lists the headset's features and reads its battery feature 0x0104 (percent, charging state), all with read-only functions. From Solaar (tested on this headset) and HeadsetControl; firmware without 0x0104 gets HeadsetControl's fixed request. Confirmed on hardware in #103 (75 %, level and charging equal to G HUB)
 
-The PRO X 3 LIGHTSPEED (`046D:0B45`) was tried with the PRO X 2 exchange because
-its collections match. Hardware tests in [#343](https://github.com/HeyOkay/HaloBattery/issues/343)
-report no reply even to discovery, so collection layout does not establish compatibility.
-**Not enabled for normal polling in v2.0.0:** this PID is excluded before opening HID.
-The separately acknowledged [diagnostic reader](#explicit-diagnostic-readers)
-does not enable it. Confirmed PRO X 2 (`046D:0AF7`) remains enabled.
+### Logitech PRO X 3 LIGHTSPEED
+
+**Connection:** 2.4 GHz receiver (`046D:0B45`), vendor collection `ffa0:0001` on interface 3
+
+The PRO X 2's report 0x51 is refused by this collection, which is why the PRO X 2 exchange
+got no reply even to discovery ([#343](https://github.com/HeyOkay/HaloBattery/issues/343)):
+collection layout alone does not establish compatibility. The 50/23 framing is used instead -
+report id 0x50, marker byte 0x23, the operation in byte 2 (0x03 acknowledgement, 0x05 power,
+0x0b battery) and the PRO X 2's Centurion fields one byte later. Three read-only exchanges go
+out: a Root lookup for the bridge feature (0x0003), a bridge request for the battery feature
+id through the bridge and a bridge read of that feature. The battery reply `50 23 0b ...`
+carries the level in byte 11 and the charging state in byte 13 - 0 discharging, 1 or 2 on the
+cable, anything else unknown, which also decides whether a charging ring is shown. From
+HeadsetControl at `1d2ccd1412246d85b2f8733d739cc865ba466aab`
+(`logitech_gpro_x3_lightspeed.hpp`, `logitech_centurion_protocol.hpp`); no FeatureSet scan,
+setting, recovery or PRO X 2 fallback is sent. **Level and charging state confirmed on
+hardware**: the three exchanges were replayed against a real `046D:0B45` receiver (bridge
+index 3, battery feature 5) and 93 % was read, and plugging the headset into its charger
+took byte 13 from `00` to `02` - which the released reader shows as charging, and which made
+the running app reset that device's battery history.
+
 ### Plantronics Voyager 8200 UC (BT600 adapter)
 
 **Connection:** the headset's Bluetooth link through the BT600 USB adapter (`047f:02ee`, `047f:02f7`)
@@ -442,6 +485,10 @@ triggers, not battery channels. Source: [ryan-mant/AreYouLowBattery](https://git
 
 **Connection:** 2.4 GHz receiver (3151:5007)
 
+The receiver is a Rongyuan receiver, but this JSON definition reads one status per exchange.
+So the keyboard slot of the reply (see
+[Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots)) is not read here.
+
 The AJAZZ Control Center project's AJ-series exchange: a zero-payload `0xF7` status poll brings the receiver's 2.4G telemetry up, then the charge reads from status report `0x05` (`05 00 00 64 01 01 01 02`, charge at byte 3 on Windows). A zero charge or junk bytes are shown as no level rather than a wrong value, and no charging state is reported. **Unverified** - no AM Infinity was on hand; the exchange is confirmed on the reference project's own unit, so the layout stands until the reporter of #72 confirms it
 
 ### ASUS ROG Gladius III Aimpoint and other ROG / TUF wireless mice
@@ -454,6 +501,8 @@ including the Gladius, Chakram, Keris, Pugio, Spatha, Strix Impact and TUF/TX
 variants. A shared product family name does not authorize an unlisted USB ID.
 
 The battery command G-Helper uses: output report 0 `12 07` (65 bytes) on the vendor collection of interface 0, answered by a report echoing `12 07` with the battery in byte 5 (a percentage, or a level 0-4 on older models such as the Chakram and Keris Wireless) and charging in byte 10. 0 without charging is standby, not empty, so it shows nothing; `ff aa` (command not known) and an all-zero reply are not read as a level. Receiver and cable share one icon. Other layouts are described in their own sections below. **Unverified** - no ASUS mouse was on hand
+
+**Wake resend.** A mouse that answers its battery request with `ff aa` is asked once more, 40 ms later, before the poll gives up on it; a second `ff aa` ends the ask with no level, as before. This holds for every mouse request (`00 12 07` here and on the Harpe II cable, `03 12 07` on the Harpe II receiver and on the OMNI receiver's mouse slot); the keyboards and the OMNI pair list still stop at the first `ff aa`. The resend does not count as one of the three attempts used for silence, so a mouse that answers `ff aa` costs one extra write and read per poll. Source: OpenMouse-Project/mouse-protocol `src/drivers/asus/hid.ts` (lines 124-128, 243-255, 272-275: 40 ms, one resend, `ff aa` recognised in the first two bytes) at `fbb6b751` (AGPL-3.0, facts only); its `docs/asus-harpe-ace-mini.md` ("Sleep and refusals", marked captured) notes that a mouse coming out of idle often NAKs the request that woke it. Not tried on hardware in Halo.
 
 ### ASUS ROG Harpe II Ace / Harpe II Extreme
 
@@ -477,6 +526,22 @@ asleep    ff aa, or 12 01 with ff aa where the level goes: no reading
 Only `12 01` is sent; G-Helper's other keyboard commands change settings. The cable id `1A05` has no battery in G-Helper and is not opened.
 
 **Confirmed on hardware** on a Deluxe by its owner ([#693](https://github.com/HeyOkay/HaloBattery/issues/693)): `12 01 00 00 00 47 04 01 00 0a 47 81` read 71 %, not charging; on a wall charger through its USB cable, still on the dongle, `12 01 00 00 00 44 04 01 01 0a 44 61` read 68 % with the charging byte at 1, and the icon showed charging.
+
+**More ROG keyboards on their own dongle or cable**, from qu1ncky/BatteryTray src/providers/devices/asus.rs @0d0cb99 (MIT)
+(facts only; after G-Helper, OpenAzoth and rogctl): the same `00 12 01` request
+on the `FF00:0001` collection (interface 1 there) of the Azoth cable `0b05:1a83`,
+Azoth Extreme `1b3f`, Azoth Extreme SE `1cef`, Azoth X cable `1c24`, Falchion
+receiver `193e` / cable `193c`, Falchion RX Low Profile `1b04`, Strix Scope II 96
+Wireless `1aae` and its RX `1b78`. The level is at byte 5 after the echo, except
+on the Falchion family (`193e`, `193c`, `1b04`), which keeps it at byte 10 (byte 5
+is a 0..10 gauge on the first Falchion), as the OMNI receiver's Falchion RX row
+already reads it; charging is byte 8 == 1. rogctl captured
+`12 01 00 00 00 34 02 01 01 14 34 84 0f` on the Falchion RX Low Profile's cable:
+52 %, charging. Each of these ids names one model, so its reading takes the name
+and key that model has on the OMNI receiver: one icon on either connection. Both
+are asked and a charging reading wins, as for the ROG mice. BatteryTray also lists the OMNI pair ids `1a85` and
+`1c25` as USB ids; no source shows them enumerating, so they are not claimed.
+Untested on hardware there and in Halo.
 
 ### ASUS ROG OMNI receiver (mice and keyboards)
 
@@ -509,6 +574,17 @@ Confirmed on a Harpe Ace Mini and a Falchion RX Low Profile, and on a Keris II A
 
 The newer ROG headset generation, from G-Helper's `app/Peripherals/Headset` (`AsusHeadset.cs` / `Pelta.cs`; the model is confirmed by its users in [seerge/g-helper#5161](https://github.com/seerge/g-helper/issues/5161)). Unlike the mice it is read with output reports and the input queue: on the collection with a `0xFF00` usage, the packet `CC 12 07` (64 bytes; report id `0xCC` first) asks the battery and its reply echoes `12 07` in bytes 1-2 with the level in byte 6 (byte 5 is the sleep timer); a second packet `CC 12 08` answers charging with byte 5 == 1. `FF AA` in bytes 1-2 or 5-6 is a firmware NAK, and a reply without the echo is not read as a level. A charging query that gets no state (no reply, a NAK, or an echo without byte 5) leaves charging unknown rather than "not charging". When several `0xFF00` collections are listed, each is tried until one gives a level. The headset keeps its icon, without a level, when nothing answers. The packets, the collection rule and the offsets come from G-Helper. **Confirmed on hardware** by its owner on the 2.4 GHz receiver ([#678](https://github.com/HeyOkay/HaloBattery/issues/678)): the reply `cc 12 07 00 00 05 35 ...` read 53 %, and the icon showed charging with the cable in while the headset stayed on the receiver. No Armoury Crate was installed to compare the number against.
 
+### ASUS ROG Delta II
+
+**Connection:** 2.4 GHz receiver (0B05:1AFA; the Phantom Blade Zero edition receiver "ROG DELTA II-PBZ (2.4GHz)" is 0B05:1E6B). Each receiver gets its own icon: the standard receiver shows as "ROG Delta II", the Phantom Blade Zero receiver as "ROG Delta II Phantom Blade Zero". With both plugged in, each icon shows only its own receiver's reading, and a receiver whose headset doesn't answer keeps its icon without a level rather than taking the other one's.
+
+Read with the ROG Pelta exchange above, on the receiver's interface-3 collection with usage page `0xFF00` (usage `0x0001` tried first); its other collections (`000C:0001`, `FF13:0001`, `000B:0005`) are never opened. Two sources describe it, and they differ on the level:
+
+- BatteryHub ([krisgfx9/Wireless-Device-Battery-Monitor](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor) `src/drivers/rog.cpp`, GPL-3.0, protocol reference only) lists both receivers with exactly the Pelta packets on `FF00:0001`: `CC 12 07` with the level in byte 6, then `CC 12 08` with charging in byte 5. A Delta II owner wrote in that project's issue 231 that this code works on his headset.
+- [erictsai168168/delta2-battery](https://github.com/erictsai168168/delta2-battery) (MIT, `docs/PROTOCOL.md`, observed on one 0B05:1AFA unit) reads 64-byte frames `CC 12 <field> 00 00 <value>`: field `09` is the battery percent in byte 5 (seen tracking the real level and rising while charging), field `08` is charging 0/1 in byte 5. Writing `CC 12 <field>` to the `FF00` collection makes the receiver answer in the same layout; the headset also pushes `00`/`08`/`09` frames by itself on connect and `08` when the charger is plugged in or out. No "headset off" report is known; no answer means not connected.
+
+Both agree on `CC 12 08`. Halo therefore asks `CC 12 07` first, exactly as for the Pelta (the BatteryHub owner report), and only when that gives no level (no reply, a NAK, or a level byte outside 0-100 such as `FE`) asks `CC 12 09` and takes byte 5; then `CC 12 08` for charging. Replies with or without the leading `CC` report id are read, `FF AA` is a NAK, and pushed frames for another field are skipped while waiting for the echo. Diagnostics prints `[ASUS] ROG Delta II pid=1afa usage=ff00:0001` (`ROG Delta II Phantom Blade Zero pid=1e6b` for the other receiver), the `battery reply:` line for `07` and a `level field 09 reply:` line when the fallback was asked, so a report shows which field answered. Like the Pelta, the receiver keeps its icon without a level when nothing answers. Nothing else is ever sent. **Confirmed on hardware** in [#800](https://github.com/HeyOkay/HaloBattery/issues/800) on a `1AFA` receiver: the headset answered `CC 12 07` with `cc 12 07 00 00 05 2c …` (44 % in byte 6, so `09` was not needed) and `CC 12 08` with charging `01`, and the icon showed 44 % and charging. The reporter had no Armoury Crate to compare the level with, and the `1E6B` receiver is unverified.
+
 ### CHERRY MX 3.0S Wireless
 
 **Connection:** 2.4 GHz receiver (`046A:00EA`) or USB cable (`046A:00E3`).
@@ -527,6 +603,8 @@ The newer routed exchange that ckb-next calls "bragi" and OpenLinkHub "slipstrea
 
 The Scimitar Elite Wireless SE's receiver (`1B1C:2B00`, also "SLIPSTREAM WIRELESS USB Receiver", [#764](https://github.com/HeyOkay/HaloBattery/issues/764)) publishes the same `FF42:0001` (interface 1) / `FF42:0002` (interface 2) pair and gets the same route-`0x09` exchange. BatteryHub (`1f964ae1`, `src/drivers/corsair.cpp`) lists `2B00` with this unnumbered framing. Like the M65 receiver it is also asked the charge property `0x10` (`1` charging, `2` on battery). **Confirmed on hardware** by the [#764](https://github.com/HeyOkay/HaloBattery/issues/764#issuecomment-7701055574) reporter: the icon appears with a level (65 %), and it switches to charging as soon as the cable is plugged in. iCUE shows no percentage for this mouse, so the level couldn't be compared.
 
+Charge state `3` (charged) of property `0x10`, for the Bragi mice and keyboards read through their receiver (the M65 receiver `1BA6` and the Scimitar Elite Wireless SE receiver `2B00` today), is shown as charging at the level read, which Halo draws as full at 100 %. Before, a `3` was skipped like an unrelated frame: the 3-second charge window ran out and the icon showed no charging. The state table (1 charging, 2 on battery, 3 charged) is ckb-next's Bragi battery enum as OpenMouse-Project/mouse-protocol decodes it (`src/corsair/bragi.ts`, `batteryState` and property `batteryStatus` = `0x10`, at `fbb6b751`, AGPL-3.0, facts only); OpenLinkHub's `stats.go` gives the same meaning for the wireless-v2 headsets above. No `3` has been seen on hardware here. The Virtuoso headsets on this exchange keep "charging unknown" for a `3`, since HeadsetControl only defines `1` for them; the M65 on its cable (`1BB5`) keeps showing a `3` as not charging, as the reader confirmed in #411 always has (the recorded Python tests pin it). Because the answer names no property, a late level answer of 1-3 tenths of a percent in the charge slot is the same frame as a state. So when the charge answer carries the same number as either of the read's two level answers, the level is kept and charging is left unknown (the row shows charging as not known, so no charging and no full); this applies to every reader on this exchange, the receivers as well as the M65 cable (`1BB5`) and the Virtuoso RGB Wireless XT cable (`0A62`, route `0x08`). A real state at exactly that level (for example "charging" at 1 tenth) reads as unknown too; a state that differs from both level answers keeps its meaning, also at a near-empty level. Replay tests pin both sides.
+
 ### Corsair M65 RGB Ultra Wireless
 
 **Connection:** 2.4 GHz SLIPSTREAM receiver (`1B1C:1BA6`) or USB cable (`1B1C:1BB5`)
@@ -534,6 +612,18 @@ The Scimitar Elite Wireless SE's receiver (`1B1C:2B00`, also "SLIPSTREAM WIRELES
 The receiver publishes the same `FF42:0001`/`FF42:0002` pair as the Dark Core dongle and answers the routed `0x09` battery property. While the mouse is charging on its cable it changes identity to `1B1C:1BB5` and the receiver stops answering. The cable identity publishes the same pair and uses target `0x08` for both the level (`00 08 02 0F`) and the charge property (`00 08 02 10`), as OpenLinkHub's `m65rgbultraWU` package does. The two identities share the `corsair:m65` icon; when both are present the cable reading, with its charge state, replaces the receiver's. The receiver is also asked property `0x10` (it answered state 2, on battery, in #411), so the charging ring comes from the cable identity. Both identities answered on `FF42:0001` only, so the M65 is asked there and on no other collection, and the cable is asked on target `0x08` only: OpenLinkHub sends nothing to `0x09` on the cable, and in #411 that fallback only got the error `01 02 06`.
 
 **Confirmed on hardware** in #411: test build 5 read 83-84 % while charging, which the reporter's iCUE showed as 85 %, and about 55 % unplugged. The cable's percentage rising while charging is real, not a stale or fixed value. The cable identity is preferred when it answers; the receiver is skipped while the cable owns the mouse. The receiver's own level is used when the cable is absent.
+
+### Corsair Bragi receivers, cables and paired devices
+
+**Connection:** Slipstream receivers `1B1C:1B81`, `1B65`, `1B66`, `1B62`, `1B94`; the devices on their own USB cable `1B1C:1B80`, `1B4C`, `2B32`, `1B5E`, `2B2E`, `1B98`, `1BD6`, `1BF1`, `2B08`, `1BF2`, `1BDB`, `2B22`, `1BB8`, `1BB2`, `1B6E`, `1BAB`, `1BB6`, `1BD3`, `2B02`, `2B10`, `2B11`, `2B23`, `2B04`; extra slots of the multi-device receivers `1BA6`, `1BDC`, `2B00`
+
+Source: qu1ncky/BatteryTray src/providers/devices/corsair.rs @0d0cb99 (MIT), facts only (ids, models, property numbers, reply layout); its own notes credit ckb-next, OpenLinkHub, OpenRGB, Wireless-Device-Battery-Monitor (frames captured on Windows from `2B00` and `1BDC`) and BatteryWatch (the K57 RGB Wireless behind `1B62`). Nothing here has been tested on hardware by either project.
+
+The same unnumbered `FF42:0001` exchange as the Dark Core RGB Pro SE above, described as targets and slots: a request `00 TT 02 PP` reads property `PP` of target `TT`, where `08` is the receiver itself (or a device on its own cable) and `08 + n` the device in the receiver's slot `n` (1-7; the route `09` used above is slot 1). The reply is `SS 02 ST <value:4 LE>`: `SS` is the slot that answers (`00` from the receiver or a cable device; the target's address in that place is accepted too), `ST` is `00` for a value and non-zero (e.g. `05`) when the target has no such property. Properties: `0F` level in tenths of a percent, `10` charge state (`1` charging, `2` on battery, `3` charged), `12` the device's own product id (the id it has on its cable), and `36`, asked of the receiver, the bitmap of the slots linked now (bit `n` = slot `n`). A device that is off doesn't answer its slot at all. Because the reply names no property and iCUE shares the channel, each of these new reads counts only when two reads in a row agree (levels within one percent), up to three reads of about 500 ms each.
+
+- **One-device receivers.** `1B81` Dark Core RGB Pro, `1B65` Harpoon RGB Wireless, `1B66` Ironclaw RGB Wireless, `1B62` K57 RGB Wireless (keyboard) and `1B94` Katar Pro Wireless are read exactly like `1B7F`: slot 1 only, the level asked twice, then the charge property `10` (`1` charging, `2` on battery). The Katar Pro runs on AA cells and is not asked `10`.
+- **Devices on their cable** are asked target `08` and answer as slot `00`: level, then the charge state; state `1` and `3` show charging, `3` also as full. A flat 100 % on the cable is shown as a level only when the state is `3`: the Ironclaw RGB Wireless reports 100 % on its cable whatever its charge (OpenLinkHub issue 569, as BatteryTray cites it); otherwise the icon shows no level (with "charging" when the state is `1`). Each cable id has its own icon (`corsair:<pid>`), separate from any receiver: nothing ties a cable to one receiver's device, so no handoff is assumed. The M65's first cable id `1BB5` keeps its confirmed route and shared icon (section above). The Dark Core RGB Pro SE's cable `1B7E` stays left out.
+- **Multi-device Slipstream receivers** (`1BA6`, `1BDC`, `2B00`). Slot 1 is asked first, exactly as before (route `09`, level twice, then charge where the receiver had it), and keeps the receiver's icon key, so its history stays. After that, on the same handle: slot 1 is asked its product id (`09 12`), the receiver its linked-slot bitmap (`08 36`), and every slot 2-7 the bitmap lists, or that answered at the last poll, its level, charge state and product id. Slot 1 is then named after its device's product id (an M65 behind the M75's receiver shows as "Corsair M65 RGB Ultra Wireless"; before, a `1BDC` always showed "M75 Wireless" and a `2B00` "Scimitar Elite Wireless SE"); an unknown id keeps the receiver's name. A device in slots 2-7 gets its own icon `corsair:<receiver pid>:slot<n>`, named after its product id or "Corsair wireless device" when the id is not in the table. It is shown only with two agreeing levels and a product id. Every answering slot's product id is read again at every poll, because iCUE can put another device in a slot between two polls and the new one answers its level just like the old one: a first read that matches the id from the last poll confirms it (one extra exchange per slot, answered within milliseconds by a device that is on), any other id needs two agreeing reads again, and a slot whose id doesn't settle gets no icon (slot 1 falls back to the receiver's name) rather than the previous device's name. A slot that answered at the last poll but not now gets no icon and is not asked again until the bitmap lists it. Without a bitmap answer and with nothing remembered only slot 1 is asked (BatteryTray asks slots 1-3 then; this reader stays narrower). These reads have their own budget of 4 s per receiver, and a silent slot costs one 500 ms wait. Product ids name the models of BatteryTray's table: the cable ids above plus `1BB5` (M65 RGB Ultra), `1B7E` (Dark Core RGB Pro SE) and `1BFB` (M55 Wireless). Before this change only slot 1 was read; the extra reads on the confirmed receivers are read-only property gets, still **unverified** on hardware.
 
 ### G-Wolves HSK Pro ACE and the other models with a receiver of their own
 
@@ -544,6 +634,8 @@ in the [G-Wolves protocol definition](../src/HaloBattery.Core/Providers/Definiti
 
 HSK Pro / Plus / Lite, HSK Plus ACE, HTX, HTX ACE, HTX Mini, HTS Plus, HTS Plus ACE, HTS Ultra, HTR, HTR Pro, HT-S2, HT-S2 Pro, Fenrir, Fenrir Max, VUK; HTM Plus, HSK Pro 2.0, HTXU, Fenrir Pro. The ids and the exchange per model come from G-Wolves' web driver list (mouse.xyz, `Config/env-models.json`). Models with "IsNewProtocol" 0 use the web driver's getOldBattery: feature report `00 02 8f 01` (00 on the cable), reply `a1 02 8f .. <charging> <battery %>`; the others use the exchange of the 8K receiver below. Same 64-byte feature report collection; receiver and cable of one model share an icon. **Unverified** - no such mouse was on hand
 
+The HT-S ACE (cable `33E4:001A`, receiver `33E4:00AA`) uses the same old exchange (`02 8F` with the receiver flag, reply byte 4 charging and byte 5 level, after the `a1 02 8f` header) and has a group of its own in the definition, cable and receiver sharing one icon like the models above. Source: OpenMouse-Project/mouse-protocol at `fbb6b751` (`src/drivers/gwolves/products.ts`, `xvi-hid.ts`; AGPL-3.0, facts only), where both ids are marked as checked on hardware. **Unverified in this app.**
+
 ### G-Wolves WARG, HTS Plus (Pro), HTXU, Lycan, Fenrir Pro / Asym, HTX Mini
 
 **Connection:** 8K receiver or USB cable
@@ -551,6 +643,8 @@ HSK Pro / Plus / Lite, HSK Plus ACE, HTX, HTX ACE, HTX Mini, HTS Plus, HTS Plus 
 The same feature report exchange as the WLmouse mice (`00 00 02 02 00 83` out, `a1 ... 83 <charging> <battery%>` back), which G-Wolves' web driver mouse.xyz uses where the device exposes a collection with a 64-byte feature report. The request goes only to such a collection, as Windows reports it (HidP_GetCaps), the way the web driver chooses it; a receiver or cable without one is never sent this exchange. A sleeping mouse keeps its last value on a greyed icon. **Unverified** on any such collection - no G-Wolves mouse that exposes one was on hand. The 8K receiver below has none and uses a different, confirmed read
 
 The 8K receiver itself (`33E4:3854`) has no collection with a 64-byte feature report, so the exchange above sends nothing to it. The receiver is read instead with the 17-byte Compx power query of the [Pulsar / ATK / VXE section](#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) on its `ff02:0002` collection. That comes from the WARG owner's own read-only probe: `08 04 00 … 49` was answered by `08 04 00 00 00 02 50 00 0f ad 00 … 3b`, which is 80 %, not charging, 4013 mV. The icon is named "G-Wolves mouse (8K receiver)" because the receiver serves several G-Wolves models. **Confirmed on hardware** with a WARG on this receiver ([#82](https://github.com/HeyOkay/HaloBattery/issues/82#issuecomment-7681644362)): the level matched mouse.xyz. The cable and the other models are still unverified.
+
+The cables of the models behind that receiver (G-Wolves' "XVI 0" generation: HTX Ultra `5618`/`5619`, HTS Plus Pro `5219`, HTS Plus `5418`/`5419`, Lycan `4718`/`4719`, Fenrir Pro `3619`, Fenrir Asym `3519`, HTX Mini `2719`, WARG `4219`, HTX Mini Asym `2619`) are also asked with that 17-byte Compx query, on their own `ff02:0002` collection, each under its own icon. OpenMouse-Project/mouse-protocol at `fbb6b751` (`src/drivers/gwolves/products.ts` and `hid.ts`, AGPL-3.0, facts only) reads this generation with report `08`, command `04` on a page-`ff02` collection with 16-byte input and output reports, the same `0x55` checksum, level in byte 6 and charging in byte 7 (after the report id), and lists the HTX Ultra cable `5618` as read on hardware; the other cables come from mouse.xyz's model list there. These ids are still bound to the 64-byte feature exchange above as well, which sends nothing to a cable without such a collection; for these ids the Compx reader in turn asks only an `ff02:0002` collection that can take the 17-byte frame and never falls back to another one. A cable that exposed both would show two icons; no capture shows such a cable. The cables are not folded into the receiver's icon (the receiver serves many models and no handoff was observed). BatteryHub's `1619` and `2119` cables are not in OpenMouse's list and stay on the feature exchange only. **Unverified in this app.**
 
 ### Hitscan Hyperlight
 
@@ -590,6 +684,14 @@ NGENUITY's "universal" HID protocol, from [PMarinov1994/ngenuity-linux-cli](http
 Packets are paced at least 10 ms apart, as NGENUITY does. A full battery on the charger (status 2) counts as charging; a charger error and an unknown status still show the level but suppress the charging state and its alerts. A sleeping mouse keeps its last reading greyed for a while, the way the Finalmouse provider does.
 
 Claimed from [#304](https://github.com/HeyOkay/HaloBattery/issues/304)'s collection list - `03F0:0D97` publishes exactly `ff00:0001` on interface 2 - and the reference project's dongle is `03F0:0F98`, while `0x0D97` appears in the device-information reply of that hardware. **Unverified on this app's side** until the reporter runs the test build.
+
+OpenMouse-Project/mouse-protocol `docs/hyperx-pulsefire-haste-2-s.md` @fbb6b751 (AGPL-3.0) lists `03F0:0D97` as the Haste 2 Wireless **on its USB-C cable** (`bcdDevice` 0x1114) and says `52 01` answers `0` there, so it skips the link query on the cable. If that holds, the link step above hides the cable's reading (an answer of 0 means asleep here). Not changed: the id came from #304's own collection list, and the golden and transport tests pin the link-then-battery flow for it; a Diagnostics file from the cable would settle it.
+
+### HyperX Pulsefire Haste 2 S (NGENUITY protocol on FF90)
+
+**Connection:** 2.4 GHz receiver `03F0:0BB8` and the mouse on its USB-C cable `03F0:0AB8`, both on a vendor collection with usage page `0xFF90` and usage `0xFF00` (numbered 64-byte reports).
+
+Source: OpenMouse-Project/mouse-protocol `src/hyperx/universal.ts` and `docs/hyperx-pulsefire-haste-2-s.md` @fbb6b751 (AGPL-3.0, facts only; Halo's definition is its own). The Haste 2 S speaks the same NGENUITY "universal" protocol as the Haste 2 Wireless above - `50 02` answered by `51 02 <level> <charge status> <temperature> <mV>`, `52 01` answered by `53 01 <connected>` - and OpenMouse marks both ids verified on hardware: battery level, charge status, temperature and millivolts read through the receiver (a real reply is `51 02 2f 00 1c 00 e8 0e ...`, 47 %, 3816 mV), and level and charging readable on the cable. Only the usage page differs, so the ids join [`hyperx_ngenuity.json`](../src/HaloBattery.Core/Providers/Definitions/hyperx_ngenuity.json) as two groups filtered on `FF90:FF00`. The receiver asks the link first, as for the other NGENUITY dongles; on the cable `52 01` answers `0`, so the cable is asked for the battery only. Each id has its own key and icon. **Unverified in Halo.**
 
 ### IO Aurora
 
@@ -644,6 +746,21 @@ The original reading was confirmed by the reporter. The online check follows
 the driver's polarity, which a real ROYUAN receiver reply with its keyboard in
 use also shows (`00 64 00 00 01 01 01` after the report id, #372); it sends no
 new hardware commands.
+
+The same reply also holds the receiver's mouse slot. A mouse paired to the `5026` or `5006`
+receiver gets its own row (`monsgeek:<pid>:mouse`). That row is read from the last reply of one
+receiver and follows the slot rules in
+[Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots). With two
+receivers of the same id plugged in, the row belongs to the one it was last read from while that one
+is listed, otherwise to the first one listed; a mouse level in the other receiver's reply is not
+shown, so a level, the receiver it is kept for and the row's name always come from the same
+receiver. The keyboard row comes from the first receiver that answers the keyboard read; when that
+is not the receiver holding the mouse row, the holder is still asked in the same poll (one more
+receiver query, up to three exchanges when its keyboard doesn't answer; its keyboard level
+is unused), so its mouse stays live. With no kept mouse nothing more is
+sent. The keyboard row, its key, the request and the three attempts are unchanged. Unverified:
+no mouse has been seen on these receivers.
+
 ### ROYUAN 2.4 GHz keyboards (3151:4011)
 
 **Connection:** `3151:4011` receiver ("2.4G Wireless Keyboard"), interface 2, `FFFF:0002`.
@@ -695,6 +812,14 @@ taken from it. Reported on an Epomaker TH80 ISO in
 the vendor app's coarse 70 % band. The same receiver ships with other ROYUAN-built
 boards, so the icon names the receiver family.
 
+The same reply also holds the receiver's mouse slot. A mouse paired to the `4011` or `5038`
+receiver gets its own row (`royuan:<pid>:mouse`), read from the same reply under the slot rules in
+[Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots). With two
+receivers of the same id, the mouse row is read only from one receiver's own reply, picked as in
+the MonsGeek section above, and its holder is asked in every poll as described there. The keyboard
+row, its key, its cable handling, the request and the
+three attempts are unchanged. Unverified: no mouse has been seen on these receivers.
+
 ### Inphic and Attack Shark mice (1D57 receivers)
 
 **Connection:** the model's own 2.4 GHz dongle — `1d57:fa65` (Inphic In9 Pro) or `1d57:fa60` (Attack Shark X11, R1, X3 Max)
@@ -720,13 +845,100 @@ The same feature report exchange as the WLmouse and G-Wolves mice (`00 00 02 02 
 
 **Connection:** 8K receiver (`37B0:0048`, "LAMZU Orbital 8K Dongle") or USB cable (`37B0:0044`, `0050`, `0052`, `0056`, `0058`, `005A`)
 
-LAMZU's own web driver (`www.xvalleyinno.top/LAMZU`, `Config/env-models.json`) lists `37B0:0048` as the 4K/8K receiver of every LM20 model: Maya X, Maya M, Maya, Orcus V2, LX11 and Inca V2 (LM20), with their own cable ids (Maya X `0044`, Maya M `0052`, Maya `0050`, Orcus V2 `0056`, LX11 `0058`, Inca V2 `005A`). The reporter's receiver in [#766](https://github.com/HeyOkay/HaloBattery/issues/766) has the Maya X's layout (`ffff:0000` on interface 2; interface 1 also carries `ffa0:0001` and `ffff:0001`, which are not used). That driver is the same Aurora web driver as WL MOUSE HUB, so the receiver gets the Maya X feature exchange above (`00 00 02 02 00 83` out, `a1 00 02 02 00 83 <charging> <battery %>` back) on interface 2 only, under its own name and icon (`lamzu:37b00048`) because it can't tell which LM20 mouse is paired. **Confirmed on hardware** on the receiver by the [#766](https://github.com/HeyOkay/HaloBattery/issues/766#issuecomment-7706052222) reporter with a Maya X V2: the level is close to LAMZU's driver. With the cable in, that mouse also enumerates as `37B0:0044` ("LAMZU Maya X V2", the same `ffff:0000` on interface 2) and the dongle stops answering. Each cable id is read with the same exchange under its own icon (`lamzu:37b0<id>`, e.g. `lamzu:37b00044`), with charging from the reply, and the dongle is always asked too. No pairing query is known, so a cable joins the dongle's icon only on that observed handoff, tracked by each device's HID path: the dongle was answering, then the cable appeared in the poll in which the dongle went silent or in the next one, and it was the only cable to do so. A newly plugged cable is evidence of a handoff, not proof of pairing: a different LM20 mouse plugged in by cable just as the dongle's mouse falls asleep would also be shown on the dongle's icon. A cable that was already plugged in while the dongle answered is another mouse: it keeps its own icon when the dongle later goes silent, and the dongle's icon keeps its own greyed reading. A cable also keeps its own icon once the dongle answers next to it, when it appears two or more polls after the dongle went silent (so a mouse that was already asleep on the dongle before its cable went in gets two icons), when the dongle is unplugged or never answered, and when two cables appear together. Every cable enumerated in that window counts, also one that hasn't answered yet: if one answers first and the other only a poll later, neither takes the dongle's icon. When a cable moves onto or off the dongle's icon, its reading is not left behind greyed on the icon it left. **Confirmed on hardware** on the cable by the same reporter with [test build 2](https://github.com/HeyOkay/HaloBattery/issues/766#issuecomment-7710067758): the icon shows charging about a minute after the cable goes in and goes back to normal on the dongle, on one icon throughout. The other LM20 cable ids come from the model table and are unverified. A reply from another exchange is written to the diagnostics once per poll. Other `37B0` ids in the model table are not claimed, and the LAMZU Tachi (`37B0:000C`) keeps its own held reader.
+LAMZU's own web driver (`www.xvalleyinno.top/LAMZU`, `Config/env-models.json`) lists `37B0:0048` as the 4K/8K receiver of every LM20 model: Maya X, Maya M, Maya, Orcus V2, LX11 and Inca V2 (LM20), with their own cable ids (Maya X `0044`, Maya M `0052`, Maya `0050`, Orcus V2 `0056`, LX11 `0058`, Inca V2 `005A`). The reporter's receiver in [#766](https://github.com/HeyOkay/HaloBattery/issues/766) has the Maya X's layout (`ffff:0000` on interface 2; interface 1 also carries `ffa0:0001` and `ffff:0001`, which are not used). That driver is the same Aurora web driver as WL MOUSE HUB, so the receiver gets the Maya X feature exchange above (`00 00 02 02 00 83` out, `a1 00 02 02 00 83 <charging> <battery %>` back) on interface 2 only, under its own name and icon (`lamzu:37b00048`) because it can't tell which LM20 mouse is paired. **Confirmed on hardware** on the receiver by the [#766](https://github.com/HeyOkay/HaloBattery/issues/766#issuecomment-7706052222) reporter with a Maya X V2: the level is close to LAMZU's driver. With the cable in, that mouse also enumerates as `37B0:0044` ("LAMZU Maya X V2", the same `ffff:0000` on interface 2) and the dongle stops answering. Each cable id is read with the same exchange under its own icon (`lamzu:37b0<id>`, e.g. `lamzu:37b00044`), with charging from the reply, and the dongle is always asked too. No pairing query is known for this receiver (the `8B` query of the [shared LAMZU receivers](#lamzu-aurora-mice-and-shared-receivers-batterytray) has never been sent to it), so a cable joins the dongle's icon only on that observed handoff, tracked by each device's HID path: the dongle was answering, then the cable appeared in the poll in which the dongle went silent or in the next one, and it was the only cable to do so. A newly plugged cable is evidence of a handoff, not proof of pairing: a different LM20 mouse plugged in by cable just as the dongle's mouse falls asleep would also be shown on the dongle's icon. A cable that was already plugged in while the dongle answered is another mouse: it keeps its own icon when the dongle later goes silent, and the dongle's icon keeps its own greyed reading. A cable also keeps its own icon once the dongle answers next to it, when it appears two or more polls after the dongle went silent (so a mouse that was already asleep on the dongle before its cable went in gets two icons), when the dongle is unplugged or never answered, and when two cables appear together. Every cable enumerated in that window counts, also one that hasn't answered yet: if one answers first and the other only a poll later, neither takes the dongle's icon. When a cable moves onto or off the dongle's icon, its reading is not left behind greyed on the icon it left. **Confirmed on hardware** on the cable by the same reporter with [test build 2](https://github.com/HeyOkay/HaloBattery/issues/766#issuecomment-7710067758): the icon shows charging about a minute after the cable goes in and goes back to normal on the dongle, on one icon throughout. The other LM20 cable ids come from the model table and are unverified. A reply from another exchange is written to the diagnostics once per poll. The other `37B0` ids are read under their own icons ([LAMZU Aurora mice](#lamzu-aurora-mice-and-shared-receivers-batterytray)), and the LAMZU Tachi (`37B0:000C`) keeps its own held reader.
+
+### LAMZU Aurora mice and shared receivers (BatteryTray)
+
+**Connection:** 2.4 GHz receiver or USB cable, `ffff:0000` on interface 2.
+
+The other `37B0` ids of LAMZU's model table take the same Aurora `0x83` feature exchange as the
+[Orbital dongle](#lamzu-orbital-8k-dongle-lm20-mice) (`00 00 02 02 00 83` out,
+`a1 00 02 02 00 83 <charging> <battery %>` back). Source: `qu1ncky/BatteryTray
+src/providers/devices/compx_page.rs @0d0cb99 (MIT)`, facts only; untested there and in Halo.
+
+- Maya X receiver `003B`, cable `003A`; Maya X V2 cable `001F`; Tachi Lite `001E` / cable `001C`;
+  Inca `000F`, `0010` / cable `0009`; Maya `0013`, `0015` / cables `0011`, `003C`; Maya M cable
+  `002C`; Paro `000D`, `000E` / cable `0007`; Thorn `0019`, `001B` / cable `0017`; Thorn V2 `0023`,
+  `0032` / cables `0021`, `0030`, `0040`; Atlantis OG Champion `0027` / cable `0025`; Atlantis Mini
+  `002B`, `002A` / cable `0028`; Orcus cable `0042`; Mini `0054` / cable `0046`.
+- Shared receivers sold with several models: `0001` (8K), `0003` (1K), `002E` and `0036`, named
+  "LAMZU mouse (... receiver)".
+
+Each id has its own icon (`lamzu:37b0<pid>`) and its own five-minute asleep hold. None takes part
+in the Orbital handoff, and no cable joins a receiver's icon, because no handoff has been observed
+for them.
+
+**Which mouse a shared receiver holds.** After a level answer, the `0001` and `0003` receivers are
+asked page `00` command `8B` with target `01` (the receiver itself) and argument `02`:
+`00 00 01 06 00 8b 02`. The answer `a1 00 01 06 00 8b <2 bytes> <vid hi lo> <pid hi lo>` carries the
+paired mouse's own cable id; BatteryTray quotes OpenMouse's capture of a Paro behind an Aurora
+receiver, `a1 00 01 06 00 8b 02 01 37 b0 00 07` (`37B0:0007`, the Paro). When the tables know the
+id (these `37B0` ids, the LM20 cables, or the Maya X's `373E` ids), the receiver's icon takes that
+model's name ("LAMZU Paro"); otherwise the icon takes the neutral name back (also after a known
+mouse: a re-pair to a mouse the tables don't know drops the old model's name) and the id is written
+to the diagnostics. A missed answer keeps the last name for as long as the receiver stays at the
+same path. The key never changes. Only these two receivers are asked, as in the source: `002E`, `0036`
+and the Orbital dongle `0048` are not.
+
+Left out: the Tachi's other receiver `000B` and cable `0005` (the Tachi stays held, see
+`37B0:000C` below).
 
 ### LAMZU Atlantis V2
 
 **Connection:** 2.4 GHz receiver (3554:F50D, "LAMZU Pro 1K Receiver") or USB cable (3554:F50F)
 
 The Compx 17-byte power query used by the Pulsar / ATK family: the receiver publishes `ff02:0002` and answers level byte 6, on-cable byte 7 and millivolts in bytes 8-9. The cable id `3554:F50F` is shared with the LAMZU Thorn; Windows exposes the product string, so only a cable whose product string contains "ATLANTIS" is treated as the Atlantis Pro, and it shares the `pulsar:3554f50d` icon with the receiver. Confirmed on hardware in [#408](https://github.com/HeyOkay/HaloBattery/issues/408): receiver 70% matching the Lamzu driver, cable 95% while charging. The Atlantis cable is shown as "LAMZU Atlantis Pro (wired)" because that is the name Windows reports.
+
+### EWEADN X87
+
+**Connection:** the Sonix 2.4 GHz receiver `0C45:FEFE` with the product string
+"2.4G Dongle", interface 3 `FF60:0061` and interface 4 `FF59:0061`.
+
+EWEADN's (前行者) web driver lists the X87 on exactly that receiver id and product
+string, with the Huafenda keyboard driver and the `FF60` collection for 2.4 GHz
+(keyboard table in the Internet Archive capture of `new-hub.eweadn.cn`
+`main.84b752d991b850fda23b.js`, 2026-10-16: identifier `3141:65278:2.4G Dongle:2:5`,
+`keyboardType` `huafenda87`). The same driver family's status read is the one
+described under [GANSS GS3075T](#ganss-gs3075t): the 32-byte output report
+`AA 10 18 00 ...` (sent as `00 AA 10 18 ...`) on `FF60:0061`, answered by
+`55 10 18 00 00 00 <0|1> 00 ...` with the level at byte 25 and the charge state at
+byte 26 (2 charging, 1 full on the cable, 0 on battery; both cable states are shown as
+charging). Besides the GS3075T, that exchange was captured from EWEADN's own web driver
+by the owner of an EWEADN Smart875 on `0C45:FEFE`
+([s0ng1v/Octans#143](https://github.com/s0ng1v/Octans/issues/143)), whose receiver has
+the same interface 3 and interface 4 collections as the X87 reporter's.
+
+The receiver id and the generic product string are shared with other boards (a
+"2.4G Dongle" mouse receiver lists `FF60:0061` on interfaces 3 and 4 instead), so
+Halo asks only a "2.4G Dongle" receiver whose interface 3 is `FF60:0061` and which
+also lists `FF59:0061` on interface 4 (the definition's `requireSibling`), once per
+poll, and only a reply of that exact shape counts. Both collections must belong to the
+same physical receiver: Windows gives each interface its own HID instance id, so Halo
+looks up the composite USB device above each collection (`USB\VID_0C45&PID_FEFE\...`
+in the device tree). With an X87 and a "2.4G Dongle" mouse receiver plugged in together,
+only the X87's interface 3 is asked. If Windows can't name the receiver of the interface-3
+collection or of its interface-4 sibling, Halo doesn't ask it and says so in Diagnostics,
+even when the PC lists only one of each: two receivers, one listing only interface 3 and
+the other only interface 4, look the same by count. So the X87 reads only on a PC where
+this device-tree lookup works. With two X87 receivers, the one listed first is read for the one icon. The icon is named "2.4G Dongle
+keyboard", after the receiver. The cable (`0C45:8006`) is not queried.
+
+Test build 1 sent the GS3075T's request (`AA 10 18 00 00 00 00 00 ...`) and got no reading
+on the #816 reporter's X87; the JSON reader wrote nothing to Diagnostics, so it isn't known
+whether the receiver answered at all. In the Smart875 capture EWEADN's web driver sets the
+request's last-packet flag (`AA 10 18 00 00 00 01 00 ...`), which a Huafenda receiver may
+wait for before it answers. Test build 2 sends that exact request, drains stale reports
+first, waits up to 1.5 s, and writes the request and every reply's first bytes to
+Diagnostics (`traceReplies`).
+
+**Level confirmed on hardware** by the #816 reporter with test build 3
+([comment](https://github.com/HeyOkay/HaloBattery/issues/816#issuecomment-7755897777)):
+the "2.4G Dongle keyboard" icon showed 88 %, close to what EWEADN's own driver showed.
+Their Diagnostics show the request `00 AA 10 18 00 00 00 01 ...` and the reply
+`55 10 18 00 00 00 01 00 ...` read as 88 %. Test build 2 had already read 89 % under
+`--probe` on the same keyboard. Its tray copy never asked, because the tray never polled the
+last-registered readers (fixed in [#837](https://github.com/HeyOkay/HaloBattery/pull/837)).
+The charge state at byte 26 wasn't checked on the cable.
 
 ### GANSS GS3075T
 
@@ -744,6 +956,12 @@ silence or a refused write. Measured on a GS3075T by the reporter of #379. The
 same receiver ships with other Sonix boards (other GANSS T-series models, the
 ATTACKSHARK X66), so only a receiver whose product string contains "GS3075T"
 (the reporter's says "GS3075T 2.4G") is asked.
+
+### WEIKAV NUT75
+
+**Connection:** 2.4 GHz receiver (`0C45:FEF9`, product `NUT75 2.4G`, manufacturer `HFD`), interface 3, usage `FF60:0061`
+
+The same SONiX receiver family as the GANSS GS3075T above, read with the same 32-byte query `AA 10 18 00 ...` (sent as `00 AA 10 18 ...`): the reply `55 10 18 ...` has the level at byte 25 and the charge state at byte 26. This is the first packet of the GET_DEVICE_INFO request that WEIKAV's own web driver (`weikav.driveall.cn`) sends to this receiver, as recorded by [battery-hub's driver table at `380f3ff5`](https://github.com/battery-hub/battery-hub/blob/380f3ff50d93180f4c17914bd7cb6097de326c77/src/main/hid/drivers/table.js) for its issue #364 (protocol reference only): level `info[17]`, charging `info[18] == 1`. Only byte 26 value 1 is shown as charging, as in that driver's `SONIX_INFO_STEPS` (`f[26] === 1`); 2 and 0 show as not charging. The GS3075T keeps its own rule (1 and 2 charging), so the NUT75 uses its own exchange and parser for the same query. The receiver's second vendor collection (`FF70:0071`, interface 4) is never used. WEIKAV's driver lists the same receiver for the NUT65 V2 and MOX65; only a receiver whose product string contains `NUT75` is asked until their product strings are known. **Level confirmed on hardware** in [#726](https://github.com/HeyOkay/HaloBattery/issues/726): with the test build the NUT75 showed its battery level on the receiver. Charging (byte 26) is unconfirmed.
 
 ### Waizowl OGM Pro V2
 
@@ -957,6 +1175,14 @@ A different chip from the M7 Ultra, and a different protocol: a 65-byte output r
 
 The vendor collection (usage page 0xFF01; the sibling 0xFF0B never answers): feature report 0x11 (the shorter report, tried first) or 0x12 with command 0x06, every payload byte inverted, which returns `53 52 31 00 02 05 07 00 09 64 00 64` — vid 0x5253, model 0x31, firmware, flags, then the level and the charging byte (1 while charging). The request has to be repeated for each read, and the receiver only relays a real value while the mouse is awake: asleep it answers with zeros, so a silent mouse keeps its last level on a greyed icon. On the cable the mouse answers on its own PID (5253:0031, the number it reports as its model id) and the receiver goes quiet: both connections share one icon, and whichever one reports charging wins
 
+### MCHOSE L7 Ultra and L7 Ultra+
+
+**Connection:** 2.4 GHz receiver (5253:1020, shared with the M7 Ultra) or, for the L7 Ultra+, its USB cable (3837:4016)
+
+The same inverted `0x06` status read as the M7 Ultra and the A7 V2 family, on `FF01:0001`. Source: OpenMouse-Project/mouse-protocol `src/mchose/index.ts`, `src/drivers/mchose/hid.ts` and `docs/mchose-protocol.md` @fbb6b751 (AGPL-3.0, facts only, no code copied). There, the L7 Ultra+ was tested on both links on retail hardware: on its cable it enumerates as `3837:4016`, its own mouse id, and answers the status read with its level and charging byte. Halo reads that cable id on `FF01:0001` on any interface (as that source matches it), under its own icon (`mchose:3837:4016`): its receiver is the `5253:1020` one, and no frame ties a cable to a particular receiver, so it is never folded into another icon.
+
+The same source decodes the flags byte (payload byte 8) per family. For the L7 Ultra (mouse id `0x00B1`) and the L7 Ultra+ (`0x4016`), bits 0-2 are the link mode and bit 3 says the mouse is linked; read through the receiver, that source shows no level while bit 3 is clear. Halo does the same, only for those two mouse ids and only when the reply comes from a receiver (the host id is not the mouse id): such a reply gives no fresh level, and the last one stays greyed (asleep) for up to 300 s; the receiver's other collections are not asked. A linked reply reads `09` there (mode 1, linked), as in BatteryHub's L7 Ultra+ receiver capture (`37 38 16 40 22 05 05 00 09 51 00` after inversion: 81 %). That source reads bit 4 as the link flag for the other models, but its own A7 V2 Ultra+ capture answers `09` (bit 4 clear) with the mouse awake, and so do the A7 V2 Pro and M7 Ultra captures above, so bit 4 is not used. **Unverified in Halo:** no L7 Ultra or L7 Ultra+ was on hand, and no capture of a "not linked" reply exists in either source.
+
 ### MCHOSE R9
 
 **Connection:** 2.4 GHz dongle (3837:6013, bestechnic strings)
@@ -1080,9 +1306,56 @@ INCOTT's 2K receiver `3554:F53E` ("Compx" / "incott 2K receiver", [#744](https:/
 
 The receiver `3554:F548` ("Compx" / "2.4G Wireless Receiver") came with a GravaStar Mercury M1 Pro ([#819](https://github.com/HeyOkay/HaloBattery/issues/819)). Its interface 1 lists the same CompX `ff02:0002` collection next to `ff03`-`ff05`, so it gets the same read-only power query. ferloom/Wireless-Device-Battery-Monitor also lists this id for the Mercury M1 Pro (`src/drivers/compx.rs`, GPL-3.0, cited only), as reported with the same collections and not confirmed there. The product string names no brand, so the icon is called "Compx 2.4 GHz mouse". Not confirmed on hardware yet.
 
+OpenMouse-Project/mouse-protocol at `fbb6b751` (AGPL-3.0, facts only; cited, no code taken) lists more ids on this command-`04` read, all added here as **Unverified** with their own icons: Teevolution `3554:F5BB` and `3554:F522` (`src/teevolution/index.ts`, the Terra Pro family's id list; untested and unnamed there, so the icon says "Teevolution mouse"), and the GravaStar cable `3554:F576` (`src/drivers/gravastar/products.ts`, from GravaStar's Control Hub `cfg.json`; untested there). The same source's Pulsar 4K receiver `3554:F509` and Zaopin receiver `3554:F524` (both read on hardware there) and GravaStar `3554:F575`/`F577` are added by a separate pending change (the BatteryTray port), GravaStar `3554:F548` to its own pending change, and the VGN F2 Master+ cable `3554:FB57` stays out: VGN's own notes (see the BatteryHub CompX section) say these mice report nothing over the cable, and OpenMouse has no test of it. OpenMouse's ATK client (`src/drivers/atk/hid.ts`, `docs/atk-testing.md`) decodes the reply by its declared length (byte 5 here): the charging flag only when it declares two bytes, millivolts only when it declares four. Halo keeps reading the flag and millivolts at fixed offsets: every real reply in our captures and theirs declares two bytes (so the flag is inside it), the millivolts after it are real on the G-Wolves 8K receiver below (`08 04 00 00 00 02 50 00 0f ad` = 4013 mV) and on LAMZU's Atlantis per OpenMouse's own notes, and the recorded test frames declare zero bytes.
+
 For `3554:F517` and `3554:F515`, polling requires exactly one `ff02:0002` collection on interface 1 per product ID, as reported in [#743](https://github.com/HeyOkay/HaloBattery/issues/743). If the output report length is known, it must be 17 bytes. Missing, ambiguous or incompatible controls skip the poll for that ID without trying other collections.
 
 The Compx 8K dongle `3554:F517` (interface 1 lists `ff02:0002` next to `ff03`-`ff06`) is read with the same frame. alexandrewillame/shark-deck (`docs/protocol/README.md`, GPL-3.0, cited only) documents the `08 04` power poll and its reply on that collection for this dongle id with an ATTACK SHARK V8. The id is shared by several brands, so the icon is named "Cougar Revenger Pro 8K" only when the receiver's product string contains "Revenger" ([#743](https://github.com/HeyOkay/HaloBattery/issues/743): "Revenger Pro 8K Wireless"); any other mouse on it shows as "Compx 8K receiver". **Confirmed on hardware** on the receiver by the [#743](https://github.com/HeyOkay/HaloBattery/issues/743#issuecomment-7704876738) reporter: the icon appears, and it shows charging when the mouse charges from another power source. The mouse reported `5F` (95 %) while COUGAR's software showed 99 %; Halo shows the mouse's own byte. On its USB cable the mouse is `3554:F515` ("Revenger Pro 8K") with the same `ff02:0002` collection on interface 1; that id is read with the same frame and shares the receiver's icon while no `F517` receiver is plugged in, or while the plugged-in one names a Revenger too. Next to an `F517` receiver whose product string names another mouse (or nothing), the cable keeps its own `F515` icon, so it never hides that mouse; no one has tested that mix on hardware. Once the cable is unplugged, the level it left on the shared icon is kept (greyed until the mouse answers on its receiver) only when the cable named a Revenger and every `F517` receiver plugged in names one too; next to any other `F517` receiver the cable's level is dropped, so that receiver never shows the Revenger's percentage. The cable is **confirmed on hardware** too, by the same reporter with [test build 2](https://github.com/HeyOkay/HaloBattery/issues/743#issuecomment-7707976349): on the cable the icon stays and shows the level and charging within about a minute, and it goes back to normal on the receiver.
+
+The ARDOR GAMING Impact PRO's receiver `3554:F53C` ("Compx" / "2.4G Wireless Receiver", [#761](https://github.com/HeyOkay/HaloBattery/issues/761)) lists the same CompX `ff02:0002` collection on interface 1 next to `ff03`-`ff05`, so it gets the same read-only power query. Its product string names no brand, so the icon is called "Compx 2.4 GHz mouse". **Confirmed on hardware** on the receiver by the [#761](https://github.com/HeyOkay/HaloBattery/issues/761#issuecomment-7708071009) reporter: the level was within a few percent of ARDOR's software. With the USB cable in, the receiver stops answering and the mouse becomes `3554:F59A` ("Compx" / "2.4G Dual Mode Mouse"), with the same `ff02:0002` collection on interface 1. That id is read with the same frame. Because the receiver's product string names no brand, it may serve another mouse that answers too, so the cable shares the receiver's icon only on the handoff seen in #761: the receiver was answering, then the cable appeared in the poll the receiver went silent or the next one. Then the cable's live reading (with its charging flag) replaces the receiver's greyed last level, and after unplugging the icon goes back to the receiver. Halo asks the receiver first in each poll to tell. A cable that was already plugged in while the receiver answered, a cable plugged in later than that (the receiver's mouse was already asleep), a cable present when Halo starts, or two such cables at once keep their own `3554:F59A` icon next to the receiver's, so a second mouse on the receiver keeps its own row and level; a receiver that answers next to a cable that took its icon, or a second `3554:F59A` cable plugged in next to it, ends that for as long as the cable stays plugged in. With two `3554:F59A` cables plugged in, Halo reads one of them on the `3554:F59A` icon. A cable appearing as the receiver goes silent is evidence, not proof, that it is the same mouse. The cable is **confirmed on hardware** too, by the same reporter with [test build 2](https://github.com/HeyOkay/HaloBattery/issues/761#issuecomment-7735503159): on the cable the icon stays coloured and shows charging, and it goes back to normal on the receiver.
+
+### CompX mice from BatteryTray
+
+**Connection:** 2.4 GHz receiver or USB cable, CompX `FF02:0002` collection on interface 1.
+
+These ids answer the same 17-byte `08 04` power frame as the
+[Pulsar / CompX reader](#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max)
+above (level byte 6, charging byte 7, millivolts bytes 8-9, `0x55`-sum checksum). Source:
+`qu1ncky/BatteryTray src/providers/oem_mouse.rs @0d0cb99 (MIT)`, facts only (own C# code; that
+project marks none of these as tested on hardware). Halo has not tested any of them either.
+
+- Receivers: Pulsar X2 V2 second receiver `3554:F509`, Kysona M600 `3554:F57C`, the unbranded
+  "2.4G Wireless" `3554:F524` and "2.4G Wireless Receiver" `3554:F52D` (an ARDOR GAMING Phantom
+  PRO V2 was seen behind F52D; both keep the neutral name "Compx 2.4 GHz mouse"), Red Square Kiro
+  `3554:FB5A`, GravaStar `3554:F575` / `F577`, VXE MAD R 1K dongle `373B:104D`, Corsair Sabre v2
+  Pro MG `1B1C:2B34` and CF `1B1C:2B35`, CHERRY XTRFY `046A:0330` (CHERRY's own vendor id, now
+  enumerated by this reader too; the CHERRY keyboard reader keeps its own ids), and the ATK A9
+  Ultra Max 2.0's 8K NANO dongle `373B:11FE`.
+- Cables: Kysona M600 `3554:F57D`, the Kiro's cable `3554:F511` (also seen on other makers' mice,
+  so it keeps the neutral name "Compx mouse (wired)"), VXE MAD R `373B:103F`, ATK X1 Pro Max
+  `373B:1017`, A9 Plus `1115`, F1 Ultimate 2.0 `11E4`, A9 Mini+ `128E`, and the Corsair Sabre v2
+  Pro Ultralight `1B1C:2B28`, MG `2B29` and CF `2B25`.
+
+Every id has its own icon (`pulsar:<vid><pid>`). No cable joins a receiver's icon: no handoff
+has been observed for any of them, so the receiver is always asked and both show while both are
+plugged in.
+
+**Link check (command 03), these receivers only.** BatteryTray asks its newer receivers whether
+the mouse is linked before the level, because some receivers repeat the last level of a mouse
+that is off. The same frame with command `03` (`08 03 00 .. 00 4a`) is answered
+`08 03 00 00 00 <len> <linked> ..`: `<linked>` 1 means the mouse is there, 0 that it is off or on
+its cable. Halo asks it, on the same handle and before `08 04`, only for the receivers in
+`PulsarProvider.LinkCheckPids` (every receiver in the list above except the A9 Ultra Max 2.0's
+NANO dongle, which BatteryTray asks for the level alone). "Not linked" ends the exchange without
+the level request, so the last reading stays greyed as asleep instead of showing a repeated
+level. A refused or missing answer asks the level as before. Cables and every id Halo already
+shipped keep their exchange unchanged (no `03` frame).
+
+Left out: the VGN Dragonfly F2 cable `3554:FB57` (VGN's own notes, see the
+[BatteryHub CompX section](#compx-layout-receivers-and-cables-batteryhub-114), say these mice
+report nothing over the cable), the G-Wolves HTX Ultra cable `33E4:5618` (the G-Wolves definition
+reads it with the 8K page exchange), GravaStar `3554:F548` (its own pending change) and the
+DAREU / Areson / Endgame Gear rows of the same file (other readers).
 
 ### Attack Shark R5 Ultra
 
@@ -1153,6 +1426,12 @@ Same mice protocol: transaction id 0x1F, command class 0x07, command 0x80 answer
 
 The same exchange as the Razer mice above: the 90-byte feature report, command class `0x07`, command `0x80`, transaction ids from OpenRazer's device entries. Pro Click, Pro Click V2 and V2 Vertical, Naga, Viper, DeathAdder, Basilisk, Mamba, Lancehead and others - the model table in [RazerProvider.cs](../src/HaloBattery.Core/Providers/Vendors/RazerProvider.cs) holds the full list. The **Viper V4 Pro** (`1532:00E5` on the cable, `1532:00E6` through the receiver, transaction id `0x1F`) is confirmed on hardware by @amlidos in #333: the level matches Synapse and the charging state follows the cable. The **Basilisk V4 Pro** (`1532:00E3` on its receiver and `1532:00E2` on its USB cable, [#514](https://github.com/HeyOkay/HaloBattery/issues/514)) is in the same table with transaction id `0x1F`; its product string does not contain a "wireless" word, so before the table entry the receiver was skipped as an unknown device. The receiver level is confirmed on the reporter's unit (53 %, matching Synapse), and the cable identity shows charging and clears when unplugged; the reporter confirmed both on test build 2. Battery is only read for the models OpenRazer itself reads.
 
+### Razer newer mouse and keyboard ids
+
+**Connection:** HyperSpeed receiver or USB cable
+
+The same 90-byte feature exchange (command class `0x07`, `0x80` level, `0x84` charging) for ids the table didn't have, with the transaction ids and interfaces from qu1ncky/BatteryTray src/providers/razer_peripheral.rs @0d0cb99 (MIT), which takes them from OpenRazer and its owners' pull requests. Mice, all `0x1F`: Orochi V2 `1532:0095` and `00E0`; Cobra HyperSpeed `00DA` (cable) / `00DB` (receiver); Naga V3 Pro `00E7` (cable) / `00E8` (receiver, interface 3; BatteryTray waits about 100 ms there, this reader re-reads a "busy" answer within its 1 s deadline); Basilisk V4 HyperSpeed `00EA` (receiver) / `00EB` (cable), interface 3; DeathAdder V4 Pro `00EF` (cable) / `00F0` (receiver), newer ids next to the confirmed `00BE`/`00BF`. Keyboards: Pro Type Ergo `02C2` (receiver, `0x9F`, interface 2) / `02C4` (cable, `0x1F`, interface 3); Joro `02CD` (`0x1F`, interface 3); BlackWidow V4 Low-profile TKL HyperSpeed `02D2` (receiver, `0x9F`, interface 2) / `02D4` (cable, `0x1F`, interface 3). None of these product strings needs a "wireless" word: the table admits them. Each id has its own icon. The Pro Type Ultra's cable `0277` stays out (held since the Python reader). **Unverified** on hardware, here and in the source.
+
 ### Glorious Model O, O-, D and D- Wireless
 
 **Connection:** 2.4 GHz receiver (258A:2022, 2024, 2023, 2025)
@@ -1181,11 +1460,56 @@ coarse steps (`0/25/50/75/100`); the protocol does not supply charging state.
 The PR author observed 75% on hardware. Local validation uses fake HID, including
 no reply, refused writes, valid off status and partial/malformed battery replies.
 
+### SteelSeries mice: OpenMouse notes (Aerox and Rival 3 Wireless Gen 2)
+
+Source: OpenMouse-Project/mouse-protocol `src/steelseries/` and `docs/steelseries-testing.md`
+@fbb6b751 (AGPL-3.0, facts only; Halo's C# is its own). These notes extend the two sections
+below.
+
+- **Aerox 3 Wireless, also observed by OpenMouse.** OpenMouse's hardware notes for
+  `1038:1838` show the same dongle exchange Halo sends: `00 d2` answered by `d2 15`
+  (discharging, 100 %), and over the cable `92 95` (charging, 100 %) on `1038:183A`. That is
+  another project's capture, not a Halo report, so the Aerox 3 Wireless row stays Unverified.
+  The same notes say a sleeping mouse makes the dongle answer every query with `40 ff 01`;
+  that frame has no `d2` echo and gives no reading.
+- **Aerox 5 / Aerox 9 Wireless full charge.** OpenMouse's Aerox 5 and Aerox 9 codecs say a
+  fully charged mouse answers with `0x7f` in the level bits (bit 7 is still the charging
+  flag), which the step formula `(value - 1) * 5` would turn into 630 %. Halo used to refuse
+  that byte, so a full mouse lost its icon. For the Aerox 5 Wireless (`1852`, `185C`, `1860`)
+  and Aerox 9 Wireless (`1858`, `1874`) exactly `7f` / `ff` now reads as 100 % (charging when
+  bit 7 is set). Every other value above 100 is still refused, and the Aerox 3 Wireless,
+  whose full answer is `15`, is unchanged. Not seen on hardware in Halo; Python's test corpus
+  treated `d2 ff` as invalid, and the golden replay records that one deliberate difference.
+- **Rival 3 Wireless Gen 2 (`1038:1872`).** OpenMouse decodes its `aa 01` answer as a
+  two-byte little-endian level with **no charging flag**. Halo's Gen 1 parser took byte 2 as
+  charging, so the Gen 2 could show charging from a byte that means nothing. Its charging
+  state is now reported as unknown (the level is read as before). The Gen 1 (`1830`) keeps
+  its charging byte.
+
 ### SteelSeries Aerox 3 Wireless
 
 **Connection:** 2.4 GHz dongle (1038:1838)
 
 The receiver's battery query: it flags its configuration opcodes with `0x40` over their wired values, so the wired `92` stays silent and a 64-byte `00 d2 ...` is answered by a report echoing `d2`. The level byte is the charging flag in bit 7 plus a 1..21 step value (or a direct percentage above 21), as yurtemre7/steel-mouse decodes it; the interface and the product id come from alloyctl's reverse engineering of this exact id, cross-checked against the capture notes at gort818/aerox3-wireless. A level byte of 0 means off or asleep rather than empty, and the 2.4 GHz link sleeps when the mouse is idle - it wakes on the next movement, so a poll that lands on a sleeping mouse simply shows nothing. Works alongside SteelSeries GG; the CS2 Dragon Lore edition (1038:1878) shares the protocol and is included untested The Aerox 5 Wireless (1038:1852, 185C, 1860) and Aerox 9 Wireless (1038:1858, 1874) in 2.4 GHz mode use the same battery exchange in rivalcfg (`0x92` with the wireless flag `0x40`, level `(value - 1) * 5`); the level is confirmed on an Aerox 9 Wireless by @AJD00m in #79 (`d2 04 ...` = 15 %, the same as SteelSeries GG), the charging bit is not tested yet
+
+More ids from qu1ncky/BatteryTray src/providers/steelseries.rs @0d0cb99 (MIT) (facts only; after flozz/rivalcfg), all on
+the same `FFC0:0001` pick and untested on hardware there and in Halo:
+
+- **Prime Wireless** `1038:1840` and **Prime Mini Wireless** `1038:1848`: the
+  Aerox `00 d2` exchange and level byte.
+- **The cables**: Aerox 3 `183a` / `187a`, Aerox 5 `1854` / `185e` / `1862`,
+  Aerox 9 `185a` / `1876`, Prime `1842`, Prime Mini `184a`. A mouse on its cable
+  answers the wired command `00 92` (no `0x40` wireless flag) with a `92` echo
+  and the same level byte; charging is the byte's bit 7, not the connection.
+  Each cable id has its own key and entry: the receiver keeps being asked, and
+  while the mouse charges it finds it off and shows nothing. The cable's
+  `FFC0:0001` collection is assumed from the receivers'.
+- **Aerox 3 Wireless Gen 2** `1038:1890` (receiver, `d2`) and `1892` (cable,
+  `92`): another reply layout, `<echo> <status> <level %> 00`, from a Gen 2
+  owner's log over a full discharge and charge in rivalcfg issue 276. Status 0
+  is on battery, 1 charging, 2 charged (shown as charging). A level of `ff`
+  (unknown for about a minute after the cable goes in or out) and the
+  `40 ff 00 00` of a sleeping or switched-off mouse give no reading.
 
 ### SteelSeries Rival 3 Wireless
 
@@ -1193,17 +1517,42 @@ The receiver's battery query: it flags its configuration opcodes with `0x40` ove
 
 The mouse exchange on the same interface and the same `0xFFC0` configuration collection as the headsets, but not the `b0` request: a 64-byte `00 aa 01 ...` out, answered by a report carrying the level. The two references disagree about the reply and neither has been on hardware here, so both shapes are read: a reply that echoes `aa` (level in byte 1, charging in byte 3, as yurtemre7/steel-mouse reads it) and a 3-byte reply read the way flozz/rivalcfg does (level in byte 0, charging in byte 2, the same request and the same hidapi read). A leading report id byte of `0x00` is skipped, a level above 100 is refused in both shapes, and in the 3-byte shape the charging byte has to be 0 or 1 so a stray report cannot pass as a level - the diagnostics print the raw reply and say which shape was used. The collection is picked by usage page `0xFFC0` rather than by interface number, because the Rival 650 has it on interface 0 (rivalcfg issue #202). Works alongside SteelSeries GG; the Gen 2 revision (1038:1872) is included untested
 
+### SteelSeries Apex Pro TKL Wireless
+
+**Connection:** 2.4 GHz receiver (`1038:1630`); on its USB cable it also enumerates as `1038:1632`
+
+Listen-only: nothing is written to the keyboard. The receiver's `FFC1:0001` collection (interface 4, 65-byte input reports, no output) carries a battery report `12 VV`, and a control-input read (`HidD_GetInputReport`, report 0) returns the latest one as `00 12 VV`. `VV` uses the same coding as the battery byte of SteelSeries' wireless mice in rivalcfg (see the Aerox 3 Wireless above): bit 7 is charging and `(VV & 0x7F) - 1` times 5 is the percentage (1-21). Key and lighting events replace that report with others (`00 BC 00 …`), so the last battery reading is kept for up to an hour. Source: an owner's listen log of `1038:1630` (`00 12 13` = 90 %, matching SteelSeries GG) in ferloom/Wireless-Device-Battery-Monitor#1212, and rivalcfg's level coding. **Level confirmed on hardware** in [#770](https://github.com/HeyOkay/HaloBattery/issues/770): the icon appeared with a level close to SteelSeries GG's.
+
+With the cable in, the receiver's report did not turn to charging in #770; the keyboard then also enumerated as `1038:1632` with the same collections, which it did not without the cable. So while `1632` is present the icon (still keyed on the receiver) shows charging, and `1632`'s own `FFC1:0001` report is read the same listen-only way: a battery report there wins over the receiver's. If only the cable is plugged in, it is shown under the receiver's icon. **Charging confirmed on hardware** in [#770](https://github.com/HeyOkay/HaloBattery/issues/770) with test build 2: with the cable in the icon showed charging (95 %), and it went back to normal within a minute of unplugging. `1632`'s own report then read `00 12 94`, the same `12 VV` battery report with bit 7 (charging) set.
+
+A battery reading taken while `1632` was present is held with that fact: after the cable is unplugged, if the receiver answers with a key or lighting report instead of a fresh battery report, the held reading keeps its level but is no longer shown as charging, whether the charging bit came from the cable's report or the receiver's. A charging bit the receiver reported without the cable is held as before.
+
+The **Rival 650 Wireless** itself (receiver `1038:1726`, cable `1038:172b`, each
+its own entry) takes the same `00 aa 01` exchange on that interface-0 collection,
+per qu1ncky/BatteryTray src/providers/steelseries.rs @0d0cb99 (MIT) (after rivalcfg). Untested on hardware there and in
+Halo.
+
 ### VAXEE wireless mice (3057)
 
 **Connection:** 4K dongle (3057:2001 and the other VAXEE receiver ids) or USB cable
 
 64-byte feature reports `0e a5 <cmd> 01 01` (report id 0x0e, header 0xa5, read 0x01, one data byte), answered by a report that echoes the command with its value in byte 5. Command `0x0b` is the battery in 5 % steps (byte 5 × 5, accepting only raw values 0–20) and `0x10` the charging flag (non-zero = on the cable). The command echo is checked, so a stale reply is refused rather than read as a level. The receiver leaves its answer in the feature buffer after about 100 ms, and a sleeping mouse can ignore the first exchange, so the pair is tried twice 300 ms apart. Matching is by vendor id and the `0xFF05` usage page rather than product id, so the dongle and a cabled mouse are both found; they share one icon, the cable is asked first, and a reading that reports charging wins. A receiver reports its own part number rather than the paired mouse's model, so a reading taken from the dongle is shown as "VAXEE mouse" rather than a part number; a cabled mouse reports its own model. While any `0xFF05` collection remains, a silent mouse keeps its last level on a greyed icon for five minutes (the same `ASLEEP_KEEP` as the other receiver providers) - losing the receiver, or the cap expiring, drops it. The cable and its dongle share one key and one icon, so two VAXEE mice connected at once are merged into a single icon. Ported from [ryanlewis/mousebatt](https://github.com/ryanlewis/mousebatt)'s `src/protocol.rs`, whose VAXEE support was tested on an XE-S behind a VXD02 4K dongle; the battery command comes from [stuffz/mouse-battery-monitor](https://github.com/stuffz/mouse-battery-monitor) and the framing from the [VAXEE Control Center](https://vcc.vaxee.co/) web driver. **Confirmed on hardware in Halo Battery** on an E1 Wireless over its receiver; other models and the cabled path are untested
 
+### Pulsar eS Xlite and eS X2 (eS LINK dongle)
+
+**Connection:** eS LINK dongle (`3710:5602`, sold as the "LINK 8K" dongle) or USB cable (`3710:9604` eS Xlite, `3710:9605` eS X2)
+
+These mice take the VAXEE exchange above (Pulsar markets the eS Xlite as co-developed with VAXEE) on the `0xFF05` usage 1 collection of interface 1. The [Pulsar eS definition](../src/HaloBattery.Core/Providers/Definitions/pulsar_es.json) sends the same 64-byte feature reports, `0e a5 0b 01 01` for the battery (byte 5 x 5 %, raw values 0-20 only, so the `0xff` "not ready" answer is refused) and `0e a5 10 01 01` for charging (1 = charging), and reads each answer back from feature report 14. The ids, the collection and the commands come from Pulsar's own WebHID driver, Bibimbap ([bb.pulsar.gg](https://bb.pulsar.gg/)): its `cfg.json` sends vendor `0x3710` products `0x9604`, `0x5602` and `0x9605` to its `/vMouse` driver, whose device table lists "Pulsar eS Xlite" with mouse id `0x9604` and dongle id `0x5602`, plus a model variant "eS X2" for mouse id `0x9605` that it picks from the mouse id the dongle reports. Only facts were taken from that driver, no code. Two of its reply rules are followed: a reply whose command byte is `0xff` (busy) is skipped, and so is a reply to the asked command whose status byte (byte 3) is 3 (pending); the next read is used instead. Like the web driver, a mouse on its cable counts as charging. Unlike it, Halo still asks the charging command on the cable, and a cable that doesn't answer it keeps its level with charging unknown; a dongle that doesn't answer it does the same.
+
+The ids are explicit and limited to vendor `3710`, so Pulsar's CompX and Sonix receivers (read by the Pulsar provider) and every other `3710` id are never opened by this reader, and the VAXEE reader itself still enumerates only `3057`. The dongle and the eS Xlite cable share one icon and history (the handoff the reporter confirmed): the cable is asked first, the dongle is still asked, and the cable reading wins unless only the dongle reports charging. The dongle doesn't say which eS model is paired, so its reading is shown as "Pulsar eS mouse"; the cable shows "Pulsar eS Xlite". The eS X2 cable has its own icon and history (a second group in the definition, key `pulsar_es_x2`), so a USB eS Xlite and a USB eS X2 plugged in at the same time show as two icons, each with its own level, and one going quiet keeps its own greyed level instead of losing it under the other. The cost: until an eS X2 owner confirms the dongle-to-cable handoff, an eS X2 that moves from the dongle to its cable shows the cable as a second icon rather than taking over the dongle's. If the dongle stays plugged in but silent, its old icon keeps the last level greyed (asleep) for up to five minutes after its last answer, next to the live eS X2 cable icon, and then disappears; the dongle doesn't report which model is paired, so Halo doesn't guess that the two are the same mouse. A silent mouse keeps its last level on a greyed (asleep) icon for five minutes. The reader shares the VAXEE toggle under Device types, now labelled "VAXEE / Pulsar eS mice".
+
+Evidence: the reporter of [#794](https://github.com/HeyOkay/HaloBattery/issues/794) (eS Xlite on the dongle, Halo 2.0.0, level shown in Pulsar's app) listed `3710:5602` "Pulsar eS LINK Dongle" with `0001:0006` on interface 0 and `0001:0002`, `ff00:0001`, `ff05:0001`, `000c:0001` and `0001:0080` on interface 1. BatteryHub's device-request form logged the same dongle, and once the mouse on its cable (`3710:9604`), with 64-byte feature reports on `ff00:0001` and `ff05:0001`. **Confirmed on hardware** for the eS Xlite by the [#794](https://github.com/HeyOkay/HaloBattery/issues/794#issuecomment-7735786428) reporter: on the eS LINK dongle the icon showed 100 %, matching Pulsar's web driver, and on the USB cable (`3710:9604`) the icon switched to charging / fully charged; the Diagnostics taken on the cable show "Pulsar eS Xlite: 100%, fully charged". The eS X2 (`3710:9605`) is **unverified**: its cable id comes from the web driver's table only.
+
 ### WLmouse Beast X and Beast X Mini Pro
 
 **Connection:** 8K or 1K receiver, or USB cable
 
-The same feature-report exchange as the Beast X Max (`00 00 02 02 00 83` out, `a1 00 02 02 00 83 <charging> <battery %>` back), on the vendor collection `ffff:0000`. The provider's receiver table lists `0xA887` (Beast X), `0xA868` (Beast X Mini Pro), `0xA856` (Beast X V2 8K receiver) and `0xA860` (Beast G 8K receiver) with `0xA861` as the Beast G cable; only the Max is confirmed, the rest are not. The V2 and Beast G ids and their cable pairing come from BatteryHub's `src/drivers/wlmouse.cpp`, which reads the same query on the same collection.
+The same feature-report exchange as the Beast X Max (`00 00 02 02 00 83` out, `a1 00 02 02 00 83 <charging> <battery %>` back), on the vendor collection `ffff:0000`. The provider's receiver table lists `0xA887` (Beast X), `0xA868` (Beast X Mini Pro), `0xA856` (Beast X V2 8K receiver) and `0xA860` (Beast G 8K receiver) with `0xA861` as the Beast G cable; only the Max is confirmed, the rest are not. The V2 and Beast G ids and their cable pairing come from BatteryHub's `src/drivers/wlmouse.cpp`, which reads the same query on the same collection. `qu1ncky/BatteryTray src/providers/devices/compx_page.rs @0d0cb99 (MIT)` leaves `A887` (and `A888`) out, saying those Beast X receivers never answer this query; Halo keeps `A887` because incconutwo/mouse-battery-tray (MIT) lists it in its Beast X family table, where this query comes from. Neither side has a Halo hardware result for `A887`: a reporter's diagnostics would settle it.
 
 ### WLmouse Beast X Max
 
@@ -1257,6 +1606,22 @@ charging cable plugged in (97 %, charging). Whether that reading came from the
 `A871` cable id or from the receiver's own charging byte isn't known, so the
 cable id itself is still unverified. The receiver and the cable share one icon,
 and a charging cable wins.
+
+### WLmouse Huan, Strider, Ying and Beast X V2 cable (BatteryTray)
+
+**Connection:** 8K receiver or USB cable, `ffff:0000` on interface 2.
+
+The same report-0 `0x83` feature query as the Beast X Max, for ids from WL MOUSE HUB's model
+table as `qu1ncky/BatteryTray src/providers/devices/compx_page.rs @0d0cb99 (MIT)` lists them
+(facts only; untested there and in Halo): Beast X V2 cable `36A7:A857`, the Huan / Huan M 8K
+receiver `A863` with cables `A864` and `A859` (the table doesn't say which cable is which model, so
+both carry both names), Strider `A872` / cable `A873`, Ying `A874` / cable `A875`. Unlike the older
+WLmouse ids, which share one icon and let a charging cable skip the receiver, each of these has its
+own icon (`wlmouse:36a7<pid>`) and its own five-minute asleep hold, and every one is asked; no
+cable joins a receiver's icon. They get no passive heartbeat fallback (the source reads them only
+with the feature query). The 1K receiver `A882` stays unlisted: the recorded Python tests use it as
+the id that must get no feature query, and its paired-mouse answer (page 00 command 8B, as on the
+LAMZU shared receivers) is therefore not read either.
 
 ### Akko Verge S9 Ultra
 
@@ -1424,14 +1789,85 @@ shared source product table does not verify every model behind those ids.
 ### Rapoo VT7 and VT9 Pro V2
 
 **Connection:** VT7 Gen 2 receiver `24ae:1413` or cable `24ae:4613`; VT9 Pro V2
-receiver `24ae:14a9`.
+receiver `24ae:14a9` or cable `24ae:46a9`.
 
 [RapooProvider](../src/HaloBattery.Core/Providers/Vendors/RapooProvider.cs)
-passively reads Rapoo HUB Gen 2 report `07`: byte 7 must be state 1 or 2, and
-byte 8 is percentage; state 2 means charging. No output, feature, configuration
+passively reads Rapoo HUB Gen 2 report `07`: byte 7 is the state (1 on battery,
+2 or 3 charging; see [Rapoo VT mice from BatteryTray](#rapoo-vt-mice-from-batterytray)) and byte 8
+the percentage. The VT9 Pro V2's cable `24ae:46a9` shares its icon. No output, feature, configuration
 or mode command is sent. The source record identifies Rapoo HUB's Gen 2 report
 layout; the older original VT9 Pro uses its separate [captured BB/B0 reader](#passive-inphic--attack-shark-and-rapoo-readers).
 Halo hardware confirmation for the Gen 2 models is not established here.
+
+### Mice added from BatteryTray (other brands)
+
+Ids and protocol facts from [qu1ncky/BatteryTray](https://github.com/qu1ncky/BatteryTray) at
+`0d0cb99209a38fb96aaddb406ffbb043af733a2e` (v2.4.14, MIT), taken as facts only: Halo's code is its own.
+Every device below is **Unverified** in Halo; BatteryTray marks only the ARDOR GAMING Renegade and the
+AJAZZ T520 Max as tested on hardware. Wherever a receiver and a cable are both listed, each keeps its own
+icon, the receiver is always asked, and a cable is never folded into the receiver's icon.
+
+- **ARDOR GAMING Renegade**, receiver `25A7:FA4A` (`src/providers/oem_mouse.rs`): the Areson feature
+  request on `FF02:0002` and report-9 reply on `FF01:0000`, read by `AresonProvider` like `FA07` / `FA08`.
+  The level comes in tens: the owner's capture there read a level byte of `07` while Ardor's software
+  showed 70 %.
+- **Endgame Gear XM2we / OP1we on its cable**, `3367:1960` (`oem_mouse.rs`): the same 17-byte `08 04`
+  feature request and `09 04` reply as the `1961` receiver, on the cable's own `FF02:0002` / `FF01:0000`
+  pair. Only the battery is asked (no `03` link query, since the cable is the mouse itself), and the
+  reading is always online with the reply's own charge byte.
+- **Glorious** (`src/providers/devices/compx_page.rs`): receivers `258A:2027` (Model O PRO Wireless,
+  cable `2015`), `2031` (Series One PRO Wireless, cable `2018`), `2039` (Series 2 PRO, cable `201D`) and
+  `2035` (Model O 2 PRO 4K/8KHz, cable `201B`) on the same page-00 command-83 report-0 query; the cables
+  `2019` (with the `2033` receiver) and `201C` (with `2036`) join the existing rows. BatteryTray calls
+  `2033` "Model O 2 PRO" and `2036` the "Model D 2 PRO 4K/8KHz"; Halo keeps its existing names. As for the
+  other Glorious rows, a present cable id only marks the receiver's reading as charging.
+- **Attack Shark R5 Ultra cable `373E:0046`, R6 (`0022` receiver, `0021` cable), R8 (`003B` / `003A`),
+  CRDRAKO KO-ONE (`006B` / `006A`), LunaFury LUNA33 (`0033` / `0032`) and TYPE33 (`0084` / `0054`)**
+  (`compx_page.rs`): groups of the `attackshark_r5` definition. Feature report 0, 65 bytes, on the vendor
+  collection that declares it (`FFFF`, 65-byte feature report): `00 00 00 TT 02 00 83`, with target `TT` =
+  `02` (the mouse) except on the three cables `006A`, `0032` and `0054`, which answer only when asked as
+  the device itself (`00`). The reply read back is `A1 00 TT 02 00 83 CC LL` (report id first): `CC` 1 =
+  charging, 2 = full on the cable (both shown as charging), `LL` the percentage. Any other status (`A0`
+  busy, `A2` refused, `A4` no mouse) is no reading, and so is a level of 0 on either connection: a receiver
+  answers that for a mouse that is off. The R5 Ultra receiver group is unchanged.
+- **Keychron 8K mice on their cable**, `3434:D049` (M6 8K), `D050` (M3 8K), `D051` (M3 Mini 8K), `D052`
+  (M2 8K), `D053` (M4 8K), `D054` (M1 8K), `D055` (M2 Mini 8K), `D056` (M7 8K) and `D060` (M6)
+  (`src/providers/devices/mice_platforms.rs`, from the Keychron Launcher's 8K list): the M5's `B3 06`
+  exchange on `FFC1:0001`, level in bits 0-6 of byte 20 and charging in bit 7.
+- **AJAZZ AJ179 cables** `248A:5C2E` and `5E2E` (`mice_platforms.rs`): the same 33-byte `10` device-info
+  read as the `5D2E` cable. They are looked for in the same enumeration as `5D2E`, which runs only when the
+  `249A:5C2F` receiver gave no reading, and each keeps its own icon ("AJAZZ AJ179", USB cable).
+  BatteryTray reads byte 12 of the info frame as the power flag and byte 14 as "the receiver reaches the
+  mouse", and names the mouse from model bytes 4-7 (`M179`, `M603`); Halo's confirmed AJ179 V2 MAX reads
+  byte 14 = 0 as charging and its capture carries the model `N625`, so the parse and the name are
+  unchanged.
+- **AJAZZ / K-Snake / MCHOSE mice of the `2255` family on their cable**, `A8A4:2255`
+  (`src/providers/ajazz_mouse.rs`): the MCHOSE G7 reader's `55 30 A5 0B 2E 01 01 01` output request on
+  `FF01:0010` only, the `AA 30` reply's byte 8 the level and byte 9 the charging flag; named from the
+  product string. BatteryTray tries two other forms of the request first (the checksummed
+  `55 30 A5 CC 2E` and the web panel's `55 30 A5 0B 2E 01 01`); Halo sends only the form confirmed on the
+  G7. `A8A4` is enumerated after the four existing MCHOSE vendor ids.
+- **AJAZZ T520 Max**, receiver `A8A5:2266` and cable `A8A4:2266` (`ajazz_mouse.rs`, tested there with
+  firmware `20250830111206-T520-3395`): first the read-only model report `55 52 01 00 1A`, answered
+  `AA 52 ..` with the firmware id's length in byte 8 and its text from byte 9; only when the id is exactly
+  that firmware is the battery asked, with the same G7 request. The reply must read
+  `AA 30 A5 .. 0A 01 01 01 LL PP` (`PP` 0 or 1), and a 0 on battery is refused. The mouse can report 100
+  while it charges before it is full, so a charging 100 shows charging without a level. Another firmware
+  gets no battery request (its id goes to Diagnostics).
+- **MCHOSE cables on `3837`** (`mice_platforms.rs`, ids from M HUB): L7 Pro+ `4015`, A7 V2 Ultra `4019`,
+  A7 V2 Ultra+ `4021` and A7 V2 Pro+ `4023` on the inverted `06` status (as the A7 V2 Pro's `4018`), and
+  the newer mice's cables `4026`, `4027`, `4029`, `402A` and `4030`-`4038` on the `0900` device-info
+  frame (as the K7 V2 Ultra+'s `4028`), all on `FF01:0001` on any interface. Unlike the receivers, which
+  share the `mchose:3837` icon, each cable has its own. M HUB's receivers `1016`, `102C` and `102D` are in
+  BatteryTray's list as well, with no more evidence than before, so they stay held.
+- **DAREU A980 Pro**, receiver `260D:1131` and cable `260D:1148` (`mice_platforms.rs`): the EK75 Pro's
+  Togran feature exchange (report `0A`) on the consumer collection `000C:0001`. The cable answers on slot
+  0; on the receiver the slot list (`00 A0`) is read and only a slot holding device id `1148` is asked
+  (`07 80`: status 1 = charging, level, maximum). BatteryTray reads whichever mouse is first in the list;
+  Halo stays with the one model it names.
+
+Left out on purpose: the Endgame Gear OP1w 4K cables `3367:1972` / `1984` (the 4K reader stays held, and
+the golden corpus records `1972` as an identity that reader refuses), and the MCHOSE receivers above.
 
 ## Mice and keyboards
 
@@ -1454,6 +1890,17 @@ and does not claim a current charging state. Startup waits for typing rather
 than waking an idle keyboard; a failed listener also leaves queries paused.
 No protocol or sleep-setting writes are introduced. Physical sleep still needs
 an idle test on the keyboard; absence of battery requests alone is not a power measurement.
+
+### Reccazr R66
+
+**Connection:** 2.4 GHz receiver (`320F:5088`, HID product string `Wireless Gaming Keyboard`).
+
+The R66 answers the same ATK/Evision battery exchange described above for the ATK V75X: vendor collection `FF1C:0092`, output report `04 <seq_lo> <seq_hi> 1A` (written as a 64-byte report), reply `04 <seq_lo> <seq_hi> 1A 00 00 00 00 <level> <charge>`. Verified on a real receiver: `04 01 00 1A 00 00 00 00 57 00 ...` reported 87% and `... 58 00 ...` 88%, both not charging; charging itself has not been seen yet.
+
+The product string is part of the match because other keyboard brands share this VID/PID, but it is generic: other
+`320F:5088` keyboards can report `Wireless Gaming Keyboard` too, and nothing in the capture identifies the R66 itself.
+So the icon keeps the receiver's own name, "Wireless Gaming Keyboard", with its own key, and when a receiver with an
+ATK or VGN name is also connected, that one is read first (one receiver is read at a time).
 
 ### Keychron Ultra-Link 8K, Keychron M5
 
@@ -1551,6 +1998,50 @@ The standard Razer commands (class `0x07` id `0x80` for the level, 0-255 shown a
 The same exchange as the DeathStalker V2 Pro TKL above, with the ids and interfaces from OpenRazer's keyboard driver: DeathStalker V2 Pro 1532:0290 (receiver, `0x9F`, interface 2) and 1532:0292 (cable, `0x1F`, interface 3); BlackWidow V3 Mini HyperSpeed 1532:0271 / 0258 and BlackWidow V4 Mini HyperSpeed 1532:02BA / 02B9 (`0x9F` / `0x1F`, both on interface 3); BlackWidow V4 Tenkeyless HyperSpeed 1532:02D5 (receiver, `0x9F`, interface 2) and 1532:02D7 (cable, `0x1F`, interface 3); BlackWidow V4 Low-profile HyperSpeed 1532:02C9 (receiver, `0x9F`, interface 2) and 1532:02CC (cable, `0x1F`, interface 3), from OpenRazer PR #2700 (open; the same switch cases as the V4 Tenkeyless pair). Tested on hardware so far: the DeathStalker V2 Pro TKL, and the BlackWidow V4 Low-profile's level on its receiver (below); the other ids are **unverified**
 
 With Razer Synapse running, its lighting frames (`0f:03`) replace the device's single reply buffer every few tens of milliseconds, so most read-backs belong to Synapse (#108, #703). Each such packet makes the provider send its request again at once and read it back after 15 ms, up to ten times within the 1 s deadline; whether that catches the keyboard's answer next to Synapse is **unverified**. When the level gets through but the charging reply is overwritten, charging is shown as unknown rather than "not charging". The BlackWidow V4 Low-profile's level on its receiver is **confirmed** by its owner with test build 1 in #703: `0x9F` on interface 2 answered `02 9f 00 00 00 02 07 80 00 c5` = 77 % on the first request, and `07 84` answered 0 (on battery). A collection cached only because Synapse's packets came back on it does not keep a "not responding" answer: on the #703 receiver `0x1F` answered `04` with the keyboard awake, and the cached id showed it asleep until a restart.
+
+### Rongyuan 2.4 GHz receivers (keyboard and mouse slots)
+
+**Connection:** Rongyuan (RY) platform 2.4 GHz receivers of Attack Shark, Akko, MonsGeek and other brands, interface 2 vendor collection `FFFF:0002`. Wired mice are only looked for in the device list.
+
+Source: [qu1ncky/BatteryTray](https://github.com/qu1ncky/BatteryTray) `src/providers/rongyuan.rs` @0d0cb99 (v2.4.14, MIT; facts only, no code taken). Its receiver and wired-mouse id lists come from the ATTACK SHARK web driver (qmk.top). BatteryTray tested the exchange on two receivers that Halo already reads through other readers: `3151:402D` (Attack Shark R3, AJAZZ AJ179 Pro) and `3151:5026` (X82 PRO HE). Every receiver listed below is **Unverified**.
+
+Exchange: SetFeature report 0 `00 F7 00 ...`, zero filled to the collection's feature report length (65 bytes when Windows doesn't report a length; nothing is sent when it reports fewer than 8), a 20 ms wait, then GetFeature report 0. Counting the report id as byte 0, the reply carries [2] the keyboard level, [3] the mouse level, [4] the keyboard link and [5] the mouse link (0 = connected), and [7] the connected device types (1 keyboard, 2 mouse, 3 both; this is the MonsGeek / EPOMAKER driver layout described above). If bytes [2]-[6] are all zero, the receiver hasn't filled the reply yet. Halo then asks again, up to three times in all. The request is read-only.
+
+Slots: a slot gets its own row and key (`rongyuan:<vid>:<pid>:keyboard` or `:mouse`) only after it has been seen online. Online means link 0, a level of 1-100 and the slot's device-type bit set. BatteryTray goes by the link byte alone. Halo also requires the level and the type bit, because a ROYUAN receiver with only a keyboard answers `00 01 4d 00 00 00 01 01` (mouse link 0, mouse level 0, type 1). A level of 0 means the device hasn't reported yet. Once a slot has been seen, it keeps its last level greyed while it is offline or the receiver is silent, for less than 300 s, and then its row goes away. That kept level belongs to the receiver it was read from (its HID path), not only to the receiver id: a receiver with the same id at another path never shows it, and a receiver missing from a device list that was read without error loses its kept levels (a failed enumeration keeps them). So a different receiver with the same id, plugged in later even into the same port, shows no rows until its own slots answer. Limit: a receiver swapped into the same port between two polls has the same path and is not told apart. The status has no charging field.
+
+Names: one receiver id can ship with devices of several brands (for example `3151:5045`, product `2.4G Wireless Mouse`), and the reply never says which device it is. If the product string is made only of generic words (2.4G, wireless, receiver, dongle, mouse, keyboard, USB, 8K and similar), the rows are named "Rongyuan 2.4 GHz mouse" and "Rongyuan 2.4 GHz keyboard". Otherwise the product string names the row, with "(mouse)" or "(keyboard)" added when it doesn't say which device it is.
+
+Wired mice: according to BatteryTray, these mice leave the receiver when they go on their cable (the receiver then reports the mouse offline). They report no level over the cable, and the vendor's driver shows none either. The receiver reports the real level again once the cable is out. BatteryTray shows any such cable as the receiver's mouse, charging, with no level. Halo does this only on the observed handoff. The wired mouse must have the same vendor id, and its interface-2 `FFFF:0002` collection must have been absent when the slot last answered online. It must appear in the poll where the slot goes offline, or in the next one. It must also be the only new wired mouse for exactly one such slot. The receiver's mouse row then shows charging without a level until the slot answers again, the wired mouse leaves, or the receiver leaves or changes path. Each offline period is decided once. A new wired mouse is evidence, not proof, that it is the receiver's mouse. Wired mice are never opened and otherwise get no row: the same ids also cover wired-only mice, which have no battery query. The receiver is still asked on every poll.
+
+Receivers (81):
+
+- `0DB0`: `197E`, `8E9A`
+- `145F`: `0376`, `038D`
+- `14A5`: `C045`
+- `25AA`: `2008`, `4008`, `4018`
+- `3151`: `4014`, `4017`, `4021`, `4027`, `4038`, `5008`, `5020`, `502B`, `5037`, `503D`, `503F`, `5040`, `5042`, `5045`, `504B`, `504E`, `5050`, `5052`, `5055`, `505A`
+- `342D`: `E3E0`, `E3E1`, `E3E2`, `E3E6`, `E3E7`, `E3E8`, `E3F5`, `E3F6`, `E3F7`, `E3FB`, `E3FC`, `E3FD`
+- `347A`: `A302`, `A305`
+- `374A`: `A205`, `A217`, `A220`, `A223`, `A226`, `A229`, `A234`, `A237`, `A251`, `A263`, `A268`, `A311`, `A314`, `A319`, `A322`, `A329`, `A355`
+- `379A`: `1804`, `1807`
+- `38A9`: `0002`
+- `38EE`: `0000`, `0002`, `0004`, `0039`
+- `391D`: `1A04`, `1A08`, `1A0E`, `1A13`, `1A25`, `1A2B`, `1A34`, `2017`, `2A05`
+- `39AB`: `7000`, `7003`, `7006`, `7007`, `7008`, `7009`
+
+Wired mice (35):
+
+- `25AA`: `4005`, `4006`, `4007`, `4019`
+- `3151`: `400B`, `4026`, `402A`, `5032`, `5035`, `503A`, `5043`, `5058`
+- `347A`: `A301`, `A304`
+- `374A`: `A310`, `A313`, `A318`, `A321`, `A328`, `A354`
+- `379A`: `3357`
+- `38A9`: `0019`, `0021`
+- `38EE`: `0038`
+- `391D`: `1004`, `1008`, `100F`, `1015`, `1028`, `102F`, `103A`
+- `39AB`: `6001`, `6003`, `6007`, `6009`
+
+Left with their own readers: `3151:4011` and `3151:5038` (ROYUAN), `3151:5026` and `3151:5006` (MonsGeek reader), `3151:402D` and `3151:5031` (AJAZZ reader) and `3151:5007` (AM Infinity). The first six also read the reply's other slot; see their sections. The AM Infinity definition reads only the mouse slot. If two receivers with the same id are plugged in at once, only the first one is read (one key per id).
 
 ## Controllers
 
@@ -1775,7 +2266,7 @@ Bytes 16-17 (`68 10`, 4200 mV) did not change between the captures and are not r
 
 ### Fantech Helios Go XD5; Redragon Invader Pro
 
-**Connection:** 2.4 GHz receiver `25A7:FA7C` or USB cable `25A7:FA7B` (Fantech Helios Go XD5, and other brands' mice on the same receiver, such as the VGN F1); `25A7:FA7E` for the Redragon Invader Pro
+**Connection:** 2.4 GHz receiver `25A7:FA7C` or USB cable `25A7:FA7B` (Fantech Helios Go XD5, and other brands' mice on the same receiver, such as the VGN F1); `25A7:FA7E` for the Redragon Invader Pro, `25A7:FAB0` for the Invader Pro on its USB cable
 
 **Source:** Fantech's OemDrv and [jarjut/xd5-go-web](https://github.com/jarjut/xd5-go-web); the dongle layout from [libratbag issue #1893](https://github.com/libratbag/libratbag/issues/1893).
 
@@ -1792,6 +2283,26 @@ reply     .. 04 .. .. .. .. <level> <charging>   on an input report of another
 Only the battery request is sent. The Redragon id reports the level in tenths. Halo shows a receiver under its own product string when that name is known (`VGN F1`); otherwise as the Fantech Helios Go XD5. Because a reply can't be tied to one of two receivers on the same id, the known name is used only when every collection that names itself agrees; with a VGN F1 and another receiver plugged in together, the Fantech name is shown.
 
 **Confirmed on hardware** on a VGN F1 on its 1K receiver by its owner ([#672](https://github.com/HeyOkay/HaloBattery/issues/672)): the level matched VGN Hub, in the same 10 % steps, and the icon showed charging with the cable in (`09 04 00 00 00 02 5f 01 ..` = 95 %, charging). The Fantech and Redragon mice themselves are still untried.
+
+The Invader Pro's USB cable `25A7:FAB0` comes from OpenMouse-Project/mouse-protocol (`src/redragon/m719-pro.ts`, `src/drivers/vendors.ts` at `fbb6b751`, AGPL-3.0, facts only): it lists the M719RGB-PRO (Invader Pro) cable next to the `FA7E` receiver, marked hardware-tested in its catalog, with the same command (`ff02:0002`) and reply (`ff01:0001`) collections and the same `08 04` battery request (level in tenths, charging flag at the next byte). Halo asks it with the same request and parser as `FA7E`, under its own key `fantech:fab0`, in every poll after the receiver ids; the charging state comes from the cable's own reply, never from the connection. It never takes the receiver's icon (no handoff evidence). **Unverified** in Halo.
+
+### VortexSeries IGNIX F3 Pro, Valkyrie VK M3 and AJAZZ AJ159 Apex (OpenMouse)
+
+**Source:** OpenMouse-Project/mouse-protocol at `fbb6b751ce998f24ea3c83ce68528cc930f7c5ec` (AGPL-3.0; facts only, Halo's code is its own): `docs/vortexseries-ignix-f3-pro.md`, `src/vortexseries/index.ts`, `docs/valkyrie-m3-series.md`, `src/valkyrie/index.ts`, `captures/valkyrie-m3-lite-*.json`, `captures/ajazz-aj159-apex.json`, `docs/angry-miao-infinity-100.md`, `src/angry-miao/am30.ts` and `captures/angry-miao-infinity/`. **Unverified** in Halo.
+
+**VortexSeries IGNIX F3 Pro on its USB cable (`1D57:211B`, BEKEN "USB Gaming Mouse").** The mouse pushes the same status report as the [Inphic and Attack Shark receivers](#inphic-and-attack-shark-mice-1d57-receivers) on its `000a:0000` collection, with model byte `BC`: OpenMouse captured `03 bc 40 03 64` on the cable while charging and `03 bc 40 01 3d` (61 %) on its `FA60` receiver, on one unit. The Inphic reader takes `211B` for model `BC` only, under its own icon (`inphic:211b`); it never joins a receiver's icon, since no frame says which receiver the mouse is paired with. It listens for up to twelve reads because the cable announces about every two seconds. The icon's level and charging belong to the cable path they came from: when that path is no longer enumerated (the cable came out, or another mouse's cable is on the id in the same poll), they are dropped, so a level-less charging frame from another cable never shows the old cable's level. Model `BC` on the `FA60` receiver is not added here (a separate change adds that code). **Disagreement:** OpenMouse also reads the level byte while charging (state `03`), so its cable frame is 100 % charging. Halo keeps its rule for every model: a state-`03` frame shows charging without a level. On our own hardware that byte is not a live level while charging (the Inphic IN6 owner saw 56 % in it while the mouse reached 68 %; the Delux M900 Pro was confirmed keeping the last level instead of jumping to 100 %), and the single IGNIX capture at 100 % can't tell a live level from such a placeholder. On the cable the icon therefore shows charging without a percentage.
+
+**Valkyrie VK M3 and VK M3 Lite on the AJAZZ AJ179 V2 MAX ids.** The VK M3 series uses the same receiver (`249A:5C2F`, XCTECH "Wireless-Receiver") and cable (`248A:5D2E`, "VK M3 lite") ids and the same `0x10` info read as the AJ179 V2 MAX. Bytes 4-7 of the info reply are an ASCII model code: `N625` in the AJ179 V2 MAX captures, `M220` (VK M3 Lite) and `E023` (VK M3) in the VK M3 Series app's config. OpenMouse captured `M220` on the receiver (`10 00 01 0b 4d 32 32 30 84 01 11 01 00 4e 01 ..`, 78 %) and on the cable (`.. 4d 32 32 30 17 03 11 01 01 64 01 ..`, 100 %). Halo names the icon from `M220` / `E023`; any other code, including `N625`, keeps the AJ179 V2 MAX name. The key stays `ajazz:5c2f` (one mouse per receiver). The code, the held level and the charging state belong to the endpoint (receiver or cable, told apart by the HID path's device instance) whose reply produced them. A `c0` announcement carries no code, so it keeps the code of the last info reply only when it comes from that same endpoint. Another endpoint answering, or a silent one enumerated instead, is another mouse even without an empty poll in between: the code, level and charging start from nothing (an announcement then shows the AJ179 V2 MAX name and rule) and no held level is shown. When neither id is enumerated (both enumerations worked) all of it is dropped. That includes a cable that appears as the receiver goes silent or is unplugged: the ids carry several mice and no serial, and the only identity in the protocol, the info reply's model code, arrives together with the cable's own level and charging, so nothing is carried from the receiver to a cable. Until a cable sends its own info reply, its announcement shows its level with no charging state taken from the receiver (not charging), and a silent cable shows no held level. The AJ179 V2 MAX's docked case from its reporter's diagnostics is unchanged: the receiver stays plugged in with its radio down (silent) and keeps its own held level, and the cable's info reply then shows the cable's level and charging, which that cable's later announcements and silence keep. A receiver swapped into the same USB port between two polls has the same Windows path, so it can't be told apart until its first info reply. Charging: the AJ179 V2 MAX rule (byte 14 is `00` while charging) comes from that mouse's own captures and is unchanged. In the VK M3 Lite captures byte 14 reads `01` on both paths while byte 12 goes from `00` (receiver, 78 %) to `01` (cable, 100 %); OpenMouse leaves both bytes uninterpreted, and no VK M3 capture below 100 % on the cable exists. So for `M220` / `E023` Halo shows charging as unknown instead of applying either byte.
+
+**AJAZZ AJ159 Apex on `3151:5007`.** OpenMouse captured an AJ159 Apex on the 8K receiver id that the [AM Infinity](#am-infinity-8k-angry-miao) definition reads: product `AJAZZ 2.4G 8K`, the same `ffff:0002` control collection and the same `F7` receiver status (`01 00 54 01 00 01 02`, 84 % at its byte 2, Halo's byte 3 with the report id in front). The AM Infinity .100 receiver on the same id names itself `AM INFINITY 8K MOUSE`. The definition now has one group per product string: a product containing `INFINITY` keeps the `am_infinity` key and name, one containing `AJAZZ` is shown as "AJAZZ AJ159 Apex" under its own key `am_infinity:aj159_apex`. A receiver on this id naming neither is no longer asked; none is known.
+
+Left out on purpose:
+
+- The AM Infinity's own battery read `D6` (byte 1: 0 on battery, 1 charging, 2 full) is relayed to the mouse: `F6 05` select, `F7` polled until ready, `FE 40`, the command, `F7` again, `FC` read, `F6 00` release. OpenMouse found that cutting a relay off midway left the receiver refusing commands until it was replugged, and the JSON reader sends one feature exchange. Charging stays not reported.
+- The `F7` status also carries a mouse-offline byte (OpenMouse's byte 4, Halo's byte 5: non-zero while the mouse sleeps, is off or uses another link) and the dock's spare battery (byte 10, Halo's 11). The frame this reader was built from (`05 00 00 64 01 01 01 02`, the AJAZZ Control Center project's own AJ159 APEX) has `01` in that offline byte while carrying a level, so the two sources disagree for the same receiver; Halo keeps reading the level as before and never reads the spare battery as the mouse level. OpenMouse's byte 0 (Halo's byte 1, which must be 0) is the receiver's "relayed reply ready" flag, so a reply taken while another app relays commands can be refused for that poll.
+- Angry Miao's `88` "asleep" answer belongs to its Bluetooth read (`77` on `3151:402C`), which Halo does not use.
+- `3151:402D` keeps the name AJAZZ AJ159 PRO (hardware-confirmed). It also serves the Lingbao M5 Pro, Attack Shark R2 and AJ179 PRO, which OpenMouse tells apart only by a device id read through the same relay; no product strings for them are known.
+- Rapoo's feature report `0x2A` on `FF0B:0104` (data byte 8 = level), which kept answering on an idle VT9 Pro when its push report stopped, was measured only on the `24AE:1205` / `4405` revision, which another open change adds; the neighbouring feature report `0x2B` disconnects that mouse. The Rapoo reader stays listen-only.
 
 ### Fractal Design Scape
 
@@ -1826,6 +2337,14 @@ pair also serves `1125`, named there as the Sharkoon) and `src/drivers/zenith.cp
 BatteryHub; the Zenith level was tested there, its charging flag not.
 **Unverified in Halo Battery.**
 
+### DAREU A950 PRO Mg and A950 Wing (Jm)
+
+**Connection:** DAREU 8K receiver `260D:1154`, A950 Wing USB cable `260D:1196`, A950 PRO Mg USB cable `260D:1117`; the A950 PRO Mg's receiver is `260D:1114` above.
+
+DAREU's "Jm" mice take the same output-report exchange as the Zenith above: report `08`, command `04`, a 16-byte body whose sum with the report id is `0x55`, answered on the same `ff02:0002` collection (16-byte input and output reports, next to an `ff05:0000` service collection) with the level in byte 6 and a status in byte 7 (counting the report id). The status follows DAREU's own definition: 1 or 2 is charging, 0 is not charging, any other value leaves charging unknown. This applies to these ids and to the shared `1114` receiver; the Zenith cable `1143` and the DAREU A950 / EM901X feature path keep their flag rule (any non-zero value is charging), which the source does not cover. A reply still has to carry the `0x55` frame sum, as on `1114`. The sources name no interface number, so on these three ids the one `ff02:0002` collection is used on any interface. Each id has its own icon: the `1154` receiver pairs with several mice, and no cable-to-receiver handoff has been observed.
+
+Source: OpenMouse-Project/mouse-protocol at `fbb6b751` (`src/dareu/index.ts`, `src/drivers/dareu/hid.ts`, `docs/dareu-a950-pro-mg.md`, `docs/dareu-a950-wing.md`; AGPL-3.0, facts only), which read `1154` and `1196` on hardware (charging shown on the Wing's cable) and `1114`; `1117` is untested there. The same source identifies `1114` as the A950 PRO Mg's own receiver (`TM265Dongle`), while BatteryHub saw it with a Zenith Pro: the icon keeps the name "Zenith Pro" (the golden records pin it, and neither source gives the receiver's product string to tell the brands apart). **Unverified in Halo Battery.**
+
 ### Areson / Redragon M915, M913
 
 **Connection:** 2.4 GHz receiver `25A7:FA07` / `FA08`; the Xtrfy M4 RGB Wireless on `25A7:FA99`.
@@ -1837,6 +2356,22 @@ GetPower feature request on `FF02:0002` (interface 1), 17 bytes, checksum `0x55 
 **Connection:** 2.4 GHz receiver `248A:FF4C` or USB cable `248A:FF4E`; product string must be an L7.
 
 Feature report `0x51`, command `0x06`, 21 bytes. The reply has the marker `8A 24 4E FF` at bytes 4-7, link bits in byte 10, level in byte 11 and charging in byte 12. Only this read is sent; the shared 248A vendor id is why the product string is required. **Unverified in this app.**
+
+### Delux M800 Pro, Ninjutso Sora and Machenike M7 Pro
+
+**Connection:** 2.4 GHz receiver `248A:5B2F` or USB cable `248A:5B2E`.
+
+Source: BatteryHub ([krisgfx9/Wireless-Device-Battery-Monitor](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor), GPL-3.0) at commit `2c90c5c0b35dce82df7c3b0258453d1f63767e13`, `src/drivers/misc_mice.cpp`, `PollDeluxM800` (added in `004d97c6`, "Add Delux M800 Pro wireless mouse support"; the Sora name in `f55a13e3`, BatteryHub issue #1070). Its README lists the Delux M800 Pro on this receiver. Halo's reader (`DeluxM800Provider`) is a clean-room rewrite from these protocol facts; no code was copied.
+
+Only the vendor collection `FF00:0001` is used, and only when its feature report is at least 33 bytes long (or Windows can't tell its length). It has no input or output report, so only feature reports are exchanged: SET_FEATURE `0C 01 20 00 <seq>`, zero-filled to the feature length, then about 20 ms later GET_FEATURE `0C`. The receiver wants the sequence number in byte 4 to grow with every request; Halo counts it up per request and wraps after 255. A valid reply starts `0C`, echoes `20` in byte 2 and is at least 20 bytes long. Byte 6 is the link (0 = no mouse linked), bytes 8-11 an ASCII model code (`M802` on the Delux M800 Pro), byte 15 the sensor, byte 18 the percentage (a value above 100 rejects the reply) and byte 19 the state: 0 discharging, 1 charging, 2 full. When the receiver's first reply has byte 6 = 0, Halo asks once more with the next sequence number and uses that reply if it is valid. The mouse counts as linked when byte 6 is not 0 or the percentage is above 0. Full shows 100 % and charging; charging shows the level when the mouse is linked with a level from 1 to 99, otherwise "charging" without a number (a charging 100 is not a level: see the M7 Pro below); discharging shows the level under the same condition and nothing otherwise. Any other state value keeps the level with charging unknown (Halo's choice; BatteryHub treats it as discharging).
+
+With at most one receiver plugged in, the receiver and the cable share one icon (key `delux_m800:5b2f`). The cable is asked first; while it answers with the mouse linked, the receiver is not asked. The exception is a cable whose own answer contradicts the receiver: the receiver's product string names the Sora and the cable answers as another known mouse (for example `M263`, a Machenike M7 Pro). Those can't be the same mouse, so the cable gets its own icon (`delux_m800:5b2e`) and the receiver is still asked on its own key; the Sora's level stays visible and the M7 Pro's never goes into the Sora's history. A cable answering `M802` or an unknown code is no contradiction, and a receiver whose product string names no mouse (the #792 reporter's `Wireless-Receiver`) is never contradicted, so a wired M7 Pro on his own receiver keeps the shared key. When the mouse stops answering, the last level stays greyed (asleep) for 5 minutes, then the icon goes; a contradicting cable keeps its own greyed icon while it stays plugged in, and forgets it when it is unplugged. Receivers are counted by device instance from the HID path, not by collection.
+
+Two or more receivers (for example a Sora's and an M7 Pro's) get an icon each, so one mouse can't hide the other, and each keeps its own asleep hold. Keys follow the receiver, not its place in the list: one receiver keeps `delux_m800:5b2f` and every other one gets its device instance appended (`delux_m800:5b2f:<instance>`), which it keeps while Halo runs, also after the first receiver is unplugged, so it never takes over that receiver's settings and history. A lone receiver moved to another USB port keeps the plain key. Nothing ties the cable to one of several receivers, so in that case the cable gets its own icon (`delux_m800:5b2e`) and every receiver is still asked; when the cable's mouse is also paired with one of them, that receiver may show a second icon for the same mouse (no owner has tested two receivers at once).
+
+Naming: the icon is named by the endpoint that answered, from its own product string and model code. A product string containing "Sora" names it Ninjutso Sora: per BatteryHub the original Sora is an M800 Pro based mouse whose receiver names itself that way. Otherwise model code `M802` names it Delux M800 Pro and `M263` Machenike M7 Pro, and any other code gets the neutral name "Wireless mouse (248A:5B2F receiver)", since this receiver ships with other mice too. Another receiver's product string never names a receiver's reading. The cable borrows the receiver's Sora name only with ownership evidence: exactly one `248A:5B2F` receiver is enumerated, its product string names the Sora, and the cable's own reply doesn't name another mouse (its code is `M802`, the M800 Pro the Sora is built on, or an unknown code). So a wired M7 Pro answering `M263` next to a Sora receiver stays a Machenike M7 Pro. Halo can't tell a wired Delux M800 Pro (`M802`) from a Sora on its cable, so an M800 Pro cable next to a lone Sora receiver is still called Ninjutso Sora. The reader's Diagnostics lines show every reply's first 20 bytes and its model code, sensor byte, byte 6, percentage and state.
+
+**Confirmed on hardware** on the [#792](https://github.com/HeyOkay/HaloBattery/issues/792) reporter's Machenike M7 Pro on this receiver (product string `Wireless-Receiver`, manufacturer `SSCYPL`, `FF00:0001` on interface 1, 33-byte feature report): on battery it answered `0c 01 20 00 03 01 10 00 4d 32 36 33 27 01 00 95 36 ff 35 00` (model `M263`, byte 6 = `0x10`, 53 %, state 0), and Halo showed 53 %. With the charging cable plugged in it answered 100 % with state 1 (`... 64 01`) and went back to the real level about 20 seconds after the cable came out, so a charging 100 that isn't state 2 (full) shows "charging" without a number instead of a green full icon. The reporter has no maker app that shows a level to compare with. The Delux M800 Pro, the Sora and the USB cable `248A:5B2E` remain unverified. The other `248A` ids (the AJAZZ cable, Darmoshark Telink, Niceboy, Machenike L7) belong to other readers and are never opened by this one.
 
 ### MSI VERSA 300 ELITE, Clutch GM31 / GM41
 
@@ -1879,6 +2414,8 @@ Report `0x4B`, read `0x80`: command `0x27` returns link in byte 8 and percentage
 **Connection:** Sora V2 receiver `1915:AE1C` / cable `AE11`; Sprime PM1 receiver `AC1C` / `AD8C`, cable `AC11` / `AC12` / `AC13`.
 
 Collection `FFA0:0001`, feature report `0x05`, command `0x15`, 32-byte request. Reply byte 9 is the level (0 means 100), byte 10 charging, byte 11 full (Sprime), byte 12 online. Only this read is sent. **Unverified in this app.**
+
+More Sora V2 ids from OpenMouse-Project/mouse-protocol `src/ninjutso/index.ts` and `src/drivers/ninjutso/hid.ts` @fbb6b751 (AGPL-3.0, facts only; NinjaForce's id table, not hardware-verified there): the mice `1915:AE12`-`AE16` (cable ids, like `AE11`) and the receivers `AE8C` and `AE8A` (NinjaForce's 1000-8000 Hz receivers, as the Sprime PM1's `AD8C` sits next to `AC1C`), all on the same legacy report-5 protocol. That source reads their battery from a report-4 settings block instead; Halo sends them only the `0x15` status read above. Each of these ids has its own icon (`ninjutso:sora_v2:<pid>`): no frame says which receiver a cabled mouse belongs to, so none is folded into the `AE1C` / `AE11` icon. **Unverified.**
 
 ### FlyDigi Vader 5 Pro
 
@@ -1969,17 +2506,19 @@ Source: BatteryHub at `1f964ae1`, `src/drivers/flydigi.cpp` and its README (clea
 
 The receiver poses as a wired Xbox pad: XInput says "wired" and Windows.Gaming.Input returns its
 `1000/1000` placeholder, so Windows has no level. Like the Ultimate 2's receiver it has the vendor
-collection `ff7a:0001` (interface 2, 64-byte reports), and the XInput provider sends it the same
-read-only questions as the Ultimate 2 (above): "device info", then the pad query, whose answer
-carries the percentage in byte 18. No charging state is in the answer. When the receiver doesn't
-answer, the pad keeps showing "battery level not reported" as before.
+collection `ff7a:0001` (interface 2, 64-byte reports), but on hardware (an Ultimate 2C base model,
+[#758](https://github.com/HeyOkay/HaloBattery/issues/758)) it answered neither of the Ultimate 2's
+read-only questions ("device info" and the pad query, above), and 8BitDo's own Ultimate Software shows
+no battery for the 2C either. So the receiver is never asked: the pad is named "8BitDo Ultimate 2C
+Wireless" and always shown as "connected, battery level not reported", with no charging state,
+whatever status Windows gives its placeholder and whatever XInput says ("wired" or a wireless grade).
 
 Windows' own gamepad collection on interface 0 (made by Microsoft, `&IG_00` in its path) is never
 opened, by this reader or by the D-input listener below: reading it makes XInput drop the pad (#461).
 
-Source: BatteryHub at `1f964ae1`, `src/drivers/eightbitdo.cpp` (`PollVendorCollection`, which asks
-every 8BitDo vendor collection the same way); clean-room port, protocol reference only. BatteryHub
-lists the Ultimate 2C without marking it tested, and Halo has not tested it.
+BatteryHub at `1f964ae1`, `src/drivers/eightbitdo.cpp` (`PollVendorCollection`), asks every 8BitDo
+vendor collection the Ultimate 2's way, without marking the 2C tested; the test in #758 showed the 2C's
+receiver doesn't answer it.
 
 ### 8BitDo D-input controllers from BatteryHub
 
@@ -2146,7 +2685,8 @@ prerequisites or interchangeable backend choices. Sources:
 
 ### AirPods (experimental)
 
-**Connection:** Bluetooth LE advertisement - listen only, no pairing to the PC needed.
+**Connection:** Bluetooth LE advertisement - listen only; shown only while AirPods of the same
+model are connected to this PC.
 **Off until turned on:** Settings > Advanced > Compatibility > AirPods (experimental).
 
 AirPods give Windows no battery at all (no HID collection, no Bluetooth battery property), so
@@ -2186,9 +2726,37 @@ in the closed case the advertisements stop; the last reading stays greyed after 
 is dropped after 30 minutes. Advertisements are public, so another pair of the same model
 nearby looks exactly like yours: anything weaker than -70 dBm is ignored, of several pairs of
 one model the strongest is used (within a 20-second window), and a case level is only ever
-shown beside the pair that reported it. That is why the reader is experimental and off by
-default. For the same reason Diagnostics list what was decoded and how strong it was, never
-the sender's Bluetooth address or its raw advertisement: the winning pair may be a bystander's.
+shown beside the pair that reported it. For the same reason Diagnostics list what was decoded
+and how strong it was, never the sender's Bluetooth address or its raw advertisement: the
+winning pair may be a bystander's.
+
+**Only while your own AirPods are connected.** An advertisement is kept only while the
+Windows Bluetooth reader's last list of devices connected to this PC (at most 240 seconds old)
+holds AirPods of the same model. The model comes from the Device ID record the AirPods gave
+Windows when they paired: Windows puts it into the instance id of their Bluetooth Classic
+profile nodes, `BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_VID&0001004C_PID&2014\7&...`
+(source `0001` = a Bluetooth SIG company id, vendor `004C` = Apple, product `2014` = AirPods Pro
+2), and that product id is the advertisement's model id (bytes 3-4). A node with
+`_LOCALMFG&` or Apple's USB vendor id (`_VID&000205AC_`) gives no product. With no AirPods
+connected here, AirPods of another model connected, or no recent list (the Bluetooth device
+type turned off, or not read yet), every advertisement is ignored and counted in Diagnostics
+("AirPods 3 heard, but no AirPods 3 connected to this PC"), so a stranger's AirPods never make
+an entry. When your AirPods disconnect, nothing new is let in and the last reading follows the
+usual hold (greyed after 60 seconds, dropped after 30 minutes). After sleep or turning the
+reader off, the list read before is not used again until the Bluetooth reader publishes a newer
+one, also for an advertisement that was being handled at that moment. What remains: the check
+is per model, not per pair. An advertisement carries nothing that ties it to the pair connected
+here, so Halo cannot tell two pairs of the same model apart, and while your AirPods are
+connected another pair of the same model nearby that is stronger can still win. The rule and the instance-id fact come from qu1ncky/BatteryTray
+`src/providers/bluetooth/windows.rs` and `src/providers/bluetooth/advertisements.rs` @0d0cb99
+(MIT), which listens only while paired earbuds of that model are connected; their AirPods path
+is marked "Supported", not hardware-tested, and nobody has checked the instance-id format on
+hardware for Halo either. The reader stays experimental and off by default.
+
+Beats earbuds are still not read: BatteryTray lists seven Beats earbud models (Powerbeats Pro,
+Studio Buds, Fit Pro and others) with the same layout, while our parser was written on the note
+that Beats use the nibbles differently. Neither app has tested a Beats model on hardware, so
+they stay out until someone with Beats earbuds can compare.
 
 **Listening.** Both earbud readers share one passive watcher
 ([`BleAdvertisementHub.cs`](../src/HaloBattery.Core/Transport/BleAdvertisementHub.cs)). It runs
@@ -2594,6 +3162,8 @@ The **G535** (0AC4) is long-only: its dongle exposes just the consumer collectio
 
 The **G325 LIGHTSPEED** (`046D:0B21`) does not speak HID++ at all. It uses Logitech's vendor `0x50`/`0x23` report on `ffa0:0001` (interface 3): a 64-byte output report `50 23 0b 00 03 1a 00 03 00 07 0a ...` gets an ACK (`50 23 03 ...`) and then a battery packet `50 23 0b 00 03 10 00 06 00 07 0a RAW LEVEL STATE`, with the displayed percentage at byte 12 and `0x00`/`0x02` at byte 13 for on-battery/charging. The exchange and the values are from @Platerios in [Sapd/HeadsetControl #581](https://github.com/Sapd/HeadsetControl/issues/581), cross-checked against G HUB; this app reads only that report and keeps the last level greyed when the headset is off. **Confirmed on hardware** in [#232](https://github.com/HeyOkay/HaloBattery/issues/232) with test build 2: the level matched G HUB and the charging ring followed the cable.
 
+Receivers and direct devices, from qu1ncky/BatteryTray src/providers/logitech.rs @0d0cb99 (MIT): every `046D:C5xx` id is treated as a receiver (slots 1-6) whatever its product string says; the earlier 24-id list lay inside that range. Logitech webcams (`046D:0800`-`09FF`) are never opened, because the source reports they lock up when asked. A device connected directly (not a receiver) is asked on index `0xFF`; when that ping answers HID++ error `08` (no such device), it is asked again on index `0x00`, where a directly connected HID++ 1.0 device answers, and read from there (icon key `logitech:<pid>:0`). Headsets and the PRO X3 cable stay on `0xFF`. **Unverified** on hardware.
+
 Devices with no feature table at all (the older HID++ 1.0 generation) are read through the old battery registers instead: a short report `10 <slot> 81 <register>` on the short collection reads register `0x0D` (a percentage with a charging status - `30` discharging, `50` recharging, `90` full) or register `0x07` (a discrete level - 7 full, 5 good, 3 low, 1 critical - beside a charging byte), the same registers and order Solaar uses. This was added for the M710 keyboard of the MK710 wireless desktop ([#159](https://github.com/HeyOkay/HaloBattery/issues/159)), built from Solaar's implementation; **confirmed on hardware** in the reporter's test-build run - the icon shows the keyboard's coarse level. The **MX Revolution** (`046D:C525`, #449) is another HID++ 1.0 device: its paired slot answers the charge register with 75%, and the receiver id is mapped to the model name because the device has no feature table to report one. **Confirmed on hardware by @breezywine**: the test build shows the MX Revolution name and mouse icon.
 
 ### Endgame Gear XM2we
@@ -2618,11 +3188,31 @@ While charging, link returned 0 but the valid charging flag kept the device onli
 Verification used the provider probe; the complete tray application has not yet
 been tested with this provider.
 
+OpenMouse-Project/mouse-protocol `src/drivers/endgame/egg-we-hid.ts` and
+`docs/endgame-gear-devices.md` @fbb6b751 (AGPL-3.0, facts only) name `3367:1961`
+the OP1we receiver (with the OP1we cable `1962`) and list `1960` as an XM2we
+receiver; its display name still says XM2we when the product string contains
+"xm2". The owner above had an XM2we on `1961`, so Halo keeps that name: the
+receiver id may serve both WE mice. That source also accepts the 4K
+dongle ids (`1968`, `1970`, `1982`) for the same GetPower read when they lack the
+OP1 8K command report; the owner tests in #321 / #324 refused this exchange on
+`1970`, so those ids stay held (see the 4K dongle section).
+
 ### AJAZZ AJ159 PRO
 
 **Connection:** 8K receiver (`3151:402d`, product `AJAZZ 2.4G 8K`)
 
 The receiver publishes `ffff:0002` on interface 2 and has no interrupt-OUT report on any collection. The AJ-series exchange is used instead: a zero-payload `0xF7` feature poll wakes the 2.4G telemetry, then `GET_FEATURE 0x05` returns the charge (`05 00 00 64 ...`, level at byte 3 on Windows). Only that layout is accepted: the report id `05` first, zero padding at bytes 1-2 and a level of 1-100 at byte 3. Any other first byte, the reference's unnumbered Linux frame and `F7`-prefixed replies are refused, and only report `0x05` is requested. The provider tries the 33-, 65- and 67-byte poll lengths reported by the reference project, reads the answer as a feature report, and never calls `read()` on this collection. The reply carries the level only, so the app deliberately shows no charging ring (`charging_known=False`). Confirmed on hardware in [#289](https://github.com/HeyOkay/HaloBattery/issues/289): the reporter's icon shows a percentage after test build 4. The same receiver id (`3151:5031`, product `2.4G Wireless Mouse`) is enabled as well: an HP Professor 1 dongle answered this exchange in [#615](https://github.com/HeyOkay/HaloBattery/issues/615), where the reporter saw the level in the test build. That reply carries no charging flag either, so the app shows no charging ring for this id.
+
+The report-05 frame has the same layout as the Rongyuan status reply (`05 00 00 46 01 00 01 02`
+in #289: keyboard link 1, mouse link 0, device types 2). So the keyboard slot is read from replies
+the mouse read already fetched: [2] level, [4] link and [7] type bit, under the slot rules in
+[Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots). A keyboard on
+`3151:402D` or `3151:5031` gets its own row (`ajazz:<pid>:keyboard`), named after the receiver
+collection that was asked (with two receivers of one id, not the first one listed). The mouse read still refuses a
+non-zero byte 2, except when that byte is the level of an online keyboard and byte 7 says both device
+types are connected (3). Before this change, a keyboard on the same receiver hid the mouse level.
+Unverified: no keyboard has been seen on these receivers.
 
 ## Release holds and enabled replacements
 
@@ -2859,6 +3449,30 @@ selected. Other receivers are not queried in that poll. VGN uses the separate
 `atk_keyboard:320f:5088` key for both cable and receiver. Shared legacy settings
 are left with ATK because their former owner cannot be proved; they are not
 guessed onto VGN. Separate simultaneous-keyboard polling is not provided here.
+
+Six more exact receiver strings on `320f:5088` are read the same way, from
+qu1ncky/BatteryTray src/providers/devices/keyboards.rs @0d0cb99 (MIT) (`BOARDS_5088`; facts only; its list comes from
+Wireless-Device-Battery-Monitor and VGN HUB's device table): `VGN S99 2.4G Dongle`,
+`VGN V98 PRO 2.4G Dongle`, `VGN V98pro V2 2.4G Dongle`, `VGN VXE75 2.4G Dongle`,
+`VGN VXE75 V2 2.4G Dongle` and `VXE V87 2.4G Dongle`. Each board has its own
+`atk_keyboard:320f:5088:<board>` key and the N75 PRO's request, 1 s reply window
+and typing gate. The one-keyboard limit above applies to them too, and the
+distinct keys do not lift it: **only one of these receivers is read at a time.**
+The ATK cable wins, otherwise the first matching `320f:5088` receiver in Windows'
+list is the one whose typing is watched and which is asked, even while that
+keyboard is idle or does not answer. Any other receiver is neither watched nor
+asked; Diagnostics names it as "also connected: not watched or asked". With an
+idle VGN S99 listed before a VXE V87 in use, the V87 shows no reading until the
+S99's receiver is unplugged. Reading several at once would need the typing gate
+(shared with the MCHOSE K99 reader) to track activity and wake timing per
+keyboard, and a cache per receiver; two receivers of the same model also can't
+be matched to their own keyboard collection, since the product string is the
+only link and both report the same one. That is left until someone with two of
+these boards can test it. BatteryTray asks VGN boards VGN HUB's way instead (request word
+0, argument `06`, up to 2.5 s for the reply); that variant is not ported, since
+the N75 PRO answers the ATK request here. The same names without the dongle
+suffix, `VXE V87 RGB` and `Wireless Gaming Keyboard` are not claimed, and the cable id `320f:5055` stays ATK V75X only. Untested on hardware
+there and in Halo.
 ### Passive Inphic / Attack Shark and Rapoo readers
 
 These enabled providers send **no requests**, so their evidence concerns input
@@ -2911,6 +3525,10 @@ and the last level is kept while the receiver stays plugged in.
 
 Device-info feature report `09` / command `8F`: reply byte 3 is 18 for the W1 or 20 for the Freestyle. After that, read-only `86` button queries (0, 1, 2, 4, 3) prompt the mouse to push input report `09`, whose byte 1 is charging bit 7 plus the low 7-bit percentage. A device that does not answer 8F is left to the Incott path. Protocol from the Wraith web driver and W1 Service. **Unverified in this app.**
 
+INCOTT mice use the same ids, the same `09 8F` identity query and the same pushed `09` status. Their reply carries a fixed `01` in byte 2 and the model in byte 3 (`01` Ghero, `02` G23, `03` G24, `06` Zero 29, `08` and `0E` G23V2, `09` Zero 39); with that guard byte one of these codes is read like a W1, under its own key (`incott:<pid>`) and the INCOTT model name. Their status byte decodes the same way: a value above 100 is charging with the level 128 below it, which is the bit-7 rule above for every value it accepts. The mouse pushes that status only while it is moved or clicked, so an idle INCOTT can show no level until it is used. Source: OpenMouse-Project/mouse-protocol at `fbb6b751` (`src/incott/index.ts`, `docs/incott-testing.md`; AGPL-3.0, facts only), where the status was checked over a full charge cycle on a G23V2 (`09 5F ..` = 95 %, `09 E1 ..` = charging at 97 %) and the two older "battery" feature replies (`09 89`, `09 8E`) proved to be constants. Wraith codes 18 and 20 read as before. **Unverified in this app.**
+
+With two receivers (or two cables) of one id plugged in at once, for example a Wraith and an INCOTT, each physical receiver is read on its own collections only: identity, button queries and the listened status all come from that receiver's collections, so one mouse's level can never go on the other's icon. Collections of one USB interface share the device instance in their HID path; collections on different interfaces belong together only when Windows' device tree puts them under the same USB device (HID collection -> USB interface -> composite USB device). Interface numbers alone prove nothing: one receiver's collections on interface 1 and another's on interface 2 look like one device. When the USB device can't be found, interfaces are never joined: a lone receiver on one interface still reads, and a receiver spreading its collections over two interfaces then shows its name without a level rather than one that could be another receiver's. A Wraith and an INCOTT already have separate keys; two of the same family share one: the first receiver keeps the plain key (`wraithw1:<pid>` / `incott:<pid>`) and every other one gets its USB device's instance (serial number or port id; the HID instance when it is unknown) appended, which it keeps while the app runs, also after the first is unplugged. A receiver keeps the name it was first read under for as long as its collections stay listed, so a USB device lookup that fails for one poll doesn't move it to another key; that name never joins interfaces (during such a poll they stay apart as described above, under the receiver's usual key). A lone receiver moved to another USB port keeps the plain key.
+
 ### Sony INZONE H9 II
 
 **Connection:** receiver `054C:0FA8`, interface 5, collection `FF04:0001`.
@@ -2941,6 +3559,10 @@ the bounded reader and its native-transport integration have offline coverage bu
 have not been freshly tested on H9 II hardware. Charging is source-based and its
 cable transition remains unconfirmed.
 
+### Sony INZONE Mouse-A
+
+**Connection:** the 2.4 GHz dongle `054C:0FAF` or the USB-C cable `054C:0FAE`, vendor collection `FF90:FF00` on the dongle and `FF00:0001` on the cable (interface 2 on both): 64-byte input and output reports without a report ID. Reports are `<command> <index> <packet> <length> <data...>`; Halo sends only the two gets `A0 04` (current battery) and `A0 09` (charge status), one at a time. The battery answer is one of four steps, 0 low, 1 moderate, 2 good, 3 high; there is no percentage, so Halo shows it as about 15 / 40 / 65 / 90 % with the step's name (step 1 is shown as "medium", the catalogs' word for it). Charge status 1 is charging. The mouse also pushes `99 03` (battery) and `99 02` (charge) notifications with the same values, which count as answers. The dongle stays silent while the mouse is off, asleep or on its cable, so the last reading is kept as asleep for five minutes. When the cable is in, it is read first and shown as a USB connection; on both connections the charge status is used as the mouse reports it (1 charging, 0 not charging), and no charge answer leaves charging unknown, so being plugged in alone never shows charging. Source: [HAK5t0n/inzone-mac at `af57dd0`](https://github.com/HAK5t0n/inzone-mac/blob/af57dd0567ba7275dbd0d0c5f99ae2d03cd7265c/docs/PROTOCOL.md) (MIT; worked out from Sony's INZONE Hub apps and tested on the mouse). **Confirmed on hardware** on the dongle in [#730](https://github.com/HeyOkay/HaloBattery/issues/730): Halo and INZONE Hub both showed the low step when the mouse's LED started blinking for low battery. Test build 1 sent nothing on the cable, because it looked for `FF90:FF00` there too; the cable's `FF00:0001` collection comes from that reporter's Diagnostics and inzone-mac's CLI, which asks for page `FF00` on `0FAE`. With test build 3 the same reporter's Diagnostics show the cable read too (`A0 04` step 3, `A0 09` charging 1). In a non-English Halo the taskbar widget still said "no devices found": the "moderate" and "high" step names had no translation, the tooltip threw, and the widget dropped every device. The steps now use translated names, and a step name without a translation keeps its own word instead of throwing. With test build 4 the same reporter's Chinese (zh-TW) taskbar widget showed the mouse on the dongle as about 90 % with the high step, and on the cable as about 90 % (high), charging, so the dongle and the cable are both confirmed.
+
 ### Sourced HID target review
 
 See [HID target safety](hid-target-safety.md) for exact collection gates, packet
@@ -2967,6 +3589,10 @@ change normal provider allowlists.
   `tests/test_protocols.cpp` L1589-1596,1643-1666. Only 046D:0B45 interface3
   FFA0:0001 and three 50/23 Root/bridge/battery exchanges. No FeatureSet scan,
   setup, settings, optional offline probe, recovery or X2 fallback.
+  The hold on this PID is lifted: normal polling reads the same three exchanges
+  through [the provider path](#logitech-pro-x-3-lightspeed) after they
+  were replayed against a real receiver, so this diagnostic now exists for the
+  strict single-target report rather than as the only way to read the headset.
 - Sony H9 II uses the reviewed [SonyH9IIProvider.cs](../src/HaloBattery.Core/Providers/Vendors/SonyH9IIProvider.cs) reader without
   changes. No response category or magic is inferred from the outgoing request.
 - Endgame 4K: johanneszab/vole
@@ -3182,6 +3808,14 @@ parser does not round. Source: BatteryHub `docs/darkrim.md`.
   ([#668](https://github.com/HeyOkay/HaloBattery/issues/668)): the level was
   right and the icon showed charging on the cable. The dongle ships with more
   than one mouse, so it is shown as "Pulsar mouse (1K Dongle)".
+  The wired XS-1 ids `3710:3404` (named the X2A v3 there), `3409` and `3410` take
+  the same `08 81 01` read on interface 3 and show charging, like the `3402` /
+  `3406` cables: OpenMouse-Project/mouse-protocol `src/pulsar/index.ts`
+  (`PULSAR_XS1_PRODUCT_IDS`) and `src/drivers/pulsar/pulsar-xs1-hid.ts` @fbb6b751
+  (AGPL-3.0, facts only), which reads byte 6 of the reply from the `FFFF:0001`
+  control collection. Untested there and in Halo; the interface-3 layout is
+  assumed from the other cables. `3409` and `3410` are unnamed there, so they show
+  as "Pulsar mouse (wired)".
 - **B4 mailbox, `3710:5405` PRO Dongle/ZYWOO and `7401` wired ZYWOO.**
   65-byte Generic Desktop collection; write `b4`, read
   `b4 <percent> .. 84/85 40 <charging>` (marker 86 is also accepted on the
@@ -3235,7 +3869,8 @@ LADM v2.0.1.1 UI side-by-side at 83% charging).
   BITMOUSE framing as the NK NANO, usage `ff05:0001`, but target 0 on the
   cable and 1 on a receiver, and checksum `0x7d`. Command 07 reads the level;
   command 08 answers `02` for charging on the cable. The cable is preferred
-  when both identities are present.
+  when both identities are present. The reader itself asks command `0F` and
+  needs `02` (see [the BITMOUSE disagreements](#atk-and-vxe-nearlink-bitmouse-ids-openmouse)).
 - **NK 8K NANO dongle, `373b:11dc`** ("NK mouse 8K NANO dongle", shipped with
   the ATK A9 Pro Max 3.0 NK, [#671](https://github.com/HeyOkay/HaloBattery/issues/671)).
   Read exactly like the NK NANO dongle `373b:1216`, which is confirmed on
@@ -3263,8 +3898,43 @@ LADM v2.0.1.1 UI side-by-side at 83% charging).
 
 - **4K Link receiver, `3434:d038`.** Usage `ff0a:0001`, request
   `41 00 81 01` with the Launcher checksum; level is reply byte 6 and state
-  byte 5 (nonzero = charging). A first `01` query whose tag is `3434`/`362d`
-  means the 8K layout and is left to the existing reader.
+  byte 5: 1 or 3 = charging, 2 = full (shown as charging and full), anything
+  else = on battery. Until this mapping, any nonzero state counted as charging
+  and full was never shown. A first `01` query whose tag is `3434`/`362d`
+  means the 8K Nordic layout and is not asked for the battery on this id.
+  State mapping: OpenMouse-Project/mouse-protocol
+  `src/drivers/keychron/mouse-4k-hid.ts` @fbb6b751 (AGPL-3.0, facts only),
+  decoded from Keychron Launcher, not hardware-tested there.
+- **8K Nordic (nRF54L) mice: Ultra-Link 8K receivers `3434:d05b` / `d078`,
+  G3 Air `3434:d077` and LM7 Air `3434:2801` on their cable.** Same `ff0a:0001`
+  collection and 64-byte framing as the 4K receiver (byte 0 command, byte 2
+  `80 | payload length`, byte 3 sub-command, byte 63 = `a1` minus the sum of
+  the others; `40` added to byte 0 routes a command through the receiver and
+  comes back in the reply). The receiver answers the unrouted `01 00 81 01`
+  itself: bytes 6-7 carry `3434` or `362d` (Lemokey) when a Nordic mouse is
+  paired, bytes 8-9 that mouse's product id (`d077` G3 Air, `2801` LM7 Air;
+  another id is shown as "Keychron 8K mouse"). Any other tag gets no battery
+  request. The battery is the routed status `41 00 81 01`, sent again up to
+  three times while unanswered (0.5 s each); the reply must echo `41`. On the
+  cable the mouse answers the unrouted `01 00 81 01` once. Status bytes:
+  10 = state (1 charging, 2 full, 3 none), 11 = percent; a level outside
+  1-100 is no reading. Each receiver or cable collection keeps its own icon.
+  Source: OpenMouse-Project/mouse-protocol `src/keychron/index.ts` and
+  `src/drivers/keychron/mouse-8k-nordic-hid.ts` @fbb6b751 (AGPL-3.0, facts
+  only), decoded from Keychron Launcher; neither pairing is confirmed on
+  hardware there, nor in Halo.
+- **More 8K-protocol receivers: TurboLink 8K `3434:d05a`, "Keychron Receiver"
+  `3434:d027`, CANDYSIGN Link `3434:d024`.** Read exactly like the Ultra-Link 8K
+  (`b3 06` on `ffc1:0001`, level in bits 0-6 of byte 20, bit 7 charging),
+  each receiver under its own key. Ids and names from Keychron Launcher's
+  receiver list as recorded in OpenMouse-Project/mouse-protocol
+  `src/keychron/index.ts` @fbb6b751 (AGPL-3.0, facts only), whose 8K driver
+  (`src/drivers/keychron/mouse-8k-hid.ts`) reads any Keychron `ffc1:0001`
+  collection this way. That these three receivers publish `ffc1:0001` is
+  inferred there; none is hardware-tested there or in Halo. So they are asked
+  on `ffc1:0001` only, on whichever interface it sits: unlike the older ids
+  above, they get no fallback to another vendor collection on interface 4, and
+  a receiver without `ffc1:0001` is not opened.
 - **1K Link receivers, `3434:d030` / `d031`.** Usage page `008c`, feature
   report `51` command `06`; reply bytes 4..5 are `3434`, 6..7 the mouse pid,
   11 the level and 12 the charging flag.
@@ -3455,7 +4125,299 @@ The VXE R1 NK on its USB-C cable `373b:124c` (`src/drivers/atk_bitmouse.cpp`,
 BatteryHub PR #100) answers the NANO dongle's NearLink frames on `FF05:0001`
 (64-byte output report 08, `[08][sum][72][02][00][01][cmd][01]`; command `07` =
 level, `0F` = charging; reply `[08][72][status][seq][00][cmd][01][value]`). It is
-asked first and reports under the `373b:1216` dongle's entry.
+asked first and reports under the `373b:1216` dongle's entry. OpenMouse's capture of
+the same cable uses target `00`; see [the BITMOUSE disagreements](#atk-and-vxe-nearlink-bitmouse-ids-openmouse).
+
+### ATK HUB catalog mice on the CompX frame (OpenMouse)
+
+Source: OpenMouse-Project/mouse-protocol @fbb6b751 (AGPL-3.0, facts only): `src/drivers/atk/device-catalog.generated.ts` (ATK HUB's mouse list, from
+`hub.atk.pro` 3.2.27 and `v3-hub.atk.store`), `src/drivers/atk/hid.ts` (`AtkHidClient.isSupported`,
+`readBattery`) and `docs/atk-testing.md`. Their ATK driver asks every vendor `373B` device that has an
+`FF02:0002` collection with the same request we already send to the ATK receivers in the CompX table:
+output report `08`, 16 bytes plus the id, command `04`, `0x55` checksum in the last byte; the reply
+carries the level in byte 6 and the charging flag in byte 7 (bytes after the declared length in byte 5
+are padding). `docs/atk-testing.md` records it on hardware on two cables that HUB lists on `FF04:0002`:
+the X1 Pro Max (`373B:1017`, `08 04 00 00 00 02 2d 01 0f 06 ..` = 45 %, charging; its 8K receiver
+reported discharging) and the A9 Plus NK (`373B:1115`, `08 04 00 00 00 02 64 01 ..` = 100 %, charging),
+both answering on a separate `FF02:0002` collection. The A9 Plus NK cable also exposes a second
+`FF02:0002` collection with a 19-byte report `13`, which is not this channel. Those two cables and
+`103F`, `11E4`, `128E` are left to another open change that adds them to the CompX table.
+
+Halo reads the 126 ids below (`PulsarProvider.AtkHubPids`, the HUB catalog's names), all listed by HUB
+on `FF04:0002` like the two tested cables. None is tested: each is asked only on the one `FF02:0002`
+collection whose output report is exactly 17 bytes; with none, two, or an unknown length nothing is
+sent, and there is no fallback to another collection. The catalog does not say which id is a cable and
+which a receiver, so every id keeps its own icon and none is folded into another.
+
+| Id | Name |
+| --- | --- |
+| `1014` | ATK F1 PRO |
+| `1015` | ATK F1 PRO MAX |
+| `1016` | ATK X1 PRO |
+| `1018` | ATK Z1 PRO |
+| `1019` | ATK Z1 PRO MAX |
+| `102E` | ATK F1 Ultimate |
+| `102F` | ATK X1 Ultra |
+| `1030` | ATK FIERCE X |
+| `103C` | ATK F1 Ultra |
+| `103D` | ATK X1 Ultimate |
+| `103E` | ATK MAD R MAJOR |
+| `1045` | ATK F1 EXTREME |
+| `104A` | ATK Z1 Ultra |
+| `104C` | ATK MAD R MAJOR+ |
+| `105B` | ATK F1 LEVIATAN |
+| `1065` | VXE R1 NK |
+| `1066` | VXE R1 NK |
+| `1084` | VXE R1S+ |
+| `1086` | ATK U2 MINI |
+| `1087` | ATK U2 Ultimate |
+| `10AC` | ATK U2 Ultra |
+| `10C7` | VXE R1 NK |
+| `10C8` | VXE R1 NK |
+| `10E9` | ATK X1 EXTREME |
+| `10FD` | ATK Y9 PRO MAX |
+| `1106` | ATK X1 S NK |
+| `1107` | ATK X1 SE NK |
+| `110D` | ATK U2 Plus NK |
+| `110E` | ATK U2 NK |
+| `1116` | ATK A9 NK |
+| `1117` | ATK A9 Pro Max |
+| `1119` | ATK A9 Ultra |
+| `1135` | ATK A9 SE NK |
+| `113E` | ATK X1 Lite |
+| `113F` | ATK X1E |
+| `1149` | ATK U2 SE NK |
+| `114A` | ATK DRAGONFLY F1 V2 Plus NK |
+| `114B` | ATK DRAGONFLY F1 V2 NK |
+| `114C` | ATK DRAGONFLY F1 V2 SE NK |
+| `1157` | ATK A9 |
+| `1158` | ATK U2 Pro Max |
+| `115B` | ATK Y9 Plus NK |
+| `115C` | ATK Y9 NK |
+| `115D` | ATK Y9 SE NK |
+| `11A0` | ATK A9 X |
+| `11A6` | ATK Duckbill Ultra |
+| `11AA` | ATK U2 |
+| `11AB` | ATK DRAGONFLY F1 V2 PRO MAX |
+| `11CC` | ATK ZERO EX |
+| `11CF` | ATK Y9 Ultimate |
+| `11D2` | VXE R1 Ultra |
+| `11DD` | ATK A9 Ultra Max 2.0 |
+| `11E3` | ATK F1 EXTREME 2.0 |
+| `11E5` | ATK X1 EXTREME 2.0 |
+| `11E7` | ATK X1 Ultimate 2.0 |
+| `11EC` | ATK X1 Ultra Max 2.0 |
+| `11ED` | ATK F1 Ultra Max 2.0 |
+| `11F0` | ATK F1 LEVIATAN 2.0 |
+| `11F2` | ATK A9 Ultra Max 2.0 Tri-Mode |
+| `11F3` | ATK A9 NB ULTRA |
+| `11F5` | ATK U2 Ultimate 2.0 |
+| `11F6` | ATK U2 Mini 2.0 |
+| `11F7` | ATK U2 Ultra Max 2.0 |
+| `11F9` | VXE R1 Ultra |
+| `1201` | ATK Z1 Ultimate 2.0 |
+| `120A` | ATK A9 Air |
+| `120B` | ATK X1 EXTREME GT |
+| `120D` | ATK Ghost EXTREME |
+| `120E` | ATK Ghost Ultimate |
+| `121F` | VXE R1 S NK |
+| `1230` | ATK Duckbill EXTREME |
+| `1245` | ATK A9 NB |
+| `1248` | VXE X3 |
+| `1249` | VXE X3 Pro |
+| `124A` | VXE X3 Turbo |
+| `124E` | ATK ZERO |
+| `1256` | ATK A9 Mini |
+| `125A` | ATK A9 Mini |
+| `1266` | ATK X EXTREME |
+| `1269` | ATK A9 Mini + |
+| `126C` | ATK U2 Plus NK |
+| `126D` | ATK U2 Pro Max |
+| `126E` | ATK F1 Ultra Max 2.0 |
+| `126F` | ATK A9 Ultra Max 2.0 |
+| `1270` | ATK A9 Ultra Max 2.0 Tri-Mode |
+| `1271` | VXE R1 |
+| `1274` | ATK X1 Ultra Max 2.0 |
+| `127C` | ATK X1 Air + |
+| `127E` | ATK A9 Ultimate + |
+| `127F` | ATK A9 Air + |
+| `1285` | ATK X1 EXTREME 2.0 + |
+| `1286` | ATK X1 Ultimate 2.0 + |
+| `1289` | ATK ZERO EX + |
+| `128A` | ATK Ghost EXTREME + |
+| `128B` | ATK Ghost Ultimate + |
+| `128C` | ATK U2 Ultimate 2.0 + |
+| `128D` | ATK U2 Mini 2.0 + |
+| `1292` | ATK A9 Ultimate + |
+| `1293` | ATK A9 Air + |
+| `1296` | ATK PHANTOM ULTIMATE |
+| `129C` | ATK F1 Ultimate 2.0 + |
+| `12A2` | ATK X1 Air + |
+| `12A8` | ATK F1 V3 ULTIMATE + |
+| `12A9` | ATK F1 V3 ULTIMATE + |
+| `12AB` | ATK A9 NB ULTRA + |
+| `12B0` | ATK Z1 Ultimate 2.0 + |
+| `12B3` | ATK A9 Ultimate Silent |
+| `12B4` | ATK X1 Ultimate 2.0 Silent |
+| `12BF` | VXE R1SE+ Silent |
+| `12C6` | ATK A9 Wireless Charging |
+| `12D7` | ATK Flow 7 |
+| `12F7` | ATK mouse |
+| `12F9` | ATK mouse |
+| `12FA` | ATK F1 V3 ULTIMATE |
+| `12FB` | ATK mouse |
+| `12FF` | ATK X1 Ultra Max 2.0 |
+| `1316` | ATK mouse |
+| `131A` | ATK X1 S NK |
+| `132A` | ATK F1 V3 PIKACHU Edition |
+| `132B` | ATK MAD R |
+| `133B` | ATK A9 Mini SPRIGATITO Edition |
+| `1340` | ATK A9 MAG |
+| `1341` | ATK X1 MAG |
+| `1358` | VXE R1SE+ |
+| `1359` | VXE R1SE+ Silent |
+| `1363` | ATK mouse |
+
+Left out on purpose: `10E7` VXE V3 NK, `10E8` VXE V3 PRO NK and `129B` ATK F1 V3 EXTREME + (HUB sets
+`noShowPower`); `10D8`, `10EC`, `112D`, `112E`, `1175` (HUB page `FF10`, the 8K Nano's Holtek channel),
+`1156`, `11B5` (`FFB2`, a NearLink channel), `1147` (`FFA0`), `1282` ATK Duckbill ELITE (`FF02` but a
+Waizowl controller), `1319` VXE R1 SE+ (`FF05`) and `12F5` (no page). OpenMouse claims some of them
+through its vendor-wide `FF02:0002` match, but nothing there shows the frame on those channels. Halo
+keeps per-id tables for vendor `373B` instead of that vendor-wide match, since other `373B` boards
+take firmware writes.
+
+### ATK and VXE NearLink (BITMOUSE) ids (OpenMouse)
+
+Source: OpenMouse-Project/mouse-protocol @fbb6b751 (AGPL-3.0, facts only): `src/bitmouse/index.ts` (`BITMOUSE_PRODUCTS`, from ATK HUB's BITMOUSE filter list,
+and the frame layout), `src/drivers/atk/bitmouse-hid.ts` (target choice, `readStatus`) and
+`docs/vxe-r1-nk-testing.md` with `captures/vxe-r1-nk/`. The same 64-byte frames as the
+[NK NANO dongle](#atk-zero-8k-nano-mercury-and-z87) on `FF05:0001`: command `07` is the level and
+command `0F` the charging state (`1` = charging). The source addresses a mouse on its own cable on
+target `0` and a mouse behind a receiver on target `1`; its VXE R1 NK cable capture shows target 0
+(`08 7c 72 02 00 00 07 01` answered `.. 07 01 58` = 88 %, then `0f` answered `01`, charging) and the
+receiver capture target 1 (87 %, not charging). Halo reads the 96 ids below (`BitMouseProtocol.Pids`);
+none is tested here. The source tested the ATK ZERO, the VXE R1 NK and the A9 Plus 2.0+ cable `1263`.
+
+Generic receivers, shared by several mice (neutral names, target 1, like `1216`):
+
+| Id | Name |
+| --- | --- |
+| `1290` | ATK VXE mouse (8K receiver) (HUB: "Wireless mouse 8k dongle-M1") |
+| `1291` | ATK VXE mouse (8K NANO receiver) (HUB: "Wireless mouse 8k NANO dongle-M1") |
+| `12AF` | ATK VXE mouse (8K NANO receiver) (HUB: "Wireless mouse 8k NANO dongle-L") |
+| `12CD` | ATK VXE mouse (8K NANO receiver) (HUB: "Wireless mouse 8k NANO dongle-M1") |
+| `12D1` | ATK VXE mouse (8K TOWER receiver) (HUB: "Wireless mouse -8K TOWER dongle") |
+| `12EA` | ATK VXE mouse (8K receiver) (HUB: "Wireless mouse 8k dongle-G") |
+| `1302` | ATK VXE mouse (8K receiver) (HUB: "Wireless mouse 8k dongle-O") |
+| `1315` | ATK VXE mouse (8K NANO receiver) (HUB: "Wireless mouse 8k NANO dongle-M1") |
+| `1332` | ATK VXE mouse (8K receiver) (HUB: "Wireless mouse 8k dongle-G") |
+| `133E` | ATK VXE mouse (8K NANO receiver) (HUB: "Wireless mouse 8k NANO dongle-A1") |
+| `133F` | ATK VXE NK mouse (NANO receiver) (HUB: "NK mouse NANO dongle") |
+| `1346` | ATK VXE mouse (8K receiver) (HUB: "Wireless mouse 8k dongle-M2") |
+| `1347` | ATK VXE mouse (8K NANO receiver) (HUB: "Wireless mouse 8k NANO dongle-M1") |
+| `1348` | ATK VXE mouse (8K NANO receiver) (HUB: "Wireless mouse 8k NANO dongle-M1") |
+| `134B` | ATK VXE mouse (8K receiver) (HUB: "Wireless mouse 8k dongle") |
+| `1375` | ATK VXE mouse (8K receiver) (HUB: "Wireless mouse 8k dongle-O") |
+
+Mice on their own USB cable (`BitMouseProtocol.CableTargetZero`, asked on target 0):
+
+| Id | Name |
+| --- | --- |
+| `11DB` | ATK A9 Pro Max 2.0 NK (wired) |
+| `1211` | ATK A9 Ultimate 3.0 (wired) |
+| `1213` | VXE V3 NK (wired) |
+| `1214` | VXE V3 PRO NK (wired) |
+| `1215` | VXE V3 Plus (wired) |
+| `1222` | ATK A9 SE NK (wired) |
+| `1223` | ATK A9 2.0 NK (wired) |
+| `1224` | ATK A9 Plus NK (wired) |
+| `123A` | ATK Ghost Ultimate (wired) |
+| `124D` | VXE R1 S NK (wired) |
+| `1251` | ATK A9 Mini + (wired) |
+| `1263` | ATK A9 Plus 2.0+ (wired) |
+| `1264` | ATK A9 Pro Max 2.0 NK (wired) |
+| `1268` | ATK A9 Mini (wired) |
+| `127B` | VXE V3 PRO Max (wired) |
+| `1287` | ATK A9 Ultimate + (wired) |
+| `1288` | ATK A9 Air + (wired) |
+| `128F` | ATK A9 ULTRA MAX 2.0 + (wired) |
+| `1299` | ATK X1 SE Nearlink (wired) |
+| `129A` | VXE R1 PRO MAX 2.0 NK (wired) |
+| `129E` | ATK ZERO + (wired) |
+| `12A3` | ATK mouse (wired) |
+| `12B1` | VXE R2 SE NK (wired) |
+| `12CE` | ATK PHANTOM ULTIMATE (wired) |
+| `12D0` | ATK A9 NB ULTRA (wired) |
+| `12D2` | VXE V3 NK (wired) |
+| `12D8` | ATK mouse (wired) |
+| `12D9` | ATK X1 ULTIMATE 2.0+ (wired) |
+| `12DC` | VXE R1 SE+ (wired) |
+| `12DE` | ATK X1 Ultra Max 2.0 + Tri-Mode (wired) |
+| `12E1` | ATK mouse (wired) |
+| `12E3` | ATK U2 Plus NK (wired) |
+| `12EC` | ATK X1 Air+ (wired) |
+| `12F1` | ATK A9 Ultimate + (wired) |
+| `1300` | ATK A9 Plus NK (wired) |
+| `1301` | ATK A9 Pro Max 2.0 NK (wired) |
+| `1304` | ATK F1 V3 ULTIMATE+ (wired) |
+| `1305` | ATK A9 3.0 NK (wired) |
+| `1306` | VXE V3 PRO NK (wired) |
+| `1307` | ATK F1 V3 ULTRA MAX (wired) |
+| `1308` | ATK F1 V3 ULTIMATE+ (wired) |
+| `130B` | ATK mouse (wired) |
+| `130E` | ATK X1 SE NK (wired) |
+| `130F` | ATK A9 SE 3.0 NK (wired) |
+| `1310` | VXE R1 S NK (wired) |
+| `1311` | VXE R1 NK (wired) |
+| `1312` | ATK PHANTOM ULTIMATE (wired) |
+| `1314` | ATK A9 Ultimate (wired) |
+| `1324` | ATK mouse (wired) |
+| `1325` | ATK mouse (wired) |
+| `1326` | ATK mouse (wired) |
+| `1331` | ATK ZERO + GENGAR EDITION (wired) |
+| `1337` | ATK A9 Plus 3.0 NK (wired) |
+| `1338` | ATK A9 Pro Max 3.0 NK (wired) |
+| `133C` | ATK mouse (wired) |
+| `133D` | ATK mouse (wired) |
+| `1343` | ATK A9 Air (wired) |
+| `1344` | ATK F1 V3 ULTIMATE (wired) |
+| `1345` | ATK F1 V3 ULTIMATE+ (wired) |
+| `134C` | ATK mouse (wired) |
+| `134D` | ATK A9 SE 3.0 NK (wired) |
+| `134E` | ATK A9 3.0 NK (wired) |
+| `134F` | ATK A9 Plus 3.0 NK (wired) |
+| `1350` | ATK A9 Pro Max 3.0 NK (wired) |
+| `1357` | ATK mouse (wired) |
+| `135A` | ATK mouse (wired) |
+| `135B` | VXE R1 S NK (wired) |
+| `135C` | VXE R1 NK (wired) |
+| `135D` | VXE V3 NK (wired) |
+| `135E` | ATK mouse (wired) |
+| `1366` | VXE V3 Silent NK (wired) |
+| `1367` | VXE V3 Pro Silent NK (wired) |
+| `1368` | VXE R1 SE+ (wired) |
+| `1369` | ATK mouse (wired) |
+| `1371` | ATK mouse (wired) |
+| `1372` | ATK mouse (wired) |
+| `1374` | ATK mouse (wired) |
+| `1376` | ATK X1 V3 SE NK (wired) |
+| `137E` | ATK PHANTOM ULTIMATE (wired) |
+| `1385` | ATK mouse (wired) |
+
+Every id keeps its own icon: the receivers carry other mice too, so a cable is never folded into one.
+
+Where the sources disagree (kept as shipped, since none of these is confirmed on our side):
+
+- **VXE R1 NK cable `124C`.** OpenMouse addresses it on target 0 (its capture above); BatteryHub's
+  `atk_bitmouse.cpp` (PR #100), which our port follows, sends target 1. Halo keeps target 1 for `124C`
+  and uses target 0 only for the cables added from OpenMouse. If a `124C` owner sees no level or a stale
+  one on the cable, switching it to target 0 is the documented alternative.
+- **ATK ZERO cable charging.** Our ZERO cable read asks command `0F` and treats `02` as charging (from
+  the Python port of BatteryHub). OpenMouse treats `0F` = `1` as charging for every BITMOUSE mouse, ZERO
+  included, but has no ZERO charging capture; BatteryHub and Fan4Metal/mouse_tray (no licence, facts
+  only) ask command `08` instead, which answers `02` on the cable and `00` off it. So our command and
+  value come from different sources and may never show charging on the ZERO cable. Nothing is changed
+  without a ZERO capture.
 
 ### WLmouse Beast X 8K, Beast X Pro and Beast X Mini (BatteryHub 1.1.4)
 
@@ -3669,12 +4631,27 @@ request `02 00 60 00 00 00 04 00 00 80 <cmd>` with the XOR of bytes 0..61 in byt
 checked. Sources: BatteryHub `src/drivers/razer_headset.cpp` and
 `tests/razer_barracuda_chroma_test.cpp` (untested in BatteryHub).
 
+**Confirmed on hardware** in [#757](https://github.com/HeyOkay/HaloBattery/issues/757) by two
+owners on the 2.4 GHz receiver, both with the USB-C cable used only for charging:
+
+- a1171686-coder: a level was read (45%) and charging showed within about a minute of plugging
+  in the cable. No side-by-side comparison with Razer Synapse.
+- sebby-049: the level matched Razer Synapse and the charging icon showed with the cable in
+  (no time given).
+
+Both reported no audio problems while Halo read the headset.
+
 ### Razer BlackShark V3 cables, V2 Pro Xbox and Nari
 
 - BlackShark V3 (`1532:0579`) and V3 Pro (`1532:0576`) on their USB cables take the V3
   receivers' exchange on `ff14:0001`.
 - BlackShark V2 Pro for Xbox (`1532:0a49`) takes the same `PA` exchange as the 2023 V2 Pro
-  receiver.
+  receiver. **Confirmed on hardware** by the [#739](https://github.com/HeyOkay/HaloBattery/issues/739)
+  reporter ([comment](https://github.com/HeyOkay/HaloBattery/issues/739#issuecomment-7771001173)):
+  with the receiver's switch on USB, where it shows up as `1532:0a49` with the vendor collection
+  `ff00:0001` on interface 3, the level matched Razer Synapse and charging showed within a minute
+  of plugging the cable in. In Xbox mode the same receiver shows up as `1532:0a41`, which Halo
+  has no reader for.
 - Nari (`1532:051c`) takes the 2020 Avnera feature report `ff` on interface 5 only
   (request `ff 0a 00 fd 04 12 f1 02 05`), shown as an approximate level.
 
@@ -3769,10 +4746,33 @@ model has its own key next to the MX 3.0S. A silent keyboard keeps its last leve
 greyed as asleep for up to 30 minutes, tied to the HID path it was read from: a
 poll without that path (dongle or cable gone, or another one in its place) drops
 it, so a level read on the cable is not carried over to the dongle. The CHERRY
-PIXIU 75 receiver (`01E4`),
-where the community tool first verified this query, is not read by BatteryHub
-and is not claimed. Source: BatteryHub `src/drivers/cherry.cpp`,
-`tests/cherry_driver_test.cpp`.
+PIXIU 75 receiver (`01E4`), where the community tool first verified this query,
+is not read by BatteryHub; it is read since the BatteryTray port below. Source:
+BatteryHub `src/drivers/cherry.cpp`, `tests/cherry_driver_test.cpp`.
+
+### CHERRY PIXIU 75 and MX 2.0S Wireless
+
+**Connection:** PIXIU 75 receiver `046A:01E4`; MX 2.0S Wireless `046A:01AC`;
+MX 2.0S WL Pro receiver `046A:01E0` and cable `046A:01DE` (interface 1). The
+same 64-byte `FF1C:0092` Evision channel as the
+[CHERRY MX 3.0S Wireless](#cherry-mx-30s-wireless).
+
+From qu1ncky/BatteryTray src/providers/devices/keyboards.rs @0d0cb99 (MIT) (facts only; its sources are BatteryWatch,
+cherry-battery-state `cherry_battery.py` for the MX 2.0S and
+myfinder-device-battery for the WL Pro). The PIXIU 75 takes the MX 3.0S query
+and reply unchanged. The MX 2.0S boards take argument `06` instead of
+`03 00 00 55`:
+
+    request  04 20 00 1a 06 00 ..     report 04, sum of bytes 3..63 (1a + 06), 64 bytes
+    reply    04 20 00 1a 06 00 00 xx LL PP
+             LL level 1..100, PP 0 on battery, 1 or 2 on USB power (shown as charging)
+    asleep   04 20 00 ff ..
+
+The reply must repeat the word and the argument and keep bytes 5-6 at zero; a
+level of 0 or a power byte above 2 is not a reading. One request is sent and its
+reply waited for up to 1.5 s (the MX 2.0S answers late). Each id has its own key,
+the WL Pro's receiver and cable included, and a silent keyboard shows nothing.
+Untested on hardware there and in Halo.
 
 ### I-CHIP keyboard receiver
 
@@ -3965,13 +4965,37 @@ A message is four data frames (56 bytes) plus a trailer, each sent only after
 the previous one was acknowledged (resent after 150 ms); Halo acknowledges the
 keyboard's frames the same way. The read-only battery request is the message
 `09 87 00 00 01 00`; the reply message is `87 00 00 01 00 02 <level> <flags>`
-(flags `10` = charging). The keyboard may also push `FE 05 <level> <flags>`,
+(any bit of the flags' high nibble = charging, any bit of the low nibble =
+full, shown as charging and full; until this change only `10` counted as
+charging and full was never shown). The keyboard may also push `FE 05 <level> <flags>`,
 which is used only if no reply arrives. The whole exchange has a 1 s
 deadline; a keyboard that does not answer keeps its last level greyed as
 asleep for up to 30 minutes, as long as the receiver stays at the HID path the
 level was read from (a receiver that leaves or is replaced drops it). Bluetooth and wired modes are not read. Source:
 BatteryHub `src/drivers/aula.cpp` (from a USB capture of AULA Hub), which lists
 the HERO 68 Air as tested on real hardware; Halo has not tested it.
+
+Also observed by OpenMouse: OpenMouse-Project/keyboard-protocol
+`docs/aula-support.md` @53c81135 (AGPL-3.0, facts only) records the same
+`87 00` battery read as tested on hardware with an AULA HERO 68 XS (model id
+`120000000010`, firmware `0117`) on this receiver id, with the same framing
+(four 14-byte chunks plus an 8-byte trailer, acknowledged both ways) and the
+same reply bytes. Halo's own reader is still untested on hardware, so the
+status stays Unverified. The flags decode above follows that source's
+`src/aula/index.ts` and `src/aula/transport.ts`.
+
+**HERO 68 XS on its USB cable** (`372E:103E`, `FF60:0061` on interface 2,
+reports of 64 bytes): the same V3 message, unfragmented and unacknowledged.
+The request is the single report `09 87 00 00 01 00 00 .. <sum>` (64 bytes,
+last byte = `FF` minus the sum of bytes 0-62, here `6E`); the reply is
+`09 87 00 00 01 00 02 <level> <flags> .. <sum>` with the same checksum rule
+and the same flags. A report with a wrong checksum is ignored; a pushed
+`09 FE 05 <level> <flags>` counts only if no reply arrives within the 1 s
+deadline. The cable has its own icon ("AULA HERO 68 XS") and the receiver is
+still asked next to it; nothing moves between the two keys. Source:
+OpenMouse-Project/keyboard-protocol `docs/aula-support.md` and
+`src/aula/transport.ts` @53c81135 (AGPL-3.0, facts only), tested on hardware
+there (battery and charging); Halo has not tested it.
 
 ### MCHOSE K87 / K99 on the 05AC:024F receiver
 
@@ -3990,6 +5014,32 @@ that lists another MCHOSE receiver, or no longer lists that path (even while
 another device uses the shared id), drops it. Source: BatteryHub `src/drivers/aula.cpp` (`kReceivers`, the MCHOSE
 layout check; from a MCHOSE K87 report), not marked hardware-tested there;
 Halo has not tested it.
+
+### VGN and iLovBee keyboard receivers
+
+**Connection:** VGN V98 Pro V3 `258A:024F` / `258A:027F`, VGN V87 V2
+`258A:027B`, VGN N75 V2 `391D:2A01`, VGN V108 `391D:2A02`, and `258A:01BB`, the
+receiver of the iLovBee B75 that other brands' keyboards use too (shown as
+"2.4 GHz keyboard (iLovBee receiver)").
+
+The same read-only M HUB battery frame as the
+[MCHOSE BY receivers](#mchose-g75-pro-or-aula-f99-pro) (`13 4A 01 00 .. 5E`;
+20-byte reply, level byte 5, charging in the high nibble of byte 6), read by
+`MchoseKbVgnProvider` under the MCHOSE keyboard family. Ids, names and gates from
+qu1ncky/BatteryTray src/providers/aula_mchose.rs @0d0cb99 (MIT) (facts only; its sources are myfinder-device-battery's
+notes on VGN's receivers, cheshub's iLovBee B75 notes and owners' captures).
+Owners captured `13 4a 01 00 02 63 00 .. c3` (99 %) and, with the cable in,
+`13 4a 01 00 02 63 10 .. d3` (99 %, charging) on `258A:024F`, and
+`13 4a 01 00 02 64 01 .. c5` (100 %, not charging) on `258A:01BB`. Unrelated
+devices carry these ids (`258A` is a SinoWealth vendor id, `391D` VGN's mouse
+id), so a receiver is asked only when its `FF02:0002` collection reports exactly
+20-byte input and output reports, and a level of 0 (the receiver answering for
+a keyboard that is off) is no reading. Each receiver has its own key; a silent
+one keeps its last level greyed as asleep for up to 30 minutes while it stays at
+the same HID path. BatteryTray also names the keyboard on `258A:01BB` by a
+`13 05` model-code read and asks these receivers every 5 minutes only; neither
+is ported. Untested on hardware
+there and in Halo.
 
 ## Additional enabled device protocols
 
@@ -4133,8 +5183,30 @@ The AULA F87 Pro V2C family receiver uses `0C45:FEFC`, usage `FF80:0001`.
 The enabled [AULA protocol definition](../src/HaloBattery.Core/Providers/Definitions/aula.json)
 sends a 33-byte output report beginning `00 AA 10`. The full `55 10` reply
 contains the level at offset 25 (with optional report-ID padding). A level outside
-1-100 is refused. No charging field is established, and the USB cable identity
-is not substituted for the receiver.
+1-100 is refused. Offset 26 is the charging flag (nonzero = charging); a frame
+that ends at the level byte still gives the level, as before. The USB cable
+identity is not substituted for the receiver.
+
+The flag comes from OpenMouse-Project/keyboard-protocol `src/aula/index.ts`
+(`decodeAulaHfdDeviceInfo`), `src/aula/transport.ts` and
+`docs/aula-hfd-support.md` @53c81135 (AGPL-3.0, facts only): the reply is the
+first chunk of the SONiX HFD device-info block (8-byte `55 <cmd> <len>
+<addr lo> <addr hi> 00 <last> 00` header, then the block), whose byte 17 is
+the level and byte 18 the charging flag. That source tested battery and
+charging on hardware with an AULA MINI60HE MAX (firmware 1.53) on this
+receiver id (product string "MINI60HE MAX Dongle"). Our own
+[GS3075T](#ganss-gs3075t) reader already reads the same byte on the same
+SONiX layout. On the F87 Pro V2C, whose level is confirmed, the charging flag
+has not been seen on hardware; the frames recorded for it carry 0 there.
+
+The **MINI60HE MAX on its USB cable** (`0C45:80A1`, collection `FF68:0061`,
+64-byte reports) takes the same read as one 65-byte output report
+`00 AA 10 38 00 00 00 01 00 ..` (chunk length `38` = the whole 56-byte block,
+address 0, last chunk); the 64-byte `55 10` reply carries the level at 25 and
+the flag at 26 like the receiver's. The cable has its own icon (key
+`aula:80a1`, "AULA MINI60HE MAX") and never replaces the receiver, which is
+still asked. Tested on hardware in the same source; Halo has not tested the
+MINI60HE MAX on either connection.
 
 Sources are the AULA HUB HID capture and replay in
 [#325](https://github.com/HeyOkay/HaloBattery/issues/325) and
@@ -4202,9 +5274,19 @@ and G-Helper). These are the receiver/cable ids of mice Halo already reads throu
 the OMNI receiver; they join the
 [AsusProvider](../src/HaloBattery.Core/Providers/Vendors/AsusProvider.Protocol.cs)
 `Known` table with a percentage level (scale 1) and keep the OMNI name, so the
-mouse has one icon on either receiver. Untested in BatteryHub and Halo. The
-Gladius II Wireless (`18a0`, interface 2) and Strix Carry (`18b4`, interface 1,
-byte 7) use other interfaces and are not ported.
+mouse has one icon on either receiver. Untested in BatteryHub and Halo.
+
+Four more mice take the same `00 12 07` query on the vendor collection of
+another interface, from qu1ncky/BatteryTray src/providers/devices/asus.rs @0d0cb99 (MIT)
+(facts only; its own sources are G-Helper and OpenRGB's detector tables):
+MD200 `0b05:1a24` (interface 2, percent), ProArt Mouse MD301 `0b05:1cd3`
+receiver / `0b05:1cd5` cable (interface 3, percent), Gladius II Wireless
+`0b05:18a0` (interface 2, quarters 0..4 shown as about 25 % steps) and Strix
+Carry `0b05:18b4` (interface 1). The Strix Carry runs on AA cells: its quarter
+level is at byte 6 after the `12 07` echo (byte 7 counting report id 0) and no
+byte of its reply is read as charging. `AsusProvider.MouseInterfaces` holds the
+interface per id; every other mouse is still asked on interface 0 only.
+Untested on hardware there and in Halo.
 
 ### HyperX Pulsefire Haste 2 Core Mini Saga Pro and Dart
 
@@ -4251,7 +5333,9 @@ reading). The tests replay BatteryHub's captured frames: VT3 Max Gen 2 receiver
 VT9 Gen 2 `07 10 03 40 06 40 06 01 64 ...`, and the VT1 Pro Max owner's
 `bb b0 71 84 03 01 64` / `bb b0 71 84 03 02 5f`. BatteryHub hardware-tested the
 VT3 Max Gen 2 and the VT9 Gen 2; the others are untested there. The VT3SE
-(`189f`, a feature-report trigger) is not ported.
+(`189f`, a feature-report trigger) is not ported. State `3`, level `0`, the receiver's link bit and
+the paired-mouse id were added later from BatteryTray: see
+[Rapoo VT mice from BatteryTray](#rapoo-vt-mice-from-batterytray).
 
 ### Xenta receivers Inphic IN10 MAX family Attack Shark X8 Pro V6 X6 and IO Nova SE
 
@@ -4274,9 +5358,88 @@ claim a false 100 %; charging and full frames need no second frame. Both frames
 must come from the same HID path, and a receiver missing from one enumeration
 forgets its last frame, so a frame from before a reconnect never confirms the
 first one after it. Existing codes
-keep their previous behaviour. Not ported: the cable ids `fa55`, `2155` and the IO
-Nova SE cable `2015`, and BatteryHub's other Attack Shark codes whose receiver id
-is not recorded.
+keep their previous behaviour. The cable ids `fa55`, `2155` and the IO Nova SE cable
+`2015`, and further Attack Shark, FURYCUBE, Delux, Inphic and MAMBASNAKE codes, came later from
+BatteryTray: see [Xenta model codes and cables from BatteryTray](#xenta-model-codes-and-cables-from-batterytray).
+
+### Rapoo VT mice from BatteryTray
+
+**Connection:** interface 1, `ff00:0002`, passive status reports; each model has its own receiver
+and cable id.
+
+Source: qu1ncky/BatteryTray `src/providers/devices/passive_mice.rs` @0d0cb99 (MIT; facts only, own
+code). Its model table comes from Rapoo Hub's hardware manifests and the hub's Nordic 54L report
+decoder. Added receiver / cable pairs, read from report `07` like the rows in
+[Rapoo VT mice from Rapoo HUB manifests](#rapoo-vt-mice-from-rapoo-hub-manifests) and shown on the
+receiver's icon (the cable id is the model's own, so both name the same model): VT0 Air Max `14a1`/`46a1`, VT0 Max Master `144a`/`464a`, VT1S Max V2 `1b0a`/`4b0a`, VT1S V2 `146a`/`466a`, VT2 Air Max V2 `1b12`/`4b12`, VT2 Max Master V2 `1475`/`4675`, VT2 Max V2 `1b09`/`4b09`, VT2 V2 `1468`/`4668`, VT2K Max `14a4`/`46a4`, VT2S Air Max V2 `1b13`/`4b13`, VT2S Max Master V2 `1476`/`4676`, VT2S Max V2 `1b04`/`4b04`, VT2S V2 `145d`/`465d`, VT3 Air Max V2 `1b0c`/`4b0c`, VT3 Max Master V2 `146d`/`466d`, VT3 Pro V2 `14a5`/`46a5`, VT3 V2 `1462`/`4662`, VT3S Air Max `14a2`/`46a2`, VT3S Air Max V2 `1b0d`/`4b0d`, VT3S Max Master `144b`/`464b`, VT3S Max Master V2 `146e`/`466e`, VT3S Max V2 `1b07`/`4b07`, VT3S Pro V2 `14a6`/`46a6`, VT3S V2 `1464`/`4664`, VT4 Air Max V2 `1b14`/`4b14`, VT4 Max Master V2 `1477`/`4677`, VT4 Max V2 `1b03`/`4b03`, VT4 V2 `145b`/`465b`, VT6 `1451`/`4651`, VT6 Max `1452`/`4652`, VT7 Air Max V2 `1b0e`/`4b0e`, VT7 Max Master V2 `1470`/`4670`, VT7 Max V2 `1b05`/`4b05`, VT7 Pro V2 `14a7`/`46a7`, VT7 V2 `1460`/`4660`, VT7S Air Max V2 `1b0f`/`4b0f`, VT7S Max Master V2 `1471`/`4671`, VT7S Max V2 `1b02`/`4b02`, VT7S Pro V2 `14a8`/`46a8`, VT7S V2 `1459`/`4659`, VT8 Air Max V2 `1b15`/`4b15`, VT8 Max Master V2 `1478`/`4678`, VT8 Max V2 `1b0b`/`4b0b`, VT8 V2 `146c`/`466c`, VT9 Air Max V2 `1b10`/`4b10`, VT9 Max Master V2 `1473`/`4673`, VT9 Max V2 `1b08`/`4b08`, VT9 V2 `1466`/`4666`, VT9S Air Max V2 `1b11`/`4b11`, VT9S Max Master V2 `1474`/`4674`, VT9S Max V2 `1b01`/`4b01`, VT9S Pro V2 `14aa`/`46aa`, VT9S V2 `1453`/`4653`.
+The VT9 Pro V2 gains its cable `46a9` (shown on the `14a9` icon). A VT9 Pro on receiver `1205` /
+cable `4405` (OpenMouse's VT9 Pro captures, cited by BatteryTray, e.g. `bb b0 51 20 03 01 62` = 98 %)
+pushes the older 7-byte `bb b0` report and gets only that parser, under its own `rapoo:1205` icon;
+the original VT9 Pro on `185a` keeps its separate reader. BatteryTray marks none of these as tested
+on hardware; owners' captures exist only for the VT3 Max Gen 2 and the VT9 Gen 2.
+
+Reader changes for report `07` (every Nordic id; not the keyboard's `bd 01` report, not the `bb b0`
+mice), from the same file:
+
+- Byte 7 state `3` is charging, as in Rapoo Hub's decoder. Halo used to drop the frame (the golden
+  corpus recorded that refusal for `07 02 01 d0 07 d0 07 03 64 ...`; its replay now pins the
+  charging reading for that frame and returns the recorded refusal).
+- Byte 8 level `0` means the mouse has not measured yet: the mouse is shown without a level instead
+  of at 0 %, and the last level is kept in the reader's memory for the greyed reading.
+- The low nibble of byte 1 is the link (0 receiver, 1 Bluetooth, 2 cable). In the receiver's 19-byte
+  report, bit 7 of byte 18 says the mouse is linked; with it clear the level byte is not current, so
+  the report is not a reading and the last level greys out as when the mouse sleeps (nothing is
+  shown without an earlier level). Only reports of exactly 19 bytes are checked, and only on the
+  receiver link: on the cable that byte is 0.
+- Bytes 13-14 of reports of 15 bytes or more carry the paired mouse's own cable id, little-endian
+  (`17 46` = `4617` from a VT3 Max receiver, `14 46` = `4614` from a VT9). When that id is the cable
+  id of a report-07 mouse in the table, the icon takes that model's name (also on the generic
+  `1214` receiver); the key and its history stay the receiver's. An unknown id, a receiver id, the
+  V700DIY-98 keyboard, the older `bb b0` mice and the original VT9 Pro's cable leave the table name.
+  The last level is kept together with the name of the reading it came from, so a greyed row never
+  shows one mouse's level under another's name. When a report names another model than the one the
+  kept level belongs to (the receiver was paired with another mouse), that level is dropped, also
+  when the new mouse has no level yet; a report without a known paired id keeps it.
+
+Not taken: BatteryTray's rule that a VT9 on its cable reporting "charging, 1 %" (power switch off)
+has no level, its check that the link nibble is at most 2, and its `7f` = "charging, level not
+known" reading of the `bb b0` report; the Incott mice on `093a:522c`/`622c` belong to another reader.
+
+### Xenta model codes and cables from BatteryTray
+
+**Connection:** `1d57:fa60` and `1d57:fa65` status collection as above; the mouse on its USB cable
+as `1d57:fa55`, `2155`, `fa71`, `2015` (FA60 mice) or `2126` (the FA65 X8 Pro), same collections.
+
+Source: qu1ncky/BatteryTray `src/providers/xenta.rs` @0d0cb99 (MIT; facts only, own code). Model
+codes added on both FA60 and FA65 (BatteryTray reads every known code on either receiver; Halo's
+earlier codes keep their per-receiver gate): `e5` Attack Shark V3 Pro (tested by BatteryTray on FA60
+with its charging dock), `20` Delux M600 Pro (`03 20 40 01 4d` = 77 %), `50` Delux M900 Pro, `66`
+FURYCUBE G3 (`03 66 41 01 50`), `05` FURYCUBE F1 Pro / F3 (`03 05 43 01 57`), and from the model
+table of these brands' common web driver (bk-gmice.com): `c2` FURYCUBE F1, `c3` G9, `c9` G9 Pro, `77`
+G11, `9f` G13S, `01` Attack Shark X3 Pro, `4d` X3, `85` X6, `b1` X1, `be` X11 Pro, `02` X8 SE, `06` X8
+Plus, `ea` V3, `0e` G3 Pro, `3d` Delux M900 Mini, `92` Inphic IN6 SE, `42` Inphic IN9 and `bc`
+MAMBASNAKE M3. The icon is named after the model the code is listed for. An on-battery level of
+these codes counts only once two frames in a row agree, as for the BatteryHub codes above. Event
+byte `41` is also accepted for `66`, and `43` only for `05`. A level up to 10 from `85` is not shown:
+its `10` sibling counts in tens (BatteryTray's rule). On `fa65` a frame with no level keeps the last
+level only while its code names the same model as the code that left it (the In9 Pro's own codes
+`95`/`90`/`93`/`99` count as one model, since it changes the code with the frame type): an In9 Pro
+charging frame after an Attack Shark V3 Pro's reading shows no level instead of the V3 Pro's.
+
+State `02` (cable or dock): BatteryTray says the level byte is frozen there and shows none. For the
+codes above Halo reads `02` as charging without taking that byte, so the last on-battery level stays
+on screen, as for state `03`. Halo's own codes keep `02` = full (100 %, charging): that is INPHIC
+HUB's own decoding (see [Inphic and Attack Shark mice](#inphic-and-attack-shark-mice-1d57-receivers)),
+the golden corpus pins it, and no reporter's capture contradicts it (the X3 Max exception stays).
+Model `10`: BatteryTray reads its state byte as the DPI stage. Halo keeps state `03` = charging,
+because the R1 sent `03 10 40 03 07` while charging at 70 % in a hardware test (#567).
+
+Cables: each cable id has its own icon (`inphic:fa55`, `inphic:2155`, `inphic:fa71`,
+`inphic:2015`, `inphic:2126`), named after the mouse BatteryTray lists for it, and accepts the codes
+of its receiver. BatteryTray hands a quiet receiver's slot to the cable; Halo does not fold the cable
+into the receiver's icon, because no frame says which receiver the mouse was paired with (a wired
+mouse next to a sleeping wireless one would take its icon). The receiver keeps being listened to
+and keeps its own greyed reading.
 
 ### Thunderobot ML903 NearLink
 
@@ -4301,6 +5464,10 @@ sends feature report `06 <cmd> 00 00 01` and reads `GET_FEATURE 06` until it
 echoes the command; byte 8 is the value. Commands `13` (online, 1 = linked), `12`
 (percentage) and `11` (charging). It shares the Ninjutso / Sprime Settings
 toggle. Hardware-tested in BatteryHub on a Ten Air (receiver and cable).
+`093a:ea01`, another Ten / Ten Air mouse id on the same report-6 protocol in
+OpenMouse-Project/mouse-protocol `src/ninjutso/index.ts` @fbb6b751 (AGPL-3.0,
+facts only; not hardware-verified there), is read the same way as a cable under
+its own icon (`ninjutso:ten:ea01`). **Unverified.**
 
 ### Sinowealth receiver Redragon M690 Pro and M602-KS
 
@@ -4372,9 +5539,23 @@ Settings toggle.
 Source: `src/drivers/roccat.cpp` (from eruption and OpenMouse-Project's Kone Pro Air
 notes). [`roccat_kone.json`](../src/HaloBattery.Core/Providers/Definitions/roccat_kone.json)
 sends `00 90 0a`; `90 0a 04 00 00 <percent>` is a reading, `90 0a 03` means
-asleep. The cable counts as charging. Not confirmed on hardware in BatteryHub. The
+asleep. Not confirmed on hardware in BatteryHub. The
 Kone XP Air (`2cb2` / `2cb6`, feature report 06 behind a polled link check) is not
 ported. Shares the ROCCAT Settings toggle.
+
+Exact percent and charging flag: OpenMouse-Project/mouse-protocol
+`src/roccat/index.ts` and `docs/roccat-kone-pro-air-testing.md` @fbb6b751 (AGPL-3.0,
+facts only), written from konectl's protocol notes and checked on hardware on the
+dongle and the cable, read the same answer further: byte 4 is `01` while the mouse is
+powered over the cable, byte 6 is `01` while it charges, and byte 10 is the exact
+percent (above 100 = unknown). Byte 5, which Halo read before, is the percent rounded
+down to 10 % steps: `90 0a 04 00 00 32 00 00 e4 0a 36` is 54 % (byte 5 says 50), and
+OpenMouse's own dongle capture `90 0a 04 00 00 14 01 00 44 0b 1c` is 28 % (byte 5 says
+20) with the charging byte set and no cable power. Halo now reads byte 10 with byte 6
+as the charging flag; when byte 10 is not 1-100 it shows byte 5 instead, still with
+byte 6. A cable reply with byte 6 = `00` (`90 0a 04 00 01 64 00 ...`, full) is not
+charging. Only a reply too short to carry byte 6 still counts the cable as charging.
+Not tested on hardware in Halo.
 
 ### Motospeed X6
 
@@ -4503,3 +5684,110 @@ frame, decoded like the [MCHOSE X9](#mchose-x9) (2 on battery, 3 charging, 4 ful
 are read by the MCHOSE reader with their own keys and the product string as the name. Source:
 BatteryHub `src/drivers/mchose_v9turbo.cpp` (from M HUB's `audio.v9Turbo.readBattery`), where only
 the V9 Turbo+ is hardware-tested; these two ids are untested there.
+
+## Ported BatteryTray headsets
+
+These additions take protocol facts (ids, byte layouts, request and answer shapes, timing) from
+`qu1ncky/BatteryTray src/providers/<file>.rs @0d0cb99 (MIT)`, mainly `headset.rs`,
+`devices/usb_headsets.rs`, `devices/centurion.rs`, `devices/razer_audio.rs` and `barracuda.rs`,
+cross-checked against the sources named per device. No code was copied. BatteryTray marks none of these as tested, and none
+has been confirmed in Halo: every row is Unverified. All exchanges are read-only.
+
+### Corsair receivers and Virtuoso ids from BatteryTray
+
+More receivers take the existing [`02 09 02 0F` exchange](#corsair-void-v2-wireless-virtuoso-max-wireless-hs80-max-wireless):
+`1b1c:2a0f` (HS80 MAX) and `1b1c:2a03` (Virtuoso MAX, Xbox) on interface 4, and `1b1c:2a0c`
+(HS80 MAX, Xbox), `1b1c:2a12` and `1b1c:2a05` (Void MAX Wireless v2, the second one for Xbox) on
+interface 3, like the HS80 MAX v2. The interfaces and names are OpenLinkHub's
+(`src/devices/devices.go` at `cad8201d`). Each receiver keeps its own key.
+
+The [Virtuoso 64-byte property reads](#corsair-virtuoso-rgb-wireless-se--xt) also cover `1b1c:0a3f`
+(Virtuoso SE on its cable: route `08` first, then `09` like `0a3d`), `1b1c:0a41` / `0a43` (Virtuoso RGB
+Wireless on its cable: route `08` answers for the headset itself, with the 32-bit value frame of the
+XT cable) and `1b1c:0a42` / `0a44` (its receivers: route `09` first). The HS80 RGB Wireless receiver
+id `1b1c:0a73` is read like `0a6b` (target `09` on interface 3) but always asked and under its own
+key; nothing ties it to the HS80 cable, so charging stays unknown for it.
+
+### SteelSeries Arctis 9 later revision
+
+`1038:12c4` is read like the Arctis 9 (`12c2`): the `00 20` exchange on interface 0. HeadsetControl
+lists it as a later hardware revision, "reported, not verified on hardware"
+(`lib/devices/steelseries_arctis_9.hpp` at `34831c9a`).
+
+Not added from the same BatteryTray tables: `1038:1280`, which HeadsetControl names the Arctis Pro
+GameDAC (a wired DAC; HeadsetControl issue 167 reports the Arctis 7 exchange failing on it), and
+the Nova Elite ids `2246`, `2249`, `2270`, which the golden corpus pins as ignored (see
+[SteelSeries Arctis Nova Elite](#steelseries-arctis-nova-elite)).
+
+### Jabra Link 390 and Evolve variants
+
+The other Jabra Direct ids of products Halo already reads take the [GN Protocol pass](#jabra-link-390-variant-and-evolve3-75-cable):
+Link 390 `0b0e:2e50` (USB-A, UC) and `0b0e:2e56` (USB-C, UC) at the dongle address `04`; Evolve2 65
+Flex on its cable `0b0e:2517` / `2518` / `2519` (UC / Data / MS) at the headset address `08`, which
+carries GN Protocol on `ff00:0001`; Evolve3 75 on its cable `0b0e:2546` / `2547` (UC / Data) at `08`.
+HeadsetControl (`lib/devices/jabra_link_390.hpp`, `jabra_evolve2_65_flex.hpp`, `jabra_evolve3_75.hpp`
+at `34831c9a`) lists all ids of each product with one firmware and tests one of them.
+
+### HyperX Cloud Flight and Cloud Alpha Wireless under the other vendor id
+
+- Cloud Flight `0951:1749` is one more group in `Definitions/hyperx_cloud_flight.json`.
+- Cloud Flight `03f0:0e90` (HP-era) and Cloud Alpha Wireless `0951:1743` / `0951:1765`
+  (Kingston-era) are sibling definitions, `hyperx_cloud_flight_hp.json` and
+  `hyperx_alpha_kingston.json`, with the exchanges, parsers and curve copied unchanged. They sit
+  under the Settings toggle of their family. BatteryTray and LennardKittner/HyperHeadset
+  (`45757661`, MIT) list `1743` / `1765` under HP's `03f0`. The hardware ids of HyperX's Windows
+  driver for the Cloud Alpha Wireless, as driver databases list them, put both under Kingston's
+  `0951` (next to `03f0:098d`), so Halo reads them there. HeadsetControl has neither id.
+
+### FIFINE HT6
+
+**Connection:** 2.4 GHz dongle `3142:00c3`, vendor collection `ff90:0001` (64-byte reports).
+
+The dongle takes the [MCHOSE X9](#mchose-x9) status request, output report `55 65 01`, and
+answers `55 65 <level> <status>`: `02` on battery, `03` charging, `04` full. Status `1a` means the
+dongle has lost the headset (asleep or out of range). The last level then stays greyed for up to
+300 s, and without an earlier level nothing is shown. Other `55 xx` reports (`55 0a` when the
+headset is switched off) and statuses nobody has named are skipped. It sits under the MCHOSE V9
+Pro headset toggle. Source: BatteryTray `headset.rs` (spec `fifine-ht6`).
+
+### ASTRO A20 X on its USB cable
+
+`046d:0b2e` is the A20 X itself on its USB cable ("A20 X - USB wired mode"). It speaks the same
+`50 23 <len> 00` frames on `ffa0:0001` as the [transmitter](#logitech-g522-lightspeed-and-astro-a20-x),
+but without a bridge: Root `getFeature(0104)` directly, then function 0 of the battery feature at
+the index it returns (`[level][..][state]`, state 1 or 2 charging, 3 charged). A missing battery
+feature or a refusal (`ff <index> 01`) gives no status. Cable and transmitter keep their own icons
+and are both asked. Sources: HeadsetControl `lib/devices/logitech_astro_a20x.hpp` at `34831c9a` and
+BatteryTray `devices/centurion.rs`.
+
+### Razer Kraken V4 Pro and Kraken Kitty V3 Pro
+
+The [Kraken V4](#razer-kraken-v4) GETs (`21` level, `2a` charging; domain `00` on the cable, `80`
+behind the receiver) also read the Kraken V4 Pro (control hub `1532:0568`, headset on its cable
+`1532:0567`) and the Kraken Kitty V3 Pro (dongle `1532:0588`, cable `1532:0587`). Their channel is
+`ff14:0001`, or `ff00:0001` on the V4 Pro hub. Cable and receiver are both asked, each under its own
+key, and a silent one keeps its last level greyed for up to 180 s. When the cable gives no charging
+answer, charging stays unknown. The pair readers for `056b` / `056c` and the BlackShark V3 X keep
+their recorded exchanges. Source: BatteryTray `devices/razer_audio.rs` (after OpenRazer pull request
+2794, razer-kraken-v4-pro-linux and HeadsetControl pull request 587).
+
+### Razer Barracuda X (2022): the headset's own notifications
+
+Besides answering the voltage request, the Barracuda X headset sends RACE notifications through the
+`0552` dongle by itself: frames of type `08` (`50 49 08 .. <length LE> <id> 02 01 <value>`) inside the
+usual `01 80 <length>` input report. Id `21` carries the headset's own battery percentage and id `2a`,
+sent right after it, the charger (`01` charging, `00` unplugged or stopped at full). Id `20` is the
+link (`01` connected, `00` lost). The headset sends `21` / `2a` only when its level changes, so they
+cannot be asked for.
+
+Halo keeps a second, read-only handle open on the same collection and collects these notifications
+in the background. Windows hands each open handle its own copy of an input report, so the poll's own
+exchange is not disturbed. Once a percentage has been heard it replaces the voltage estimate, and a
+heard charger state replaces the inferred one. A link event (lost or back) forgets both: away from the
+dongle the headset may have charged or drained, and once back it stays quiet until its level next
+changes, so the voltage estimate shows again until the first new `21`. A poll that gets no answer
+keeps the last level Halo showed, greyed, as before. The listener
+stops on a read error, when the dongle goes away, or when no poll has come for 15 minutes, and what
+it heard goes with it: the next listener starts empty, so the voltage estimate shows until the
+headset reports again. Source: BatteryTray `barracuda.rs` (found there by listening while plugging
+the cable and switching the headset off and on). Not yet confirmed on hardware in Halo.

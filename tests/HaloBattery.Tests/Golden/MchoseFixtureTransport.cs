@@ -47,7 +47,10 @@ public static partial class MchoseAdapters
         public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
         {
             Assert.Equal(0, productId);
-            if (Name == "mchose") Assert.Contains(vendorId, new ushort[] { 0x5253, 0x3837, 0xa8a5, 0x2023 });
+            // Deliberate addition (BatteryTray port): MchoseProvider also enumerates A8A4 (the cables of the
+            // 2255 family and of the AJAZZ T520 Max) after the four Python vendors. Frozen mchose fixtures
+            // contain no A8A4 entries, so it returns empty and leaves recorded enumerations unchanged.
+            if (Name == "mchose") Assert.Contains(vendorId, new ushort[] { 0x5253, 0x3837, 0xa8a5, 0x2023, 0xa8a4 });
             else if (Name == "mchose_kb") Assert.Contains(vendorId, new ushort[] { 0x3554, 0x41e4 });
             // Deliberate addition (#326): MchoseV9Provider also polls wired USB 0D8C:0343 before 291D:385D.
             // Frozen mchose_v9 fixtures only contain 291D entries, so 0D8C returns empty and leaves

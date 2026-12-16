@@ -41,7 +41,18 @@ internal sealed class NativeSurfaceDismiss : IDisposable
     private void OnForeground(nint hook,uint evt,nint hwnd,int obj,int child,uint thread,uint time)
     {
         if(disposed||hwnd==0)return;
-        post(()=>{if(disposed)return;if(ownWindow(hwnd)){hadFocus=true;return;}if(hadFocus||hwnd!=initialForeground)dismiss();});
+        post(() =>
+        {
+            if (disposed) return;
+            if (ownWindow(hwnd)) { hadFocus = true; return; }
+            // A departing shell panel can deliver an old foreground event
+            // after the card took focus. Recheck on the owner queue.
+            if (ShouldDismissForeground(hwnd, NativeSurfaceInterop.GetForegroundWindow(), initialForeground, hadFocus))
+                dismiss();
+        });
     }
+
+    internal static bool ShouldDismissForeground(nint reported, nint current, nint initial, bool hadFocus) =>
+        reported != 0 && reported == current && (hadFocus || reported != initial);
     public void Dispose(){if(disposed)return;disposed=true;if(mouseHook!=0)NativeSurfaceInterop.UnhookWindowsHookEx(mouseHook);if(eventHook!=0)NativeSurfaceInterop.UnhookWinEvent(eventHook);mouseHook=eventHook=0;GC.KeepAlive(mouse);GC.KeepAlive(foreground);}
 }

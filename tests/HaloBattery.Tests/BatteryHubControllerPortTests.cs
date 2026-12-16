@@ -555,23 +555,75 @@ public sealed class BatteryHubControllerPortTests
     // and the pad answer (byte 18 = percent).
     private static byte[] UltimateAnswer(byte[] header, int offset, params byte[] values) { var r = new byte[64]; header.CopyTo(r, 0); values.CopyTo(r, offset); return r; }
 
+    // On hardware (#758, test build 1) the receiver answered neither Ultimate 2 question
+    // ("device info: no answer", "controller query: no answer"), and 8BitDo's own software shows no
+    // battery for the 2C. So the receiver is named but never opened or asked, even if it would answer.
     [Fact]
-    public async Task Ultimate2cReceiverInXInputModeIsAskedOnItsVendorChannelOnly()
+    public async Task Ultimate2cReceiverIsNamedButNeverAsked()
     {
-        var (status, hid, device, _) = await PollOne(0x2DC8, 0x310A,
+        var (status, hid, device, provider) = await PollOne(0x2DC8, 0x310A,
             [UltimateAnswer(EightbitdoUltimate2BatteryReader.AnswerInfo, 22, 0x13, 0x60), [], UltimateAnswer(EightbitdoUltimate2BatteryReader.AnswerPad, 18, 64)],
             Ultimate2cXInputLayout());
-        Assert.Equal(("8BitDo Ultimate 2C Wireless", (int?)64, false, "xinput:0"), (status.Name, status.Level, status.Charging, status.Key));
-        Assert.Equal(new[] { "vendor" }, hid.Opened);
-        Assert.Equal(new[] { EightbitdoUltimate2BatteryReader.Frame(H("81 04 00 01")), EightbitdoUltimate2BatteryReader.Frame(H("81 04 21 01 00 00 06")) }, device.Writes);
+        Assert.Equal(("8BitDo Ultimate 2C Wireless", (int?)null, "state.unreported", "xinput:0"), (status.Name, status.Level, status.UiMessage, status.Key));
+        Assert.Empty(hid.Opened); Assert.Empty(device.Writes);
+        Assert.Contains(provider.Diagnostics, line => line.Contains("8BitDo Ultimate 2C receiver (2dc8:310a): it has no battery readout", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task Ultimate2cWithoutAnAnswerKeepsWindowsPlaceholderOutOfTheTray()
+    public async Task Ultimate2cKeepsWindowsPlaceholderOutOfTheTray()
     {
         var (status, hid, _, _) = await PollOne(0x2DC8, 0x310A, [], Ultimate2cXInputLayout());
         Assert.Equal(("8BitDo Ultimate 2C Wireless", (int?)null, "state.unreported"), (status.Name, status.Level, status.UiMessage));
-        Assert.Equal(new[] { "vendor" }, hid.Opened);
+        Assert.False(status.ChargingKnown);
+        Assert.Empty(hid.Opened);
+    }
+
+    // One XInput slot with the given battery type/grade and one Windows.Gaming.Input 1000/1000 report
+    // (Windows' placeholder) with the given status, for the given 8BitDo id, on the 2C's collections.
+    private static async Task<(DeviceStatus Status, ScriptedHidTransport Hid)> Poll8BitDoXInput(ushort pid, string wgiStatus, byte type, byte grade)
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(Ultimate2cXInputLayout(pid)) { Clock = clock };
+        var source = new Source(new([new(0, true, type, grade)], [new(0x2DC8, pid, "Xbox 360 Controller for Windows", false, wgiStatus, 1000, 1000)]));
+        var status = Assert.Single(await new ControllerProvider(source, hid, clock).PollAsync());
+        return (status, hid);
+    }
+
+    // Review of #822: with the 2C no longer asked, a placeholder whose status is not "Discharging" let
+    // XInput's "wired" answer through as 100 % charging. The identified 2C has no battery reading at
+    // all, so it takes the explicit "not reported" result whatever Windows and XInput say.
+    [Theory]
+    [InlineData("Unknown", 1, 0)]       // the reviewer's case: XInput "wired", placeholder status Unknown
+    [InlineData("Discharging", 1, 0)]
+    [InlineData("Idle", 1, 0)]
+    [InlineData("Charging", 1, 0)]
+    [InlineData("NotPresent", 1, 0)]
+    [InlineData(null, 1, 0)]
+    [InlineData("Unknown", 2, 3)]       // XInput "alkaline, full"
+    [InlineData("Discharging", 3, 1)]   // XInput "NiMH, low"
+    [InlineData("Unknown", 0xFF, 0)]    // XInput "unknown battery"
+    public async Task Ultimate2cIsUnreportedWhateverWindowsAndXInputSay(string? wgiStatus, int type, int grade)
+    {
+        var (status, hid) = await Poll8BitDoXInput(0x310A, wgiStatus!, (byte)type, (byte)grade);
+        Assert.Equal(("8BitDo Ultimate 2C Wireless", (int?)null, false, false, "state.unreported"),
+            (status.Name, status.Level, status.Charging, status.ChargingKnown, status.UiMessage));
+        Assert.Equal("connected, battery level not reported", status.Approx);
+        Assert.Empty(hid.Opened);
+    }
+
+    [Fact]
+    public async Task AnotherEightBitDoXInputIdOnItsCableStillShowsTheCable()
+    {
+        // The unreported rule is the 2C's own: another 8BitDo id with the same answers keeps the cable path.
+        var (status, _) = await Poll8BitDoXInput(0x310C, "Unknown", 1, 0);
+        Assert.Equal(((int?)100, true, true, "state.cable"), (status.Level, status.Charging, status.ChargingKnown, status.UiMessage));
+    }
+
+    [Fact]
+    public void OnlyTheUltimate2sOwnReceiverIsAskedTheUltimate2Questions()
+    {
+        Assert.True(EightbitdoUltimate2BatteryReader.IsSupported(0x310B));
+        Assert.False(EightbitdoUltimate2BatteryReader.IsSupported(0x310A));
     }
 
     [Fact]

@@ -11,11 +11,12 @@ public static class GenericHidDefinitions
         "am_infinity", "arbiter", "gwolves", "machenike", "ninjutso_sora_v3",
         "ninjutso_sprime", "redsquare", "royal_kludge",
         "alienware", "astro", "attackshark_r5", "aula", "coolermaster", "gs3075t", "hyperx_alpha2", "logitech_g325",
-        "hyperx_alpha_wireless", "hyperx_cloud_flight", "hyperx_ngenuity", "jbl_hidv3", "jbl_quantum350", "nzxt", "urx", "vaxee",
+        "hyperx_alpha_wireless", "hyperx_alpha_kingston", "hyperx_cloud_flight", "hyperx_cloud_flight_hp", "hyperx_ngenuity", "jbl_hidv3", "jbl_quantum350", "nzxt", "urx", "vaxee",
         "zebronics",
         "pressplay",
         "lenovo_m410",
-        "ninjutso_ten", "roccat_kone", "fantech_raigor", "hyperx_dart", "eweadn_beiying", "thunderobot", "sinowealth", "fnatic", "motospeed"
+        "ninjutso_ten", "roccat_kone", "eweadn_x87", "fantech_raigor", "hyperx_dart", "eweadn_beiying", "thunderobot", "sinowealth", "fnatic", "motospeed",
+        "pulsar_es"
     });
     private static readonly IReadOnlyDictionary<string, Lazy<HidProtocolDefinition>> Definitions =
         new Dictionary<string, Lazy<HidProtocolDefinition>>(StringComparer.Ordinal)
@@ -38,6 +39,8 @@ public static class GenericHidDefinitions
             ["logitech_g325"] = new(() => Load("logitech_g325")),
             ["hyperx_alpha_wireless"] = new(() => Load("hyperx_alpha_wireless")),
             ["hyperx_cloud_flight"] = new(() => Load("hyperx_cloud_flight")),
+            ["hyperx_cloud_flight_hp"] = new(() => Load("hyperx_cloud_flight_hp")),
+            ["hyperx_alpha_kingston"] = new(() => Load("hyperx_alpha_kingston")),
             ["hyperx_ngenuity"] = new(() => Load("hyperx_ngenuity")),
             ["jbl_hidv3"] = new(() => Load("jbl_hidv3")),
             ["jbl_quantum350"] = new(() => Load("jbl_quantum350")),
@@ -49,13 +52,15 @@ public static class GenericHidDefinitions
             ["lenovo_m410"] = new(() => Load("lenovo_m410")),
             ["ninjutso_ten"] = new(() => Load("ninjutso_ten")),
             ["roccat_kone"] = new(() => Load("roccat_kone")),
+            ["eweadn_x87"] = new(() => Load("eweadn_x87")),
             ["fantech_raigor"] = new(() => Load("fantech_raigor")),
             ["hyperx_dart"] = new(() => Load("hyperx_dart")),
             ["eweadn_beiying"] = new(() => Load("eweadn_beiying")),
             ["thunderobot"] = new(() => Load("thunderobot")),
             ["sinowealth"] = new(() => Load("sinowealth")),
             ["fnatic"] = new(() => Load("fnatic")),
-            ["motospeed"] = new(() => Load("motospeed"))
+            ["motospeed"] = new(() => Load("motospeed")),
+            ["pulsar_es"] = new(() => Load("pulsar_es"))
         };
 
     public static HidProtocolDefinition Get(string name) => Definitions.TryGetValue(name, out var item)

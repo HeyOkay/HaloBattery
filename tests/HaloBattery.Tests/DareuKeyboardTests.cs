@@ -69,6 +69,51 @@ public sealed class DareuKeyboardTests
         Assert.Empty(await new DareuKeyboardProvider(hid, clock).PollAsync());
     }
 
+    // DAREU A980 Pro (qu1ncky/BatteryTray mice_platforms.rs @0d0cb99, MIT): receiver 1131, cable 1148, same Togran exchange.
+    [Fact]
+    public async Task A980ProReceiverReadsTheSlotHoldingTheMouse()
+    {
+        var clock = new BhFakeClock();
+        var rx = new BhScriptHid(clock, [SlotList((0, 0x0046), (1, 0x1148))], [Battery(2, 0, 63)]);
+        var hid = new BhPathTransport(Layout(0x1131, "rx"), new Dictionary<string, IHidDevice> { ["rx"] = rx });
+        var s = Assert.Single(await new DareuKeyboardProvider(hid, clock).PollAsync());
+        Assert.Equal(("dareu:260d:1131", "DAREU A980 Pro", 63, false, "2.4 GHz receiver", "mouse"), (s.Key, s.Name, s.Level, s.Charging, s.Via, s.Kind));
+        Assert.Equal([DareuKeyboardProvider.TogranRequest(0, 6, 0x00, 0xa0), DareuKeyboardProvider.TogranRequest(2, 4, 0x07, 0x80)], rx.FeaturesSent);
+    }
+
+    [Fact]
+    public async Task A980ProCableAndReceiverAreTwoIconsAndBothAreAsked()
+    {
+        var clock = new BhFakeClock();
+        var cable = new BhScriptHid(clock, [Battery(0, 1, 70)]); var rx = new BhScriptHid(clock, [SlotList((1, 0x1148))], [Battery(1, 0, 69)]);
+        var hid = new BhPathTransport([.. Layout(0x1131, "rx"), .. Layout(0x1148, "cable")], new Dictionary<string, IHidDevice> { ["rx"] = rx, ["cable"] = cable });
+        var s = await new DareuKeyboardProvider(hid, clock).PollAsync();
+        Assert.Equal(new[] { ("dareu:260d:1148", 70, true, "USB cable"), ("dareu:260d:1131", 69, false, "2.4 GHz receiver") }, s.Select(x => (x.Key, x.Level ?? -1, x.Charging, x.Via)).ToArray());
+        Assert.Equal([DareuKeyboardProvider.TogranRequest(0, 4, 0x07, 0x80)], cable.FeaturesSent);
+        Assert.Equal(["cable", "rx"], hid.Opened);
+    }
+
+    [Theory]
+    [InlineData(0x0046)] [InlineData(0x1150)]
+    public async Task A980ReceiverWithAnotherDeviceInItsSlotsShowsNothing(int other)
+    {
+        var clock = new BhFakeClock();
+        var rx = new BhScriptHid(clock, [SlotList((1, other))], [Battery(1, 0, 50)]);
+        var hid = new BhPathTransport(Layout(0x1131, "rx"), new Dictionary<string, IHidDevice> { ["rx"] = rx });
+        Assert.Empty(await new DareuKeyboardProvider(hid, clock).PollAsync());
+        Assert.Single(rx.FeaturesSent);
+    }
+
+    [Fact]
+    public async Task Ek75ReceiverDoesNotTakeAnA980InItsSlots()
+    {
+        var clock = new BhFakeClock();
+        var rx = new BhScriptHid(clock, [SlotList((1, 0x1148))], [Battery(1, 0, 50)]);
+        var hid = new BhPathTransport(Layout(0x0042, "rx"), new Dictionary<string, IHidDevice> { ["rx"] = rx });
+        Assert.Empty(await new DareuKeyboardProvider(hid, clock).PollAsync());
+        Assert.Single(rx.FeaturesSent);
+    }
+
     [Fact]
     public async Task TwoTogranCollectionsOnOneIdAreAmbiguousAndNotOpened()
     {

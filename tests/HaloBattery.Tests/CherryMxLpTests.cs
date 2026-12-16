@@ -104,9 +104,10 @@ public sealed class CherryMxLpTests
     public async Task SilentKeyboardWithoutAReadingAndOtherCherryIdsShowNothing()
     {
         var clock = new BhFakeClock();
-        var hid = new BhPathTransport([.. Layout(0x01b7, "rx"), .. Layout(0x01e4, "pixiu")],
-            new Dictionary<string, IHidDevice> { ["rx"] = new BhScriptHid(clock), ["pixiu"] = new BhScriptHid(clock, [Status()]) });
+        // 01E5 is a CHERRY id no row claims (the PIXIU 75, 01E4, used here before, is read since the BatteryTray port)
+        var hid = new BhPathTransport([.. Layout(0x01b7, "rx"), .. Layout(0x01e5, "other")],
+            new Dictionary<string, IHidDevice> { ["rx"] = new BhScriptHid(clock), ["other"] = new BhScriptHid(clock, [Status()]) });
         Assert.Empty(await new CherryProvider(hid, clock, new Caps()).PollAsync());
-        Assert.Equal(["rx"], hid.Opened);             // PIXIU 75 (01E4) is not read by BatteryHub either
+        Assert.Equal(["rx"], hid.Opened);
     }
 }

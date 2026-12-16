@@ -42,6 +42,9 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
     [InlineData(0xc547, "LIGHTSPEED")]
     [InlineData(0xc52b, "USB Receiver")]
     [InlineData(0xbeef, "Wireless Receiver")]
+    // BatteryTray logitech.rs @0d0cb99: any C5xx is a receiver, whatever its product string says.
+    [InlineData(0xc500, "Nano")]
+    [InlineData(0xc5ff, "Presenter")]
     public async Task ReceiverPollsAllSixSlotsAndEmptySlotsDoNotBecomeAsleep(int pid, string product)
     {
         var bus = Receiver(pid, product); bus.Models["long"][1] = G502();
@@ -50,6 +53,51 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
         Assert.Equal(("G502 LIGHTSPEED", 76, false, "mouse", "logitech:C15E09CD"), (status.Name, status.Level, status.Charging, status.Kind, status.Key));
         Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, bus.Writes.Where(item => item.Data[2] == 0 && item.Data[3] >> 4 == 1).Select(item => (int)item.Data[1]));
         Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("asleep")); Assert.Equal(bus.Opened.Count, bus.Closed);
+    }
+    // Just outside the C5xx range a device with a plain product string is a direct one: index 0xFF only.
+    [Theory]
+    [InlineData(0xc4ff)]
+    [InlineData(0xc600)]
+    public async Task IdsOutsideTheC5RangeWithoutAReceiverNameAreDirect(int pid)
+    {
+        var bus = new Bus(); bus.AddPair(pid, "cable", "Gaming Mouse"); bus.Models["cable-long"][255] = G502();
+        Assert.Equal(76, Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync()).Level);
+        Assert.All(bus.Writes, item => Assert.Equal(255, item.Data[1]));
+    }
+    // BatteryTray logitech.rs @0d0cb99: Logitech webcams (0800-09FF) lock up when asked, so they are never opened.
+    [Theory]
+    [InlineData(0x0800, false)]
+    [InlineData(0x09ff, false)]
+    [InlineData(0x07ff, true)]
+    [InlineData(0x0a00, true)]
+    public async Task WebcamIdsAreNeverOpened(int pid, bool read)
+    {
+        var bus = new Bus(); bus.AddPair(pid, "cam", "Logitech device"); bus.Models["cam-long"][255] = G502();
+        var statuses = await new LogitechProvider(bus, bus.Clock).PollAsync();
+        Assert.Equal(read ? 1 : 0, statuses.Count); Assert.Equal(read, bus.Opened.Count > 0);
+    }
+    // BatteryTray logitech.rs @0d0cb99: a directly connected HID++ 1.0 device answers on index 0x00; when 0xFF
+    // says "no device" (error 08) it is asked there. Before, such a device got no icon.
+    [Fact]
+    public async Task DirectDeviceWithNoDeviceAt255IsAskedOnIndexZero()
+    {
+        var bus = new Bus(); bus.AddPair(0xc077, "cable", "Gaming Mouse"); bus.Models["cable-long"][0] = new Model { Error = 1, Registers = { [0x0d] = [87, 0, 0x50] } };
+        var status = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync());
+        Assert.Equal(("logitech:c077:0", 87, true), (status.Key, status.Level, status.Charging));
+        Assert.Equal(new[] { 255, 0 }, bus.Writes.Where(item => item.Data[2] == 0 && item.Data[3] >> 4 == 1).Select(item => (int)item.Data[1]));
+    }
+    // Only "no device" moves the ask: a silent or switched-off 0xFF, a headset and the PRO X3 cable stay on 0xFF.
+    [Theory]
+    [InlineData(0xc077, "silent")]
+    [InlineData(0xc077, "off")]
+    [InlineData(0x0a66, "none")]
+    [InlineData(0xc0a9, "none")]
+    public async Task IndexZeroIsAskedOnlyAfterNoDeviceOnADirectNonHeadset(int pid, string at255)
+    {
+        var bus = new Bus(); bus.AddPair(pid, "cable", "Gaming Mouse"); bus.Models["cable-long"][0] = G502();
+        if (at255 != "none") bus.Models["cable-long"][255] = at255 == "silent" ? new Model { Silent = true } : new Model { Error = 9 };
+        Assert.Empty(await new LogitechProvider(bus, bus.Clock).PollAsync());
+        Assert.All(bus.Writes, item => Assert.Equal(255, item.Data[1]));
     }
     [Fact]
     public async Task DirectG502XPlusUses255AndKeepsStableIdOnCableWithChargingPreferredInEitherOrder()

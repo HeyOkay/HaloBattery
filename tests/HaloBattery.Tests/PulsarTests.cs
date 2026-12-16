@@ -18,8 +18,8 @@ public sealed class PulsarTests
         presence.InterfacePaths().Returns(new HashSet<string> { @"\\?\hid#vid_dead&pid_beef#fixture" }); var cache = new HidEnumerationCache(native, presence);
         Assert.Empty(await new PulsarProvider(cache, caps: caps).PollAsync()); Assert.Empty(native.ReceivedCalls()); Assert.Empty(caps.ReceivedCalls());
         // #575: the Sonix and B4 readers each enumerate 0x3710 before the ten vendor ids
-        // (BatteryHub ports added VGN 0x391d and HATOR 0x379a).
-        Assert.Equal(0, cache.NativeEnumerations); Assert.Equal(12, cache.AbsentSkips);
+        // (BatteryHub ports added VGN 0x391d and HATOR 0x379a, the BatteryTray port CHERRY 0x046a).
+        Assert.Equal(0, cache.NativeEnumerations); Assert.Equal(13, cache.AbsentSkips);
     }
     [Theory]
     [InlineData(null, 17, true)] [InlineData(17, 17, true)] [InlineData(16, 17, false)]
@@ -278,8 +278,8 @@ public sealed class PulsarTests
         });
         var t = new PulsarTestTransport(steps); var p = t.Provider(); await p.PollAsync(); var before = p.SnapshotState();
         Assert.NotEmpty(before.Last); Assert.NotEmpty(before.Models); Assert.NotEmpty(before.Aliases); Assert.NotEmpty(before.ViaCable); Assert.Equal(3, before.Caps.Count);
-        // The last vendor id enumerated (HATOR 0x379a since the BatteryHub ports).
-        using var cancel = new CancellationTokenSource(); t.AfterEnumerate = vid => { if (vid == 0x379a) cancel.Cancel(); };
+        // The last vendor id enumerated (CHERRY 0x046a since the BatteryTray port).
+        using var cancel = new CancellationTokenSource(); t.AfterEnumerate = vid => { if (vid == 0x046a) cancel.Cancel(); };
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => p.PollAsync(cancel.Token)); EqualState(before, p.SnapshotState()); t.Complete();
     }
 }

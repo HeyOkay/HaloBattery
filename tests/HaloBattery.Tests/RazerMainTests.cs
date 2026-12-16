@@ -42,6 +42,35 @@ public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.All(fixture.Mice["if0"].Requests, frame => { Assert.Equal(90, frame.Length); Assert.Equal(0x1f, frame[1]); Assert.Equal(7, frame[6]); Assert.Equal(frame[5] ^ frame[6] ^ frame[7], frame[88]); });
         Assert.Equal(new byte[] { 0x80, 0x84 }, fixture.Mice["if0"].Requests.Select(frame => frame[7]));
     }
+    // qu1ncky/BatteryTray razer_peripheral.rs @0d0cb99: ids the table didn't have. The product string carries no
+    // wireless word, so only the table admits them; the table's transaction id is the first one sent, and a
+    // keyboard is asked on its own interface before the other collection.
+    [Theory]
+    [InlineData(0x0095, "Razer Orochi V2", 0x1f, 0, "")]
+    [InlineData(0x00e0, "Razer Orochi V2", 0x1f, 0, "")]
+    [InlineData(0x00da, "Razer Cobra HyperSpeed", 0x1f, 0, "")]
+    [InlineData(0x00db, "Razer Cobra HyperSpeed", 0x1f, 0, "")]
+    [InlineData(0x00e7, "Razer Naga V3 Pro", 0x1f, 0, "")]
+    [InlineData(0x00e8, "Razer Naga V3 Pro", 0x1f, 3, "")]
+    [InlineData(0x00ea, "Razer Basilisk V4 HyperSpeed", 0x1f, 3, "")]
+    [InlineData(0x00eb, "Razer Basilisk V4 HyperSpeed", 0x1f, 3, "")]
+    [InlineData(0x00ef, "Razer DeathAdder V4 Pro", 0x1f, 0, "")]
+    [InlineData(0x00f0, "Razer DeathAdder V4 Pro", 0x1f, 0, "")]
+    [InlineData(0x02c2, "Razer Pro Type Ergo", 0x9f, 2, "keyboard")]
+    [InlineData(0x02c4, "Razer Pro Type Ergo", 0x1f, 3, "keyboard")]
+    [InlineData(0x02cd, "Razer Joro", 0x1f, 3, "keyboard")]
+    [InlineData(0x02d2, "Razer BlackWidow V4 Low-profile TKL HyperSpeed", 0x9f, 2, "keyboard")]
+    [InlineData(0x02d4, "Razer BlackWidow V4 Low-profile TKL HyperSpeed", 0x1f, 3, "keyboard")]
+    public async Task BatteryTrayIdsAreReadWithTheirTableTransactionIdAndInterface(int pid, string name, int tid, int iface, string kind)
+    {
+        var other = Entry((ushort)pid, "other", "Razer USB device", iface == 0 ? 1 : 0, 0xff00, 1);
+        var own = Entry((ushort)pid, "own", "Razer USB device", iface, 1, 2);
+        var fixture = new Fixture { Entries = kind.Length > 0 ? [other, own] : [own] };
+        fixture.Mice["own"] = new((byte)tid, 0x80, 1); fixture.Mice["other"] = new((byte)tid, 0x80, 1);
+        using var provider = new RazerProvider(fixture, fixture.Clock); var status = Assert.Single(await provider.PollAsync());
+        Assert.Equal((name, 50, true, kind, $"razer:{pid:x4}:000000000000"), (status.Name, status.Level.GetValueOrDefault(), status.Charging, status.Kind, status.Key));
+        Assert.Equal(new[] { (byte)tid, (byte)tid }, fixture.Mice["own"].Requests.Select(frame => frame[1])); Assert.Empty(fixture.Mice["other"].Requests);
+    }
     [Fact]
     public async Task TimeoutOnUnprovenPreferredTidStillWalksFallbacks()
     {
