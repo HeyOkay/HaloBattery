@@ -63,6 +63,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 
 | Device | Connection | Charging | Status | Notes |
 |---|---|---|---|---|
+| [AJAZZ AJ159 Apex](protocols.md#vortexseries-ignix-f3-pro-valkyrie-vk-m3-and-ajazz-aj159-apex-openmouse) | 8K receiver | Not reported | Unverified |  |
 | [AJAZZ AJ159 PRO](protocols.md#ajazz-aj159-pro) | 8K receiver | Not reported | Verified |  |
 | [AJAZZ AJ179 V2 MAX](protocols.md#ajazz-aj159-pro) | 2.4 GHz receiver | Reported | Verified |  |
 | [AM Infinity 8K (Angry Miao)](protocols.md#am-infinity-8k-angry-miao) | 2.4 GHz receiver | Not reported | Unverified |  |
@@ -226,7 +227,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Razer Viper V3 Pro SE](protocols.md#razer-wireless-mice-other-openrazer-models) | 2.4 GHz receiver; USB cable | Reported | Likely |  |
 | [Razer Viper V4 Pro](protocols.md#razer-wireless-mice-other-openrazer-models) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Razer wireless mice (other OpenRazer models)](protocols.md#razer-wireless-mice-other-openrazer-models) | 2.4 GHz receiver; supported USB cable | Reported | Likely |  |
-| [Redragon Invader Pro](protocols.md#fantech-helios-go-xd5-redragon-invader-pro) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Redragon Invader Pro](protocols.md#fantech-helios-go-xd5-redragon-invader-pro) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Redragon K1NG M999](protocols.md#evision-family-receivers) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Redragon M690 Pro / M602-KS (Sinowealth receiver)](protocols.md#sinowealth-receiver-redragon-m690-pro-and-m602-ks) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [Redragon M913 / M915RGB-WL (Areson family)](protocols.md#areson--redragon-m915-m913) | 2.4 GHz receiver | Reported | Unverified | Level uses 10% steps. |
@@ -250,12 +251,14 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Taidu TSG808](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Verified |  |
 | [Teevolution Terra Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 1K or 2.4 GHz receiver | Reported | Partial | 1K receiver level confirmed. |
 | [Thunderobot ML903](protocols.md#thunderobot-ml903-nearlink) | NearLink receiver | Not reported | Unverified |  |
+| [Valkyrie VK M3 / VK M3 Lite](protocols.md#vortexseries-ignix-f3-pro-valkyrie-vk-m3-and-ajazz-aj159-apex-openmouse) | 2.4 GHz receiver; USB cable | Not reported | Unverified | Named from the mouse's model code on the AJAZZ AJ179 V2 MAX receiver. |
 | [VAXEE E1 Wireless](protocols.md#vaxee-wireless-mice-3057) | 4K receiver | Reported | Verified |  |
 | [VAXEE wireless mice (other models)](protocols.md#vaxee-wireless-mice-3057) | 4K receiver; USB cable | Reported | Likely |  |
 | [VGN Da-family mice (Dragonfly MasterGT / Y2 / UFO / F1 SE / F2 Master)](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; not read over the cable |
 | [VGN Dragonfly 4K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 4K receiver; USB cable | Reported | Verified |  |
 | [VGN Dragonfly Turbo (3 Turbo / F1 V5 Turbo / 3 MINI Turbo / 3 RT+)](protocols.md#vgn-dragonfly-turbo-batteryhub-114) | 2.4 GHz receiver | Not reported | Unverified | Ported from BatteryHub |
 | [VGN F1 (1K receiver)](protocols.md#fantech-helios-go-xd5-redragon-invader-pro) | 1K receiver | Reported | Verified |  |
+| [VortexSeries IGNIX F3 Pro](protocols.md#vortexseries-ignix-f3-pro-valkyrie-vk-m3-and-ajazz-aj159-apex-openmouse) | USB cable | Reported | Unverified | Charging only; the cable shows no level. |
 | [VXE Dragonfly R1](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub |
 | [VXE R1 NK (USB cable)](protocols.md#vxe-r1-nk-cable-batteryhub-114) | USB cable | Reported | Unverified | Ported from BatteryHub; shares the dongle's entry |
 | [VXE R1 Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Likely |  |
