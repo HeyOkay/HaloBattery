@@ -61,6 +61,12 @@ public sealed class HidDeviceGroupDefinition
     public bool MergeByReplyIdentity { get; set; }
     public HidReplyIdentity[] ReplyIdentities { get; set; } = [];
     public HidEndpointRanking? Ranking { get; set; }
+    /// <summary>A collection is a candidate only while the same physical receiver (the same composite
+    /// USB device, with the same vendor id, product id and product string) also lists this other
+    /// collection. For a receiver id and product string shared by several boards, where a second vendor
+    /// collection tells one board layout from another (#816). When the transport can't say which
+    /// receiver the candidate or its sibling belongs to, the candidate is not asked.</summary>
+    public HidSiblingCollection? RequireSibling { get; set; }
     public bool RememberCableName { get; set; }
     public HidMissingPolicy OnSilence { get; set; } = HidMissingPolicy.Omit;
     public HidMissingPolicy OnNoIdentity { get; set; } = HidMissingPolicy.Omit;
@@ -91,6 +97,13 @@ public sealed class HidReplyIdentity
     public int? Model { get; set; }
     public required string Key { get; set; }
     public required string Name { get; set; }
+}
+
+public sealed class HidSiblingCollection
+{
+    public required int Page { get; set; }
+    public required int Usage { get; set; }
+    public int? Interface { get; set; }
 }
 
 public sealed class HidEndpointRanking
@@ -148,6 +161,9 @@ public sealed class HidExchangeDefinition
     public HidReadKind ReadKind { get; set; } = HidReadKind.GetFeature;
     public bool SetBlocking { get; set; }
     public int DrainMax { get; set; }
+    // #816: write the sent request, each reply's start and the outcome to Diagnostics (a test build
+    // for a reader nobody has confirmed yet; JSON readers are otherwise silent unless I/O fails).
+    public bool TraceReplies { get; set; }
     public int DrainTimeoutMs { get; set; }
     public bool MonotonicDeadline { get; set; }
     public HidDeadlineScope DeadlineScope { get; set; } = HidDeadlineScope.Attempt;

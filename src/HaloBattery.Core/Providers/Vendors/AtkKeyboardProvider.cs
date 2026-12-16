@@ -24,18 +24,23 @@ public sealed class AtkKeyboardProvider : IBackgroundDeviceProvider, IDisposable
     // Diagnostics (docs/protocols.md, "Delux M900 Pro and VGN N75 PRO"). Reading several needs per-receiver
     // activity, wake floors and state, and same-model receivers can't be paired with their own keyboard
     // collection by product string.
+    // #847: the Reccazr R66's receiver answers this exchange (04 01 00 1A .. 57 00 = 87 %, from its owner), but it
+    // reports only the generic product string "Wireless Gaming Keyboard", which other 320F:5088 boards can carry too.
+    // So that receiver keeps its own name on the icon (never "Reccazr R66"), gets its own key, and a receiver with a
+    // brand name is read before it (see PollCore), so a silent generic receiver can't take the one read slot.
+    public const string GenericReceiver = "Wireless Gaming Keyboard";
     public static IReadOnlyDictionary<string, string> ProductNames { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["ATK V75X 2.4G Dongle"] = "ATK V75X", ["VGN N75 PRO 2.4G Dongle"] = "VGN N75 PRO",
         ["VGN S99 2.4G Dongle"] = "VGN S99", ["VGN V98 PRO 2.4G Dongle"] = "VGN V98 PRO", ["VGN V98pro V2 2.4G Dongle"] = "VGN V98 PRO V2",
-        ["VGN VXE75 2.4G Dongle"] = "VGN VXE75", ["VGN VXE75 V2 2.4G Dongle"] = "VGN VXE75 V2", ["VXE V87 2.4G Dongle"] = "VXE V87"
+        ["VGN VXE75 2.4G Dongle"] = "VGN VXE75", ["VGN VXE75 V2 2.4G Dongle"] = "VGN VXE75 V2", ["VXE V87 2.4G Dongle"] = "VXE V87", [GenericReceiver] = GenericReceiver
     };
     public static IReadOnlyDictionary<string, string> ProductKeys { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["ATK V75X"] = "atk_keyboard:320f:5088", ["VGN N75 PRO"] = "atk_keyboard:320f:5088:vgn-n75-pro",
         ["VGN S99"] = "atk_keyboard:320f:5088:vgn-s99", ["VGN V98 PRO"] = "atk_keyboard:320f:5088:vgn-v98-pro",
         ["VGN V98 PRO V2"] = "atk_keyboard:320f:5088:vgn-v98-pro-v2", ["VGN VXE75"] = "atk_keyboard:320f:5088:vgn-vxe75",
-        ["VGN VXE75 V2"] = "atk_keyboard:320f:5088:vgn-vxe75-v2", ["VXE V87"] = "atk_keyboard:320f:5088:vxe-v87"
+        ["VGN VXE75 V2"] = "atk_keyboard:320f:5088:vgn-vxe75-v2", ["VXE V87"] = "atk_keyboard:320f:5088:vxe-v87", [GenericReceiver] = "atk_keyboard:320f:5088:wireless-gaming-keyboard"
     };
     private readonly IHidTransport transport;
     private readonly Func<double> monotonic;
@@ -143,7 +148,7 @@ public sealed class AtkKeyboardProvider : IBackgroundDeviceProvider, IDisposable
                 var answer = ReadCore(d.Path, token); token.ThrowIfCancellationRequested(); if (answer is null) return [IdleStatus(false)];
                 cached = answer; revision++; return [Status()];
             }
-            var receivers = Found(infos, 0x5088, ProductNames.Keys.ToArray());
+            var receivers = Found(infos, 0x5088, ProductNames.Keys.ToArray()).OrderBy(r => LabelOf(r) == GenericReceiver ? 1 : 0).ToArray();
             foreach (var d in receivers)
             {
                 string product = KeyboardReceiverIdentity.Strip(d.Product!);

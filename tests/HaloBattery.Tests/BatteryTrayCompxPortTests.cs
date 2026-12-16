@@ -143,9 +143,10 @@ public sealed class BatteryTrayCompxPortTests
 
     [Theory]
     // Ids BatteryTray lists that stay out: the VGN F2 cable (VGN's notes say these mice report
-    // nothing on the cable) and the G-Wolves HTX Ultra cable (gwolves.json reads 33E4:5618 with the
-    // 8K page exchange).
-    [InlineData(0x3554, 0xfb57)] [InlineData(0x33e4, 0x5618)]
+    // nothing on the cable). The G-Wolves HTX Ultra cable 33E4:5618 used to be pinned here too
+    // (gwolves.json reads it with the 8K page exchange); #842 reads it on its ff02:0002 control
+    // collection only (PulsarProvider.ControlOnlyPids), pinned in OpenMouseCompxPortTests.
+    [InlineData(0x3554, 0xfb57)]
     public async Task IdsLeftOutOnPurposeAreNeverOpened(int vid, int pid)
     {
         var steps = new List<HidReplayStep>(); Poll(steps, [Mouse(vid, pid), Info(vid, pid)]);
