@@ -19,7 +19,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 // reply only (RongyuanSlotMemory.Owner: the receiver it was last read from while listed, else the
 // first FFFF:0002 collection, interface 2 first), never another same-id receiver's, so its level,
 // path and name belong to one physical receiver. Its kept (greyed) level is dropped when the
-// receiver leaves an enumeration that worked.
+// receiver leaves an enumeration that worked. The receiver holding the mouse row is asked in every
+// poll it is listed, also when another same-id receiver answered the keyboard read first (one more
+// exchange); the keyboard row still comes from the first receiver that answers.
 public sealed class RoyuanProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x3151, ProductId = 0x4011, CablePid = 0x4015, EpomakerPid = 0x5038, EpomakerCablePid = 0x5030;
@@ -38,6 +40,7 @@ public sealed class RoyuanProvider : IDeviceProvider
     private readonly RongyuanSlotMemory mice = new();
     private byte[]? lastReply;
     private readonly Dictionary<string, byte[]> receiverReplies = new(StringComparer.Ordinal);   // this poll's last reply per receiver path
+    private readonly HashSet<string> askedReceivers = new(StringComparer.Ordinal);   // receiver paths queried for this id this poll
     public string Name => "royuan";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public RoyuanProvider(IHidTransport transport, IClock? clock = null, bool? nativeWriteErrorsAsNegative = null)
@@ -110,7 +113,8 @@ public sealed class RoyuanProvider : IDeviceProvider
             if (onCable) diagnostics.Add($"[ROYUAN] cable keyboard {cable:x4} is present");
             if (mine.Length > 0)
             {
-                receiverReplies.Clear(); output.Add(await PollReceiver(pid, mine, onCable, token).ConfigureAwait(false));
+                receiverReplies.Clear(); askedReceivers.Clear(); output.Add(await PollReceiver(pid, mine, onCable, token).ConfigureAwait(false));
+                await AskMouseHolder(pid, mine, token).ConfigureAwait(false);
                 if (MouseRow(pid, mine, token) is { } mouse) output.Add(mouse);
             }
             else
@@ -133,6 +137,7 @@ public sealed class RoyuanProvider : IDeviceProvider
         foreach (var d in mine.OrderBy(d => d.InterfaceNumber != 2))
         {
             diagnostics.Add($"[ROYUAN] pid={d.ProductId:x4} iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
+            askedReceivers.Add(Convert.ToHexString(d.Path));
             var got = await Query(d.Path, token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); if (lastReply is not null) receiverReplies[Convert.ToHexString(d.Path)] = lastReply; if (got is not { } reading) continue;
             if (onCable)
             {
@@ -148,6 +153,16 @@ public sealed class RoyuanProvider : IDeviceProvider
         }
         diagnostics.Add("  no 0xF7 answer");
         return onCable ? Status(pid, Kept(pid, token), true, true, true) : Status(pid, Kept(pid, token), false);
+    }
+    /// <summary>The receiver holding the mouse row is asked even when another same-id receiver answered
+    /// the keyboard read first (its keyboard level is not used), so a mouse on an attached receiver does
+    /// not go grey behind it. No kept mouse, or its receiver already asked: nothing more is sent.</summary>
+    private async Task AskMouseHolder(ushort pid, HidDeviceInfo[] mine, CancellationToken token)
+    {
+        var listed = mine.OrderBy(d => d.InterfaceNumber != 2).ToArray();
+        if (mice.Holder($"royuan:{pid:x4}:mouse", listed.Select(d => Convert.ToHexString(d.Path)).ToArray()) is not { } holder || !askedReceivers.Add(holder)) return;
+        diagnostics.Add($"[ROYUAN] pid={pid:x4}: asking the receiver that holds the mouse row");
+        await Query(listed.First(d => Convert.ToHexString(d.Path) == holder).Path, token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); if (lastReply is not null) receiverReplies[holder] = lastReply;
     }
     /// <summary>The 64-byte payload form gets its report-id byte back, so both forms index alike.</summary>
     private static byte[]? WithReportId(byte[]? r) => r is null ? null : r.Length >= 65 && r[0] == 0 ? r : r.Length >= 64 ? [0, .. r.AsSpan(0, 64)] : null;

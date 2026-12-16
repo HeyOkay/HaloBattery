@@ -656,7 +656,10 @@ receiver and follows the slot rules in
 receivers of the same id plugged in, the row belongs to the one it was last read from while that one
 is listed, otherwise to the first one listed; a mouse level in the other receiver's reply is not
 shown, so a level, the receiver it is kept for and the row's name always come from the same
-receiver. The keyboard row, its key, the request and the three attempts are unchanged. Unverified:
+receiver. The keyboard row comes from the first receiver that answers the keyboard read; when that
+is not the receiver holding the mouse row, the holder is still asked in the same poll (one more
+exchange, its keyboard level unused), so its mouse stays live. With no kept mouse nothing more is
+sent. The keyboard row, its key, the request and the three attempts are unchanged. Unverified:
 no mouse has been seen on these receivers.
 
 ### ROYUAN 2.4 GHz keyboards (3151:4011)
@@ -714,7 +717,8 @@ The same reply also holds the receiver's mouse slot. A mouse paired to the `4011
 receiver gets its own row (`royuan:<pid>:mouse`), read from the same reply under the slot rules in
 [Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots). With two
 receivers of the same id, the mouse row is read only from one receiver's own reply, picked as in
-the MonsGeek section above. The keyboard row, its key, its cable handling, the request and the
+the MonsGeek section above, and its holder is asked in every poll as described there. The keyboard
+row, its key, its cable handling, the request and the
 three attempts are unchanged. Unverified: no mouse has been seen on these receivers.
 
 ### Inphic and Attack Shark mice (1D57 receivers)

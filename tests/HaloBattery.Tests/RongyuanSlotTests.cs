@@ -153,15 +153,33 @@ public sealed class RongyuanSlotTests
         Assert.Equal(new[] { ("monsgeek:5026", "Beta Board", (int?)40, true), ("monsgeek:5026:mouse", "Alpha Board (mouse)", (int?)66, true) }, rows.Select(r => (r.Key, r.Name, r.Level, r.Online))); t.Complete();
     }
 
-    [Fact]
-    public async Task MonsgeekMouseStaysWithItsReceiverWhenTheListOrderChanges()
+    // A's mouse was read. Next poll B answers the keyboard read while A stays attached: listed
+    // first, B answers and A is still asked for its mouse (one more exchange); listed second, A is
+    // asked first anyway (its keyboard is off, three attempts) and B then answers. Either way the
+    // keyboard row is B's and the mouse row is A's live level, also past the five-minute hold.
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public async Task MonsgeekMouseOwnerIsStillAskedWhenAnotherReceiverAnswersTheKeyboardFirst(bool bFirst)
     {
-        // A's mouse was read; next poll B is listed first and answers the keyboard read (A is not
-        // asked). The mouse row is still A's kept level under A's name, not B's empty slot.
         var a = KT.Info(0x3151, 0x5026, "a", product: "Alpha Board"); var b = KT.Info(0x3151, 0x5026, "b", product: "Beta Board"); var s = new List<HidReplayStep> { KT.Enum(0x3151, a, b) }; KT.F7Query(s, a, Mg(54, 76, 0, 0, 3));
+        if (bFirst) { s.Add(KT.Enum(0x3151, b, a)); KT.F7Query(s, b, Mg(40, 0, 0, 1, 1)); KT.F7Query(s, a, Mg(54, 71, 0, 0, 3)); }
+        else { s.Add(KT.Enum(0x3151, a, b)); Thrice(s, a, Mg(0, 71, 1, 0, 2), false); KT.F7Query(s, b, Mg(40, 0, 0, 1, 1)); }
+        s.Add(KT.Enum(0x3151, b, a)); KT.F7Query(s, b, Mg(41, 0, 0, 1, 1)); KT.F7Query(s, a, Mg(54, 72, 0, 0, 3));
+        var t = new KeyboardTransactionsTransport(s); t.Clock.AdvanceDelays = false; var p = new MonsgeekProvider(t, t.Clock); Assert.Equal(76, (await p.PollAsync())[1].Level);
+        Assert.Equal(new[] { ("monsgeek:5026", "Beta Board", (int?)40, true), ("monsgeek:5026:mouse", "Alpha Board (mouse)", (int?)71, true) }, (await p.PollAsync()).Select(r => (r.Key, r.Name, r.Level, r.Online)));
+        t.Clock.Milliseconds = 300000;
+        Assert.Equal(new[] { ("monsgeek:5026", "Beta Board", (int?)41, true), ("monsgeek:5026:mouse", "Alpha Board (mouse)", (int?)72, true) }, (await p.PollAsync()).Select(r => (r.Key, r.Name, r.Level, r.Online))); t.Complete();
+    }
+
+    // No receiver holds a mouse row: once B answers the keyboard, A (listed, asked before, never a
+    // mouse) gets no extra request.
+    [Fact]
+    public async Task MonsgeekWithoutAMouseOwnerSendsNoExtraRequest()
+    {
+        var a = KT.Info(0x3151, 0x5026, "a"); var b = KT.Info(0x3151, 0x5026, "b"); var s = new List<HidReplayStep> { KT.Enum(0x3151, a, b) }; KT.F7Query(s, a, Mg(54, 0, 0, 1, 1));
         s.Add(KT.Enum(0x3151, b, a)); KT.F7Query(s, b, Mg(40, 0, 0, 1, 1));
-        var t = new KeyboardTransactionsTransport(s); var p = new MonsgeekProvider(t, t.Clock); Assert.Equal(76, (await p.PollAsync())[1].Level);
-        var rows = await p.PollAsync(); Assert.Equal(("monsgeek:5026:mouse", "Alpha Board (mouse)", (int?)76, false), (rows[1].Key, rows[1].Name, rows[1].Level, rows[1].Online)); t.Complete();
+        var t = new KeyboardTransactionsTransport(s); var p = new MonsgeekProvider(t, t.Clock); Assert.Equal("monsgeek:5026", Assert.Single(await p.PollAsync()).Key);
+        var row = Assert.Single(await p.PollAsync()); Assert.Equal(("monsgeek:5026", (int?)40, true), (row.Key, row.Level, row.Online)); t.Complete();
     }
 
     [Fact]
@@ -182,13 +200,27 @@ public sealed class RongyuanSlotTests
         Assert.Equal(new[] { ("royuan:4011", (int?)40, true), ("royuan:4011:mouse", (int?)60, true) }, rows.Select(r => (r.Key, r.Level, r.Online))); Assert.Equal("Alpha Board (mouse)", rows[1].Name); t.Complete();
     }
 
-    [Fact]
-    public async Task RoyuanMouseStaysWithItsReceiverWhenTheListOrderChanges()
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public async Task RoyuanMouseOwnerIsStillAskedWhenAnotherReceiverAnswersTheKeyboardFirst(bool bFirst)
     {
         var a = KT.Info(0x3151, 0x4011, "a", product: "Alpha Board"); var b = KT.Info(0x3151, 0x4011, "b", product: "Beta Board"); var s = new List<HidReplayStep> { KT.Enum(0x3151, a, b) }; KT.F7Query(s, a, Ry(80, 76, 0, 0, 3), true);
+        if (bFirst) { s.Add(KT.Enum(0x3151, b, a)); KT.F7Query(s, b, Ry(40, 0, 0, 1, 1), true); KT.F7Query(s, a, Ry(80, 71, 0, 0, 3), true); }
+        else { s.Add(KT.Enum(0x3151, a, b)); Thrice(s, a, Ry(0, 71, 1, 0, 2), true); KT.F7Query(s, b, Ry(40, 0, 0, 1, 1), true); }
+        s.Add(KT.Enum(0x3151, b, a)); KT.F7Query(s, b, Ry(41, 0, 0, 1, 1), true); KT.F7Query(s, a, Ry(80, 72, 0, 0, 3), true);
+        var t = new KeyboardTransactionsTransport(s); t.Clock.AdvanceDelays = false; var p = new RoyuanProvider(t, t.Clock); Assert.Equal(76, (await p.PollAsync())[1].Level);
+        var rows = await p.PollAsync(); Assert.Equal(new[] { ("royuan:4011", (int?)40, true), ("royuan:4011:mouse", (int?)71, true) }, rows.Select(r => (r.Key, r.Level, r.Online))); Assert.Equal("Alpha Board (mouse)", rows[1].Name);
+        t.Clock.Milliseconds = 300000;
+        rows = await p.PollAsync(); Assert.Equal(new[] { ("royuan:4011", (int?)41, true), ("royuan:4011:mouse", (int?)72, true) }, rows.Select(r => (r.Key, r.Level, r.Online))); Assert.Equal("Alpha Board (mouse)", rows[1].Name); t.Complete();
+    }
+
+    [Fact]
+    public async Task RoyuanWithoutAMouseOwnerSendsNoExtraRequest()
+    {
+        var a = KT.Info(0x3151, 0x4011, "a"); var b = KT.Info(0x3151, 0x4011, "b"); var s = new List<HidReplayStep> { KT.Enum(0x3151, a, b) }; KT.F7Query(s, a, Ry(80, 0, 0, 1, 1), true);
         s.Add(KT.Enum(0x3151, b, a)); KT.F7Query(s, b, Ry(40, 0, 0, 1, 1), true);
-        var t = new KeyboardTransactionsTransport(s); var p = new RoyuanProvider(t, t.Clock); Assert.Equal(76, (await p.PollAsync())[1].Level);
-        var rows = await p.PollAsync(); Assert.Equal(("royuan:4011:mouse", "Alpha Board (mouse)", (int?)76, false), (rows[1].Key, rows[1].Name, rows[1].Level, rows[1].Online)); t.Complete();
+        var t = new KeyboardTransactionsTransport(s); var p = new RoyuanProvider(t, t.Clock); Assert.Equal("royuan:4011", Assert.Single(await p.PollAsync()).Key);
+        var row = Assert.Single(await p.PollAsync()); Assert.Equal(("royuan:4011", (int?)40, true), (row.Key, row.Level, row.Online)); t.Complete();
     }
 
     // AJAZZ alternate path: report 05, [0] = 5.

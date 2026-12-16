@@ -72,7 +72,12 @@ public sealed class RongyuanSlotMemory
     /// <paramref name="key"/> when several same-id receivers are listed: the one its kept sample came
     /// from while that one is still listed, else the first listed. A level read from another
     /// receiver's reply is never stored under this one's path.</summary>
-    public string Owner(string key, IReadOnlyList<string> receivers) => seen.TryGetValue(key, out var kept) && receivers.Contains(kept.Receiver) ? kept.Receiver : receivers[0];
+    public string Owner(string key, IReadOnlyList<string> receivers) => Holder(key, receivers) ?? receivers[0];
+
+    /// <summary>The listed receiver the row's kept sample came from, or null (no sample, or its
+    /// receiver is not listed). The readers ask this receiver in every poll even when another
+    /// same-id receiver already answered the other slot, so its level stays live.</summary>
+    public string? Holder(string key, IReadOnlyList<string> receivers) => seen.TryGetValue(key, out var kept) && receivers.Contains(kept.Receiver) ? kept.Receiver : null;
 
     /// <param name="receiver">The receiver collection's path this poll read (or would have read).</param>
     /// <param name="now">Read only when needed (a live level, or a slot seen before on this receiver).</param>
