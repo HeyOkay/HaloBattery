@@ -40,6 +40,11 @@ public sealed class PollingCoordinator : IDisposable
         // halo/polling.py _Slot.refresh_interval/refresh_due (#604): optional targeted refresh.
         public double? RefreshInterval;
         public double RefreshDue;
+        // #816: a forced pass found every ordinary lease taken. The slot stays forced until it is
+        // admitted (by any pass, forced or not), so a freed lease starts it even before it is due,
+        // without forcing the other slots again. No other path clears it: turning the provider off
+        // or on, RequestRefresh and Resume all set Due = 0, which makes the slot due anyway.
+        public bool ForcePending;
     }
     private sealed class BackgroundSession(CancellationTokenSource cancellation, long epoch, long admissionVersion)
     {
@@ -71,6 +76,11 @@ public sealed class PollingCoordinator : IDisposable
     private bool _refreshEnabled = true;
     private long _epoch;
     private long _revision;
+    // #816: a reader skipped only because every lease was taken is admitted as soon as one frees,
+    // not at the caller's next pump; the tray pumps once a second, which capped polling at
+    // _maxConcurrentReaders reads per second and starved the readers registered last.
+    private bool _deferredForCapacity;
+    private CancellationToken _pumpToken;
     private IReadOnlyList<ProviderDiagnostics> _diagnostics = [];
     public event Action<PollSnapshot>? Updated;
     // Explicit QA snapshot: one identity per actual registry slot, including repeated family names.
@@ -212,19 +222,27 @@ public sealed class PollingCoordinator : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             cancellationToken.ThrowIfCancellationRequested();
             if (_suspended) return SnapshotLocked();
-            foreach (Slot slot in _slots)
+            _pumpToken = cancellationToken;
+            _deferredForCapacity = false;
+            // #816: readers a forced pass left waiting for a lease first, then most overdue first
+            // (registry order among equals), so a full set of leases can only delay a reader, never
+            // skip the same readers on every pump.
+            foreach (Slot slot in _slots.OrderBy(slot => !slot.ForcePending).ThenBy(AdmissionDueLocked))
             {
                 if (!slot.Enabled) continue;
                 if (force && slot.Failures == 0 && slot.Background is { Accepting: true } && slot.Registration.Provider is IBackgroundDeviceProvider active)
                     SignalRefresh(active);
-                if (slot.Operation is not null || (Now < slot.Due && !RefreshDueLocked(slot) && (!force || slot.Failures > 0))) continue;
+                bool forced = force || slot.ForcePending;
+                if (slot.Operation is not null || (Now < slot.Due && !RefreshDueLocked(slot) && (!forced || slot.Failures > 0))) continue;
                 if (_slots.Any(other => !ReferenceEquals(other, slot) && other.Operation is not null &&
                     (SameReceiver(slot, other) || Conflict(slot.Registration.Provider.Name, other.Registration.Provider.Name)))) continue;
                 bool watch = slot.Registration.Provider is IBackgroundDeviceProvider && slot.Failures < 3;
                 // Long-lived watches have independent slot leases. Bound ordinary readers,
                 // including timed-out native calls, without queuing work behind a stuck call.
-                // The next pump admits deferred slots; their deadlines start on admission.
-                if (!watch && _slots.Count(other => other.Operation is not null && other.Background is null) >= _maxConcurrentReaders) continue;
+                // A freed lease admits deferred slots at once (RetireAsync); deadlines start on admission.
+                if (!watch && _slots.Count(other => other.Operation is not null && other.Background is null) >= _maxConcurrentReaders)
+                { _deferredForCapacity = true; slot.ForcePending |= force; continue; }
+                slot.ForcePending = false;
                 slot.Cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 if (watch && slot.Registration.Provider is IBackgroundDeviceProvider background)
                 {
@@ -255,6 +273,8 @@ public sealed class PollingCoordinator : IDisposable
     // interval has passed since its last successful poll, never while one is in flight (the
     // caller already skips running slots), never while refresh is off (quiet) or the provider
     // is disabled, and never ahead of a failure backoff.
+    private double AdmissionDueLocked(Slot slot) => RefreshDueLocked(slot) ? Math.Min(slot.Due, slot.RefreshDue) : slot.Due;
+
     private bool RefreshDueLocked(Slot slot) => _refreshEnabled && slot.Failures == 0 &&
         slot.RefreshInterval is not null && Now >= slot.RefreshDue;
 
@@ -327,11 +347,25 @@ public sealed class PollingCoordinator : IDisposable
     private async Task RetireAsync(Slot slot, Task operation, CancellationTokenSource cancellation)
     {
         try { await operation.ConfigureAwait(false); } catch (Exception) { /* observed above, or deliberately discarded late result */ }
+        bool admitMore;
+        CancellationToken token;
         lock (_gate)
         {
             if (ReferenceEquals(slot.Operation, operation)) { slot.Operation = null; slot.Cancellation = null; }
+            // Disposed or suspended: PollOnceAsync admits nothing. Only ordinary leases retire here.
+            admitMore = _deferredForCapacity;
+            token = _pumpToken;
         }
         cancellation.Dispose();
+        // #816: a lease just freed while due readers waited for one: admit them now. The pass is
+        // not forced; a slot a forced pass deferred carries its own ForcePending.
+        if (admitMore && !token.IsCancellationRequested) _ = AdmitDeferredAsync(token);
+    }
+
+    private async Task AdmitDeferredAsync(CancellationToken token)
+    {
+        try { await PollOnceAsync(cancellationToken: token).ConfigureAwait(false); }
+        catch (Exception) { /* disposed, cancelled or a provider failure already recorded on its slot */ }
     }
 
     private static DeviceStatus[] Prepare(IDeviceProvider provider, IReadOnlyList<DeviceStatus>? result, bool checkHealth = true)
