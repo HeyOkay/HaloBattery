@@ -49,9 +49,9 @@ public sealed class PollStarvationTests
 
     // A pump that leaves a gated reader running is not awaited: PollOnceAsync waits for its reads,
     // and a gated read would end only at the 20 s timeout (real time) and count as a failure.
-    private static async Task Pump(PollingCoordinator coordinator, Func<int> total, bool force = false)
+    private static async Task Pump(PollingCoordinator coordinator, Func<int> total, bool force = false, CancellationToken token = default)
     {
-        _ = coordinator.PollOnceAsync(force);
+        _ = coordinator.PollOnceAsync(force, token);
         await Settle(total);
     }
 
@@ -168,6 +168,90 @@ public sealed class PollStarvationTests
         time.Advance(15);
         await Pump(coordinator, Total);
         Assert.Equal((3, 3), (a.Calls, b.Calls));                // and the ordinary interval goes on
+    }
+
+    // Review of #837: the deferred force kept only a bool, so a force whose caller had cancelled it
+    // still started b before it was due, under the next ordinary pump's token. 1 lease, a and b
+    // polled; a cancellable force runs a and leaves b waiting; the force is cancelled while a runs.
+    private static async Task<(Reader a, Reader b, PollingCoordinator coordinator, Func<int> total)> TwoReadersPolledOnce(Time time)
+    {
+        Reader a = new("a") { Gate = new() }, b = new("b");
+        var coordinator = new PollingCoordinator(new[] { a, b }.Select(r => new PollRegistration(r, TimeSpan.FromSeconds(15))), time, maxConcurrentReaders: 1);
+        int Total() => a.Calls + b.Calls;
+        await Pump(coordinator, Total);                          // a takes the lease, b waits
+        a.Gate.SetResult([]); a.Gate = new();                    // b starts on the freed lease
+        await Settle(Total);
+        Assert.Equal((1, 1), (a.Calls, b.Calls));                // both next due at t+15
+        return (a, b, coordinator, Total);
+    }
+
+    [Fact]
+    public async Task ACancelledForcedRefreshNoLongerStartsTheReaderItLeftWaiting()
+    {
+        var time = new Time();
+        var (a, b, coordinator, total) = await TwoReadersPolledOnce(time);
+        using var owned = coordinator;
+        using var force = new CancellationTokenSource();
+
+        await Pump(coordinator, total, force: true, force.Token); // before either is due: a runs, b waits
+        Assert.Equal((2, 1), (a.Calls, b.Calls));
+        force.Cancel();                                          // the caller cancels while a is in flight
+        await Settle(total);
+        await Pump(coordinator, total);                          // an ordinary pump with its own token
+        Assert.Equal((2, 1), (a.Calls, b.Calls));
+
+        a.Gate!.SetResult([]);                                   // a's lease frees; the clock has not moved
+        await Settle(total);
+        Assert.Equal((2, 1), (a.Calls, b.Calls));                // b is not due and no longer forced
+        await Pump(coordinator, total);
+        Assert.Equal((2, 1), (a.Calls, b.Calls));
+
+        time.Advance(15);
+        await Pump(coordinator, total);
+        Assert.Equal((3, 2), (a.Calls, b.Calls));                // b keeps its ordinary interval
+    }
+
+    [Fact]
+    public async Task AForcedRefreshCancelledAfterTheNextPumpDoesNotStartTheReaderItLeftWaiting()
+    {
+        var time = new Time();
+        var (a, b, coordinator, total) = await TwoReadersPolledOnce(time);
+        using var owned = coordinator;
+        using var force = new CancellationTokenSource();
+
+        await Pump(coordinator, total, force: true, force.Token);
+        await Pump(coordinator, total);                          // b, still forced, waits again: the refill is armed
+        Assert.Equal((2, 1), (a.Calls, b.Calls));
+        force.Cancel();                                          // cancelled before the lease frees
+        await Settle(total);
+
+        a.Gate!.SetResult([]);                                   // the refill runs under the ordinary token
+        await Settle(total);
+        Assert.Equal((2, 1), (a.Calls, b.Calls));                // and finds the force cancelled
+    }
+
+    [Fact]
+    public async Task ALiveForcedRefreshStillStartsTheReaderWhenALaterForceIsCancelled()
+    {
+        var time = new Time();
+        var (a, b, coordinator, total) = await TwoReadersPolledOnce(time);
+        using var owned = coordinator;
+        using var first = new CancellationTokenSource();
+        using var second = new CancellationTokenSource();
+
+        await Pump(coordinator, total, force: true, first.Token); // a runs, b waits
+        await Pump(coordinator, total, force: true, second.Token); // a still runs, b waits again
+        Assert.Equal((2, 1), (a.Calls, b.Calls));
+        second.Cancel();                                         // the first force is still live
+        await Settle(total);
+        await Pump(coordinator, total);                          // the ordinary pump arms the refill
+        Assert.Equal((2, 1), (a.Calls, b.Calls));
+
+        a.Gate!.SetResult([]);
+        await Settle(total);
+        Assert.Equal((2, 2), (a.Calls, b.Calls));                // b is read on the freed lease, before it is due
+        await Pump(coordinator, total);
+        Assert.Equal((2, 2), (a.Calls, b.Calls));                // the force was used up
     }
 
     [Fact]
