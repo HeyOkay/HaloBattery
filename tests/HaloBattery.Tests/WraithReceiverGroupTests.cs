@@ -36,13 +36,15 @@ public sealed class WraithReceiverGroupTests
         public VendorMouseQueryClock Clock { get; } = new() { TimeProbeStepMilliseconds = 1 };
         public VendorMouseQueryCaps Caps { get; } = new();
         public List<Mouse> Plugged { get; } = [];
+        // A poll where Windows' device tree lookup fails (ConfigMgr error): every USB device is unknown.
+        public bool ParentsFail { get; set; }
         public void Plug(params Mouse[] mice)
         {
             Plugged.Clear(); Plugged.AddRange(mice);
             foreach (var m in mice) { m.Asked = false; Caps.Set(m.Feature, feature: 9); Caps.Set(m.Input, input: 9); }
         }
         public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0) => Plugged.SelectMany(m => new[] { m.Feature, m.Input }).ToArray();
-        public string? PhysicalParentOf(byte[] path) =>
+        public string? PhysicalParentOf(byte[] path) => ParentsFail ? null :
             Plugged.FirstOrDefault(m => m.Feature.Path.AsSpan().SequenceEqual(path) || m.Input.Path.AsSpan().SequenceEqual(path))?.Parent;
         public IHidDevice OpenPath(byte[] path)
         {
@@ -173,6 +175,89 @@ public sealed class WraithReceiverGroupTests
         Assert.Equal([("wraithw1:522c", (int?)44)], (await Poll(p)).Select(r => (r.Key, r.Level)));
         bench.Plug(b, a);
         Assert.Equal([("wraithw1:522c", (int?)44), ("wraithw1:522c:6&1f2e&0&2", (int?)61)], (await Poll(p)).Select(r => (r.Key, r.Level)));
+    }
+
+    // Follow-up review on #842: the USB device lookup failing for one poll renamed both receivers to their HID
+    // instance, so the second one's key (and here the first one's too: its holder name was gone) changed for that
+    // poll and its icon settings and history detached. Each keeps the key it was first read under.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TwoReceiversOfOneFamilyKeepTheirKeysWhenTheUsbDeviceLookupFailsForAPoll(bool reversed)
+    {
+        var bench = new Bench(); var p = new WraithProvider(bench, bench.Clock, bench.Caps);
+        var a = WraithFreestyle("7&aaaa1111&0", 44, parent: ParentA); var b = WraithFreestyle("7&bbbb2222&0", 61, parent: ParentB);
+        if (reversed) bench.Plug(b, a); else bench.Plug(a, b);
+        foreach (bool fails in new[] { false, true, false })
+        {
+            bench.ParentsFail = fails;
+            Assert.Equal([("wraithw1:522c", (int?)44), ("wraithw1:522c:6&5d6e&0&4", (int?)61)], (await Poll(p)).Select(r => (r.Key, r.Level)));
+        }
+    }
+
+    // A receiver first read while its USB device was unknown keeps its HID instance name once the lookup works.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TwoReceiversFirstReadWithAnUnknownUsbDeviceKeepTheirKeysOnceItIsKnown(bool reversed)
+    {
+        var bench = new Bench(); var p = new WraithProvider(bench, bench.Clock, bench.Caps);
+        var a = WraithFreestyle("7&aaaa1111&0", 44, parent: ParentB); var b = WraithFreestyle("7&bbbb2222&0", 61, parent: ParentA);
+        if (reversed) bench.Plug(b, a); else bench.Plug(a, b);
+        foreach (bool fails in new[] { true, false, true, false })
+        {
+            bench.ParentsFail = fails;
+            Assert.Equal([("wraithw1:522c", (int?)44), ("wraithw1:522c:7&bbbb2222&0", (int?)61)], (await Poll(p)).Select(r => (r.Key, r.Level)));
+        }
+    }
+
+    // The remembered name only names groups; it never joins. On the poll where the lookup fails, the split Wraith's
+    // two interfaces stay apart (its name, no level) under its usual key, and its level returns with the lookup.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARememberedNameNeverJoinsInterfacesWhileTheUsbDeviceIsUnknown(bool reversed)
+    {
+        var bench = new Bench(); var p = new WraithProvider(bench, bench.Clock, bench.Caps);
+        var split = SplitWraith(ParentA); var other = WraithFreestyle("7&bbbb2222&0", 61, iface: 2, parent: ParentB);
+        if (reversed) bench.Plug(other, split); else bench.Plug(split, other);
+        foreach (bool fails in new[] { false, true, false })
+        {
+            bench.ParentsFail = fails;
+            Assert.Equal([("wraithw1:522c", fails ? null : (int?)44, !fails), ("wraithw1:522c:6&5d6e&0&4", (int?)61, false)],
+                (await Poll(p)).Select(r => (r.Key, r.Level, r.Charging)));
+        }
+    }
+
+    // Both interfaces of one receiver answer on their own while its USB device is unknown: they share its key, so
+    // they make one icon, and the half that read a level is shown whichever is listed first.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HalvesOfOneReceiverReadApartShowOneIconWithTheLevel(bool reversed)
+    {
+        var bench = new Bench(); var p = new WraithProvider(bench, bench.Clock, bench.Caps);
+        var silent = new Mouse("7&aaaa1111&0", FreestyleIdentity, [9, 0xff], featureInterface: 1, inputInterface: 1, parent: ParentA);
+        var pushing = new Mouse("7&cccc3333&0", FreestyleIdentity, [9, 44], inUse: true, featureInterface: 2, inputInterface: 2, parent: ParentA);
+        if (reversed) bench.Plug(pushing, silent); else bench.Plug(silent, pushing);
+        foreach (bool fails in new[] { false, true, false })
+        {
+            bench.ParentsFail = fails;
+            Assert.Equal([("wraithw1:522c", (int?)44)], (await Poll(p)).Select(r => (r.Key, r.Level)));
+        }
+    }
+
+    // Names are kept only while the collections stay listed: an unplugged receiver's paths are forgotten.
+    [Fact]
+    public async Task AnUnpluggedReceiversCollectionsAreForgotten()
+    {
+        var bench = new Bench(); var p = new WraithProvider(bench, bench.Clock, bench.Caps);
+        var a = WraithFreestyle("7&aaaa1111&0", 44, parent: ParentA); var b = WraithFreestyle("7&bbbb2222&0", 61, parent: ParentB);
+        bench.Plug(a, b); await Poll(p);
+        Assert.Equal(4, p.RememberedPaths);
+        bench.Plug(a);
+        Assert.Equal([("wraithw1:522c", (int?)44)], (await Poll(p)).Select(r => (r.Key, r.Level)));
+        Assert.Equal(2, p.RememberedPaths);
     }
 
     [Theory]

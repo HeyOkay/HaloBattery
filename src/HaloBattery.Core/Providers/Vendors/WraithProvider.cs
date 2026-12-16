@@ -31,6 +31,10 @@ public sealed class WraithProvider : IDeviceProvider
     // so a cancelled poll never changes them.
     private readonly Dictionary<string, string> plainHolders = new(StringComparer.Ordinal);
     private readonly HashSet<(string Key, string Receiver)> suffixed = [];
+    // The receiver name a collection's group was read under, by HID path, kept while the path stays enumerated (see
+    // NameOf). It only names groups; it never joins collections.
+    private readonly Dictionary<string, string> receiverOfPath = new(StringComparer.Ordinal);
+    internal int RememberedPaths => receiverOfPath.Count;
     public string Name => "wraith";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public WraithProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null)
@@ -158,7 +162,8 @@ public sealed class WraithProvider : IDeviceProvider
     /// interface whose USB device is unknown stays a group of its own, so one receiver's identity never labels
     /// another's status; a device spreading its collections over two interfaces then shows its name without a
     /// level rather than a guessed one. A group is named by its USB device's instance (the last part of the id:
-    /// serial number or port), else by its HID instance; KeyOf, not this order, decides the keys.</summary>
+    /// serial number or port), else by its HID instance, unless its collections already have a name (NameOf); KeyOf,
+    /// not this order, decides the keys.</summary>
     private List<ReceiverGroup> ReceiverGroups(IEnumerable<HidDeviceInfo> ff05, CancellationToken token)
     {
         var groups = new List<ReceiverGroup>();
@@ -174,7 +179,21 @@ public sealed class WraithProvider : IDeviceProvider
             { same.Members.AddRange(instance); continue; }
             groups.Add(new(parent is null ? instance.Key : parent[(parent.LastIndexOf('\\') + 1)..].ToLowerInvariant(), parent, [.. instance]));
         }
-        return groups;
+        return groups.Select(NameOf).ToList();
+    }
+    private static string PathText(byte[] path) => System.Text.Encoding.Latin1.GetString(path);
+    /// <summary>Follow-up review on #842: a receiver keeps the name it was first read under while its collections stay
+    /// enumerated. Otherwise a USB device lookup that fails for one poll renamed it from its USB instance to its HID
+    /// instance, and a second receiver of a family (whose key carries the name) moved to another key and lost its icon
+    /// settings and history for that poll. The name is looked up per group after grouping, so a remembered name never
+    /// joins interfaces whose USB device is unknown; the halves of a receiver split that way share its name, and Poll
+    /// keeps one row per key. Two remembered names in one group (a receiver first read as two halves) resolve to the
+    /// ordinally first, never by list order.</summary>
+    private ReceiverGroup NameOf(ReceiverGroup group)
+    {
+        string? known = group.Members.Select(d => receiverOfPath.GetValueOrDefault(PathText(d.Path))).OfType<string>().Order(StringComparer.Ordinal).FirstOrDefault();
+        if (known is null || known == group.Receiver) return group;
+        diagnostics.Add($"  receiver {group.Receiver}: keeps its earlier name {known}"); return group with { Receiver = known };
     }
     // Keys follow the receiver, never its place in the list (review on #842, same rule as the Stinger 2 on #788):
     // per icon key one receiver holds the plain key, so a single device keeps the key it always had, and every other
@@ -197,7 +216,7 @@ public sealed class WraithProvider : IDeviceProvider
     {
         diagnostics.Clear(); token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(VendorId); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
-        token.ThrowIfCancellationRequested(); var read = new List<(ushort Pid, string Receiver, int Model, (int Level, bool Charging)? Got)>(); var lengths = HidReportLengthLookup.For(caps);
+        token.ThrowIfCancellationRequested(); var read = new List<(ushort Pid, string Receiver, IReadOnlyList<HidDeviceInfo> Members, int Model, (int Level, bool Charging)? Got)>(); var lengths = HidReportLengthLookup.For(caps);
         foreach (ushort pid in Pids)
         {
             var entries = infos.Where(d => d.ProductId == pid).ToArray();
@@ -211,7 +230,7 @@ public sealed class WraithProvider : IDeviceProvider
             if (receivers.Count == 1)
             {
                 if (Probe(colls, token) is not int model) continue;
-                models[pid] = model; read.Add((pid, receivers[0].Receiver, model, await ReadStatus(entries, colls, pid == Cable, token).ConfigureAwait(false)));
+                models[pid] = model; read.Add((pid, receivers[0].Receiver, receivers[0].Members, model, await ReadStatus(entries, colls, pid == Cable, token).ConfigureAwait(false)));
                 continue;
             }
             diagnostics.Add($"pid {pid:x4}: {receivers.Count} receivers, each read on its own");
@@ -222,14 +241,24 @@ public sealed class WraithProvider : IDeviceProvider
                 if (own.Length == 0) continue;
                 diagnostics.Add($"  receiver {receiver.Receiver}");
                 if (Probe(own, token) is not int model) continue;
-                models[pid] = model; read.Add((pid, receiver.Receiver, model, await ReadStatus(receiver.Members, own, pid == Cable, token).ConfigureAwait(false)));
+                models[pid] = model; read.Add((pid, receiver.Receiver, receiver.Members, model, await ReadStatus(receiver.Members, own, pid == Cable, token).ConfigureAwait(false)));
             }
         }
         token.ThrowIfCancellationRequested(); var output = new List<DeviceStatus>();
-        foreach (var (pid, receiver, model, got) in read)
+        // Names of collections that left the enumeration are forgotten (a failed enumeration returned above, so it
+        // forgets nothing); every collection of a group that was read keeps that group's name.
+        var enumerated = infos.Select(d => PathText(d.Path)).ToHashSet(StringComparer.Ordinal);
+        foreach (var gone in receiverOfPath.Keys.Where(p => !enumerated.Contains(p)).ToArray()) receiverOfPath.Remove(gone);
+        foreach (var row in read) foreach (var d in row.Members) receiverOfPath[PathText(d.Path)] = row.Receiver;
+        foreach (var (pid, receiver, _, model, got) in read)
         {
             string key = KeyFor(model, pid); var present = read.Where(r => KeyFor(r.Model, r.Pid) == key).Select(r => r.Receiver).ToArray();
-            output.Add(new(KeyOf(key, receiver, present), DisplayName(model), got?.Level, got?.Charging ?? false, got is not null, Name, Kind: "mouse", Via: pid == Cable ? "USB cable" : "2.4 GHz receiver"));
+            var status = new DeviceStatus(KeyOf(key, receiver, present), DisplayName(model), got?.Level, got?.Charging ?? false, got is not null, Name, Kind: "mouse", Via: pid == Cable ? "USB cable" : "2.4 GHz receiver");
+            // Two rows under one key are halves of one receiver that kept its name while its USB device was unknown:
+            // show one icon, with the half that read a level.
+            int same = output.FindIndex(s => s.Key == status.Key);
+            if (same < 0) output.Add(status);
+            else if (output[same].Level is null && status.Level is not null) output[same] = status;
         }
         return output;
     }
