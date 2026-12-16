@@ -191,7 +191,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [MCHOSE K7 Ultra](protocols.md#mchose-a5-v2-ultra-k7-ultra-and-k7-v2-ultra-batteryhub-ids) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE K7 V2 Ultra+](protocols.md#mchose-k7-v2-ultra) | 2.4 GHz receiver | Reported | Partial |  |
 | [MCHOSE K7 V2 Ultra+ (newer receiver and cable)](protocols.md#mchose-a5-v2-ultra-k7-ultra-and-k7-v2-ultra-batteryhub-ids) | 2.4 GHz receiver or USB | Reported | Unverified |  |
-| [MCHOSE L7 Ultra / L7 Ultra+](protocols.md#mchose-l7-ultra-and-l7-ultra) | 2.4 GHz receiver; USB cable (L7 Ultra+) | Reported | Unverified |  |
+| [MCHOSE L7 Ultra / L7 Ultra+](protocols.md#mchose-l7-ultra-and-l7-ultra) | 2.4 GHz receiver; USB cable (L7 Ultra+) | Reported | Unverified | No new level while the receiver says the mouse is not linked. |
 | [MCHOSE M7 Ultra](protocols.md#mchose-m7-ultra) | 2.4 GHz receiver | Reported | Verified |  |
 | [Motospeed X6](protocols.md#motospeed-x6) | 2.4 GHz receiver | Reported | Unverified | USB cable is not queried. |
 | [MSI Clutch GM31 Lightweight Wireless](protocols.md#msi-versa-300-elite-clutch-gm31--gm41) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |

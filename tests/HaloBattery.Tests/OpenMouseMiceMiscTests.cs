@@ -7,8 +7,8 @@ using static HaloBattery.Tests.BhFixtures;
 
 namespace HaloBattery.Tests;
 
-/// <summary>Ids taken from OpenMouse-Project/mouse-protocol @fbb6b751
-/// (AGPL-3.0, facts only): MCHOSE L7 Ultra+ cable, the wired
+/// <summary>Ids and one reader change taken from OpenMouse-Project/mouse-protocol @fbb6b751
+/// (AGPL-3.0, facts only): MCHOSE L7 Ultra+ cable and the L7 Ultra family's link flag, the wired
 /// Pulsar XS-1 ids on the Sonix read, and more Ninjutso ids on the shipped JSON exchanges. None of
 /// these ids is hardware-tested in Halo.</summary>
 public sealed class OpenMouseMiceMiscTests
@@ -62,6 +62,42 @@ public sealed class OpenMouseMiceMiscTests
             new Dictionary<string, IHidDevice> { ["cable"] = cable, ["rx"] = receiver });
         var rows = (await new MchoseProvider(hid, clock).PollAsync()).OrderBy(r => r.Key, StringComparer.Ordinal).ToArray();
         Assert.Equal([("mchose:3837", (int?)41, false), ("mchose:3837:4016", (int?)90, true)], rows.Select(r => (r.Key, r.Level, r.Charging)));
+    }
+
+    // Old: the 5253 receiver's reply was shown whatever its flags said. New (OpenMouse, L7 Ultra family
+    // only): bit 3 clear means the receiver has no mouse linked, so there is no fresh level; a level read
+    // before stays greyed (asleep) for the usual 300 s.
+    [Fact]
+    public async Task L7UltraReceiverWithTheMouseNotLinkedShowsNoFreshLevel()
+    {
+        var clock = new BhFakeClock();
+        var receiver = new BhScriptHid(clock, [Status(0x00b1, 0x09, 77, vid: 0x5253)], [Status(0x00b1, 0x01, 50, vid: 0x5253)]);
+        var hid = new BhPathTransport(MchoseLayout(0x5253, 0x1020, "rx", 2, "MCHOSE L7 Ultra"), new Dictionary<string, IHidDevice> { ["rx"] = receiver });
+        var provider = new MchoseProvider(hid, clock);
+        var linked = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("mchose", (int?)77, true), (linked.Key, linked.Level, linked.Online));
+        // the old reader showed 50 % online here
+        var unlinked = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("mchose", (int?)77, false), (unlinked.Key, unlinked.Level, unlinked.Online));
+        Assert.Contains("    mouse 0x00b1 not linked (flags 0x01): no level", provider.Diagnostics);
+        // the reply is final: the receiver's other vendor collection is not asked
+        Assert.Equal(["rx", "rx"], hid.Opened);
+    }
+
+    [Theory]
+    [InlineData(0x4016, 0x5253, 0x1020, 0x09, true)]   // L7 Ultra+ behind its receiver, linked
+    [InlineData(0x4016, 0x5253, 0x1020, 0x01, false)]  // ... not linked
+    [InlineData(0x00b1, 0x5253, 0x00b1, 0x00, true)]   // the L7 Ultra on its own cable id: no link to ask about
+    [InlineData(0x0031, 0x5253, 0x1020, 0x01, true)]   // the M7 Ultra: not the L7 family, flags unused
+    [InlineData(0x4021, 0x3837, 0x100b, 0x09, true)]   // A7 V2 Ultra+ (OpenMouse's capture): bit 4 clear, still read
+    [InlineData(0x4021, 0x3837, 0x100b, 0x00, true)]
+    public async Task OnlyTheL7UltraFamilyOnAReceiverUsesTheLinkBit(int model, int vid, int pid, int flags, bool shown)
+    {
+        var clock = new BhFakeClock(); var device = new BhScriptHid(clock, [Status(model, flags, 66, vid: vid)]);
+        var hid = new BhPathTransport(MchoseLayout((ushort)vid, (ushort)pid, "v", 2, "MCHOSE fixture"), new Dictionary<string, IHidDevice> { ["v"] = device });
+        var rows = await new MchoseProvider(hid, clock).PollAsync();
+        if (shown) Assert.Equal(66, Assert.Single(rows).Level); else Assert.Empty(rows);
+        Assert.Equal(!shown, MchoseProvider.ReportsMouseUnlinked(pid, model, flags));
     }
 
     // ---- Pulsar Sonix (XS-1) ------------------------------------------------------------------
