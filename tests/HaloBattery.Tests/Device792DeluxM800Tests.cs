@@ -299,22 +299,79 @@ public sealed class Device792DeluxM800Tests
     [Fact]
     public async Task TheReceiversSoraNameCarriesOverToTheCable()
     {
+        // M802 is the M800 Pro the Sora is built on: no contradiction, one icon, and the receiver (which would
+        // throw if asked) is not asked while the cable answers
         var (hid, caps, clock) = Setup(); AddReceiver(hid, caps, "Ninjutso Sora"); AddCable(hid, caps, "USB Gaming Mouse");
         Answer(hid, CableStatus, _ => Reply(90, 1, model: "M802"));
-        Assert.Equal("Ninjutso Sora", Assert.Single(await Provider(hid, caps, clock).PollAsync()).Name);
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal(("Ninjutso Sora", "delux_m800:5b2f", (int?)90), (status.Name, status.Key, status.Level));
+        Assert.Equal([CableStatus], hid.Opened);
     }
 
-    // Review on #838: the name comes from the endpoint that answered. A receiver's Sora name carries over to the
-    // cable only when exactly one receiver is present and the cable did not name another mouse itself.
+    // Review on #838: the name comes from the endpoint that answered, and a cable whose own answer contradicts the sole
+    // receiver's product string (an M7 Pro's M263 next to a Sora receiver) is another mouse: it gets its own icon and
+    // the receiver is still asked, so a live Sora on the receiver neither disappears nor lends the M7 Pro its key.
     [Fact]
-    public async Task AWiredM7ProNextToASoraReceiverKeepsItsOwnM263Name()
+    public async Task AWiredM7ProNextToALiveSoraReceiverShowsBothMiceOnTheirOwnKeys()
     {
         var (hid, caps, clock) = Setup(); AddReceiver(hid, caps, "Ninjutso Sora"); AddCable(hid, caps, "USB Gaming Mouse");
-        Answer(hid, CableStatus, _ => Reply(64, 0, model: "M263"));
-        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
-        Assert.Equal("Machenike M7 Pro", status.Name);
-        Assert.Equal("delux_m800:5b2f", status.Key); Assert.Equal(64, status.Level); Assert.Equal("USB cable", status.Via);
+        var cable = Answer(hid, CableStatus, _ => Reply(64, 0, model: "M263"));
+        var sora = Answer(hid, Status, _ => Reply(80, 0, model: "M802"));
+        var statuses = await Provider(hid, caps, clock).PollAsync();
+        Assert.Equal(2, statuses.Count);
+        Assert.Equal(("delux_m800:5b2e", "Machenike M7 Pro", (int?)64, "USB cable", true), (statuses[0].Key, statuses[0].Name, statuses[0].Level, statuses[0].Via, statuses[0].Online));
+        Assert.Equal(("delux_m800:5b2f", "Ninjutso Sora", (int?)80, "2.4 GHz receiver", true), (statuses[1].Key, statuses[1].Name, statuses[1].Level, statuses[1].Via, statuses[1].Online));
+        Assert.Equal([CableStatus, Status], hid.Opened);
+        Assert.Equal(new byte[] { 1 }, cable.Sequences); Assert.Equal(new byte[] { 2 }, sora.Sequences);
     }
+
+    [Fact]
+    public async Task AWiredM7ProThatGoesQuietKeepsItsOwnGreyedIconNextToTheSora()
+    {
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps, "Ninjutso Sora"); AddCable(hid, caps, "USB Gaming Mouse");
+        bool m7Awake = true;
+        Answer(hid, CableStatus, _ => m7Awake ? Reply(64, 0, model: "M263") : Reply(0, 0, link: 0));
+        Answer(hid, Status, _ => Reply(80, 0, model: "M802"));
+        var provider = Provider(hid, caps, clock);
+        Assert.Equal(["delux_m800:5b2e=64", "delux_m800:5b2f=80"], (await provider.PollAsync()).Select(s => $"{s.Key}={s.Level}"));
+
+        // the cable answers with no mouse linked: its last level stays greyed on its own key, the Sora stays live
+        m7Awake = false; clock.Now = 299;
+        var quiet = await provider.PollAsync();
+        Assert.Equal(2, quiet.Count);
+        Assert.Equal(("delux_m800:5b2e", "Machenike M7 Pro", (int?)64, false, true), (quiet[0].Key, quiet[0].Name, quiet[0].Level, quiet[0].Online, quiet[0].Asleep));
+        Assert.Equal(("delux_m800:5b2f", "Ninjutso Sora", (int?)80, true), (quiet[1].Key, quiet[1].Name, quiet[1].Level, quiet[1].Online));
+
+        // the cable is unplugged: its held level goes, and it is not shown again when it comes back silent
+        var cableInfos = hid.Infos.Where(d => d.ProductId == CablePid).ToList();
+        foreach (var d in cableInfos) hid.Infos.Remove(d);
+        Assert.Equal(["delux_m800:5b2f=80"], (await provider.PollAsync()).Select(s => $"{s.Key}={s.Level}"));
+        hid.Infos.AddRange(cableInfos);
+        Assert.Equal(["delux_m800:5b2f=80"], (await provider.PollAsync()).Select(s => $"{s.Key}={s.Level}"));
+    }
+
+    [Fact]
+    public async Task TheReportersWiredM7ProOnHisOwnReceiverKeepsTheReceiverKeyAndName()
+    {
+        // his receiver names no mouse (Wireless-Receiver), so his M263 on the cable is the receiver's mouse: one icon
+        // on delux_m800:5b2f, and the receiver (which would throw if asked) is not asked while the cable answers
+        var (hid, caps, clock) = Setup(); AddReceiver(hid, caps); AddCable(hid, caps, "USB Gaming Mouse");
+        Answer(hid, CableStatus, _ => ReporterReply("0c 01 20 00 03 01 10 00 4d 32 36 33 27 01 00 95 36 ff 35 00"));
+        var status = Assert.Single(await Provider(hid, caps, clock).PollAsync());
+        Assert.Equal(("delux_m800:5b2f", "Machenike M7 Pro", (int?)53, "USB cable"), (status.Key, status.Name, status.Level, status.Via));
+        Assert.Equal([CableStatus], hid.Opened);
+    }
+
+    [Theory]
+    [InlineData("Machenike M7 Pro", "Ninjutso Sora", true)]
+    [InlineData("Machenike M7 Pro", "NINJUTSO SORA Receiver", true)]
+    [InlineData("Machenike M7 Pro", "Wireless-Receiver", false)]
+    [InlineData("Machenike M7 Pro", null, false)]
+    [InlineData("Delux M800 Pro", "Ninjutso Sora", false)]
+    [InlineData("Ninjutso Sora", "Ninjutso Sora", false)]
+    [InlineData("Wireless mouse (248A:5B2F receiver)", "Ninjutso Sora", false)]
+    public void OnlyAKnownOtherMouseContradictsASoraReceiver(string cableName, string? receiverProduct, bool contradicts) =>
+        Assert.Equal(contradicts, DeluxM800Provider.Contradicts(cableName, receiverProduct));
 
     [Fact]
     public async Task ACableWithAnUnknownCodeTakesTheSoleSoraReceiversName()

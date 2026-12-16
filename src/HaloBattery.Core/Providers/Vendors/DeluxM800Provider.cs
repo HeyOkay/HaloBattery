@@ -28,7 +28,8 @@ public sealed class DeluxM800Provider : IDeviceProvider
     /// <summary>One icon for the receiver and its cable: the cable reading wins while it answers. With two or more
     /// receivers present, one of them keeps this key and every other gets its device instance appended.</summary>
     public const string Key = "delux_m800:5b2f";
-    /// <summary>The cable's own key while two or more receivers are present: it can't be tied to either of them.</summary>
+    /// <summary>The cable's own key while two or more receivers are present (it can't be tied to either of them), or
+    /// while the cable names a mouse the sole receiver's product string contradicts (<see cref="Contradicts"/>).</summary>
     public const string CableKey = "delux_m800:5b2e";
     public const string DeluxName = "Delux M800 Pro", SoraName = "Ninjutso Sora", MachenikeM7ProName = "Machenike M7 Pro";
     /// <summary>The receiver ships with more than one mouse, so an unknown code gets a name that claims no brand.</summary>
@@ -116,6 +117,13 @@ public sealed class DeluxM800Provider : IDeviceProvider
         string own = ModelName(model, cableProduct);
         return own is DeluxName or NeutralName && NamesSora(soleReceiverProduct) ? SoraName : own;
     }
+
+    /// <summary>True when the cable's own name (<see cref="ModelName"/> of its reply and product string) and the sole
+    /// receiver's product string can't describe the same mouse: the receiver names the Sora and the cable answered as
+    /// another known mouse (the Sora is an M800 Pro inside, so <c>M802</c>, a Sora product string or an unknown code
+    /// is no contradiction). The cable then gets its own icon and the receiver is still asked (review on #838).</summary>
+    public static bool Contradicts(string cableOwnName, string? soleReceiverProduct) =>
+        NamesSora(soleReceiverProduct) && cableOwnName is not (SoraName or DeluxName or NeutralName);
 
     /// <summary>Which physical receiver a collection belongs to: in a Windows HID path
     /// (<c>\\?\hid#vid_..&amp;pid_..&amp;mi_..&amp;col..#&lt;instance&gt;&amp;&lt;collection&gt;#{guid}</c>) the instance without its last
@@ -220,6 +228,32 @@ public sealed class DeluxM800Provider : IDeviceProvider
         return new(key, name, value, false, true, Name, Kind: "mouse", Via: via, ChargingKnown: s.State == 0);
     }
 
+    // The first collection of one endpoint that returns a status reply (its other collections would say the same).
+    private async Task<(HidDeviceInfo Info, Status Status)?> FirstAnswer(IReadOnlyList<HidDeviceInfo> list, bool receiver, CancellationToken token)
+    {
+        foreach (var d in list)
+        {
+            diagnostics.Add($"[Delux M800] pid={d.ProductId:x4} iface={d.InterfaceNumber} product='{d.Product}' feature={FeatureLength(d)?.ToString() ?? "unknown"}");
+            if (await Query(d, receiver, token).ConfigureAwait(false) is not { } status) continue;
+            token.ThrowIfCancellationRequested();
+            return (d, status);
+        }
+        return null;
+    }
+
+    private DeviceStatus? Reading(string key, Status s, string name, bool receiver)
+    {
+        var shown = Show(key, s, name, receiver ? "2.4 GHz receiver" : "USB cable");
+        diagnostics.Add(shown is null ? "  mouse not linked (asleep or off)"
+            : $"  -> {key}: {name}, {shown.Level?.ToString() ?? "no level"}{(shown.Charging ? ", charging" : "")}");
+        return shown;
+    }
+
+    // A receiver's reading, named only from its own product string and model code.
+    private async Task<DeviceStatus?> ReceiverReading(string key, IReadOnlyList<HidDeviceInfo> list, CancellationToken token) =>
+        await FirstAnswer(list, true, token).ConfigureAwait(false) is { } answer
+            ? Reading(key, answer.Status, ModelName(answer.Status.Model, answer.Info.Product), true) : null;
+
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) =>
         Guarded(() => Poll(cancellationToken), cancellationToken);
 
@@ -240,45 +274,53 @@ public sealed class DeluxM800Provider : IDeviceProvider
         var present = infos.Where(d => d.VendorId == VendorId && d.ProductId == Receiver && d.UsagePage == UsagePage && d.Usage == Usage)
             .GroupBy(d => ReceiverInstance(d.Path), StringComparer.Ordinal).ToArray();
         string? soleReceiverProduct = present.Length == 1 ? present[0].First().Product : null;
-        // One icon per slot. With at most one receiver, the cable and the receiver share it and the cable is asked
-        // first: while it answers with the mouse linked, the receiver is not asked. With two or more receivers, each
-        // has its own icon and the cable gets its own key, since nothing ties it to either receiver.
-        var slots = new List<(string Key, (bool Receiver, IReadOnlyList<HidDeviceInfo> List)[] Sources)>();
-        if (receivers.Length <= 1)
-            slots.Add((receivers.Length == 1 ? KeyOf(receivers[0].Key) : Key, [(false, cables), (true, receivers.Length == 1 ? receivers[0].ToArray() : [])]));
-        else
+        var output = new List<DeviceStatus>(); var keys = new List<string>();
+        void Emit(string key, DeviceStatus? shown)
         {
-            diagnostics.Add($"[Delux M800] {receivers.Length} receivers: one icon each" + (cables.Count > 0 ? $", the cable on {CableKey}" : ""));
-            if (cables.Count > 0) slots.Add((CableKey, [(false, cables)]));
-            foreach (var g in receivers) slots.Add((KeyOf(g.Key), [(true, g.ToArray())]));
-        }
-        var output = new List<DeviceStatus>();
-        foreach (var (key, sources) in slots)
-        {
-            DeviceStatus? shown = null;
-            foreach (var (receiver, list) in sources)
-            {
-                foreach (var d in list)
-                {
-                    diagnostics.Add($"[Delux M800] pid={d.ProductId:x4} iface={d.InterfaceNumber} product='{d.Product}' feature={FeatureLength(d)?.ToString() ?? "unknown"} key={key}");
-                    if (await Query(d, receiver, token).ConfigureAwait(false) is not { } status) continue;
-                    token.ThrowIfCancellationRequested();
-                    // the endpoint's own name; only the cable may borrow the sole receiver's name (CableName)
-                    string name = receiver ? ModelName(status.Model, d.Product) : CableName(status.Model, d.Product, soleReceiverProduct);
-                    shown = Show(key, status, name, receiver ? "2.4 GHz receiver" : "USB cable");
-                    diagnostics.Add(shown is null ? "  mouse not linked (asleep or off)"
-                        : $"  -> {key}: {name}, {shown.Level?.ToString() ?? "no level"}{(shown.Charging ? ", charging" : "")}");
-                    break;   // this endpoint answered: its other collections would say the same
-                }
-                if (shown is not null) break;
-            }
+            keys.Add(key);
             if (shown is not null) output.Add(shown);
             else if (held.TryGetValue(key, out var old) && monotonic() - old.When <= AsleepKeepSeconds)
                 output.Add(new(key, old.Name, old.Level, false, false, Name, Kind: "mouse", Via: old.Via, WakeOnInput: true, ChargingKnown: false, Asleep: true));
             else held.Remove(key);
         }
+        if (receivers.Length <= 1)
+        {
+            // With at most one receiver, the cable and the receiver share one icon and the cable is asked first: while it
+            // answers with the mouse linked, the receiver is not asked. Unless the cable names a mouse the sole receiver's
+            // product string contradicts (a wired M7 Pro next to a Sora receiver): then the cable gets its own icon and the
+            // receiver is still asked, so neither mouse hides the other or writes into its history.
+            string shared = receivers.Length == 1 ? KeyOf(receivers[0].Key) : Key;
+            HidDeviceInfo[] receiverList = receivers.Length == 1 ? receivers[0].ToArray() : [];
+            DeviceStatus? cableShown = null; bool split = false;
+            if (await FirstAnswer(cables, false, token).ConfigureAwait(false) is { } cable)
+            {
+                string own = ModelName(cable.Status.Model, cable.Info.Product);
+                split = Contradicts(own, soleReceiverProduct);
+                cableShown = Reading(split ? CableKey : shared, cable.Status, CableName(cable.Status.Model, cable.Info.Product, soleReceiverProduct), false);
+            }
+            // a cable that answered nothing to show this time keeps its own icon (greyed, asleep hold) while its last
+            // reading still contradicts the receiver; the hold is dropped as soon as the cable is not enumerated
+            if (cableShown is null)
+                split = cables.Count > 0 && held.TryGetValue(CableKey, out var last) && Contradicts(last.Name, soleReceiverProduct);
+            if (split)
+            {
+                diagnostics.Add($"[Delux M800] the cable's mouse is not the receiver's Sora: the cable on {CableKey}, the receiver on {shared}");
+                Emit(CableKey, cableShown);
+                Emit(shared, await ReceiverReading(shared, receiverList, token).ConfigureAwait(false));
+            }
+            else Emit(shared, cableShown ?? await ReceiverReading(shared, receiverList, token).ConfigureAwait(false));
+        }
+        else
+        {
+            // two or more receivers: an icon each, and the cable its own key, since nothing ties it to either receiver
+            diagnostics.Add($"[Delux M800] {receivers.Length} receivers: one icon each" + (cables.Count > 0 ? $", the cable on {CableKey}" : ""));
+            if (cables.Count > 0)
+                Emit(CableKey, await FirstAnswer(cables, false, token).ConfigureAwait(false) is { } cable
+                    ? Reading(CableKey, cable.Status, CableName(cable.Status.Model, cable.Info.Product, soleReceiverProduct), false) : null);
+            foreach (var g in receivers) Emit(KeyOf(g.Key), await ReceiverReading(KeyOf(g.Key), g.ToArray(), token).ConfigureAwait(false));
+        }
         // a key whose receiver or cable is no longer enumerated forgets its held reading
-        foreach (var gone in held.Keys.Where(k => !slots.Any(slot => slot.Key == k)).ToArray()) held.Remove(gone);
+        foreach (var gone in held.Keys.Where(k => !keys.Contains(k)).ToArray()) held.Remove(gone);
         return output;
     }
 }
