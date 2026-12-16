@@ -95,13 +95,17 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ATK X1 Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 1K receiver | Reported | Verified |  |
 | [ATK X1 Ultimate](protocols.md#atk-x1-ultimate) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [ATK Zero](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 2.4 GHz or 8K receiver; USB cable | Reported | Unverified |  |
+| [Attack Shark G3 Pro / V3 / X1 / X3 / X3 Pro / X6 / X8 Plus / X8 SE / X11 Pro](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified | A level shows once two status frames agree. |
+| [Attack Shark mouse (USB cable)](protocols.md#xenta-model-codes-and-cables-from-batterytray) | USB cable | Reported | Unverified | Shown as a separate entry. |
 | [Attack Shark R1 / X11 / X3 Max](protocols.md#inphic-and-attack-shark-mice-1d57-receivers) | 2.4 GHz receiver | Reported | Verified |  |
 | [Attack Shark R11 Ultra](protocols.md#attack-shark-r11-ultra) | 8K receiver | Reported | Verified |  |
 | [Attack Shark R11 Ultra (USB cable)](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | USB cable | Reported | Unverified | Ported from BatteryHub; shares the receiver's entry |
 | [Attack Shark R5 Ultra](protocols.md#attack-shark-r5-ultra) | 2.4 GHz receiver | Reported | Verified |  |
+| [Attack Shark V3 Pro](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified | A level shows once two status frames agree. |
 | [Attack Shark V6](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Attack Shark X11 (USB cable)](protocols.md#xenta-model-codes-and-cables-from-batterytray) | USB cable | Reported | Unverified | Shown as a separate entry. |
 | [Attack Shark X6](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 2.4 GHz receiver | Reported | Unverified | Level in steps of ten. |
-| [Attack Shark X8 Pro](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 8K receiver | Reported | Unverified |  |
+| [Attack Shark X8 Pro](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 8K receiver; USB cable | Reported | Unverified | The USB cable shows as a separate entry. |
 | [AULA V9 Max+](protocols.md#aula-v9-max) | 2.4 GHz receiver; USB cable | Reported | Partial |  |
 | [Chimera V2](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub |
 | [Cooler Master MM712 / MM731](protocols.md#cooler-master-mm712--mm731) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
@@ -121,7 +125,9 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Darmoshark M3 PRO](protocols.md#darmoshark-m3-pro-batteryhub-114) | 2.4 GHz receiver; USB cable | Reported | Unverified | Ported from BatteryHub |
 | [Darmoshark N3 / M3 / M3S](protocols.md#darmoshark-n3--m3--m3s-telink) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Darmoshark N5](protocols.md#darmoshark-n5) | 2.4 GHz receiver; USB cable | Not reported | Partial | Receiver level confirmed; cable unverified. |
-| [Delux M900 Pro](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Verified | Level and charging confirmed on a unit announcing model `30`. |
+| [Delux M600 Pro](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver; USB cable | Reported | Unverified | The USB cable shows as a separate entry. |
+| [Delux M900 Mini](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified |  |
+| [Delux M900 Pro](protocols.md#delux-m900-pro-and-vgn-n75-pro) | 2.4 GHz receiver | Reported | Partial | Level and charging confirmed on a unit announcing model `30`; model `50` is unverified. |
 | [Endgame Gear XM2we](protocols.md#endgame-gear-xm2we) | Original 2.4 GHz receiver | Reported | Verified |  |
 | [EVGA X20](protocols.md#evga) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [EWEADN H2 / S9](protocols.md#eweadn-s9-and-h2) | 2.4 GHz receiver | Reported | Unverified | USB cable is not queried. |
@@ -132,6 +138,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Finalmouse Starlight X](protocols.md#finalmouse-starlight-x-batteryhub-114) | 2.4 GHz receiver | Reported | Unverified | Ported from BatteryHub; the mouse on its own cable is not read |
 | [Finalmouse UltralightX](protocols.md#finalmouse-ultralightx) | 2.4 GHz receiver | Reported | Verified | Voltage estimate can rise while charging. |
 | [FNATIC BOLT](protocols.md#fnatic-bolt) | 2.4 GHz receiver | Not reported | Unverified | USB cable is not queried. |
+| [FURYCUBE F1 / F1 Pro / F3 / G3 / G9 / G9 Pro / G11 / G13S](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified |  |
 | [G-Wolves 8K models (WARG / HTS Plus / HTS Plus Pro / HTXU / Lycan / Fenrir Pro / Fenrir Asym / HTX Mini)](protocols.md#g-wolves-warg-hts-plus-pro-htxu-lycan-fenrir-pro--asym-htx-mini) | 8K receiver; USB cable where supported | Reported | Partial | WARG confirmed on the 8K receiver; other models and the cable unverified. |
 | [G-Wolves dedicated-receiver models (HSK / HTS / HTX / HTR / HTM / Fenrir / VUK)](protocols.md#g-wolves-hsk-pro-ace-and-the-other-models-with-a-receiver-of-their-own) | Model's own receiver; USB cable where supported | Reported | Unverified |  |
 | [G-Wolves HTX Mini Asym / Fenrir Max Asym / VUK Mini (USB cable)](protocols.md#g-wolves-htx-mini-asym-fenrir-max-asym-and-vuk-mini-cables-batteryhub-114) | USB cable | Reported | Unverified | Ported from BatteryHub |
@@ -154,11 +161,12 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [INCOTT mouse (2K receiver)](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2K receiver | Reported | Verified | Level and charging confirmed with an HPC02M PRO 2K. |
 | [Inphic IN10 MAX / IN10R MAX](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 8K receiver | Reported | Unverified | A level shows once two status frames agree. |
 | [Inphic IN6](protocols.md#inphic-and-attack-shark-mice-1d57-receivers) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
+| [Inphic IN6 SE / IN9](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified |  |
 | [Inphic In9 Pro](protocols.md#inphic-and-attack-shark-mice-1d57-receivers) | 2.4 GHz receiver | Reported | Verified |  |
 | [IO Aurora](protocols.md#io-aurora) | 2.4 GHz receiver; USB cable | Reported | Partial | PC cable required for charging indication. |
 | [IO Aurora Pro / Ergo Pro](protocols.md#compx-layout-receivers-and-cables-batteryhub-114) | 8K receiver | Reported | Unverified | Ported from BatteryHub; read only on the mouse receiver layout |
 | [IO Graphite 2 Pro Wireless](protocols.md#bluetooth-devices-tested-on-the-1more-sonoflow-headset) | Bluetooth | Windows-dependent | Verified |  |
-| [IO Nova SE](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 2.4 GHz receiver | Reported | Unverified | USB cable is not queried. |
+| [IO Nova SE](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 2.4 GHz receiver; USB cable | Reported | Unverified | The USB cable shows as a separate entry. |
 | [IPI PIAO](protocols.md#piao) | 2.4 GHz receiver; USB cable | Reported | Partial | Receiver and cable confirmed with a Float 88 8K; the other two wired variants are unverified. |
 | [iRocks M31R](protocols.md#irocks-m31r) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [iRocks M49R](protocols.md#irocks-m31r) | 2.4 GHz receiver | Reported | Verified | Level within 4 % of the iRocks app; charging confirmed. |
@@ -182,6 +190,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Logitech MX Revolution](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | 2.4 GHz receiver | Reported | Verified |  |
 | [Machenike L7 Arctic / L7 Mix](protocols.md#machenike-l7) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [MACHENIKE L9 X1](protocols.md#eweadn-s9-rk-m3-and-machenike-l9-x1-beiying-protocol) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [MAMBASNAKE M3](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified |  |
 | [MCHOSE A5 Pro](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver; USB cable | Reported | Likely |  |
 | [MCHOSE A5 Pro Max](protocols.md#mchose-a5-pro-max) | 2.4 GHz receiver; USB cable | Reported | Partial | 1K receiver confirmed; 4K receiver and cable unconfirmed. |
 | [MCHOSE A5 V2 Ultra](protocols.md#mchose-a5-v2-ultra-k7-ultra-and-k7-v2-ultra-batteryhub-ids) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -216,12 +225,27 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Pulsar X2N CrazyLight Mini](protocols.md#pulsar-mice-on-the-8k-dongle-gen2-model-names) | 8K receiver; USB cable | Reported | Verified |  |
 | [Pulsar Xlite V4 (1K receiver)](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 1K receiver | Reported | Verified |  |
 | [Rapoo VT0 / VT0 Max / VT1 / VT1 Max / VT2 / VT2 Max](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Rapoo VT0 Air Max / VT0 Max Master](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Rapoo VT1 Pro Max / VT3 Pro / VT3 Pro Max / VT9 Air](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver; USB cable | Reported | Unverified | Older status report. |
+| [Rapoo VT1S V2 / VT1S Max V2](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Rapoo VT2 V2 / VT2 Max V2 / VT2 Air Max V2 / VT2 Max Master V2](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Rapoo VT2K Max](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Rapoo VT2S V2 / VT2S Max V2 / VT2S Air Max V2 / VT2S Max Master V2](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Rapoo VT3 / VT3 Max Gen 2 / VT3 Max V2 / VT3S / VT3S Max](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
-| [Rapoo VT7 Gen 2 / VT9 Pro V2](protocols.md#rapoo-vt7-and-vt9-pro-v2) | 2.4 GHz receiver; USB cable for VT7 Gen 2 | Reported | Unverified |  |
+| [Rapoo VT3 V2 / VT3 Pro V2 / VT3 Air Max V2 / VT3 Max Master V2](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Rapoo VT3S V2 / VT3S Max V2 / VT3S Pro V2 / VT3S Air Max V2 / VT3S Max Master V2 / VT3S Air Max / VT3S Max Master](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Rapoo VT4 V2 / VT4 Max V2 / VT4 Air Max V2 / VT4 Max Master V2](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Rapoo VT6 / VT6 Max](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Rapoo VT7 Gen 2 / VT9 Pro V2](protocols.md#rapoo-vt7-and-vt9-pro-v2) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Rapoo VT7 Max / VT9 Gen 2 / VT9 Max](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Rapoo VT7 V2 / VT7 Max V2 / VT7 Pro V2 / VT7 Air Max V2 / VT7 Max Master V2](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Rapoo VT7S V2 / VT7S Max V2 / VT7S Pro V2 / VT7S Air Max V2 / VT7S Max Master V2](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Rapoo VT8 V2 / VT8 Max V2 / VT8 Air Max V2 / VT8 Max Master V2](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Rapoo VT9 Pro (original)](protocols.md#passive-inphic--attack-shark-and-rapoo-readers) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
-| [Rapoo wireless mouse (Rapoo Gaming Device receiver)](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Rapoo VT9 Pro (second receiver)](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified | Older status report. |
+| [Rapoo VT9 V2 / VT9 Max V2 / VT9 Air Max V2 / VT9 Max Master V2](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Rapoo VT9S V2 / VT9S Max V2 / VT9S Pro V2 / VT9S Air Max V2 / VT9S Max Master V2](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Rapoo wireless mouse (Rapoo Gaming Device receiver)](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver | Reported | Unverified | Named after the paired mouse when its status report says which. |
 | [Razer Basilisk Ultimate / Basilisk V3 Pro](protocols.md#razer-basilisk-v3-pro-razer-basilisk-ultimate) | 2.4 GHz receiver | Reported | Verified |  |
 | [Razer Basilisk V4 Pro](protocols.md#razer-wireless-mice-other-openrazer-models) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Razer DeathAdder V4 Pro](protocols.md#razer-deathadder-v4-pro) | 2.4 GHz receiver | Reported | Verified |  |

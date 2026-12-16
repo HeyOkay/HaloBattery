@@ -45,13 +45,76 @@ public sealed class RapooProvider : IDeviceProvider
         [0x1215] = ("Rapoo VT3 Pro", "mouse", 0x1215), [0x4415] = ("Rapoo VT3 Pro", "mouse", 0x1215),
         [0x1233] = ("Rapoo VT1 Pro Max", "mouse", 0x1233), [0x4433] = ("Rapoo VT1 Pro Max", "mouse", 0x1233),
         [0x1244] = ("Rapoo VT3 Pro Max", "mouse", 0x1244),
-        [0x1200] = ("Rapoo VT9 Air", "mouse", 0x1200)
+        [0x1200] = ("Rapoo VT9 Air", "mouse", 0x1200),
+        // qu1ncky/BatteryTray src/providers/devices/passive_mice.rs @0d0cb99 (MIT; facts only, own
+        // code): the VT9 Pro on another receiver / cable pair with the older BB B0 report (from
+        // OpenMouse's VT9 Pro captures), the VT9 Pro V2's cable, and every other mouse Rapoo Hub drives
+        // with its Nordic 54L decoder (names and ids from Rapoo Hub's hardware manifests). Same
+        // report 07 on FF00:0002 as the rows above; receiver and cable share the receiver's icon, as
+        // for the other VT rows (the cable id is the model's own, so both name the same model).
+        // None is hardware-tested in BatteryTray or in Halo.
+        [0x1205] = ("Rapoo VT9 Pro", "mouse", 0x1205), [0x4405] = ("Rapoo VT9 Pro", "mouse", 0x1205),
+        [0x46a9] = ("Rapoo VT9 Pro V2", "mouse", 0x14a9),
+        [0x14a1] = ("Rapoo VT0 Air Max", "mouse", 0x14a1), [0x46a1] = ("Rapoo VT0 Air Max", "mouse", 0x14a1),
+        [0x144a] = ("Rapoo VT0 Max Master", "mouse", 0x144a), [0x464a] = ("Rapoo VT0 Max Master", "mouse", 0x144a),
+        [0x1b0a] = ("Rapoo VT1S Max V2", "mouse", 0x1b0a), [0x4b0a] = ("Rapoo VT1S Max V2", "mouse", 0x1b0a),
+        [0x146a] = ("Rapoo VT1S V2", "mouse", 0x146a), [0x466a] = ("Rapoo VT1S V2", "mouse", 0x146a),
+        [0x1b12] = ("Rapoo VT2 Air Max V2", "mouse", 0x1b12), [0x4b12] = ("Rapoo VT2 Air Max V2", "mouse", 0x1b12),
+        [0x1475] = ("Rapoo VT2 Max Master V2", "mouse", 0x1475), [0x4675] = ("Rapoo VT2 Max Master V2", "mouse", 0x1475),
+        [0x1b09] = ("Rapoo VT2 Max V2", "mouse", 0x1b09), [0x4b09] = ("Rapoo VT2 Max V2", "mouse", 0x1b09),
+        [0x1468] = ("Rapoo VT2 V2", "mouse", 0x1468), [0x4668] = ("Rapoo VT2 V2", "mouse", 0x1468),
+        [0x14a4] = ("Rapoo VT2K Max", "mouse", 0x14a4), [0x46a4] = ("Rapoo VT2K Max", "mouse", 0x14a4),
+        [0x1b13] = ("Rapoo VT2S Air Max V2", "mouse", 0x1b13), [0x4b13] = ("Rapoo VT2S Air Max V2", "mouse", 0x1b13),
+        [0x1476] = ("Rapoo VT2S Max Master V2", "mouse", 0x1476), [0x4676] = ("Rapoo VT2S Max Master V2", "mouse", 0x1476),
+        [0x1b04] = ("Rapoo VT2S Max V2", "mouse", 0x1b04), [0x4b04] = ("Rapoo VT2S Max V2", "mouse", 0x1b04),
+        [0x145d] = ("Rapoo VT2S V2", "mouse", 0x145d), [0x465d] = ("Rapoo VT2S V2", "mouse", 0x145d),
+        [0x1b0c] = ("Rapoo VT3 Air Max V2", "mouse", 0x1b0c), [0x4b0c] = ("Rapoo VT3 Air Max V2", "mouse", 0x1b0c),
+        [0x146d] = ("Rapoo VT3 Max Master V2", "mouse", 0x146d), [0x466d] = ("Rapoo VT3 Max Master V2", "mouse", 0x146d),
+        [0x14a5] = ("Rapoo VT3 Pro V2", "mouse", 0x14a5), [0x46a5] = ("Rapoo VT3 Pro V2", "mouse", 0x14a5),
+        [0x1462] = ("Rapoo VT3 V2", "mouse", 0x1462), [0x4662] = ("Rapoo VT3 V2", "mouse", 0x1462),
+        [0x14a2] = ("Rapoo VT3S Air Max", "mouse", 0x14a2), [0x46a2] = ("Rapoo VT3S Air Max", "mouse", 0x14a2),
+        [0x1b0d] = ("Rapoo VT3S Air Max V2", "mouse", 0x1b0d), [0x4b0d] = ("Rapoo VT3S Air Max V2", "mouse", 0x1b0d),
+        [0x144b] = ("Rapoo VT3S Max Master", "mouse", 0x144b), [0x464b] = ("Rapoo VT3S Max Master", "mouse", 0x144b),
+        [0x146e] = ("Rapoo VT3S Max Master V2", "mouse", 0x146e), [0x466e] = ("Rapoo VT3S Max Master V2", "mouse", 0x146e),
+        [0x1b07] = ("Rapoo VT3S Max V2", "mouse", 0x1b07), [0x4b07] = ("Rapoo VT3S Max V2", "mouse", 0x1b07),
+        [0x14a6] = ("Rapoo VT3S Pro V2", "mouse", 0x14a6), [0x46a6] = ("Rapoo VT3S Pro V2", "mouse", 0x14a6),
+        [0x1464] = ("Rapoo VT3S V2", "mouse", 0x1464), [0x4664] = ("Rapoo VT3S V2", "mouse", 0x1464),
+        [0x1b14] = ("Rapoo VT4 Air Max V2", "mouse", 0x1b14), [0x4b14] = ("Rapoo VT4 Air Max V2", "mouse", 0x1b14),
+        [0x1477] = ("Rapoo VT4 Max Master V2", "mouse", 0x1477), [0x4677] = ("Rapoo VT4 Max Master V2", "mouse", 0x1477),
+        [0x1b03] = ("Rapoo VT4 Max V2", "mouse", 0x1b03), [0x4b03] = ("Rapoo VT4 Max V2", "mouse", 0x1b03),
+        [0x145b] = ("Rapoo VT4 V2", "mouse", 0x145b), [0x465b] = ("Rapoo VT4 V2", "mouse", 0x145b),
+        [0x1451] = ("Rapoo VT6", "mouse", 0x1451), [0x4651] = ("Rapoo VT6", "mouse", 0x1451),
+        [0x1452] = ("Rapoo VT6 Max", "mouse", 0x1452), [0x4652] = ("Rapoo VT6 Max", "mouse", 0x1452),
+        [0x1b0e] = ("Rapoo VT7 Air Max V2", "mouse", 0x1b0e), [0x4b0e] = ("Rapoo VT7 Air Max V2", "mouse", 0x1b0e),
+        [0x1470] = ("Rapoo VT7 Max Master V2", "mouse", 0x1470), [0x4670] = ("Rapoo VT7 Max Master V2", "mouse", 0x1470),
+        [0x1b05] = ("Rapoo VT7 Max V2", "mouse", 0x1b05), [0x4b05] = ("Rapoo VT7 Max V2", "mouse", 0x1b05),
+        [0x14a7] = ("Rapoo VT7 Pro V2", "mouse", 0x14a7), [0x46a7] = ("Rapoo VT7 Pro V2", "mouse", 0x14a7),
+        [0x1460] = ("Rapoo VT7 V2", "mouse", 0x1460), [0x4660] = ("Rapoo VT7 V2", "mouse", 0x1460),
+        [0x1b0f] = ("Rapoo VT7S Air Max V2", "mouse", 0x1b0f), [0x4b0f] = ("Rapoo VT7S Air Max V2", "mouse", 0x1b0f),
+        [0x1471] = ("Rapoo VT7S Max Master V2", "mouse", 0x1471), [0x4671] = ("Rapoo VT7S Max Master V2", "mouse", 0x1471),
+        [0x1b02] = ("Rapoo VT7S Max V2", "mouse", 0x1b02), [0x4b02] = ("Rapoo VT7S Max V2", "mouse", 0x1b02),
+        [0x14a8] = ("Rapoo VT7S Pro V2", "mouse", 0x14a8), [0x46a8] = ("Rapoo VT7S Pro V2", "mouse", 0x14a8),
+        [0x1459] = ("Rapoo VT7S V2", "mouse", 0x1459), [0x4659] = ("Rapoo VT7S V2", "mouse", 0x1459),
+        [0x1b15] = ("Rapoo VT8 Air Max V2", "mouse", 0x1b15), [0x4b15] = ("Rapoo VT8 Air Max V2", "mouse", 0x1b15),
+        [0x1478] = ("Rapoo VT8 Max Master V2", "mouse", 0x1478), [0x4678] = ("Rapoo VT8 Max Master V2", "mouse", 0x1478),
+        [0x1b0b] = ("Rapoo VT8 Max V2", "mouse", 0x1b0b), [0x4b0b] = ("Rapoo VT8 Max V2", "mouse", 0x1b0b),
+        [0x146c] = ("Rapoo VT8 V2", "mouse", 0x146c), [0x466c] = ("Rapoo VT8 V2", "mouse", 0x146c),
+        [0x1b10] = ("Rapoo VT9 Air Max V2", "mouse", 0x1b10), [0x4b10] = ("Rapoo VT9 Air Max V2", "mouse", 0x1b10),
+        [0x1473] = ("Rapoo VT9 Max Master V2", "mouse", 0x1473), [0x4673] = ("Rapoo VT9 Max Master V2", "mouse", 0x1473),
+        [0x1b08] = ("Rapoo VT9 Max V2", "mouse", 0x1b08), [0x4b08] = ("Rapoo VT9 Max V2", "mouse", 0x1b08),
+        [0x1466] = ("Rapoo VT9 V2", "mouse", 0x1466), [0x4666] = ("Rapoo VT9 V2", "mouse", 0x1466),
+        [0x1b11] = ("Rapoo VT9S Air Max V2", "mouse", 0x1b11), [0x4b11] = ("Rapoo VT9S Air Max V2", "mouse", 0x1b11),
+        [0x1474] = ("Rapoo VT9S Max Master V2", "mouse", 0x1474), [0x4674] = ("Rapoo VT9S Max Master V2", "mouse", 0x1474),
+        [0x1b01] = ("Rapoo VT9S Max V2", "mouse", 0x1b01), [0x4b01] = ("Rapoo VT9S Max V2", "mouse", 0x1b01),
+        [0x14aa] = ("Rapoo VT9S Pro V2", "mouse", 0x14aa), [0x46aa] = ("Rapoo VT9S Pro V2", "mouse", 0x14aa),
+        [0x1453] = ("Rapoo VT9S V2", "mouse", 0x1453), [0x4653] = ("Rapoo VT9S V2", "mouse", 0x1453)
     };
     /// <summary>Ids whose firmware pushes the 7-byte BB B0 status report instead of report 07
     /// (BatteryHub rapoo.cpp / rapoo_protocol.h @ 1f964ae1: VT3 Pro, the VT1 Pro Max from its
     /// owner's USB captures, the VT3 Pro Max from zbndev/rapoo_battery, the VT9 Air from
-    /// wjyugutou/mouse_tool). Only these ids get that parser.</summary>
-    public static IReadOnlySet<ushort> LegacyBbPids { get; } = new HashSet<ushort> { 0x1215, 0x4415, 0x1233, 0x4433, 0x1244, 0x1200 };
+    /// wjyugutou/mouse_tool; the 1205 / 4405 VT9 Pro from BatteryTray passive_mice.rs @0d0cb99).
+    /// Only these ids get that parser.</summary>
+    public static IReadOnlySet<ushort> LegacyBbPids { get; } = new HashSet<ushort> { 0x1215, 0x4415, 0x1233, 0x4433, 0x1244, 0x1200, 0x1205, 0x4405 };
     /// <summary>BB B0 mode dpi-lo dpi-hi state percent: state 1 = on battery, 2 = charging; any
     /// other state (0 = transition) or a level above 100 (older firmware sends 7F while charging)
     /// is not a reading.</summary>
@@ -100,7 +163,32 @@ public sealed class RapooProvider : IDeviceProvider
         foreach (byte value in r[7..]) if (value != 0) return null; return (r[6], r[5] == 2);
     }
     public static (int Level, bool Charging)? ParseBd(ReadOnlySpan<byte> r) => r.Length <= 8 || r[0] != 0xbd || r[1] != 1 || r[7] is not (1 or 2) || r[8] > 100 ? null : (r[8], r[7] == 2);
-    public static (int Level, bool Charging)? ParseReport(ReadOnlySpan<byte> r) => r.Length != 0 && r[0] == 0xbd ? ParseBd(r) : r.Length <= 8 || r[0] != 7 || r[7] is not (1 or 2) || r[8] > 100 ? null : (r[8], r[7] == 2);
+    /// <summary>
+    /// Report 07 (Nordic 54L VT mice; BatteryTray passive_mice.rs @0d0cb99, after Rapoo Hub's
+    /// decoder): byte 1's low nibble is the link (0 receiver, 1 Bluetooth, 2 cable), byte 7 the
+    /// state (1 on battery, 2 or 3 charging), byte 8 the percent, where 0 means the mouse has not
+    /// measured yet (no level, not an empty battery). A receiver's 19-byte report whose byte 18 has
+    /// bit 7 clear says the mouse is not linked, so its level byte is not current: no reading.
+    /// The keyboard's BD 01 report keeps its own rules (<see cref="ParseBd"/>).
+    /// </summary>
+    public static (int? Level, bool Charging)? ParseReport(ReadOnlySpan<byte> r)
+    {
+        if (r.Length != 0 && r[0] == 0xbd) return ParseBd(r) is { } bd ? (bd.Level, bd.Charging) : null;
+        if (r.Length <= 8 || r[0] != 7 || r[7] is not (1 or 2 or 3) || r[8] > 100 || ReceiverSaysUnlinked(r)) return null;
+        return (r[8] == 0 ? null : r[8], r[7] != 1);
+    }
+    /// <summary>The receiver's 19-byte report 07 with bit 7 of byte 18 clear: no mouse linked.
+    /// Only on the receiver link (low nibble of byte 1 is 0); on the cable byte 18 is 0 and means
+    /// nothing.</summary>
+    public static bool ReceiverSaysUnlinked(ReadOnlySpan<byte> r) => r.Length == 19 && r[0] == 7 && (r[1] & 0x0f) == 0 && (r[18] & 0x80) == 0;
+    /// <summary>Bytes 13-14 of a report 07 of 15 bytes or more: the paired mouse's own (cable)
+    /// product id, little-endian (BatteryTray passive_mice.rs @0d0cb99; a VT3 Max receiver sends
+    /// 17 46 = 4617, its own cable id).</summary>
+    public static ushort? PairedMouse(ReadOnlySpan<byte> r) => r.Length >= 15 && r[0] == 7 && (r[13] | r[14]) != 0 ? (ushort)(r[13] | r[14] << 8) : null;
+    /// <summary>The model a paired-mouse id names, only when it is the cable id of a report-07
+    /// mouse row (not a receiver id, the keyboard, an older BB-report mouse or the VT9 Pro).</summary>
+    public static string? PairedMouseName(ushort? id) => id is ushort m && Pids.TryGetValue(m, out var e) && e.Logical != m && e.Kind == "mouse" && !LegacyBbPids.Contains(m) && !IsVt9Pro(m) ? e.Name : null;
+    private static (int? Level, bool Charging)? Widen((int Level, bool Charging)? value) => value is { } v ? (v.Level, v.Charging) : null;
     public static (int Rank, int Order) CandidateRank(HidDeviceInfo d) => d.UsagePage == 0xff00 ? d.Usage == 2 ? (0, 0) : d.Usage == 14 ? (0, 1) : (1, 0) : (2, 0);
     public static IReadOnlyList<HidDeviceInfo> Candidates(IReadOnlyList<HidDeviceInfo> infos)
     {
@@ -115,8 +203,8 @@ public sealed class RapooProvider : IDeviceProvider
         try { token.ThrowIfCancellationRequested(); var result = await operation().ConfigureAwait(false); token.ThrowIfCancellationRequested(); return result; }
         catch { Restore(before); throw; } finally { gate.Release(); }
     }
-    public Task<(int Level, bool Charging)?> ListenAsync(byte[] path, int attempts = 12, bool vt9Pro = false, CancellationToken cancellationToken = default) => Guarded(() => Listen(path, attempts, vt9Pro, cancellationToken), cancellationToken);
-    private async Task<(int Level, bool Charging)?> Listen(byte[] path, int attempts, bool vt9Pro, CancellationToken token, bool legacyBb = false)
+    public Task<(int? Level, bool Charging)?> ListenAsync(byte[] path, int attempts = 12, bool vt9Pro = false, CancellationToken cancellationToken = default) => Guarded(async () => await Listen(path, attempts, vt9Pro, cancellationToken).ConfigureAwait(false) is { } got ? ((int?, bool)?)(got.Level, got.Charging) : null, cancellationToken);
+    private async Task<(int? Level, bool Charging, ushort? Mouse)?> Listen(byte[] path, int attempts, bool vt9Pro, CancellationToken token, bool legacyBb = false)
     {
         IHidDevice? dev = null;
         try
@@ -126,8 +214,10 @@ public sealed class RapooProvider : IDeviceProvider
             for (int i = 0; i < attempts; i++)
             {
                 token.ThrowIfCancellationRequested(); var r = dev.Read(64, 250); token.ThrowIfCancellationRequested(); if (r.Length == 0) continue;
-                var reading = vt9Pro ? ParseVt9Pro(r) : legacyBb ? ParseLegacyBb(r) : ParseReport(r); diagnostics.Add("    report: " + string.Join(" ", r.Take(12).Select(b => b.ToString("x2"))) + (reading is null ? "  (not a battery shape)" : ""));
-                if (reading is not null) return reading;
+                var reading = vt9Pro ? Widen(ParseVt9Pro(r)) : legacyBb ? Widen(ParseLegacyBb(r)) : ParseReport(r);
+                diagnostics.Add("    report: " + string.Join(" ", r.Take(12).Select(b => b.ToString("x2"))) + (reading is not null ? "" : !vt9Pro && !legacyBb && ReceiverSaysUnlinked(r) ? "  (the receiver says no mouse is linked)" : "  (not a battery shape)"));
+                // PairedMouse needs a report 07, so the VT9 Pro's and the older mice's BB frames carry none
+                if (reading is { } got) return (got.Level, got.Charging, PairedMouse(r));
                 token.ThrowIfCancellationRequested(); await clock.DelayAsync(TimeSpan.FromSeconds(.02), token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
             }
             diagnostics.Add($"    nothing in ~{attempts * .25:F1} s (device off, or another collection)"); return null;
@@ -140,8 +230,8 @@ public sealed class RapooProvider : IDeviceProvider
     {
         token.ThrowIfCancellationRequested(); diagnostics.Clear(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(0x24ae); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
-        token.ThrowIfCancellationRequested(); var found = new Dictionary<string, List<(int? Level, bool Charging, string Name, string Kind)>>(StringComparer.Ordinal);
-        bool cableSeen = false, receiverSeen = false; var vt9Heard = new Dictionary<ushort, (int Level, bool Charging)>();
+        token.ThrowIfCancellationRequested(); var found = new Dictionary<string, List<(int? Level, bool Charging, string Name, string Kind, bool Paired)>>(StringComparer.Ordinal);
+        bool cableSeen = false, receiverSeen = false; var vt9Heard = new Dictionary<ushort, (int? Level, bool Charging)>();
         int vt9PathsLeft = Vt9MaxPathsPerPoll; bool cableEnumerated = Vt9ProCandidates(infos, Vt9ProCable).Count != 0;
         foreach (var item in Pids)
         {
@@ -150,7 +240,8 @@ public sealed class RapooProvider : IDeviceProvider
             if (pid == Vt9ProCable) cableSeen = mine.Length != 0;
             if (pid == Vt9ProReceiver) receiverSeen = mine.Length != 0;
             if (mine.Length == 0) { if (pid == Vt9ProReceiver) { last.Remove("rapoo:185a"); chosen.Remove(pid); quiet.Remove(pid); } continue; }
-            string key = $"rapoo:{item.Value.Logical:x4}"; meta[key] = (item.Value.Name, item.Value.Kind); diagnostics.Add($"[Rapoo] pid={pid:x4} '{item.Value.Name}' '{(mine[0].Product ?? "").Trim()}'");
+            // TryAdd: the name stored with the last level (below) stays for the greyed reading
+            string key = $"rapoo:{item.Value.Logical:x4}"; meta.TryAdd(key, (item.Value.Name, item.Value.Kind)); diagnostics.Add($"[Rapoo] pid={pid:x4} '{item.Value.Name}' '{(mine[0].Product ?? "").Trim()}'");
             var order = vt9 ? mine : Candidates(mine).ToArray(); chosen.TryGetValue(pid, out var knownPath); if (knownPath is { Length: > 0 }) order = order.OrderBy(d => !d.Path.AsSpan().SequenceEqual(knownPath)).ToArray();
             // VT9_PRO_MAX_PATHS = MAX_CANDIDATES = 3 (0002 twice + 000e, #109)
             int silence = quiet.GetValueOrDefault(pid); bool deep = knownPath is null && (silence == 0 || silence % 5 == 0); int paths = deep ? 3 : 1;
@@ -158,7 +249,7 @@ public sealed class RapooProvider : IDeviceProvider
             var budget = order.Take(Math.Max(paths, 0)).ToArray();
             if (budget.Length == 0) { diagnostics.Add("  VT9 Pro listening budget spent this poll"); continue; }
             if (vt9) vt9PathsLeft -= budget.Length;
-            (int Level, bool Charging)? got = null;
+            (int? Level, bool Charging, ushort? Mouse)? got = null;
             for (int n = 0; n < budget.Length; n++)
             {
                 var d = budget[n]; diagnostics.Add($"  listening on iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
@@ -167,8 +258,12 @@ public sealed class RapooProvider : IDeviceProvider
             }
             if (got is { } reading)
             {
-                quiet[pid] = 0; if (vt9) vt9Heard[pid] = reading;
-                if (!found.TryGetValue(key, out var rows)) found[key] = rows = []; rows.Add((reading.Level, reading.Charging, item.Value.Name, item.Value.Kind));
+                quiet[pid] = 0; if (vt9) vt9Heard[pid] = (reading.Level, reading.Charging);
+                // The report names the paired mouse (bytes 13-14): its model names the icon; the
+                // key stays the receiver's, so history and settings don't move.
+                string? paired = PairedMouseName(reading.Mouse); string name = paired ?? item.Value.Name;
+                if (paired is not null && paired != item.Value.Name) diagnostics.Add($"  the report names the paired mouse {reading.Mouse:x4}: '{paired}'");
+                if (!found.TryGetValue(key, out var rows)) found[key] = rows = []; rows.Add((reading.Level, reading.Charging, name, item.Value.Kind, paired is not null));
             }
             else { quiet[pid] = silence + 1; diagnostics.Add(last.ContainsKey(key) ? "  nothing heard; keeping the last level, greyed out" : "  nothing heard yet and no earlier level"); }
         }
@@ -181,18 +276,18 @@ public sealed class RapooProvider : IDeviceProvider
             var label = meta.GetValueOrDefault(Vt9Key, (Name: "Rapoo VT9 Pro", Kind: "mouse"));
             if (vt9Heard.TryGetValue(Vt9ProCable, out var cable))
             {
-                found[Vt9Key] = [(cable.Level, cable.Charging, label.Name, label.Kind)];
+                found[Vt9Key] = [(cable.Level, cable.Charging, label.Name, label.Kind, false)];
                 diagnostics.Add($"[Rapoo] 418a on the cable answered: {cable.Level}%{(cable.Charging ? " charging" : ", not charging")}");
             }
             else if (vt9Heard.TryGetValue(Vt9ProReceiver, out var receiver))
             {
-                found[Vt9Key] = [(receiver.Level, true, label.Name, label.Kind)];
+                found[Vt9Key] = [(receiver.Level, true, label.Name, label.Kind, false)];
                 diagnostics.Add("[Rapoo] 418a on the cable, silent: charging");
             }
             else
             {
                 bool known = last.TryGetValue(Vt9Key, out var previous);
-                found[Vt9Key] = [(known ? previous.Level : null, true, label.Name, label.Kind)];
+                found[Vt9Key] = [(known ? previous.Level : null, true, label.Name, label.Kind, false)];
                 diagnostics.Add("[Rapoo] 418a on the cable: charging" + (known ? " with the last level" : ", no level yet"));
             }
         }
@@ -201,7 +296,16 @@ public sealed class RapooProvider : IDeviceProvider
         {
             // one device over two ids: a reading that reports charging wins
             var reading = item.Value.OrderBy(r => !r.Charging).First(); double when = clock.UnixSeconds; token.ThrowIfCancellationRequested();
-            if (reading.Level is int level) last[item.Key] = (level, reading.Charging, when);
+            // The last level and the name it is shown under are one pair (meta holds the name of the
+            // reading that left the level). A report that names another paired mouse means the
+            // receiver was re-paired: the old mouse's level is dropped even when the new one has
+            // no number yet, or a greyed row would show it under the new mouse's name (PR #829
+            // review). A report without a known paired id can't tell, so it keeps the level.
+            if (last.ContainsKey(item.Key) && meta.TryGetValue(item.Key, out var held) && item.Value.FirstOrDefault(r => r.Paired && r.Name != held.Name) is { Paired: true } other)
+            {
+                last.Remove(item.Key); diagnostics.Add($"[Rapoo] {item.Key}: the receiver now names '{other.Name}', not '{held.Name}': the last level was that mouse's, dropped");
+            }
+            if (reading.Level is int level) { last[item.Key] = (level, reading.Charging, when); meta[item.Key] = (reading.Name, reading.Kind); }
             output.Add(new(item.Key, reading.Name, reading.Level, reading.Charging, true, Name, Kind: reading.Kind));
         }
         double now = clock.UnixSeconds; token.ThrowIfCancellationRequested();

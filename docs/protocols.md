@@ -1474,11 +1474,12 @@ shared source product table does not verify every model behind those ids.
 ### Rapoo VT7 and VT9 Pro V2
 
 **Connection:** VT7 Gen 2 receiver `24ae:1413` or cable `24ae:4613`; VT9 Pro V2
-receiver `24ae:14a9`.
+receiver `24ae:14a9` or cable `24ae:46a9`.
 
 [RapooProvider](../src/HaloBattery.Core/Providers/Vendors/RapooProvider.cs)
-passively reads Rapoo HUB Gen 2 report `07`: byte 7 must be state 1 or 2, and
-byte 8 is percentage; state 2 means charging. No output, feature, configuration
+passively reads Rapoo HUB Gen 2 report `07`: byte 7 is the state (1 on battery,
+2 or 3 charging; see [Rapoo VT mice from BatteryTray](#rapoo-vt-mice-from-batterytray)) and byte 8
+the percentage. The VT9 Pro V2's cable `24ae:46a9` shares its icon. No output, feature, configuration
 or mode command is sent. The source record identifies Rapoo HUB's Gen 2 report
 layout; the older original VT9 Pro uses its separate [captured BB/B0 reader](#passive-inphic--attack-shark-and-rapoo-readers).
 Halo hardware confirmation for the Gen 2 models is not established here.
@@ -4317,7 +4318,9 @@ reading). The tests replay BatteryHub's captured frames: VT3 Max Gen 2 receiver
 VT9 Gen 2 `07 10 03 40 06 40 06 01 64 ...`, and the VT1 Pro Max owner's
 `bb b0 71 84 03 01 64` / `bb b0 71 84 03 02 5f`. BatteryHub hardware-tested the
 VT3 Max Gen 2 and the VT9 Gen 2; the others are untested there. The VT3SE
-(`189f`, a feature-report trigger) is not ported.
+(`189f`, a feature-report trigger) is not ported. State `3`, level `0`, the receiver's link bit and
+the paired-mouse id were added later from BatteryTray: see
+[Rapoo VT mice from BatteryTray](#rapoo-vt-mice-from-batterytray).
 
 ### Xenta receivers Inphic IN10 MAX family Attack Shark X8 Pro V6 X6 and IO Nova SE
 
@@ -4340,9 +4343,88 @@ claim a false 100 %; charging and full frames need no second frame. Both frames
 must come from the same HID path, and a receiver missing from one enumeration
 forgets its last frame, so a frame from before a reconnect never confirms the
 first one after it. Existing codes
-keep their previous behaviour. Not ported: the cable ids `fa55`, `2155` and the IO
-Nova SE cable `2015`, and BatteryHub's other Attack Shark codes whose receiver id
-is not recorded.
+keep their previous behaviour. The cable ids `fa55`, `2155` and the IO Nova SE cable
+`2015`, and further Attack Shark, FURYCUBE, Delux, Inphic and MAMBASNAKE codes, came later from
+BatteryTray: see [Xenta model codes and cables from BatteryTray](#xenta-model-codes-and-cables-from-batterytray).
+
+### Rapoo VT mice from BatteryTray
+
+**Connection:** interface 1, `ff00:0002`, passive status reports; each model has its own receiver
+and cable id.
+
+Source: qu1ncky/BatteryTray `src/providers/devices/passive_mice.rs` @0d0cb99 (MIT; facts only, own
+code). Its model table comes from Rapoo Hub's hardware manifests and the hub's Nordic 54L report
+decoder. Added receiver / cable pairs, read from report `07` like the rows in
+[Rapoo VT mice from Rapoo HUB manifests](#rapoo-vt-mice-from-rapoo-hub-manifests) and shown on the
+receiver's icon (the cable id is the model's own, so both name the same model): VT0 Air Max `14a1`/`46a1`, VT0 Max Master `144a`/`464a`, VT1S Max V2 `1b0a`/`4b0a`, VT1S V2 `146a`/`466a`, VT2 Air Max V2 `1b12`/`4b12`, VT2 Max Master V2 `1475`/`4675`, VT2 Max V2 `1b09`/`4b09`, VT2 V2 `1468`/`4668`, VT2K Max `14a4`/`46a4`, VT2S Air Max V2 `1b13`/`4b13`, VT2S Max Master V2 `1476`/`4676`, VT2S Max V2 `1b04`/`4b04`, VT2S V2 `145d`/`465d`, VT3 Air Max V2 `1b0c`/`4b0c`, VT3 Max Master V2 `146d`/`466d`, VT3 Pro V2 `14a5`/`46a5`, VT3 V2 `1462`/`4662`, VT3S Air Max `14a2`/`46a2`, VT3S Air Max V2 `1b0d`/`4b0d`, VT3S Max Master `144b`/`464b`, VT3S Max Master V2 `146e`/`466e`, VT3S Max V2 `1b07`/`4b07`, VT3S Pro V2 `14a6`/`46a6`, VT3S V2 `1464`/`4664`, VT4 Air Max V2 `1b14`/`4b14`, VT4 Max Master V2 `1477`/`4677`, VT4 Max V2 `1b03`/`4b03`, VT4 V2 `145b`/`465b`, VT6 `1451`/`4651`, VT6 Max `1452`/`4652`, VT7 Air Max V2 `1b0e`/`4b0e`, VT7 Max Master V2 `1470`/`4670`, VT7 Max V2 `1b05`/`4b05`, VT7 Pro V2 `14a7`/`46a7`, VT7 V2 `1460`/`4660`, VT7S Air Max V2 `1b0f`/`4b0f`, VT7S Max Master V2 `1471`/`4671`, VT7S Max V2 `1b02`/`4b02`, VT7S Pro V2 `14a8`/`46a8`, VT7S V2 `1459`/`4659`, VT8 Air Max V2 `1b15`/`4b15`, VT8 Max Master V2 `1478`/`4678`, VT8 Max V2 `1b0b`/`4b0b`, VT8 V2 `146c`/`466c`, VT9 Air Max V2 `1b10`/`4b10`, VT9 Max Master V2 `1473`/`4673`, VT9 Max V2 `1b08`/`4b08`, VT9 V2 `1466`/`4666`, VT9S Air Max V2 `1b11`/`4b11`, VT9S Max Master V2 `1474`/`4674`, VT9S Max V2 `1b01`/`4b01`, VT9S Pro V2 `14aa`/`46aa`, VT9S V2 `1453`/`4653`.
+The VT9 Pro V2 gains its cable `46a9` (shown on the `14a9` icon). A VT9 Pro on receiver `1205` /
+cable `4405` (OpenMouse's VT9 Pro captures, cited by BatteryTray, e.g. `bb b0 51 20 03 01 62` = 98 %)
+pushes the older 7-byte `bb b0` report and gets only that parser, under its own `rapoo:1205` icon;
+the original VT9 Pro on `185a` keeps its separate reader. BatteryTray marks none of these as tested
+on hardware; owners' captures exist only for the VT3 Max Gen 2 and the VT9 Gen 2.
+
+Reader changes for report `07` (every Nordic id; not the keyboard's `bd 01` report, not the `bb b0`
+mice), from the same file:
+
+- Byte 7 state `3` is charging, as in Rapoo Hub's decoder. Halo used to drop the frame (the golden
+  corpus recorded that refusal for `07 02 01 d0 07 d0 07 03 64 ...`; its replay now pins the
+  charging reading for that frame and returns the recorded refusal).
+- Byte 8 level `0` means the mouse has not measured yet: the mouse is shown without a level instead
+  of at 0 %, and the last level is kept in the reader's memory for the greyed reading.
+- The low nibble of byte 1 is the link (0 receiver, 1 Bluetooth, 2 cable). In the receiver's 19-byte
+  report, bit 7 of byte 18 says the mouse is linked; with it clear the level byte is not current, so
+  the report is not a reading and the last level greys out as when the mouse sleeps (nothing is
+  shown without an earlier level). Only reports of exactly 19 bytes are checked, and only on the
+  receiver link: on the cable that byte is 0.
+- Bytes 13-14 of reports of 15 bytes or more carry the paired mouse's own cable id, little-endian
+  (`17 46` = `4617` from a VT3 Max receiver, `14 46` = `4614` from a VT9). When that id is the cable
+  id of a report-07 mouse in the table, the icon takes that model's name (also on the generic
+  `1214` receiver); the key and its history stay the receiver's. An unknown id, a receiver id, the
+  V700DIY-98 keyboard, the older `bb b0` mice and the original VT9 Pro's cable leave the table name.
+  The last level is kept together with the name of the reading it came from, so a greyed row never
+  shows one mouse's level under another's name. When a report names another model than the one the
+  kept level belongs to (the receiver was paired with another mouse), that level is dropped, also
+  when the new mouse has no level yet; a report without a known paired id keeps it.
+
+Not taken: BatteryTray's rule that a VT9 on its cable reporting "charging, 1 %" (power switch off)
+has no level, its check that the link nibble is at most 2, and its `7f` = "charging, level not
+known" reading of the `bb b0` report; the Incott mice on `093a:522c`/`622c` belong to another reader.
+
+### Xenta model codes and cables from BatteryTray
+
+**Connection:** `1d57:fa60` and `1d57:fa65` status collection as above; the mouse on its USB cable
+as `1d57:fa55`, `2155`, `fa71`, `2015` (FA60 mice) or `2126` (the FA65 X8 Pro), same collections.
+
+Source: qu1ncky/BatteryTray `src/providers/xenta.rs` @0d0cb99 (MIT; facts only, own code). Model
+codes added on both FA60 and FA65 (BatteryTray reads every known code on either receiver; Halo's
+earlier codes keep their per-receiver gate): `e5` Attack Shark V3 Pro (tested by BatteryTray on FA60
+with its charging dock), `20` Delux M600 Pro (`03 20 40 01 4d` = 77 %), `50` Delux M900 Pro, `66`
+FURYCUBE G3 (`03 66 41 01 50`), `05` FURYCUBE F1 Pro / F3 (`03 05 43 01 57`), and from the model
+table of these brands' common web driver (bk-gmice.com): `c2` FURYCUBE F1, `c3` G9, `c9` G9 Pro, `77`
+G11, `9f` G13S, `01` Attack Shark X3 Pro, `4d` X3, `85` X6, `b1` X1, `be` X11 Pro, `02` X8 SE, `06` X8
+Plus, `ea` V3, `0e` G3 Pro, `3d` Delux M900 Mini, `92` Inphic IN6 SE, `42` Inphic IN9 and `bc`
+MAMBASNAKE M3. The icon is named after the model the code is listed for. An on-battery level of
+these codes counts only once two frames in a row agree, as for the BatteryHub codes above. Event
+byte `41` is also accepted for `66`, and `43` only for `05`. A level up to 10 from `85` is not shown:
+its `10` sibling counts in tens (BatteryTray's rule). On `fa65` a frame with no level keeps the last
+level only while its code names the same model as the code that left it (the In9 Pro's own codes
+`95`/`90`/`93`/`99` count as one model, since it changes the code with the frame type): an In9 Pro
+charging frame after an Attack Shark V3 Pro's reading shows no level instead of the V3 Pro's.
+
+State `02` (cable or dock): BatteryTray says the level byte is frozen there and shows none. For the
+codes above Halo reads `02` as charging without taking that byte, so the last on-battery level stays
+on screen, as for state `03`. Halo's own codes keep `02` = full (100 %, charging): that is INPHIC
+HUB's own decoding (see [Inphic and Attack Shark mice](#inphic-and-attack-shark-mice-1d57-receivers)),
+the golden corpus pins it, and no reporter's capture contradicts it (the X3 Max exception stays).
+Model `10`: BatteryTray reads its state byte as the DPI stage. Halo keeps state `03` = charging,
+because the R1 sent `03 10 40 03 07` while charging at 70 % in a hardware test (#567).
+
+Cables: each cable id has its own icon (`inphic:fa55`, `inphic:2155`, `inphic:fa71`,
+`inphic:2015`, `inphic:2126`), named after the mouse BatteryTray lists for it, and accepts the codes
+of its receiver. BatteryTray hands a quiet receiver's slot to the cable; Halo does not fold the cable
+into the receiver's icon, because no frame says which receiver the mouse was paired with (a wired
+mouse next to a sleeping wireless one would take its icon). The receiver keeps being listened to
+and keeps its own greyed reading.
 
 ### Thunderobot ML903 NearLink
 
