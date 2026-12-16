@@ -3261,8 +3261,13 @@ LADM v2.0.1.1 UI side-by-side at 83% charging).
 
 - **4K Link receiver, `3434:d038`.** Usage `ff0a:0001`, request
   `41 00 81 01` with the Launcher checksum; level is reply byte 6 and state
-  byte 5 (nonzero = charging). A first `01` query whose tag is `3434`/`362d`
-  means the 8K layout and is left to the existing reader.
+  byte 5: 1 or 3 = charging, 2 = full (shown as charging and full), anything
+  else = on battery. Until this mapping, any nonzero state counted as charging
+  and full was never shown. A first `01` query whose tag is `3434`/`362d`
+  means the 8K Nordic layout and is not asked for the battery on this id.
+  State mapping: OpenMouse-Project/mouse-protocol
+  `src/drivers/keychron/mouse-4k-hid.ts` @fbb6b751 (AGPL-3.0, facts only),
+  decoded from Keychron Launcher, not hardware-tested there.
 - **1K Link receivers, `3434:d030` / `d031`.** Usage page `008c`, feature
   report `51` command `06`; reply bytes 4..5 are `3434`, 6..7 the mouse pid,
   11 the level and 12 the charging flag.
@@ -3963,13 +3968,24 @@ A message is four data frames (56 bytes) plus a trailer, each sent only after
 the previous one was acknowledged (resent after 150 ms); Halo acknowledges the
 keyboard's frames the same way. The read-only battery request is the message
 `09 87 00 00 01 00`; the reply message is `87 00 00 01 00 02 <level> <flags>`
-(flags `10` = charging). The keyboard may also push `FE 05 <level> <flags>`,
+(any bit of the flags' high nibble = charging, any bit of the low nibble =
+full, shown as charging and full; until this change only `10` counted as
+charging and full was never shown). The keyboard may also push `FE 05 <level> <flags>`,
 which is used only if no reply arrives. The whole exchange has a 1 s
 deadline; a keyboard that does not answer keeps its last level greyed as
 asleep for up to 30 minutes, as long as the receiver stays at the HID path the
 level was read from (a receiver that leaves or is replaced drops it). Bluetooth and wired modes are not read. Source:
 BatteryHub `src/drivers/aula.cpp` (from a USB capture of AULA Hub), which lists
 the HERO 68 Air as tested on real hardware; Halo has not tested it.
+
+Also observed by OpenMouse: OpenMouse-Project/keyboard-protocol
+`docs/aula-support.md` @53c81135 (AGPL-3.0, facts only) records the same
+`87 00` battery read as tested on hardware with an AULA HERO 68 XS (model id
+`120000000010`, firmware `0117`) on this receiver id, with the same framing
+(four 14-byte chunks plus an 8-byte trailer, acknowledged both ways) and the
+same reply bytes. Halo's own reader is still untested on hardware, so the
+status stays Unverified. The flags decode above follows that source's
+`src/aula/index.ts` and `src/aula/transport.ts`.
 
 ### MCHOSE K87 / K99 on the 05AC:024F receiver
 
@@ -4131,8 +4147,21 @@ The AULA F87 Pro V2C family receiver uses `0C45:FEFC`, usage `FF80:0001`.
 The enabled [AULA protocol definition](../src/HaloBattery.Core/Providers/Definitions/aula.json)
 sends a 33-byte output report beginning `00 AA 10`. The full `55 10` reply
 contains the level at offset 25 (with optional report-ID padding). A level outside
-1-100 is refused. No charging field is established, and the USB cable identity
-is not substituted for the receiver.
+1-100 is refused. Offset 26 is the charging flag (nonzero = charging); a frame
+that ends at the level byte still gives the level, as before. The USB cable
+identity is not substituted for the receiver.
+
+The flag comes from OpenMouse-Project/keyboard-protocol `src/aula/index.ts`
+(`decodeAulaHfdDeviceInfo`), `src/aula/transport.ts` and
+`docs/aula-hfd-support.md` @53c81135 (AGPL-3.0, facts only): the reply is the
+first chunk of the SONiX HFD device-info block (8-byte `55 <cmd> <len>
+<addr lo> <addr hi> 00 <last> 00` header, then the block), whose byte 17 is
+the level and byte 18 the charging flag. That source tested battery and
+charging on hardware with an AULA MINI60HE MAX (firmware 1.53) on this
+receiver id (product string "MINI60HE MAX Dongle"). Our own
+[GS3075T](#ganss-gs3075t) reader already reads the same byte on the same
+SONiX layout. On the F87 Pro V2C, whose level is confirmed, the charging flag
+has not been seen on hardware; the frames recorded for it carry 0 there.
 
 Sources are the AULA HUB HID capture and replay in
 [#325](https://github.com/HeyOkay/HaloBattery/issues/325) and

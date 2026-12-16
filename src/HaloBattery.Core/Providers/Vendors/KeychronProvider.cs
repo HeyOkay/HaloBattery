@@ -117,12 +117,15 @@ public sealed class KeychronProvider : IDeviceProvider
         int sum = 0; for (int i = 1; i < 64; i++) sum += wire[i];
         wire[64] = (byte)((0xa1 - sum) & 0xff); return wire;
     }
-    public static (int Level, bool Charging)? Parse4k(ReadOnlySpan<byte> reply)
+    public static (int Level, bool Charging)? Parse4k(ReadOnlySpan<byte> reply) => Parse4kState(reply) is { } s ? (s.Level, s.Charging) : null;
+    // State byte 5 as OpenMouse mouse-protocol src/drivers/keychron/mouse-4k-hid.ts @fbb6b751 (AGPL-3.0, facts
+    // only) maps it: 1 or 3 = charging, 2 = full (on power), anything else = on battery.
+    public static (int Level, bool Charging, bool Full)? Parse4kState(ReadOnlySpan<byte> reply)
     {
         var b = StripId(reply);
         if (b.Length < 13 || b[0] != 0x41 || b[3] != 0x01) return null;
         if (b[6] is < 1 or > 100) return null;
-        return (b[6], b[5] != 0);
+        return (b[6], b[5] is 1 or 2 or 3, b[5] == 2);
     }
     /// <summary>(mouse pid, percent, charging) from the D030/D031 feature reply.</summary>
     public static (int MousePid, int Level, bool Charging)? ParseLegacy(ReadOnlySpan<byte> reply)
@@ -183,7 +186,7 @@ public sealed class KeychronProvider : IDeviceProvider
         }
         return null;
     }
-    private (int Level, bool Charging, string Name)? Read4k(HidDeviceInfo d, CancellationToken token)
+    private (int Level, bool Charging, bool Full, string Name)? Read4k(HidDeviceInfo d, CancellationToken token)
     {
         IHidDevice dev;
         try { token.ThrowIfCancellationRequested(); dev = transport.OpenPath(d.Path); token.ThrowIfCancellationRequested(); }
@@ -203,7 +206,7 @@ public sealed class KeychronProvider : IDeviceProvider
             while (monotonic() < deadline)
             {
                 token.ThrowIfCancellationRequested(); var reply = dev.Read(64, 100);
-                if (reply.Length != 0 && Parse4k(reply) is { } parsed) return (parsed.Level, parsed.Charging, "Keychron 4K mouse");
+                if (reply.Length != 0 && Parse4kState(reply) is { } parsed) return (parsed.Level, parsed.Charging, parsed.Full, "Keychron 4K mouse");
             }
             diagnostics.Add("  [4K] no 41 battery reply"); return null;
         }
@@ -277,7 +280,7 @@ public sealed class KeychronProvider : IDeviceProvider
         // 4K Link receiver
         if (infos.FirstOrDefault(x => x.ProductId == FourK && x.UsagePage == 0xff0a && x.Usage == 0x0001) is { } fourK
             && Read4k(fourK, token) is { } mouse)
-            output.Add(new($"keychron:{FourK:x4}:{Identity(fourK)}", mouse.Name, mouse.Level, mouse.Charging, true, Name, Kind: "mouse"));
+            output.Add(new($"keychron:{FourK:x4}:{Identity(fourK)}", mouse.Name, mouse.Level, mouse.Charging, true, Name, Kind: "mouse", Full: mouse.Full));
         // 1K receivers: mouse via feature 51/06 and K5 Max via raw A4
         foreach (var pid in LegacyPids)
         {

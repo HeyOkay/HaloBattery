@@ -22,6 +22,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 // acknowledged the same way. Battery request message 09 87 00 00 01 00 ..; the keyboard replies
 // 87 00 00 01 00 02 <level> <flags> (flags 10 = charging) and may push FE 05 <level> <flags> itself.
 // The whole exchange has one 1 s deadline. Nothing else is sent; the request is read-only.
+// The flags byte follows OpenMouse-Project/keyboard-protocol src/aula/index.ts and src/aula/transport.ts @53c81135
+// (AGPL-3.0, facts only), which tested the 87 00 read on a HERO 68 XS over this receiver: any bit of the high
+// nibble means charging, any bit of the low nibble means full (shown as charging and full).
 // A silent keyboard keeps its last level greyed as asleep, tied to the receiver collection it was read
 // from: a successful enumeration without that path (receiver gone or another one in its place) drops it.
 public sealed class AulaHeroProvider : IDeviceProvider
@@ -81,6 +84,9 @@ public sealed class AulaHeroProvider : IDeviceProvider
         f[5] = Sum(f.AsSpan(1, 4));
         return f;
     }
+
+    public static (bool Charging, bool Full) PowerState(int flags)
+    { bool full = (flags & 0x0f) != 0; return ((flags & 0xf0) != 0 || full, full); }
 
     public static bool IsAckFor(ReadOnlySpan<byte> r, ReadOnlySpan<byte> sent) =>
         r.Length >= 6 && r[0] == ReportId && r[1] == Magic && (r[4] & 0x7f) == TypeAck && r[2] == sent[2] && r[3] == sent[3]
@@ -177,7 +183,7 @@ public sealed class AulaHeroProvider : IDeviceProvider
 
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => Poll(cancellationToken), cancellationToken);
 
-    private (int Level, bool Charging)? Query(byte[] path, CancellationToken token)
+    private (int Level, bool Charging, bool Full)? Query(byte[] path, CancellationToken token)
     {
         IHidDevice device;
         token.ThrowIfCancellationRequested();
@@ -189,7 +195,8 @@ public sealed class AulaHeroProvider : IDeviceProvider
             if (!link.SendMessage(BatteryMessage())) { diagnostics.Add("  request not acknowledged"); return null; }
             if (!link.WaitForBattery()) { diagnostics.Add("  no battery reply"); return null; }
             diagnostics.Add($"  battery -> {link.Level}% flags={link.Flags:x2}");
-            return (link.Level, link.Flags >= 0 && (link.Flags & 0x10) != 0);
+            var power = PowerState(Math.Max(0, link.Flags));
+            return (link.Level, power.Charging, power.Full);
         }
         catch (Exception e) when (BatteryHubHid.IsIo(e)) { diagnostics.Add("  query: " + e.Message); return null; }
         finally { BatteryHubHid.Close(device); }
@@ -210,7 +217,7 @@ public sealed class AulaHeroProvider : IDeviceProvider
             diagnostics.Add($"[AULA HERO] iface={d.InterfaceNumber}");
             if (Query(d.Path, token) is not { } reading) continue;
             last = (reading.Level, monotonic(), d.Path.ToArray());
-            return [new(Key, DisplayName, reading.Level, reading.Charging, true, Name, Kind: "keyboard", Via: "2.4 GHz receiver")];
+            return [new(Key, DisplayName, reading.Level, reading.Charging, true, Name, Kind: "keyboard", Via: "2.4 GHz receiver", Full: reading.Full)];
         }
         if (last is { } old && monotonic() - old.When <= AsleepKeepSeconds)
             return [new(Key, DisplayName, old.Level, false, false, Name, Kind: "keyboard", Via: "2.4 GHz receiver", WakeOnInput: true, ChargingKnown: false, Asleep: true)];

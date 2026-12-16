@@ -305,7 +305,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [AULA F108 Pro](protocols.md#aula-f108-pro) | 2.4 GHz receiver | Not reported | Partial | Earlier level confirmation; hardened path awaits retest. |
 | [AULA F75](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | Compatible Compx receiver | Reported | Unverified | Only the compatible receiver variant is read. |
 | [AULA F87 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard. |
-| [AULA F87 Pro V2C](protocols.md#aula-keyboards) | 2.4 GHz receiver | Not reported | Verified |  |
+| [AULA F87 Pro V2C](protocols.md#aula-keyboards) | 2.4 GHz receiver | Reported | Verified | Charging unconfirmed. |
 | [AULA F99 Pro](protocols.md#mchose-g75-pro-or-aula-f99-pro) | 2.4 GHz receiver | Reported | Verified | Shown as Compx 2.4 GHz keyboard; charging unconfirmed. |
 | [AULA HERO 68 Air](protocols.md#aula-hero-68-air) | 2.4 GHz receiver | Reported | Unverified |  |
 | [CHERRY MX 3.0S Wireless](protocols.md#cherry-mx-30s-wireless) | 2.4 GHz receiver or USB | Reported | Unverified |  |

@@ -150,4 +150,23 @@ public sealed class AulaHeroTests
         Assert.Empty(await new AulaHeroProvider(hid, clock).PollAsync());
         Assert.Empty(hid.Opened);
     }
+
+    // Status byte per OpenMouse keyboard-protocol src/aula/index.ts @53c81135 (facts only): any high-nibble bit is
+    // charging, any low-nibble bit full. Before, only 0x10 counted: 0x20 and a lone 0x01 read as on battery and
+    // full was never shown.
+    [Theory]
+    [InlineData(0x00, false, false)]
+    [InlineData(0x10, true, false)]
+    [InlineData(0x20, true, false)]
+    [InlineData(0x80, true, false)]
+    [InlineData(0x01, true, true)]
+    [InlineData(0x11, true, true)]
+    [InlineData(0x08, true, true)]
+    public async Task ReceiverStatusNibblesGiveChargingAndFull(int flags, bool charging, bool full)
+    {
+        var clock = new BhFakeClock(); var kb = new FakeHero(clock, 82, flags);
+        var hid = new BhPathTransport(Layout(), new Dictionary<string, IHidDevice> { ["hero"] = kb });
+        var s = Assert.Single(await new AulaHeroProvider(hid, clock).PollAsync());
+        Assert.Equal((82, charging, full), (s.Level, s.Charging, s.Full));
+    }
 }
