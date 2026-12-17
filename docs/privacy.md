@@ -50,6 +50,11 @@ windows are on top over any part of those strips (so another window's content is
 to downscaled screen samples when the wallpaper cannot be read. These samples
 are processed locally in memory and are not uploaded.
 
+With **Ring colour → Windows accent colour** the tray reads the Windows accent
+colour (Personalisation → Colours), only while that choice is selected and again
+when Windows announces a settings change. It is used to draw the ring and is
+named in Diagnostics; it is not saved or uploaded.
+
 Exit HaloBattery before manually removing its local data. Removing settings or
 artwork resets the corresponding preferences and custom icons. Windows registry
 entries are separate from these files.
