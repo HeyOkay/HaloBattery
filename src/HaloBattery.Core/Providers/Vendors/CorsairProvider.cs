@@ -17,9 +17,26 @@ public sealed partial class CorsairProvider : IDeviceProvider
     // cable can keep the receiver's icon while the receiver is silent. Dropped when the receiver is gone.
     // #729: the device the Slipstream v2 receiver at a path last named, and in which poll.
     private readonly Dictionary<string, (ushort Pid, long Poll)> slipstreamPaired = new(StringComparer.Ordinal);
-    // #860 review: per cable path, the poll it was first seen and whether it took the receiver's icon
-    // (null until its first answer decides it).
-    private readonly Dictionary<string, (long Seen, bool? Fold)> slipstreamCables = new(StringComparer.Ordinal);
+    // #860 review: per cable path, the poll it was first seen, whether it took the receiver's icon (null until
+    // its first answer decides it) and the receiver path it took it from.
+    private readonly Dictionary<string, (long Seen, bool? Fold, string? Receiver)> slipstreamCables = new(StringComparer.Ordinal);
+    // #860 review: per cable path, its own key while it stays plugged in. The first cable of a model has
+    // corsair:<pid>; another cable of the same model plugged in at the same time gets corsair:<pid>:2, :3, ...
+    private readonly Dictionary<string, (string Key, int Slot)> slipstreamCableKeys = new(StringComparer.Ordinal);
+
+    /// <summary>The cable path's key, kept while it stays plugged in: the lowest slot no other plugged-in cable of
+    /// the same model holds (1 = corsair:&lt;pid&gt;, n = corsair:&lt;pid&gt;:n).</summary>
+    private string CableKey(string cablePath, ushort pid)
+    {
+        if (slipstreamCableKeys.TryGetValue(cablePath, out var mine)) return mine.Key;
+        string baseKey = $"corsair:{pid:x4}";
+        var taken = slipstreamCableKeys.Values.Where(v => v.Key == baseKey || v.Key.StartsWith(baseKey + ":", StringComparison.Ordinal))
+            .Select(v => v.Slot).ToHashSet();
+        int slot = 1; while (taken.Contains(slot)) slot++;
+        var assigned = (slot == 1 ? baseKey : $"{baseKey}:{slot}", slot);
+        slipstreamCableKeys[cablePath] = assigned;
+        return assigned.Item1;
+    }
     private long slipstreamPoll;
     public string Name => "corsair";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
@@ -155,18 +172,23 @@ public sealed partial class CorsairProvider : IDeviceProvider
         // one). It takes the receiver's icon only on the handoff seen in the reporter's files, decided once per
         // cable path at its first answer: the receiver at the same path named this model in an earlier poll (at
         // most 2 polls before the cable appeared), is silent now, and no other cable of that model is plugged in.
-        // The claim ends for good when the receiver answers or goes away while the cable stays.
-        var wires = infos.Where(i => SlipstreamV2Devices.ContainsKey(i.ProductId) && !Seen(i) && i.UsagePage == 0xff42 && i.Usage == 1).ToArray();
+        // The claim belongs to the receiver path it was taken from, and ends for good when that receiver answers
+        // or goes away (also when another receiver, silent or not, takes its place) while the cable stays.
+        // Several cables of one model each keep their own stable key (CableKey).
+        var wires = infos.Where(i => SlipstreamV2Devices.ContainsKey(i.ProductId) && !Seen(i) && i.UsagePage == 0xff42 && i.Usage == 1)
+            .OrderBy(w => Convert.ToHexString(w.Path), StringComparer.Ordinal).ToArray();
         var cablePaths = wires.Select(w => Convert.ToHexString(w.Path)).ToHashSet(StringComparer.Ordinal);
         foreach (var gone in slipstreamCables.Keys.Where(p => !cablePaths.Contains(p)).ToArray()) slipstreamCables.Remove(gone);
+        foreach (var gone in slipstreamCableKeys.Keys.Where(p => !cablePaths.Contains(p)).ToArray()) slipstreamCableKeys.Remove(gone);
         foreach (var wire in wires)
         {
             token.ThrowIfCancellationRequested(); Mark(wire);
             string cablePath = Convert.ToHexString(wire.Path);
-            (long Seen, bool? Fold) held = slipstreamCables.TryGetValue(cablePath, out var known) ? known : (slipPoll, null);
+            string ownKey = CableKey(cablePath, wire.ProductId);
+            (long Seen, bool? Fold, string? Receiver) held = slipstreamCables.TryGetValue(cablePath, out var known) ? known : (slipPoll, null, null);
             bool alone = wires.Count(w => w.ProductId == wire.ProductId) == 1;
-            if (held.Fold == true && (!slipSilent || !alone))
-            { held = (held.Seen, false); Note("  the receiver answered, left or another cable came: this cable keeps its own icon from now on"); }
+            if (held.Fold == true && (!slipSilent || !alone || held.Receiver != slipPath))
+            { held = (held.Seen, false, null); Note("  the receiver answered, left or was replaced, or another cable came: this cable keeps its own icon from now on"); }
             slipstreamCables[cablePath] = held;
             Note($"[Corsair Slipstream v2 cable] pid={wire.ProductId:x4} iface={wire.InterfaceNumber}");
             if (QuerySlipstreamCable(wire.Path, token) is not { } wired) continue;
@@ -174,12 +196,13 @@ public sealed partial class CorsairProvider : IDeviceProvider
             {
                 bool handoff = alone && slipSilent && slipstreamPaired.TryGetValue(slipPath!, out var named) && named.Pid == wire.ProductId
                     && named.Poll < held.Seen && held.Seen - named.Poll <= 2;
-                held = (held.Seen, handoff); slipstreamCables[cablePath] = held;
+                held = (held.Seen, handoff, handoff ? slipPath : null); slipstreamCables[cablePath] = held;
             }
             var (name, kind) = SlipstreamV2Devices[wire.ProductId];
             bool folded = held.Fold == true;
             if (folded) Note("  shown on the receiver's icon: the receiver went silent as this cable appeared, and it last named this device");
-            result.Add(new(folded ? "corsair:2b1b" : $"corsair:{wire.ProductId:x4}", name, wired.Level, wired.Charging ?? false, true, Name,
+            int slot = slipstreamCableKeys[cablePath].Slot;
+            result.Add(new(folded ? "corsair:2b1b" : ownKey, folded || slot == 1 ? name : $"{name} ({slot})", wired.Level, wired.Charging ?? false, true, Name,
                 Kind: kind, Via: "USB cable", ChargingKnown: wired.Charging.HasValue));
         }
         var found = new Dictionary<string, (int Level, bool Charging, bool Known, string Name, string Kind)>(StringComparer.Ordinal);

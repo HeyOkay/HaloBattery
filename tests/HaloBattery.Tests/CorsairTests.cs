@@ -942,10 +942,10 @@ public sealed class CorsairTests
     }
     // #729: the CORSAIR SLIPSTREAM v2 WIRELESS USB Receiver 1B1C:2B1B, laid out as in the reporter's
     // diagnostics; only its ff42:0001 collection on interface 1 is opened.
-    private static HidDeviceInfo[] Slipstream2() =>
+    private static HidDeviceInfo[] Slipstream2(string prefix = "") =>
     [
-        Info(0x2b1b, 0, 0x0001, 0x02, "if0"), Info(0x2b1b, 1, 0xff42, 0x01, "if1"), Info(0x2b1b, 2, 0xff42, 0x02, "if2"),
-        Info(0x2b1b, 3, 0x000c, 0x01, "if3a"), Info(0x2b1b, 3, 0x0001, 0x06, "if3b"),
+        Info(0x2b1b, 0, 0x0001, 0x02, prefix + "if0"), Info(0x2b1b, 1, 0xff42, 0x01, prefix + "if1"), Info(0x2b1b, 2, 0xff42, 0x02, prefix + "if2"),
+        Info(0x2b1b, 3, 0x000c, 0x01, prefix + "if3a"), Info(0x2b1b, 3, 0x0001, 0x06, prefix + "if3b"),
     ];
     private static void AddSlipAsk(List<HidReplayStep> steps, byte prop, byte[] reply)
     { steps.Add(Read(513, 30)); steps.Add(Send(Sabre(1, 65, prop))); steps.Add(Read(513, 600, reply)); }
@@ -1032,19 +1032,44 @@ public sealed class CorsairTests
         test.Complete();
     }
 
-    // Two cables of the same model can't say which one left the receiver: neither takes its icon.
+    // Two cables of the same model can't say which one left the receiver: neither takes its icon. #860 review:
+    // each also keeps its own key (corsair:2b0f and corsair:2b0f:2, the second named "(2)"), so they can't
+    // collapse into one device downstream, and the second keeps its key when the first is unplugged.
     [Fact]
     public async Task TwoCablesOfTheSameModelAfterTheReceiverFallsSilentKeepTheirOwnIcons()
     {
         var d = Slipstream2(); var a = Vanguard96Cable("a"); var b = Vanguard96Cable("b"); var steps = new List<HidReplayStep>();
+        void Cable(HidDeviceInfo[] cable, ushort level) { steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(level)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable")); }
         AddReporterReceiverPoll(steps, d);
-        steps.Add(Enumerate([.. a, .. b, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, []); steps.Add(Close());
-        foreach (var (cable, level) in new[] { (a, (ushort)520), (b, (ushort)330) })
-        { steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(level)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable")); }
+        steps.Add(Enumerate([.. b, .. a, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, []); steps.Add(Close());
+        Cable(a, 520); Cable(b, 330);
+        steps.Add(Enumerate([.. b, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, SlipReply(0)); steps.Add(Close()); Cable(b, 320);
         var test = new Replay(steps); var provider = test.Provider();
         Assert.Equal("corsair:2b1b", Assert.Single(await provider.PollAsync()).Key);
         var second = await provider.PollAsync();
-        Assert.Equal(2, second.Count); Assert.DoesNotContain(second, s => s.Key == "corsair:2b1b");
+        Assert.Equal([("corsair:2b0f", "Corsair VANGUARD 96 Wireless", 52), ("corsair:2b0f:2", "Corsair VANGUARD 96 Wireless (2)", 33)],
+            second.Select(s => (s.Key, s.Name, s.Level.GetValueOrDefault())).OrderBy(s => s.Key, StringComparer.Ordinal));
+        var third = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("corsair:2b0f:2", 32), (third.Key, third.Level.GetValueOrDefault()));
+        test.Complete();
+    }
+
+    // #860 review: the claim belongs to the receiver it was taken from. That receiver is swapped for another one
+    // (another HID path) between two polls while the cable stays, and the new one is silent too: the cable goes
+    // back to its own icon and stays there.
+    [Fact]
+    public async Task AReceiverSwappedForAnotherSilentOneEndsTheClaim()
+    {
+        var d = Slipstream2(); var other = Slipstream2("r2"); var cable = Vanguard96Cable(); var steps = new List<HidReplayStep>();
+        void Cable(ushort level) { steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(level)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable")); }
+        AddReporterReceiverPoll(steps, d);
+        steps.Add(Enumerate([.. cable, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, []); steps.Add(Close()); Cable(520);
+        for (int i = 0; i < 2; i++) { steps.Add(Enumerate([.. cable, .. other])); steps.Add(Open(other[1])); AddSlipAsk(steps, 15, SlipReply(0)); steps.Add(Close()); Cable((ushort)(530 + 10 * i)); }
+        var test = new Replay(steps); var provider = test.Provider();
+        Assert.Equal("corsair:2b1b", Assert.Single(await provider.PollAsync()).Key);
+        Assert.Equal("corsair:2b1b", Assert.Single(await provider.PollAsync()).Key);
+        Assert.Equal(("corsair:2b0f", 53), Assert.Single(await provider.PollAsync()) is var s3 ? (s3.Key, s3.Level.GetValueOrDefault()) : default);
+        Assert.Equal("corsair:2b0f", Assert.Single(await provider.PollAsync()).Key);
         test.Complete();
     }
 
