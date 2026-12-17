@@ -182,6 +182,19 @@ public sealed class RingColorTests
         Assert.Equal(0x0078D4u, WindowsAccentColor.FromAbgr(0xFFD47800));
     }
 
+    [Fact]
+    public void SettingsPreviewOptionsKeepTheRingAcrossTheRuntimeWire()
+    {
+        // The Settings child renders its preview from the tray's snapshot options.
+        var snapshot = new HaloBattery.Tray.Interprocess.TrayRuntimeSnapshot();
+        snapshot.DeviceDetails["a"] = new() { Preview = new IconRenderOptions(80, Size: 80, Ring: RingColor.Fixed(0x3A7BD5)) };
+        snapshot.DeviceDetails["b"] = new() { Preview = new IconRenderOptions(80, Size: 80, Ring: RingColor.ByLevel) };
+        var back = HaloBattery.Tray.Interprocess.RuntimeWire.ReadSnapshot(HaloBattery.Tray.Interprocess.RuntimeWire.ToNode(snapshot));
+        Assert.Equal(new RingColor(RingColorMode.Fixed, 0x3A7BD5), back.DeviceDetails["a"].Preview.Ring);
+        Assert.Equal(new RingColor(RingColorMode.Level), back.DeviceDetails["b"].Preview.Ring);
+        Assert.Equal(snapshot.DeviceDetails["a"].Preview, back.DeviceDetails["a"].Preview);
+    }
+
     [Theory]
     [InlineData("en", "Ring colour", "Default", "By battery level", "Windows accent colour", "Custom")]
     [InlineData("ru", "Цвет кольца", "По умолчанию", "По уровню заряда", "Цвет акцента Windows", "Свой цвет")]
