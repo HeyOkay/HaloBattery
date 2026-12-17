@@ -19,7 +19,8 @@ public sealed class WLmouseRegistryTests
         Assert.Equal(new[] { "wraith", "mchose", "mchose_k99", "mchose_v9" }, names.Skip(Array.IndexOf(names, "wlmouse") + 1).Take(4));
         // Python #582/#583 import mchose_v9pro2, vgn, maono and roccat between mchose_v9 and bluetooth.
         Assert.Equal(new[] { "mchose_v9pro2", "vgn", "maono", "roccat" }, names.Skip(Array.IndexOf(names, "mchose_v9") + 1).Take(4));
-        Assert.Equal(Array.IndexOf(names, "wlmouse") + 9, Array.IndexOf(names, "bluetooth"));
+        // #856 admits the Kone XP Air reader (also "roccat") right after RoccatProvider.
+        Assert.Equal(Array.IndexOf(names, "wlmouse") + 10, Array.IndexOf(names, "bluetooth"));
         Assert.Contains("corsair", names);
         Assert.Contains("mchose", names);
         Assert.Contains("asus", names);
