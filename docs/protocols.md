@@ -1711,7 +1711,13 @@ The cable id `3554:F54D` (product string "3-Mode Mouse") is not in the source;
 it comes from a K1NG M916 PRO 4K owner's Diagnostics
 ([#857](https://github.com/HeyOkay/HaloBattery/issues/857)), whose `F54F` receiver
 reads with this query and whose cable shows the same `FF02:0002` collection on
-interface 1. It is read like `F54E`, on its own icon; untested on hardware.
+interface 1. It is read like `F54E`, on its own icon. **Confirmed on hardware**
+by that owner: the wired icon appeared and its level rose from 75 % to 95 % over
+about 4.5 minutes, charging showed while the cable was in, and after unplugging
+the `F54F` receiver's icon came back within about 33 seconds (85 %, then 80 %,
+not charging). Redragon's Mouse Drive Beta lists `F54D`, `F54C` and `F54F` under
+`3554` in its device logs. The other cable id `F54E` and the other receivers
+remain untested.
 
 ### ATK X1 Ultimate
 
