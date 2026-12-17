@@ -48,6 +48,9 @@ public sealed partial class PulsarProvider
             [0xf54f] = "Redragon M916 Pro 4K (4K receiver)",
             [0xf55f] = "Redragon M916 Pro 4K (alternate 4K receiver)",
             [0xf54e] = "Redragon M916 Pro 4K (wired)",
+            // #857: a second cable id ("3-Mode Mouse") of the same mouse; the reporter's file shows the
+            // same FF02:0002 report-8 collection on interface 1, and its F54F receiver reads.
+            [0xf54d] = "Redragon M916 Pro 4K (wired)",
             [0xf55e] = "Redragon M991 (wired)",
             [0xfa09] = "Compx 2.4 GHz keyboard",
             [0xf520] = "Teevolution Terra Pro (1K receiver)",

@@ -1691,7 +1691,7 @@ last value on a greyed icon, so live readings want CAM closed.
 Source: [dongkid/g49-web-control](https://github.com/dongkid/g49-web-control/tree/da76cef7822741421a7612f1db4bbdb18d199dfd),
 `js/protocol.js` lines 48-79 (IDs and FF04), 581-603 (packet/checksum),
 `js/mouse-api.js` lines 164-185 (battery), `js/transport.js` sendPacket/readResponse.
-Receivers `3554:F54C/F54F/F55F`, cable `3554:F54E`: output report 8, command 04,
+Receivers `3554:F54C/F54F/F55F`, cables `3554:F54E` and `3554:F54D`: output report 8, command 04,
 zero address/payload, 17 bytes including report ID, checksum making the sum 55.
 On Windows read only FF02:0002 with a 17-byte output report. The source's WebHID
 FF04 filter describes the grouped USB device; the Windows FF04 collection has no
@@ -1706,6 +1706,12 @@ possible and no pairing identity has been established. A real Windows poll on th
 F54F receiver returned `08 04 00 00 00 02 46 00 0f 8c 00 00 00 00 00 00 66`:
 70%, discharging, 3980 mV, valid checksum. Other transport IDs remain untested;
 comparison against the vendor app is pending.
+
+The cable id `3554:F54D` (product string "3-Mode Mouse") is not in the source;
+it comes from a K1NG M916 PRO 4K owner's Diagnostics
+([#857](https://github.com/HeyOkay/HaloBattery/issues/857)), whose `F54F` receiver
+reads with this query and whose cable shows the same `FF02:0002` collection on
+interface 1. It is read like `F54E`, on its own icon; untested on hardware.
 
 ### ATK X1 Ultimate
 
