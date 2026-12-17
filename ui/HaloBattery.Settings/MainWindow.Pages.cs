@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HaloBattery.Core.Rendering;
 using HaloBattery.Settings.Controls;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -397,6 +398,67 @@ public sealed partial class MainWindow
         Section(p, T("settings.icons"));
         GlobalChoice(p, "ring_style", "settings.ring_thickness", () => new() { Pick("thin", T("settings.ring_thin")), Pick("classic", T("settings.ring_classic")) }, () => StrCfg("ring_style", "thin"), icon: "circle");
         GlobalChoice(p, "icon_theme", "preferences.theme", () => Picks(State.Options.IconThemes), () => StrCfg("icon_theme", "auto"), icon: "sun-moon");
+        BuildRingColor(p);
+    }
+
+    // "Ring colour" (#590): Default, By battery level, Windows accent colour, Custom. Custom shows a
+    // swatch of the saved colour next to the choice; it opens a colour picker (no alpha) in a flyout,
+    // and the picked colour is saved as ring_color_custom when the flyout closes.
+    private void BuildRingColor(StackPanel p)
+    {
+        var title = T("preferences.ring_color");
+        string Mode()
+        {
+            var mode = AppearanceValue(RingColorSettings.ModeKey, "default");
+            return RingColorSettings.Modes.Contains(mode) ? mode : "default";
+        }
+        uint Custom() => RingColorSettings.TryParseHex(AppearanceValue(RingColorSettings.CustomKey, ""), out uint rgb) ? rgb : RingColorSettings.StartingCustom;
+        var fill = new Border { Width = 16, Height = 16, CornerRadius = new(8), BorderThickness = new(1), BorderBrush = LineBrush };
+        var swatch = new Button { Content = fill, Width = 30, Height = 30, MinWidth = 0, MinHeight = 30, Padding = new(0), CornerRadius = new(15),
+            BorderThickness = new(0), Background = Brush(dark ? "#303030" : "#ECECEC"), VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(swatch, T("settings.ring_color_pick"));
+        SetControlToolTip(swatch, T("settings.ring_color_pick"));
+        var picker = new ColorPicker { IsAlphaEnabled = false, IsMoreButtonVisible = false, IsColorPreviewVisible = true,
+            IsColorChannelTextInputVisible = false, IsHexInputVisible = true, ColorSpectrumShape = ColorSpectrumShape.Ring };
+        AutomationProperties.SetName(picker, T("settings.ring_color_pick"));
+        var flyout = new Flyout { Content = picker };
+        swatch.Flyout = flyout;
+        uint? opened = null;
+        flyout.Opening += (_, _) =>
+        {
+            uint rgb = Custom();
+            picker.Color = Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+            opened = rgb;
+        };
+        flyout.Closed += (_, _) =>
+        {
+            var color = picker.Color;
+            uint rgb = (uint)(color.R << 16 | color.G << 8 | color.B);
+            if (opened is uint before && before != rgb) ChangeAppearance(RingColorSettings.CustomKey, RingColorSettings.Hex(rgb));
+            opened = null;
+        };
+        var choice = ChoiceBox(title, () => Picks(State.Options.RingColors), () => Mode(), value =>
+        {
+            var mode = value is JsonElement { ValueKind: JsonValueKind.String } text ? text.GetString() ?? "default" : "default";
+            ChangeAppearance(RingColorSettings.ModeKey, mode);
+            // Open the picker once the swatch is laid out and the choice list has closed.
+            if (mode == "custom")
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    if (swatch.Visibility == Visibility.Visible && swatch.XamlRoot is not null) flyout.ShowAt(swatch);
+                });
+        });
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(swatch);
+        row.Children.Add(choice);
+        p.Children.Add(Card(title, T("settings.ring_color_hint"), row, "palette"));
+        string shown = "";
+        pageBindings.Add(() =>
+        {
+            swatch.Visibility = Mode() == "custom" ? Visibility.Visible : Visibility.Collapsed;
+            var hex = RingColorSettings.Hex(Custom());
+            if (hex != shown) { fill.Background = Brush(hex); shown = hex; }
+        });
     }
 
     private void BuildNotifications(StackPanel p)

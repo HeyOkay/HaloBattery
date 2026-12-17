@@ -76,6 +76,7 @@ public sealed class UiOptions
     public List<UiOption> Pictograms { get; set; } = new();
     public List<UiOption> Brands { get; set; } = new();
     public List<UiOption> IconThemes { get; set; } = new();
+    public List<UiOption> RingColors { get; set; } = new();
 }
 public sealed class UpdateState
 {

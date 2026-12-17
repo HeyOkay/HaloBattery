@@ -383,7 +383,8 @@ public sealed partial class MainWindow
         var device = SelectedDevice;
         return string.Join("|", device?.Level, device?.Charging, device?.Online, device?.LowOverride, device?.Paused,
             State.IconLightTaskbar, State.Settings.GetValueOrDefault("low").ToString(),
-            State.Settings.GetValueOrDefault("ring_style").ToString());
+            State.Settings.GetValueOrDefault("ring_style").ToString(),
+            State.Settings.GetValueOrDefault("ring_color").ToString(), State.Settings.GetValueOrDefault("ring_color_custom").ToString());
     }
     private void RefreshCatalogScale(IconCatalogView view)
     {

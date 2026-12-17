@@ -371,6 +371,7 @@ public sealed partial class MainWindow
             [
                 content, Find<ComboBox>(T("preferences.icon_style")), Find<SettingToggle>(T("preferences.animation")),
                 Find<ComboBox>(T("settings.ring_thickness")), Find<ComboBox>(T("preferences.theme")),
+                Find<ComboBox>(T("preferences.ring_color")),
                 Find<SettingToggle>(T("preferences.time_left"))
             ];
             var hidden = shared.Where(item => !IsParityControlVisible(item)).Select(item => AutomationProperties.GetName(item)).ToArray();

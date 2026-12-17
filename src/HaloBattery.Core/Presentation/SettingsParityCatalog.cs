@@ -35,6 +35,9 @@ public static class SettingsParityCatalog
   var values=new[]{"auto","white","black"};var list=values.Select(value=>new SettingsCatalogChoice(value,loc.Translate("choice."+value,language))).ToList();
   if(!values.Contains(current,StringComparer.Ordinal))list.Add(new(current,current));return list;
  }
+ /// <summary>"Ring colour" (#590): Default, By battery level, Windows accent colour, Custom.</summary>
+ public static IReadOnlyList<SettingsCatalogChoice> RingColors(Localizer loc,string language)=>
+  HaloBattery.Core.Rendering.RingColorSettings.Modes.Select(value=>new SettingsCatalogChoice(value,loc.Translate("choice."+value,language))).ToArray();
  public static IReadOnlyList<SettingsCatalogFamily> Families(Localizer loc,string language,IEnumerable<string> disabled)
  {
   var off=disabled as IReadOnlySet<string>??disabled.ToHashSet(StringComparer.Ordinal);
