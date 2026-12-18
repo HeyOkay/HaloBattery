@@ -391,7 +391,7 @@ jobs:
       contents: read
       actions: read
     environment: signpath-release
-    timeout-minutes: 30
+    timeout-minutes: 75
     env:
       CERTIFICATE_THUMBPRINT: ${{ needs.signing_build.outputs.certificate-thumbprint }}
       APP_VERSION: ${{ needs.signing_build.outputs.version }}
@@ -419,6 +419,7 @@ jobs:
           artifact-configuration-slug: payload-inno-release
           github-artifact-id: ${{ needs.signing_build.outputs.payload-id }}
           wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: signpath-output
       - name: Stage only the expected embedded signer and paths
         run: |
@@ -595,7 +596,7 @@ jobs:
       contents: read
       actions: read
     environment: signpath-release
-    timeout-minutes: 30
+    timeout-minutes: 75
     env:
       CERTIFICATE_THUMBPRINT: ${{ needs.signing_build.outputs.certificate-thumbprint }}
       APP_VERSION: ${{ needs.signing_build.outputs.version }}
@@ -623,6 +624,7 @@ jobs:
           artifact-configuration-slug: internal-release
           github-artifact-id: ${{ needs.signing_prepare.outputs.internal-id }}
           wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: signpath-output
       - name: Stage only the expected embedded signer and paths
         run: |
@@ -809,7 +811,7 @@ jobs:
       contents: read
       actions: read
     environment: signpath-release
-    timeout-minutes: 30
+    timeout-minutes: 75
     env:
       CERTIFICATE_THUMBPRINT: ${{ needs.signing_build.outputs.certificate-thumbprint }}
       APP_VERSION: ${{ needs.signing_build.outputs.version }}
@@ -837,6 +839,7 @@ jobs:
           artifact-configuration-slug: installer-release
           github-artifact-id: ${{ needs.signing_package.outputs.installer-id }}
           wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: signpath-output
       - name: Stage only the expected embedded signer and paths
         run: |
