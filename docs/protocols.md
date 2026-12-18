@@ -3223,11 +3223,15 @@ The AJ159 owner later [confirmed a percentage in test build 4](https://github.co
 The level reader is now enabled through [PR #427](https://github.com/HeyOkay/HaloBattery/pull/427).
 Its sourced feature-report exchange replaces the old
 AJ179-style request; the [dock follow-up](https://github.com/HeyOkay/HaloBattery/issues/289#issuecomment-6901993307)
-records no charging flag, so a charging state must not be inferred. Kysona Uranus
-([#251](https://github.com/HeyOkay/HaloBattery/issues/251)) had no confirmation of
-its own, but the same receiver id answered an HP Professor 1 in
-[#615](https://github.com/HeyOkay/HaloBattery/issues/615), so `3151:5031` is enabled
-through this reader. The captured, confirmed AJ179 V2 MAX exchange is unchanged.
+records no charging flag, so a charging state must not be inferred. `3151:5031`
+was first enabled through this reader because the same receiver id answered an
+HP Professor 1 in [#615](https://github.com/HeyOkay/HaloBattery/issues/615). The
+Kysona Uranus owner then [confirmed it](https://github.com/HeyOkay/HaloBattery/issues/251#issuecomment-7797568378)
+over several days on the 2.1.0 pre-release: the level rises while charging, reads
+about 100 % when full, and Halo's 20 % warning comes at the same time as the
+mouse's own low-battery warning. The owner also observed that the percentage did
+not drop linearly over time; it was not compared with Kysona's software, so where
+that comes from is not known. The captured, confirmed AJ179 V2 MAX exchange is unchanged.
 
 Turtle Beach Stealth 600X Gen 3 (`10f5:2232`, [#239](https://github.com/HeyOkay/HaloBattery/issues/239))
 is excluded from the enabled PID allowlist until its exchange is confirmed. The
