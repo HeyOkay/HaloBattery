@@ -4635,6 +4635,15 @@ receiver (grouped by the device instance in its HID path) has its own limits and
 get their instance appended. Source: BatteryHub `src/drivers/hyperx.cpp` and
 `hyperx_stinger2_gate.h`; untested there.
 
+**Confirmed on hardware** by the [#751](https://github.com/HeyOkay/HaloBattery/issues/751)
+owner with test build 1 (`b264fdb4`, [comment](https://github.com/HeyOkay/HaloBattery/issues/751#issuecomment-7847347177)):
+the icon appeared with a level close to NGENUITY's, charging showed within a couple of
+minutes of plugging the cable in, and the headset never dropped its link or cut out while
+Halo ran. That build sent the same request, read the same bytes and had the same one round a
+minute, 15-second settle and backoff for a single receiver. The per-receiver keys and limits
+described above came later, after review, and were not part of it; one receiver keeps the
+same plain key.
+
 Keys follow the receiver's device instance for as long as the app runs. A receiver that was
 given a suffixed key keeps it after the plain-key holder is unplugged, and the holder gets the
 plain key back when it returns. The plain key moves to another instance only while no receiver

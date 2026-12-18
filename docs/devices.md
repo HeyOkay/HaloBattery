@@ -576,7 +576,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [HyperX Cloud III S Wireless](protocols.md#hyperx-cloud-iii-s-wireless) | 2.4 GHz receiver | Reported | Verified |  |
 | [HyperX Cloud III Wireless (confirmed receiver revision)](protocols.md#hyperx-cloud-iii-wireless) | 2.4 GHz receiver | Reported | Verified | Receiver revisions differ; see protocol notes to identify yours. |
 | [HyperX Cloud III Wireless (other receiver revisions)](protocols.md#hyperx-cloud-iii-wireless) | 2.4 GHz receiver | Reported | Unverified | Receiver revisions differ; see protocol notes to identify yours. |
-| [HyperX Cloud Stinger 2 Wireless](protocols.md#hyperx-cloud-stinger-2-wireless) | 2.4 GHz receiver | Reported | Unverified | Read at most once a minute. |
+| [HyperX Cloud Stinger 2 Wireless](protocols.md#hyperx-cloud-stinger-2-wireless) | 2.4 GHz receiver | Reported | Verified | Level and charging confirmed; read at most once a minute. |
 | [HyperX Cloud Stinger 3 Wireless](protocols.md#hyperx-ids-on-existing-readers) | 2.4 GHz receiver | Reported | Unverified |  |
 | [HyperX Cloud Stinger Core Wireless](protocols.md#hyperx-cloud-stinger-core-wireless) | 2.4 GHz receiver | Reported | Unverified | Approximate voltage-derived level. |
 | [Jabra Evolve2 65 Flex (USB cable)](protocols.md#jabra-link-390-and-evolve-variants) | USB cable | Reported | Unverified |  |
