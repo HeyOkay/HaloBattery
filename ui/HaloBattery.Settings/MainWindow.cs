@@ -527,7 +527,7 @@ public sealed partial class MainWindow : Window
  // Ширина поля - по самому длинному пункту (+ отступы и стрелка), чтобы пункты меню целиком помещались; потом не меняется.
  internal void FitComboBox(ComboBox box)
  {
-  double widest=0;foreach(var item in box.Items){var probe=new TextBlock{Text=item?.ToString()??"",FontSize=13,FontFamily=bodyFont};probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity,double.PositiveInfinity));widest=Math.Max(widest,probe.DesiredSize.Width);}
+  double widest=0;var probe=new TextBlock{FontSize=13,FontFamily=bodyFont};foreach(var item in box.Items){probe.Text=item?.ToString()??"";probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity,double.PositiveInfinity));widest=Math.Max(widest,probe.DesiredSize.Width);}
   box.MinWidth=0;box.Width=Math.Ceiling(widest+12+12+4+4+36);
  }
  internal UIElement DetailRow(string label,UIElement value,bool divider=true){var grid=new Grid{ColumnSpacing=16,MinHeight=44,Tag="row"};grid.ColumnDefinitions.Add(new(){Width=new(1,GridUnitType.Star)});grid.ColumnDefinitions.Add(new(){Width=GridLength.Auto});var name=Text(label,14);grid.Children.Add(name);if(value is FrameworkElement fe){fe.HorizontalAlignment=HorizontalAlignment.Right;fe.VerticalAlignment=VerticalAlignment.Center;}if(value is TextBlock tb){tb.TextWrapping=TextWrapping.NoWrap;}Grid.SetColumn((FrameworkElement)value,1);grid.Children.Add(value);return new Border{Child=grid,BorderBrush=LineBrush,BorderThickness=new(0,divider?1:0,0,0),Padding=new(0,6,0,6)};}

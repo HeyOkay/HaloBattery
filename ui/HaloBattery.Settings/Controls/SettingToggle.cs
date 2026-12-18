@@ -28,7 +28,7 @@ internal sealed partial class SettingToggle : ToggleButton
         Padding = new Thickness(0);
         BorderThickness = new Thickness(0);
         UseSystemFocusVisuals = true;
-        Template = (ControlTemplate)XamlReader.Load("<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ToggleButton'><Grid Width='40' Height='22' Background='Transparent'><Border x:Name='Track' CornerRadius='11'/><Grid x:Name='ThumbHost' Width='16' Height='16' HorizontalAlignment='Left' Margin='3,3,0,3'><Border x:Name='ThumbShadowHost' Background='Transparent' IsHitTestVisible='False'/><Ellipse x:Name='Thumb' Fill='White'/></Grid></Grid></ControlTemplate>");
+        Template = ui.ToggleTemplate ??= (ControlTemplate)XamlReader.Load("<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ToggleButton'><Grid Width='40' Height='22' Background='Transparent'><Border x:Name='Track' CornerRadius='11'/><Grid x:Name='ThumbHost' Width='16' Height='16' HorizontalAlignment='Left' Margin='3,3,0,3'><Border x:Name='ThumbShadowHost' Background='Transparent' IsHitTestVisible='False'/><Ellipse x:Name='Thumb' Fill='White'/></Grid></Grid></ControlTemplate>");
         Checked += (_, _) => Paint();
         Unchecked += (_, _) => Paint();
         IsEnabledChanged += (_, _) => Opacity = IsEnabled ? 1 : .45;

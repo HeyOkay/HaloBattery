@@ -403,7 +403,7 @@ public sealed partial class MainWindow
 
     // "Ring colour" (#590): Default, By battery level, Windows accent colour, Custom. Custom shows a
     // swatch of the saved colour next to the choice; it opens a colour picker (no alpha) in a flyout,
-    // and the picked colour is saved as ring_color_custom when the flyout closes.
+    // and the picked colour is saved as ring_color_custom only on confirmation.
     private void BuildRingColor(StackPanel p)
     {
         var title = T("preferences.ring_color");
@@ -418,36 +418,47 @@ public sealed partial class MainWindow
             BorderThickness = new(0), Background = Brush(dark ? "#303030" : "#ECECEC"), VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(swatch, T("settings.ring_color_pick"));
         SetControlToolTip(swatch, T("settings.ring_color_pick"));
-        var picker = new ColorPicker { IsAlphaEnabled = false, IsMoreButtonVisible = false, IsColorPreviewVisible = true,
-            IsColorChannelTextInputVisible = false, IsHexInputVisible = true, ColorSpectrumShape = ColorSpectrumShape.Ring };
-        AutomationProperties.SetName(picker, T("settings.ring_color_pick"));
-        var flyout = new Flyout { Content = picker };
-        swatch.Flyout = flyout;
-        uint? opened = null;
-        flyout.Opening += (_, _) =>
+        // Selecting Custom starts a draft. Light dismiss, Escape and Cancel
+        // discard it without changing either the previous mode or saved colour.
+        bool choosing = false;
+        Flyout? editor = null;
+        void OpenEditor()
         {
-            uint rgb = Custom();
-            picker.Color = Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
-            opened = rgb;
-        };
-        flyout.Closed += (_, _) =>
-        {
-            var color = picker.Color;
-            uint rgb = (uint)(color.R << 16 | color.G << 8 | color.B);
-            if (opened is uint before && before != rgb) ChangeAppearance(RingColorSettings.CustomKey, RingColorSettings.Hex(rgb));
-            opened = null;
-        };
-        var choice = ChoiceBox(title, () => Picks(State.Options.RingColors), () => Mode(), value =>
+            if (!swatch.IsLoaded || IsClosingSettings) return;
+            if (editor is null)
+            {
+                editor = RingColourFlyout(Custom, rgb =>
+                {
+                    if (Custom() != rgb)
+                        ChangeAppearance(RingColorSettings.CustomKey, RingColorSettings.Hex(rgb));
+                    if (Mode() != "custom") ChangeAppearance(RingColorSettings.ModeKey, "custom");
+                });
+                editor.Closed += (_, _) =>
+                {
+                    choosing = false;
+                    if (swatch.IsLoaded && !IsClosingSettings) RefreshBindings();
+                };
+            }
+            editor.ShowAt(swatch);
+        }
+        swatch.Click += (_, _) => OpenEditor();
+        var choice = ChoiceBox(title, () => Picks(State.Options.RingColors), () => choosing ? "custom" : Mode(), value =>
         {
             var mode = value is JsonElement { ValueKind: JsonValueKind.String } text ? text.GetString() ?? "default" : "default";
-            ChangeAppearance(RingColorSettings.ModeKey, mode);
-            // Open the picker once the swatch is laid out and the choice list has closed.
-            if (mode == "custom")
-                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-                {
-                    if (swatch.Visibility == Visibility.Visible && swatch.XamlRoot is not null) flyout.ShowAt(swatch);
-                });
+            if (mode != "custom")
+            {
+                choosing = false;
+                ChangeAppearance(RingColorSettings.ModeKey, mode);
+                return;
+            }
+            choosing = true;
+            swatch.Visibility = Visibility.Visible;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (choosing) OpenEditor();
+            });
         });
+
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(swatch);
         row.Children.Add(choice);
@@ -455,7 +466,7 @@ public sealed partial class MainWindow
         string shown = "";
         pageBindings.Add(() =>
         {
-            swatch.Visibility = Mode() == "custom" ? Visibility.Visible : Visibility.Collapsed;
+            swatch.Visibility = choosing || Mode() == "custom" ? Visibility.Visible : Visibility.Collapsed;
             var hex = RingColorSettings.Hex(Custom());
             if (hex != shown) { fill.Background = Brush(hex); shown = hex; }
         });
@@ -497,18 +508,49 @@ public sealed partial class MainWindow
         Section(p, T("settings.providers"));
         var providers = Expander(T("settings.providers"), T("settings.providers_hint"), icon: "wrench");
         providers.ViewportBoundMotion = true;
-        var listed = 0;
-        for (int i = 0; i < State.Providers.Count; i++)
+        // Keep the 300 ms entry animation free of hidden toggle creation.
+        // Prepare the collapsed body in small batches, scoped to this page.
+        int next = 0, listed = 0;
+        var warmup = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
+        void AddRows(int limit)
         {
-            var providerName = State.Providers[i].Name;
-            if (HaloBattery.Core.Config.ProviderPolicy.IsOptIn(providerName)) continue;   // own card above
-            var provider = State.Providers[i];
-            var control = ToggleControl(provider.Label, () => State.Providers.FirstOrDefault(s => s.Name == providerName)?.Enabled == true,
-                enabled => Bridge.SendCommand("setProvider", SettingsJson.Object(("name", providerName), ("enabled", enabled))));
-            var row = DetailRow(provider.Label, control, listed++ != 0);
-            if (row is FrameworkElement element) element.Margin = new(60, 0, 24, 0);
-            providers.AddBody(row);
+            int firstBinding = pageBindings.Count;
+            for (; next < State.Providers.Count && limit > 0; next++)
+            {
+                int index = next; // ApplyState rebuilds Advanced if the name sequence changes.
+                var provider = State.Providers[index];
+                var providerName = provider.Name;
+                if (HaloBattery.Core.Config.ProviderPolicy.IsOptIn(providerName)) continue;   // own card above
+                var control = ToggleControl(provider.Label, () => State.Providers[index].Enabled,
+                    enabled => Bridge.SendCommand("setProvider", SettingsJson.Object(("name", providerName), ("enabled", enabled))));
+                var row = DetailRow(provider.Label, control, listed++ != 0);
+                if (row is FrameworkElement element) element.Margin = new(60, 0, 24, 0);
+                providers.AddBody(row);
+                limit--;
+            }
+            bool previous = applyingState;
+            applyingState = true;
+            try { for (int i = firstBinding; i < pageBindings.Count; i++) pageBindings[i](); }
+            finally { applyingState = previous; }
+            if (next == State.Providers.Count)
+            {
+                warmup.Stop();
+                providers.PrepareBody = null;
+            }
         }
+        providers.PrepareBody = () => { warmup.Stop(); AddRows(int.MaxValue); };
+        providers.Loaded += (_, _) => { if (providers.PrepareBody is not null) warmup.Start(); };
+        providers.Unloaded += (_, _) => warmup.Stop();
+        warmup.Tick += (_, _) =>
+        {
+            if (!providers.IsLoaded || !cards.Contains(providers) || IsClosingSettings || IsSettingsWindowHidden)
+            {
+                warmup.Stop();
+                return;
+            }
+            warmup.Interval = TimeSpan.FromMilliseconds(16);
+            AddRows(4);
+        };
         p.Children.Add(providers);
     }
 

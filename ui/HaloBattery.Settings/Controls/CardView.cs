@@ -202,10 +202,21 @@ internal sealed partial class CardView : UserControl
     public void SetDescription(UIElement? description) => descriptionHost.Content = description;
     public void AddBody(UIElement element) => body.Children.Add(element);
 
+    // A restored expansion or an early click must see the complete, measured
+    // body before the existing composition animation captures its geometry.
+    internal Action? PrepareBody { get; set; }
+    private void EnsureBody()
+    {
+        if (PrepareBody is not { } prepare) return;
+        PrepareBody = null;
+        prepare();
+        if (IsLoaded) UpdateLayout();
+    }
+
     public bool IsExpanded
     {
         get => expanded;
-        set { StopAnimation(settleComposition: false); expanded = value; ApplyExpandedState(); }
+        set { if (value) EnsureBody(); StopAnimation(settleComposition: false); expanded = value; ApplyExpandedState(); }
     }
 
     private void ApplyExpandedState()
@@ -252,6 +263,7 @@ internal sealed partial class CardView : UserControl
     internal void Toggle()
     {
         var dispatch = System.Diagnostics.Stopwatch.StartNew();
+        if (!expanded) EnsureBody();
         if (ViewportBoundMotion)
         {
             ToggleCompositionMotion();

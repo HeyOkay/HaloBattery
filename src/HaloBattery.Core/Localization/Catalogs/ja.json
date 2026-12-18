@@ -371,6 +371,7 @@
     "settings.reset_name": "\u540d\u524d\u3092\u30ea\u30bb\u30c3\u30c8",
     "settings.restore": "\u5143\u306b\u623b\u3059",
     "settings.ring_classic": "\u5f93\u6765\uff08\u592a\u3044\uff09",
+    "settings.ring_brightness": "\u660e\u308b\u3055",
     "settings.ring_color_hint": "\u30d0\u30c3\u30c6\u30ea\u30fc\u4f4e\u4e0b\u306e\u8b66\u544a\u3068\u5145\u96fb\u4e2d\u306f\u305d\u308c\u305e\u308c\u306e\u8272\u306e\u307e\u307e\u3067\u3059\u3002",
     "settings.ring_color_pick": "\u8272\u3092\u9078\u629e",
     "settings.ring_only": "\u30ea\u30f3\u30b0\u306e\u307f",
