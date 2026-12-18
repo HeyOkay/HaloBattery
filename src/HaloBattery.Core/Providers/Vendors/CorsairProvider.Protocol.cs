@@ -109,6 +109,19 @@ public sealed partial class CorsairProvider
     public static bool IsSlipstreamHub(int pid) => pid is 0x1ba6 or 0x1bdc or 0x2b00;
     public static IReadOnlyDictionary<ushort, string> SabreV3Pids { get; } = new Dictionary<ushort, string>
     { [0x2b43] = "Corsair SABRE v3 PRO Ultralight", [0x2b42] = "Corsair SABRE v3 PRO Ultralight" };
+    // #729: the CORSAIR SLIPSTREAM v2 WIRELESS USB Receiver 1B1C:2B1B speaks the SABRE v3 receiver's
+    // routed frames (OpenLinkHub slipstreamV2: 2B1B is the generic v2 receiver, 2B42 the SABRE's), so
+    // the device paired on endpoint 1 is read with the same battery (0F) and charge (10) gets, plus
+    // a get of its product id (12, ckb-next bragi_proto.h BRAGI_PID) to name it. Ids from
+    // OpenLinkHub slipstreamV2.addDevices: 11023 VANGUARD 96, 11041 VANGUARD 99 AIR, 11036 NIGHTSWORD V2.
+    public const ushort SlipstreamV2Receiver = 0x2b1b;
+    public static IReadOnlyDictionary<ushort, (string Name, string Kind)> SlipstreamV2Devices { get; } = new Dictionary<ushort, (string, string)>
+    {
+        [0x2b0f] = ("Corsair VANGUARD 96 Wireless", "keyboard"), [0x2b21] = ("Corsair VANGUARD 99 AIR Wireless", "keyboard"),
+        [0x2b1c] = ("Corsair NIGHTSWORD V2 Wireless", "mouse"),
+    };
+    public const string SlipstreamV2Unknown = "Corsair wireless device (Slipstream)";
+    public static ushort? ParseSlipstreamPid(ReadOnlySpan<byte> r) => r.Length < 2 || (r[0] | r[1] << 8) == 0 ? null : (ushort)(r[0] | r[1] << 8);
     public static IReadOnlyDictionary<ushort, string> VoidPids { get; } = new Dictionary<ushort, string>
     { [0x0a51] = "Corsair Void Elite Wireless", [0x0a55] = "Corsair Void Elite Wireless" };
     // The rest of the Void / Void Pro / Void Elite / HS70 family as BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor,

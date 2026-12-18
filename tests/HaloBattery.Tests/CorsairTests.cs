@@ -940,6 +940,244 @@ public sealed class CorsairTests
         Assert.Equal(81, CorsairProvider.ParseLevel(response)); Assert.Equal(1, api.Closed); Assert.Equal(4, api.ErrorReads);
         Assert.Empty(caps.ReceivedCalls()); script.AssertComplete();
     }
+    // #729: the CORSAIR SLIPSTREAM v2 WIRELESS USB Receiver 1B1C:2B1B, laid out as in the reporter's
+    // diagnostics; only its ff42:0001 collection on interface 1 is opened.
+    private static HidDeviceInfo[] Slipstream2(string prefix = "") =>
+    [
+        Info(0x2b1b, 0, 0x0001, 0x02, prefix + "if0"), Info(0x2b1b, 1, 0xff42, 0x01, prefix + "if1"), Info(0x2b1b, 2, 0xff42, 0x02, prefix + "if2"),
+        Info(0x2b1b, 3, 0x000c, 0x01, prefix + "if3a"), Info(0x2b1b, 3, 0x0001, 0x06, prefix + "if3b"),
+    ];
+    private static void AddSlipAsk(List<HidReplayStep> steps, byte prop, byte[] reply)
+    { steps.Add(Read(513, 30)); steps.Add(Send(Sabre(1, 65, prop))); steps.Add(Read(513, 600, reply)); }
+    private static byte[] SlipReply(ushort value, byte status = 0) => Packet(7, 1, 0, 1, 2, status, (byte)value, (byte)(value >> 8));
+
+    [Theory]
+    [InlineData(0x2b0f, "Corsair VANGUARD 96 Wireless", "keyboard")]
+    [InlineData(0x2b1c, "Corsair NIGHTSWORD V2 Wireless", "mouse")]
+    [InlineData(0x2bff, "Corsair wireless device (Slipstream)", "")]
+    public async Task SlipstreamV2ReceiverReadsBatteryChargeThenProductIdOnEndpointOne(int pid, string name, string kind)
+    {
+        var d = Slipstream2(); var steps = new List<HidReplayStep> { Enumerate(d), Open(d[1]) };
+        AddSlipAsk(steps, 15, SlipReply(850)); AddSlipAsk(steps, 16, SlipReply(2)); AddSlipAsk(steps, 0x12, SlipReply((ushort)pid)); steps.Add(Close());
+        var test = new Replay(steps); var status = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(("corsair:2b1b", name, kind, (int?)85, false, true, "2.4 GHz receiver"), (status.Key, status.Name, status.Kind, status.Level, status.Charging, status.ChargingKnown, status.Via));
+        test.Complete();
+    }
+
+    // #860 review: the receiver's product id names the model, not the keyboard. A VANGUARD 96 on the receiver
+    // and a second one on its cable keep two icons: the cable is read, the receiver's keyboard is not called
+    // charging because the other one is plugged in, and when the receiver then goes silent (its keyboard
+    // asleep) the cable that was already there does not take its icon; nor after the receiver answers again.
+    [Fact]
+    public async Task TwoVanguard96sOneOnTheReceiverAndOneOnItsCableKeepTheirOwnIcons()
+    {
+        var d = Slipstream2(); var cable = Vanguard96Cable(); var steps = new List<HidReplayStep>();
+        void Receiver(byte[] level, byte[]? charge = null)
+        {
+            steps.Add(Enumerate([.. cable, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, level);
+            if (charge is not null) { AddSlipAsk(steps, 16, charge); AddSlipAsk(steps, 0x12, SlipReply(0x2b0f)); }
+            steps.Add(Close());
+        }
+        void Cable(ushort level) { steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(level)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable")); }
+        Receiver(SlipReply(640), SlipReply(0, 6)); Cable(1000);
+        Receiver([]); Cable(990);
+        Receiver(SlipReply(630), SlipReply(2)); Cable(980);
+        var test = new Replay(steps); var provider = test.Provider();
+        var first = await provider.PollAsync();
+        var wireless = Assert.Single(first, s => s.Key == "corsair:2b1b"); var wired = Assert.Single(first, s => s.Key == "corsair:2b0f");
+        Assert.Equal(((int?)64, false, false), (wireless.Level, wireless.Charging, wireless.ChargingKnown));
+        Assert.Equal(((int?)100, true, "USB cable"), (wired.Level, wired.Charging, wired.Via));
+        var second = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("corsair:2b0f", (int?)99), (second.Key, second.Level));
+        var third = await provider.PollAsync();
+        Assert.Equal(["corsair:2b0f", "corsair:2b1b"], third.Select(s => s.Key).Order());
+        var back = Assert.Single(third, s => s.Key == "corsair:2b1b");
+        Assert.Equal(((int?)63, false, true), (back.Level, back.Charging, back.ChargingKnown));
+        test.Complete();
+    }
+
+    // The handoff claim ends for good once the receiver answers while the cable is still plugged in (then it
+    // is another keyboard): both are shown, and the cable keeps its own icon when the receiver falls silent again.
+    [Fact]
+    public async Task AReceiverAnsweringNextToAHandedOffCableEndsTheClaim()
+    {
+        var d = Slipstream2(); var cable = Vanguard96Cable(); var steps = new List<HidReplayStep>();
+        void Cable(ushort level) { steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(level)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable")); }
+        AddReporterReceiverPoll(steps, d);
+        steps.Add(Enumerate([.. cable, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, SlipReply(0)); steps.Add(Close()); Cable(520);
+        steps.Add(Enumerate([.. cable, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, SlipReply(400)); AddSlipAsk(steps, 16, SlipReply(2)); AddSlipAsk(steps, 0x12, SlipReply(0x2b0f)); steps.Add(Close()); Cable(530);
+        steps.Add(Enumerate([.. cable, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, SlipReply(0)); steps.Add(Close()); Cable(540);
+        var test = new Replay(steps); var provider = test.Provider();
+        Assert.Equal("corsair:2b1b", Assert.Single(await provider.PollAsync()).Key);
+        Assert.Equal(("corsair:2b1b", "USB cable"), (Assert.Single(await provider.PollAsync()) is var s2 ? (s2.Key, s2.Via) : default));
+        Assert.Equal(["corsair:2b0f", "corsair:2b1b"], (await provider.PollAsync()).Select(s => s.Key).Order());
+        Assert.Equal("corsair:2b0f", Assert.Single(await provider.PollAsync()).Key);
+        test.Complete();
+    }
+
+    // A cable that shows up polls after the receiver last answered (its keyboard asleep meanwhile) is not the
+    // handoff: it keeps its own icon.
+    [Fact]
+    public async Task ACableAppearingLongAfterTheReceiversLastAnswerKeepsItsOwnIcon()
+    {
+        var d = Slipstream2(); var cable = Vanguard96Cable(); var steps = new List<HidReplayStep>();
+        AddReporterReceiverPoll(steps, d);
+        for (int i = 0; i < 2; i++) { steps.Add(Enumerate(d)); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, SlipReply(0)); steps.Add(Close()); }
+        steps.Add(Enumerate([.. cable, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, SlipReply(0)); steps.Add(Close());
+        steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(520)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable"));
+        var test = new Replay(steps); var provider = test.Provider();
+        Assert.Equal("corsair:2b1b", Assert.Single(await provider.PollAsync()).Key);
+        await provider.PollAsync(); await provider.PollAsync();
+        Assert.Equal("corsair:2b0f", Assert.Single(await provider.PollAsync()).Key);
+        test.Complete();
+    }
+
+    // Two cables of the same model can't say which one left the receiver: neither takes its icon. #860 review:
+    // each also keeps its own key (corsair:2b0f and corsair:2b0f:2, the second named "(2)"), so they can't
+    // collapse into one device downstream, and the second keeps its key when the first is unplugged.
+    [Fact]
+    public async Task TwoCablesOfTheSameModelAfterTheReceiverFallsSilentKeepTheirOwnIcons()
+    {
+        var d = Slipstream2(); var a = Vanguard96Cable("a"); var b = Vanguard96Cable("b"); var steps = new List<HidReplayStep>();
+        void Cable(HidDeviceInfo[] cable, ushort level) { steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(level)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable")); }
+        AddReporterReceiverPoll(steps, d);
+        steps.Add(Enumerate([.. b, .. a, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, []); steps.Add(Close());
+        Cable(a, 520); Cable(b, 330);
+        steps.Add(Enumerate([.. b, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, SlipReply(0)); steps.Add(Close()); Cable(b, 320);
+        var test = new Replay(steps); var provider = test.Provider();
+        Assert.Equal("corsair:2b1b", Assert.Single(await provider.PollAsync()).Key);
+        var second = await provider.PollAsync();
+        Assert.Equal([("corsair:2b0f", "Corsair VANGUARD 96 Wireless", 52), ("corsair:2b0f:2", "Corsair VANGUARD 96 Wireless (2)", 33)],
+            second.Select(s => (s.Key, s.Name, s.Level.GetValueOrDefault())).OrderBy(s => s.Key, StringComparer.Ordinal));
+        var third = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("corsair:2b0f:2", 32), (third.Key, third.Level.GetValueOrDefault()));
+        test.Complete();
+    }
+
+    // #860 review: the claim belongs to the receiver it was taken from. That receiver is swapped for another one
+    // (another HID path) between two polls while the cable stays, and the new one is silent too: the cable goes
+    // back to its own icon and stays there.
+    [Fact]
+    public async Task AReceiverSwappedForAnotherSilentOneEndsTheClaim()
+    {
+        var d = Slipstream2(); var other = Slipstream2("r2"); var cable = Vanguard96Cable(); var steps = new List<HidReplayStep>();
+        void Cable(ushort level) { steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(level)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable")); }
+        AddReporterReceiverPoll(steps, d);
+        steps.Add(Enumerate([.. cable, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, []); steps.Add(Close()); Cable(520);
+        for (int i = 0; i < 2; i++) { steps.Add(Enumerate([.. cable, .. other])); steps.Add(Open(other[1])); AddSlipAsk(steps, 15, SlipReply(0)); steps.Add(Close()); Cable((ushort)(530 + 10 * i)); }
+        var test = new Replay(steps); var provider = test.Provider();
+        Assert.Equal("corsair:2b1b", Assert.Single(await provider.PollAsync()).Key);
+        Assert.Equal("corsair:2b1b", Assert.Single(await provider.PollAsync()).Key);
+        Assert.Equal(("corsair:2b0f", 53), Assert.Single(await provider.PollAsync()) is var s3 ? (s3.Key, s3.Level.GetValueOrDefault()) : default);
+        Assert.Equal("corsair:2b0f", Assert.Single(await provider.PollAsync()).Key);
+        test.Complete();
+    }
+
+    // #729 test build 1, the reporter's two Diagnostics: on the receiver `01 00 01 02 00 b4 00 00` (18 %),
+    // charge `02`, product id `0f 2b`; with the keyboard's cable in, the VANGUARD 96 shows up as 2B0F
+    // (ff42:0001 on interface 2, ff42:0002 on interface 3) and the receiver gives no battery reply.
+    private static HidDeviceInfo[] Vanguard96Cable(string prefix = "kb") =>
+    [
+        Info(0x2b0f, 0, 0x0001, 0x02, prefix + "0"), Info(0x2b0f, 1, 0x0001, 0x06, prefix + "1"),
+        Info(0x2b0f, 2, 0xff42, 0x01, prefix + "2"), Info(0x2b0f, 3, 0xff42, 0x02, prefix + "3"),
+    ];
+    private static byte[] CableFrame(byte prop, int size = 1025) => Packet(size, 0, 0, 1, 0, 2, prop);
+    private static void AddCableAsk(List<HidReplayStep> steps, byte prop, byte[] reply, int size = 1025)
+    { steps.Add(Read(513, 30, null, "cable")); steps.Add(Send(CableFrame(prop, size), "cable")); steps.Add(Read(513, 600, reply, "cable")); }
+    private static byte[] CableSlipReply(ushort value, byte status = 0) => Packet(7, 0, 0, 1, 2, status, (byte)value, (byte)(value >> 8));
+    private static void AddReporterReceiverPoll(List<HidReplayStep> steps, HidDeviceInfo[] d)
+    {
+        steps.Add(Enumerate(d)); steps.Add(Open(d[1]));
+        AddSlipAsk(steps, 15, Packet(8, 1, 0, 1, 2, 0, 0xb4, 0)); AddSlipAsk(steps, 16, Packet(8, 1, 0, 1, 2, 0, 2, 0));
+        AddSlipAsk(steps, 0x12, Packet(8, 1, 0, 1, 2, 0, 0x0f, 0x2b)); steps.Add(Close());
+    }
+
+    [Fact]
+    public async Task Vanguard96OnItsCableKeepsTheReceiversIconWhenTheReceiverFallsSilent()
+    {
+        var d = Slipstream2(); var cable = Vanguard96Cable(); var steps = new List<HidReplayStep>();
+        AddReporterReceiverPoll(steps, d);
+        steps.Add(Enumerate([.. cable, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, []); steps.Add(Close());
+        steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(520)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable"));
+        var test = new Replay(steps); var provider = test.Provider();
+        var first = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("corsair:2b1b", "Corsair VANGUARD 96 Wireless", (int?)18, false, true, "2.4 GHz receiver"), (first.Key, first.Name, first.Level, first.Charging, first.ChargingKnown, first.Via));
+        var second = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("corsair:2b1b", "Corsair VANGUARD 96 Wireless", "keyboard", (int?)52, true, true, "USB cable"), (second.Key, second.Name, second.Kind, second.Level, second.Charging, second.ChargingKnown, second.Via));
+        Assert.Contains("  shown on the receiver's icon: the receiver went silent as this cable appeared, and it last named this device", provider.Diagnostics);
+        test.Complete();
+    }
+
+    [Fact]
+    public async Task Vanguard96OnItsCableWithoutAnEarlierReceiverAnswerHasItsOwnIcon()
+    {
+        var d = Slipstream2(); var cable = Vanguard96Cable(); var steps = new List<HidReplayStep>();
+        steps.Add(Enumerate([.. cable, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, []); steps.Add(Close());
+        steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(1000)); AddCableAsk(steps, 16, CableSlipReply(3)); steps.Add(Close("cable"));
+        var test = new Replay(steps); var status = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(("corsair:2b0f", (int?)100, false, true, "USB cable"), (status.Key, status.Level, status.Charging, status.ChargingKnown, status.Via));
+        test.Complete();
+    }
+
+    [Fact]
+    public async Task Vanguard96OnItsCableWithNoReceiverPluggedInHasItsOwnIconAndTheCollectionsReportSize()
+    {
+        var cable = Vanguard96Cable(); var steps = new List<HidReplayStep> { Enumerate(cable), Open(cable[2], "cable") };
+        AddCableAsk(steps, 15, CableSlipReply(770), 65); AddCableAsk(steps, 16, CableSlipReply(0, 6), 65); steps.Add(Close("cable"));
+        var caps = Substitute.For<IGenericHidReportCaps>(); caps.Get(Arg.Any<byte[]>()).Returns(new HidReportLengths(65, 65, 0));
+        var test = new Replay(steps); var status = Assert.Single(await test.Provider(caps).PollAsync());
+        Assert.Equal(("corsair:2b0f", (int?)77, false, false), (status.Key, status.Level, status.Charging, status.ChargingKnown));
+        test.Complete();
+    }
+
+    [Fact]
+    public async Task AReceiverAtAnotherPathForgetsWhichDeviceTheOldOneNamed()
+    {
+        var d = Slipstream2(); var other = d.Select(i => i with { Path = Encoding.ASCII.GetBytes("new-" + Encoding.ASCII.GetString(i.Path)) }).ToArray();
+        var cable = Vanguard96Cable(); var steps = new List<HidReplayStep>();
+        AddReporterReceiverPoll(steps, d);
+        steps.Add(Enumerate([.. cable, .. other])); steps.Add(Open(other[1])); AddSlipAsk(steps, 15, []); steps.Add(Close());
+        steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(520)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable"));
+        var test = new Replay(steps); var provider = test.Provider();
+        Assert.Single(await provider.PollAsync());
+        Assert.Equal("corsair:2b0f", Assert.Single(await provider.PollAsync()).Key);
+        test.Complete();
+    }
+
+    [Fact]
+    public async Task AnUnpluggedReceiverForgetsWhichDeviceItNamedEvenWhenOneComesBackAtTheSamePath()
+    {
+        var d = Slipstream2(); var cable = Vanguard96Cable(); var steps = new List<HidReplayStep>();
+        AddReporterReceiverPoll(steps, d);
+        steps.Add(Enumerate(cable)); steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(530)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable"));
+        steps.Add(Enumerate([.. cable, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, []); steps.Add(Close());
+        steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(540)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable"));
+        var test = new Replay(steps); var provider = test.Provider();
+        Assert.Equal("corsair:2b1b", Assert.Single(await provider.PollAsync()).Key);
+        Assert.Equal("corsair:2b0f", Assert.Single(await provider.PollAsync()).Key);
+        Assert.Equal("corsair:2b0f", Assert.Single(await provider.PollAsync()).Key);
+        test.Complete();
+    }
+
+    [Fact]
+    public async Task ACableThatGivesNoValidLevelIsNotAskedForChargeAndShowsNothing()
+    {
+        var cable = Vanguard96Cable(); var steps = new List<HidReplayStep> { Enumerate(cable), Open(cable[2], "cable") };
+        AddCableAsk(steps, 15, CableSlipReply(0)); steps.Add(Close("cable"));
+        var test = new Replay(steps); Assert.Empty(await test.Provider().PollAsync()); test.Complete();
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1001, 0)]
+    [InlineData(850, 6)]
+    public async Task SlipstreamV2WithoutAValidBatteryAnswerAsksNothingElse(int raw, byte ack)
+    {
+        var d = Slipstream2(); var steps = new List<HidReplayStep> { Enumerate(d), Open(d[1]) };
+        AddSlipAsk(steps, 15, SlipReply((ushort)raw, ack)); steps.Add(Close());
+        var test = new Replay(steps); Assert.Empty(await test.Provider().PollAsync()); test.Complete();
+    }
+
     private static HidDeviceInfo Info(int pid, int iface = 4, int page = 0xff42, int usage = 1, string path = "fixture") => new(Encoding.ASCII.GetBytes(path), 0x1b1c, (ushort)pid, null, 0, null, "Corsair fixture", (ushort)page, (ushort)usage, iface);
     private static byte[] Packet(int length, params byte[] prefix) { var bytes = new byte[length]; prefix.CopyTo(bytes, 0); return bytes; }
     private static byte[] Legacy(byte endpoint, byte command, bool reportId = false) => reportId ? Packet(65, 0, 2, endpoint, 2, command) : Packet(64, 2, endpoint, 2, command);

@@ -268,6 +268,48 @@ public sealed partial class CorsairProvider
         }
         Note($"  {label}: no reply"); return null;
     }
+    // #729: the device on endpoint 1 of a Slipstream v2 receiver; level first, then charge and product id.
+    private (int Level, bool? Charging, ushort? Pid)? QuerySlipstreamV2(byte[] path, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
+            var battery = SabreAsk(dev, SabreV3Frame(15, 1, 65), 1, 2, "battery", token);
+            if (battery is null || battery.Value.Status != 0 || ParseSabreV3Level(battery.Value.Data) is not int level) return null;
+            var charging = SabreAsk(dev, SabreV3Frame(16, 1, 65), 1, 2, "charge", token);
+            bool? charge = charging is { } got && got.Status == 0 ? ParseSabreV3Charge(got.Data) : null;
+            var id = SabreAsk(dev, SabreV3Frame(0x12, 1, 65), 1, 2, "product id", token);
+            ushort? pid = id is { } p && p.Status == 0 ? ParseSlipstreamPid(p.Data) : null;
+            return (level, charge, pid);
+        }
+        catch (Exception e) when (IsIo(e)) { Note("  Slipstream v2 error: " + e.Message); return null; }
+        finally { Close(dev); }
+    }
+    // #729: a Slipstream v2 device on its own USB cable (VANGUARD 96 WIRELESS 2B0F). The receiver stops
+    // answering while the keyboard is plugged in (the reporter's charging Diagnostics), so the keyboard is
+    // asked itself on its ff42:0001 collection, endpoint 0, the way OpenLinkHub's vanguard96WU driver does
+    // (GPL-3.0, protocol reference only): one output report the collection's size (1024 + report id there),
+    // header 00 00 01 00, then 02 0F (battery, tenths of a percent) and 02 10 (charge state).
+    public static byte[] SlipstreamCableFrame(int prop, int size)
+    { var r = new byte[size]; r[2] = 1; r[4] = 2; r[5] = checked((byte)prop); return r; }
+    private (int Level, bool? Charging)? QuerySlipstreamCable(byte[] path, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            int size = 1025;
+            try { if (reportCaps?.Get(path) is { Output: >= 7 } caps) size = caps.Output; } catch (Exception e) when (IsIo(e)) { }
+            token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
+            var battery = SabreAsk(dev, SlipstreamCableFrame(15, size), 0, 2, "battery", token);
+            if (battery is null || battery.Value.Status != 0 || ParseSabreV3Level(battery.Value.Data) is not int level) return null;
+            var charging = SabreAsk(dev, SlipstreamCableFrame(16, size), 0, 2, "charge", token);
+            bool? charge = charging is { } got && got.Status == 0 ? ParseSabreV3Charge(got.Data) : null;
+            return (level, charge);
+        }
+        catch (Exception e) when (IsIo(e)) { Note("  Slipstream v2 cable error: " + e.Message); return null; }
+        finally { Close(dev); }
+    }
     private (int Level, bool? Charging)? QuerySabreV3(byte[] path, int pid, CancellationToken token)
     {
         int endpoint = pid == 0x2b43 ? 0 : 1, size = pid == 0x2b43 ? 65 : 513; IHidDevice? dev = null;
