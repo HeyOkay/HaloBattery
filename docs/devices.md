@@ -230,7 +230,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Keychron TurboLink 8K / Keychron Receiver / CANDYSIGN Link](protocols.md#keychron-additions) | 8K receiver | Reported | Unverified |  |
 | [Keychron Ultra-Link 8K / M5 (other models)](protocols.md#keychron-ultra-link-8k-keychron-m5) | 8K receiver; USB cable for M5 | Reported | Likely |  |
 | [Kysona M600](protocols.md#compx-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified | Receiver and cable have separate icons. |
-| [Kysona Uranus](protocols.md#ajazz-aj159-pro) | 2.4 GHz receiver | Not reported | Likely |  |
+| [Kysona Uranus](protocols.md#ajazz-aj159-pro) | 2.4 GHz receiver | Not reported | Verified | Level only. |
 | [LAMZU Atlantis Mini / Atlantis OG Champion / Inca / Mini / Orcus / Paro / Tachi Lite / Thorn / Thorn V2](protocols.md#lamzu-aurora-mice-and-shared-receivers-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified | Receiver and cable have separate icons. |
 | [LAMZU Atlantis V2](protocols.md#lamzu-atlantis-v2) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [LAMZU LM20 mice (Maya X, Maya M, Maya, Orcus V2, LX11, Inca V2)](protocols.md#lamzu-orbital-8k-dongle-lm20-mice) | 8K receiver; USB cable | Reported | Verified | Confirmed with a Maya X V2 on the receiver and its cable. The receiver is shown under its own name. |
