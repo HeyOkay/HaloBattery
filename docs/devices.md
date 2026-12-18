@@ -245,6 +245,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Logitech G PRO X3 SUPERSTRIKE](protocols.md#logitech-g-pro-x3-superstrike) | LIGHTSPEED receiver; USB cable | Reported | Verified |  |
 | [Logitech G502 LIGHTSPEED / G502 X PLUS](protocols.md#logitech-g502-lightspeed-g502-x-plus) | LIGHTSPEED receiver | Reported | Verified |  |
 | [Logitech HID++ mice (other models)](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | LIGHTSPEED, Unifying or Bolt receiver | Varies | Likely |  |
+| [Logitech MX Ergo](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | Unifying receiver | Reported | Partial | Level confirmed on battery; on its cable only the fully charged state was seen. |
 | [Logitech MX Revolution](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | 2.4 GHz receiver | Reported | Verified |  |
 | [LunaFury LUNA33 / TYPE33](protocols.md#mice-added-from-batterytray-other-brands) | 2.4 GHz receiver or USB cable | Reported | Unverified |  |
 | [Machenike L7 Arctic / L7 Mix](protocols.md#machenike-l7) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
