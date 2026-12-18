@@ -215,6 +215,24 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
         model.Features[0x1000] = (6, new() { [0] = [60, 0, 1] });
         var withLevel = Assert.Single(await provider.PollAsync()); Assert.Equal((60, true), (withLevel.Level!.Value, withLevel.Charging));
     }
+    [Fact]
+    public async Task BatteryStatusChargingWithoutALevelYieldsToAChargeCompleteVoltageReport()
+    {
+        // PR #879 review: 0x1000 answers 00 00 01 (charging, no level) but 0x1001 has a charge-complete
+        // voltage report. Before #878 the voltage gave 100 %; the charging-only status must not hide it.
+        var bus = Receiver(0xc52b); var model = Battery(0x1001, [0x10, 0x6a, 0x81]); model.Features[0x1000] = (4, new() { [0] = [0, 0, 1] });
+        bus.Models["long"][2] = model;
+        var status = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync());
+        Assert.Equal(((int?)100, true, ""), (status.Level, status.Charging, status.UiMessage));
+    }
+    [Fact]
+    public async Task BatteryStatusChargingWithoutALevelYieldsToTheRegisterFallback()
+    {
+        var bus = Receiver(0xc52b); var model = Battery(0x1000, [0, 0, 1]); model.Registers[0x0d] = [75, 0, 0x50];
+        bus.Models["long"][2] = model;
+        var status = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync());
+        Assert.Equal(((int?)75, true), (status.Level, status.Charging));
+    }
     [Theory]
     [InlineData(0, 0, 0)]
     [InlineData(0, 0, 5)]

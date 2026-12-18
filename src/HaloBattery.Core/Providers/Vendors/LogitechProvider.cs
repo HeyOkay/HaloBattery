@@ -306,6 +306,9 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
         if (Headsets.TryGetValue(pid, out var headsetName)) { if (name.Length == 0) name = headsetName; kind = "headset"; }
         if (pid == 0xc525) { name = "Logitech MX Revolution"; kind = "mouse"; }
         if (name.Length == 0) name = "Logitech device";
+        // 0x1000 "charging" with level 0 is kept as a last resort: a later feature or the 1.0 registers
+        // may still give a usable reading (e.g. a charge-complete voltage report), PR #879 review.
+        bool chargingWithoutLevel = false;
         foreach (int feature in new[] { 0x1004, 0x1000, 0x1001, 0x1f20 })
         {
             int fi = await channel.FeatureIndexAsync(index, feature, cancellationToken).ConfigureAwait(false);
@@ -320,7 +323,7 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
             diagnostics.Add($"  idx={index} '{name}' unit={(unit.Length > 0 ? unit : "?")} feature {feature:x4}: {string.Join(" ", parameters.Take(4).Select(value => value.ToString("x2")))} -> {(approx.Length > 0 ? approx : (level?.ToString() ?? "None") + "%")}{(charging ? " (charging)" : "")}");
             if (level is null)
             {
-                if (feature == 0x1000 && charging) return ChargingWithoutLevel(Key(slot, multi, unit), name, kind);
+                if (feature == 0x1000 && charging) chargingWithoutLevel = true;
                 continue;
             }
             string key = Key(slot, multi, unit);
@@ -334,6 +337,7 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
             return new(key, name, level, charging, Source: Name, Kind: kind, Approx: approx, UiMessage: approx.Length > 0 ? "state.approx_grade" : "", UiParams: approx.Length > 0 ? new Dictionary<string, object?> { ["level"] = level, ["grade"] = Grade(parameters[1])!.Value.Grade } : null);
         }
         var fallback = await RegisterBatteryAsync(channel, slot, multi, cancellationToken).ConfigureAwait(false);
+        if (fallback is null && chargingWithoutLevel) return ChargingWithoutLevel(Key(slot, multi, unit), name, kind);
         if (fallback is null) diagnostics.Add($"  idx={index} '{name}': no battery reading");
         return fallback;
     }
