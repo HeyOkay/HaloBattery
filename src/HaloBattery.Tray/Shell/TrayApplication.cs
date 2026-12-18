@@ -327,6 +327,7 @@ public sealed partial class TrayApplication : IDisposable
         if (options.WidgetParity) config["low"] = 10;
         if (options.NoAnimation) config["animation"] = false;
         preferences = new(config);
+        RefreshAccent();
         pollingSettings.Configure(config);
         selectedIcons = new(renderer,paths.DataDirectory,Path.Combine(AppContext.BaseDirectory,"Assets","IconifyRegistry"));
         history = new(options.Demo ? null : paths.HistoryPath, canWrite: () => !options.Demo && !disposed);
@@ -647,7 +648,7 @@ public sealed partial class TrayApplication : IDisposable
         diagnosticsLifecycleEvents++;
         switch (lifecyclePolicy.Signal(signal))
         {
-            case TrayLifecycleAction.Redraw: RefreshVisuals(); break;
+            case TrayLifecycleAction.Redraw: if (RefreshAccent()) ApplyAccentChange(); RefreshVisuals(); break;
             case TrayLifecycleAction.DevicesChanged: RequestRefresh(); break;
             case TrayLifecycleAction.Suspend: suspended=true; polling.Suspend(); notifications.ResetContinuity(); TrySaveHistory(true); UpdateTimer(); break;
             case TrayLifecycleAction.Resume: suspended=false; polling.Resume(); RequestRefresh(); notifications.ResetContinuity(); RefreshVisuals(); UpdateTimer(); break;
@@ -775,7 +776,7 @@ public sealed partial class TrayApplication : IDisposable
         {
             Version = HaloBattery.Core.Metadata.ApplicationVersion.Current, Timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
             Results = statuses.Values.ToArray(), DataFolder = paths.DataDirectory, Portable = paths.Portable,
-            Settings = config, HistoryLines = history.Report(), LightTaskbar = lightTaskbar,
+            Settings = config, HistoryLines = history.Report(), LightTaskbar = lightTaskbar, WindowsAccent = preferences.WindowsAccent,
             FullScreenAppRunning = userState.FullscreenAppRunning(), HeldNotifications = notifications.HeldCount,
             DisabledProviders = preferences.Disabled, StatusPath = paths.StatusPath,
             WindowEvents = new(diagnosticsLifecycleRunning, diagnosticsLifecycleEvents), ThemeReport = () => theme,

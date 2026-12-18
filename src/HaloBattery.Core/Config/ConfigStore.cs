@@ -329,6 +329,21 @@ public sealed partial class ConfigStore
                 return false;
             }
         }
+        else if (key == HaloBattery.Core.Rendering.RingColorSettings.ModeKey)
+        {
+            // Unknown names are tolerated like icon_theme and render with the default rule (#590).
+            if (!TryString(value, out _))
+            {
+                return false;
+            }
+        }
+        else if (key == HaloBattery.Core.Rendering.RingColorSettings.CustomKey)
+        {
+            if (!TryString(value, out var hex) || !HaloBattery.Core.Rendering.RingColorSettings.TryParseHex(hex, out _))
+            {
+                return false;
+            }
+        }
         else if (key == "icon_theme")
         {
             if (!TryString(value, out _))
