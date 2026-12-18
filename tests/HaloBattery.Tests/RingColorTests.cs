@@ -168,6 +168,13 @@ public sealed class RingColorTests
     }
 
     [Fact]
+    public void WindowsAccentUsesTheActiveTaskbarIndicatorShades()
+    {
+        Assert.Equal("ImmersiveSystemAccentLight2", WindowsAccentColor.IndicatorResource(lightTaskbar: false));
+        Assert.Equal("ImmersiveSystemAccentDark1", WindowsAccentColor.IndicatorResource(lightTaskbar: true));
+    }
+
+    [Fact]
     public void TrayOptionsCarryTheConfiguredRingAndTheAccentOnlyInAccentMode()
     {
         var config = new JsonObject { ["ring_color"] = "custom", ["ring_color_custom"] = "#3A7BD5" };

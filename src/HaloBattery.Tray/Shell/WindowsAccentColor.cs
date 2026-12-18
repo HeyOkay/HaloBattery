@@ -5,17 +5,23 @@ namespace HaloBattery.Tray.Shell;
 /// <summary>
 /// The Windows accent colour for "Ring colour: Windows accent colour" (#590). Same source as the
 /// native menus' selection colour (HaloBattery.Host NativeSurfaceInterop.SystemAccent): the user's
-/// immersive colour set ("ImmersiveSystemAccent"), with DWM's colorization colour as the fallback.
+/// theme-specific accent fill, with the base accent and DWM colorization as fallbacks.
 /// The tray reads it only while that choice is selected, and again on each Windows settings broadcast.
 /// </summary>
 internal static partial class WindowsAccentColor
 {
+    // Match the active taskbar indicator (WinUI AccentFillColorDefaultBrush).
+    // Icon contrast overrides and the app theme do not change the taskbar theme.
+    internal static string IndicatorResource(bool lightTaskbar) =>
+        lightTaskbar ? "ImmersiveSystemAccentDark1" : "ImmersiveSystemAccentLight2";
+
     /// <summary>0xRRGGBB, or null when Windows gives no colour.</summary>
     public static uint? Read()
     {
         try
         {
-            int type = GetImmersiveColorTypeFromName("ImmersiveSystemAccent");
+            int type = GetImmersiveColorTypeFromName(IndicatorResource(NativeTrayShell.LightTaskbar()));
+            if (type < 0) type = GetImmersiveColorTypeFromName("ImmersiveSystemAccent");
             if (type >= 0)
                 return FromAbgr(GetImmersiveColorFromColorSetEx(GetImmersiveUserColorSetPreference(false, false), type, false, 0));
         }
