@@ -1704,8 +1704,9 @@ as the source's readBattery does. Percent is wire byte 6, charge byte 7.
 Do not merge the cable with an arbitrary receiver: several receiver variants are
 possible and no pairing identity has been established. A real Windows poll on the
 F54F receiver returned `08 04 00 00 00 02 46 00 0f 8c 00 00 00 00 00 00 66`:
-70%, discharging, 3980 mV, valid checksum. Other transport IDs remain untested;
-comparison against the vendor app is pending.
+70%, discharging, 3980 mV, valid checksum. The `F54D` cable is confirmed below;
+the `F54E` cable and the `F54C` and `F55F` receivers remain unverified, and no
+reading has been compared with the vendor app at the same time.
 
 The cable id `3554:F54D` (product string "3-Mode Mouse") is not in the source;
 it comes from a K1NG M916 PRO 4K owner's Diagnostics
