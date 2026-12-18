@@ -141,7 +141,13 @@ internal static class FlydigiStandaloneFixtures
                 Assert.Equal(1, f.Loads); break;
             case "test_known_pid_and_vendor_collection_only":
                 f.Hid.Infos = [Collection(pid: 0x2501), Collection(pid: 0x6001), Collection(page: 1)];
-                Assert.Empty(await f.Poll()); Assert.Equal(0, f.Hid.Opened); Assert.Equal(0, f.Loads); break;
+                // Deliberate difference from the Python test (which expects nothing opened): 37d7:2501 is
+                // the FlyDigi Apex 5, ported from BatteryHub 1f964ae1 flydigi.cpp, so its FFA0 collection
+                // is now asked as an Apex 5 (after the XInput slot check, so XInput is loaded once). The
+                // fake pad answers with the Vader's model id 130, which the Apex 5 reader refuses, so the
+                // recorded empty poll result is unchanged. 6001 and the gamepad page stay unopened.
+                Assert.Empty(await f.Poll()); Assert.Equal(1, f.Hid.Opened); Assert.Equal(1, f.Loads);
+                Assert.Equal(new byte[][] { FlydigiBatteryReader.Apex5ArchRequest, FlydigiBatteryReader.Apex5InfoRequest }, f.Pad.Written); break;
             case "test_empty_or_malformed_endpoint_is_not_opened":
                 // Python passes None, b"", "" and 123; a C# HID path is bytes, so each is the empty path.
                 for (int i = 0; i < 4; i++) { f.Hid.Infos = [Collection([])]; Assert.Empty(await f.Poll()); }

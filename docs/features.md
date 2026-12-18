@@ -9,7 +9,7 @@
 - **Custom pictograms**: the Devices page can search a reviewed [Iconify catalogue](iconify.md), preview a symbol inside the real ring and save it for one device. Monochrome symbols follow the theme; colored artwork keeps its original colors, including fixed parts of mixed icons. Selections work offline. Search uses pages of 50 candidates with round arrow and number buttons; neighboring previews are prepared ahead of time. Temporary gallery caches are cleared when Settings closes. Complete attribution and licenses are available in Settings; the existing percentage and ring-only modes retain priority.
 - **Ring thickness**: choose the current thin ring or the classic thicker ring on the Tray icons page. The same style applies to previews, charging animations and the no-device indicator.
 - **Display scaling**: tray artwork is rendered at the taskbar's physical icon size and refreshed when its DPI changes, keeping the thin ring and pictograms sharp.
-- **Colour**: follows the taskbar (white on a dark bar, black on a light one). With [MyDockFinder](https://store.steampowered.com/app/1787090/MyDockFinder/) running it follows its top menu bar instead. With a transparent taskbar (e.g. TranslucentTB) pick **Icon colour → White** or **Black**.
+- **Colour**: follows the taskbar (white on a dark bar, black on a light one). With [MyDockFinder](https://store.steampowered.com/app/1787090/MyDockFinder/) running it follows its top menu bar instead, reading the colour of the bar's own text: the logo and app name at its left end, or its clock when those can't be read. A window over any part of the bar where its text is read doesn't count as its text; while the text can't be read the last colour read from it stays, and the wallpaper/window guess is used only until text has been read once. With a transparent taskbar (e.g. TranslucentTB) pick **Icon colour → White** or **Black**.
 - **Amber**: close to the alert threshold. **Red**: at or below it.
 - **Green**: charging. A known battery level breathes in brightness until the device is fully charged, then the ring stays steady green; an unknown level uses a rotating green arc over a steady neutral ring. Turning animation off in Settings leaves the arc still.
 - **Translucent**: the mouse is asleep and keeps its last level for 5 minutes. That kept level is never shown as charging or fully charged. A device that is switched off leaves the tray and comes back when it is switched on.
@@ -143,9 +143,20 @@ back, while the ring fades, slides and scales through native Composition animati
   and polls no more often than every 5 minutes. Plugging in a device still
   updates at once; a queued low alert is dropped if charging has begun.
 - **Advanced**: supported device families,
-  **PlayStation full mode (Bluetooth)** and the status file integration. Disabled
+  **PlayStation full mode (Bluetooth)**, **AirPods (experimental)**, **Fast Pair
+  earbuds (experimental)**, **HUAWEI FreeBuds (experimental)** and the status file
+  integration. Disabled
   families are not opened or queried. PlayStation full mode is off by default;
   some games may stop seeing the controller until it is turned off and on.
+  The two earbud readers are off by default, each with its own warning and toggle:
+  turned on, the app listens for the battery the earbuds broadcast over Bluetooth
+  LE (earbuds and case; AirPods in 10% steps), and earbuds of the same kind nearby
+  can show instead of yours. AirPods are shown only while AirPods of the same model
+  are connected to this PC (the Bluetooth device type has to be on); without them,
+  nearby AirPods never show. While both are off, no Bluetooth LE scan runs.
+  The HUAWEI FreeBuds reader, also off by default with its own warning and toggle,
+  asks FreeBuds connected to this PC for each earbud and the case over Bluetooth, at
+  most every 5 minutes; Windows' own single-level entry for them is then hidden.
   The optional `%APPDATA%\HaloBattery\status.json` is written after every poll
   for Rainmeter, Stream Deck and scripts. It includes device `name`, `level`,
   `charging`, `full`, `asleep`, `online`, `kind`, `seconds_left` and tooltip

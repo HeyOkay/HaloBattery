@@ -64,7 +64,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
         return Guarded(() => PollCore(true, cancellationToken), cancellationToken);
     }
     public Task<byte[]?> QueryLegacyAsync(byte[] path, CancellationToken cancellationToken = default) => Guarded(() => QueryLegacy(path, false, cancellationToken), cancellationToken);
-    public Task<(int Level, bool? Charging)?> QueryBragiAsync(byte[] path, double deadline, int pid, CancellationToken cancellationToken = default) => Guarded(() => QueryBragi(path, deadline, pid, false, cancellationToken), cancellationToken);
+    public Task<(int Level, bool? Charging)?> QueryBragiAsync(byte[] path, double deadline, int pid, CancellationToken cancellationToken = default) => Guarded(() => QueryBragi(path, deadline, pid, false, cancellationToken) is { } got ? (got.Level, got.Charging) : ((int Level, bool? Charging)?)null, cancellationToken);
     public Task<(int Level, bool? Charging)?> QuerySabreV3Async(byte[] path, int pid, CancellationToken cancellationToken = default) => Guarded(() => QuerySabreV3(path, pid, cancellationToken), cancellationToken);
     public Task<(int Level, bool Charging)?> QueryVoidAsync(byte[] path, CancellationToken cancellationToken = default) => Guarded(() => QueryVoid(path, cancellationToken), cancellationToken);
     public Task<int?> QueryHs80UsbAsync(IReadOnlyList<HidDeviceInfo> infos, int target = 8, CancellationToken cancellationToken = default) => Guarded(() => QueryHs80Usb(infos, target, cancellationToken), cancellationToken);
@@ -86,15 +86,27 @@ public sealed partial class CorsairProvider : IDeviceProvider
         if (receiver.Length != 0 && !hs80Found && QueryHs80Usb(receiver, 9, token) is int receiverLevel)
         { result.Add(new("corsair:hs80", "Corsair HS80 RGB Wireless", receiverLevel, cable, true, Name, Kind: "headset")); hs80Found = true; }
         if (cable && !hs80Found) result.Add(new("corsair:hs80", "Corsair HS80 RGB Wireless", null, true, true, Name, Kind: "headset"));
+        // 0A73: another HS80 RGB Wireless receiver id (BatteryTray src/providers/headset.rs @0d0cb99, MIT; OpenLinkHub
+        // devices.go lists it as a headset dongle). Read like 0A6B (target 09 on interface 3) but always asked and
+        // under its own key: nothing ties it to the cable ids, so neither the cable reading nor cable presence is
+        // folded into it, and its charging stays unknown. Untested there and here.
+        var receiver73 = infos.Where(i => i.ProductId == 0x0a73).ToArray();
+        if (receiver73.Length != 0 && QueryHs80Usb(receiver73, 9, token) is int level73)
+            result.Add(new("corsair:0a73", "Corsair HS80 RGB Wireless", level73, false, true, Name, Kind: "headset", ChargingKnown: false));
         foreach (var (pid, name) in Pids)
         {
             token.ThrowIfCancellationRequested(); var mine = infos.Where(i => i.ProductId == pid && !Seen(i)).ToArray();
-            if (mine.Length == 0) continue; var d = Pick(mine); if (d is null) continue; Mark(d);
+            if (mine.Length == 0) continue; var d = Pick(mine, ControlInterface(pid)); if (d is null) continue; Mark(d);
             Note($"[Corsair] pid={pid:x4} '{name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
             if (diagnostic) ProbeCaps(mine, token);
-            var reply = QueryLegacy(d.Path, diagnostic, token);
-            if (reply is null && diagnostic) ProbeMatrix(mine, token);
-            if (ParseLevel(reply) is int level) result.Add(new($"corsair:{pid:x4}", name, level, false, true, Name, Kind: "headset"));
+            int? chargeState = null; bool askCharge = HasLegacyCharge(pid);
+            var reply = QueryLegacy(d.Path, diagnostic, token, askCharge ? (dev, level, retried) => chargeState = QueryLegacyCharge(dev, level, retried, diagnostic, token) : null);
+            if (reply is null && diagnostic) ProbeMatrix(mine, ControlInterface(pid), token);
+            if (ParseLevel(reply) is not int level) continue;
+            if (!askCharge) { result.Add(new($"corsair:{pid:x4}", name, level, false, true, Name, Kind: "headset")); continue; }
+            // State 3 is "full": on the cable and charged. No answer leaves charging unknown.
+            result.Add(new($"corsair:{pid:x4}", name, level, chargeState is 1 or 3, true, Name, Kind: "headset",
+                ChargingKnown: chargeState is not null, Full: chargeState == 3));
         }
         var sabre = new Dictionary<ushort, (int Level, bool? Charging)>();
         bool sabreCable = infos.Any(i => i.ProductId == 0x2b43);
@@ -111,28 +123,60 @@ public sealed partial class CorsairProvider : IDeviceProvider
             result.Add(new("corsair:sabre-v3", SabreV3Pids[pid], got.Level, charging ?? false, true, Name,
                 Kind: "mouse", Via: pid == 0x2b43 ? "USB cable" : "2.4 GHz receiver", ChargingKnown: charging.HasValue));
         }
-        var found = new Dictionary<string, (int Level, bool Charging, string Name, string Kind)>(StringComparer.Ordinal);
+        var found = new Dictionary<string, (int Level, bool Charging, bool Known, string Name, string Kind)>(StringComparer.Ordinal);
+        var slots = new List<DeviceStatus>();
+        var present = infos.Select(i => Convert.ToHexString(i.Path)).ToHashSet(StringComparer.Ordinal);
+        foreach (var gone in hubSlots.Keys.Where(path => !present.Contains(path)).ToArray()) hubSlots.Remove(gone);
         foreach (var (pid, name) in BragiPids)
         {
             if (pid == 0x1ba6 && found.ContainsKey(BragiKey(0x1bb5))) continue;
             token.ThrowIfCancellationRequested(); var mine = infos.Where(i => i.ProductId == pid && !Seen(i)).ToArray(); if (mine.Length == 0) continue;
             Note($"[Corsair bragi] pid={pid:x4} '{name}'"); double deadline = Now() + 7;
+            bool hub = IsSlipstreamHub(pid), slotsRead = false; ushort? child = null;
             foreach (var d in PickBragi(mine))
             {
                 token.ThrowIfCancellationRequested(); if (Now() >= deadline) { Note("  (the read budget is spent; the remaining collections are skipped)"); break; }
-                Mark(d); var got = QueryBragi(d.Path, deadline, pid, diagnostic, token); if (got is null) continue;
+                Mark(d);
+                // A SLIPSTREAM receiver's other slots are read once per poll, on the first collection asked.
+                Action<IHidDevice, bool>? after = hub && !slotsRead ? (dev, answered) => { slotsRead = true; child = ReadHubSlots(dev, pid, d.Path, answered, slots, token); } : null;
+                var got = QueryBragi(d.Path, deadline, pid, diagnostic, token, after); if (got is null) continue;
+                // Slot 1 keeps the receiver's key; with a known product id it is named after the device itself.
+                var (shown, kind) = child is ushort c && BragiModel(c) is { } model ? model : (name, BragiKind(pid));
                 string key = BragiKey(pid); bool charge = got.Value.Charging ?? false;
-                if (!found.TryGetValue(key, out var old) || charge && !old.Charging) found[key] = (got.Value.Level, charge, name, BragiKind(pid));
+                // An ambiguous charge answer (the same frame as a level answer, see BragiCharge) shows as charging not known.
+                if (!found.TryGetValue(key, out var old) || charge && !old.Charging) found[key] = (got.Value.Level, charge, !got.Value.ChargeAmbiguous, shown, kind);
                 break;
             }
         }
-        foreach (var (key, got) in found) result.Add(new(key, got.Name, got.Level, got.Charging, true, Name, Kind: got.Kind));
+        foreach (var (key, got) in found) result.Add(new(key, got.Name, got.Level, got.Charging, true, Name, Kind: got.Kind, ChargingKnown: got.Known));
+        result.AddRange(slots);
+        foreach (var (pid, model) in BragiCables)
+        {
+            token.ThrowIfCancellationRequested(); var mine = infos.Where(i => i.ProductId == pid && !Seen(i)).ToArray(); if (mine.Length == 0) continue;
+            Note($"[Corsair bragi cable] pid={pid:x4} '{model.Name}'");
+            foreach (var d in PickBragi(mine))
+            {
+                token.ThrowIfCancellationRequested(); Mark(d);
+                if (QueryBragiCable(d.Path, pid, token) is { } status) { result.Add(status); break; }
+            }
+        }
         foreach (var (pid, name) in VoidPids)
         {
             var vend = infos.Where(i => i.ProductId == pid && !Seen(i) && i.UsagePage == 0xffc5 && i.Usage == 1).OrderBy(i => i.InterfaceNumber);
             foreach (var d in vend)
             {
                 token.ThrowIfCancellationRequested(); Mark(d); var got = QueryVoid(d.Path, token); if (got is null) continue;
+                result.Add(new($"corsair:void:{pid:x4}", name, got.Value.Level, got.Value.Charging, true, Name, Kind: "headset")); break;
+            }
+        }
+        foreach (ushort pid in VoidFamilyPids)
+        {
+            var vend = infos.Where(i => i.ProductId == pid && !Seen(i) && i.UsagePage == 0xffc5 && i.Usage == 1).OrderBy(i => i.InterfaceNumber);
+            foreach (var d in vend)
+            {
+                token.ThrowIfCancellationRequested(); Mark(d); Note($"[Corsair] pid={pid:x4} Void family iface={d.InterfaceNumber}");
+                var got = QueryVoid(d.Path, token); if (got is null) continue;
+                string name = d.Product?.Trim() is { Length: > 0 } product ? product : VoidFamilyName;
                 result.Add(new($"corsair:void:{pid:x4}", name, got.Value.Level, got.Value.Charging, true, Name, Kind: "headset")); break;
             }
         }
@@ -166,7 +210,31 @@ public sealed partial class CorsairProvider : IDeviceProvider
     {
         for (int i = 0; i < 4; i++) { var r = Read(dev, 64, 30, token); if (r.Length == 0) return; if (diagnostic) Note($"  [drain{label}] {Hex(r)}"); }
     }
-    private byte[]? QueryLegacy(byte[] path, bool diagnostic, CancellationToken token)
+    private int? QueryLegacyCharge(IHidDevice dev, byte[] level, bool levelRetried, bool diagnostic, CancellationToken token)
+    {
+        // A failed charge ask must not cost the level that was already read.
+        try
+        {
+            Drain(dev, diagnostic, token, " before charge");
+            if (WriteLegacy(dev, 9, 2, 0x10, diagnostic, token) < 0) { Note("  charge: the write was refused"); return null; }
+            for (int i = 0; i < 3; i++)
+            {
+                var r = Read(dev, 64, 500, token); if (r.Length == 0) break;
+                Note($"  charge reply: {Hex(r)}"); if (ParseLegacyChargeState(r) is not int state) continue;
+                // The 0x10 reply has the level reply's header and no property echo. Only when the level
+                // took more than one ask can a level answer still be on its way, and then a repeat of the
+                // level frame just read (raw 1-3) is most likely that answer, so it is skipped. After a
+                // level answered on the first ask a matching frame is the charge state and is taken.
+                // A late level reply with another value can't be told apart and is taken as the state;
+                // a real state equal to a retried level is skipped (docs/protocols.md, HS80 MAX v2).
+                if (levelRetried && RepeatsLevelReply(r, level)) { Note("  charge: repeats the level reply after a retried level ask, skipped"); continue; }
+                return state;
+            }
+        }
+        catch (Exception e) when (IsIo(e)) { Note("  charge query error: " + e.Message); return null; }
+        Note("  charge: no usable answer"); return null;
+    }
+    private byte[]? QueryLegacy(byte[] path, bool diagnostic, CancellationToken token, Action<IHidDevice, byte[], bool>? afterLevel = null)
     {
         IHidDevice? dev = null;
         try
@@ -191,7 +259,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
                 if (r.Length == 0) { Note($"  attempt {attempt + 1}: no reply"); continue; }
                 if (diagnostic) Note($"  attempt {attempt + 1} reply ({(Now() - t0) * 1000:0} ms): {Hex(r)}");
                 else Note($"  attempt {attempt + 1} reply: {Hex(r)}");
-                if (ParseLevel(r) is not null) return r;
+                if (ParseLevel(r) is not null) { afterLevel?.Invoke(dev, r, attempt > 0); return r; }
                 if (diagnostic) Drain(dev, diagnostic, token, " between attempts");
             }
             Note("  no usable level in the replies"); return diagnostic ? ProbeFallback(dev, token) : null;

@@ -4,7 +4,8 @@
   "sources": [
     "providers/hyperx_cloud_flight.py: REQUEST, estimate_level, parse_reply, HyperXCloudFlightProvider. HeadsetControl HyperXCloudFlight read-only 21 FF 05 output exchange.",
     "Curve level middle-domain lookup contains every integer voltage 3649..3975 evaluated by immutable Python estimate_level, preserving Python round and source polynomial order without interpolation or clamping.",
-    "tests/test_device_pr346_hyperx_cloud_flight.py; docs/protocols.md: HyperX Cloud Flight Wireless."
+    "tests/test_device_pr346_hyperx_cloud_flight.py; docs/protocols.md: HyperX Cloud Flight Wireless.",
+    "0951:1749: another Kingston-era Cloud Flight id on the same 21 FF 05 exchange, listed by qu1ncky/BatteryTray src/providers/headset.rs @0d0cb99 (MIT), LennardKittner/HyperHeadset src/devices/cloud_flight_wireless.rs at 45757661 (MIT) and BatteryHub src/drivers/hyperx.cpp at 2c90c5c0 (GPL-3.0, protocol reference only). Same collection filter as 1723, assumed. Untested there and here."
   ],
   "vendorIds": [
     2385
@@ -36,6 +37,26 @@
       "bindings": [
         {
           "pid": 5923,
+          "exchange": "status",
+          "filter": {
+            "pages": [
+              65363,
+              65424
+            ],
+            "usage": 771
+          }
+        }
+      ],
+      "kind": "headset",
+      "selection": "first",
+      "approxWhenCharging": "charging (level unavailable)"
+    },
+    {
+      "key": "hyperx:1749",
+      "name": "HyperX Cloud Flight Wireless",
+      "bindings": [
+        {
+          "pid": 5961,
           "exchange": "status",
           "filter": {
             "pages": [

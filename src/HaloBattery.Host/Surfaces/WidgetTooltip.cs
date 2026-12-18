@@ -15,7 +15,10 @@ internal sealed class WidgetTooltipMotion
     internal byte Alpha { get; private set; }
     internal bool Moving { get; private set; }
 
-    internal void Update(double now, int target, int delay, bool animate)
+    internal bool ReadyToShow(double now, int target, int delay = 0) =>
+        target >= 0 && Showing != target && (target == Target ? now >= due : delay == 0);
+
+    internal void Update(double now, int target, int delay, bool animate, bool shellTipVisible = false)
     {
         if (Target != target)
         {
@@ -38,7 +41,7 @@ internal sealed class WidgetTooltipMotion
             if (Moving) return;
             Showing = -1;
         }
-        if (target < 0 || now < due && Showing < 0) { Moving = false; return; }
+        if (target < 0 || Showing < 0 && (now < due || shellTipVisible)) { Moving = false; return; }
         if (Showing < 0)
         {
             Showing = target;
@@ -100,7 +103,10 @@ internal sealed class WidgetTooltip(nint owner, Func<DeviceStatus?, string> text
     {
         int delay = index >= 0 && index != motion.Target ? MouseHoverDelay() : 0;
         byte previous = motion.Alpha;
-        motion.Update(now, index, delay, animate);
+        // Check only while waiting for the first visible frame. Explorer's
+        // XAML tooltip can outlive its hover, especially on the input switch.
+        bool waiting = motion.ReadyToShow(now, index, delay) && bar.HasTrayTip();
+        motion.Update(now, index, delay, animate, waiting);
         if (motion.Showing < 0)
         {
             Hide();

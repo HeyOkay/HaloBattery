@@ -12,14 +12,14 @@ namespace HaloBattery.Tests;
 public sealed class PulsarTests
 {
     [Fact]
-    public async Task AuthoritativeAbsenceOfAllEightTargetVidsMakesZeroHidApiOrMetadataCalls()
+    public async Task AuthoritativeAbsenceOfAllTenTargetVidsMakesZeroHidApiOrMetadataCalls()
     {
         var native = Substitute.For<IHidTransport>(); var caps = Substitute.For<IGenericHidReportCaps>(); var presence = Substitute.For<IHidPresenceSource>();
         presence.InterfacePaths().Returns(new HashSet<string> { @"\\?\hid#vid_dead&pid_beef#fixture" }); var cache = new HidEnumerationCache(native, presence);
         Assert.Empty(await new PulsarProvider(cache, caps: caps).PollAsync()); Assert.Empty(native.ReceivedCalls()); Assert.Empty(caps.ReceivedCalls());
-        // #575: the Sonix and B4 readers each enumerate 0x3710 before the vendor ids; #748 adds
-        // iRocks 0x14a5 as the eighth vendor id, so 2 + 8 = 10 skipped enumerations (was 9).
-        Assert.Equal(0, cache.NativeEnumerations); Assert.Equal(10, cache.AbsentSkips);
+        // #575: the Sonix and B4 readers each enumerate 0x3710 before the ten vendor ids
+        // (BatteryHub ports added VGN 0x391d and HATOR 0x379a, the BatteryTray port CHERRY 0x046a).
+        Assert.Equal(0, cache.NativeEnumerations); Assert.Equal(13, cache.AbsentSkips);
     }
     [Theory]
     [InlineData(null, 17, true)] [InlineData(17, 17, true)] [InlineData(16, 17, false)]
@@ -106,7 +106,8 @@ public sealed class PulsarTests
         var t = new PulsarTestTransport(steps); var p = t.Provider(); Assert.Empty(await p.PollAsync()); Assert.Empty(p.SnapshotState().Models); t.Complete();
     }
     [Theory]
-    [InlineData(0x3554, 0xf58c)] [InlineData(0x373b, 0x1273)]
+    // 373B:1272: the VXE R1 Pro cable from BatteryHub 1.1.4 src/drivers/kysona.cpp kR1Links (@ 1f964ae1).
+    [InlineData(0x3554, 0xf58c)] [InlineData(0x373b, 0x1273)] [InlineData(0x373b, 0x1272)]
     public async Task OnlySourceMappedCableOverridesReceiverAndOffersAliasThenUnplugRestoresGreyReceiverName(int cableVid, int cablePid)
     {
         var a = Info(); var cable = Info(cableVid, cablePid, "cable"); var steps = new List<HidReplayStep>();
@@ -190,7 +191,7 @@ public sealed class PulsarTests
         byte[] request = new byte[65]; request[1] = 0xb4; byte[] reply = [0x00, 0xb4, 77, 0, 0, direct ? (byte)0x86 : (byte)0x84, 0x40, 1, ..new byte[57]];
         steps.Add(Enum(0x3710, other, a)); steps.Add(Enum(0x3710, other, a));
         steps.AddRange([Open(a), Read(65, 30), Write(request), Read(65, 100, [0x01, 0x02]), Read(65, 100, reply), Close()]);
-        foreach (ushort vid in new ushort[] { 0x3554, 0x35bb, 0x1b1c, 0x373b, 0x3770, 0x3710, 0x33e4, 0x14a5 }) steps.Add(Enum(vid, vid == 0x3710 ? [other, a] : []));
+        foreach (ushort vid in Vids) steps.Add(Enum(vid, vid == 0x3710 ? [other, a] : []));
         var t = new PulsarTestTransport(steps); var p = t.Provider(); var r = Assert.Single(await p.PollAsync());
         Assert.Equal(($"pulsar:3710{pid:x4}", 77, true, true), (r.Key, r.Level.GetValueOrDefault(), r.Charging, r.Online));
         Assert.Contains(p.Diagnostics, line => line.Contains("[Pulsar B4]", StringComparison.Ordinal)); t.Complete();
@@ -203,7 +204,7 @@ public sealed class PulsarTests
         steps.Add(Enum(0x3710, a)); steps.Add(Enum(0x3710, a)); steps.AddRange([Open(a), Read(65, 30), Write(request), Read(65, 100, [0xb4, 50]), Read(65, 100, [0xb4, 200, 0, 0, 0x84, 0x40, 0])]);
         for (int i = 0; i < 8; i++) steps.Add(Read(65, 100));
         steps.Add(Close());
-        foreach (ushort vid in new ushort[] { 0x3554, 0x35bb, 0x1b1c, 0x373b, 0x3770, 0x3710, 0x33e4, 0x14a5 }) steps.Add(Enum(vid, vid == 0x3710 ? [a] : []));
+        foreach (ushort vid in Vids) steps.Add(Enum(vid, vid == 0x3710 ? [a] : []));
         var t = new PulsarTestTransport(steps); t.AfterRead = () => t.Clock.Advance(1); var p = t.Provider(); Assert.Empty(await p.PollAsync()); Assert.Contains("  no B4 battery reply", p.Diagnostics); t.Complete();
     }
     [Theory]
@@ -277,8 +278,8 @@ public sealed class PulsarTests
         });
         var t = new PulsarTestTransport(steps); var p = t.Provider(); await p.PollAsync(); var before = p.SnapshotState();
         Assert.NotEmpty(before.Last); Assert.NotEmpty(before.Models); Assert.NotEmpty(before.Aliases); Assert.NotEmpty(before.ViaCable); Assert.Equal(3, before.Caps.Count);
-        using var cancel = new CancellationTokenSource(); // #748: 0x14a5 is now the last vendor id enumerated (was 0x33e4), so cancel after it.
-        t.AfterEnumerate = vid => { if (vid == 0x14a5) cancel.Cancel(); };
+        // The last vendor id enumerated (CHERRY 0x046a since the BatteryTray port).
+        using var cancel = new CancellationTokenSource(); t.AfterEnumerate = vid => { if (vid == 0x046a) cancel.Cancel(); };
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => p.PollAsync(cancel.Token)); EqualState(before, p.SnapshotState()); t.Complete();
     }
 }

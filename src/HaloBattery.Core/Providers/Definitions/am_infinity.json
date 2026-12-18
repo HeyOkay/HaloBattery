@@ -3,7 +3,8 @@
   "name": "am_infinity",
   "sources": [
     "providers/am_infinity.py; Aiacos/ajazz-control-center (GPL-3.0), AJ-series mouse battery reference and byte table; source implementation remains unverified on AM Infinity itself.",
-    "tests/test_am_infinity.py; docs/protocols.md: Angry Miao AM Infinity."
+    "tests/test_am_infinity.py; docs/protocols.md: Angry Miao AM Infinity.",
+    "OpenMouse-Project/mouse-protocol @fbb6b751 (AGPL-3.0, facts only): captures/angry-miao-infinity/receiver-spare-removed.json (AM Infinity .100 receiver, product AM INFINITY 8K MOUSE) and captures/ajazz-aj159-apex.json (AJAZZ AJ159 Apex on the same 3151:5007 receiver id, product AJAZZ 2.4G 8K, same F7 receiver status); each product string gets its own group and key."
   ],
   "vendorIds": [
     12625
@@ -19,6 +20,33 @@
           "cable": false,
           "exchange": "status",
           "filter": {
+            "productContains": "INFINITY",
+            "productIgnoreCase": true,
+            "page": 65535,
+            "usage": 2
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "retentionSeconds": 300
+    },
+    {
+      "key": "am_infinity:aj159_apex",
+      "name": "AJAZZ AJ159 Apex",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 20487,
+          "cable": false,
+          "exchange": "status",
+          "filter": {
+            "productContains": "AJAZZ",
+            "productIgnoreCase": true,
             "page": 65535,
             "usage": 2
           }

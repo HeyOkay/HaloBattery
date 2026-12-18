@@ -1,0 +1,191 @@
+{
+  "schemaVersion": 1,
+  "name": "roccat_kone",
+  "providerName": "roccat",
+  "sources": [
+    "BatteryHub src/drivers/roccat.cpp PollKoneProAir @ 1f964ae12d515db57d58ed150707927ab30bf7b9 (GPL-3.0; protocol reference only, clean-room port, no code copied), from eruption (roccat_kone_pro_air.rs) and OpenMouse-Project/mouse-protocol docs/roccat-kone-pro-air-testing.md. ROCCAT Kone Pro Air on its 2.4 GHz dongle 1E7D:2C8E (vendor page FF00) or on its USB cable 1E7D:2C92 (FF13 on interface 1), 64-byte unnumbered reports (65 with the report id): the read-only output report 00 90 0A is answered by 90 0A 04 00 00 <percent>; 90 0A 03 means the mouse is asleep. A level of 0 is not a reading. On the cable the mouse is charging. Not confirmed on hardware in BatteryHub (OpenMouse's capture matched byte 5 with Swarm's battery log).",
+    "The Kone XP Air (2CB2 / 2CB6, feature report 06 with a polled link check) is not ported. Halo has not tested this on hardware; a dongle that does not answer keeps the last reading greyed for at most 300 s.",
+    "OpenMouse-Project/mouse-protocol src/roccat/index.ts and docs/roccat-kone-pro-air-testing.md @fbb6b751 (AGPL-3.0, facts only; from konectl's protocol notes, checked on hardware on the dongle and the cable): the same 90 0A answer carries the exact percent at byte 10 (above 100 = unknown), 01 at byte 4 while powered over the cable and 01 at byte 6 while charging; byte 5 is the percent rounded down to 10 % steps (32 next to 36 = 54 %). Byte 10 is read first with byte 6 as the charging flag; a reply whose byte 10 is not 1-100 falls back to byte 5 with byte 6, and only a reply too short to carry byte 6 keeps the cable-means-charging fallback."
+  ],
+  "vendorIds": [
+    7805
+  ],
+  "groups": [
+    {
+      "key": "roccat:kone-pro-air",
+      "name": "ROCCAT Kone Pro Air",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 11410,
+          "cable": true,
+          "exchange": "battery",
+          "filter": {
+            "interface": 1,
+            "page": 65299,
+            "inputLength": {
+              "exact": 65,
+              "allowUnknown": true
+            },
+            "outputLength": {
+              "exact": 65,
+              "allowUnknown": true
+            }
+          }
+        },
+        {
+          "pid": 11406,
+          "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "page": 65280,
+            "inputLength": {
+              "exact": 65,
+              "allowUnknown": true
+            },
+            "outputLength": {
+              "exact": 65,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "cableVia": "USB cable",
+      "receiverVia": "2.4 GHz receiver"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "00 90 0A",
+        "length": 65
+      },
+      "sendKind": "output",
+      "readKind": "input",
+      "drainMax": 8,
+      "drainTimeoutMs": 1,
+      "readLength": 64,
+      "readTimeoutMs": 100,
+      "deadlineMs": 600,
+      "monotonicDeadline": true,
+      "negativeSendFails": true,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "parser": "reply"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 11,
+          "stopOnMatch": false,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                144
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                10
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                4
+              ]
+            }
+          ],
+          "level": {
+            "offset": 10,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "offset": 6,
+            "values": [
+              1
+            ]
+          }
+        },
+        {
+          "minLength": 7,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                144
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                10
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                4
+              ]
+            }
+          ],
+          "level": {
+            "offset": 5,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "offset": 6,
+            "values": [
+              1
+            ]
+          }
+        },
+        {
+          "minLength": 6,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                144
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                10
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                4
+              ]
+            }
+          ],
+          "level": {
+            "offset": 5,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "constant": false,
+            "orCable": true
+          }
+        }
+      ]
+    }
+  ]
+}

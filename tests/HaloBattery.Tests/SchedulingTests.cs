@@ -268,8 +268,11 @@ public sealed class SchedulingTests
         {
             var initial = await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
             Assert.Single(initial.Errors);
-            Assert.Equal("first", Assert.Single(initial.Statuses).Key);
-            Assert.Equal(0, deferred.Calls);
+            Assert.Contains(initial.Statuses, status => status.Key == "first");
+            // #816: the lease "first" frees admits "deferred" at once (it used to wait for the next
+            // pump); the timed-out "blocked" lease is still held, so only one other reader runs.
+            for (int i = 0; i < 200 && deferred.Calls == 0; i++) await Task.Delay(10);
+            Assert.Equal(1, deferred.Calls);
             var next = await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
             Assert.Equal(1, blocked.Calls);
             Assert.Equal(1, deferred.Calls);
@@ -442,6 +445,37 @@ public sealed class SchedulingTests
         gate.SetResult([new("late", "Late", 80)]);
         Assert.Empty(scheduler.Snapshot.Statuses);
         await Assert.ThrowsAsync<ObjectDisposedException>(() => scheduler.PollOnceAsync());
+    }
+
+    [Theory]
+    [InlineData(129)]
+    [InlineData(257)]
+    public async Task LargeRegistryPollsEverySlotWithinTheDefaultReaderBudget(int count)
+    {
+        var providers = Enumerable.Range(0, count).Select(i => Value($"device-{i}")).ToArray();
+        using var scheduler = new PollingCoordinator(providers.Select(p => new PollRegistration(p)), new Clock());
+
+        // #816: one pump starts 8 readers and every freed lease starts the next waiting one, so
+        // the whole registry is polled without further pumps (it used to take count / 8 pumps,
+        // which starved the last readers when the tray pumped once a second).
+        var first = await scheduler.PollOnceAsync();
+        Assert.Empty(first.Errors);
+        for (int i = 0; i < 500 && scheduler.Snapshot.Statuses.Count < count; i++) await Task.Delay(10);
+        Assert.Empty(scheduler.Snapshot.Errors);
+        Assert.Equal(count, scheduler.Snapshot.Statuses.Count);
+        Assert.All(providers, p => Assert.Equal(1, p.Calls));
+        Assert.Equal(count, scheduler.Snapshot.Diagnostics.Count);
+        Assert.Contains(scheduler.Snapshot.Statuses, s => s.Key == providers[^1].Name);
+    }
+
+    [Fact]
+    public void LargeRegistryAllowsSameFamilyButRejectsRepeatedInstances()
+    {
+        var slots = Enumerable.Range(0, 257).Select(i => new PollRegistration(Value(), DeviceKey: $"receiver-{i}")).ToArray();
+        using var scheduler = new PollingCoordinator(slots);
+        Assert.Equal(slots.Length, scheduler.Snapshot.Diagnostics.Count);
+        var duplicate = new PollRegistration(slots[0].Provider, DeviceKey: "another-receiver");
+        Assert.Throws<ArgumentException>("registrations", () => new PollingCoordinator(slots.Append(duplicate)));
     }
 
     [Fact]

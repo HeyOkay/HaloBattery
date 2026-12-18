@@ -41,7 +41,7 @@ public static partial class VendorReceiverSelectorsAdapters
                 ("rapoo", "candidates.<locals>.rank") => Rank(RapooProvider.CandidateRank(Info(i.GetProperty("d")))),
                 ("inphic" or "rapoo", "candidates") => Selected(r),
                 ("rapoo", "vt9pro_candidates") => Selected(r),
-                ("rapoo", "parse_report") => Pair(RapooProvider.ParseReport(Input("r"))),
+                ("rapoo", "parse_report") => RapooReport(r, Input("r")),
                 ("rapoo", "parse_bd") => Pair(RapooProvider.ParseBd(Input("r"))),
                 ("rapoo", "parse_vt9pro") => Pair(RapooProvider.ParseVt9Pro(Input("r"))),
                 _ => throw new InvalidDataException(r.Identity)
@@ -50,6 +50,21 @@ public static partial class VendorReceiverSelectorsAdapters
         }
     }
     private static object? Pair((int First, bool Second)? value) => value is { } r ? Tuple(r.First, r.Second) : null;
+    // Deliberate difference (changelog.d/bt-rapoo-xenta.md): report 07 state 3 is charging, as
+    // Rapoo Hub's decoder reads it (qu1ncky/BatteryTray passive_mice.rs @0d0cb99); Python refused
+    // it. This named record is the only one that sends state 3: the C# value is pinned on its exact
+    // frame and Python's recorded refusal is returned for it.
+    private static object? RapooReport(GoldenObservation r, byte[] input)
+    {
+        var got = RapooProvider.ParseReport(input);
+        if (r.Test == "test_device_pr215_rapoo.PollTest.test_an_unknown_state_is_refused")
+        {
+            Assert.Equal("070201D007D007036400010101", Convert.ToHexString(input));
+            Assert.Equal(((int?)100, true), got);
+            return null;
+        }
+        return got is { } v ? Tuple(v.Level, v.Charging) : null;
+    }
     private static object? Inphic((int? Level, bool Charging)? value) => value is { } r ? Tuple(r.Level, r.Charging) : null;
     private static object Rank((int Rank, int Order) value) => Tuple(value.Rank, value.Order);
     private static int[] Integers(JsonElement v) => v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Select(e => e.GetInt32()).ToArray() : Integers(v.GetProperty("tuple"));

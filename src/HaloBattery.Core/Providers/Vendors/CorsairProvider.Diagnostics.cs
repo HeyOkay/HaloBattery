@@ -49,10 +49,10 @@ public sealed partial class CorsairProvider
             Note($"  caps: iface={info.InterfaceNumber} {info.UsagePage:x4}:{info.Usage:x4} {shown}");
         }
     }
-    private void ProbeMatrix(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token)
+    private void ProbeMatrix(IReadOnlyList<HidDeviceInfo> infos, int iface, CancellationToken token)
     {
         Note("  probe: write shapes on documented control collections"); byte[] frame = MakeRequest(9, 2, 15);
-        foreach (var d in ControlCollections(infos))
+        foreach (var d in ControlCollections(infos, iface))
         {
             IHidDevice? dev = null;
             try

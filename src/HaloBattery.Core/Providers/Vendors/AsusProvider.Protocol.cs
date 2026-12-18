@@ -48,8 +48,37 @@ public sealed partial class AsusProvider
         [0x1908] = ("ROG Pugio II", 25),
         [0x1906] = ("ROG Pugio II", 25),
         [0x1949] = ("ROG Strix Impact II Wireless", 25),
-        [0x1947] = ("ROG Strix Impact II Wireless", 25)
+        [0x1947] = ("ROG Strix Impact II Wireless", 25),
+        // Receiver/cable ids read with the same unnumbered 00 12 07 query on interface 0, level in
+        // percent: BatteryHub src/drivers/rog.cpp @ 1f964ae1 (GPL-3.0, protocol reference only,
+        // clean-room port; its model table comes from peripheral-battery-tray / G-Helper). Untested
+        // on hardware there and in Halo. The names match OmniMice, so a mouse read on its own
+        // receiver and through the Omni Receiver keeps one key.
+        [0x1b16] = ("ROG Keris II Ace", 1),
+        [0x1b63] = ("ROG Harpe Ace Mini", 1),
+        [0x1b67] = ("ROG Harpe Ace Extreme", 1),
+        [0x1c0c] = ("ROG Keris II Origin", 1),
+        [0x1d4c] = ("ROG Keris II Origin KJP", 1),
+        // The same 00 12 07 query on the vendor collection of another interface (see MouseInterfaces):
+        // qu1ncky/BatteryTray src/providers/devices/asus.rs @0d0cb99 (MIT; facts only, own C#), which takes
+        // them from G-Helper and OpenRGB's detector tables. Untested on hardware there and in Halo.
+        [0x1a24] = ("ASUS MD200", 1),
+        [0x1cd3] = ("ASUS ProArt Mouse MD301", 1),
+        [0x1cd5] = ("ASUS ProArt Mouse MD301", 1),
+        [0x18a0] = ("ROG Gladius II Wireless", 25),
+        [0x18b4] = ("ROG Strix Carry", 25)
     };
+    /// <summary>The interface of a <see cref="Known"/> mouse's control collection when it is not 0
+    /// (BatteryTray asus.rs @0d0cb99): every other mouse is asked on interface 0 only.</summary>
+    public static IReadOnlyDictionary<ushort, int> MouseInterfaces { get; } = new Dictionary<ushort, int>
+    {
+        [0x1a24] = 2, [0x1cd3] = 3, [0x1cd5] = 3, [0x18a0] = 2, [0x18b4] = 1
+    };
+    public static int MouseInterface(ushort pid) => MouseInterfaces.TryGetValue(pid, out int number) ? number : 0;
+    /// <summary>The ROG Strix Carry runs on AA cells: its quarter level is at byte 6 after the echo
+    /// (not 4), and no byte of its reply is known to mean charging (BatteryTray asus.rs @0d0cb99).</summary>
+    public const ushort StrixCarryPid = 0x18b4;
+    public const int StrixCarryLevelAt = 6;
     public static IReadOnlyDictionary<ushort, string> OmniMice { get; } = new Dictionary<ushort, string>
     {
         [0x1b65] = "ROG Harpe Ace Mini",
@@ -126,10 +155,12 @@ public sealed partial class AsusProvider
             if (band.Nibble is int nibble && msb >= nibble || mv >= band.Voltage) return (band.Level, charging);
         return (10, charging);
     }
-    public static (int Level, bool Charging, string Approx)? ParseReply(ReadOnlySpan<byte> r, int scale)
+    /// <param name="levelAt">Level byte counted from the echo (4; the Strix Carry's is 6).</param>
+    /// <param name="cells">An AA-cell mouse: never charging.</param>
+    public static (int Level, bool Charging, string Approx)? ParseReply(ReadOnlySpan<byte> r, int scale, int levelAt = 4, bool cells = false)
     {
         int? offset = Offset(r, (0x12, 7)); if (offset is null || r.Length < offset.Value + 10) return null;
-        int raw = r[offset.Value + 4]; bool charging = r[offset.Value + 9] != 0;
+        int raw = r[offset.Value + levelAt]; bool charging = !cells && r[offset.Value + 9] != 0;
         if (raw == 0 && !charging) return null;
         if (scale == 25)
         {
@@ -160,18 +191,38 @@ public sealed partial class AsusProvider
     // ReadBattery/ParseBattery and Models/StrixScopeRX.cs (StrixScopeRXTKLWireless 0B05:1A07):
     // request 00 12 01 in a 65-byte packet on the FF00:0001 collection; level at byte 5 and
     // charging (== 1) at byte 8 after the 12 01 echo. The cable id 1A05 has no battery.
+    // The other ROG keyboards' own dongles and cables take the same 00 12 01 query on their FF00
+    // collection (interface 1): qu1ncky/BatteryTray src/providers/devices/asus.rs @0d0cb99 (MIT; facts
+    // only, own C#; after G-Helper, OpenAzoth and rogctl's Falchion RX Low Profile captures). The
+    // Falchion family has the percentage at byte 10 after the echo (byte 5 holds a 0..10 gauge on the
+    // first Falchion), as the OMNI receiver's Falchion RX row already reads it. Names match
+    // OmniKeyboards, so a keyboard keeps one icon on its own dongle or cable and on the OMNI receiver.
+    // Untested on hardware there and in Halo.
     public static IReadOnlyDictionary<ushort, string> DirectKeyboards { get; } = new Dictionary<ushort, string>
     {
-        [0x1a07] = "ROG Strix Scope RX TKL Wireless"
+        [0x1a07] = "ROG Strix Scope RX TKL Wireless",
+        [0x1a83] = "ROG Azoth",
+        [0x1b3f] = "ROG Azoth Extreme",
+        [0x1cef] = "ROG Azoth Extreme SE",
+        [0x1c24] = "ROG Azoth X",
+        [0x193e] = "ROG Falchion",
+        [0x193c] = "ROG Falchion",
+        [0x1b04] = "ROG Falchion RX Low Profile",
+        [0x1aae] = "ROG Strix Scope II 96 Wireless",
+        [0x1b78] = "ROG Strix Scope II 96 RX Wireless"
     };
+    public static IReadOnlySet<ushort> FalchionKeyboards { get; } = new HashSet<ushort> { 0x193e, 0x193c, 0x1b04 };
+    /// <summary>Where a direct keyboard's level is, counted from the 12 01 echo.</summary>
+    public static int DirectKeyboardLevelAt(ushort pid) => FalchionKeyboards.Contains(pid) ? 10 : 5;
     public const ushort DirectKeyboardPage = 0xff00;
     public static byte[] DirectKeyboardRequest() => Pad([0, 0x12, 1], 65);
     public static bool IsDirectKeyboardReply(ReadOnlySpan<byte> r) => Offset(r, (0x12, 1)) is int m && r.Length > m + 8;
     /// <summary>asus.py parse_direct_keyboard: any 0..100 level, 0 included (38317fc0); charging only when the byte is 1 (c92ae8ee).</summary>
-    public static (int Level, bool Charging, string Approx)? ParseDirectKeyboard(ReadOnlySpan<byte> r)
+    public static (int Level, bool Charging, string Approx)? ParseDirectKeyboard(ReadOnlySpan<byte> r, int levelAt = 5)
     {
         if (!IsDirectKeyboardReply(r)) return null;
-        int m = Offset(r, (0x12, 1))!.Value, level = r[m + 5]; bool charging = r[m + 8] == 1;
+        int m = Offset(r, (0x12, 1))!.Value; if (r.Length <= m + levelAt) return null;
+        int level = r[m + levelAt]; bool charging = r[m + 8] == 1;
         return level > 100 ? null : (level, charging, "");
     }
 
@@ -183,7 +234,28 @@ public sealed partial class AsusProvider
     public const string PeltaName = "ROG Pelta";
     public const int PeltaCommandBattery = 0x07, PeltaCommandCharging = 0x08, PeltaPacketLength = 64;
     public static byte[] PeltaRequest(int command) => Pad([0xcc, 0x12, checked((byte)command)], PeltaPacketLength);
-    /// <summary>asus.py parse_pelta_reply: the level (command 07) or 1/0 charging (command 08); null when not a reply, a NAK or no state.</summary>
+    // Headsets read with the Pelta exchange (#800). The ROG Delta II receivers 0B05:1AFA and
+    // 0B05:1E6B ("ROG DELTA II-PBZ (2.4GHz)", Phantom Blade Zero edition) take the same
+    // CC 12 07 / CC 12 08 packets on their FF00 collection in BatteryHub
+    // (krisgfx9/Wireless-Device-Battery-Monitor src/drivers/rog.cpp, GPL-3.0, protocol reference
+    // only; an owner reports it working in krisgfx9 issue 231). erictsai168168/delta2-battery
+    // (MIT, docs/PROTOCOL.md, one 1AFA unit) instead reads the level from field 09, byte 5, with
+    // the same CC 12 08 charging. A Delta II therefore asks 07 first and, only when that gives no
+    // level, field 09 (DeltaLevelFallback). Unverified in Halo.
+    // One entry, key and icon per receiver id (PR #818 review): the two Delta II receivers share
+    // the protocol, not a device, so each keeps its own reading when both are plugged in. The
+    // standard receiver keeps the key the #800 reporter confirmed; the Phantom Blade Zero
+    // receiver's key carries its product id.
+    public const int DeltaCommandLevel = 0x09;
+    public static IReadOnlyDictionary<ushort, (string Name, string Key, bool DeltaLevelFallback)> PeltaHeadsets { get; } =
+        new Dictionary<ushort, (string, string, bool)>
+        {
+            [PeltaProductId] = (PeltaName, "asus:rog-pelta", false),
+            [0x1afa] = ("ROG Delta II", "asus:rog-delta-ii", true),
+            [0x1e6b] = ("ROG Delta II Phantom Blade Zero", "asus:rog-delta-ii-1e6b", true)
+        };
+    /// <summary>asus.py parse_pelta_reply: the level (command 07) or 1/0 charging (command 08); null when not a reply, a NAK or no state.
+    /// Command 09 (ROG Delta II level field, #800) reads the level from byte 5.</summary>
     public static int? ParsePeltaReply(ReadOnlySpan<byte> r, int command, Action<int, int?>? observeAt = null)
     {
         if (r.IsEmpty) return null;
@@ -201,6 +273,11 @@ public sealed partial class AsusProvider
         if (command == PeltaCommandBattery)
         {
             int? level = At(6);
+            return level is null or < 0 or > 100 ? null : level;
+        }
+        if (command == DeltaCommandLevel)
+        {
+            int? level = At(5);
             return level is null or < 0 or > 100 ? null : level;
         }
         int? state = At(5);

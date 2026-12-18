@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "name": "fnatic",
+  "sources": [
+    "BatteryHub src/drivers/fnatic_eweadn_x23.cpp PollFnatic @ 1f964ae12d515db57d58ed150707927ab30bf7b9 (GPL-3.0; protocol reference only, clean-room port, no code copied), from USBPcap captures. FNATIC BOLT on its 2.4 GHz receiver 2F0E:0203: interface 1, vendor collection 00FF:0001 with 65-byte input and output reports; the read-only output report 00 0C (report id 0) is answered by a 64-byte input report 0C <percent>. Not listed as hardware-tested in BatteryHub.",
+    "The USB cable 2F0E:0204 is deliberately never asked: BatteryHub notes that its own 0C reply can say 100 % all along. Halo does not decode the cable's presence either, so the charger state stays unknown. Halo has not tested this on hardware; a receiver that does not answer keeps the last reading greyed for at most 300 s."
+  ],
+  "vendorIds": [
+    12046
+  ],
+  "groups": [
+    {
+      "key": "fnatic:bolt",
+      "name": "FNATIC BOLT",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 515,
+          "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "interface": 1,
+            "page": 255,
+            "usage": 1,
+            "inputLength": {
+              "exact": 65,
+              "allowUnknown": true
+            },
+            "outputLength": {
+              "exact": 65,
+              "allowUnknown": true
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "first",
+      "onSilence": "retain",
+      "retentionSeconds": 300,
+      "markRetainedAsleep": true,
+      "receiverVia": "2.4 GHz receiver"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "00 0C",
+        "length": 65
+      },
+      "sendKind": "output",
+      "readKind": "input",
+      "drainMax": 8,
+      "drainTimeoutMs": 1,
+      "readLength": 64,
+      "readTimeoutMs": 100,
+      "deadlineMs": 1200,
+      "monotonicDeadline": true,
+      "negativeSendFails": true,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "parser": "reply"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "exactLength": 64,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                12
+              ]
+            }
+          ],
+          "level": {
+            "offset": 1,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          },
+          "chargingKnown": false
+        }
+      ]
+    }
+  ]
+}

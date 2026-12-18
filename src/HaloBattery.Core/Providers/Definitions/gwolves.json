@@ -3,7 +3,9 @@
   "name": "gwolves",
   "sources": [
     "providers/gwolves.py; G-Wolves mouse.xyz Config/env-models.json and shipped web driver getBatPer/getOldBattery; 11 shared cable IDs and 48 dedicated-model IDs copied exactly from Python constants.",
-    "providers/wlmouse.py: parse_feature; tests/test_gwolves.py; tests/test_gwolves_models.py; docs/protocols.md: G-Wolves."
+    "providers/wlmouse.py: parse_feature; tests/test_gwolves.py; tests/test_gwolves_models.py; docs/protocols.md: G-Wolves.",
+    "BatteryHub 1.1.4 src/drivers/glorious.cpp GWolvesModelName/GWolvesIsCable @ 1f964ae1 (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0; protocol reference only, from mouse.xyz Config/env-models.json): the HTX Mini Asym (2619), Fenrir Max Asym (1619) and VUK Mini (2119) cables on the shared 8K exchange; untested there.",
+    "OpenMouse-Project/mouse-protocol src/drivers/gwolves/products.ts and xvi-hid.ts @ fbb6b751 (AGPL-3.0, facts only): the HT-S ACE cable 001A and receiver 00AA on the XVI old protocol (feature report 0, 02 8F with the receiver flag, reply byte 4 charging and byte 5 level), marked hardware-verified there."
   ],
   "vendorIds": [
     13284
@@ -842,6 +844,42 @@
       "preserveOfflineCharging": true
     },
     {
+      "key": "gwolves:00aa",
+      "name": "G-Wolves HT-S ACE",
+      "kind": "mouse",
+      "bindings": [
+        {
+          "pid": 26,
+          "cable": true,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        },
+        {
+          "pid": 170,
+          "cable": false,
+          "exchange": "old",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          }
+        }
+      ],
+      "order": "pidEnumerationCableFirst",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "retain",
+      "onNoEligible": "retain",
+      "cacheSelectedPath": true,
+      "retentionSeconds": 300,
+      "preserveOfflineCharging": true
+    },
+    {
       "key": "gwolves",
       "name": "G-Wolves mouse",
       "kind": "mouse",
@@ -966,6 +1004,39 @@
             }
           },
           "name": "G-Wolves WARG"
+        },
+        {
+          "pid": 9753,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          },
+          "name": "G-Wolves HTX Mini Asym"
+        },
+        {
+          "pid": 5657,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          },
+          "name": "G-Wolves Fenrir Max Asym"
+        },
+        {
+          "pid": 8473,
+          "cable": true,
+          "exchange": "new",
+          "filter": {
+            "featureLength": {
+              "exact": 65
+            }
+          },
+          "name": "G-Wolves VUK Mini"
         },
         {
           "pid": 14420,

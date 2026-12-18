@@ -25,10 +25,24 @@ internal static class NativeSurfaceInterop
     [StructLayout(LayoutKind.Sequential)] private struct ACCENT {internal int State,Flags;internal uint Color;internal int Animation;}
     [StructLayout(LayoutKind.Sequential)] private struct COMPOSITION {internal int Attribute;internal nint Data;internal int Size;}
     [StructLayout(LayoutKind.Sequential)] internal struct MARGINS {internal int Left,Right,Top,Bottom;}
-    internal static RECT WorkArea(int x,int y){var info=new MONITORINFO{Size=(uint)Marshal.SizeOf<MONITORINFO>()};GetMonitorInfoW(MonitorFromPoint(new(x,y),2),ref info);return info.Work;}
+    [StructLayout(LayoutKind.Sequential)] private struct APPBARDATA {internal uint Size;internal nint Window;internal uint CallbackMessage,Edge;internal RECT Rect;internal nint LParam;}
+    [DllImport("shell32",ExactSpelling=true)] private static extern nuint SHAppBarMessage(uint message,ref APPBARDATA data);
+    internal static RECT WorkArea(int x,int y)=>PopupMonitor(x,y).Work;
+    internal static MONITORINFO PopupMonitor(int x,int y)
+    {
+        nint monitor=MonitorFromPoint(new(x,y),2);var info=new MONITORINFO{Size=(uint)Marshal.SizeOf<MONITORINFO>()};
+        if(!GetMonitorInfoW(monitor,ref info))return info;
+        info.Work=NativeTaskbarGeometry.ExcludeAutoHideBars(info.Monitor,info.Work,AutoHideBarBounds);return info;
+    }
+    private static RECT? AutoHideBarBounds(RECT monitor,HaloBattery.Core.Presentation.TrayTaskbarEdge edge)
+    {
+        var data=new APPBARDATA{Size=(uint)Marshal.SizeOf<APPBARDATA>(),Edge=NativeTaskbarGeometry.AppBarEdge(edge),Rect=monitor};
+        nint bar=(nint)SHAppBarMessage(11,ref data); // ABM_GETAUTOHIDEBAREX
+        return bar!=0&&IsWindowVisible(bar)&&GetWindowRect(bar,out var rect)?rect:null;
+    }
     internal static HaloBattery.Core.Presentation.TrayTaskbarEdge TaskbarEdge(int x,int y)
     {
-        var info=new MONITORINFO{Size=(uint)Marshal.SizeOf<MONITORINFO>()};GetMonitorInfoW(MonitorFromPoint(new(x,y),2),ref info);
+        var info=PopupMonitor(x,y);
         var m=info.Monitor;var w=info.Work;
         var margins=new[]{(HaloBattery.Core.Presentation.TrayTaskbarEdge.Left,(long)w.Left-m.Left),(HaloBattery.Core.Presentation.TrayTaskbarEdge.Top,(long)w.Top-m.Top),(HaloBattery.Core.Presentation.TrayTaskbarEdge.Right,(long)m.Right-w.Right),(HaloBattery.Core.Presentation.TrayTaskbarEdge.Bottom,(long)m.Bottom-w.Bottom)};
         var largest=margins.MaxBy(item=>item.Item2);if(largest.Item2>0)return largest.Item1;
@@ -183,7 +197,7 @@ internal static class NativeSurfaceInterop
         if(shell!=0&&(!IsWindowVisible(shell)||MonitorFromWindow(shell,2)!=monitor||(GetWindowLongPtrW(shell,-20).ToInt64()&8)==0))shell=0;
         return shell!=0?shell:-1;
     }
-    [DllImport("user32")] private static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
+    [DllImport("user32")] internal static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
 
     internal static bool ObstructsPopup(RECT popup, RECT other, bool sameProcess) =>
         !sameProcess && other.Width > 0 && other.Height > 0 &&

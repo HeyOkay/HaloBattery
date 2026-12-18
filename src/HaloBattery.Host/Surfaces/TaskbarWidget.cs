@@ -44,7 +44,7 @@ internal sealed class TaskbarWidget : IDisposable
     private WidgetDrag? drag;
     private WidgetReorderMotion? reorder;
     private DeviceStatus[]? deferred;
-    private DeviceStatus[] devices = [];
+    private DeviceStatus[] devices = [], ordered = [];
     private WidgetTaskbar? location;
     private WidgetLayout grid;
     private WidgetSurface? surface;
@@ -105,6 +105,7 @@ internal sealed class TaskbarWidget : IDisposable
         {
             clicks.Reset();
             reorder = null;
+            motion.ResetArrivals();
             motion.Update(Now, false, false, false, false, count);
             Array.Clear(highlights);
             tooltip.Clear();
@@ -180,9 +181,11 @@ internal sealed class TaskbarWidget : IDisposable
 
     private void Refresh()
     {
+        DeviceStatus[]? previous = null;
         if (pressed < 0 && deferred is not null)
         {
-            devices = deferred;
+            previous = devices;
+            devices = ordered = deferred;
             deferred = null;
             tooltip.Invalidate();
             dirty = true;
@@ -198,6 +201,8 @@ internal sealed class TaskbarWidget : IDisposable
             location = null;
             reorder = null;
             clock.Stop();
+            motion.ResetArrivals();
+            devices = ordered;
             motion.Update(now, false, false, false, false, count);
             hover = -1;
             Array.Clear(highlights);
@@ -263,6 +268,17 @@ internal sealed class TaskbarWidget : IDisposable
             if (light != wasLight) tooltip.Clear();
             dirty |= free < width || previousFree != free || light != wasLight;
         }
+        if (previous is not null)
+        {
+            now = Now;
+            bool added = motion.ObserveDevices(now, previous, devices, count, showAll, animate);
+            if (added && showAll && animate && previous.Length > 0 && reorder is null)
+            {
+                // Start existing neighbors from their old positions as a saved slot fills.
+                reorder = new();
+                reorder.Update(now, previous, previous.Length, grid.Pitch, null);
+            }
+        }
         if (window == controller) bar.Stack(window);
         else bar.StackChild(window);
         Frame(now);
@@ -303,7 +319,15 @@ internal sealed class TaskbarWidget : IDisposable
         double before = motion.Progress;
         if (over && !motion.Expanded) nextMeasure = 0;
         bool blocked = popup.Pinned;
+        dirty |= motion.Arriving || motion.RevealingMore; // Include the final, fully visible frame.
         motion.Update(now, over, grid.Safe(x, y, strip), blocked, animate, count, showAll);
+        var displayed = motion.PreviewOrder ?? ordered;
+        if (devices != displayed)
+        {
+            devices = displayed;
+            tooltip.Invalidate();
+            dirty = true;
+        }
         if (!over) hit = -1;
         if (hit != hover)
         {
@@ -375,7 +399,8 @@ internal sealed class TaskbarWidget : IDisposable
     {
         // Highlights and hit targets stay anchored while the glyphs move.
         strip = motion.VisibleSlots(count) * grid.Pitch;
-        int width = count == 1 || motion.Progress == 0 ? grid.Pitch : target.Width;
+        int width = count == 1 || motion.Progress == 0 ? grid.Pitch
+            : motion.PairOnly ? Math.Min(target.Width, 2 * grid.Pitch + grid.Fade) : target.Width;
         target.Background(strip, grid.Pitch, count, free, light, motion);
         int lifted = reorder?.TopSlot ?? (drag is { Active: true } ? drag.Target : -1);
         for (int i = count - 1; i >= 0; i--)
@@ -394,15 +419,15 @@ internal sealed class TaskbarWidget : IDisposable
 
         void DrawSlot(int slot)
         {
-            var reveal = motion.Sample(slot);
+            var device = DeviceAt(slot);
+            var reveal = motion.Sample(slot, device?.Key);
             if (reveal.Opacity <= 0) return;
-            var device = devices.Length == 0 ? null : devices[drag?.SourceAt(slot) ?? slot];
             float cx = target.Width - (slot + .5f) * grid.Pitch;
             float scale = bar.Height / 60f;
             // Keep the base bitmap pixel-aligned, then apply a fractional
             // translation through the same linear sampler used by Slide.
             if (showAll)
-                reveal = reveal with { X = (slot - VisualSlot(slot)) * grid.Pitch / scale };
+                reveal = reveal with { X = reveal.X + (slot - VisualSlot(slot)) * grid.Pitch / scale };
             var icon = device is null ? null : iconFor(device);
             if (previewLight is bool theme && icon is not null)
                 icon = icon with { Options = icon.Options with { LightTaskbar = theme } };
@@ -415,6 +440,9 @@ internal sealed class TaskbarWidget : IDisposable
         target.Present(window, origin.X, origin.Y, width);
         frames++;
     }
+
+    private DeviceStatus? DeviceAt(int slot) =>
+        devices.Length == 0 ? null : devices[drag?.SourceAt(slot) ?? slot];
 
     private float VisualSlot(int slot)
     {
@@ -514,6 +542,12 @@ internal sealed class TaskbarWidget : IDisposable
         {
             if (pressed >= 0) { CancelPress(); return; }
             if (hover < 0) return;
+            if (user && location is { } bar)
+            {
+                if (window != controller && GetForegroundWindow() == bar.Shell && WidgetTaskbar.InputPicker() != 0)
+                    SetFocus(window);
+                WidgetTaskButtons.CollapseOverflow(bar);
+            }
             pressed = hover;
             pressedButton = message;
             if (message == 0x0204) clicks.Reset();
@@ -591,7 +625,7 @@ internal sealed class TaskbarWidget : IDisposable
         ["Tooltip"] = tooltip.Text, ["TooltipHwnd"] = tooltip.Handle.ToInt64(), ["TooltipAlpha"] = tooltip.Opacity,
         ["Animation"] = motion.Animation.ToString(), ["ShowAll"] = showAll,
         ["Dragging"] = drag is { Active: true }, ["DragTarget"] = drag?.Target ?? -1,
-        ["Opacities"] = new JsonArray(Enumerable.Range(0, count).Select(i => (JsonNode?)JsonValue.Create(motion.Reveal(i))).ToArray()),
+        ["Opacities"] = new JsonArray(Enumerable.Range(0, count).Select(i => (JsonNode?)JsonValue.Create(motion.Sample(i, DeviceAt(i)?.Key).Opacity)).ToArray()),
         ["HighlightFills"] = new JsonArray(highlights.Select(h => (JsonNode?)JsonValue.Create(h.Fill)).ToArray()),
         ["Reordering"] = reorder is { Moving: true },
         ["VisualSlots"] = new JsonArray(Enumerable.Range(0, count).Select(i => (JsonNode?)JsonValue.Create(VisualSlot(i))).ToArray()),

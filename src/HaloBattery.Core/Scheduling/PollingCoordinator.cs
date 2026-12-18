@@ -40,6 +40,14 @@ public sealed class PollingCoordinator : IDisposable
         // halo/polling.py _Slot.refresh_interval/refresh_due (#604): optional targeted refresh.
         public double? RefreshInterval;
         public double RefreshDue;
+        // #816: a forced pass found every ordinary lease taken. The slot keeps that pass's token and
+        // stays forced until it is admitted (by any pass, forced or not), so a freed lease starts it
+        // even before it is due, without forcing the other slots again. A cancelled force no longer
+        // counts: admission drops cancelled tokens, and the slot stays forced only while one of the
+        // forced passes that deferred it is still live (null = not forced). No other path clears it:
+        // turning the provider off or on, RequestRefresh and Resume all set Due = 0, which makes the
+        // slot due anyway.
+        public List<CancellationToken>? ForceTokens;
     }
     private sealed class BackgroundSession(CancellationTokenSource cancellation, long epoch, long admissionVersion)
     {
@@ -71,6 +79,11 @@ public sealed class PollingCoordinator : IDisposable
     private bool _refreshEnabled = true;
     private long _epoch;
     private long _revision;
+    // #816: a reader skipped only because every lease was taken is admitted as soon as one frees,
+    // not at the caller's next pump; the tray pumps once a second, which capped polling at
+    // _maxConcurrentReaders reads per second and starved the readers registered last.
+    private bool _deferredForCapacity;
+    private CancellationToken _pumpToken;
     private IReadOnlyList<ProviderDiagnostics> _diagnostics = [];
     public event Action<PollSnapshot>? Updated;
     // Explicit QA snapshot: one identity per actual registry slot, including repeated family names.
@@ -85,8 +98,9 @@ public sealed class PollingCoordinator : IDisposable
             throw new ArgumentOutOfRangeException(nameof(maxConcurrentReaders));
         _maxConcurrentReaders = maxConcurrentReaders;
         PollRegistration[] items = registrations.ToArray();
-        if (items.Length > 128 || items.Select(r => r.Provider).Distinct(ReferenceEqualityComparer.Instance).Count() != items.Length)
-            throw new ArgumentException("At most 128 distinct provider instances are supported.", nameof(registrations));
+        // Limit concurrent reads, not the number of registered devices or protocol families.
+        if (items.Select(r => r.Provider).Distinct(ReferenceEqualityComparer.Instance).Count() != items.Length)
+            throw new ArgumentException("Each provider instance can only be registered once.", nameof(registrations));
         foreach (var item in items)
         {
             if (item.Provider is null || string.IsNullOrEmpty(item.Provider.Name) || item.Provider.Name.Length > 64 ||
@@ -211,19 +225,33 @@ public sealed class PollingCoordinator : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             cancellationToken.ThrowIfCancellationRequested();
             if (_suspended) return SnapshotLocked();
-            foreach (Slot slot in _slots)
+            _pumpToken = cancellationToken;
+            _deferredForCapacity = false;
+            // #816: readers a forced pass left waiting for a lease first, then most overdue first
+            // (registry order among equals), so a full set of leases can only delay a reader, never
+            // skip the same readers on every pump. A force whose caller has cancelled it is dropped
+            // here, at admission, before it can order or start anything.
+            foreach (Slot slot in _slots) DropCancelledForceLocked(slot);
+            foreach (Slot slot in _slots.OrderBy(slot => slot.ForceTokens is null).ThenBy(AdmissionDueLocked))
             {
                 if (!slot.Enabled) continue;
                 if (force && slot.Failures == 0 && slot.Background is { Accepting: true } && slot.Registration.Provider is IBackgroundDeviceProvider active)
                     SignalRefresh(active);
-                if (slot.Operation is not null || (Now < slot.Due && !RefreshDueLocked(slot) && (!force || slot.Failures > 0))) continue;
+                bool forced = force || slot.ForceTokens is not null;
+                if (slot.Operation is not null || (Now < slot.Due && !RefreshDueLocked(slot) && (!forced || slot.Failures > 0))) continue;
                 if (_slots.Any(other => !ReferenceEquals(other, slot) && other.Operation is not null &&
                     (SameReceiver(slot, other) || Conflict(slot.Registration.Provider.Name, other.Registration.Provider.Name)))) continue;
                 bool watch = slot.Registration.Provider is IBackgroundDeviceProvider && slot.Failures < 3;
                 // Long-lived watches have independent slot leases. Bound ordinary readers,
                 // including timed-out native calls, without queuing work behind a stuck call.
-                // The next pump admits deferred slots; their deadlines start on admission.
-                if (!watch && _slots.Count(other => other.Operation is not null && other.Background is null) >= _maxConcurrentReaders) continue;
+                // A freed lease admits deferred slots at once (RetireAsync); deadlines start on admission.
+                if (!watch && _slots.Count(other => other.Operation is not null && other.Background is null) >= _maxConcurrentReaders)
+                {
+                    _deferredForCapacity = true;
+                    if (force) DeferForcedLocked(slot, cancellationToken);
+                    continue;
+                }
+                slot.ForceTokens = null;
                 slot.Cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 if (watch && slot.Registration.Provider is IBackgroundDeviceProvider background)
                 {
@@ -250,10 +278,30 @@ public sealed class PollingCoordinator : IDisposable
         return Snapshot;
     }
 
+    // #816: a forced pass deferred this slot for capacity. Its token joins the still-live tokens of
+    // earlier forced passes (the pass dropped the cancelled ones on entry), so cancelling the newer
+    // force leaves an older live one in effect. Each token is kept once: that bounds the list while
+    // one caller keeps forcing, and it has no other effect.
+    private static void DeferForcedLocked(Slot slot, CancellationToken token)
+    {
+        var tokens = slot.ForceTokens ??= [];
+        if (!tokens.Contains(token)) tokens.Add(token);
+    }
+
+    // Drops the tokens of cancelled forced passes; the slot stays forced while one is still live.
+    private static void DropCancelledForceLocked(Slot slot)
+    {
+        if (slot.ForceTokens is not { } tokens) return;
+        tokens.RemoveAll(pending => pending.IsCancellationRequested);
+        if (tokens.Count == 0) slot.ForceTokens = null;
+    }
+
     // halo/polling.py pump (#604): an opted-in provider is polled again once its own refresh
     // interval has passed since its last successful poll, never while one is in flight (the
     // caller already skips running slots), never while refresh is off (quiet) or the provider
     // is disabled, and never ahead of a failure backoff.
+    private double AdmissionDueLocked(Slot slot) => RefreshDueLocked(slot) ? Math.Min(slot.Due, slot.RefreshDue) : slot.Due;
+
     private bool RefreshDueLocked(Slot slot) => _refreshEnabled && slot.Failures == 0 &&
         slot.RefreshInterval is not null && Now >= slot.RefreshDue;
 
@@ -326,11 +374,25 @@ public sealed class PollingCoordinator : IDisposable
     private async Task RetireAsync(Slot slot, Task operation, CancellationTokenSource cancellation)
     {
         try { await operation.ConfigureAwait(false); } catch (Exception) { /* observed above, or deliberately discarded late result */ }
+        bool admitMore;
+        CancellationToken token;
         lock (_gate)
         {
             if (ReferenceEquals(slot.Operation, operation)) { slot.Operation = null; slot.Cancellation = null; }
+            // Disposed or suspended: PollOnceAsync admits nothing. Only ordinary leases retire here.
+            admitMore = _deferredForCapacity;
+            token = _pumpToken;
         }
         cancellation.Dispose();
+        // #816: a lease just freed while due readers waited for one: admit them now. The pass is
+        // not forced; a slot a forced pass deferred carries that pass's token in ForceTokens.
+        if (admitMore && !token.IsCancellationRequested) _ = AdmitDeferredAsync(token);
+    }
+
+    private async Task AdmitDeferredAsync(CancellationToken token)
+    {
+        try { await PollOnceAsync(cancellationToken: token).ConfigureAwait(false); }
+        catch (Exception) { /* disposed, cancelled or a provider failure already recorded on its slot */ }
     }
 
     private static DeviceStatus[] Prepare(IDeviceProvider provider, IReadOnlyList<DeviceStatus>? result, bool checkHealth = true)
@@ -523,7 +585,7 @@ public sealed class PollingCoordinator : IDisposable
     public int SetProviderEnabled(string name, bool enabled)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        List<CancellationTokenSource> cancellations=[];PollSnapshot? changed=null;int matched=0;
+        List<CancellationTokenSource> cancellations=[];List<IBackgroundDeviceProvider> forget=[];PollSnapshot? changed=null;int matched=0;
         lock(_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed,this);
@@ -537,6 +599,8 @@ public sealed class PollingCoordinator : IDisposable
                     session.Accepting=false;session.FirstPublication.TrySetResult();session.Activity.TrySetResult();
                 }
                 if(slot.Cancellation is { } active)cancellations.Add(active);
+                // A finished lease leaves no token to cancel; the provider forgets its readings itself.
+                if(!enabled && slot.Registration.Provider is IBackgroundDeviceProvider background)forget.Add(background);
                 slot.Statuses=[];slot.Aliases=System.Collections.ObjectModel.ReadOnlyDictionary<string,string>.Empty;
                 slot.Diagnostics=[];slot.DiagnosticSnapshot=new(slot.Registration.Provider.Name,Array.Empty<string>());
                 _fresh.Clear();_revision++;changed=SnapshotLocked();
@@ -549,6 +613,7 @@ public sealed class PollingCoordinator : IDisposable
         }
         // Callbacks may enter provider/native code. Never invoke them under admission lock.
         foreach(var active in cancellations)_=CancelSafelyAsync(active);
+        foreach(var background in forget)ForgetSafely(background);
         if(changed is not null)Publish(changed);
         return matched;
     }
@@ -575,9 +640,42 @@ public sealed class PollingCoordinator : IDisposable
     public void Suspend()
     {
         CancellationTokenSource[] cancellations;
-        lock (_gate) { _suspended = true; _epoch++; _fresh.Clear(); cancellations = ActiveCancellations(); }
+        IBackgroundDeviceProvider[] background;
+        PollSnapshot? changed = null;
+        // Provider instances never change; read the opt-in outside the admission lock.
+        var forgetting = _slots.Select(slot => slot.Registration.Provider is IBackgroundDeviceProvider provider && ForgetsSafely(provider)).ToArray();
+        lock (_gate)
+        {
+            _suspended = true; _epoch++; _fresh.Clear(); cancellations = ActiveCancellations();
+            background = _slots.Select(slot => slot.Registration.Provider).OfType<IBackgroundDeviceProvider>().ToArray();
+            bool cleared = false;
+            for (int index = 0; index < _slots.Length; index++)
+            {
+                if (!forgetting[index]) continue;
+                var slot = _slots[index];
+                slot.Statuses = [];
+                slot.Aliases = System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+                slot.Diagnostics = [];
+                slot.DiagnosticSnapshot = new(slot.Registration.Provider.Name, Array.Empty<string>());
+                slot.Error = null;
+                cleared = true;
+            }
+            if (cleared)
+            {
+                _diagnostics = Array.AsReadOnly(_slots.Select(slot => slot.DiagnosticSnapshot).ToArray());
+                _revision++;
+                changed = SnapshotLocked();
+            }
+        }
         foreach (var cancellation in cancellations) _ = CancelSafelyAsync(cancellation);
+        // Sleep ends every listening session; nothing heard before it is shown after it.
+        foreach (var provider in background) ForgetSafely(provider);
+        if (changed is not null) Publish(changed);
     }
+    private static void ForgetSafely(IBackgroundDeviceProvider provider)
+    { try { provider.ForgetReadings(); } catch (Exception) { /* the next lease still starts its own session */ } }
+    private static bool ForgetsSafely(IBackgroundDeviceProvider provider)
+    { try { return provider.ForgetsReadings; } catch (Exception) { return false; } }
     public void Resume()
     {
         lock (_gate) { _suspended = false; foreach (Slot slot in _slots) { slot.Due = 0; slot.Failures = 0; } }

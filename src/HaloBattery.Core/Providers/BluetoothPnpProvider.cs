@@ -6,9 +6,12 @@ using HaloBattery.Core.Transport;
 
 namespace HaloBattery.Core.Providers;
 
-public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null, IClock? clock = null) : IBackgroundDeviceProvider, IProviderHealth
+public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null, IClock? clock = null,
+    ConnectedBluetoothDevices? connectedDevices = null) : IBackgroundDeviceProvider, IProviderHealth
 {
     private readonly IBluetoothSnapshotSource source = source ?? new BluetoothNativeSource();
+    // Every valid snapshot's connected devices, for readers that contact a device directly (#663).
+    private readonly ConnectedBluetoothDevices? connectedDevices = connectedDevices;
     private readonly IClock clock = clock ?? new BluetoothMonotonicClock();
     private readonly SemaphoreSlim pollGate = new(1, 1);
     private readonly Dictionary<string, int> levels = new();
@@ -81,7 +84,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
                     if (owner is not null || ownershipVersion != readVersion) return published.Values.ToArray();
                     ReadErrors = errors;
                     var fresh = snapshot.IsValid ? Group(snapshot) : null;
-                    Diagnostics = [$"[Bluetooth] native: {snapshot.Nodes.Count} nodes, {fresh?.Count ?? 0} shown"];
+                    Diagnostics = SnapshotDiagnostics(snapshot, fresh);
                     return MergeCore(fresh);
                 }
             }
@@ -125,6 +128,18 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             return root.Groups[1].Value.ToUpperInvariant();
         var matches = Regex.Matches(instanceId, @"(?<![0-9A-F])([0-9A-F]{12})(?![0-9A-F])", RegexOptions.IgnoreCase);
         return matches.Count == 0 ? null : matches[^1].Groups[1].Value.ToUpperInvariant();
+    }
+
+    /// <summary>The product id in an Apple or Beats profile node's instance id, which Windows names
+    /// after the Device ID record the device gave when it paired: vendor <c>004C</c> with source
+    /// <c>0001</c> (a Bluetooth SIG company id), e.g.
+    /// <c>BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_VID&amp;0001004C_PID&amp;2014\7&amp;...</c>.
+    /// A node without that record (<c>_LOCALMFG&amp;</c>) or with Apple's USB vendor id gives null.
+    /// Fact from qu1ncky/BatteryTray src/providers/bluetooth/windows.rs @0d0cb99 (MIT).</summary>
+    public static ushort? AppleProductOf(string? instanceId)
+    {
+        var match = Regex.Match(instanceId ?? "", @"_VID&0001004C_PID&([0-9A-F]{4})(?![0-9A-F])", RegexOptions.IgnoreCase);
+        return match.Success ? ushort.Parse(match.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture) : null;
     }
 
     public static bool IsRoot(string? instanceId) => Regex.IsMatch(instanceId ?? "", @"^(BTHENUM|BTHLE)\\DEV_[0-9A-F]{12}", RegexOptions.IgnoreCase);
@@ -190,8 +205,17 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
         public bool? Pnp, Win;
         public object? RootName, NodeName, WinName;
         public string Kind = "";
+        // #774: which Bluetooth transports this address has nodes or a connection on. Not part of
+        // the Python-parity Snapshot(); only used to fold a phone's hands-free copy into its LE copy.
+        public bool LowEnergy, Classic;
+        // #774: the Windows container ids (DEVPKEY_Device_ContainerId) of this address's nodes, without the
+        // empty and local-computer ids. Also outside Snapshot(); a shared one links the hands-free and LE copies.
+        public readonly HashSet<Guid> Containers = [];
         // Every charging state a node of this address reported: 0, 1, or null for anything else.
         public readonly HashSet<int?> ChargeStates = [];
+        // The Apple product id from a profile node's instance id; outside Snapshot(), only listed for
+        // the AirPods reader.
+        public ushort? AppleProduct;
         public IReadOnlyDictionary<string, object?> Snapshot() => new Dictionary<string, object?>
         {
             ["level"] = Level, ["pnp_conn"] = Pnp, ["aep_conn"] = Win,
@@ -200,13 +224,23 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             ["charge_states"] = new Dictionary<string, object?> { ["set"] = ChargeStates.OrderBy(value => value is null ? "null" : value.Value.ToString(CultureInfo.InvariantCulture), StringComparer.Ordinal).ToArray() }
         };
     }
-    private sealed record GroupNode(string Id, object? Name, string Status);
+    private sealed record GroupNode(string Id, object? Name, string Status, Guid? Container = null);
     // ChargeReported: the node has a System.Devices.ChargingState property, whatever its value.
     private sealed record GroupProperty(string Id, object? Battery, bool? Connected, bool ChargeReported = false, object? Charge = null);
-    private List<DeviceStatus> Group(BluetoothSnapshot snapshot) => GroupRows(
-        snapshot.Nodes.Select(node => new GroupNode(node.InstanceId, node.Name, node.Status)).ToArray(),
-        snapshot.Nodes.Select(node => new GroupProperty(node.InstanceId, node.Battery, node.Connected, node.ChargeState is not null, node.ChargeState)).ToArray(),
-        snapshot.Connections, levels, null);
+    private readonly List<string> groupNotes = [];
+    private List<DeviceStatus> Group(BluetoothSnapshot snapshot)
+    {
+        groupNotes.Clear();
+        var connected = connectedDevices is null ? null : new List<ConnectedBluetoothDevice>();
+        var result = GroupRows(
+            snapshot.Nodes.Select(node => new GroupNode(node.InstanceId, node.Name, node.Status, node.ContainerId)).ToArray(),
+            snapshot.Nodes.Select(node => new GroupProperty(node.InstanceId, node.Battery, node.Connected, node.ChargeState is not null, node.ChargeState)).ToArray(),
+            snapshot.Connections, levels, null, groupNotes, ForgetShown, connected);
+        if (connected is not null) connectedDevices!.Publish(connected);
+        return result;
+    }
+    private string[] SnapshotDiagnostics(BluetoothSnapshot snapshot, IReadOnlyList<DeviceStatus>? fresh) =>
+        [$"[Bluetooth] native: {snapshot.Nodes.Count} nodes, {fresh?.Count ?? 0} shown", .. groupNotes];
     // providers/bluetooth.py (#608): only an integer 0 (not charging) or 1 (charging) is a state.
     private static int? ChargeState(object? value) => value switch
     {
@@ -217,7 +251,8 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
 
     private static List<DeviceStatus> GroupRows(IReadOnlyList<GroupNode> nodes, IReadOnlyList<GroupProperty> properties,
         IReadOnlyList<BluetoothConnection> connections, IDictionary<string, int> savedLevels,
-        Action<string, IReadOnlyDictionary<string, object?>>? observeSlot)
+        Action<string, IReadOnlyDictionary<string, object?>>? observeSlot, ICollection<string>? notes = null,
+        Action<string>? onFold = null, List<ConnectedBluetoothDevice>? connectedOut = null)
     {
         var groups = new Dictionary<string, GroupState>();
         GroupState Slot(string mac)
@@ -232,6 +267,10 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             if (mac is null) continue;
             var state = Slot(mac);
             if (IsRoot(node.Id) && Truthy(node.Name)) state.RootName = node.Name;
+            if (node.Id.StartsWith("BTHLE", StringComparison.OrdinalIgnoreCase)) state.LowEnergy = true;
+            else if (node.Id.StartsWith("BTHENUM", StringComparison.OrdinalIgnoreCase)) state.Classic = true;
+            if (node.Container is Guid container && IsDeviceContainer(container)) state.Containers.Add(container);
+            state.AppleProduct ??= AppleProductOf(node.Id);
             if (new[] { "0000110b-", "0000111e-", "00001108-", "00001131-" }.Any(service => node.Id.Contains(service, StringComparison.OrdinalIgnoreCase))) state.Audio = true;
         }
         var info = nodes.GroupBy(node => node.Id).ToDictionary(group => group.Key, group => group.Last());
@@ -262,10 +301,17 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             state.WinError |= connection.Error;
             if (!Truthy(state.WinName)) state.WinName = connection.Name;
             if (state.Kind.Length == 0) state.Kind = Kind(connection.Class, connection.LowEnergy);
+            if (connection.LowEnergy) state.LowEnergy = true; else state.Classic = true;
         }
         var result = new List<DeviceStatus>();
         foreach (var (mac, state) in groups)
         {
+            // Connected devices are listed with or without a level, for direct readers (#663).
+            if (connectedOut is not null && (state.Win ?? state.Pnp ?? (!state.WinError && state.StatusOk)) &&
+                (Truthy(state.RootName) ? state.RootName : Truthy(state.WinName) ? state.WinName : state.NodeName) is string listed &&
+                listed.Trim().Length > 0)
+                connectedOut.Add(new(mac, listed.Trim(), state.Kind.Length > 0 ? state.Kind : state.Audio ? "headset" : "", state.Classic,
+                    state.AppleProduct));
             bool cached = state.Level is null;
             int? level = state.Level;
             if (level is not null) savedLevels[mac] = level.Value;
@@ -283,7 +329,57 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             result.Add(new("bt:" + mac, text.Trim(), level, charging, Online: !cached, Source: "bluetooth",
                 Kind: state.Kind.Length > 0 ? state.Kind : state.Audio ? "headset" : "", ChargingKnown: known, PollingStale: cached));
         }
-        return result;
+        return FoldPhoneHandsFreeCopies(result, groups.ToDictionary(pair => "bt:" + pair.Key,
+            pair => new PhoneLinks(pair.Value.LowEnergy, pair.Value.Classic, pair.Value.Containers)), notes, onFold);
+    }
+
+    // Windows gives nodes without a physical device of their own (the PC's radio and its services) the
+    // local-computer container; neither it nor the empty id says that two addresses are one phone.
+    private static readonly Guid LocalComputerContainer = new("00000000-0000-0000-FFFF-FFFFFFFFFFFF");
+    private static bool IsDeviceContainer(Guid container) => container != Guid.Empty && container != LocalComputerContainer;
+    private sealed record PhoneLinks(bool LowEnergy, bool Classic, IReadOnlySet<Guid> Containers)
+    {
+        public static readonly PhoneLinks None = new(false, false, new HashSet<Guid>());
+    }
+
+    /// <summary>#774: Windows lists an iPhone (or another phone) twice, once for its classic
+    /// hands-free link and once for its Bluetooth LE link. The hands-free copy only moves in five
+    /// steps (the HFP battery bars), so it sits at 80 or 100 % while the LE copy follows the real
+    /// level. A classic-only phone is hidden only when a live LE-only phone has the same name AND
+    /// Windows puts both under one device container. A name alone can't tell one phone on two
+    /// transports from two different phones called "iPhone", so without a shared container both
+    /// stay. Phones on one transport, other kinds, and differently named phones are unchanged.</summary>
+    private static List<DeviceStatus> FoldPhoneHandsFreeCopies(List<DeviceStatus> rows,
+        IReadOnlyDictionary<string, PhoneLinks> links, ICollection<string>? notes, Action<string>? onFold)
+    {
+        PhoneLinks Of(DeviceStatus row) => links.TryGetValue(row.Key, out var value) ? value : PhoneLinks.None;
+        static string Ids(IEnumerable<Guid> ids) => ids.Any() ? string.Join(", ", ids.Select(id => id.ToString("B"))) : "none";
+        var le = rows.Where(row => row.Kind == "phone" && row.Online && !row.PollingStale && Of(row) is { LowEnergy: true, Classic: false }).ToArray();
+        if (le.Length == 0) return rows;
+        var kept = new List<DeviceStatus>(rows.Count);
+        foreach (var row in rows)
+        {
+            if (row.Kind == "phone" && Of(row) is { LowEnergy: false, Classic: true } classic)
+            {
+                var twins = le.Where(other => string.Equals(other.Name, row.Name, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (twins.Length > 0)
+                {
+                    var twin = twins.FirstOrDefault(other => Of(other).Containers.Overlaps(classic.Containers));
+                    if (twin is not null)
+                    {
+                        notes?.Add($"[Bluetooth] {row.Name} ({row.Key[3..]}): hands-free copy of the Bluetooth LE phone {twin.Key[3..]} " +
+                            $"(same Windows container {Ids(Of(twin).Containers.Intersect(classic.Containers))}), not shown");
+                        // A confirmed duplicate must not return through the missing-phone grace period.
+                        onFold?.Invoke(row.Key);
+                        continue;
+                    }
+                    notes?.Add($"[Bluetooth] {row.Name} ({row.Key[3..]}): same name as the Bluetooth LE phone {string.Join(", ", twins.Select(other => other.Key[3..]))} " +
+                        $"but no shared Windows container (hands-free: {Ids(classic.Containers)}; LE: {Ids(twins.SelectMany(other => Of(other).Containers).Distinct())}), both shown");
+                }
+            }
+            kept.Add(row);
+        }
+        return kept;
     }
     private static bool Truthy(object? value) => value is not null && value is not false && value is not "" && value is not 0;
 
@@ -314,7 +410,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             var fresh = snapshot.IsValid ? Group(snapshot) : null;
             ReadErrors = snapshot.IsValid ? snapshot.Connections.Where(connection => connection.Error && connection.Connected is null)
                 .Select(ConnectionError).ToArray() : ["Bluetooth native snapshot invalid."];
-            Diagnostics = snapshot.IsValid ? [$"[Bluetooth] native: {snapshot.Nodes.Count} nodes, {fresh?.Count ?? 0} shown"] : ["[Bluetooth] native snapshot invalid"];
+            Diagnostics = snapshot.IsValid ? SnapshotDiagnostics(snapshot, fresh) : ["[Bluetooth] native snapshot invalid"];
             return new(MergeCore(fresh), fresh?.Where(status => status.Online && !status.PollingStale && status.Level is not null)
                 .Select(status => status.Key).ToHashSet(StringComparer.Ordinal) ?? new HashSet<string>(StringComparer.Ordinal));
         }
@@ -440,6 +536,12 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
         foreach (var value in values) published[value.Key] = value;
         return published.Values.ToArray();
     }
+    private void ForgetShown(string key)
+    {
+        shown.Remove(key);
+        misses.Remove(key);
+        phoneOff.Remove(key);
+    }
     private IReadOnlyList<DeviceStatus> MergeCore(IReadOnlyList<DeviceStatus>? fresh)
     {
         if (fresh is null) return Publish(shown.Values.Select(AsStale));
@@ -475,11 +577,7 @@ public sealed class BluetoothPnpProvider(IBluetoothSnapshotSource? source = null
             if (count < 2)
                 result.Add(AsStale(status));
             else
-            {
-                shown.Remove(key);
-                misses.Remove(key);
-                phoneOff.Remove(key);
-            }
+                ForgetShown(key);
         }
 
         return Publish(result);
