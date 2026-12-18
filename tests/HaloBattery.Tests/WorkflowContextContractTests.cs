@@ -70,6 +70,46 @@ public sealed class WorkflowContextContractTests
         Assert.DoesNotContain("dotnet ", script);
     }
 
+    [Theory]
+    [InlineData("payload", "payload-inno")]
+    [InlineData("internal", "internal")]
+    [InlineData("installer", "installer")]
+    public void ProductionApprovalHasTimeForManualReviewAndDownload(string stage, string configuration)
+    {
+        Block jobs = Parse(File.ReadAllText(Path.Combine(WorkflowDirectory, "release.yml"))).Child("jobs")!;
+        foreach (string mode in new[] { "test", "release" })
+        {
+            bool production = mode == "release";
+            Block job = jobs.Child($"{mode}_sign_{stage}")!;
+            Assert.Equal($"signpath-{mode}", job.Child("environment")?.Value);
+            Assert.Equal(production ? "75" : "30", job.Child("timeout-minutes")?.Value);
+            Block sign = job.Child("steps")!.Children.Single(step => step.Child("id")?.Value == "sign");
+            Block inputs = sign.Child("with")!;
+            Assert.Equal($"{mode}-signing", inputs.Child("signing-policy-slug")?.Value);
+            Assert.Equal($"{configuration}-{mode}", inputs.Child("artifact-configuration-slug")?.Value);
+            Assert.Equal("true", inputs.Child("wait-for-completion")?.Value);
+            Assert.Equal(production ? "3600" : null, inputs.Child("wait-for-completion-timeout-in-seconds")?.Value);
+        }
+    }
+
+    [Theory]
+    [InlineData("test")]
+    [InlineData("release")]
+    public void SigningPayloadSelectsOnlyTheNativeApplicationAndInnoHelper(string mode)
+    {
+        string directory = Path.Combine(ProviderContractTests.FindRepository(), ".github", "signpath");
+        var xml = System.Xml.Linq.XDocument.Load(Path.Combine(directory, $"payload-inno-{mode}.xml"));
+        System.Xml.Linq.XNamespace ns = "http://signpath.io/artifact-configuration/v1";
+        var files = xml.Root!.Element(ns + "zip-file")!.Elements().ToArray();
+        Assert.Equal(new[] { "HaloBattery.exe", "inno-helper-amd64.exe" },
+            files.Select(file => file.Attribute("path")!.Value));
+        Assert.All(files, file =>
+        {
+            Assert.Equal(ns + "pe-file", file.Name);
+            Assert.Equal("sha256", file.Element(ns + "authenticode-sign")?.Attribute("hash-algorithm")?.Value);
+        });
+    }
+
     // Parse the block-mapping/sequence structure used by these workflows, not
     // regex indentation ranges that could mistake PowerShell/YAML in run: for
     // workflow keys. Full YAML syntax is independently validated by the build
