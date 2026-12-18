@@ -205,7 +205,7 @@ internal sealed partial class CardView : UserControl
     // A restored expansion or an early click must see the complete, measured
     // body before the existing composition animation captures its geometry.
     internal Action? PrepareBody { get; set; }
-    private void EnsureBody()
+    internal void EnsureBody()
     {
         if (PrepareBody is not { } prepare) return;
         PrepareBody = null;
