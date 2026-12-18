@@ -67,6 +67,12 @@ public static class RingColorSettings
 
     public static string Hex(uint rgb) => "#" + (rgb & 0xFFFFFF).ToString("X6", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// The resolved ring as a cache key ("" for the original rule). It changes with the colour itself, so an
+    /// accent change alone (the same "accent" setting) gives a new key (#590 review).
+    /// </summary>
+    public static string PreviewKey(RingColor ring) => ring == RingColor.Default ? "" : ring.Mode + ":" + Hex(ring.Rgb);
+
     /// <summary>The saved custom colour: <see cref="StartingCustom"/> when none is saved, null when the saved value is invalid.</summary>
     public static uint? Custom(JsonObject config)
     {

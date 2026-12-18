@@ -342,6 +342,7 @@ internal sealed partial class UnifiedTrayHost : ITrayPresentation,IDisposable
   }).OrderBy(d=>d.Name,StringComparer.OrdinalIgnoreCase).ToList();
   if(!result.Devices.Any(d=>d.Key==selectedKey))selectedKey=result.Devices.FirstOrDefault()?.Key;
   result.SelectedDeviceKey=selectedKey;
+  result.Ring=runtime.SettingsPreviewOptions(selectedKey,out _).Ring;
   result.Options.Languages=localizer.Languages.Values.Select(l=>UiOption.Create(l.Code,l.Name)).ToList();
   int Integer(string key,int fallback)=>cfg[key] is JsonValue number && number.TryGetValue<int>(out int value)?value:fallback;
   result.Options.Intervals=SettingsParityCatalog.Intervals(localizer,language,Integer("interval",HaloBattery.Core.Config.ConfigStore.DefaultPollIntervalSeconds)).Select(o=>UiOption.Create(o.Value,o.Label)).ToList();

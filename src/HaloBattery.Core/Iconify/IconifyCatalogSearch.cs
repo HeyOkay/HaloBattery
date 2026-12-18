@@ -204,7 +204,7 @@ public sealed partial class IconifyCatalogService
         var contextParts=new JsonArray(r.DeviceKey,query,prefix,r.Size,state.Level,state.Charging,state.Online,state.LowThreshold,state.LightTaskbar,state.ClassicRing,IconifyJson.Text(registry,"iconify_revision"));
         // Previews draw the ring colour (#590); the default keeps the earlier key.
         // Cast to JsonNode so Add binds to its JsonNode overload: the generic Add<T> (also for T = JsonValue) is not trim/AOT safe.
-        if(state.Ring!=RingColor.Default)contextParts.Add((JsonNode?)JsonValue.Create(state.Ring.Mode+":"+RingColorSettings.Hex(state.Ring.Rgb)));
+        if(state.Ring!=RingColor.Default)contextParts.Add((JsonNode?)JsonValue.Create(RingColorSettings.PreviewKey(state.Ring)));
         string context=IconifyJson.Hash(contextParts);
         JsonObject Packet(bool partial)
         {

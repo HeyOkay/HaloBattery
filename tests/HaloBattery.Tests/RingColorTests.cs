@@ -383,4 +383,41 @@ public sealed class RingColorTests
         Assert.DoesNotContain(Opaque(standard, 30, 200), pixel => Near(pixel.Color, Blue, 6));
         Assert.Contains(Opaque(Render(RingColor.ByLevel), 30, 200), pixel => !Centre(pixel.X, pixel.Y, 30) && Near(pixel.Color, Green, 6));
     }
+
+    [Fact]
+    public void AnAccentChangeAloneGivesTheOpenIconifyGalleryANewSignature()
+    {
+        // #863 review: with "Windows accent colour" selected, changing only the OS accent leaves the config and every
+        // other input of the gallery's signature unchanged. The ring the tray resolves, carried to Settings in the
+        // snapshot's preview options, is what tells the open gallery to redraw its thumbnails.
+        var config = new JsonObject { ["ring_color"] = "accent" };
+        var prefs = new TrayPreferences(config) { WindowsAccent = 0x0078D4 };
+        var status = new DeviceStatus("a", "Mouse", 80, Kind: "mouse");
+        string Signature()
+        {
+            var snapshot = new HaloBattery.Tray.Interprocess.TrayRuntimeSnapshot();
+            snapshot.DeviceDetails["a"] = new() { Preview = prefs.RenderOptions(status, 80, false, 0) };
+            var wire = HaloBattery.Tray.Interprocess.RuntimeWire.ReadSnapshot(HaloBattery.Tray.Interprocess.RuntimeWire.ToNode(snapshot));
+            return IconCatalogPreviewSignature.Build(80, false, true, null, false, false, "20", "\"thin\"", "\"accent\"", "",
+                wire.DeviceDetails["a"].Preview.Ring);
+        }
+        string before = Signature(), configBefore = config.ToJsonString();
+        Assert.Equal(before, Signature());
+        prefs.WindowsAccent = 0xE81123;
+        string after = Signature();
+        Assert.Equal(configBefore, config.ToJsonString());
+        Assert.NotEqual(before, after);
+        prefs.WindowsAccent = 0x0078D4;
+        Assert.Equal(before, Signature());
+    }
+
+    [Fact]
+    public void ThePreviewKeyNamesTheResolvedRingAndStaysEmptyForTheOriginalRule()
+    {
+        // The Iconify context key adds this only for a non-default ring, so default keys stay as before #590.
+        Assert.Equal("", RingColorSettings.PreviewKey(RingColor.Default));
+        Assert.Equal("Level:#000000", RingColorSettings.PreviewKey(RingColor.ByLevel));
+        Assert.Equal("Fixed:#3A7BD5", RingColorSettings.PreviewKey(RingColor.Fixed(0x3A7BD5)));
+        Assert.NotEqual(RingColorSettings.PreviewKey(RingColor.Fixed(0x0078D4)), RingColorSettings.PreviewKey(RingColor.Fixed(0xE81123)));
+    }
 }

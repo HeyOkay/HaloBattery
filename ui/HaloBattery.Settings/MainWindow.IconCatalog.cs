@@ -381,10 +381,11 @@ public sealed partial class MainWindow
     private string CatalogPreviewSignature()
     {
         var device = SelectedDevice;
-        return string.Join("|", device?.Level, device?.Charging, device?.Online, device?.LowOverride, device?.Paused,
-            State.IconLightTaskbar, State.Settings.GetValueOrDefault("low").ToString(),
+        return HaloBattery.Core.Presentation.IconCatalogPreviewSignature.Build(device?.Level, device?.Charging, device?.Online ?? false,
+            device?.LowOverride, device?.Paused ?? false, State.IconLightTaskbar, State.Settings.GetValueOrDefault("low").ToString(),
             State.Settings.GetValueOrDefault("ring_style").ToString(),
-            State.Settings.GetValueOrDefault("ring_color").ToString(), State.Settings.GetValueOrDefault("ring_color_custom").ToString());
+            State.Settings.GetValueOrDefault("ring_color").ToString(), State.Settings.GetValueOrDefault("ring_color_custom").ToString(),
+            State.Ring);
     }
     private void RefreshCatalogScale(IconCatalogView view)
     {

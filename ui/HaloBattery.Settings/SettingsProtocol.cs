@@ -23,6 +23,8 @@ public sealed class UiState
     public Dictionary<string,JsonElement> Settings { get; set; } = new();
     public bool Autostart { get; set; }
     public bool IconLightTaskbar { get; set; }
+    // The ring colour the tray resolved for the Settings previews; an accent change alters only this (#590 review).
+    public HaloBattery.Core.Rendering.RingColor Ring { get; set; }
     public List<DeviceState> Devices { get; set; } = new();
     public List<ProviderState> Providers { get; set; } = new();
     public UiOptions Options { get; set; } = new();
