@@ -19,9 +19,13 @@ internal sealed partial class SettingToggle : ToggleButton
     private SpriteVisual? shadowVisual;
     private DropShadow? thumbShadow;
 
-    public SettingToggle(MainWindow window)
+    private string? pendingFamilyLabel;
+
+    public SettingToggle(MainWindow window, string? familyLabel = null)
     {
         ui = window;
+        pendingFamilyLabel = familyLabel;
+        if (familyLabel is not null) EffectiveViewportChanged += PrepareNearViewport;
         Width = MinWidth = 40;
         Height = MinHeight = 22;
         CornerRadius = new CornerRadius(11);
@@ -56,9 +60,22 @@ internal sealed partial class SettingToggle : ToggleButton
             thumbHost.Margin = new Thickness(IsChecked == true ? 21 : 3, 3, 0, 3);
     }
 
+    // Keep every switch laid out and keyboard-accessible. Create the costly
+    // alpha mask and tooltip only as the row approaches the scroll viewport.
+    private void PrepareNearViewport(FrameworkElement sender, EffectiveViewportChangedEventArgs args)
+    {
+        if (pendingFamilyLabel is not { } label) return;
+        var viewport = args.EffectiveViewport;
+        if (viewport.IsEmpty || viewport.Bottom < -viewport.Height || viewport.Top > Height + viewport.Height) return;
+        EffectiveViewportChanged -= PrepareNearViewport;
+        pendingFamilyLabel = null;
+        ui.SetControlToolTip(this, label);
+        if (IsLoaded) AttachThumbShadow();
+    }
+
     private void AttachThumbShadow()
     {
-        if (shadowVisual is not null || shadowHost is null || thumb is null) return;
+        if (pendingFamilyLabel is not null || shadowVisual is not null || shadowHost is null || thumb is null) return;
         // A separate child visual behind the ellipse follows its XAML container;
         // never replace the XAML-owned thumb visual or its positioning.
         // https://learn.microsoft.com/windows/apps/develop/composition/using-the-visual-layer-with-xaml

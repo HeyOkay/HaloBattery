@@ -166,13 +166,13 @@ public sealed partial class MainWindow
         combo.DropDownClosed += (_, _) => RefreshBindings();
         return combo;
     }
-    private UIElement ToggleControl(string label, Func<bool> value, Action<bool> changed)
+    private UIElement ToggleControl(string label, Func<bool> value, Action<bool> changed, bool familyRow = false)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         var text = Text("", 13, true);
-        var toggle = new SettingToggle(this);
+        var toggle = new SettingToggle(this, familyRow ? label : null);
         AutomationProperties.SetName(toggle, label);
-        SetControlToolTip(toggle, label);
+        if (!familyRow) SetControlToolTip(toggle, label);
         void Changed() { if (!applyingState) changed(toggle.IsChecked == true); }
         toggle.Checked += (_, _) => Changed();
         toggle.Unchecked += (_, _) => Changed();
@@ -485,18 +485,14 @@ public sealed partial class MainWindow
     private void BuildAdvanced(StackPanel p)
     {
         Section(p, T("settings.compatibility"));
-        p.Children.Add(Warning(T("settings.experimental"), T("settings.playstation_hint")));
-        GlobalToggle(p, "playstation_full_mode", "preferences.playstation", icon: "info");
-        // Opt-in device types (the AirPods and Fast Pair earbud readers, #40, and HUAWEI FreeBuds,
-        // #663): each gets its own
-        // experimental warning and toggle here rather than a row in the long family list, so that
-        // turning one on is a visible, deliberate choice.
+        p.Children.Add(Warning(T("settings.experimental"), ""));
+        GlobalToggle(p, "playstation_full_mode", "preferences.playstation", "settings.playstation_hint", "info");
+        // One banner for the section. Keep each opt-in warning next to its own switch.
         foreach (var name in HaloBattery.Core.Config.ProviderPolicy.OptIn)
         {
             var provider = State.Providers.FirstOrDefault(s => s.Name == name);
             if (provider is null) continue;
-            p.Children.Add(Warning(T("settings.experimental"), T("settings." + name + "_hint")));
-            p.Children.Add(Card(provider.Label, "", ToggleControl(provider.Label, () => State.Providers.FirstOrDefault(s => s.Name == name)?.Enabled == true,
+            p.Children.Add(Card(provider.Label, T("settings." + name + "_hint"), ToggleControl(provider.Label, () => State.Providers.FirstOrDefault(s => s.Name == name)?.Enabled == true,
                 enabled => Bridge.SendCommand("setProvider", SettingsJson.Object(("name", name), ("enabled", enabled)))), "bluetooth"));
         }
         Section(p, T("settings.integrations"));
@@ -508,10 +504,10 @@ public sealed partial class MainWindow
         Section(p, T("settings.providers"));
         var providers = Expander(T("settings.providers"), T("settings.providers_hint"), icon: "wrench");
         providers.ViewportBoundMotion = true;
-        // Keep the 300 ms entry animation free of hidden toggle creation.
-        // Prepare the collapsed body in small batches, scoped to this page.
+        // Yield to input and layout between batches. Waiting for the entrance
+        // animation to finish used to leave every row for the first click.
         int next = 0, listed = 0;
-        var warmup = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
+        bool queued = false;
         void AddRows(int limit)
         {
             int firstBinding = pageBindings.Count;
@@ -522,7 +518,7 @@ public sealed partial class MainWindow
                 var providerName = provider.Name;
                 if (HaloBattery.Core.Config.ProviderPolicy.IsOptIn(providerName)) continue;   // own card above
                 var control = ToggleControl(provider.Label, () => State.Providers[index].Enabled,
-                    enabled => Bridge.SendCommand("setProvider", SettingsJson.Object(("name", providerName), ("enabled", enabled))));
+                    enabled => Bridge.SendCommand("setProvider", SettingsJson.Object(("name", providerName), ("enabled", enabled))), familyRow: true);
                 var row = DetailRow(provider.Label, control, listed++ != 0);
                 if (row is FrameworkElement element) element.Margin = new(60, 0, 24, 0);
                 providers.AddBody(row);
@@ -532,25 +528,22 @@ public sealed partial class MainWindow
             applyingState = true;
             try { for (int i = firstBinding; i < pageBindings.Count; i++) pageBindings[i](); }
             finally { applyingState = previous; }
-            if (next == State.Providers.Count)
-            {
-                warmup.Stop();
-                providers.PrepareBody = null;
-            }
+            if (next == State.Providers.Count) providers.PrepareBody = null;
         }
-        providers.PrepareBody = () => { warmup.Stop(); AddRows(int.MaxValue); };
-        providers.Loaded += (_, _) => { if (providers.PrepareBody is not null) warmup.Start(); };
-        providers.Unloaded += (_, _) => warmup.Stop();
-        warmup.Tick += (_, _) =>
+        void ScheduleRows()
         {
-            if (!providers.IsLoaded || !cards.Contains(providers) || IsClosingSettings || IsSettingsWindowHidden)
+            if (queued || providers.PrepareBody is null) return;
+            queued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
-                warmup.Stop();
-                return;
-            }
-            warmup.Interval = TimeSpan.FromMilliseconds(16);
-            AddRows(4);
-        };
+                queued = false;
+                if (providers.PrepareBody is null || !providers.IsLoaded || !cards.Contains(providers) ||
+                    IsClosingSettings || IsSettingsWindowHidden) return;
+                AddRows(6);
+                ScheduleRows();
+            });
+        }
+        providers.PrepareBody = () => AddRows(int.MaxValue);
+        providers.Loaded += (_, _) => ScheduleRows();
         p.Children.Add(providers);
     }
 

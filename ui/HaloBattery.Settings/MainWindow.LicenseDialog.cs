@@ -34,15 +34,49 @@ public sealed partial class MainWindow
     private readonly List<JsonObject> licenseOpeningPhases = [];
     private readonly List<(string Target, string Property, DoubleAnimationUsingKeyFrames Close, DoubleAnimationUsingKeyFrames Open)> licenseMotionTracks = [];
 
+    private FrameworkElement LicenseBody(string notices)
+    {
+        var blocks = SettingsLicenseNotices.DisplayBlocks(notices);
+        if (blocks.Length == 1)
+        {
+            var single = Text(notices, 12);
+            single.IsTextSelectionEnabled = true;
+            return single;
+        }
+
+        // One selectable TextBlock containing the whole bundle forces WinUI
+        // to shape hundreds of thousands of characters on every layout pass.
+        // Keep the dialog, native ScrollViewer and text style unchanged.
+        var list = new ItemsRepeater
+        {
+            Layout = new StackLayout(),
+            VerticalCacheLength = 1,
+            ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+                "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><TextBlock FontSize='12' TextWrapping='Wrap' IsTextSelectionEnabled='True'/></DataTemplate>")
+        };
+        list.ElementPrepared += (_, e) =>
+        {
+            var label = (TextBlock)e.Element;
+            label.FontFamily = bodyFont;
+            label.Foreground = TextBrush;
+            label.Text = blocks[e.Index];
+        };
+        list.ItemsSource = blocks;
+        return list;
+    }
+
     private async Task ShowCatalogNotices(string notices)
     {
         if (closing || IsSettingsWindowHidden || pageContentUnloaded || root.XamlRoot is null || iconCatalogDialogOpen) return;
         iconCatalogDialogOpen = true;
-        var text = Text(notices.Length > 0 ? notices : T("settings.iconify_no_licenses"), 12);
-        text.IsTextSelectionEnabled = true;
+        var text = LicenseBody(notices.Length > 0 ? notices : T("settings.iconify_no_licenses"));
         var dialog = new LicenseContentDialog { XamlRoot = root.XamlRoot, Title = T("settings.iconify_licenses"),
             CloseButtonText = T("settings.close"), Content = new ScrollViewer { Content = text, MaxHeight = 420 },
             RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light };
+        // A virtualized first page may be narrower than the longest notice.
+        // Keep the full-document width as blocks enter and leave the viewport.
+        if (text is ItemsRepeater)
+            dialog.Resources["ContentDialogMinWidth"] = 548d; // WinUI ContentDialogMaxWidth
         activeCatalogDialog = dialog;
         licenseEntranceCompleted = false;
         licenseEntranceStarted = 0;

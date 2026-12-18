@@ -9,6 +9,28 @@ namespace HaloBattery.Tests;
 public sealed class SettingsBindingContractTests
 {
     [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void LicenseBlocksPreserveLinesAndBlankParagraphs(string newline)
+    {
+        string document = string.Join(newline, Enumerable.Range(0, 900).Select(i =>
+            i % 9 == 0 ? "" : $"Строка {i} - 許可 🖱")) + newline;
+        var blocks = SettingsLicenseNotices.DisplayBlocks(document);
+        Assert.True(blocks.Length > 2);
+        Assert.Equal(document, string.Join(newline, blocks));
+        Assert.All(blocks, block => Assert.InRange(block.Length, 1, 2100));
+    }
+
+    [Fact]
+    public void LicenseBlockDoesNotSplitLongLinesOrDiscardTrailingText()
+    {
+        string line = new string('a', 4500);
+        Assert.Equal(new[] { line }, SettingsLicenseNotices.DisplayBlocks(line));
+        Assert.Equal(new[] { line, "last" }, SettingsLicenseNotices.DisplayBlocks(line + "\nlast"));
+        Assert.Equal(new[] { "short" }, SettingsLicenseNotices.DisplayBlocks("short"));
+    }
+
+    [Theory]
     [InlineData("en", "Automatic", "Mouse")]
     [InlineData("ru", "Автоматически", "Мышь")]
     public void FullPictogramChoicesKeepAutomaticAndLocalizedLabels(string language, string automatic, string mouse)

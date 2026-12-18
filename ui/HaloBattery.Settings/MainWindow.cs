@@ -327,9 +327,15 @@ public sealed partial class MainWindow : Window
    if(animate||enterAtEnd)FadePageEntry(built,animate,enterAtEnd);
   }
   AttachSpotlightScroll();
-  BuildNavigation();BuildHeader();
+  // A tab click changes only the rail selection. Keep the existing caption
+  // controls, SVG, drag regions and size constraints on the same window.
+  if(switching&&motion)SetNavigationSelection(current);
+  else
+  {
+   BuildNavigation();BuildHeader();
+   DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,UpdateMinimumWidth);
+  }
   RestoreSettingsViewStateAfterNavigation();
-  DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,UpdateMinimumWidth);
  }
  private void ResetPageEntry()
  {

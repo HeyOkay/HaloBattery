@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Input;
 using Windows.System;
 using Windows.UI;
 
@@ -40,6 +41,7 @@ public sealed partial class MainWindow
         var flyout = new Flyout { Content = panel };
 
         bool syncing = false, editing = false;
+        uint? pointer = null;
         uint draft = 0;
         var hexUpdate = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
         void SyncHex()
@@ -62,6 +64,25 @@ public sealed partial class MainWindow
             }
             finally { syncing = false; }
         }
+        // ColorSpectrum handles pointer events internally. Observe even
+        // handled events so capture loss, touch and release all finish edits.
+        // Avoid reformatting and laying out a TextBox during pointer capture.
+        void BeginDrag(object sender, PointerRoutedEventArgs args)
+        {
+            if (!editing) return;
+            pointer = args.Pointer.PointerId;
+            hexUpdate.Stop();
+        }
+        void EndDrag(object sender, PointerRoutedEventArgs args)
+        {
+            if (pointer != args.Pointer.PointerId) return;
+            pointer = null;
+            if (editing) SyncHex();
+        }
+        wheel.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(BeginDrag), true);
+        wheel.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(EndDrag), true);
+        wheel.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(EndDrag), true);
+        wheel.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(EndDrag), true);
         hexUpdate.Tick += (_, _) => SyncHex();
         hex.GotFocus += (_, _) => { if (hexUpdate.IsEnabled) SyncHex(); };
         hex.TextChanging += (_, _) =>
@@ -82,7 +103,7 @@ public sealed partial class MainWindow
             if (!ok.IsEnabled) ok.IsEnabled = true;
             // Keep at most one pending text update. OK always reads the latest
             // draft, including a release and click within the same frame.
-            if (!hexUpdate.IsEnabled) hexUpdate.Start();
+            if (pointer is null && !hexUpdate.IsEnabled) hexUpdate.Start();
         };
         brightness.ValueChanged += (_, args) =>
         {
@@ -112,7 +133,7 @@ public sealed partial class MainWindow
             ok.IsEnabled = true;
             editing = true;
         };
-        flyout.Closed += (_, _) => { editing = false; hexUpdate.Stop(); };
+        flyout.Closed += (_, _) => { editing = false; pointer = null; hexUpdate.Stop(); };
         return flyout;
 
         static Grid Pair(FrameworkElement left, FrameworkElement right, GridLength width)
