@@ -5237,7 +5237,10 @@ Diagnostics list the same `FF13:0001` collection on interface 3 (next to a
 consumer `000C:0001` one), and lykosapps/Neap `FINDINGS.md` @42b514d2 (GPL-3.0,
 facts only) lists the 700's PC, PlayStation and Xbox versions in Swarm II's
 catalogue as the same Airoha chip family. It takes the same two CoAP writes as
-`2251` and `2262`. Not tested on hardware yet.
+`2251` and `2262`. **Confirmed on hardware** by that reporter: the level matched
+Swarm II's. Its status record (`"240":"69"`) kept `"250":"0"` while the headset
+charged, as on the 700 Gen 3 in [#211](https://github.com/HeyOkay/HaloBattery/issues/211),
+so charging is not shown for this transmitter either.
 
 Atlas Air's earlier [owner confirmation](https://github.com/HeyOkay/HaloBattery/issues/310#issuecomment-6741190943)
 covered level agreement, cable charging and updates after unplugging. This
@@ -5566,11 +5569,14 @@ Not tested on hardware in Halo.
 
 ### ROCCAT Kone XP Air
 
-**Connection:** 2.4 GHz dongle `1e7d:2cb6`, vendor collection `ff03:ff00` on
-interface 2 with a 30-byte feature report (the same collection as on the mouse's
-cable `2cb2`, which Halo does not read yet). Added for
-[#856](https://github.com/HeyOkay/HaloBattery/issues/856), whose Diagnostics list
-that collection. Not tested on hardware in Halo.
+**Connection:** 2.4 GHz dongle `1e7d:2cb6` or the mouse's USB cable `1e7d:2cb2`,
+vendor collection `ff03:ff00` on interface 2 with a 30-byte feature report on
+both. Added for [#856](https://github.com/HeyOkay/HaloBattery/issues/856), whose
+Diagnostics list that collection on the dongle and later on the cable. **The
+dongle reading is confirmed on hardware** by that reporter: the level matched
+Swarm II's, and charging showed with the mouse on its docking station. The cable
+reader was added after their second file, which had only the cable plugged in
+and no ROCCAT lines; it is not tested on hardware yet.
 
 [`RoccatKoneXpAirProvider`](../src/HaloBattery.Core/Providers/Vendors/RoccatKoneXpAirProvider.cs)
 uses one feature report, id `06`, both to send (SET) and to read (GET):
@@ -5606,7 +5612,14 @@ never `49` (factory reset among other system functions), `01` (pairing), `12`
 (bootloader), `31`-`34` (firmware) or any write to `4b`. The docking station
 `1e7d:2cb8` (its own protocol) and the bootloader `2cb7` are never opened.
 
-**No fresh level** (mouse off, asleep or not linked, status `0c`, no or a bad
+**Cable.** On `2cb2` the same `44` read goes to target `00` (the mouse itself) with
+no link check, and the reply echoes target `00`; byte 6 is `00` there, so the icon
+shows charging. It is the only request sent to the cable. The cable has its own
+icon, "ROCCAT Kone XP Air (wired)" (`roccat:kone-xp-air:cable`): the op-05 serial
+would tie a dongle to its mouse, but Halo does not read the cable's serial, so the
+two are never merged. A cable that gives no level shows no icon; nothing is held.
+
+**No fresh level** on the dongle (mouse off, asleep or not linked, status `0c`, no or a bad
 reply): the last level stays greyed (asleep) for at most 300 s, then the icon
 goes away. It is only kept for the same dongle (HID path); unplugging the dongle
 drops it at once, and a dongle that never gave a level shows nothing.

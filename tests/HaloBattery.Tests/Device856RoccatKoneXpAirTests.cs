@@ -308,6 +308,69 @@ public sealed class Device856RoccatKoneXpAirTests
         Assert.Contains(p.Diagnostics, l => l.Contains("open: gone", StringComparison.Ordinal));
     }
 
+    // #856 second Diagnostics: the mouse on its cable 1E7D:2CB2, with no dongle or dock plugged in. The layout
+    // is the reporter's (if1 0001:0006, if2 0001:0080 / 000C:0001 / FF03:FF00); the reply is built from
+    // konexp's field positions: target 0 on the cable, byte 6 = 0 on the cable, byte 7 the level.
+    private const ushort Cable = 0x2cb2;
+    private const string CableVendor = "2cb2-if2-ff03-ff00";
+    private static IEnumerable<HidDeviceInfo> CableLayout() =>
+    [
+        Info("2cb2-if1-0001-0006", Cable, 0x0001, 0x0006, 1, "Kone XP Air"),
+        Info("2cb2-if2-0001-0080", Cable, 0x0001, 0x0080, 2, "Kone XP Air"),
+        Info("2cb2-if2-000c-0001", Cable, 0x000c, 0x0001, 2, "Kone XP Air"),
+        Info(CableVendor, Cable, 0xff03, 0xff00, 2, "Kone XP Air"),
+    ];
+    private static byte[] CableBattery(byte link, byte level, byte status = 0x08, byte target = 0x00) =>
+        Frame(0x06, target, 0x44, status, 0x0f, 0x01, link, level);
+    private static readonly byte[] AskCableBattery = Request(0, 0x44, 0x07);
+
+    [Fact]
+    public async Task OnItsCableTheMouseIsAskedOnceAtTargetZeroWithoutALinkCheckAndShowsChargingOnItsOwnIcon()
+    {
+        var hid = new Hid(); hid.Infos.AddRange(CableLayout());
+        var cable = new Device().On(0, 0x44, 7, CableBattery(0x00, 90)); hid.Devices[CableVendor] = cable;
+        var p = new RoccatKoneXpAirProvider(hid, new Clock());
+        var status = Assert.Single(await p.PollAsync());
+        Assert.Equal(("roccat:kone-xp-air:cable", "ROCCAT Kone XP Air (wired)", (int?)90, true, true, true),
+            (status.Key, status.Name, status.Level, status.Charging, status.ChargingKnown, status.Online));
+        Assert.Equal(("mouse", "USB cable", "roccat"), (status.Kind, status.Via, status.Source));
+        Assert.Equal(new[] { Convert.ToHexString(AskCableBattery) }, cable.Sent.Select(b => Convert.ToHexString(b)));
+        Assert.Equal(new[] { CableVendor }, hid.Opened); Assert.Equal(1, cable.Disposals);
+        Assert.Contains(p.Diagnostics, l => l.Contains("battery #1: 06 00 44 08 0f 01 00 5a", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheCableReadingMustEchoTargetZero()
+    {
+        Assert.Equal((90, true), RoccatKoneXpAirProvider.ParseBattery(CableBattery(0x00, 90), 0x00));
+        Assert.Null(RoccatKoneXpAirProvider.ParseBattery(CableBattery(0x00, 90, target: 0x01), 0x00));
+        Assert.Null(RoccatKoneXpAirProvider.ParseBattery(CableBattery(0x00, 90), 0x01));
+    }
+
+    [Fact]
+    public async Task CableAndDongleTogetherKeepTheirOwnIcons()
+    {
+        var (hid, _, p) = Setup(Linked(Battery(0x01, 80)));
+        hid.Infos.AddRange(CableLayout());
+        hid.Devices[CableVendor] = new Device().On(0, 0x44, 7, CableBattery(0x00, 90));
+        var statuses = await p.PollAsync();
+        Assert.Equal(new[] { ("roccat:kone-xp-air", 80, false), ("roccat:kone-xp-air:cable", 90, true) },
+            statuses.Select(s => (s.Key, s.Level.GetValueOrDefault(), s.Charging)));
+    }
+
+    [Theory]
+    [InlineData("refused", 0x00, 90, 0x0c, 0x00)]
+    [InlineData("another target", 0x00, 90, 0x08, 0x01)]
+    [InlineData("level 0", 0x00, 0, 0x08, 0x00)]
+    [InlineData("link byte 2", 0x02, 90, 0x08, 0x00)]
+    public async Task ACableAnswerThatIsNotAReadingShowsNoIcon(string why, byte link, byte level, byte status, byte target)
+    {
+        var hid = new Hid(); hid.Infos.AddRange(CableLayout());
+        hid.Devices[CableVendor] = new Device().On(0, 0x44, 7, CableBattery(link, level, status, target));
+        var p = new RoccatKoneXpAirProvider(hid, new Clock());
+        Assert.True((await p.PollAsync()).Count == 0, why);
+    }
+
     [Fact]
     public void TheReaderSharesTheRoccatToggleAndIsAdmittedRightAfterTheSynMaxAirReader()
     {

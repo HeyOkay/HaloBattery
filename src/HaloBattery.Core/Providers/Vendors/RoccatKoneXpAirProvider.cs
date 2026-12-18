@@ -5,14 +5,15 @@ using HaloBattery.Core.Transport;
 
 namespace HaloBattery.Core.Providers.Vendors;
 
-/// <summary>ROCCAT Kone XP Air on its 2.4 GHz dongle 1E7D:2CB6 (#856). Read-only.
+/// <summary>ROCCAT Kone XP Air on its 2.4 GHz dongle 1E7D:2CB6 and on its USB cable 1E7D:2CB2 (#856). Read-only.
 /// <para>Everything goes through one 30-byte feature report, id 06, on the vendor collection
 /// FF03:FF00 (interface 2), SET then GET:</para>
 /// <code>
 ///     request  06 &lt;target&gt; &lt;cmd&gt; 07 00 ...        (07 = read, no data)
 ///     reply    06 &lt;target&gt; &lt;cmd&gt; &lt;status&gt; &lt;len&gt; &lt;data from byte 5&gt;
 /// </code>
-/// Target 1 is the mouse behind the dongle, target 0 the dongle itself. Status 00 is busy (the
+/// Target 1 is the mouse behind the dongle, target 0 the dongle itself; on the cable (2CB2, same
+/// collection) target 0 is the mouse, and no link check is needed. Status 00 is busy (the
 /// request is sent again, at most 20 times and within a monotonic deadline), 08 is an answer,
 /// anything else an error. Before the mouse answers through the dongle, the dongle's link check is
 /// read: target 0, command 00, op 04 and then op 05; an op-05 answer with status 08 and byte 13 = 01
@@ -25,7 +26,10 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// read to the mouse. The docking station 1E7D:2CB8 and the bootloader 2CB7 are never opened.</para>
 /// <para>A dongle whose mouse is off, asleep or not linked gives no fresh level: the last one from
 /// the same dongle stays greyed (asleep) for at most 300 s, then the icon goes away; unplugging the
-/// dongle drops it at once. Not tested on hardware.</para>
+/// dongle drops it at once. The dongle reading was confirmed on hardware in #856.</para>
+/// <para>The cable has its own icon, "ROCCAT Kone XP Air (wired)": nothing on the wire says which
+/// dongle the mouse belongs to, so it is never merged with a dongle's icon. It answers the same 44
+/// read with byte 6 = 0, so it shows charging. A cable that gives no level shows nothing.</para>
 /// <para>Protocol facts only (clean-room, no code or comments copied): cakebomb999/konexp
 /// docs/PROTOCOL-XP-AIR.md @e95fbc4a08688f1eb54383448b9f2bef1d7272ab (GPL-3.0; from Swarm's
 /// "Kone XP Air" plugin, reading confirmed on hardware over the cable and the dongle, dongle FW 1.07)
@@ -33,7 +37,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// @2c90c5c0b35dce82df7c3b0258453d1f63767e13 (GPL-3.0; not hardware-tested there).</para></summary>
 public sealed class RoccatKoneXpAirProvider : IDeviceProvider
 {
-    public const ushort Vid = 0x1e7d, DonglePid = 0x2cb6;
+    public const ushort Vid = 0x1e7d, DonglePid = 0x2cb6, CablePid = 0x2cb2;
     public const int Interface = 2;
     public const ushort UsagePage = 0xff03, Usage = 0xff00;
     public const byte ReportId = 0x06;
@@ -48,6 +52,7 @@ public sealed class RoccatKoneXpAirProvider : IDeviceProvider
     public const int MaxTries = 20;
     public const double AsleepKeepSeconds = 300;
     public const string Key = "roccat:kone-xp-air", DeviceName = "ROCCAT Kone XP Air", Via = "2.4 GHz receiver";
+    public const string CableKey = "roccat:kone-xp-air:cable", CableName = "ROCCAT Kone XP Air (wired)", CableVia = "USB cable";
     private const string Tag = "[ROCCAT Kone XP Air]";
 
     private readonly IHidTransport transport;
@@ -90,10 +95,10 @@ public sealed class RoccatKoneXpAirProvider : IDeviceProvider
         IsReplyTo(reply, TargetDongle, CmdLink) && reply[3] == StatusOk && reply.Length > 13 && reply[13] == 0x01;
 
     /// <summary>A 44 answer from the mouse: byte 6 = 0 (cable / charging) or 1 (2.4 GHz), byte 7 = 1-100 %.
-    /// Anything else is not a reading.</summary>
-    public static (int Level, bool Charging)? ParseBattery(ReadOnlySpan<byte> reply)
+    /// Anything else is not a reading. Target 1 behind the dongle, target 0 on the cable.</summary>
+    public static (int Level, bool Charging)? ParseBattery(ReadOnlySpan<byte> reply, byte target = TargetMouse)
     {
-        if (!IsReplyTo(reply, TargetMouse, CmdBattery) || reply.Length < 8 || reply[3] != StatusOk) return null;
+        if (!IsReplyTo(reply, target, CmdBattery) || reply.Length < 8 || reply[3] != StatusOk) return null;
         byte link = reply[6]; int level = reply[7];
         if (link > 1 || level is < 1 or > 100) return null;
         return (level, link == 0);
@@ -111,14 +116,16 @@ public sealed class RoccatKoneXpAirProvider : IDeviceProvider
     private int? FeatureLength(HidDeviceInfo d) =>
         caps is null ? null : HidReportLengthLookup.For(caps).ReportLength(d.Path, HidReportField.Feature);
 
-    /// <summary>The dongle's vendor collection: 1E7D:2CB6, interface 2, FF03:FF00, a 30-byte feature
-    /// report (or a length Windows could not tell). The first match is used.</summary>
-    public HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token = default)
+    /// <summary>The vendor collection of the dongle (1E7D:2CB6) or the cable (2CB2): interface 2,
+    /// FF03:FF00, a 30-byte feature report (or a length Windows could not tell). The first match is used.</summary>
+    public HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token = default) => Pick(infos, DonglePid, token);
+
+    public HidDeviceInfo? Pick(IReadOnlyList<HidDeviceInfo> infos, ushort pid, CancellationToken token = default)
     {
         foreach (var d in infos)
         {
             token.ThrowIfCancellationRequested();
-            if (d.VendorId != Vid || d.ProductId != DonglePid) continue;
+            if (d.VendorId != Vid || d.ProductId != pid) continue;
             if (d.InterfaceNumber != Interface) continue;
             if (d.UsagePage != UsagePage || d.Usage != Usage) continue;
             if (FeatureLength(d) is { } length && length != ReportLength) continue;
@@ -143,8 +150,29 @@ public sealed class RoccatKoneXpAirProvider : IDeviceProvider
         try { infos = transport.Enumerate(Vid); }
         catch (Exception error) when (error is not OperationCanceledException) { diagnostics.Add("enumerate: " + error.Message); return []; }
         token.ThrowIfCancellationRequested();
-        var dongle = Pick(infos, token);
-        if (dongle is null) { held = null; return []; }
+        var result = new List<DeviceStatus>();
+        if (await PollDongle(infos, token).ConfigureAwait(false) is { } fromDongle) result.Add(fromDongle);
+        if (await PollCable(infos, token).ConfigureAwait(false) is { } fromCable) result.Add(fromCable);
+        return result;
+    }
+
+    // #856: the mouse on its cable. Same collection and read, target 0, no link check; its own icon.
+    private async Task<DeviceStatus?> PollCable(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token)
+    {
+        var cable = Pick(infos, CablePid, token);
+        if (cable is null) return null;
+        diagnostics.Add($"{Tag} cable pid={CablePid:x4} iface={cable.InterfaceNumber} usage={cable.UsagePage:x4}:{cable.Usage:x4} feature={FeatureLength(cable)?.ToString() ?? "unknown"}");
+        var reading = await Query(cable.Path, TargetDongle, false, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (reading is not { } fresh) return null;
+        diagnostics.Add($"  -> {CableKey}: {fresh.Level} %{(fresh.Charging ? ", charging" : "")}");
+        return new(CableKey, CableName, fresh.Level, fresh.Charging, true, Name, Kind: "mouse", Via: CableVia, ChargingKnown: true);
+    }
+
+    private async Task<DeviceStatus?> PollDongle(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token)
+    {
+        var dongle = Pick(infos, DonglePid, token);
+        if (dongle is null) { held = null; return null; }
         string path = Convert.ToHexString(dongle.Path);
         diagnostics.Add($"{Tag} pid={DonglePid:x4} iface={dongle.InterfaceNumber} usage={dongle.UsagePage:x4}:{dongle.Usage:x4} feature={FeatureLength(dongle)?.ToString() ?? "unknown"}");
         if (held is { } other && other.Path != path)
@@ -152,24 +180,24 @@ public sealed class RoccatKoneXpAirProvider : IDeviceProvider
             diagnostics.Add("  another dongle than the one that gave the last level: not showing it");
             held = null;
         }
-        var reading = await Query(dongle.Path, token).ConfigureAwait(false);
+        var reading = await Query(dongle.Path, TargetMouse, true, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (reading is { } fresh)
         {
             held = (path, fresh.Level, monotonic());
             diagnostics.Add($"  -> {Key}: {fresh.Level} %{(fresh.Charging ? ", charging" : "")}");
-            return [new(Key, DeviceName, fresh.Level, fresh.Charging, true, Name, Kind: "mouse", Via: Via, ChargingKnown: true)];
+            return new(Key, DeviceName, fresh.Level, fresh.Charging, true, Name, Kind: "mouse", Via: Via, ChargingKnown: true);
         }
         if (held is { } last && monotonic() - last.When <= AsleepKeepSeconds)
         {
             diagnostics.Add($"  no fresh level: keeping {last.Level} % greyed (asleep)");
-            return [new(Key, DeviceName, last.Level, false, false, Name, Kind: "mouse", Via: Via, WakeOnInput: true, ChargingKnown: false, Asleep: true)];
+            return new(Key, DeviceName, last.Level, false, false, Name, Kind: "mouse", Via: Via, WakeOnInput: true, ChargingKnown: false, Asleep: true);
         }
         held = null;
-        return [];
+        return null;
     }
 
-    private async Task<(int Level, bool Charging)?> Query(byte[] path, CancellationToken token)
+    private async Task<(int Level, bool Charging)?> Query(byte[] path, byte target, bool linkCheck, CancellationToken token)
     {
         IHidDevice device;
         token.ThrowIfCancellationRequested();
@@ -177,12 +205,12 @@ public sealed class RoccatKoneXpAirProvider : IDeviceProvider
         catch (Exception e) when (BatteryHubHid.IsIo(e)) { diagnostics.Add("  open: " + e.Message); return null; }
         try
         {
-            if (!await LinkCheck(device, token).ConfigureAwait(false)) return null;
-            var reply = await Ask(device, TargetMouse, CmdBattery, OpRead, "battery", false, token).ConfigureAwait(false);
+            if (linkCheck && !await LinkCheck(device, token).ConfigureAwait(false)) return null;
+            var reply = await Ask(device, target, CmdBattery, OpRead, "battery", false, token).ConfigureAwait(false);
             if (reply is null) return null;
-            if (!IsReplyTo(reply, TargetMouse, CmdBattery)) { diagnostics.Add("  battery: not an answer to the battery read"); return null; }
-            if (reply[3] == StatusRefused) { diagnostics.Add("  battery: status 0c: the dongle refused (not linked yet)"); return null; }
-            if (ParseBattery(reply) is { } battery) return battery;
+            if (!IsReplyTo(reply, target, CmdBattery)) { diagnostics.Add("  battery: not an answer to the battery read"); return null; }
+            if (reply[3] == StatusRefused) { diagnostics.Add(linkCheck ? "  battery: status 0c: the dongle refused (not linked yet)" : "  battery: status 0c: refused"); return null; }
+            if (ParseBattery(reply, target) is { } battery) return battery;
             diagnostics.Add(reply[3] != StatusOk ? $"  battery: status {reply[3]:x2}: error"
                 : reply.Length < 8 ? "  battery: reply too short" : $"  battery: rejected (link byte {reply[6]}, level {reply[7]})");
             return null;
