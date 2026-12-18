@@ -2373,6 +2373,23 @@ Naming: the icon is named by the endpoint that answered, from its own product st
 
 **Confirmed on hardware** on the [#792](https://github.com/HeyOkay/HaloBattery/issues/792) reporter's Machenike M7 Pro on this receiver (product string `Wireless-Receiver`, manufacturer `SSCYPL`, `FF00:0001` on interface 1, 33-byte feature report): on battery it answered `0c 01 20 00 03 01 10 00 4d 32 36 33 27 01 00 95 36 ff 35 00` (model `M263`, byte 6 = `0x10`, 53 %, state 0), and Halo showed 53 %. With the charging cable plugged in it answered 100 % with state 1 (`... 64 01`) and went back to the real level about 20 seconds after the cable came out, so a charging 100 that isn't state 2 (full) shows "charging" without a number instead of a green full icon. The reporter has no maker app that shows a level to compare with. The Delux M800 Pro, the Sora and the USB cable `248A:5B2E` remain unverified. The other `248A` ids (the AJAZZ cable, Darmoshark Telink, Niceboy, Machenike L7) belong to other readers and are never opened by this one.
 
+### PowerColor ALPHYN AM10
+
+**Connection:** 2.4 GHz receiver `2DBF:5036` (manufacturer `PowerColor`, product string `PowerColor MD10 Wireless Receiver`).
+
+Source: two USB captures of PowerColor's own Keystone app reading the battery, made by the [#792](https://github.com/HeyOkay/HaloBattery/issues/792) reporter. Halo's reader (`PowerColorAm10Provider`) is written from those captures; no third-party code was used.
+
+The receiver has `0001:0002` on interface 0, `0001:0006` and `000C:0001` on interface 1, and the vendor collection `FF00:0001` on interface 2 (interrupt IN `0x83` and OUT `0x04`, 64 bytes each, a 34-byte report descriptor without report ids). Halo uses only that interface-2 collection, and only when its output report is 65 bytes (64 plus hidapi's leading report-id byte `00`) or Windows can't tell its length. It first drains queued input (at most 4 reads of 10 ms each: the receiver also sends `c0 0a` frames on its own), then writes the battery request once: `c0 0a` followed by 62 zero bytes. It then reads with 100 ms timeouts, for up to about a second, until a frame starting `c0 0a 09` arrives; other frames are logged and skipped. Keystone also sends `c0 83`, `c0 82`, `c0 81`, `c0 06`, `c0 02`, `c0 04` and `c0 15`; Halo never sends anything but `c0 0a`.
+
+Reply: `c0 0a 09 00 00 <level> <charging> 00 <lo> <hi>`, zero-filled to 64 bytes. Byte 0 is `c0`, byte 1 echoes the command `0a`, byte 2 is `09` (most likely the payload length), byte 5 the level in percent, byte 6 charging (0 = not charging, 1 = charging) and bytes 8-9 a little-endian value that is most likely the battery voltage in millivolts (shown in Diagnostics only). The two captured replies:
+
+- Keystone showing 100 %, not charging: `c0 0a 09 00 00 64 00 00 32 10` (4146).
+- Keystone showing 100 % with the charging cable plugged in: `c0 0a 09 00 00 64 01 00 dd 0f` (4061).
+
+Unknown: both captures show 100 %, so byte 5 being the level is inferred from Keystone showing 100; no other level has been seen, nor the reply while the mouse is off or asleep. A level byte of 0 or above 100 is therefore treated as no reading, and a charging byte other than 0 or 1 keeps the level with charging unknown. When the same receiver is present but no level comes back, the last level stays greyed for 5 minutes; a receiver at another HID path never shows a level another one gave. The reader's Diagnostics lines show the collection, how many stale reports were drained, the first 12 bytes of every frame read, and the decoded level, charging byte and voltage.
+
+**Confirmed on hardware** by the #792 reporter with test build 3: Halo and Keystone both showed 80 %, and charging showed with the cable in. A later Diagnostics file has `c0 0a 09 00 00 5a 00 00 d0 0f` = 90 %, 4048 mV. With the cable plugged into the PC the receiver once answered `c0 0a 03 00 ec fa 0a ...` instead: a shorter frame (byte 2 `03`) with no battery fields, so Halo kept the last level greyed. Its meaning is unknown.
+
 ### MSI VERSA 300 ELITE, Clutch GM31 / GM41
 
 **Connection:** VERSA `0DB0:9E22`; GM31 receiver `0D3C` / cable `0D3B`; GM41 receiver `0D4C` / cable `0D4B`.
