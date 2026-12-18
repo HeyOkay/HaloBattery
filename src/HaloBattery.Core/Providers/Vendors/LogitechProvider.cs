@@ -60,7 +60,16 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
             if (p[0] == 0 && Grade(p[1]) is { } grade) return (grade.Level, charging, $"about {grade.Level}% ({grade.Grade})");
             return (null, false, "");
         }
-        if (feature == 0x1000) return (p[0] is > 0 and <= 100 ? p[0] : null, charging, "");
+        if (feature == 0x1000)
+        {
+            // Battery status: [level][next level][status]. Some devices send level 0 while on their cable
+            // (an MX Ergo answered 00 00 03, #878). Status 3 is "charge complete": full, so 100 %. Statuses
+            // 1, 2 and 4 are charging with no level, which the poll shows like a voltage device that
+            // gives none while it charges. Level 0 on battery stays unknown.
+            if (p[0] is > 0 and <= 100) return (p[0], charging, "");
+            if (p[0] == 0 && p[2] == 3) return (100, true, "");
+            return (null, p[0] == 0 && charging, "");
+        }
         if (feature is 0x1001 or 0x1f20)
         {
             int mv = p[0] * 256 + p[1];
@@ -309,16 +318,17 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
             }
             var (level, charging, approx) = ParseBattery(feature, parameters);
             diagnostics.Add($"  idx={index} '{name}' unit={(unit.Length > 0 ? unit : "?")} feature {feature:x4}: {string.Join(" ", parameters.Take(4).Select(value => value.ToString("x2")))} -> {(approx.Length > 0 ? approx : (level?.ToString() ?? "None") + "%")}{(charging ? " (charging)" : "")}");
-            if (level is null) continue;
+            if (level is null)
+            {
+                if (feature == 0x1000 && charging) return ChargingWithoutLevel(Key(slot, multi, unit), name, kind);
+                continue;
+            }
             string key = Key(slot, multi, unit);
+            if (feature == 0x1000 && !charging) discharge[key] = level.Value;
             if (feature is 0x1001 or 0x1f20)
             {
                 if (!charging) discharge[key] = level.Value;
-                else if (!ChargeComplete(feature, parameters))
-                {
-                    if (discharge.TryGetValue(key, out var before)) return new(key, name, before, true, Source: Name, Kind: kind, Approx: $"charging (about {before}% before it was plugged in)", UiMessage: "state.charging_was", UiParams: new Dictionary<string, object?> { ["level"] = before });
-                    return new(key, name, Charging: true, Source: Name, Kind: kind, Approx: "charging (level not reported while charging)", UiMessage: "state.charging_level_unknown");
-                }
+                else if (!ChargeComplete(feature, parameters)) return ChargingWithoutLevel(key, name, kind);
                 else level = 100;
             }
             return new(key, name, level, charging, Source: Name, Kind: kind, Approx: approx, UiMessage: approx.Length > 0 ? "state.approx_grade" : "", UiParams: approx.Length > 0 ? new Dictionary<string, object?> { ["level"] = level, ["grade"] = Grade(parameters[1])!.Value.Grade } : null);
@@ -326,6 +336,12 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
         var fallback = await RegisterBatteryAsync(channel, slot, multi, cancellationToken).ConfigureAwait(false);
         if (fallback is null) diagnostics.Add($"  idx={index} '{name}': no battery reading");
         return fallback;
+    }
+    /// <summary>Charging with no level from the device: the level it had on battery before, or unknown.</summary>
+    private DeviceStatus ChargingWithoutLevel(string key, string name, string kind)
+    {
+        if (discharge.TryGetValue(key, out var before)) return new(key, name, before, true, Source: Name, Kind: kind, Approx: $"charging (about {before}% before it was plugged in)", UiMessage: "state.charging_was", UiParams: new Dictionary<string, object?> { ["level"] = before });
+        return new(key, name, Charging: true, Source: Name, Kind: kind, Approx: "charging (level not reported while charging)", UiMessage: "state.charging_level_unknown");
     }
     private async Task<DeviceStatus?> RegisterBatteryAsync(LogitechHidppChannel channel, (int Pid, string Instance, int Index) slot, bool multi, CancellationToken cancellationToken)
     {
