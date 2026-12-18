@@ -284,6 +284,11 @@ public sealed partial class PulsarProvider
     public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x1278) };
     /// <summary>providers/pulsar.py SET_REPORT_FALLBACK_PIDS (#571): try the normal write first, then SET_REPORT.</summary>
     public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportFallbackPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x12a7), (0x373b, 0x129d), (0x373b, 0x12cc) };
+    /// <summary>#785: receivers that get extra 250 ms waits for the first frame of the power reply
+    /// when the usual 250 ms pass silently. A G-Wolves WARG on its 8K receiver stayed greyed for
+    /// minutes while in use, with no frame at all inside the first 250 ms; lavandiI/lamzu-battery
+    /// waits up to 500 ms for the same CompX reply. The Diagnostics line says how long it took.</summary>
+    public static IReadOnlyDictionary<(ushort Vid, ushort Pid), int> PatientPowerPids { get; } = new Dictionary<(ushort, ushort), int> { [(0x33e4, 0x3854)] = 5 };
     public const string CableText = "on cable, charging";
     // #575 (BatteryHub ports), #668 (5402 confirmed with an Xlite V4; neutral name).
     public static IReadOnlyDictionary<ushort, (string Name, bool Wired)> SonixPids { get; } = new Dictionary<ushort, (string, bool)>
