@@ -169,6 +169,18 @@ values directly into GitHub; never put them in source, logs or chat. Inspect
 secret names, environment reviewers, ref restrictions and bypass policy before
 activation.
 
+### Manual approval in SignPath
+
+Each production request needs approval in SignPath after submission. The application
+and helper, the Inno engine and the final installer arrive in three consecutive
+requests. Review the source commit and artifact for each request. GitHub environment
+approval controls access to the signing credential and is a separate step.
+
+Each production action waits up to 60 minutes for completion. Its job has 75 minutes
+to allow for submission, download and verification. TEST keeps the action's
+10-minute default and a 30-minute job limit. If a job times out, check the request
+in SignPath before retrying to avoid duplicate requests.
+
 ## Production activation after certificate issuance
 
 Production is deliberately inactive while the certificate is pending:
