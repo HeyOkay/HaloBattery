@@ -5475,7 +5475,9 @@ G11, `9f` G13S, `01` Attack Shark X3 Pro, `4d` X3, `85` X6, `b1` X1, `be` X11 Pr
 Plus, `ea` V3, `0e` G3 Pro (now hardware-verified on `fa60` with its `212c` USB cable), `3d` Delux M900 Mini, `92` Inphic IN6 SE, `42` Inphic IN9 and `bc`
 MAMBASNAKE M3. The icon is named after the model the code is listed for. An on-battery level of
 these codes counts only once two frames in a row agree, as for the BatteryHub codes above (except
-`(fa60, 0e)`, which accepts a single frame once hardware-confirmed). Event
+`(fa60, 0e)`, which accepts a single frame once hardware-confirmed; its frame and receiver path
+are still recorded, so a receiver that leaves or is replaced by another `fa60` drops the kept level
+instead of showing it on the new one). Event
 byte `41` is also accepted for `66`, and `43` only for `05`. A level up to 10 from `85` is not shown:
 its `10` sibling counts in tens (BatteryTray's rule). On `fa65` a frame with no level keeps the last
 level only while its code names the same model as the code that left it (the In9 Pro's own codes

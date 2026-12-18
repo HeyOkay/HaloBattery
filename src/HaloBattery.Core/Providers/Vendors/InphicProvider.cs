@@ -80,6 +80,13 @@ public sealed class InphicProvider : IDeviceProvider
         new (ushort, int)[] { (0xfa65, 0x73), (0xfa65, 0x74), (0xfa65, 0x08), (0xfa60, 0x24), (0xfa60, 0x47), (0xfa61, 0x10) }
             .Concat(new ushort[] { 0xfa65, 0xfa60 }.SelectMany(pid => BatteryTrayModels.Keys.Select(code => (pid, code))).Where(pair => pair != (0xfa60, 0x0e)))
             .Concat(BatteryTrayCables.Keys.SelectMany(pid => Pids[pid].Models.Select(code => (pid, code)))));
+    /// <summary>Single-frame codes whose reading still belongs to the receiver connection it came
+    /// from: the Attack Shark G3 Pro on fa60 is shown from one frame (it broadcasts only every ~4 s),
+    /// but its frame and HID path are recorded like a ConfirmedModels code, so a receiver that
+    /// leaves or comes back on another path drops the kept level instead of showing it as the new
+    /// receiver's (#872 review).</summary>
+    public static IReadOnlySet<(ushort Pid, int Model)> PathBoundModels { get; } = new HashSet<(ushort, int)> { (0xfa60, 0x0e) };
+    private static bool TiedToPath(ushort pid, int code) => ConfirmedModels.Contains((pid, code)) || PathBoundModels.Contains((pid, code));
     /// <summary>Models whose firmware sends event byte 41 instead of 40 (BatteryHub accepts both for
     /// every Xenta frame; Halo only for the models captured with it). 66: a FURYCUBE G3's
     /// "03 66 41 01 50" (BatteryTray xenta.rs @0d0cb99, from furycube-g3-linux-bridge).</summary>
@@ -208,6 +215,8 @@ public sealed class InphicProvider : IDeviceProvider
                         continue;
                     }
                 }
+                else if (PathBoundModels.Contains((pid, incoming)))
+                    lastFrame[pid] = ((r[0] == 3 ? r : [3, .. r]).Take(5).ToArray(), info.Path.ToArray());
                 if (parsed.Level is not null) return pending is not null ? (parsed.Level, true) : parsed;
                 pending = parsed;
             }
@@ -300,7 +309,8 @@ public sealed class InphicProvider : IDeviceProvider
         try { infos = transport.Enumerate(0x1d57); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested();
         var present = infos.Select(d => d.ProductId).ToHashSet();
-        // A two-frame confirmation belongs to one uninterrupted receiver connection.
+        // A two-frame confirmation, and a path-bound single-frame reading, belong to one
+        // uninterrupted receiver connection.
         foreach (var pid in lastFrame.Keys.ToArray())
         {
             var path = lastFrame[pid].Path;
@@ -309,7 +319,7 @@ public sealed class InphicProvider : IDeviceProvider
             chosen.Remove(pid);
             swept.Remove(pid);
             model.Remove(pid);
-            if (owner.TryGetValue(pid, out var code) && ConfirmedModels.Contains((pid, code)))
+            if (owner.TryGetValue(pid, out var code) && TiedToPath(pid, code))
             {
                 last.Remove(pid);
                 owner.Remove(pid);

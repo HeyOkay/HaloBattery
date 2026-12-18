@@ -105,6 +105,56 @@ public sealed class InphicTests
         t65.Complete();
     }
 
+    [Fact]
+    public async Task AttackSharkG3ProLevelFromOneFa60ReceiverIsNotShownOnASilentReplacement()
+    {
+        // #872 review: 79 % read on receiver A; a different FA60 receiver B replaces it and has not
+        // announced yet. A's level must not stay lit as B's; B's own first frame then shows.
+        var a = Inphic("A", 0xfa60);
+        var b = Inphic("B", 0xfa60);
+        var s = new List<HidReplayStep> { Enum(0x1d57, a) };
+        Passive(s, a, 100, InphicFrame(0x0e, 0x4f, 1));
+        s.Add(Enum(0x1d57, b));
+        Passive(s, b, 100, attempts: 5);
+        s.Add(Enum(0x1d57, b));
+        Passive(s, b, 100, InphicFrame(0x0e, 0x3c, 1));
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false };
+        var p = new InphicProvider(t, t.Clock);
+
+        Assert.Equal(79, Assert.Single(await p.PollAsync()).Level);
+        Assert.Equal(a.Path, p.SnapshotState().LastFrame![0xfa60].Path);
+
+        t.Clock.Milliseconds = 30000;
+        Assert.Empty(await p.PollAsync());
+        var cleared = p.SnapshotState();
+        Assert.False(cleared.Last.ContainsKey(0xfa60));
+        Assert.False(cleared.Owner.ContainsKey(0xfa60));
+
+        t.Clock.Milliseconds = 60000;
+        var own = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:fa60", "Attack Shark G3 Pro", (int?)60, false, true), (own.Key, own.Name, own.Level, own.Charging, own.Online));
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task AttackSharkG3ProKeepsItsLevelWhileTheSameFa60ReceiverIsBrieflySilent()
+    {
+        // The positive side: the same receiver path, silent between ~4 s broadcasts, keeps the level lit.
+        var a = Inphic("A", 0xfa60);
+        var s = new List<HidReplayStep> { Enum(0x1d57, a) };
+        Passive(s, a, 100, InphicFrame(0x0e, 0x4f, 1));
+        s.Add(Enum(0x1d57, a));
+        Passive(s, a, 100, attempts: 18);
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false };
+        var p = new InphicProvider(t, t.Clock);
+
+        Assert.Equal(79, Assert.Single(await p.PollAsync()).Level);
+        t.Clock.Milliseconds = 30000;
+        var kept = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:fa60", (int?)79, true), (kept.Key, kept.Level, kept.Online));
+        t.Complete();
+    }
+
     [Theory]
     [InlineData(0, 1, false, false)]
     [InlineData(101, 1, false, false)]
