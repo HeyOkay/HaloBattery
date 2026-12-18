@@ -71,6 +71,12 @@ public sealed partial class PulsarProvider
             // #744: "Compx" / "incott 2K receiver", with the CompX ff02:0002 collection on
             // interface 1 next to ff03-ff06, like the other 3554 receivers read here.
             [0xf53e] = "INCOTT mouse (2K receiver)",
+            // #819: "Compx" / "2.4G Wireless Receiver" from a GravaStar Mercury M1 Pro (also listed for
+            // that mouse, unconfirmed, by ferloom/Wireless-Device-Battery-Monitor src/drivers/compx.rs
+            // @ 48fbc822, GPL-3.0, cited only). The reporter's diagnostics list the CompX ff02:0002
+            // collection on interface 1 next to ff03-ff05, like the other 3554 receivers read here.
+            // The product string names no brand, so the icon keeps a neutral name.
+            [0xf548] = "Compx 2.4 GHz mouse",
             // #761: "Compx" / "2.4G Wireless Receiver" of an ARDOR GAMING Impact PRO, with the CompX
             // ff02:0002 collection on interface 1 next to ff03-ff05. The product string names no
             // brand, so the receiver may ship with other mice: a neutral name.
@@ -328,6 +334,10 @@ public sealed partial class PulsarProvider
     /// <summary>Ids read only on their ff02:0002 control collection, with no fallback to another
     /// collection: the G-Wolves XVI 0 cables, which gwolves.json also binds to its 65-byte
     /// feature collection (OpenMouse mouse-protocol drivers/gwolves @fbb6b751).</summary>
+    /// <summary>Ids read only on the CompX ff02:0002 control collection of interface 1 whose output report is
+    /// 17 bytes (or of unknown length), never a fallback collection: the hardware evidence is for that control
+    /// alone (#859 review: 3554:F548, "2.4G Wireless Receiver", a generic name other variants may carry).</summary>
+    public static IReadOnlySet<(ushort Vid, ushort Pid)> Interface1ControlOnlyPids { get; } = new HashSet<(ushort, ushort)> { (0x3554, 0xf548) };
     public static IReadOnlySet<(ushort Vid, ushort Pid)> ControlOnlyPids { get; } = new HashSet<(ushort, ushort)>
     {
         (0x33e4, 0x5618), (0x33e4, 0x5619), (0x33e4, 0x5219), (0x33e4, 0x5418), (0x33e4, 0x5419), (0x33e4, 0x4718),

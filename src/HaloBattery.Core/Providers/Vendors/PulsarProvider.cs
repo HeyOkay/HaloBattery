@@ -311,7 +311,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                     : key is RevengerCable or RevengerReceiver ? PickRevengerControl(mine, token)
                     : isBitMouse ? BitMouseProtocol.Pick(mine)
                     : vid == 0x373b && AtkHubPids.ContainsKey(pid) ? PickAtkHubControl(mine, token)
-                    : PickCore(mine, token, me5);
+                    : PickCore(mine, token, me5 || Interface1ControlOnlyPids.Contains((vid, pid)));
                 if (d is null) { Note($"[Pulsar] pid={vid:x4}:{pid:x4}: no collection to read among {mine.Length}"); continue; }
                 string? handoffReceiver = null; string cablePath = ""; (long Seen, bool? Handoff) cable = default;
                 if (handoffCable)
