@@ -29,7 +29,29 @@ public sealed partial class MainWindow
             return;
         }
         root.UpdateLayout();
-        var control = SettingsParityControls().FirstOrDefault(item => AutomationProperties.GetName(item) == label ||
+        var controls = SettingsParityControls();
+        if (action == "ring-editor")
+        {
+            var popup = VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot)
+                .Select(p => p.Child).OfType<FrameworkElement>()
+                .Select(p => SettingsParityControls(p).ToArray())
+                .Single(items => items.OfType<ColorSpectrum>().Any());
+            if (labelKey == "HEX")
+            {
+                popup.OfType<TextBox>().Single(box => AutomationProperties.GetName(box) == "HEX").Text = value!.GetValue<string>();
+                return;
+            }
+            if (labelKey == "settings.ring_color_pick")
+            {
+                var wheel = popup.OfType<ColorSpectrum>().Single();
+                // Exercise the same live ColorChanged path without injecting pointer input.
+                for (int hue = 0; hue < 360; hue++)
+                    wheel.HsvColor = new(hue, 1, 1, 1);
+                return;
+            }
+            controls = popup;
+        }
+        var control = controls.FirstOrDefault(item => AutomationProperties.GetName(item) == label ||
             item is Button { Content: string content } && content == label)
             ?? throw new InvalidOperationException("No current control for " + labelKey);
         if (!IsParityControlVisible(control) || control is Control { IsEnabled: false })
@@ -73,14 +95,14 @@ public sealed partial class MainWindow
         return true;
     }
 
-    private IEnumerable<FrameworkElement> SettingsParityControls()
+    private IEnumerable<FrameworkElement> SettingsParityControls(FrameworkElement? popup = null)
     {
         var pending = new Queue<DependencyObject>();
-        pending.Enqueue(root);
+        pending.Enqueue(popup ?? root);
         int visited = 0;
         while (pending.TryDequeue(out var node) && visited++ < 8192)
         {
-            if (node is ComboBox or ToggleButton or Microsoft.UI.Xaml.Controls.Button) yield return (FrameworkElement)node;
+            if (node is ComboBox or ToggleButton or Microsoft.UI.Xaml.Controls.Button || popup is not null && node is (TextBox or ColorSpectrum)) yield return (FrameworkElement)node;
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) pending.Enqueue(VisualTreeHelper.GetChild(node, i));
         }
     }

@@ -374,6 +374,7 @@
     "settings.reset_name": "Reset name",
     "settings.restore": "Restore",
     "settings.ring_classic": "Classic (thicker)",
+    "settings.ring_brightness": "Brightness",
     "settings.ring_color_hint": "Low-battery warnings and charging keep their own colours.",
     "settings.ring_color_pick": "Choose colour",
     "settings.ring_only": "Ring only",
