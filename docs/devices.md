@@ -110,7 +110,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ATK X1 Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 1K receiver | Reported | Verified |  |
 | [ATK X1 Ultimate](protocols.md#atk-x1-ultimate) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [ATK Zero](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 2.4 GHz or 8K receiver; USB cable | Reported | Unverified |  |
-| [Attack Shark G3 Pro / V3 / X1 / X3 / X3 Pro / X6 / X8 Plus / X8 SE / X11 Pro](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified | A level shows once two status frames agree. |
+| [Attack Shark G3 Pro](protocols.md#inphic-and-attack-shark-mice-1d57-receivers) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Attack Shark mouse (USB cable)](protocols.md#xenta-model-codes-and-cables-from-batterytray) | USB cable | Reported | Unverified | Shown as a separate entry. |
 | [Attack Shark R1 / X11 / X3 Max](protocols.md#inphic-and-attack-shark-mice-1d57-receivers) | 2.4 GHz receiver | Reported | Verified |  |
 | [Attack Shark R11 Ultra](protocols.md#attack-shark-r11-ultra) | 8K receiver | Reported | Verified |  |
@@ -119,6 +119,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Attack Shark R5 Ultra (USB cable)](protocols.md#mice-added-from-batterytray-other-brands) | USB cable | Reported | Unverified |  |
 | [Attack Shark R6](protocols.md#mice-added-from-batterytray-other-brands) | 2.4 GHz receiver or USB cable | Reported | Unverified |  |
 | [Attack Shark R8](protocols.md#mice-added-from-batterytray-other-brands) | 2.4 GHz receiver or USB cable | Reported | Unverified |  |
+| [Attack Shark V3 / X1 / X3 / X3 Pro / X6 / X8 Plus / X8 SE / X11 Pro](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified | A level shows once two status frames agree. |
 | [Attack Shark V3 Pro](protocols.md#xenta-model-codes-and-cables-from-batterytray) | 2.4 GHz or 8K receiver | Reported | Unverified | A level shows once two status frames agree. |
 | [Attack Shark V6](protocols.md#xenta-receivers-inphic-in10-max-family-attack-shark-x8-pro-v6-x6-and-io-nova-se) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Attack Shark X11 (USB cable)](protocols.md#xenta-model-codes-and-cables-from-batterytray) | USB cable | Reported | Unverified | Shown as a separate entry. |
