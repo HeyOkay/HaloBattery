@@ -527,6 +527,84 @@ public sealed class SchedulingTests
     }
 
     [Fact]
+    public async Task RefreshRequestedDuringAnActiveReadIsHonouredWhenThatReadCompletes()
+    {
+        var clock = new Clock();
+        var gate = Gate();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int reads = 0;
+        var provider = new Provider("mouse", _ =>
+        {
+            if (Interlocked.Increment(ref reads) > 1) return Task.FromResult<IReadOnlyList<DeviceStatus>>([new("mouse", "Mouse", 40)]);
+            entered.SetResult();
+            return gate.Task;
+        });
+        using var scheduler = new PollingCoordinator([new(provider, Interval: TimeSpan.FromSeconds(60))], clock);
+        Task<PollSnapshot> first = scheduler.PollOnceAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        scheduler.RequestRefresh(); // The receiver arrives after this read enumerated.
+        gate.SetResult([]);
+        Assert.Empty((await first.WaitAsync(TimeSpan.FromSeconds(2))).Statuses);
+        // The clock never advances: only the pending request can admit the second read, once the
+        // first read's lease has retired.
+        for (int i = 0; i < 200 && provider.Calls < 2; i++)
+        {
+            await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            if (provider.Calls < 2) await Task.Delay(10);
+        }
+        Assert.Equal(2, provider.Calls);
+        Assert.Equal(40, Assert.Single(scheduler.Snapshot.Statuses).Level);
+        for (int i = 0; i < 5; i++)
+        {
+            await Task.Delay(10);
+            await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        Assert.Equal(2, provider.Calls); // One extra read per request; the interval applies again.
+        clock.Seconds += 60;
+        await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(3, provider.Calls);
+    }
+
+    [Fact]
+    public async Task RefreshRequestedDuringAFailingReadRetriesOnceAndThenBacksOff()
+    {
+        var clock = new Clock();
+        var gate = Gate();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int reads = 0;
+        var provider = new Provider("mouse", _ =>
+        {
+            if (Interlocked.Increment(ref reads) > 1) throw new IOException("receiver busy");
+            entered.SetResult();
+            return gate.Task;
+        });
+        using var scheduler = new PollingCoordinator([new(provider, Interval: TimeSpan.FromSeconds(60))], clock);
+        Task<PollSnapshot> first = scheduler.PollOnceAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        scheduler.RequestRefresh();
+        gate.SetException(new IOException("receiver gone"));
+        Assert.Single((await first.WaitAsync(TimeSpan.FromSeconds(2))).Errors);
+        for (int i = 0; i < 200 && provider.Calls < 2; i++)
+        {
+            await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            if (provider.Calls < 2) await Task.Delay(10);
+        }
+        Assert.Equal(2, provider.Calls); // The single retry the request asked for.
+        for (int i = 0; i < 5; i++)
+        {
+            await Task.Delay(10);
+            await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        Assert.Equal(2, provider.Calls); // The second failure waits out its backoff.
+        clock.Seconds += 9;
+        await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(2, provider.Calls);
+        clock.Seconds++;
+        await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(3, provider.Calls);
+    }
+
+    [Fact]
     public void ShortModelFragmentsNeverHideUnrelatedDevice()
     {
         DeviceStatus hid = new("hid:x", "Razer", 50, Source: "razer");

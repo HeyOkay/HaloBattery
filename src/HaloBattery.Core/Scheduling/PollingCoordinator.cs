@@ -48,6 +48,11 @@ public sealed class PollingCoordinator : IDisposable
         // turning the provider off or on, RequestRefresh and Resume all set Due = 0, which makes the
         // slot due anyway.
         public List<CancellationToken>? ForceTokens;
+        // RequestRefresh arrived while this slot's read was in flight. That read began before the
+        // hotplug or wake it should observe, and its completion sets the next Due, which used to
+        // discard the request for a whole interval. The completion honours it once with Due = 0;
+        // the next admission clears it, because a read admitted later starts after the request.
+        public bool RefreshPending;
     }
     private sealed class BackgroundSession(CancellationTokenSource cancellation, long epoch, long admissionVersion)
     {
@@ -252,6 +257,7 @@ public sealed class PollingCoordinator : IDisposable
                     continue;
                 }
                 slot.ForceTokens = null;
+                slot.RefreshPending = false;
                 slot.Cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 if (watch && slot.Registration.Provider is IBackgroundDeviceProvider background)
                 {
@@ -363,6 +369,14 @@ public sealed class PollingCoordinator : IDisposable
                     // halo/polling.py: refresh_due = now + (refresh_interval or 0) after each accepted poll.
                     slot.RefreshInterval = refresh;
                     slot.RefreshDue = Now + (refresh ?? 0);
+                }
+                if (slot.RefreshPending)
+                {
+                    // One immediate re-read for the request this read could not have seen. A
+                    // failure keeps its count; only this single retry skips the backoff delay,
+                    // as RequestRefresh does for an idle slot.
+                    slot.RefreshPending = false;
+                    slot.Due = 0;
                 }
             }
         }
@@ -631,6 +645,8 @@ public sealed class PollingCoordinator : IDisposable
         {
             slot.Due = 0;
             slot.Failures = 0; // Explicit refresh/hotplug resets retry delay, not cached health.
+            // An ordinary read still being observed will overwrite Due when it completes.
+            if (slot.Operation is not null && slot.Background is null) slot.RefreshPending = true;
             if (slot.Background is { Accepting: true } && slot.Registration.Provider is IBackgroundDeviceProvider background)
                 SignalRefresh(background);
         }
