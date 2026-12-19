@@ -11,6 +11,7 @@ internal sealed partial class UnifiedTrayHost
     private CancellationTokenSource? uiIdle;
     private readonly UiIdleLifetime uiIdlePolicy=new();
     private bool preparingUiIdle;
+    private readonly UiIdleRetryGate uiIdleRetry=new();
     private int durableUiWork;
     private long lastRemoteOpen;
     private bool shutdownAcknowledgementPending;
@@ -132,15 +133,22 @@ internal sealed partial class UnifiedTrayHost
         {
             // A hide callback runs before its asynchronous save task is assigned.
             await Task.Yield();
-            if(settings is {IsSettingsWindowHidden:true} hidden&&!await hidden.DrainRemoteWindowWritesAsync())
-            {Log("Settings window state could not be saved; retiring without it");ReportHost("ui-idle-window-state-unsaved");}
-            await trayMenu.DrainRemoteRetirementsAsync();
-            if(disposed||exiting||quitRequested||HasVisibleUi||durableUiWork!=0||runtime.WorkPending||settings is {RemoteWorkPending:true})return;
+            Func<Task<bool>>? windowWrites=settings is {IsSettingsWindowHidden:true} hidden?hidden.DrainRemoteWindowWritesAsync:null;
+            if(!await UiIdlePreparation.DrainAsync(windowWrites,trayMenu.DrainRemoteRetirementsAsync,
+                ()=>!(disposed||exiting||quitRequested||HasVisibleUi||durableUiWork!=0||runtime.WorkPending||settings is {RemoteWorkPending:true}),
+                message=>{Log(message);ReportHost("ui-idle-window-state-unsaved");}))return;
+            uiIdleRetry.Reset();
             if(uiIdlePolicy.Refresh() is not {} ticket)return;
             var deadline=new CancellationTokenSource();uiIdle=deadline;
             _=WaitForUiIdleAsync(deadline,ticket);
         }
-        catch(Exception error){Log("UI idle preparation failed "+error);ReportHost("ui-idle-save-error",error.ToString());}
+        catch(Exception error)
+        {
+            Log("UI idle preparation failed "+error);ReportHost("ui-idle-save-error",error.ToString());
+            // The failed command was already reported to the user and has left the pending set, so
+            // staying resident recovers nothing. Ask once more after this pass has unwound.
+            if(uiIdleRetry.TryTake())TryEnqueueUi(()=>{if(!disposed&&!exiting)ReconsiderUiIdle();});
+        }
         finally {preparingUiIdle=false;}
     }
     private async Task WaitForUiIdleAsync(CancellationTokenSource deadline,UiIdleTicket ticket)
