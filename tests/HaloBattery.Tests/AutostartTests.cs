@@ -92,6 +92,49 @@ public sealed class AutostartTests
         Assert.False(start.RefreshEnabled()); Assert.Single(store.Changes);
     }
     [Fact]
+    public void StartupRepairRepointsAnEnabledEntryLeftAtAMovedCopy()
+    {
+        var store = new Store(); store.Values[WindowsAutostart.AppName] = "\"D:\\HB\\HaloBattery.exe\"";
+        var start = new WindowsAutostart(store, @"E:\Tools\HB\HaloBattery.exe", []);
+        Assert.Equal("autostart entry now points at this copy", start.RepairAtStartup());
+        Assert.Equal("\"E:\\Tools\\HB\\HaloBattery.exe\"", store.Values[WindowsAutostart.AppName]);
+        Assert.Null(start.RepairAtStartup()); Assert.Single(store.Changes);
+    }
+    [Fact]
+    public void StartupRepairLeavesDisabledAutostartOffAndNeverRunsFromATemporaryCopy()
+    {
+        var store = new Store();
+        Assert.Null(new WindowsAutostart(store, @"E:\Tools\HB\HaloBattery.exe", []).RepairAtStartup());
+        store.Values[WindowsAutostart.AppName] = "old"; store.Values[WindowsAutostart.LegacyName] = "older";
+        Assert.Null(new WindowsAutostart(store, @"D:\temp\unpacked\HaloBattery.exe", [@"D:\TEMP"]).RepairAtStartup());
+        Assert.Empty(store.Changes);
+    }
+    [Fact]
+    public void StartupRepairRetiresTheLegacyEntryAndPreservesAnExistingCurrentOne()
+    {
+        var store = new Store(); store.Values[WindowsAutostart.LegacyName] = "old";
+        var start = new WindowsAutostart(store, @"D:\app\HaloBattery.exe", []);
+        Assert.Equal("autostart entry migrated from BatteryTray", start.RepairAtStartup());
+        Assert.Equal(new[] { "write:HaloBattery", "delete:BatteryTray" }, store.Changes);
+        // halo_battery.pyw: a current entry, including another copy's path, survives the migration pass.
+        store.Values[WindowsAutostart.AppName] = "chosen --option"; store.Values[WindowsAutostart.LegacyName] = "old";
+        Assert.NotNull(start.RepairAtStartup());
+        Assert.Equal("chosen --option", store.Values[WindowsAutostart.AppName]);
+    }
+    [Fact]
+    public void TrayStartupMigratesLegacySettingsBeforeLoadingAndRepairsAutostartForItsOwnProfileOnly()
+    {
+        string source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "HaloBattery.Tray", "Shell", "TrayApplication.cs"));
+        int own = source.IndexOf("bool ownProfile = !options.Demo && !paths.ExplicitProfile;", StringComparison.Ordinal);
+        int migrate = source.IndexOf("ownProfile && paths.AppDataDirectory is { Length: > 0 } && configStore.MigrateLegacyConfig(paths.AppDataDirectory)", StringComparison.Ordinal);
+        int existed = source.IndexOf("profileConfigExisted = File.Exists(paths.ConfigPath);", StringComparison.Ordinal);
+        int load = source.IndexOf("configStore.Load(initializeLanguage: true)", StringComparison.Ordinal);
+        int repair = source.IndexOf("if (ownProfile && autostart.RepairAtStartup() is { } repaired)", StringComparison.Ordinal);
+        Assert.True(own >= 0 && own < migrate && migrate < existed && existed < load && load < repair);
+    }
+    private static string RepositoryRoot([System.Runtime.CompilerServices.CallerFilePath] string source = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", ".."));
+    [Fact]
     public void DisablingPropagatesDenialAndPreservesCurrentValue()
     {
         var store = new Store { DenyDelete = true }; store.Values[WindowsAutostart.AppName] = "chosen";

@@ -85,6 +85,11 @@ public sealed class WindowsAutostart
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
     }
+    /// <summary>The one startup repair halo_battery.pyw main() ran: migrate the legacy entry,
+    /// otherwise refresh an enabled entry that names another copy. Null when nothing changed.</summary>
+    public string? RepairAtStartup() =>
+        MigrateLegacy() ? "autostart entry migrated from " + LegacyName :
+        RefreshEnabled() ? "autostart entry now points at this copy" : null;
     public bool RefreshEnabled()
     {
         if (temporary) return false;
