@@ -14,7 +14,7 @@ public sealed partial class TrayApplication
     {
         "standard" => 16, "large" => 24, _ => 20
     };
-    public string WidgetAnimation => preferences.Text("widget_animation", "focus");
+    public string WidgetAnimation => preferences.Text("widget_animation", ConfigStore.DefaultWidgetAnimation);
     public string[] WidgetDeviceOrder => WidgetOrder.Read(config);
 
     public (IconRenderOptions Options, VerifiedPreviewGlyphData? Custom, bool Animate) WidgetIcon(DeviceStatus device)

@@ -73,7 +73,7 @@ internal sealed partial class UnifiedTrayHost : ITrayPresentation,IDisposable
  }
  private void OnSnapshot() {
   bridge?.RefreshDirectState();
-  if(whatsNewWindow is { IsClosed:false, HasWidgetOffer:true } notes)notes.SyncWidgetMode(WidgetMode);
+  if(whatsNewWindow is { IsClosed:false, HasWidgetOffer:true } notes)notes.SyncWidgetMode(WidgetMode, WidgetAll, WidgetPreviewStyle.FromConfig(runtime.Config));
   if(dayWindow is {IsClosing:false} card && dayKey is { } key && DayModel(key) is { } model)ApplyDay(card,model);
  }
  private void ApplyDay(BatteryDayWindow card,BatteryDayModel model) {

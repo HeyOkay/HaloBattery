@@ -16,6 +16,7 @@ namespace HaloBattery.Core.Config;
 public sealed partial class ConfigStore
 {
     public const int DefaultPollIntervalSeconds = 15;
+    public const string DefaultWidgetAnimation = "trace";
     private const string LegacyAutoUpdateKey = "auto_install_updates";
     private static readonly ConcurrentDictionary<string, object> Gates = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private readonly object gate;
@@ -90,7 +91,7 @@ public sealed partial class ConfigStore
         ["widget_display"] = "one_ring",
         ["widget_size"] = "medium",
         ["widget_caption"] = false,
-        ["widget_animation"] = "focus",
+        ["widget_animation"] = DefaultWidgetAnimation,
         ["widget_order"] = new JsonArray(),
         ["filled_icons"] = false,
         ["quiet_fullscreen"] = true,

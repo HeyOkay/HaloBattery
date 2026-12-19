@@ -68,7 +68,7 @@ public sealed class Phase4ProfileCompatibilityTests : IDisposable
         expected["widget_display"] = "one_ring";
         expected["widget_size"] = "medium";
         expected["widget_caption"] = false;
-        expected["widget_animation"] = "focus";
+        expected["widget_animation"] = "trace";
         expected["widget_order"] = new JsonArray();
         var loaded = Load118();
         Assert.Equal(30, ConfigStore.CreateDefaults().Count);
