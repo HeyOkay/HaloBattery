@@ -4475,10 +4475,29 @@ From `src/drivers/wlmouse.cpp` (model table from WLmouse's
 (65-byte feature report 0, reply `[a1 .. 02 .. 83 <charging> <percent>]`) for the
 Beast X 8K (`36a7:a883` receiver, `a884` cable), Beast X Pro (`a870` / `a871`),
 Beast X Mini (`a885` / `a886`), Beast X Mini Pro cable `a869`, Sword X 8K cable
-`a879` and the unnamed `a866` / `a867`. A cable that answers wins over its
+`a879` and the Beast Miao `a866` / `a867` ([below](#wlmouse-beast-miao)). A cable that answers wins over its
 receiver. BatteryHub notes the Beast X 8K receiver as verified, the Beast X Mini
 Pro cable as tested by an owner (BatteryHub issue #342) and the Beast X Pro cable as
 seen charging; the others are untested there.
+
+### WLmouse Beast Miao
+
+**Connection:** 8K receiver `36a7:a866` ("WLMOUSE MIAO 8K RECEIVER"), cable `36a7:a867`
+("WLMOUSE MIAO"), each on the vendor collection `ffff:0000` of interface 2. WL MOUSE HUB's
+model table (`gm.wlmouse.gg/Config/env-models.json`, entry `BEAST MIAO`: `PIDWireless4K8K`
+`A866`, `PIDWired` `A867`) names the model; the ids came from BatteryHub's table above as
+unnamed ones.
+
+The same [0x83 feature query](#wlmouse-beast-x-and-beast-x-mini-pro) as the other WLmouse
+mice. Halo 1.17 asked every WLmouse receiver; 1.18 limited the query to listed ids, and these
+two weren't listed until 2.1.0 added them, so 1.18-2.0.0 showed nothing.
+
+**Confirmed on hardware** by its owner with the 2.1.0 pre-release
+([#881](https://github.com/HeyOkay/HaloBattery/issues/881#issuecomment-7869237248)): on the
+receiver the level was within 1 % of the WL MOUSE HUB web driver and then equal to it; on the
+cable the icon showed charging within a minute or two. The Diagnostics taken on the cable show
+`00 a1 00 02 02 00 83 01 4a` = 74 %, charging, from `a867`; the receiver's level rests on the
+owner's message.
 
 ### G-Wolves HTX Mini Asym, Fenrir Max Asym and VUK Mini cables (BatteryHub 1.1.4)
 
