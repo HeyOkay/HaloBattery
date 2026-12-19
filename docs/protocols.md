@@ -4490,7 +4490,7 @@ unnamed ones.
 
 The same [0x83 feature query](#wlmouse-beast-x-and-beast-x-mini-pro) as the other WLmouse
 mice. Halo 1.17 asked every WLmouse receiver; 1.18 limited the query to listed ids, and these
-two weren't listed until `pre-release` added them, so 1.18-2.0.0 showed nothing.
+two weren't listed until 2.1.0 added them, so 1.18-2.0.0 showed nothing.
 
 **Confirmed on hardware** by its owner with the 2.1.0 pre-release
 ([#881](https://github.com/HeyOkay/HaloBattery/issues/881#issuecomment-7869237248)): on the
