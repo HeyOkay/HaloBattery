@@ -5320,6 +5320,46 @@ model table. Only the receiver is queried; the Model D 2 PRO cable marks the mou
 as charging, as for the other Glorious models. BatteryHub hardware-tested only the
 Model O Wireless; these ids are untested there.
 
+### Glorious Model I 2 Wireless
+
+**Connection:** 2.4 GHz receiver `093a:821d`, vendor collection `ff00:ff00` on
+interface 1 (Windows report lengths input 8, output 0, feature 0); cable `093a:821a`
+(presence only). Bluetooth (`093a:821b`) uses another layout and is not read.
+
+The receiver can't be asked: the collection has no output or feature report, and
+the mouse answers no battery query. It sends input report 6 by itself, roughly every
+20-40 s while the mouse is in use:
+
+```
+06 FB <percent> <toggle> 00 00 00 00     battery frame, percent 0..100
+06 00 00 00 00 00 00 00                  follows each battery frame (ignored)
+```
+
+[GloriousModelI2Provider](../src/HaloBattery.Core/Providers/Vendors/GloriousModelI2Provider.cs)
+keeps one read-only handle open on that collection and takes the percent from the
+last `06 FB` frame. It never writes. The handle closes when the receiver goes away
+and when no poll has come for 15 minutes (the type turned off). A frame up to 90 s
+old is shown as current; after that the last level is shown greyed (asleep) for
+5 minutes, then the icon goes. Before the first frame after Halo starts there is
+no icon.
+
+`<toggle>` flips between 0 and 1 on consecutive frames. Glorious CORE shows it as
+charging; the sources below say it isn't, and Halo ignores it. On its cable the
+mouse sends no frames at all (from neither the cable nor the receiver), so while
+`093a:821a` is present the last level heard is shown as charging, the same way
+Logitech devices show a charge with no level ("about N% before it was plugged in").
+With a wall charger the PC sees no cable, and the icon goes asleep as above.
+
+Sources (facts only, no code copied): tvollstaedt/glorious-i2-battery
+`1ebd2d5c` README (GPL-2.0; derived from Glorious CORE 2.1.21's
+`MouseI2DeviceHandler` and checked on the mouse, Linux), Krodity/glorious-i2
+`381b15d7` `PROTOCOL.md` "Input reports" (MIT), and BatteryHub
+`src/drivers/glorious_model_i2.cpp` at `2c90c5c0` (GPL-3.0, protocol reference
+only; its device requests list the 8/0/0 report lengths). BatteryHub also lists
+`093a:822d` / `822a` / `824d` / `826d` (Model O 2 / D 2 / O 2 Mini Wireless) on the
+same frame, untested there; Halo leaves them out until an owner's Diagnostics shows
+the same collection. **Unverified** in Halo: no owner has run it yet.
+
 ### ASUS ROG mice on their own receiver
 
 **Connection:** interface 0, vendor page, unnumbered `00 12 07` query:
