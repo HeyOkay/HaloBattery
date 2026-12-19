@@ -58,8 +58,8 @@ not authorize a keyboard query and retain the legacy captured Harpe route.
 
 ## Razer compatibility limits
 
-`1532:0536` is the Barracuda X cable with no output endpoint ([#256](https://github.com/HeyOkay/HaloBattery/issues/256));
-its `0552` receiver has a separate provider. That provider restores local mode
+The Barracuda X receiver `1532:0536` requires both MI_03 collections described in protocols.md.
+The charging cable `0535` is excluded. The `0552` receiver has a separate provider. That provider restores local mode
 when a remote-mode ACK is missing or an exception occurs. BlackShark PA is
 restricted to explicit known IDs and vendor candidates, not headset names.
 BlackShark V3 / V3 Pro retain their separate readers.
