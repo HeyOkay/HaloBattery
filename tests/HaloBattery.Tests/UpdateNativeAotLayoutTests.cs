@@ -1,9 +1,24 @@
+using System.Text.Json;
 using HaloBattery.Core.Updates;
 
 namespace HaloBattery.Tests;
 
 public sealed class UpdateNativeAotLayoutTests
 {
+    [Fact]
+    public void UpdaterAcceptsTheEntireReviewedReleaseLayout()
+    {
+        string path = Path.Combine(ProviderContractTests.FindRepository(), "scripts", "release-artifact-files.json");
+        using var manifest = JsonDocument.Parse(File.ReadAllBytes(path));
+        var files = manifest.RootElement.GetProperty("files").EnumerateArray()
+            .Select(file => file.GetProperty("path").GetString()!).ToArray();
+
+        // The release verifier checks the rebuilt EXE separately from the pinned resources.
+        Assert.Contains("LICENSE-EXCEPTION.txt", files);
+        Assert.All(files.Append("HaloBattery.exe"), relative =>
+            Assert.True(WindowsUpdateInstaller.IsProgramPayloadPath(relative), relative));
+    }
+
     [Theory]
     [InlineData("HaloBattery.UI.pri")]
     [InlineData("HaloBattery.UI/App.xbf")]
@@ -16,6 +31,9 @@ public sealed class UpdateNativeAotLayoutTests
         => Assert.True(WindowsUpdateInstaller.IsProgramPayloadPath(path));
 
     [Theory]
+    [InlineData("LICENSE-EXCEPTION.txt.bak")]
+    [InlineData("LICENSE-EXCEPTION-other.txt")]
+    [InlineData("other/LICENSE-EXCEPTION.txt")]
     [InlineData("RestartAgent.exe")]
     [InlineData("HaloBattery.UI.exe")]
     [InlineData("Assets/second.exe")]

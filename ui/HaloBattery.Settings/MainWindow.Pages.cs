@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HaloBattery.Core.Config;
 using HaloBattery.Core.Rendering;
 using HaloBattery.Settings.Controls;
 using Microsoft.UI.Windowing;
@@ -362,7 +363,7 @@ public sealed partial class MainWindow
         ]);
         p.Children.Add(Card(T("settings.widget_size"), "", size, "maximize-2"));
 
-        var animation = ChoiceFor("widget_animation", "focus", () =>
+        var animation = ChoiceFor("widget_animation", ConfigStore.DefaultWidgetAnimation, () =>
         [
             Pick("trace", T("settings.widget_trace")),
             Pick("rise", T("settings.widget_rise")),

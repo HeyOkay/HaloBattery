@@ -45,7 +45,7 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
             return parts[0].Length<=24 && parts[0].All(c=>char.IsAsciiLetter(c)||c=='-') && name.EndsWith(".dll.mui",StringComparison.OrdinalIgnoreCase);
         }
         if(name.StartsWith("Microsoft.",StringComparison.OrdinalIgnoreCase))return name.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)||name.EndsWith(".winmd",StringComparison.OrdinalIgnoreCase)||name.EndsWith(".pri",StringComparison.OrdinalIgnoreCase);
-        return new[]{"HaloBattery.exe","HaloBattery.pri","HaloBattery.UI.pri","HaloBattery.publish.json","App.xbf","hidapi.dll","hidapi-LICENSE-bsd.txt","libSkiaSharp.dll","libHarfBuzzSharp.dll","CoreMessagingXP.dll","dcompi.dll","dwmcorei.dll","DwmSceneI.dll","marshal.dll","MRM.dll","PushNotificationsLongRunningTask.ProxyStub.dll","WebView2Loader.dll","WinUIEdit.dll","wuceffectsi.dll"}.Contains(name,StringComparer.OrdinalIgnoreCase);
+        return new[]{"HaloBattery.exe","HaloBattery.pri","HaloBattery.UI.pri","HaloBattery.publish.json","App.xbf","hidapi.dll","hidapi-LICENSE-bsd.txt","LICENSE-EXCEPTION.txt","libSkiaSharp.dll","libHarfBuzzSharp.dll","CoreMessagingXP.dll","dcompi.dll","dwmcorei.dll","DwmSceneI.dll","marshal.dll","MRM.dll","PushNotificationsLongRunningTask.ProxyStub.dll","WebView2Loader.dll","WinUIEdit.dll","wuceffectsi.dll"}.Contains(name,StringComparer.OrdinalIgnoreCase);
     }
     internal static string Hash(string path) { using var file=File.OpenRead(path);return Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant(); }
     public UpdateInstallEligibility GetEligibility(UpdateRuntimeContext context)
@@ -223,13 +223,22 @@ function Child([string]$root,[string]$relative) {
  Assert-Path $full
  return $full
 }
-function Hash([string]$path) {return (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()}
+function Hash([string]$path) {
+ # Get-FileHash may be unavailable when the parent inherited another PowerShell version's module path.
+ $sha=[Security.Cryptography.SHA256]::Create()
+ try {
+  $stream=[IO.File]::OpenRead($path)
+  try {return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','').ToLowerInvariant()}
+  finally {$stream.Dispose()}
+ } finally {$sha.Dispose()}
+}
 function Save-State([string]$value,[string]$errorText='') {
  $record.state=$value
  $record | Add-Member -NotePropertyName error -NotePropertyValue $errorText -Force
  $tmp=$journal+'.tmp'
  [IO.File]::WriteAllText($tmp,($record|ConvertTo-Json -Depth 12),(New-Object Text.UTF8Encoding($false)))
- [IO.File]::Replace($tmp,$journal,$null)
+ # Windows PowerShell 5.1 binds $null to an empty backup path for this string parameter.
+ [IO.File]::Replace($tmp,$journal,[NullString]::Value)
 }
 function Check-Cancel {if([IO.File]::Exists($record.cancelPath)){throw 'Update handoff cancelled'}}
 function Move-Retry([string]$from,[string]$to) {

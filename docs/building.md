@@ -142,8 +142,8 @@ The artifact contract remains compatible with 1.18.0:
 
 | Kind | File name |
 | --- | --- |
-| Stable ZIP | `HaloBattery-2.0.0.zip` |
-| Stable installer | `HaloBattery-2.0.0-setup.exe` |
+| Stable ZIP | `HaloBattery-2.1.0.zip` |
+| Stable installer | `HaloBattery-2.1.0-setup.exe` |
 | Pre-release ZIP | `HaloBattery-2.1.0-pre-<7-hex-commit>.zip` |
 | Pre-release installer | `HaloBattery-2.1.0-pre-<7-hex-commit>-setup.exe` |
 | Checksums | `SHA256SUMS.txt`, ASCII `sha256 *filename`, ZIP then installer |
@@ -260,7 +260,7 @@ separate unsigned v2 draft from an explicitly selected source ref:
 ```powershell
 gh workflow run unsigned-release.yml --repo HeyOkay/HaloBattery `
   --ref '<reviewed-source-ref>' `
-  -f tag=v2.0.0 -f confirm_unsigned=UNSIGNED-RELEASE `
+  -f tag=v2.1.0 -f confirm_unsigned=UNSIGNED-RELEASE `
   -f draft=true -f prerelease=false -f enable_attestation=true
 ```
 
