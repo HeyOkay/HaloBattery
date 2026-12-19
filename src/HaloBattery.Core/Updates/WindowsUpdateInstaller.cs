@@ -13,6 +13,8 @@ namespace HaloBattery.Core.Updates;
 public sealed class WindowsUpdateInstaller : IUpdateInstaller
 {
     public const string JournalName=".halobattery-update.json";
+    // Longer than any live helper: it waits 35 s for the application to exit and then swaps files.
+    internal static readonly TimeSpan PendingRecoveryAge=TimeSpan.FromMinutes(5);
     private readonly Func<UpdateCleanupResult,CancellationToken,Task<bool>>? commitCleanup;
     private readonly IInstalledVersionRegistry installedVersions;
     private readonly Func<string?> runningExecutable;
@@ -115,8 +117,9 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
         foreach(string value in new[]{"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",scriptPath,"-Manifest",manifestPath})start.ArgumentList.Add(value);
         Process launchedRunner;
         try { launchedRunner=Process.Start(start)??throw new IOException("Could not start the trusted update helper."); }
-        catch { if(File.Exists(journal)&&File.ReadAllBytes(journal).AsSpan().SequenceEqual(manifest))File.Delete(journal);throw; }
+        catch { RemoveUnstartedJournal(journal,manifest);throw; }
         using var runner=launchedRunner;
+        bool exitedBeforeHandoff=false;
         try
         {
             var deadline=Stopwatch.StartNew();
@@ -124,7 +127,7 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if(File.Exists(ready)&&File.ReadAllText(ready).Trim()==identity)return true;
-                if(runner.HasExited)throw new IOException("Update helper failed before handoff; application remains running.");
+                if(runner.HasExited){exitedBeforeHandoff=true;throw new IOException("Update helper failed before handoff; application remains running.");}
                 await Task.Delay(50,cancellationToken).ConfigureAwait(false);
             }
             throw new IOException("Update helper startup timed out; application remains running.");
@@ -132,8 +135,18 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
         catch
         {
             // Helper owns only this transaction. It observes cancellation before EVERY mutation and never kills the application.
-            File.WriteAllText(cancel,identity,new UTF8Encoding(false));throw;
+            File.WriteAllText(cancel,identity,new UTF8Encoding(false));
+            // A helper that exited without signalling ready never reached a mutation. If it also could not
+            // record a terminal state (a script policy stopped it before it parsed the manifest), the journal
+            // is still this exact manifest; left behind it blocks every later update as "recovery is pending".
+            if(exitedBeforeHandoff)RemoveUnstartedJournal(journal,manifest);
+            throw;
         }
+    }
+    internal static void RemoveUnstartedJournal(string journal,byte[] manifest)
+    {
+        try { if(File.Exists(journal)&&File.ReadAllBytes(journal).AsSpan().SequenceEqual(manifest))File.Delete(journal); }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException) { /* startup recovery retries once the journal is stale */ }
     }
     public async Task CleanupCompletedAsync(UpdateRuntimeContext context,CancellationToken cancellationToken)
     {
@@ -154,7 +167,12 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
             }
             string Read(string key)=>record[key]?.GetValue<string>()??"";
             string state=Read("state");
-            if(state is not ("installed" or "rolled_back" or "failed"))return;
+            // Only the helper moves a journal out of "pending". One that died first (killed, power loss, a
+            // script policy) used to leave it there for good, and eligibility then refused every update.
+            // A young journal may still be a live transaction and is left alone.
+            bool stalePending=state=="pending";
+            if(state is not ("installed" or "rolled_back" or "failed" or "pending"))return;
+            if(stalePending&&!(DateTime.UtcNow-File.GetLastWriteTimeUtc(journal)>=PendingRecoveryAge))return;
             if(!Read("appDirectory").Equals(app,StringComparison.OrdinalIgnoreCase)||!Read("executable").Equals(context.ExecutablePath,StringComparison.OrdinalIgnoreCase))return;
             string expected=Read(state=="installed"?"newExeSha256":"oldExeSha256");
             if(!UpdatePackageClient.ValidDigest(expected)||!Hash(context.ExecutablePath).Equals(expected,StringComparison.OrdinalIgnoreCase))return;
@@ -163,6 +181,14 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
             string attempt=Canonical(Read("attemptDirectory")),staging=Canonical(context.StagingDirectory);
             if(!attempt.StartsWith(DirectoryPrefix(staging),StringComparison.OrdinalIgnoreCase)||!Path.GetFileName(attempt).StartsWith("attempt-",StringComparison.Ordinal))return;
             UpdatePathSafety.RequireNoReparse(backup);UpdatePathSafety.RequireNoReparse(attempt);
+            if(stalePending)
+            {
+                // Stop any helper that is somehow still alive before its next mutation, then hold the
+                // transaction to the "failed" rule below: every target must still be the old file.
+                // A half-swapped installation fails that rule and stays blocked for manual recovery.
+                if(Directory.Exists(attempt))File.WriteAllText(Path.Combine(attempt,"runner.cancel"),Read("id"),new UTF8Encoding(false));
+                state="failed";
+            }
             if(record["files"] is not JsonArray files||files.Count>30000)return;
             var remove=new List<string>();
             foreach(var row in files.OfType<JsonObject>())

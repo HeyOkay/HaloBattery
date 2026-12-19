@@ -337,6 +337,55 @@ public sealed class UpdateParityTests : IDisposable
         fixture.Record["state"]="pending";File.WriteAllText(fixture.Journal,fixture.Record.ToJsonString());File.WriteAllText(fixture.Target,"old");await TestInstaller().CleanupCompletedAsync(fixture.Context,CancellationToken.None);Assert.True(File.Exists(fixture.Journal));Assert.True(File.Exists(fixture.Backup));
     }
     [Fact]
+    public async Task StalePendingTransactionWithEveryTargetStillOldIsRecoveredAsFailed()
+    {
+        var fixture=RecoveryFixture("pending");UpdateCleanupResult? committed=null;
+        string user=Path.Combine(fixture.Context.ApplicationDirectory,"family-photo.png");File.WriteAllText(user,"unique user input");
+        File.SetLastWriteTimeUtc(fixture.Journal,DateTime.UtcNow-WindowsUpdateInstaller.PendingRecoveryAge-TimeSpan.FromMinutes(1));
+        await TestInstaller((result,_)=>{committed=result;return Task.FromResult(true);}).CleanupCompletedAsync(fixture.Context,CancellationToken.None);
+        Assert.False(File.Exists(fixture.Journal));Assert.False(File.Exists(fixture.Backup));Assert.False(File.Exists(fixture.Staged));
+        Assert.Equal("old",File.ReadAllText(fixture.Target));Assert.Equal("unique user input",File.ReadAllText(user));
+        Assert.Equal("failed",committed!.State);
+        // A helper that is somehow still alive stops before its next mutation.
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(fixture.Staged)!)!,"runner.cancel")));
+        Assert.True(TestInstaller().GetEligibility(fixture.Context).Reason!="Previous update cleanup or recovery is pending.");
+    }
+    [Theory]
+    [InlineData("new")]
+    [InlineData(null)]
+    public async Task StalePendingTransactionWithASwappedOrMissingTargetStaysBlocked(string? target)
+    {
+        var fixture=RecoveryFixture("pending");
+        if(target is null)File.Delete(fixture.Target);else File.WriteAllText(fixture.Target,target);
+        File.SetLastWriteTimeUtc(fixture.Journal,DateTime.UtcNow-WindowsUpdateInstaller.PendingRecoveryAge-TimeSpan.FromMinutes(1));
+        await TestInstaller().CleanupCompletedAsync(fixture.Context,CancellationToken.None);
+        Assert.True(File.Exists(fixture.Journal));Assert.Equal("old",File.ReadAllText(fixture.Backup));Assert.Equal("new",File.ReadAllText(fixture.Staged));
+    }
+    [Fact]
+    public async Task PendingTransactionYoungerThanALiveHelperIsNeverTouched()
+    {
+        var fixture=RecoveryFixture("pending");
+        File.SetLastWriteTimeUtc(fixture.Journal,DateTime.UtcNow-WindowsUpdateInstaller.PendingRecoveryAge+TimeSpan.FromMinutes(1));
+        await TestInstaller().CleanupCompletedAsync(fixture.Context,CancellationToken.None);
+        Assert.True(File.Exists(fixture.Journal));Assert.True(File.Exists(fixture.Backup));Assert.True(File.Exists(fixture.Staged));
+        Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(fixture.Staged)!)!,"runner.cancel")));
+        // A journal dated in the future (clock moved back) is not treated as stale either.
+        File.SetLastWriteTimeUtc(fixture.Journal,DateTime.UtcNow+TimeSpan.FromHours(1));
+        await TestInstaller().CleanupCompletedAsync(fixture.Context,CancellationToken.None);
+        Assert.True(File.Exists(fixture.Journal));
+    }
+    [Fact]
+    public void JournalOfAHelperThatNeverStartedIsRemovedOnlyWhileItIsStillTheWrittenManifest()
+    {
+        Directory.CreateDirectory(Path.Combine(root,"app"));string journal=Path.Combine(root,"app",WindowsUpdateInstaller.JournalName);
+        byte[] manifest=Encoding.UTF8.GetBytes("{\"state\":\"pending\"}");
+        WindowsUpdateInstaller.RemoveUnstartedJournal(journal,manifest); // Absent: nothing to do.
+        File.WriteAllBytes(journal,Encoding.UTF8.GetBytes("{\"state\":\"failed\"}"));
+        WindowsUpdateInstaller.RemoveUnstartedJournal(journal,manifest);Assert.True(File.Exists(journal)); // The helper recorded a result.
+        File.WriteAllBytes(journal,manifest);
+        WindowsUpdateInstaller.RemoveUnstartedJournal(journal,manifest);Assert.False(File.Exists(journal));
+    }
+    [Fact]
     public async Task SchedulerStartsCleanupOnceAndDisposeCancelsGraceWithoutNetwork()
     {
         byte[] zip=Zip(("HaloBattery.exe","MZ"));var http=Http(zip);using var client=http.Client;var installer=new FakeInstaller();var owner=new Owner();var service=new ApplicationUpdateService(TestSecurity,Context(),owner.Callbacks,http:client,installer:installer);
