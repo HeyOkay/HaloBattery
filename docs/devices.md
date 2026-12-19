@@ -377,6 +377,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [VXE R1 SE+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Waizowl OGM Pro V2](protocols.md#waizowl-ogm-pro-v2) | 8K receiver; USB cable | Varies | Partial | Charging inferred on cable; unknown on receiver. |
 | [WLmouse Beast G](protocols.md#wlmouse-beast-x-and-beast-x-mini-pro) | 8K receiver; USB cable | Reported | Unverified |  |
+| [WLmouse Beast Miao](protocols.md#wlmouse-beast-miao) | 8K receiver; USB cable | Reported | Verified | Level within 1 % of the WL MOUSE HUB web driver; charging confirmed on the cable. |
 | [WLmouse Beast X / Beast X V2 / Beast X Mini Pro](protocols.md#wlmouse-beast-x-and-beast-x-mini-pro) | 8K or 1K receiver; supported USB cable | Reported | Likely |  |
 | [WLmouse Beast X 8K / Beast X Mini](protocols.md#wlmouse-beast-x-8k-beast-x-pro-and-beast-x-mini-batteryhub-114) | 8K receiver; USB cable | Reported | Unverified | Ported from BatteryHub; also the Sword X 8K and Beast X Mini Pro cables |
 | [WLmouse Beast X Max](protocols.md#wlmouse-beast-x-max) | 8K receiver; USB cable | Reported | Verified |  |
