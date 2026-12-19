@@ -132,7 +132,8 @@ internal sealed partial class UnifiedTrayHost
         {
             // A hide callback runs before its asynchronous save task is assigned.
             await Task.Yield();
-            if(settings is {IsSettingsWindowHidden:true} hidden)await hidden.DrainRemoteWindowWritesAsync();
+            if(settings is {IsSettingsWindowHidden:true} hidden&&!await hidden.DrainRemoteWindowWritesAsync())
+            {Log("Settings window state could not be saved; retiring without it");ReportHost("ui-idle-window-state-unsaved");}
             await trayMenu.DrainRemoteRetirementsAsync();
             if(disposed||exiting||quitRequested||HasVisibleUi||durableUiWork!=0||runtime.WorkPending||settings is {RemoteWorkPending:true})return;
             if(uiIdlePolicy.Refresh() is not {} ticket)return;
