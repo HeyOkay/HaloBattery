@@ -19,6 +19,9 @@ internal interface IUiChildConnection : IAsyncDisposable
     event Action<string>? ResponseWritten;
     Task<JsonObject?> CallAsync(string operation, JsonObject? payload, CancellationToken cancel);
     Task ShutdownAsync();
+    /// <summary>Ends the child's kill-on-close job without waiting. Only for a child that ignored a
+    /// requested shutdown for its whole allowance; DisposeAsync then observes the exit.</summary>
+    void Terminate();
 }
 
 /// <summary>One authenticated companion. Child exit is independent of the permanent tray lifetime.</summary>
@@ -178,7 +181,7 @@ internal sealed partial class UiChildManager : IAsyncDisposable
     {
         if (startingChild is not { } child) return;
         var process = child.Process;
-        await process.WaitForExitAsync(cancel).WaitAsync(timeout, cancel).ConfigureAwait(false);
+        await UiStartingChildRetirement.RunAsync(token => process.WaitForExitAsync(token), child.Terminate, timeout, cancel).ConfigureAwait(false);
         LastExitCode = process.ExitCode; ProcessExited?.Invoke(process.ExitCode);
         child.Dispose(); startingChild = null;
     }
@@ -190,7 +193,19 @@ internal sealed partial class UiChildManager : IAsyncDisposable
         {
             if (connection is { } active)
             {
-                if (active.ProcessId.HasValue) await active.ShutdownAsync().ConfigureAwait(false);
+                if (active.ProcessId.HasValue)
+                {
+                    try { await active.ShutdownAsync().ConfigureAwait(false); }
+                    catch (Exception error) when (error is OperationCanceledException or TimeoutException)
+                    {
+                        // The child ignored shutdown for its whole acknowledgement and exit allowance.
+                        // The tray is the sole config/history writer, so nothing durable lives only in
+                        // the child. Leaving it alive failed Exit with this manager already stopped:
+                        // Settings then never opened again and every further Exit timed out the same way.
+                        TrayTrace.Log("UI child did not exit after shutdown; ending its job: " + error.Message);
+                        active.Terminate();
+                    }
+                }
                 await ReleaseConnectionAsync(active).ConfigureAwait(false);
             }
             await RetireStartingChildAsync(TimeSpan.FromSeconds(25)).ConfigureAwait(false);
@@ -239,6 +254,7 @@ internal sealed class NativeUiChildConnection : IUiChildConnection
             () => peer.DisposeAsync()).ConfigureAwait(false);
         exitCode = process.ExitCode;
     }
+    public void Terminate() => child.Terminate();
     public async ValueTask DisposeAsync()
     {
         if (released) return;
@@ -247,6 +263,21 @@ internal sealed class NativeUiChildConnection : IUiChildConnection
         // an unresponsive child remains intact and is reported to the fallback.
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         exitCode = process.ExitCode; child.Dispose(); released = true;
+    }
+}
+
+internal static class UiStartingChildRetirement
+{
+    // A child that never completed the authenticated pipe handshake accepted no request, so it
+    // has nothing to drain. Waiting on it without ending it made every later open, and Exit,
+    // wait out the same timeout and fail for as long as that process stayed alive.
+    internal static async Task RunAsync(Func<CancellationToken, Task> waitForExit, Action terminate,
+        TimeSpan timeout, CancellationToken cancel = default, TimeSpan? terminationTimeout = null)
+    {
+        try { await waitForExit(cancel).WaitAsync(timeout, cancel).ConfigureAwait(false); return; }
+        catch (TimeoutException) { TrayTrace.Log("UI child never connected and did not exit; ending its job"); }
+        terminate();
+        await waitForExit(cancel).WaitAsync(terminationTimeout ?? TimeSpan.FromSeconds(5), cancel).ConfigureAwait(false);
     }
 }
 

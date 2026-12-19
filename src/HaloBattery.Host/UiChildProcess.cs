@@ -86,6 +86,9 @@ internal sealed class UiChildProcess : IDisposable
     internal static string CommandLine(string executable, IReadOnlyList<string> arguments) =>
         string.Join(" ", new[] { QuoteArgument(executable) }.Concat(arguments.Select(QuoteArgument)));
 
+    /// <summary>Closes the kill-on-close job: the child and anything it started end now. The
+    /// Process object stays usable so the caller can still observe the exit code.</summary>
+    internal void Terminate() => job.Dispose();
     public void Dispose() { Process.Dispose(); job.Dispose(); }
 
     [StructLayout(LayoutKind.Sequential)]
