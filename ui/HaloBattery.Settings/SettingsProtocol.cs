@@ -23,12 +23,16 @@ public sealed class UiState
     public Dictionary<string,JsonElement> Settings { get; set; } = new();
     public bool Autostart { get; set; }
     public bool IconLightTaskbar { get; set; }
+    // The ring colour the tray resolved for the Settings previews; an accent change alters only this (#590 review).
+    public HaloBattery.Core.Rendering.RingColor Ring { get; set; }
     public List<DeviceState> Devices { get; set; } = new();
     public List<ProviderState> Providers { get; set; } = new();
     public UiOptions Options { get; set; } = new();
     public UpdateState Update { get; set; } = new();
+    // Keep the persisted "icons" page ID and deep links stable.
+    internal static string PageLabel(string id) => id == "icons" ? "settings.appearance" : "settings." + id;
     public IReadOnlyList<UiPage> Pages => PageIds.Select(id => new UiPage(id,
-        Labels.GetValueOrDefault("settings."+id, id))).ToArray();
+        Labels.GetValueOrDefault(PageLabel(id), id))).ToArray();
     public static readonly string[] PageIds = { "general", "devices", "icons", "notifications", "advanced", "about" };
     public static UiState Empty => new();
 }
@@ -74,6 +78,7 @@ public sealed class UiOptions
     public List<UiOption> Pictograms { get; set; } = new();
     public List<UiOption> Brands { get; set; } = new();
     public List<UiOption> IconThemes { get; set; } = new();
+    public List<UiOption> RingColors { get; set; } = new();
 }
 public sealed class UpdateState
 {

@@ -69,6 +69,11 @@ public sealed class CompXProtocol(IGenericHidReportCaps? caps = null)
     /// <summary>compx.set_output_query: the power reply, or null when the transport has no
     /// SET_REPORT path, the open or the SET_REPORT is refused, or nothing answers.</summary>
     public static byte[]? SetOutputQuery(HaloBattery.Core.Transport.IHidTransport transport, byte[] path, int timeoutMs = SetReportTimeoutMs, CancellationToken token = default)
+        => SetOutputQuery(transport, path, MakeRequest(), timeoutMs, token);
+
+    // Use the same channel and deadline for a model query, ignoring unrelated replies.
+    internal static byte[]? SetOutputQuery(HaloBattery.Core.Transport.IHidTransport transport, byte[] path, byte[] request,
+        int timeoutMs = SetReportTimeoutMs, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(transport); token.ThrowIfCancellationRequested();
         HaloBattery.Core.Transport.IHidOutputReportChannel? channel;
@@ -77,12 +82,12 @@ public sealed class CompXProtocol(IGenericHidReportCaps? caps = null)
         if (channel is null) return null;
         try
         {
-            if (!channel.SetOutputReport(MakeRequest())) return null;
+            if (!channel.SetOutputReport(request)) return null;
             for (int attempt = 0; attempt < SetReportAttempts; attempt++)
             {
                 token.ThrowIfCancellationRequested();
                 byte[] data = channel.Read(PayloadLength, attempt == 0 ? timeoutMs : SetReportLaterTimeoutMs);
-                if (data.Length >= 2 && data[0] == Header && data[1] == PowerCommand) return data;
+                if (data.Length >= 2 && data[0] == Header && data[1] == request[1]) return data;
             }
             return null;
         }

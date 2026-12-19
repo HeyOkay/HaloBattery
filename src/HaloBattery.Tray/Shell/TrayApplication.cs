@@ -14,6 +14,7 @@ using HaloBattery.Core.Providers;
 using HaloBattery.Core.Providers.Vendors;
 using HaloBattery.Core.Rendering;
 using HaloBattery.Core.Scheduling;
+using HaloBattery.Core.Transport;
 using HaloBattery.Tray.Notifications;
 using HaloBattery.Tray.Lifecycle;
 using Windows.Win32;
@@ -24,13 +25,23 @@ namespace HaloBattery.Tray.Shell;
 
 public sealed record TrayOptions(bool Demo, string? ProfileDirectory = null, int? RunForSeconds = null, bool NoAnimation = false, string? ReportPath = null, bool Verbose = false, bool UiSmoke = false)
 {
+    public bool TaskbarWidget { get; init; }
+    public int WidgetSizeDip { get; init; } = 20;
+    public bool WidgetSizeSpecified { get; init; }
+    public int? WidgetDemoCount { get; init; }
+    public bool WidgetParity { get; init; }
+
     public static TrayOptions Parse(string[] args)
     {
         bool demo = false, noAnimation = false, verbose = false, uiSmoke = false; string? profile = null, report = null; int? duration = null;
+        bool widget = false, parity = false;
+        int? widgetSize = null, widgetDemo = null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < args.Length; i++)
         {
-            string key = args[i];
+            string argument = args[i];
+            string key = argument.StartsWith("--widget-size=", StringComparison.Ordinal) ? "--widget-size" :
+                argument.StartsWith("--widget-demo=", StringComparison.Ordinal) ? "--widget-demo" : argument;
             if (!seen.Add(key)) throw new ArgumentException("Duplicate argument: " + key);
             string Value()
             {
@@ -39,6 +50,23 @@ public sealed record TrayOptions(bool Demo, string? ProfileDirectory = null, int
             }
             switch (key)
             {
+                case "--taskbar-widget": widget = true; break;
+                case "--widget-size":
+                    widgetSize = argument switch
+                    {
+                        "--widget-size=standard" => 16,
+                        "--widget-size=medium" => 20,
+                        "--widget-size=large" => 24,
+                        _ => throw new ArgumentException("Use --widget-size=standard|medium|large.")
+                    };
+                    break;
+                case "--widget-demo":
+                    if (argument == key) widgetDemo = 4;
+                    else if (argument == "--widget-demo=parity") { widgetDemo = 4; parity = true; }
+                    else if (int.TryParse(argument.AsSpan(key.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out int count)
+                        && count is >= 0 and <= DemoProvider.MaxWidgetDevices) widgetDemo = count;
+                    else throw new ArgumentException($"--widget-demo count must be 0..{DemoProvider.MaxWidgetDevices}.");
+                    break;
                 case "--demo-tray": demo = true; break;
                 case "--verbose": verbose=true;break;
                 case "--demo-ui-smoke": uiSmoke=true;break;
@@ -52,30 +80,90 @@ public sealed record TrayOptions(bool Demo, string? ProfileDirectory = null, int
                 default: throw new ArgumentException("Unknown tray argument: " + key);
             }
         }
-        if (report is not null && (!demo || duration is null)) throw new ArgumentException("--report requires --demo-tray and --run-for.");
+        if (!widget && (widgetSize.HasValue || widgetDemo.HasValue))
+            throw new ArgumentException("Widget options require --taskbar-widget.");
+        if (widget && uiSmoke) throw new ArgumentException("Tray UI smoke requires individual device icons.");
+        demo |= widgetDemo.HasValue;
+        if (widget) profile ??= Path.Combine(AppContext.BaseDirectory, demo ? "OneRingDemoProfile" : "OneRingProfile");
+        if (report is not null && (!demo || duration is null)) throw new ArgumentException("--report requires demo mode and --run-for.");
         if(uiSmoke && (!demo || report is null))throw new ArgumentException("UI smoke requires --demo-tray --report.");
-        return new(demo, profile, duration, noAnimation, report, verbose, uiSmoke);
+        return new(demo, profile, duration, noAnimation, report, verbose, uiSmoke)
+        {
+            TaskbarWidget = widget, WidgetSizeDip = widgetSize ?? (parity ? 16 : 20),
+            WidgetDemoCount = widgetDemo, WidgetParity = parity, WidgetSizeSpecified = widgetSize.HasValue
+        };
     }
 }
 
-internal sealed class DemoProvider : IDeviceProvider
+internal sealed class DemoProvider(int? widgetCount = null, bool parity = false) : IDeviceProvider
 {
+    internal const int MaxWidgetDevices = 12;
+    internal IReadOnlyList<DeviceStatus> Devices { get; } = parity ?
+    [
+        new("demo:mouse", "MX Master 3S", 29, Kind: "mouse"),
+        new("demo:keyboard", "MX Keys Mini", 57, Kind: "keyboard"),
+        new("demo:headset", "WH-1000XM5", 18, Kind: "headset"),
+        new("demo:gamepad", "Xbox Wireless Controller", 100, Kind: "gamepad"),
+    ] : widgetCount is int count ? WidgetSample(count) :
+    [
+        new("demo:mouse", "Demo mouse", 72, Kind: "mouse"),
+        new("demo:headset", "Demo headset", 8, Kind: "headset"),
+        new("demo:keyboard", "Demo keyboard", 46, Charging: true, Kind: "keyboard"),
+    ];
+
+    private static DeviceStatus[] WidgetSample(int count)
+    {
+        DeviceStatus[] sample =
+        [
+            new("demo:mouse", "MX Master 3S", 76, Kind: "mouse"),
+            new("demo:keyboard", "MX Keys Mini", 42, Charging: true, Kind: "keyboard"),
+            new("demo:headset", "WH-1000XM5", 14, Kind: "headset"),
+            new("demo:gamepad", "Xbox Wireless Controller", 58, Kind: "gamepad"),
+            new("demo:phone", "Pixel 9", 91, Kind: "phone"),
+            new("demo:watch", "Galaxy Watch", 34, Kind: "watch"),
+            new("demo:speaker", "JBL Flip 6", 100, Full: true, Kind: "speaker"),
+            new("demo:earbuds", "Galaxy Buds", 63, Kind: "headset"),
+            new("demo:microphone", "Wireless Mic", 28, Kind: "microphone"),
+            new("demo:trackball", "MX Ergo", 5, Kind: "mouse"),
+            new("demo:tracker", "SmartTag", 80, Kind: "tracker", ChargingKnown: false),
+            new("demo:controller", "DualSense", 22, Kind: "gamepad"),
+        ];
+        return sample[..count];
+    }
+
+    internal void SeedDayHistory(DayHistory history, double now)
+    {
+        foreach (var device in Devices)
+        {
+            if (device.Level is not int level) continue;
+            for (int i = 36; i >= 0; i--)
+            {
+                int sample = Math.Clamp(level + (device.Charging ? -1 : 1) * i / 4, 0, 100);
+                history.Record(device.Key, sample, device.Charging, device.Online || i > 0, now - i * 300,
+                    device.ChargingKnown, device.Asleep && i == 0);
+            }
+        }
+    }
+
     public string Name => "demo";
     public IReadOnlyList<string> Diagnostics => ["Synthetic: no native devices opened."];
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult<IReadOnlyList<DeviceStatus>>([
-            new("demo:mouse", "Demo mouse", 72, Kind: "mouse"),
-            new("demo:headset", "Demo headset", 8, Kind: "headset"),
-            new("demo:keyboard", "Demo keyboard", 46, Charging: true, Kind: "keyboard"),
-        ]);
+        return Task.FromResult(Devices);
     }
 }
 
 /// <summary>Native in-process tray runtime. All visible surfaces are supplied by the unified WinUI host.</summary>
 public sealed partial class TrayApplication : IDisposable
 {
+    // A diagnostic report from a synthetic widget must not enumerate the user's real HID devices.
+    private sealed class DemoInventory : IHidTransport
+    {
+        public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0) => [];
+        public IHidDevice OpenPath(byte[] path) => throw new NotSupportedException();
+    }
+
     private const string PlaceholderKey = "halobattery:idle";
     private readonly TrayOptions options;
     private readonly AppPaths paths;
@@ -128,6 +216,8 @@ public sealed partial class TrayApplication : IDisposable
     public AppPaths Paths => paths;
     public JsonObject Config => (JsonObject)config.DeepClone();
     public IReadOnlyList<DeviceStatus> Devices => polling.Snapshot.Statuses;
+    // Owner-thread snapshot after filtering disabled providers, hidden devices and retained offline states.
+    public IReadOnlyList<DeviceStatus> WidgetDevices { get; private set; } = [];
     public bool LightTaskbar => lightTaskbar;
     public bool Demo => options.Demo;
     public int RetainedTrayHIcons => icons.FrameStats.RetainedHIcons;
@@ -136,7 +226,7 @@ public sealed partial class TrayApplication : IDisposable
     public uint FullscreenQueryThreadId => icons.FullscreenQueryThreadId;
     public long UiEnqueueOwnerCount => icons.UiEnqueueOwnerCount;
     public uint UiEnqueueOwnerThreadId => icons.UiEnqueueOwnerThreadId;
-    public bool AutostartEnabled => autostart.Enabled;
+    public bool AutostartEnabled => !options.TaskbarWidget && autostart.Enabled;
     public DeviceStatus? FindTrayDevice(string key) => statuses.GetValueOrDefault(key);
     public string DeviceName(DeviceStatus status) => DisplayName(status);
     public BatteryDayData? DayCard(string key, bool light)
@@ -152,6 +242,13 @@ public sealed partial class TrayApplication : IDisposable
         SetDeviceSetting("names",key,normalized==device.Name?null:JsonValue.Create(normalized));
     }
     public string EstimatedTime(DeviceStatus status) => history.SecondsLeft(status.Key,status.Level) is double seconds ? localizer.FormatLeft(seconds,Language) : "";
+
+    public string TooltipFor(DeviceStatus? status)
+    {
+        if (status is null || status.Key == PlaceholderKey) return Tr("menu.no_devices");
+        string left = Flag("time_left", true) && TrayTooltipCache.UsesEta(status) ? EstimatedTime(status) : "";
+        return tooltipCache.Get(localizer, status, DisplayName(status), left, Language);
+    }
     public IconRenderOptions PreviewOptions(string? key, int size = 16)
     {
         var device = Devices.FirstOrDefault(d => d.Key == key) ?? Devices.FirstOrDefault()
@@ -206,24 +303,39 @@ public sealed partial class TrayApplication : IDisposable
         });
         if (options.Demo)
             paths = paths with { DataDirectory = options.ProfileDirectory ?? Path.Combine(Path.GetTempPath(), "HaloBattery-Demo", Environment.ProcessId.ToString(CultureInfo.InvariantCulture)) };
-        diagnosticsWriter = new(paths.DiagnosticsPath, paths.LogPath);
+        diagnosticsWriter = new(paths.DiagnosticsPath, paths.LogPath,
+            options.TaskbarWidget && options.Demo ? new DemoInventory() : null);
         profileConfigExisted = File.Exists(paths.ConfigPath);
         if (!options.Demo) Directory.CreateDirectory(paths.DataDirectory);
         configStore = new(paths.ConfigPath, () => !options.Demo && !disposed);
         config = options.Demo ? ConfigStore.CreateDefaults() : configStore.Load(initializeLanguage: true);
+        // --demo-tray exercises individual notification icons even though
+        // new user profiles now start with the taskbar widget.
+        if (options.Demo && !options.TaskbarWidget) config["display_mode"] = "tray";
+        if (options.TaskbarWidget)
+        {
+            if (options.Demo && options.WidgetDemoCount.HasValue)
+            {
+                demoWidgetStore = new(Path.Combine(paths.DataDirectory, "widget-demo.json"), () => !disposed);
+                var saved = demoWidgetStore.Load();
+                foreach (string field in DemoWidgetFields) config[field] = saved[field]?.DeepClone();
+            }
+            config["display_mode"] = "widget";
+            if (options.WidgetSizeSpecified || options.WidgetParity)
+                config["widget_size"] = options.WidgetSizeDip switch { 16 => "standard", 24 => "large", _ => "medium" };
+        }
+        if (options.WidgetParity) config["low"] = 10;
         if (options.NoAnimation) config["animation"] = false;
         preferences = new(config);
+        RefreshAccent();
         pollingSettings.Configure(config);
         selectedIcons = new(renderer,paths.DataDirectory,Path.Combine(AppContext.BaseDirectory,"Assets","IconifyRegistry"));
         history = new(options.Demo ? null : paths.HistoryPath, canWrite: () => !options.Demo && !disposed);
         if (!options.Demo) history.Load();
         dayHistory=new(options.Demo?null:paths.DayHistoryPath,canWrite:()=>!options.Demo&&!disposed);
-        if(!options.Demo)dayHistory.Load(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d);
-        else {
-            double now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d;
-            foreach(var device in new DemoProvider().PollAsync().GetAwaiter().GetResult())
-                for(int i=36;i>=0;i--)dayHistory.Record(device.Key,Math.Clamp(device.Level!.Value+(device.Charging?-1:1)*i/4,0,100),device.Charging,true,now-i*300);
-        }
+        var demoProvider = options.Demo ? new DemoProvider(options.WidgetDemoCount, options.WidgetParity) : null;
+        if (demoProvider is null) dayHistory.Load(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d);
+        else demoProvider.SeedDayHistory(dayHistory, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d);
         autostart = new(new RegistryAutostartStore(), Environment.ProcessPath!, profileDirectory: options.ProfileDirectory);
         pixels = SupportedPixels(NativeTrayShell.TrayPixels());
         themeMonitor = new(mode => themeDetector.Detect(mode, NativeTrayShell.LightTaskbar()),
@@ -249,7 +361,7 @@ public sealed partial class TrayApplication : IDisposable
             catch (Exception error) { Log(error); }
         });
         var interval = TimeSpan.FromSeconds(Integer("interval", ConfigStore.DefaultPollIntervalSeconds));
-        if (options.Demo) registrations.Add(new(new DemoProvider(), TimeSpan.FromSeconds(60)));
+        if (demoProvider is not null) registrations.Add(new(demoProvider, TimeSpan.FromSeconds(60)));
         else
         {
             foreach (var provider in ProviderRegistry.Create(new()
@@ -267,26 +379,27 @@ public sealed partial class TrayApplication : IDisposable
         // enqueue here.
         polling = new(registrations, log: line => presentation.Dispatch(() => { if (!disposed) LogInfo(line); }));
         ApplyInitialProviderPreferences();
-        InitializeUpdateService(allowUpdateInstall);
+        if (!options.TaskbarWidget) InitializeUpdateService(allowUpdateInstall);
         polling.Updated += QueueSnapshot;
         window.Error += error => presentation.Dispatch(() => Log(error));
         window.Message += (message, wParam, lParam) =>
         {
             Interlocked.Increment(ref Diagnostics.TrayRuntimeMetrics.UiMessageDispatches);
-            // Preserve the Shell event's time, not the later XAML-dispatch time:
-            // paired releases/SELECT and double-click classification depend on it.
-            int nativeMessageTime = GetMessageTime();
-            presentation.Dispatch(() => OnMessage(message, wParam, lParam, nativeMessageTime));
+            // Explorer may send callbacks synchronously. GetMessageTime then refers
+            // to the last dequeued message and can stay unchanged for seconds.
+            // Timestamp receipt on the tray thread before UI dispatch can stall.
+            long receivedAt = Environment.TickCount64;
+            presentation.Dispatch(() => OnMessage(message, wParam, lParam, receivedAt));
         };
         window.Maintenance += () =>
         {
             if (Interlocked.CompareExchange(ref maintenanceQueued, 1, 0) != 0) return;
             presentation.Dispatch(() => { try { Tick(); } finally { Volatile.Write(ref maintenanceQueued, 0); } });
         };
-        if (options.Demo)
-            foreach (var status in new DemoProvider().PollAsync().GetAwaiter().GetResult()) statuses[status.Key] = status;
+        if (demoProvider is not null)
+            foreach (var status in demoProvider.Devices) statuses[status.Key] = status;
         Draw();
-        if(options.Demo)
+        if (options.Demo && !options.TaskbarWidget)
         {
             var metrics=NativeTrayShell.TaskbarMetrics();
             using var diagnosticIcon=renderer.RenderHIcon(preferences.RenderOptions(statuses.Values.First(),pixels,lightTaskbar,0));
@@ -306,7 +419,7 @@ public sealed partial class TrayApplication : IDisposable
     private string Language => preferences.Text("language", "en");
     private string Tr(string key) => localizer.Translate(key, Language);
     private string DisplayName(DeviceStatus status) => preferences.Name(status);
-    private int LowFor(DeviceStatus status) => preferences.Low(status);
+    public int LowFor(DeviceStatus status) => preferences.Low(status);
     private bool DetectTheme() => themeMonitor.ReadNow(preferences.Text("icon_theme", "auto"));
     private void UpdateTimer()
     {
@@ -383,7 +496,7 @@ public sealed partial class TrayApplication : IDisposable
             if (snapshot.FreshKeys.Contains(status.Key) && !status.PollingStale && !status.PollingPaused)
             {
                 history.Record(status.Key, status.Level, status.Charging, status.Online, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d, status.IsCoarseReading);
-                freshStatuses.Add(status);
+                if (!options.TaskbarWidget) freshStatuses.Add(status);
             }
             else if (status.PollingStale || status.PollingPaused || !status.Online) notifications.BreakChargeContinuity(status.Key);
         }
@@ -406,8 +519,40 @@ public sealed partial class TrayApplication : IDisposable
         TrySaveHistory();
         SnapshotChanged?.Invoke();
     }
+    private (IconRenderOptions Options, string? Asset, bool Animate) ResolveIcon(DeviceStatus status, int size)
+    {
+        var icon = preferences.RenderOptions(status, size, lightTaskbar, 0);
+        string? asset = SelectedAsset(status.Key, icon);
+        if (asset is not null) icon = icon with { RingOnly = false };
+        bool animate = icon.Charging && icon.Online && !status.Full && Flag("animation", true);
+        return (icon, asset, animate);
+    }
+
+    private bool showingWidget;
     private void Draw(bool force = false)
     {
+        if (showingWidget != WidgetEnabled)
+        {
+            showingWidget = WidgetEnabled;
+            clicks.Reset();
+            foreach (var entry in icons.Entries.ToArray()) icons.Remove(entry.Key);
+            rendered.Clear();
+            renderedSelections.Clear();
+            animatedStates.Clear();
+            WidgetDevices = [];
+            force = true;
+        }
+        if (showingWidget)
+        {
+            // The widget owns device visuals. Explorer receives only a static application entry.
+            WidgetDevices = statuses.Values.ToArray();
+            if (force || icons.RegisteredCount == 0)
+            {
+                try { icons.UpdateApplicationIcon(PlaceholderKey); }
+                catch (Exception error) { Log(error); }
+            }
+            return;
+        }
         var wanted = statuses.Count == 0 ? new[] { new DeviceStatus(PlaceholderKey, Tr("menu.no_devices"), Online: false) } : statuses.Values.ToArray();
         foreach (var entry in icons.Entries.Where(e => !wanted.Any(s => s.Key == e.Key)).ToArray())
         { icons.Remove(entry.Key); tooltipCache.Remove(entry.Key); rendered.Remove(entry.Key); renderedSelections.Remove(entry.Key); animatedStates.Remove(entry.Key); }
@@ -416,14 +561,9 @@ public sealed partial class TrayApplication : IDisposable
         {
             try
             {
-                var renderOptions = preferences.RenderOptions(status, pixels, lightTaskbar, 0);
-                string? selectedAsset = SelectedAsset(status.Key,renderOptions);
-                if(selectedAsset is not null)renderOptions=renderOptions with {RingOnly=false};
-                string left = Flag("time_left", true) && TrayTooltipCache.UsesEta(status) && history.SecondsLeft(status.Key, status.Level) is double seconds ? localizer.FormatLeft(seconds, Language) : "";
-                string tooltip = status.Key == PlaceholderKey ? Tr("menu.no_devices") : tooltipCache.Get(localizer,status,DisplayName(status),left,Language);
+                var (renderOptions, selectedAsset, animate) = ResolveIcon(status, pixels);
+                string tooltip = TooltipFor(status);
                 var desired = (renderOptions, tooltip);
-                // icon_render_state (#569): a fully charged device shows a steady ring.
-                bool animate = renderOptions.Charging && renderOptions.Online && !status.Full && Flag("animation", true);
                 if(selectedAsset is not null && animate)activeCustom.Add((selectedAsset,renderOptions));
                 if (!force && rendered.TryGetValue(status.Key, out var previous) && previous == desired && renderedSelections.GetValueOrDefault(status.Key)==(selectedAsset??"")) continue;
                 if (animate)
@@ -458,7 +598,7 @@ public sealed partial class TrayApplication : IDisposable
         var view=new TrayDeviceView(key,DisplayName(status),localizer.DeviceState(status,language:Language),status.Level,status.Charging,status.Online,DevicePresentationKind.Automatic(status));
         if(IconRectangle(entry) is {} anchor)presentation.ShowFlyout(view,anchor);
     }
-    private void OnMessage(uint message, nuint wParam, nint lParam, int nativeMessageTime)
+    private void OnMessage(uint message, nuint wParam, nint lParam, long receivedAt)
     {
         if(disposed)return;
         switch (DeviceEvents.Classify(message, wParam))
@@ -487,9 +627,12 @@ public sealed partial class TrayApplication : IDisposable
             if (icons.Find(id) is not { } entry) { Diagnostics.TrayTrace.Log("unknown tray callback identity");return; }
             var status = statuses.GetValueOrDefault(entry.Key) ?? new(entry.Key, Tr("menu.no_devices"), Online:false);
             var view = new TrayDeviceView(entry.Key, DisplayName(status), localizer.DeviceState(status, language:Language), status.Level, status.Charging, status.Online, DevicePresentationKind.Automatic(status));
-            long eventTime=TrayClickPolicy.UnwrapMessageTime(nativeMessageTime,Environment.TickCount64);
-            var click=clicks.Handle(entry.Key,action,eventTime,GetDoubleClickTime());
-            if(action is 0x007b) {if(IconRectangle(entry) is { } menuAnchor)presentation.ShowContextMenu(view,menuAnchor);return;}
+            var click=clicks.Handle(entry.Key,action,receivedAt,GetDoubleClickTime());
+            if (action is 0x007b || WidgetEnabled && click == TrayClickAction.Flyout)
+            {
+                if (IconRectangle(entry) is { } menuAnchor) presentation.ShowContextMenu(view, menuAnchor);
+                return;
+            }
             if(click==TrayClickAction.Settings)
             {
                 Diagnostics.TrayTrace.Log("WM_LBUTTONDBLCLK/double-release -> Settings "+entry.Key);presentation.ShowSettings(view);
@@ -505,7 +648,7 @@ public sealed partial class TrayApplication : IDisposable
         diagnosticsLifecycleEvents++;
         switch (lifecyclePolicy.Signal(signal))
         {
-            case TrayLifecycleAction.Redraw: RefreshVisuals(); break;
+            case TrayLifecycleAction.Redraw: if (RefreshAccent()) ApplyAccentChange(); RefreshVisuals(); break;
             case TrayLifecycleAction.DevicesChanged: RequestRefresh(); break;
             case TrayLifecycleAction.Suspend: suspended=true; polling.Suspend(); notifications.ResetContinuity(); TrySaveHistory(true); UpdateTimer(); break;
             case TrayLifecycleAction.Resume: suspended=false; polling.Resume(); RequestRefresh(); notifications.ResetContinuity(); RefreshVisuals(); UpdateTimer(); break;
@@ -590,7 +733,6 @@ public sealed partial class TrayApplication : IDisposable
         Diagnostics.TrayTrace.Log($"anchor unavailable id={entry.Id} hr=0x{hr:x}; no guessed cursor fallback");return null;
     }
     [System.Runtime.InteropServices.DllImport("user32.dll")]private static extern uint GetDoubleClickTime();
-    [System.Runtime.InteropServices.DllImport("user32.dll")]private static extern int GetMessageTime();
     [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="IsWindowVisible")]private static extern bool NativeIsWindowVisible(nint window);
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]private struct NativeRect {public int Left,Top,Right,Bottom;}
     [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="GetWindowRect")]private static extern bool NativeGetWindowRect(nint window,out NativeRect rectangle);
@@ -611,6 +753,7 @@ public sealed partial class TrayApplication : IDisposable
     }
     public void SetAutostart(bool enabled)
     {
+        if (options.TaskbarWidget) throw new InvalidOperationException("Autostart is disabled in taskbar widget mode.");
         if (options.Demo) throw new InvalidOperationException("Autostart is disabled in demo.");
         if (!autostart.SetEnabled(enabled)) throw new IOException("Autostart requires a permanent application folder.");
         SnapshotChanged?.Invoke();
@@ -627,12 +770,13 @@ public sealed partial class TrayApplication : IDisposable
         // This method is dispatched by the tray/Settings UI. Capture those owned
         // values here; the worker never touches config, statuses or UI services.
         var snapshot = polling.Snapshot;
-        var theme = new[] { $"taskbar icons: {pixels} physical pixels", $"Windows taskbar theme: {(NativeTrayShell.LightTaskbar() ? "light" : "dark")}" };
+        var theme = new[] { $"taskbar icons: {pixels} physical pixels", $"Windows taskbar theme: {(NativeTrayShell.LightTaskbar() ? "light" : "dark")}" }
+            .Concat(themeDetector.Report()).ToArray();
         var context = new DiagnosticsContext
         {
             Version = HaloBattery.Core.Metadata.ApplicationVersion.Current, Timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
             Results = statuses.Values.ToArray(), DataFolder = paths.DataDirectory, Portable = paths.Portable,
-            Settings = config, HistoryLines = history.Report(), LightTaskbar = lightTaskbar,
+            Settings = config, HistoryLines = history.Report(), LightTaskbar = lightTaskbar, WindowsAccent = preferences.WindowsAccent,
             FullScreenAppRunning = userState.FullscreenAppRunning(), HeldNotifications = notifications.HeldCount,
             DisabledProviders = preferences.Disabled, StatusPath = paths.StatusPath,
             WindowEvents = new(diagnosticsLifecycleRunning, diagnosticsLifecycleEvents), ThemeReport = () => theme,

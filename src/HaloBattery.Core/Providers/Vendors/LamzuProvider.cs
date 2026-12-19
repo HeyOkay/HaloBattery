@@ -13,7 +13,14 @@ public sealed class LamzuProvider(IHidTransport transport, IClock? clock = null)
 {
     public const ushort VendorId = 0x373e, Dongle = 0x001e, Wired = 0x001c;
     public const string ModelName = "LAMZU Maya X";
-    public static IReadOnlyDictionary<ushort, string> Pids { get; } = new Dictionary<ushort, string> { [Dongle] = "dongle", [Wired] = "cable" };
+    // BatteryHub 1.1.4 src/drivers/lamzu.cpp ModelName @ 1f964ae1 (krisgfx9/Wireless-Device-Battery-
+    // Monitor, GPL-3.0; clean-room port, protocol reference only; ids from lamzu.net
+    // Config/env-models.json, untested there): the Maya X's other receiver 001D and the Maya X V2
+    // receiver 0016 answer the same Aurora 0x83 feature query.
+    public const ushort MayaXDongle2 = 0x001d, MayaXV2Dongle = 0x0016;
+    public static IReadOnlyDictionary<ushort, string> Pids { get; } = new Dictionary<ushort, string> { [Dongle] = "dongle", [Wired] = "cable", [MayaXDongle2] = "dongle", [MayaXV2Dongle] = "dongle" };
+    public static string NameOf(ushort pid) => pid == MayaXV2Dongle ? "LAMZU Maya X V2" : ModelName;
+    private string lastName = ModelName;
     private readonly IClock clock = clock ?? new SystemClock();
     private readonly IHyperXSessionFactory sessions = AuroraHidBackend.Sessions(transport);
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -68,11 +75,11 @@ public sealed class LamzuProvider(IHidTransport transport, IClock? clock = null)
             diagnostics.Add($"[Lamzu] pid={group.Key:x4} ({Pids[group.Key]}) '{(group.First().Product ?? "").Trim()}'");
             var endpoint = VendorCollection(group.ToArray()); if (endpoint is null) { diagnostics.Add("  no interface 2 collection with usage page ffff: nothing sent"); continue; }
             if (await Read(endpoint.Path, token).ConfigureAwait(false) is not { } reading) continue;
-            token.ThrowIfCancellationRequested(); last = (reading.Level, reading.Charging, clock.UnixSeconds);
-            return [new("lamzu", ModelName, reading.Level, reading.Charging, true, Name, Kind: "mouse")];
+            token.ThrowIfCancellationRequested(); last = (reading.Level, reading.Charging, clock.UnixSeconds); lastName = NameOf(group.Key);
+            return [new("lamzu", lastName, reading.Level, reading.Charging, true, Name, Kind: "mouse")];
         }
         token.ThrowIfCancellationRequested();
-        return last is { } old && clock.UnixSeconds - old.When < 300 ? [new("lamzu", ModelName, old.Level, old.Charging, false, Name, Kind: "mouse", Asleep: true)] : [];
+        return last is { } old && clock.UnixSeconds - old.When < 300 ? [new("lamzu", lastName, old.Level, old.Charging, false, Name, Kind: "mouse", Asleep: true)] : [];
     }
 }
 

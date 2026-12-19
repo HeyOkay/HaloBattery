@@ -4,6 +4,7 @@ using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Config;
 using HaloBattery.Core.Metadata;
 using HaloBattery.Core.Presentation;
+using HaloBattery.Core.Rendering;
 using HaloBattery.Core.Scheduling;
 using HaloBattery.Core.Updates;
 using HaloBattery.Tray.Notifications;
@@ -59,11 +60,8 @@ public sealed partial class TrayApplication
     public void SetProviderEnabled(string name, bool enabled)
     {
         if (!SettingsParityCatalog.IsFamily(name)) throw new ArgumentException("Provider is not available for normal polling.");
-        var disabled = preferences.Disabled.ToHashSet(StringComparer.Ordinal);
-        if (enabled) disabled.Remove(name); else disabled.Add(name);
-        var next = (JsonObject)config.DeepClone();
-        next["disabled_providers"] = new JsonArray(disabled.Order(StringComparer.Ordinal).Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
-        CommitSettings(next);
+        // Opt-in types (the experimental earbud readers, #40) are turned on in enabled_providers.
+        CommitSettings(ProviderPolicy.WithProvider(config, name, enabled));
         polling.SetProviderEnabled(name, enabled);
         if (!enabled) RemoveProviderDevices(name);
         Apply(polling.Snapshot with { FreshKeys = new HashSet<string>() });
@@ -100,7 +98,7 @@ public sealed partial class TrayApplication
     }
     private void CommitSettings(JsonObject next)
     {
-        if (disposed || !SettingsConfigTransaction.TryCommit(config, next, value => options.Demo || configStore.Save(value)))
+        if (disposed || !SettingsConfigTransaction.TryCommit(config, next, SaveSettings))
             throw new IOException("Config save failed.");
     }
     private void RefreshSettingsPresentation()
@@ -116,9 +114,11 @@ public sealed partial class TrayApplication
     }
     private void ApplyGlobalSetting(string key, JsonNode? value)
     {
-        if (!ConfigStore.IsValidSetting(key, value) || key == "disabled_providers") throw new ArgumentException("Invalid setting: " + key);
+        if (!ConfigStore.IsValidSetting(key, value) || key is ProviderPolicy.DisabledKey or ProviderPolicy.EnabledKey or "widget_order") throw new ArgumentException("Invalid setting: " + key);
         if (key == "icon_theme" && (value is not JsonValue theme || !theme.TryGetValue<string>(out string? name) || name is not ("auto" or "white" or "black" or "windows" or "topbar")))
             throw new ArgumentException("Invalid icon theme.");
+        if (key == RingColorSettings.ModeKey && (value is not JsonValue ring || !ring.TryGetValue<string>(out string? ringMode) || !RingColorSettings.Modes.Contains(ringMode)))
+            throw new ArgumentException("Invalid ring colour.");
         if (key is "interval" or "low" && value is JsonValue number && number.TryGetValue<string>(out string? numeric))
             value = JsonValue.Create(int.Parse(numeric, NumberStyles.Integer, CultureInfo.InvariantCulture));
         var next = (JsonObject)config.DeepClone(); next[key] = value?.DeepClone();
@@ -135,6 +135,7 @@ public sealed partial class TrayApplication
             Apply(polling.Snapshot with { FreshKeys = new HashSet<string>() });
         }
         if (key == "icon_theme") lightTaskbar = DetectTheme();
+        if (key == RingColorSettings.ModeKey) RefreshAccent();
         if (key is "update_check" or AutoUpdatePolicy.AutoKey) updateService?.Configure(Flag("update_check", true), Flag(AutoUpdatePolicy.AutoKey));
         if (key == "status_file" && !Flag("status_file"))
             try { statusFile.Delete(); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Log(error); }
@@ -160,6 +161,21 @@ public sealed partial class TrayApplication
         Draw(true);UpdateTimer();SettingsPreviewInvalidated?.Invoke();
     }
     private bool parityClosing;
+    // "Ring colour: Windows accent colour" (#590). The accent is read only while that choice is
+    // selected, and again on every Windows settings broadcast (an accent change sends one).
+    private bool RefreshAccent()
+    {
+        uint? next = RingColorSettings.Mode(config) == "accent" ? WindowsAccentColor.Read() : null;
+        if (preferences.WindowsAccent == next) return false;
+        preferences.WindowsAccent = next;
+        return true;
+    }
+    private void ApplyAccentChange()
+    {
+        if (disposed || parityClosing) return;
+        animation.Clear(); selectedIcons.ClearFrames(); animatedStates.Clear(); rendered.Clear();
+        Draw(true); UpdateTimer(); SettingsPreviewInvalidated?.Invoke(); SnapshotChanged?.Invoke();
+    }
     private void InitializeUpdateService(bool allowInstall)
     {
         if (preferences.Text("update_repo") != UpdatePackageClient.Repository)
@@ -230,7 +246,7 @@ public sealed partial class TrayApplication
     });
     private void NotifyUpdate(UpdateNotice notice)
     {
-        if (options.Demo || !Flag("notify", true)) return;
+        if (options.Demo || options.TaskbarWidget || !Flag("notify", true)) return;
         if (Flag("quiet_fullscreen", true) && userState.FullscreenAppRunning())
         {
             if (!heldUpdates.ContainsKey(notice.Kind) && heldUpdates.Count >= 16) heldUpdates.Remove(heldUpdates.Keys.First());

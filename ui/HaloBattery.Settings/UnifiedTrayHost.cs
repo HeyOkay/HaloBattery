@@ -73,6 +73,7 @@ internal sealed partial class UnifiedTrayHost : ITrayPresentation,IDisposable
  }
  private void OnSnapshot() {
   bridge?.RefreshDirectState();
+  if(whatsNewWindow is { IsClosed:false, HasWidgetOffer:true } notes)notes.SyncWidgetMode(WidgetMode, WidgetAll, WidgetPreviewStyle.FromConfig(runtime.Config));
   if(dayWindow is {IsClosing:false} card && dayKey is { } key && DayModel(key) is { } model)ApplyDay(card,model);
  }
  private void ApplyDay(BatteryDayWindow card,BatteryDayModel model) {
@@ -214,7 +215,7 @@ internal sealed partial class UnifiedTrayHost : ITrayPresentation,IDisposable
     SettingsFallback=settingsFallback,
     Preferences=settingsFallback?BuildPreferencesFallback():[]
    };
-  var entries=TrayMenuModel.Build(localizer,runtime.Config["language"]?.GetValue<string>()??"en",runtime.Config,"2.0.0",()=>runtime.FindTrayDevice(device.Key),detail,actions);
+  var entries=TrayMenuModel.Build(localizer,runtime.Config["language"]?.GetValue<string>()??"en",runtime.Config,HaloBattery.Core.Metadata.ApplicationVersion.Current,()=>runtime.FindTrayDevice(device.Key),detail,actions);
   await ShowMenuCore(position,entries,generation);
   }catch(Exception e){if(generation==dayGeneration)trayMenu.Hide();Log("menu preparation failed "+e);ReportHost("menu-error",e.ToString());}
  }
@@ -341,6 +342,7 @@ internal sealed partial class UnifiedTrayHost : ITrayPresentation,IDisposable
   }).OrderBy(d=>d.Name,StringComparer.OrdinalIgnoreCase).ToList();
   if(!result.Devices.Any(d=>d.Key==selectedKey))selectedKey=result.Devices.FirstOrDefault()?.Key;
   result.SelectedDeviceKey=selectedKey;
+  result.Ring=runtime.SettingsPreviewOptions(selectedKey,out _).Ring;
   result.Options.Languages=localizer.Languages.Values.Select(l=>UiOption.Create(l.Code,l.Name)).ToList();
   int Integer(string key,int fallback)=>cfg[key] is JsonValue number && number.TryGetValue<int>(out int value)?value:fallback;
   result.Options.Intervals=SettingsParityCatalog.Intervals(localizer,language,Integer("interval",HaloBattery.Core.Config.ConfigStore.DefaultPollIntervalSeconds)).Select(o=>UiOption.Create(o.Value,o.Label)).ToList();
@@ -348,8 +350,8 @@ internal sealed partial class UnifiedTrayHost : ITrayPresentation,IDisposable
   result.Options.Pictograms=SettingsParityCatalog.Pictograms(localizer,language).Select(o=>UiOption.Create(o.Value,o.Label)).ToList();
   result.Options.Brands=SettingsParityCatalog.Brands(localizer,language).Select(o=>UiOption.Create(o.Value,o.Label)).ToList();
   result.Options.IconThemes=SettingsParityCatalog.IconThemes(localizer,language,cfg["icon_theme"]?.GetValue<string>()??"auto").Select(o=>UiOption.Create(o.Value,o.Label)).ToList();
-  var disabled=(cfg["disabled_providers"] as JsonArray)?.OfType<JsonValue>()
-   .Select(v=>v.TryGetValue<string>(out string? name)?name:null).Where(name=>name is not null).Select(name=>name!)??[];
+  result.Options.RingColors=SettingsParityCatalog.RingColors(localizer,language).Select(o=>UiOption.Create(o.Value,o.Label)).ToList();
+  var disabled=HaloBattery.Core.Config.ProviderPolicy.Disabled(cfg);
   result.Providers=SettingsParityCatalog.Families(localizer,language,disabled).Select(f=>new ProviderState{Name=f.Name,Label=f.Label,Enabled=f.Enabled}).ToList();
   var update=runtime.UpdateSnapshot;
   result.Update=new(){Version=update.Version,Progress=update.Progress,InstallOk=update.InstallOk,Status=update.Status,Message=update.Message};

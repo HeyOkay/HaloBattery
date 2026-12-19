@@ -9,6 +9,28 @@ namespace HaloBattery.Tests;
 public sealed class SettingsBindingContractTests
 {
     [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void LicenseBlocksPreserveLinesAndBlankParagraphs(string newline)
+    {
+        string document = string.Join(newline, Enumerable.Range(0, 900).Select(i =>
+            i % 9 == 0 ? "" : $"Строка {i} - 許可 🖱")) + newline;
+        var blocks = SettingsLicenseNotices.DisplayBlocks(document);
+        Assert.True(blocks.Length > 2);
+        Assert.Equal(document, string.Join(newline, blocks));
+        Assert.All(blocks, block => Assert.InRange(block.Length, 1, 2100));
+    }
+
+    [Fact]
+    public void LicenseBlockDoesNotSplitLongLinesOrDiscardTrailingText()
+    {
+        string line = new string('a', 4500);
+        Assert.Equal(new[] { line }, SettingsLicenseNotices.DisplayBlocks(line));
+        Assert.Equal(new[] { line, "last" }, SettingsLicenseNotices.DisplayBlocks(line + "\nlast"));
+        Assert.Equal(new[] { "short" }, SettingsLicenseNotices.DisplayBlocks("short"));
+    }
+
+    [Theory]
     [InlineData("en", "Automatic", "Mouse")]
     [InlineData("ru", "Автоматически", "Мышь")]
     public void FullPictogramChoicesKeepAutomaticAndLocalizedLabels(string language, string automatic, string mouse)
@@ -32,7 +54,7 @@ public sealed class SettingsBindingContractTests
         Assert.Equal(loc.Translate("choice.off", language), SettingsParityCatalog.Thresholds(loc, language, 0).Single(c => Equals(c.Value, 0)).Label);
         Assert.Contains(SettingsParityCatalog.IconThemes(loc, language, "topbar"), c => Equals(c.Value, "topbar"));
         var families = SettingsParityCatalog.Families(loc, language, ["jbl", "lamzu"]);
-        Assert.Equal(121, families.Count);
+        Assert.Equal(137, families.Count); // +1: eweadn_x87 (#816), +1: powercolor_am10 (#792)
         Assert.False(families.Single(f => f.Name == "jbl").Enabled);
         Assert.False(families.Single(f => f.Name == "lamzu").Enabled);
         Assert.DoesNotContain(families, f => f.Name is "bluetooth" or "lamzu_sw" or "endgame_4k");

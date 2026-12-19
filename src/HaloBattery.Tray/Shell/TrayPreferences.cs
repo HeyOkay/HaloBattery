@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Config;
 using HaloBattery.Core.Presentation;
 using HaloBattery.Core.Rendering;
 
@@ -25,6 +26,9 @@ internal sealed class TrayPreferences(JsonObject config)
     // Python stores the display name as the map value; admission is by key membership, not truthiness.
     public bool RetainMissing(string key) => !Hidden(key) && Flag("keep_disconnected");
     public bool Hidden(string key) => (config["hidden"] as JsonObject)?.ContainsKey(key) == true;
+    /// <summary>Windows accent colour (0xRRGGBB); the tray reads it only while "Ring colour" is the accent (#590).</summary>
+    public uint? WindowsAccent { get; set; }
+    public RingColor Ring => RingColorSettings.Resolve(config, WindowsAccent);
     public IconRenderOptions RenderOptions(DeviceStatus status, int pixels, bool light, double phase)
     {
         bool percentage = Flag("percent_in_icon") && status.Level.HasValue && (status.Approx.Length == 0 || status.IsCoarseReading);
@@ -39,11 +43,10 @@ internal sealed class TrayPreferences(JsonObject config)
             // A fully charged device keeps its green ring but stops breathing (#569).
             AnimationPhase: Flag("animation", true) && status.Charging && status.Online && !status.Full ? phase : 0,
             Brand: brand, BrandColor: brand != "default" && Boolean(Map("controller_colors", status.Key)),
-            FullyCharged: status.Full);
+            FullyCharged: status.Full, Ring: Ring);
     }
-    public IReadOnlySet<string> Disabled => (config["disabled_providers"] as JsonArray)?
-        .OfType<JsonValue>().Select(v => v.TryGetValue<string>(out string? text) ? text : null)
-        .Where(v => v is not null).Select(v => v!).ToHashSet(StringComparer.Ordinal) ?? [];
+    /// <summary>Device types turned off, including opt-in types not turned on (ProviderPolicy).</summary>
+    public IReadOnlySet<string> Disabled => ProviderPolicy.Disabled(config);
     private JsonNode? Map(string name, string key) => (config[name] as JsonObject)?[key];
     private static string String(JsonNode? node, string fallback) => node is JsonValue value && value.TryGetValue<string>(out string? text) && !string.IsNullOrWhiteSpace(text) ? text : fallback;
     private static bool Boolean(JsonNode? node, bool fallback = false) => node is JsonValue value && value.TryGetValue<bool>(out bool flag) ? flag : fallback;

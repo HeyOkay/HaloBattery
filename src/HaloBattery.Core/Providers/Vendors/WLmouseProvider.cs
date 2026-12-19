@@ -50,15 +50,50 @@ public sealed class WLmouseProvider : IDeviceProvider
         // #638: BatteryHub wlmouse.cpp table (providers/wlmouse.py KNOWN).
         0xa856 => "WLmouse Beast X V2",
         0xa860 or 0xa861 => "WLmouse Beast G",
+        // #720: WL MOUSE HUB 1.0.47 model table (gm.wlmouse.gg/Config/env-models.json,
+        // "BEAST X PRO": PIDWireless4K8K A870, PIDWired A871), the same entry shape as
+        // the confirmed BEAST MAX and SWORD X. #720's diagnostics: A870 has ffff:0000 on
+        // interface 2 and no heartbeat, so it showed nothing while it was unlisted.
+        0xa870 or 0xa871 => "WLmouse Beast X Pro",
+        // BatteryHub 1.1.4 src/drivers/wlmouse.cpp kModels @ 1f964ae1 (krisgfx9/Wireless-Device-
+        // Battery-Monitor, GPL-3.0; clean-room port, protocol reference only): the same 0x83
+        // feature query on ffff:0000. Beast X 8K receiver A883 verified there (mouse-gauge), the
+        // Beast X Mini Pro cable A869 tested by an owner (BatteryHub issue #342), the Beast X
+        // Pro cable seen charging; the rest are untested there.
+        0xa879 => "WLmouse Sword X 8K",
+        0xa883 or 0xa884 => "WLmouse Beast X 8K",
+        0xa869 => "WLmouse Beast X Mini Pro",
+        0xa885 or 0xa886 => "WLmouse Beast X Mini",
+        0xa866 or 0xa867 => "WLmouse mouse",
         _ => null
     };
 
+    /// <summary>qu1ncky/BatteryTray src/providers/devices/compx_page.rs @0d0cb99 (MIT; facts only, ids
+    /// from WL MOUSE HUB's Config/env-models.json, untested there): more ids that take the same 0x83
+    /// feature query on ffff:0000. Unlike the ids above, which share the one "wlmouse" icon (and its
+    /// cable-wins rule, pinned by the recorded Python tests), each of these has its own icon
+    /// (wlmouse:36a7&lt;pid&gt;) and its own asleep hold: every one is asked, and no cable folds into a
+    /// receiver. The Huan and the Huan M share one 8K receiver (A863); which of the two cables is
+    /// which model isn't known, so both get both names. The 1K receiver A882 stays out: the recorded
+    /// Python tests use it as the unlisted id that must get no feature query.</summary>
+    public static IReadOnlyDictionary<ushort, string> OwnIconIds { get; } = new Dictionary<ushort, string>
+    {
+        [0xa857] = "WLmouse Beast X V2 (wired)",
+        [0xa863] = "WLmouse Huan / Huan M (receiver)", [0xa864] = "WLmouse Huan / Huan M (wired)", [0xa859] = "WLmouse Huan / Huan M (wired)",
+        [0xa872] = "WLmouse Strider (receiver)", [0xa873] = "WLmouse Strider (wired)",
+        [0xa874] = "WLmouse Ying (receiver)", [0xa875] = "WLmouse Ying (wired)",
+    };
+    public static string KeyFor(ushort pid) => $"wlmouse:36a7{pid:x4}";
+    private readonly Dictionary<ushort, (int Level, bool Charging, double When)> ownLast = [];
+
     public static bool IsFeatureCollection(ushort pid, int? usagePage, int? usage) =>
-        KnownName(pid) is not null && usagePage == 0xffff && usage == 0;
+        (KnownName(pid) is not null || OwnIconIds.ContainsKey(pid)) && usagePage == 0xffff && usage == 0;
 
     // providers/wlmouse.py RECEIVERS (a mouse on the cable has its own PID).
     public static bool IsReceiver(ushort pid, IReadOnlyList<HidDeviceInfo> ifaces) =>
-        (ifaces.Count != 0 && (ifaces[0].Product ?? "").Contains("RECEIVER", StringComparison.OrdinalIgnoreCase)) || pid is 0xa887 or 0xa868 or 0xa880 or 0xa878 or 0xa856 or 0xa860;
+        (ifaces.Count != 0 && (ifaces[0].Product ?? "").Contains("RECEIVER", StringComparison.OrdinalIgnoreCase)) || pid is 0xa887 or 0xa868 or 0xa880 or 0xa878 or 0xa856 or 0xa860
+        // BatteryHub wlmouse.cpp receivers (A870 Beast X Pro, A883 Beast X 8K, A885 Beast X Mini).
+        or 0xa870 or 0xa883 or 0xa885;
 
     public static byte[] BuildQuery()
     {
@@ -98,7 +133,10 @@ public sealed class WLmouseProvider : IDeviceProvider
             try { infos = transport.Enumerate(VendorId); }
             catch (Exception error) when (error is not OperationCanceledException) { diagnostics.Add("enumerate: " + error.Message); return []; }
             cancellationToken.ThrowIfCancellationRequested();
-            if (infos.Count == 0) return [];
+            // BatteryTray ids (OwnIconIds) first, each on its own icon; the rest below is unchanged.
+            var own = await PollOwnIconsAsync(infos, cancellationToken).ConfigureAwait(false);
+            infos = infos.Where(info => !OwnIconIds.ContainsKey(info.ProductId)).ToArray();
+            if (infos.Count == 0) return own;
 
             // GroupBy and OrderBy are stable: equal receiver priority preserves
             // Python's insertion order, including the first charging reading.
@@ -111,7 +149,7 @@ public sealed class WLmouseProvider : IDeviceProvider
                 {
                     skipped++;
                     diagnostics.Add($"[WLmouse] silent for {silent} poll(s); next walk in up to {BackoffEvery - skipped} poll(s)");
-                    return [];
+                    return own;
                 }
                 skipped = 0;
             }
@@ -143,15 +181,48 @@ public sealed class WLmouseProvider : IDeviceProvider
                 silent = 0;
                 silentSignature = null;
                 skipped = 0;
-                return [new("wlmouse", name, reading.Level, reading.Charging, true, Name)];
+                return [new("wlmouse", name, reading.Level, reading.Charging, true, Name), .. own];
             }
             silent++;
             silentSignature = signature;
             if (last is { } stale && clock.UnixSeconds - stale.When < AsleepKeepSeconds)
-                return [new("wlmouse", name, stale.Level, stale.Charging, false, Name)];
-            return [];
+                return [new("wlmouse", name, stale.Level, stale.Charging, false, Name), .. own];
+            return own;
         }
         finally { pollGate.Release(); }
+    }
+
+    // One status per present OwnIconIds id: its feature reading, or its last one greyed as asleep
+    // for AsleepKeepSeconds. An id that is no longer enumerated forgets its reading. The kept
+    // readings are replaced only after every id was asked, so a cancelled poll changes nothing.
+    private async Task<IReadOnlyList<DeviceStatus>> PollOwnIconsAsync(IReadOnlyList<HidDeviceInfo> infos, CancellationToken cancellationToken)
+    {
+        var result = new List<DeviceStatus>(); var kept = new Dictionary<ushort, (int Level, bool Charging, double When)>();
+        foreach (var group in infos.Where(info => OwnIconIds.ContainsKey(info.ProductId)).GroupBy(info => info.ProductId).OrderBy(group => group.Key))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string name = OwnIconIds[group.Key];
+            diagnostics.Add($"[WLmouse] pid={group.Key:x4} product='{(group.First().Product ?? "").Trim()}' (own icon)");
+            (int Level, bool Charging)? reading = null;
+            foreach (var info in group.Where(info => IsFeatureCollection(info.ProductId, info.UsagePage, info.Usage)))
+            {
+                diagnostics.Add($"  iface={info.InterfaceNumber} usage={info.UsagePage:x4}:{info.Usage:x4}");
+                if ((reading = await ReadFeatureAsync(info.Path, cancellationToken).ConfigureAwait(false)) is not null) break;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            if (reading is { } r)
+            {
+                kept[group.Key] = (r.Level, r.Charging, clock.UnixSeconds);
+                result.Add(new(KeyFor(group.Key), name, r.Level, r.Charging, true, Name, Kind: "mouse"));
+            }
+            else if (ownLast.TryGetValue(group.Key, out var old) && clock.UnixSeconds - old.When < AsleepKeepSeconds)
+            {
+                kept[group.Key] = old;
+                result.Add(new(KeyFor(group.Key), name, old.Level, false, false, Name, Kind: "mouse", Asleep: true));
+            }
+        }
+        ownLast.Clear(); foreach (var (pid, value) in kept) ownLast[pid] = value;
+        return result;
     }
 
     public async Task<(int Level, bool Charging)?> ReadGroupAsync(IReadOnlyList<HidDeviceInfo> ifaces, CancellationToken cancellationToken = default)

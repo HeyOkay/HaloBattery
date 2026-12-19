@@ -24,7 +24,11 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
     public const double AsleepKeep = 300;
     public const double Timeout = .6;
     public const double PingTimeout = 2;
-    private static readonly HashSet<int> Receivers = [0xc548, 0xc52b, 0xc532, 0xc52f, 0xc518, 0xc51a, 0xc51b, 0xc521, 0xc525, 0xc526, 0xc52e, 0xc531, 0xc534, 0xc535, 0xc537, 0xc539, 0xc53a, 0xc53d, 0xc53f, 0xc541, 0xc545, 0xc547, 0xc54d, 0xc54f];
+    // Every 046D:C5xx id is a receiver (Unifying, Bolt, LIGHTSPEED, Nano), as qu1ncky/BatteryTray
+    // src/providers/logitech.rs @0d0cb99 (MIT) treats them; the 24-id list this replaced lay inside that range.
+    public static bool IsReceiver(int pid, string product) => pid is >= 0xc500 and <= 0xc5ff || product.Contains("receiver", StringComparison.OrdinalIgnoreCase);
+    // Webcams (046D:0800-09FF) are never opened: BatteryTray logitech.rs @0d0cb99 skips them because they lock up.
+    public static bool IsWebcam(int pid) => pid is >= 0x0800 and <= 0x09ff;
     private static readonly IReadOnlyDictionary<int, string> Headsets = new Dictionary<int, string>
     {
         [0x0a66] = "Logitech G533", [0x0ac4] = "Logitech G535", [0x0a5c] = "Logitech G633", [0x0a89] = "Logitech G635",
@@ -56,7 +60,16 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
             if (p[0] == 0 && Grade(p[1]) is { } grade) return (grade.Level, charging, $"about {grade.Level}% ({grade.Grade})");
             return (null, false, "");
         }
-        if (feature == 0x1000) return (p[0] is > 0 and <= 100 ? p[0] : null, charging, "");
+        if (feature == 0x1000)
+        {
+            // Battery status: [level][next level][status]. Some devices send level 0 while on their cable
+            // (an MX Ergo answered 00 00 03, #878). Status 3 is "charge complete": full, so 100 %. Statuses
+            // 1, 2 and 4 are charging with no level, which the poll shows like a voltage device that
+            // gives none while it charges. Level 0 on battery stays unknown.
+            if (p[0] is > 0 and <= 100) return (p[0], charging, "");
+            if (p[0] == 0 && p[2] == 3) return (100, true, "");
+            return (null, p[0] == 0 && charging, "");
+        }
         if (feature is 0x1001 or 0x1f20)
         {
             int mv = p[0] * 256 + p[1];
@@ -99,6 +112,7 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
         }
         foreach (var info in infos)
         {
+            if (IsWebcam(info.ProductId)) continue;
             var key = ((int)info.ProductId, Instance(info));
             if (info.UsagePage == 0xff00 && info.Usage is 1 or 2) Paths(groups, key)[info.Usage] = info.Path;
             else if (info.ProductId is 0xc54f or 0xc0a9 && info.UsagePage == 0xff43 && info.Usage is 0x301 or 0x302) Paths(pro, key)[info.Usage - 0x300] = info.Path;
@@ -138,7 +152,7 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!paths.TryGetValue(2, out var longPath)) continue;
                 string product = infos.FirstOrDefault(info => info.ProductId == pid)?.Product ?? "";
-                bool receiver = Receivers.Contains(pid) || product.Contains("receiver", StringComparison.OrdinalIgnoreCase);
+                bool receiver = IsReceiver(pid, product);
                 diagnostics.Add($"[Logitech] pid={pid:x4} '{product}' group={groupNumber}{(Headsets.ContainsKey(pid) ? " (headset)" : "")}");
                 diagnostics.Add("  collections=" + string.Join(",", infos.Where(info => paths.Values.Any(path => path.AsSpan().SequenceEqual(info.Path)))
                     .Select(info => $"{info.UsagePage:x4}:{info.Usage:x4}")));
@@ -165,6 +179,14 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
                         {
                             index = slot;
                             var status = await ReadAsync(channel, pid, slot, instance, repeats.Contains(pid), cancellationToken).ConfigureAwait(false);
+                            // A directly connected HID++ 1.0 device answers on index 0x00 instead of 0xFF; 0xFF
+                            // said "no such device" (error 08), so it is asked there (BatteryTray logitech.rs
+                            // @0d0cb99). Headsets and the PRO X3 cable keep 0xFF only.
+                            if (status is null && slot == 255 && noDevice && RetriesIndexZero(pid))
+                            {
+                                index = 0;
+                                status = await ReadAsync(channel, pid, 0, instance, repeats.Contains(pid), cancellationToken).ConfigureAwait(false);
+                            }
                             if (status is not null) readings.Add(status);
                         }
                     }
@@ -230,11 +252,15 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
         slotKeys.Clear(); foreach (var pair in slotKeysBefore) slotKeys[pair.Key] = pair.Value;
         discharge.Clear(); foreach (var pair in dischargeBefore) discharge[pair.Key] = pair.Value;
     }
+    // Set by the last ping: it answered HID++ error 08 (no device at that index).
+    private bool noDevice;
+    private static bool RetriesIndexZero(int pid) => !Headsets.ContainsKey(pid) && pid != 0xc0a9;
     public async Task<bool> PingAsync(LogitechHidppChannel channel, int pid, string instance, int index, CancellationToken cancellationToken = default)
     {
-        var slot = (pid, instance, index);
+        var slot = (pid, instance, index); noDevice = false;
         var reply = await channel.RequestAsync(index, 0, 1, timeout: asleep.Contains(slot) ? Timeout : PingTimeout, cancellationToken: cancellationToken).ConfigureAwait(false);
         if (reply is { Length: >= 3 }) { asleep.Remove(slot); return true; }
+        noDevice = channel.Error && channel.ErrorCode == 8;
         string name = identities.GetValueOrDefault(slot).Name;
         if (string.IsNullOrEmpty(name)) name = "paired device";
         if (!channel.Error) { asleep.Add(slot); diagnostics.Add($"  idx={index} '{name}': no answer (asleep)"); return false; }
@@ -280,6 +306,9 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
         if (Headsets.TryGetValue(pid, out var headsetName)) { if (name.Length == 0) name = headsetName; kind = "headset"; }
         if (pid == 0xc525) { name = "Logitech MX Revolution"; kind = "mouse"; }
         if (name.Length == 0) name = "Logitech device";
+        // 0x1000 "charging" with level 0 is kept as a last resort: a later feature or the 1.0 registers
+        // may still give a usable reading (e.g. a charge-complete voltage report), PR #879 review.
+        bool chargingWithoutLevel = false;
         foreach (int feature in new[] { 0x1004, 0x1000, 0x1001, 0x1f20 })
         {
             int fi = await channel.FeatureIndexAsync(index, feature, cancellationToken).ConfigureAwait(false);
@@ -292,23 +321,31 @@ public sealed class LogitechProvider(IHidTransport transport, IClock? clock = nu
             }
             var (level, charging, approx) = ParseBattery(feature, parameters);
             diagnostics.Add($"  idx={index} '{name}' unit={(unit.Length > 0 ? unit : "?")} feature {feature:x4}: {string.Join(" ", parameters.Take(4).Select(value => value.ToString("x2")))} -> {(approx.Length > 0 ? approx : (level?.ToString() ?? "None") + "%")}{(charging ? " (charging)" : "")}");
-            if (level is null) continue;
+            if (level is null)
+            {
+                if (feature == 0x1000 && charging) chargingWithoutLevel = true;
+                continue;
+            }
             string key = Key(slot, multi, unit);
+            if (feature == 0x1000 && !charging) discharge[key] = level.Value;
             if (feature is 0x1001 or 0x1f20)
             {
                 if (!charging) discharge[key] = level.Value;
-                else if (!ChargeComplete(feature, parameters))
-                {
-                    if (discharge.TryGetValue(key, out var before)) return new(key, name, before, true, Source: Name, Kind: kind, Approx: $"charging (about {before}% before it was plugged in)", UiMessage: "state.charging_was", UiParams: new Dictionary<string, object?> { ["level"] = before });
-                    return new(key, name, Charging: true, Source: Name, Kind: kind, Approx: "charging (level not reported while charging)", UiMessage: "state.charging_level_unknown");
-                }
+                else if (!ChargeComplete(feature, parameters)) return ChargingWithoutLevel(key, name, kind);
                 else level = 100;
             }
             return new(key, name, level, charging, Source: Name, Kind: kind, Approx: approx, UiMessage: approx.Length > 0 ? "state.approx_grade" : "", UiParams: approx.Length > 0 ? new Dictionary<string, object?> { ["level"] = level, ["grade"] = Grade(parameters[1])!.Value.Grade } : null);
         }
         var fallback = await RegisterBatteryAsync(channel, slot, multi, cancellationToken).ConfigureAwait(false);
+        if (fallback is null && chargingWithoutLevel) return ChargingWithoutLevel(Key(slot, multi, unit), name, kind);
         if (fallback is null) diagnostics.Add($"  idx={index} '{name}': no battery reading");
         return fallback;
+    }
+    /// <summary>Charging with no level from the device: the level it had on battery before, or unknown.</summary>
+    private DeviceStatus ChargingWithoutLevel(string key, string name, string kind)
+    {
+        if (discharge.TryGetValue(key, out var before)) return new(key, name, before, true, Source: Name, Kind: kind, Approx: $"charging (about {before}% before it was plugged in)", UiMessage: "state.charging_was", UiParams: new Dictionary<string, object?> { ["level"] = before });
+        return new(key, name, Charging: true, Source: Name, Kind: kind, Approx: "charging (level not reported while charging)", UiMessage: "state.charging_level_unknown");
     }
     private async Task<DeviceStatus?> RegisterBatteryAsync(LogitechHidppChannel channel, (int Pid, string Instance, int Index) slot, bool multi, CancellationToken cancellationToken)
     {

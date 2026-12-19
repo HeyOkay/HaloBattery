@@ -17,8 +17,9 @@ Halo Battery is a Windows x64 tray application written in C# / .NET 10 with on-d
 - `global.json` pins .NET SDK **10.0.404** without roll-forward. Provision it explicitly with `scripts/install-dotnet-sdk.ps1` if needed; see Building for native prerequisites and packaging.
 - Build with `dotnet build HaloBattery.sln --configuration Release`.
 - Run the full suite with `dotnet test HaloBattery.sln --no-build --configuration Release --settings tests/native-accounting.runsettings`.
-- Tests use fake transports, no network and no real hardware. Preserve immutable `tests/golden/`, rendering references and SHA-pinned `tests/HaloBattery.Tests/Fixtures/` provenance/model tables. Golden observations are a reference corpus, not a parity mandate: a deliberate bug fix may change a specific expectation only when documented at the adapter and in `CHANGELOG.md`. Never weaken assertions merely to get green.
+- Tests use fake transports, no network and no real hardware. Preserve immutable `tests/golden/`, rendering references and SHA-pinned `tests/HaloBattery.Tests/Fixtures/` provenance/model tables. Golden observations are a reference corpus, not a parity mandate: a deliberate bug fix may change a specific expectation only when documented at the adapter and in a changelog fragment. Never weaken assertions merely to get green.
 - Cover short/truncated/garbage replies, null/0/100/out-of-range levels, device disappearance, unknown charging state and wrong-type configuration values. Update every registered locale consistently when changing strings.
+- After adding any menu item, control, visual element or feature that could affect UI performance, run a live performance smoke test on the exact built candidate. Exercise first open, rapid repeated interactions and close/reopen, including scrolling, hovering, dragging and transitions where applicable. Check responsiveness, frame stalls and return to idle after animations. Record the scenario, measurements and any regressions. If a live check is blocked, report the gap explicitly and leave verification pending.
 - Before authorized publication, build, install and load the exact candidate, then verify affected behavior in the live application. Build/tests do not replace runtime checks. Report build, installation, loaded state, live results and publication separately. Do not publish without authorization.
 
 ## Protocols, assets and licenses
@@ -33,6 +34,7 @@ Halo Battery is a Windows x64 tray application written in C# / .NET 10 with on-d
 - Branch from `pre-release` using `feat/`, `fix/`, `device/`, `docs/` or `test/` plus a short name. PRs target `pre-release`; never push or force-push directly to `main` or `pre-release`.
 - Keep one topic and a minimal diff. Read your complete diff for correctness, unrelated changes, debug output, Windows paths and UTF-8 encoding. Use ASCII hyphens in user-visible text.
 - `HaloBatteryReleaseVersion` in `Directory.Build.props` is canonical; change it only in a "Release X.Y.Z" PR. Preserve the upgrade `AppId` in `installer/HaloBattery.iss`.
-- Update `CHANGELOG.md` for user-visible changes; device changes also update `docs/devices.md` and `docs/protocols.md`.
+- Add one [changelog fragment](changelog.d/README.md) per user-visible PR. Only release PRs assemble `CHANGELOG.md` with `./tools/changelog.ps1 -Prepare`. Device changes also update `docs/devices.md` and `docs/protocols.md`.
+- For internal changes without a new fragment, request the `skip-changelog` label from a maintainer. The label does not waive format or release checks.
 - PR descriptions use What / Why / How tested / Risks. Name protocol sources and actual hardware tested; do not imply hardware coverage from simulations.
 - Do not commit generated build output, caches, captures, logs or `diagnostics.txt`. Do not reformat or rename unrelated code.

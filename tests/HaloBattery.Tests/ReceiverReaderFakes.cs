@@ -61,6 +61,14 @@ internal sealed class ScriptedHidTransport : IHidTransport
     public ScriptedHidTransport(params HidDeviceInfo[] devices) => Devices.AddRange(devices);
     public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0) =>
         Devices.Where(d => (vendorId == 0 || d.VendorId == vendorId) && (productId == 0 || d.ProductId == productId)).ToArray();
+    // Physical receiver per path (IHidTransport.PhysicalParentOf); a path not listed is unknown.
+    public readonly Dictionary<string, string> Parents = new(StringComparer.Ordinal);
+    public readonly List<string> ParentQueries = [];
+    public string? PhysicalParentOf(byte[] path)
+    {
+        string text = System.Text.Encoding.ASCII.GetString(path); ParentQueries.Add(text);
+        return Parents.GetValueOrDefault(text);
+    }
     public IHidDevice OpenPath(byte[] path)
     {
         string text = System.Text.Encoding.ASCII.GetString(path); Opened.Add(text);

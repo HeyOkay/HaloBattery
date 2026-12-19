@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "provenance": "Reviewed single-executable NativeAOT dependency/resource inventory. The rebuilt application executable is verified separately.",
   "policy": "Own HaloBattery.exe is rebuilt/signed and verified separately; all other runtime dependency/resource bytes are reviewed and pinned.",
   "files": [

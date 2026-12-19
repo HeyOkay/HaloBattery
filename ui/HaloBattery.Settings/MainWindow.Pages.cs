@@ -1,4 +1,6 @@
 using System.Text.Json;
+using HaloBattery.Core.Config;
+using HaloBattery.Core.Rendering;
 using HaloBattery.Settings.Controls;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -44,7 +46,10 @@ public sealed partial class MainWindow
         if (IsClosingSettings) return;
         var old = State;
         var oldSelection = selectedDeviceKey;
+        bool wasWidget = WidgetSelected;
         State = state;
+        foreach (var edit in appearanceEdits)
+            if (StrCfg(edit.Key) == edit.Value) appearanceEdits.Remove(edit.Key);
         // Native navigation survives a fresh process. An actual backend device
         // selection change still takes precedence over that retained selection.
         if (state.SelectedDeviceKey != old.SelectedDeviceKey || !state.Devices.Any(d => d.Key == selectedDeviceKey))
@@ -59,10 +64,10 @@ public sealed partial class MainWindow
             Navigate(InitialSettingsPage(pendingStartupPage,pendingStartupDeviceKey), false);
             return;
         }
-        // Status/charging/progress updates refresh the existing controls. The only
-        // structural changes are localization, device identity and provider families.
+        // Status/charging/progress updates refresh the existing controls. A
+        // display-mode change also changes the device visibility action's label.
         var rebuild = old.Language != state.Language ||
-            current == "devices" && oldSelection != selectedDeviceKey ||
+            current == "devices" && (oldSelection != selectedDeviceKey || wasWidget != WidgetSelected) ||
             current == "advanced" && !old.Providers.Select(p => p.Name).SequenceEqual(state.Providers.Select(p => p.Name));
         if (rebuild) Navigate(current, false);
         else RefreshBindings();
@@ -77,6 +82,7 @@ public sealed partial class MainWindow
     {
         previewPending = false;
         previewDirty = true;
+        appearanceEdits.Clear();
         lastError = F("settings.error", ("error", message));
         if (pageError is not null) { pageError.Message = lastError; pageError.Visibility = Visibility.Visible; pageError.IsOpen = true; }
         RefreshBindings();
@@ -106,14 +112,14 @@ public sealed partial class MainWindow
         previewGeneration++;
         previewPending = false; // The retired page no longer owns the next request.
         previewTimer?.Stop();
-        var content = PageContent(T("settings." + page));
+        var content = PageContent(T(UiState.PageLabel(page)));
         pageError = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = true, Message = lastError, IsOpen = lastError.Length > 0, Visibility = lastError.Length > 0 ? Visibility.Visible : Visibility.Collapsed };
         pageError.Closed += (_, _) => { lastError = ""; if (pageError is not null) pageError.Visibility = Visibility.Collapsed; };
         content.Children.Add(pageError);
         switch (page)
         {
             case "devices": BuildDevices(content); break;
-            case "icons": BuildIcons(content); break;
+            case "icons": BuildAppearance(content); break;
             case "notifications": BuildNotifications(content); break;
             case "advanced": BuildAdvanced(content); break;
             case "about": BuildAbout(content); break;
@@ -130,7 +136,8 @@ public sealed partial class MainWindow
     }
     private static Choice Pick(object? value, string label) => new(SettingsJson.Element(value), label);
     private static List<Choice> Picks(IEnumerable<UiOption> options) => options.Select(o => new Choice(o.Value, o.Label)).ToList();
-    private ComboBox ChoiceBox(string name, Func<List<Choice>> options, Func<object?> value, Action<object?> changed)
+    private ComboBox ChoiceBox(string name, Func<List<Choice>> options, Func<object?> value, Action<object?> changed,
+        Func<bool>? enabled = null)
     {
         var combo = PillComboBox();
         AutomationProperties.SetName(combo, name);
@@ -151,7 +158,7 @@ public sealed partial class MainWindow
             }
             var selected = SettingsJson.Element(value()).GetRawText();
             combo.SelectedItem = combo.Items.Cast<Choice>().FirstOrDefault(c => c.Value.GetRawText() == selected);
-            combo.IsEnabled = combo.Items.Count > 0;
+            combo.IsEnabled = combo.Items.Count > 0 && (enabled?.Invoke() ?? true);
         });
         combo.SelectionChanged += (_, _) =>
         {
@@ -160,13 +167,13 @@ public sealed partial class MainWindow
         combo.DropDownClosed += (_, _) => RefreshBindings();
         return combo;
     }
-    private UIElement ToggleControl(string label, Func<bool> value, Action<bool> changed)
+    private UIElement ToggleControl(string label, Func<bool> value, Action<bool> changed, bool familyRow = false)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         var text = Text("", 13, true);
-        var toggle = new SettingToggle(this);
+        var toggle = new SettingToggle(this, familyRow ? label : null);
         AutomationProperties.SetName(toggle, label);
-        SetControlToolTip(toggle, label);
+        if (!familyRow) SetControlToolTip(toggle, label);
         void Changed() { if (!applyingState) changed(toggle.IsChecked == true); }
         toggle.Checked += (_, _) => Changed();
         toggle.Unchecked += (_, _) => Changed();
@@ -254,7 +261,8 @@ public sealed partial class MainWindow
                 visibilityCard?.SetIcon(LucideIcon(glyph));
                 visibilityGlyph = glyph;
             }
-            visibilityCard = Card(T("settings.show_device"), "", ToggleControl(T("settings.show_device"),
+            var showLabel = T(WidgetSelected ? "settings.show_widget_device" : "settings.show_device");
+            visibilityCard = Card(showLabel, "", ToggleControl(showLabel,
                 () => SelectedDevice?.Hidden != true, show => { SetVisibilityGlyph(!show); ChangeDevice("hidden", !show); }), visibilityGlyph);
             p.Children.Add(visibilityCard);
             pageBindings.Add(() => SetVisibilityGlyph(SelectedDevice?.Hidden == true));
@@ -277,9 +285,110 @@ public sealed partial class MainWindow
         GlobalToggle(p, "keep_disconnected", icon: "eye");
     }
 
-    private void BuildIcons(StackPanel p)
+    // The flyout closes before the tray can acknowledge a write. Keep the
+    // selected value (including the dependent rows) through that refresh.
+    private readonly Dictionary<string, string> appearanceEdits = new();
+    private string AppearanceValue(string key, string fallback) =>
+        appearanceEdits.GetValueOrDefault(key, StrCfg(key, fallback));
+    private bool WidgetSelected => AppearanceValue("display_mode", "tray") == "widget";
+
+    private void ChangeAppearance(string key, string value)
     {
+        appearanceEdits[key] = value;
+        SetGlobal(key, value);
+        RefreshBindings();
+    }
+
+    private void BuildAppearance(StackPanel p)
+    {
+        var label = T("settings.display_mode");
+        var mode = new SettingToggle(this);
+        var trayLabel = Text(T("settings.display_tray"), 13);
+        var widgetLabel = Text(T("settings.display_widget"), 13);
+        var picker = new Grid { ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        picker.ColumnDefinitions.Add(new());
+        picker.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        picker.ColumnDefinitions.Add(new());
+        trayLabel.HorizontalAlignment = HorizontalAlignment.Right;
+        Grid.SetColumn(mode, 1);
+        Grid.SetColumn(widgetLabel, 2);
+        picker.Children.Add(trayLabel);
+        picker.Children.Add(mode);
+        picker.Children.Add(widgetLabel);
+        AutomationProperties.SetName(mode, label);
+        AutomationProperties.SetHelpText(mode, trayLabel.Text + " / " + widgetLabel.Text);
+        mode.Checked += (_, _) => { if (!applyingState) ChangeAppearance("display_mode", "widget"); };
+        mode.Unchecked += (_, _) => { if (!applyingState) ChangeAppearance("display_mode", "tray"); };
+        p.Children.Add(Card(label, "", picker, "sliders-horizontal"));
+
         AddPreview(p, false);
+        var widget = new StackPanel { Spacing = p.Spacing };
+        BuildWidgetOptions(widget);
+        p.Children.Add(widget);
+        BuildIconOptions(p);
+        GlobalToggle(p, "time_left", hint: "settings.estimate_hint", icon: "info");
+        pageBindings.Add(() =>
+        {
+            bool useWidget = WidgetSelected;
+            mode.IsChecked = useWidget;
+            trayLabel.Opacity = useWidget ? .62 : 1;
+            widgetLabel.Opacity = useWidget ? 1 : .62;
+            widget.Visibility = useWidget ? Visibility.Visible : Visibility.Collapsed;
+        });
+    }
+
+    private void BuildWidgetOptions(StackPanel p)
+    {
+        ComboBox ChoiceFor(string key, string fallback, Func<List<Choice>> options, Func<bool>? enabled = null) =>
+            ChoiceBox(T("settings." + key), options, () => AppearanceValue(key, fallback),
+                value => ChangeAppearance(key, ((JsonElement)value!).GetString()!), enabled);
+
+        bool OneRing() => AppearanceValue("widget_display", "one_ring") == "one_ring";
+        var display = ChoiceFor("widget_display", "one_ring", () =>
+        [
+            Pick("one_ring", T("settings.widget_one_ring")),
+            Pick("all", T("settings.widget_all"))
+        ]);
+        var title = T("settings.widget_display");
+        var displayCard = Card(title, "", display, "eye");
+        p.Children.Add(displayCard);
+        var hint = Text("", 12, true);
+        displayCard.SetDescription(hint);
+
+        var size = ChoiceFor("widget_size", "medium", () =>
+        [
+            Pick("standard", T("settings.widget_standard")),
+            Pick("medium", T("settings.widget_medium")),
+            Pick("large", T("settings.widget_large"))
+        ]);
+        p.Children.Add(Card(T("settings.widget_size"), "", size, "maximize-2"));
+
+        var animation = ChoiceFor("widget_animation", ConfigStore.DefaultWidgetAnimation, () =>
+        [
+            Pick("trace", T("settings.widget_trace")),
+            Pick("rise", T("settings.widget_rise")),
+            Pick("slide", T("settings.widget_slide")),
+            Pick("focus", T("settings.widget_focus"))
+        ], () => WidgetSelected && OneRing());
+        var animationCard = Card(T("settings.widget_animation"), "", animation, "loader-circle");
+        p.Children.Add(animationCard);
+        var caption = GlobalToggle(p, "widget_caption", "settings.widget_caption", icon: "eye");
+        pageBindings.Add(() =>
+        {
+            caption.Visibility = ContentMode != "percent" ? Visibility.Visible : Visibility.Collapsed;
+            var text = T(OneRing() ? "settings.widget_one_ring_hint" : "settings.widget_all_hint");
+            if (hint.Text != text)
+            {
+                hint.Text = text;
+                SetControlToolTip(display, title, text);
+                AutomationProperties.SetHelpText(display, text);
+            }
+            animationCard.Opacity = OneRing() ? 1 : .55;
+        });
+    }
+
+    private void BuildIconOptions(StackPanel p)
+    {
         Section(p, T("settings.content"));
         p.Children.Add(Card(T("settings.content"), "", ChoiceBox(T("settings.content"), () => new() { Pick("pictogram", T("settings.pictogram")), Pick("percent", T("settings.percentage")), Pick("ring", T("settings.ring_only")) }, () => ContentMode,
             mode => Bridge.SendCommand("setIconContent", SettingsJson.Object(("mode", mode)))), "circle"));
@@ -287,10 +396,81 @@ public sealed partial class MainWindow
         var fallback = GlobalToggle(p, "badges", "settings.fallback", icon: "mouse");
         pageBindings.Add(() => fallback.Visibility = ContentMode == "percent" ? Visibility.Visible : Visibility.Collapsed);
         GlobalToggle(p, "animation", icon: "loader-circle");
-        GlobalToggle(p, "time_left", hint: "settings.estimate_hint", icon: "info");
-        Section(p, T("settings.appearance"));
+        Section(p, T("settings.icons"));
         GlobalChoice(p, "ring_style", "settings.ring_thickness", () => new() { Pick("thin", T("settings.ring_thin")), Pick("classic", T("settings.ring_classic")) }, () => StrCfg("ring_style", "thin"), icon: "circle");
         GlobalChoice(p, "icon_theme", "preferences.theme", () => Picks(State.Options.IconThemes), () => StrCfg("icon_theme", "auto"), icon: "sun-moon");
+        BuildRingColor(p);
+    }
+
+    // "Ring colour" (#590): Default, By battery level, Windows accent colour, Custom. Custom shows a
+    // swatch of the saved colour next to the choice; it opens a colour picker (no alpha) in a flyout,
+    // and the picked colour is saved as ring_color_custom only on confirmation.
+    private void BuildRingColor(StackPanel p)
+    {
+        var title = T("preferences.ring_color");
+        string Mode()
+        {
+            var mode = AppearanceValue(RingColorSettings.ModeKey, "default");
+            return RingColorSettings.Modes.Contains(mode) ? mode : "default";
+        }
+        uint Custom() => RingColorSettings.TryParseHex(AppearanceValue(RingColorSettings.CustomKey, ""), out uint rgb) ? rgb : RingColorSettings.StartingCustom;
+        var fill = new Border { Width = 16, Height = 16, CornerRadius = new(8), BorderThickness = new(1), BorderBrush = LineBrush };
+        var swatch = new Button { Content = fill, Width = 30, Height = 30, MinWidth = 0, MinHeight = 30, Padding = new(0), CornerRadius = new(15),
+            BorderThickness = new(0), Background = Brush(dark ? "#303030" : "#ECECEC"), VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(swatch, T("settings.ring_color_pick"));
+        SetControlToolTip(swatch, T("settings.ring_color_pick"));
+        // Selecting Custom starts a draft. Light dismiss, Escape and Cancel
+        // discard it without changing either the previous mode or saved colour.
+        bool choosing = false;
+        Flyout? editor = null;
+        void OpenEditor()
+        {
+            if (!swatch.IsLoaded || IsClosingSettings) return;
+            if (editor is null)
+            {
+                editor = RingColourFlyout(Custom, rgb =>
+                {
+                    if (Custom() != rgb)
+                        ChangeAppearance(RingColorSettings.CustomKey, RingColorSettings.Hex(rgb));
+                    if (Mode() != "custom") ChangeAppearance(RingColorSettings.ModeKey, "custom");
+                });
+                editor.Closed += (_, _) =>
+                {
+                    choosing = false;
+                    if (swatch.IsLoaded && !IsClosingSettings) RefreshBindings();
+                };
+            }
+            editor.ShowAt(swatch);
+        }
+        swatch.Click += (_, _) => OpenEditor();
+        var choice = ChoiceBox(title, () => Picks(State.Options.RingColors), () => choosing ? "custom" : Mode(), value =>
+        {
+            var mode = value is JsonElement { ValueKind: JsonValueKind.String } text ? text.GetString() ?? "default" : "default";
+            if (mode != "custom")
+            {
+                choosing = false;
+                ChangeAppearance(RingColorSettings.ModeKey, mode);
+                return;
+            }
+            choosing = true;
+            swatch.Visibility = Visibility.Visible;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (choosing) OpenEditor();
+            });
+        });
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(swatch);
+        row.Children.Add(choice);
+        p.Children.Add(Card(title, T("settings.ring_color_hint"), row, "palette"));
+        string shown = "";
+        pageBindings.Add(() =>
+        {
+            swatch.Visibility = choosing || Mode() == "custom" ? Visibility.Visible : Visibility.Collapsed;
+            var hex = RingColorSettings.Hex(Custom());
+            if (hex != shown) { fill.Background = Brush(hex); shown = hex; }
+        });
     }
 
     private void BuildNotifications(StackPanel p)
@@ -306,8 +486,16 @@ public sealed partial class MainWindow
     private void BuildAdvanced(StackPanel p)
     {
         Section(p, T("settings.compatibility"));
-        p.Children.Add(Warning(T("settings.experimental"), T("settings.playstation_hint")));
-        GlobalToggle(p, "playstation_full_mode", "preferences.playstation", icon: "info");
+        p.Children.Add(Warning(T("settings.experimental"), ""));
+        GlobalToggle(p, "playstation_full_mode", "preferences.playstation", "settings.playstation_hint", "info");
+        // One banner for the section. Keep each opt-in warning next to its own switch.
+        foreach (var name in HaloBattery.Core.Config.ProviderPolicy.OptIn)
+        {
+            var provider = State.Providers.FirstOrDefault(s => s.Name == name);
+            if (provider is null) continue;
+            p.Children.Add(Card(provider.Label, T("settings." + name + "_hint"), ToggleControl(provider.Label, () => State.Providers.FirstOrDefault(s => s.Name == name)?.Enabled == true,
+                enabled => Bridge.SendCommand("setProvider", SettingsJson.Object(("name", name), ("enabled", enabled)))), "bluetooth"));
+        }
         Section(p, T("settings.integrations"));
         GlobalToggle(p, "status_file", hint: "settings.status_hint", icon: "folder-open");
         var path = Text(State.StatusPath, 12, true);
@@ -317,16 +505,46 @@ public sealed partial class MainWindow
         Section(p, T("settings.providers"));
         var providers = Expander(T("settings.providers"), T("settings.providers_hint"), icon: "wrench");
         providers.ViewportBoundMotion = true;
-        for (int i = 0; i < State.Providers.Count; i++)
+        // Yield to input and layout between batches. Waiting for the entrance
+        // animation to finish used to leave every row for the first click.
+        int next = 0, listed = 0;
+        bool queued = false;
+        void AddRows(int limit)
         {
-            var providerName = State.Providers[i].Name;
-            var provider = State.Providers[i];
-            var control = ToggleControl(provider.Label, () => State.Providers.FirstOrDefault(s => s.Name == providerName)?.Enabled == true,
-                enabled => Bridge.SendCommand("setProvider", SettingsJson.Object(("name", providerName), ("enabled", enabled))));
-            var row = DetailRow(provider.Label, control, i != 0);
-            if (row is FrameworkElement element) element.Margin = new(60, 0, 24, 0);
-            providers.AddBody(row);
+            int firstBinding = pageBindings.Count;
+            for (; next < State.Providers.Count && limit > 0; next++)
+            {
+                int index = next; // ApplyState rebuilds Advanced if the name sequence changes.
+                var provider = State.Providers[index];
+                var providerName = provider.Name;
+                if (HaloBattery.Core.Config.ProviderPolicy.IsOptIn(providerName)) continue;   // own card above
+                var control = ToggleControl(provider.Label, () => State.Providers[index].Enabled,
+                    enabled => Bridge.SendCommand("setProvider", SettingsJson.Object(("name", providerName), ("enabled", enabled))), familyRow: true);
+                var row = DetailRow(provider.Label, control, listed++ != 0);
+                if (row is FrameworkElement element) element.Margin = new(60, 0, 24, 0);
+                providers.AddBody(row);
+                limit--;
+            }
+            bool previous = applyingState;
+            applyingState = true;
+            try { for (int i = firstBinding; i < pageBindings.Count; i++) pageBindings[i](); }
+            finally { applyingState = previous; }
+            if (next == State.Providers.Count) providers.PrepareBody = null;
         }
+        void ScheduleRows()
+        {
+            if (queued || providers.PrepareBody is null) return;
+            queued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                queued = false;
+                if (providers.PrepareBody is null || !providers.IsLoaded || !cards.Contains(providers) ||
+                    IsClosingSettings || IsSettingsWindowHidden) return;
+                AddRows(6);
+                ScheduleRows();
+            });
+        }
+        providers.PrepareBody = () => AddRows(int.MaxValue);
+        providers.Loaded += (_, _) => ScheduleRows();
         p.Children.Add(providers);
     }
 

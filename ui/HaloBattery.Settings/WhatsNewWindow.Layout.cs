@@ -78,13 +78,21 @@ internal sealed partial class WhatsNewWindow
             }
             sections.Children.Add(group);
         }
+        // Keep the offer within reach even if the notes need to scroll.
+        int bodyRow = 2;
+        if (widgetOffer is { } offer)
+        {
+            root.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            var panel = BuildWidgetOffer(offer);
+            Grid.SetRow(panel, bodyRow++); root.Children.Add(panel);
+        }
         scroll.Content = sections; scroll.MaxHeight = WhatsNewLayout.BodyMaximumHeight;
         scroll.Margin = new(0, 19, 0, 0); scroll.Padding = new(0);
         scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         scroll.HorizontalScrollMode = ScrollMode.Disabled; scroll.VerticalScrollMode = ScrollMode.Enabled;
         scroll.ZoomMode = ZoomMode.Disabled;
-        Grid.SetRow(scroll, 2); root.Children.Add(scroll);
+        Grid.SetRow(scroll, bodyRow); root.Children.Add(scroll);
 
         var footer = new StackPanel { Margin = new(0, 22, 0, 0), Spacing = 8 };
         ConfigureText(error, "", 12, false, muted); footer.Children.Add(error);
@@ -119,7 +127,7 @@ internal sealed partial class WhatsNewWindow
         link.VerticalAlignment = VerticalAlignment.Center;
         linkChrome = new(this, fullNotes, link, false);
         Grid.SetColumn(gotIt, 1); actions.Children.Add(fullNotes); actions.Children.Add(gotIt);
-        footer.Children.Add(actions); Grid.SetRow(footer, 3); root.Children.Add(footer);
+        footer.Children.Add(actions); Grid.SetRow(footer, bodyRow + 1); root.Children.Add(footer);
 
         closeButton.Width = closeButton.Height = 32; closeButton.MinWidth = closeButton.MinHeight = 0;
         closeButton.Padding = new(0); closeButton.Margin = new(0, -16, -16, 0);
@@ -133,7 +141,36 @@ internal sealed partial class WhatsNewWindow
         closeChrome = new(this, closeButton, closeGlyph, false);
         AutomationProperties.SetName(closeButton, payload.CloseLabel);
         ToolTipService.SetToolTip(closeButton, payload.CloseLabel);
-        Grid.SetRowSpan(closeButton, 4); root.Children.Add(closeButton);
+        Grid.SetRowSpan(closeButton, root.RowDefinitions.Count); root.Children.Add(closeButton);
+    }
+
+    private Grid BuildWidgetOffer(WidgetOffer offer)
+    {
+        var panel = new Grid
+        {
+            Margin = new(0, 16, 0, 0), Padding = new(14, 11, 12, 12), ColumnSpacing = 12,
+            Background = chipHover, BorderBrush = dividerInk, BorderThickness = new(1), CornerRadius = new(8)
+        };
+        panel.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        panel.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var copy = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        var hint = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        ConfigureText(title, offer.Title, 14, true, ink);
+        ConfigureText(hint, offer.Hint, 12, false, muted);
+        copy.Children.Add(title); copy.Children.Add(hint); panel.Children.Add(copy);
+
+        widgetToggle = new ToggleSwitch
+        {
+            OnContent = "", OffContent = "", MinWidth = 0, Padding = new(0),
+            VerticalAlignment = VerticalAlignment.Center, IsOn = confirmedWidget = offer.Enabled
+        };
+        AutomationProperties.SetName(widgetToggle, offer.Title);
+        AutomationProperties.SetHelpText(widgetToggle, offer.Hint);
+        widgetToggle.Toggled += WidgetToggled;
+        Grid.SetColumn(widgetToggle, 1); panel.Children.Add(widgetToggle);
+        BuildModePicker(panel, offer);
+        return panel;
     }
 
     private static void ConfigureText(TextBlock text, string value, double size, bool semibold, Brush brush)
@@ -211,6 +248,8 @@ internal sealed partial class WhatsNewWindow
         buttonFace.Color = accent; buttonHover.Color = Mix(accent, Microsoft.UI.Colors.White, .12);
         buttonPressed.Color = Mix(accent, Microsoft.UI.Colors.Black, .12);
         onAccent.Color = ContrastInk(accent);
+        normalTile.Color = light ? Color.FromArgb(120, 255, 255, 255) : Color.FromArgb(9, 255, 255, 255);
+        RefreshPreviews();
         logo.Source = light ? lightLogo : darkLogo;
         backing.UpdateTheme(light); surface?.UpdateTheme(light);
         gotItChrome?.Paint(); closeChrome?.Paint(); linkChrome?.Paint();

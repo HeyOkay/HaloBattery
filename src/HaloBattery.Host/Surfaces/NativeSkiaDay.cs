@@ -57,7 +57,12 @@ internal sealed class NativeSkiaDay : NativeSkiaSurface
         dismissal?.Dispose();
         dismissal = new(post,hwnd=>OwnsWindow(hwnd),(x,y)=>ContainsVisualPoint(x,y)||
             anchor is { } a && x >= a.Left && x < a.Right && y >= a.Top && y < a.Bottom, () => Hide());
-        if(activate){NativeSurfaceInterop.SetForegroundWindow(Handle);NativeSurfaceInterop.SetFocus(Handle);}
+        if (activate)
+        {
+            NativeSurfaceInterop.SetForegroundWindow(Handle);
+            NativeSurfaceInterop.SetFocus(Handle);
+            if (FromWidget) RestackLiveSurfaces();
+        }
         StartTimer(2, 60000); Changed?.Invoke();
     }
     protected override Action? TakePendingExitContinuation(double progress,byte alpha)
@@ -87,8 +92,7 @@ internal sealed class NativeSkiaDay : NativeSkiaSurface
     {
         if (model is null || anchor is null) return;
         int cx = anchor.Left + (anchor.Right - anchor.Left) / 2, cy = anchor.Top + (anchor.Bottom - anchor.Top) / 2;
-        var monitor = new NativeSurfaceInterop.MONITORINFO { Size = (uint)System.Runtime.InteropServices.Marshal.SizeOf<NativeSurfaceInterop.MONITORINFO>() };
-        NativeSurfaceInterop.GetMonitorInfoW(NativeSurfaceInterop.MonitorFromPoint(new(cx, cy), 2), ref monitor);
+        var monitor = NativeSurfaceInterop.PopupMonitor(cx, cy);
         var work = monitor.Work;
         float scale = NativeSurfaceInterop.DpiAt(cx, cy) / 96f;
         renderer.Prepare(model,scale);

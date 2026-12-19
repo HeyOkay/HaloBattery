@@ -35,8 +35,8 @@ requested diagnostics and selected icon artwork/licenses are kept in
 The settings companion also stores window position and view state locally.
 Temporary icon-gallery caches are cleared when Settings closes.
 
-Device identifiers can contain Bluetooth addresses, serial numbers, HID paths or
-hashes of those values. Diagnostics can include device inventory, names, paths,
+Device identifiers can contain Bluetooth addresses, Windows device container IDs,
+serial numbers, HID paths or hashes of those values. Diagnostics can include device inventory, names, paths,
 recent history/logs and theme/process context. Review a diagnostic report before
 posting it publicly; generating it does not upload it.
 
@@ -44,13 +44,45 @@ Windows registration, optional autostart and tray-visibility migration use the
 current-user registry. Old tray records are backed up locally before cleanup.
 
 Adaptive icon contrast can inspect Windows theme/accent information, window/process
-context and the desktop wallpaper. The MyDockFinder contrast path can fall back
+context and the desktop wallpaper. The MyDockFinder contrast path samples small strips
+at both ends of its menu bar (the logo and app name, and the clock) to see its text colour, checks which
+windows are on top over any part of those strips (so another window's content isn't taken for the bar), and can fall back
 to downscaled screen samples when the wallpaper cannot be read. These samples
 are processed locally in memory and are not uploaded.
+
+With **Ring colour → Windows accent colour** the tray reads the Windows accent
+colour (Personalisation → Colours), only while that choice is selected and again
+when Windows announces a settings change. It is used to draw the ring and is
+named in Diagnostics; it is not saved or uploaded.
 
 Exit HaloBattery before manually removing its local data. Removing settings or
 artwork resets the corresponding preferences and custom icons. Windows registry
 entries are separate from these files.
+
+## Experimental earbud readers
+
+The AirPods and Fast Pair earbud readers are off by default. Only while one of them
+is turned on, Windows' Bluetooth LE advertisement watcher runs in passive mode: it
+receives what nearby devices broadcast to everyone anyway, sends no scan request
+and connects to nothing. Of each advertisement only Apple's proximity-pairing
+message or Fast Pair's battery values are decoded, in memory. Senders' Bluetooth
+addresses are used only to tell devices apart while listening; they and the raw
+advertisements are never written to settings, history, logs or diagnostics, since
+the earbuds heard may be a bystander's. Turning a reader off stops listening and
+forgets what it heard.
+
+The AirPods reader keeps an advertisement only while AirPods of the same model are
+connected to this PC. It takes the model from the Bluetooth reader's list of
+connected devices (the product id Windows records when AirPods pair, part of the
+Bluetooth device names the Bluetooth reader already reads), so it asks Windows for
+nothing more. With no AirPods connected, nearby AirPods are ignored.
+
+The HUAWEI FreeBuds reader is off by default too. Turned on, it connects only to
+earbuds that Windows reports as connected to this PC and are named FreeBuds or
+HUAWEI, at most once every 5 minutes, and sends them one battery request; nothing
+else is written to them. The readings stay in memory and are forgotten when the
+earbuds disconnect, the reader is turned off or the PC goes to sleep. Diagnostics
+show only the last two bytes of the earbuds' Bluetooth address.
 
 ## Phone Link cache
 

@@ -4,7 +4,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 
 public sealed partial class MchoseProvider
 {
-    private async Task<(int Level, int Charging, int Model, int Flags)?> ReadCollection(byte[] path, CancellationToken token)
+    private async Task<(int Level, int Charging, int Model, int Flags)?> ReadCollection(byte[] path, CancellationToken token, bool realtekDongle = false)
     {
         IHidDevice? dev = null;
         try
@@ -20,7 +20,7 @@ public sealed partial class MchoseProvider
                     await Delay(120, token).ConfigureAwait(false); byte[] response;
                     try { response = Feature(dev, channel.Report, channel.Length + 1, token); }
                     catch (Exception e) when (IsIo(e)) { continue; }
-                    if (ParseStatus(response) is { } got) return got;
+                    if (ParseStatus(response, realtekDongle) is { } got) return got;
                 }
             }
             return null;
@@ -49,6 +49,42 @@ public sealed partial class MchoseProvider
         }
         catch (Exception e) when (IsIo(e)) { Note("    open: " + e.Message); return null; }
         finally { Close(dev); }
+    }
+    /// <summary>AJAZZ T520 Max (BatteryTray ajazz_mouse.rs @0d0cb99): the model report first; the
+    /// battery frame only when its firmware id is the one BatteryTray tested.</summary>
+    private async Task<(int Level, bool Charging)?> ReadT520(byte[] path, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
+            try { dev.SetNonBlocking(true); } catch (Exception e) when (e is not OperationCanceledException) { }
+            token.ThrowIfCancellationRequested();
+            var model = await AskFf01(dev, T520ModelRequest(), r => r.Length >= 2 && r[0] == 0xaa && r[1] == 0x52, token).ConfigureAwait(false);
+            string? firmware = model is null ? null : ParseT520Firmware(model);
+            Note($"    T520 model: {(model is null ? "no answer" : Hex(model, 40))} firmware={firmware ?? "none"}");
+            if (firmware != T520Firmware) return null;
+            var reply = await AskFf01(dev, G7Request(), r => ParseT520(r) is not null, token).ConfigureAwait(false);
+            if (reply is null) { Note("    T520 battery: no answer"); return null; }
+            Note("    T520 battery: " + Hex(reply, 12)); return ParseT520(reply);
+        }
+        catch (Exception e) when (IsIo(e)) { Note("    open: " + e.Message); return null; }
+        finally { Close(dev); }
+    }
+    /// <summary>One output request on FF01:0010 and up to 25 non-blocking reads 20 ms apart (the
+    /// G7 reader's timing); the mouse's own reports in between are skipped.</summary>
+    private async Task<byte[]?> AskFf01(IHidDevice dev, byte[] request, Func<byte[], bool> accept, CancellationToken token)
+    {
+        try { Send(dev, request, false, token); }
+        catch (Exception e) when (IsIo(e)) { Note("    write: " + e.Message); return null; }
+        for (int read = 0; read < 25; read++)
+        {
+            await Delay(20, token).ConfigureAwait(false); byte[] response;
+            try { response = Receive(dev, 64, 0, token); }
+            catch (Exception e) when (IsIo(e)) { continue; }
+            if (accept(response)) return response;
+        }
+        return null;
     }
     private async Task<(int Level, bool Charging)?> ReadA5(byte[] path, CancellationToken token)
     {
@@ -114,7 +150,7 @@ public sealed partial class MchoseProvider
         {
             token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
             // BLK (X9) has no AA frame; the R9 answers the AA frame only (mchose.py, #618)
-            int[] protocols = pid == 0x6045 ? [1] : pid == R9Pid ? [0] : [0, 1];
+            int[] protocols = pid == 0x6045 || IsV9TurboBare(pid) ? [1] : pid == R9Pid ? [0] : [0, 1];
             foreach (int protocol in protocols)
             {
                 var request = protocol == 0 ? AudioRequest() : Status55Request();

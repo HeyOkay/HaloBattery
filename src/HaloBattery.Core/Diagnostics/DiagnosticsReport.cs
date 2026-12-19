@@ -28,6 +28,8 @@ public sealed class DiagnosticsContext
     public string StatusPath { get; init; } = "";
     public IReadOnlyList<string> HistoryLines { get; init; } = ["(no history yet)"];
     public bool LightTaskbar { get; init; }
+    /// <summary>The Windows accent colour (0xRRGGBB) the tray uses for "Ring colour", or null when not read.</summary>
+    public uint? WindowsAccent { get; init; }
     public WindowEventsContext? WindowEvents { get; init; }
     public Func<IReadOnlyList<string>> ThemeReport { get; init; } = () => [];
     public NativeDiagnosticsContext? NativeRuntime { get; init; }
@@ -40,8 +42,12 @@ public sealed class DiagnosticsContext
     public IReadOnlyList<string>? RecentLogLines { get; init; }
 }
 
-public static class DiagnosticsReport
+public static partial class DiagnosticsReport
 {
+    // Device keys can also occur in settings, history and recent log lines.
+    [System.Text.RegularExpressions.GeneratedRegex(@"huawei:[0-9a-fA-F]{8}([0-9a-fA-F]{2})([0-9a-fA-F]{2})")]
+    private static partial System.Text.RegularExpressions.Regex HuaweiKey();
+
     public static string Generate(DiagnosticsContext c)
     {
         var localizer = new Localizer();
@@ -102,6 +108,7 @@ public static class DiagnosticsReport
         lines.Add("");
         lines.Add("=== Icon colour ===");
         lines.Add($"mode: {(c.Settings.ContainsKey("icon_theme") ? PythonValue(c.Settings["icon_theme"]) : "auto")}, icons drawn for a {(c.LightTaskbar ? "light" : "dark")} bar");
+        lines.Add("ring colour: " + HaloBattery.Core.Rendering.RingColorSettings.Describe(c.Settings, c.WindowsAccent));
         lines.Add("window events: " + (c.WindowEvents is null ? "not used" : $"{(c.WindowEvents.Running ? "on" : "unavailable")}, {c.WindowEvents.Count} received"));
         try
         {
@@ -148,7 +155,7 @@ public static class DiagnosticsReport
             lines.AddRange(c.RecentLogLines.TakeLast(120).Select(l => l.TrimEnd('\n')));
         }
 
-        return string.Join("\n", lines);
+        return HuaweiKey().Replace(string.Join("\n", lines), "huawei:xx:xx:xx:xx:$1:$2");
     }
 
     public static IReadOnlyList<string> DumpHid(DiagnosticsContext c)

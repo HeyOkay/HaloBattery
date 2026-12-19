@@ -268,8 +268,11 @@ public sealed class SchedulingTests
         {
             var initial = await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
             Assert.Single(initial.Errors);
-            Assert.Equal("first", Assert.Single(initial.Statuses).Key);
-            Assert.Equal(0, deferred.Calls);
+            Assert.Contains(initial.Statuses, status => status.Key == "first");
+            // #816: the lease "first" frees admits "deferred" at once (it used to wait for the next
+            // pump); the timed-out "blocked" lease is still held, so only one other reader runs.
+            for (int i = 0; i < 200 && deferred.Calls == 0; i++) await Task.Delay(10);
+            Assert.Equal(1, deferred.Calls);
             var next = await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
             Assert.Equal(1, blocked.Calls);
             Assert.Equal(1, deferred.Calls);
@@ -364,6 +367,57 @@ public sealed class SchedulingTests
         gate.SetResult([]);
     }
 
+    // Python #724 (#660): there, a poll whose transport calls were all refused at admission
+    // ("native transport busy or at capacity") was counted as a failure, so three refusals
+    // during a device's setup paused the reader for a minute. Here a reader that cannot be
+    // admitted (reader cap reached, or a conflicting reader / the same receiver still holds
+    // its lease) is simply not started: no failure, no backoff, no greyed icon, however
+    // long it waits. Once the lease frees, the very next pump reads it. The HID list itself
+    // never refuses either: callers join or run in parallel (HidCacheIsolationTests).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AReaderTurnedAwayAtAdmissionNeverCountsAsAFailure(bool conflict)
+    {
+        var clock = new Clock();
+        var gate = Gate();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holder = new Provider(conflict ? "gwolves" : "holder", _ => { entered.TrySetResult(); return gate.Task; });
+        var mouse = new Provider("pulsar", _ => Task.FromResult<IReadOnlyList<DeviceStatus>>([new("pulsar:wired", "Pulsar (wired)", 31, Charging: true)]));
+        using var scheduler = new PollingCoordinator([new(holder, Timeout: TimeSpan.FromMinutes(5)), new(mouse)], clock,
+            maxConcurrentReaders: conflict ? 8 : 1);
+        var held = scheduler.PollOnceAsync();
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            // Well past Python's three-refusal breaker and its twelve-refusal limit.
+            for (int pump = 0; pump < 20; pump++)
+            {
+                clock.Seconds += 5;
+                var waiting = await scheduler.PollOnceAsync(force: pump % 2 == 0).WaitAsync(TimeSpan.FromSeconds(2));
+                Assert.Empty(waiting.Errors);
+                Assert.Empty(waiting.Statuses);
+            }
+            Assert.Equal(0, mouse.Calls);
+        }
+        finally { gate.TrySetResult([]); }
+        await held.WaitAsync(TimeSpan.FromSeconds(2));
+        // The holder's lease retires on a detached observer; the clock no longer moves, so
+        // the reader is admitted without any backoff as soon as the lease is free.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (Volatile.Read(ref mouse.Calls) == 0)
+        {
+            await scheduler.PollOnceAsync(cancellationToken: deadline.Token);
+            await Task.Yield();
+        }
+        var read = scheduler.Snapshot;
+        Assert.Equal(1, mouse.Calls);
+        Assert.Empty(read.Errors);
+        var status = Assert.Single(read.Statuses, s => s.Key == "pulsar:wired");
+        Assert.Equal((31, true, false), (status.Level, status.Charging, status.PollingStale));
+        Assert.Contains("pulsar:wired", read.FreshKeys);
+    }
+
     [Fact]
     public async Task InvalidMeasurementLosesDerivedTextButOtherProviderSurvives()
     {
@@ -391,6 +445,37 @@ public sealed class SchedulingTests
         gate.SetResult([new("late", "Late", 80)]);
         Assert.Empty(scheduler.Snapshot.Statuses);
         await Assert.ThrowsAsync<ObjectDisposedException>(() => scheduler.PollOnceAsync());
+    }
+
+    [Theory]
+    [InlineData(129)]
+    [InlineData(257)]
+    public async Task LargeRegistryPollsEverySlotWithinTheDefaultReaderBudget(int count)
+    {
+        var providers = Enumerable.Range(0, count).Select(i => Value($"device-{i}")).ToArray();
+        using var scheduler = new PollingCoordinator(providers.Select(p => new PollRegistration(p)), new Clock());
+
+        // #816: one pump starts 8 readers and every freed lease starts the next waiting one, so
+        // the whole registry is polled without further pumps (it used to take count / 8 pumps,
+        // which starved the last readers when the tray pumped once a second).
+        var first = await scheduler.PollOnceAsync();
+        Assert.Empty(first.Errors);
+        for (int i = 0; i < 500 && scheduler.Snapshot.Statuses.Count < count; i++) await Task.Delay(10);
+        Assert.Empty(scheduler.Snapshot.Errors);
+        Assert.Equal(count, scheduler.Snapshot.Statuses.Count);
+        Assert.All(providers, p => Assert.Equal(1, p.Calls));
+        Assert.Equal(count, scheduler.Snapshot.Diagnostics.Count);
+        Assert.Contains(scheduler.Snapshot.Statuses, s => s.Key == providers[^1].Name);
+    }
+
+    [Fact]
+    public void LargeRegistryAllowsSameFamilyButRejectsRepeatedInstances()
+    {
+        var slots = Enumerable.Range(0, 257).Select(i => new PollRegistration(Value(), DeviceKey: $"receiver-{i}")).ToArray();
+        using var scheduler = new PollingCoordinator(slots);
+        Assert.Equal(slots.Length, scheduler.Snapshot.Diagnostics.Count);
+        var duplicate = new PollRegistration(slots[0].Provider, DeviceKey: "another-receiver");
+        Assert.Throws<ArgumentException>("registrations", () => new PollingCoordinator(slots.Append(duplicate)));
     }
 
     [Fact]

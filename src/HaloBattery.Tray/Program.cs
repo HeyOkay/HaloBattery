@@ -21,6 +21,11 @@ public static partial class ProbeEntry
         HaloBattery.Settings.exe [--profile-dir <path>]
         HaloBattery.Settings.exe --demo-tray [--run-for <seconds>] [--no-animation]
 
+        HaloBattery.exe --taskbar-widget [--widget-size=standard|medium|large] [--widget-demo[=N]]
+                        Use --profile-dir <path> to override the separate widget profile beside the EXE.
+                        --widget-demo shows synthetic devices (0..12, default 4) without hardware access.
+                        --widget-demo=parity compares four static Thin icons at Standard size.
+
         --verbose        Print demo DPI/HICON/click/window events to the attached console.
         --probe          Enumerate hidapi interfaces and read OS Bluetooth/controller battery values.
         --json           Include exact HID path bytes in structured output.
@@ -137,10 +142,8 @@ internal static class ProbeRunner
         {
             BluetoothEnabled = settings["bluetooth"]?.GetValue<bool>() != false,
             PlayStationFullMode = settings["playstation_full_mode"]?.GetValue<bool>() == true,
-            DisabledProviders = (settings["disabled_providers"] as System.Text.Json.Nodes.JsonArray)?
-                .OfType<System.Text.Json.Nodes.JsonValue>()
-                .Select(value => value.TryGetValue<string>(out string? name) ? name : null)
-                .Where(name => name is not null).Select(name => name!).ToHashSet(StringComparer.Ordinal) ?? []
+            // Opt-in types (the experimental earbud readers, #40) are probed only when turned on.
+            DisabledProviders = ProviderPolicy.Disabled(settings)
         }, hid);
         var errors = new List<string>();
         var devices = new List<DeviceStatus>();

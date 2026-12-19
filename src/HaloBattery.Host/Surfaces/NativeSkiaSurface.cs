@@ -44,6 +44,7 @@ internal abstract class NativeSkiaSurface : IDisposable
     private bool forwardingBackdropPointer,liveReuse,awaitingPendingPresentation;
     internal nint Handle {get;private set;} public bool IsVisible {get;private set;}
     internal bool IsClosing=>IsVisible&&!entering;
+    internal bool FromWidget { get; set; }
     internal bool Light {get;private set;} internal float Scale {get;private set;}=1;
     internal bool AcrylicEnabled {get;private set;} internal long FirstFrameTicks {get;private set;}
     internal long LastShowTicks {get;private set;} internal long FrameCount {get;private set;}
@@ -111,7 +112,10 @@ internal abstract class NativeSkiaSurface : IDisposable
         var surfaces=windows.Values.Where(surface=>surface.IsVisible&&surface.presentationRect.HasValue).OrderBy(surface=>surface.presentationOrder).ToArray();
         var layers=surfaces.SelectMany(surface=>surface.LayerPositions()).ToArray();if(layers.Length==0)return;
         var top=layers[^1].Bounds;
-        NativeSurfaceWindowBatch.Commit(NativeSurfaceWindowBatch.Plan(layers,NativeSurfaceInterop.TaskbarInsertAfterAt(top.Left+top.Width/2,top.Top+top.Height/2)));
+        // The DWM shadow extends beyond the clipped client area. Keep the
+        // complete group behind the taskbar through the last exit frame.
+        nint after = NativeSurfaceInterop.TaskbarInsertAfterAt(top.Left+top.Width/2,top.Top+top.Height/2);
+        NativeSurfaceWindowBatch.Commit(NativeSurfaceWindowBatch.Plan(layers, after));
         long committed=Stopwatch.GetTimestamp();foreach(var surface in surfaces){surface.lastLayers=surface.LayerPositions();surface.lastGeometryQpc=committed;surface.geometryCommits++;}
     }
     internal bool ContainsVisualPoint(int screenX,int screenY)
@@ -175,6 +179,7 @@ internal abstract class NativeSkiaSurface : IDisposable
             entering=true;animating=false;opacity=0;rasterDirty=true;
             // Preparing a new CPU buffer never changes the last submitted live
             // HWND image. Do not map or advance the entry curve until it is ready.
+            if (FromWidget) NativeSurfaceInterop.PrepareWidgetPopup(new(x, y, x + width, y + height));
             PrepareRaster();rasterReadyTicks=Stopwatch.GetTimestamp();
             phase=Stopwatch.GetTimestamp();if(animationsEnabled)BeginAnimationClock();clockSetupMs=Stopwatch.GetElapsedTime(phase).TotalMilliseconds;
             IsVisible=true;animating=animationsEnabled;preparing=false;
@@ -219,7 +224,9 @@ internal abstract class NativeSkiaSurface : IDisposable
     private void CompleteHide()
     {
         awaitingPendingPresentation=false;StopAnimationClock();animating=false;
-        try{if(lastLayers.Length>0)NativeSurfaceWindowBatch.Commit(NativeSurfaceWindowBatch.Plan(lastLayers,0,NativeSurfaceWindowBatch.NoMoveOrSize|4|NativeSurfaceWindowBatch.Hide));}
+        bool retained = FromWidget && opacity == 0 && WidgetInputLease.Retain(Handle, post);
+        var retiring = retained ? lastLayers.Where(layer => layer.Window != Handle).ToArray() : lastLayers;
+        try{if(retiring.Length>0)NativeSurfaceWindowBatch.Commit(NativeSurfaceWindowBatch.Plan(retiring,0,NativeSurfaceWindowBatch.NoMoveOrSize|4|NativeSurfaceWindowBatch.Hide));}
         catch(Win32Exception error)
         {
             // A failed HDWP must not leak the already-zero group. Destroy it
@@ -228,8 +235,9 @@ internal abstract class NativeSkiaSurface : IDisposable
         }
         mapped=false;IsVisible=false;
         backdropLayer?.Dispose();backdropLayer=null;shadowLayer?.Dispose();shadowLayer=null;OnDismissed();
-        // Only a currently visible HWND may be reused. No hidden window/buffer pool.
-        colorRefresh?.Dispose();colorRefresh=null;shadowLayer?.Dispose();shadowLayer=null;windows.Remove(Handle);NativeSurfaceInterop.DestroyWindow(Handle);Handle=0;ReleaseBuffer();presentationRect=null;
+        colorRefresh?.Dispose();colorRefresh=null;shadowLayer?.Dispose();shadowLayer=null;windows.Remove(Handle);
+        if (!retained) NativeSurfaceInterop.DestroyWindow(Handle);
+        Handle=0;ReleaseBuffer();presentationRect=null;
         noiseTile?.Dispose();noiseTile=null;noiseAttempted=false;lastViewport=null;
         retiredQpc=Stopwatch.GetTimestamp();RetainTerminal();
         if(!windows.Values.Any(window=>window.IsVisible))NativeSurfaceText.ClearCache();Hidden?.Invoke();

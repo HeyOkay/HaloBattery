@@ -29,16 +29,19 @@ that diagnostic process exits. No additional process tree is introduced.
 
 ## Limitations
 
-PRO X 3, Endgame 4K and Tachi remain disabled during normal use. AJ159 and H9 II
+Endgame 4K and Tachi remain disabled during normal use. AJ159 and H9 II
 retain their existing normal implementations. Test results do not create tray
 icons or history and never enable device families. Normal Maya X, XM2we and
 mixed-family headset switches remain available; held-only switches are hidden
 without deleting preferences.
 
-PRO X 3 has independent upstream Linux capture evidence, but this diagnostic
-reader has no fresh Windows/charging hardware confirmation. H9 II has earlier
-owner battery-level confirmation; the current strict reader and charging
-transitions are not newly hardware-tested here. AJ159 charging remains unknown.
+The PRO X 3 is read by normal polling as well: its three 50/23 exchanges were
+replayed against a real receiver, so `logitech-pro-x3` now exists for the strict
+single-target report rather than as the only way to read the headset. Endgame 4K
+and Tachi have independent capture evidence but no fresh Windows hardware
+confirmation. H9 II has earlier owner battery-level confirmation; the current
+strict reader and charging transitions are not newly hardware-tested here. AJ159
+charging remains unknown.
 
 Endgame's successful status does not prove reply freshness. Exactly one B4 is
 sent; repeated values are not treated as corroboration. Cabled percentages are

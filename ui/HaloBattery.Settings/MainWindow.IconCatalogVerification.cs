@@ -20,6 +20,8 @@ public sealed partial class MainWindow
         }
         Navigate("devices", false);
         await Task.Delay(50);
+        Check("folded catalog starts without gallery controls", iconCatalog is null);
+        cards.Single(card => card.TitleElement is TextBlock title && title.Text == T("settings.iconify_title")).EnsureBody();
         var view = iconCatalog ?? throw new InvalidOperationException("Catalog was not built");
         var collapsedCommands = Bridge.FixtureCommands.Count;
         view.Search.Text = "not-open";

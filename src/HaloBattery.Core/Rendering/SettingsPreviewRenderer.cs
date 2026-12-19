@@ -25,7 +25,7 @@ public sealed class SettingsPreviewRenderer : IDisposable
     private ZipArchive? archive;
     private readonly Dictionary<string, byte[]> artwork = new(StringComparer.Ordinal);
     private readonly Dictionary<FrameKey, SettingsPreviewFrame> frames = new();
-    private byte[]? highRing = new byte[256 * 256 * 4];
+    private byte[]? highRing;
     private bool disposed;
     private sealed record FrameKey(IconRenderOptions Options, bool Transition, string? Master,
         string? Mode, string? Builtin, string? Revision);
@@ -83,13 +83,28 @@ public sealed class SettingsPreviewRenderer : IDisposable
         }
     }
 
+    // The widget composites the same straight-alpha RGBA center over its own
+    // animated ring. The returned 80px artwork is immutable, including on eviction.
+    public ReadOnlyMemory<byte> Symbol(IconRenderOptions options, VerifiedPreviewGlyphData? custom)
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (options.Level is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(options));
+            bool active = options.Online && (options.Level.HasValue || options.Charging || options.ForceActive);
+            string? digest = custom is null ? null : Convert.ToHexString(SHA256.HashData(custom.MasterPng));
+            return Glyph(options, active, custom?.MasterPng, custom?.Mode, custom?.BuiltinKind,
+                custom?.RendererRevision, digest) ?? [];
+        }
+    }
+
     private static double Phase(double phase) => (phase % 1 + 1) % 1;
     private static Ink ArcInk(IconRenderOptions o)
     {
-        var foreground = o.LightTaskbar ? new Ink(0, 0, 0, 230) : new Ink(255, 255, 255, 230);
-        Ink color = o.Charging ? new(16, 196, 80, 255) : o.Level <= Math.Max(o.LowThreshold, 10)
-            ? new(232, 17, 35, 255) : o.Level <= Math.Max(o.LowThreshold, 10) + 10
-            ? new(255, 185, 0, 255) : foreground;
+        // The shared tray rule (#590); the neutral foreground keeps its 230 alpha.
+        SKColor foreground = o.LightTaskbar ? SKColors.Black : SKColors.White;
+        SKColor arc = o.Ring.Arc(o.Level, o.Charging, o.LowThreshold, foreground);
+        Ink color = new(arc.Red, arc.Green, arc.Blue, arc == foreground ? (byte)230 : (byte)255);
         // Metadata uses the same pulse even for an unknown-level charging frame.
         // A fully charged device keeps a steady green ring (#569).
         if (o.Charging && o.Online && !o.FullyCharged)
@@ -108,7 +123,7 @@ public sealed class SettingsPreviewRenderer : IDisposable
         // The unknown charging quarter arc has steady full opacity, independently
         // of the metadata's colour clock; only a known level breathes.
         if (o.Charging && o.Level is null) ink = new(16, 196, 80, 255);
-        var high = highRing!;
+        var high = highRing ??= new byte[256 * 256 * 4];
         for (int i = 0; i < mask.Length; i++)
         {
             Ink color = mask[i] == 2 ? ink : mask[i] == 1 ? new(fg, fg, fg, trackAlpha) : default;
@@ -129,8 +144,16 @@ public sealed class SettingsPreviewRenderer : IDisposable
         {
             string color = o.LightTaskbar ? "b" : "w";
             if (!active) color += "d";
-            else if (o.Level <= Math.Max(o.LowThreshold, 10)) color = "r";
-            else if (o.Level <= Math.Max(o.LowThreshold, 10) + 10) color = "a";
+            else
+            {
+                // Same rule as the tray's percentage text (#590). The frozen artwork has red, amber and
+                // the neutral inks; any other ring colour recolours the red number's exact coverage.
+                SKColor foreground = o.LightTaskbar ? SKColors.Black : SKColors.White;
+                SKColor ink = o.Ring.Arc(o.Level, false, o.LowThreshold, foreground);
+                if (ink == RingColor.LowRed) color = "r";
+                else if (ink == RingColor.WarningAmber) color = "a";
+                else if (ink != foreground) return TintedNumber(o.Level.Value, ink);
+            }
             return Artwork($"n/{o.Level}/{color}");
         }
         if (png is not null && builtin is null)
@@ -193,6 +216,17 @@ public sealed class SettingsPreviewRenderer : IDisposable
         if (entry.Length > 256 * 256) throw new InvalidDataException("Preview artwork exceeds its bounded member size.");
         byte[] bytes = new byte[(int)entry.Length]; using (var stream = entry.Open()) stream.ReadExactly(bytes);
         Remember(key, bytes); return bytes;
+    }
+
+    private byte[] TintedNumber(int level, SKColor ink)
+    {
+        string key = $"n/{level}/#{ink.Red:X2}{ink.Green:X2}{ink.Blue:X2}";
+        if (artwork.TryGetValue(key, out var cached)) return cached;
+        // Straight RGBA: keep the full-opacity red coverage, replace only the colour.
+        byte[] tinted = (byte[])Artwork($"n/{level}/r").Clone();
+        for (int i = 0; i < tinted.Length; i += 4)
+            if (tinted[i + 3] != 0) { tinted[i] = ink.Red; tinted[i + 1] = ink.Green; tinted[i + 2] = ink.Blue; }
+        Remember(key, tinted); return tinted;
     }
 
     private void Remember(string key, byte[] pixels)

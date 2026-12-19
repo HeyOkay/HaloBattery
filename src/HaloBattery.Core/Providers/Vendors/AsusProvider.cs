@@ -46,6 +46,10 @@ public sealed partial class AsusProvider : IDeviceProvider
     }
     private async ValueTask Delay(int milliseconds, CancellationToken token)
     { token.ThrowIfCancellationRequested(); await clock.DelayAsync(TimeSpan.FromMilliseconds(milliseconds), token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); }
+    /// <summary>The pause before a mouse's FF AA is resent (Ask in AsusProvider.Readers.cs).</summary>
+    public const int WakeRetryMilliseconds = 40;
+    // Ask runs synchronously on the poll's thread (its callers are synchronous); the injected clock keeps tests instant.
+    private void WakeDelay(CancellationToken token) => Delay(WakeRetryMilliseconds, token).AsTask().GetAwaiter().GetResult();
     private static byte[] Receive(IHidDevice dev, int length, int timeout, CancellationToken token)
     { token.ThrowIfCancellationRequested(); var r = dev.Read(length, timeout); token.ThrowIfCancellationRequested(); return r; }
     private int Send(IHidDevice dev, byte[] request, bool feature, CancellationToken token)
@@ -108,9 +112,10 @@ public sealed partial class AsusProvider : IDeviceProvider
         foreach (var d in infos)
         {
             token.ThrowIfCancellationRequested();
-            if (!Known.TryGetValue(d.ProductId, out var model) || d.InterfaceNumber != 0 || d.UsagePage < 0xff00) continue;
+            if (!Known.TryGetValue(d.ProductId, out var model) || d.InterfaceNumber != MouseInterface(d.ProductId) || d.UsagePage < 0xff00) continue;
             Note($"[ASUS] {model.Name} pid={d.ProductId:x4} usage={d.UsagePage:x4}:{d.Usage:x4}");
-            var reading = ReadMouse(d.Path, model.Scale, token);
+            bool cells = d.ProductId == StrixCarryPid;
+            var reading = ReadMouse(d.Path, model.Scale, token, cells ? StrixCarryLevelAt : 4, cells);
             if (reading is { } got)
             {
                 Note($"  -> {(got.Approx.Length != 0 ? got.Approx : got.Level + "%")}{(got.Charging ? " charging" : "")}");
@@ -123,7 +128,8 @@ public sealed partial class AsusProvider : IDeviceProvider
             token.ThrowIfCancellationRequested();
             if (!DirectKeyboards.TryGetValue(d.ProductId, out var keyboard) || d.UsagePage != DirectKeyboardPage || d.Usage != 1) continue;
             Note($"[ASUS] {keyboard} pid={d.ProductId:x4} if={d.InterfaceNumber} usage={d.UsagePage:x4}:{d.Usage:x4}");
-            var reading = Parsed(Ask(d.Path, [0, 0x12, 1], AsusReplyKind.DirectKeyboard, 65, token), r => ParseDirectKeyboard(r));
+            int levelAt = DirectKeyboardLevelAt(d.ProductId);
+            var reading = Parsed(Ask(d.Path, [0, 0x12, 1], AsusReplyKind.DirectKeyboard, 65, token), r => ParseDirectKeyboard(r, levelAt));
             if (reading is not { } got) continue;
             Note($"  -> {got.Level}%{(got.Charging ? " charging" : "")}");
             Keep(keyboard, "keyboard", got);
@@ -189,22 +195,27 @@ public sealed partial class AsusProvider : IDeviceProvider
             Note($"  -> {got.Level}%{(charging == true ? " charging" : "")}{(charging is null ? " (charging unknown)" : "")}");
             output.Add(new("asus:" + name.ToLowerInvariant().Replace(' ', '-'), name, got.Level, charging ?? false, true, Name, Kind: "headset", ChargingKnown: charging.HasValue));
         }
-        // The ROG Pelta headset (#199): its own collection rule (usage page FF00); it keeps its
-        // icon without a level when no collection answers. A silent collection does not stop
-        // the search (8ddcdb19, PR #709 review).
-        var pelta = infos.Where(i => i.ProductId == PeltaProductId).ToArray();
-        if (pelta.Length != 0)
+        // The ROG Pelta headset (#199) and the ROG Delta II receivers (#800), one icon per receiver
+        // id: their own collection rule (usage page FF00); each keeps its icon without a level when
+        // no collection answers. A silent collection does not stop the search (8ddcdb19, PR #709
+        // review). Only collections of the same receiver id are tried, so a silent receiver never
+        // shows another receiver's reading (PR #818 review).
+        foreach (var (productId, (headsetName, key, fallback)) in PeltaHeadsets)
         {
+            var pelta = infos.Where(i => i.ProductId == productId).ToArray();
+            if (pelta.Length == 0) continue;
             int? level = null; bool? charging = null;
             var candidates = pelta.Where(i => i.UsagePage == 0xff00).ToArray();
-            if (candidates.Length == 0) Note($"[ASUS] {PeltaName} pid={PeltaProductId:x4}: no 0xFF00 vendor collection");
+            // The Delta II tries its FF00:0001 collection first (the Pelta order stays as listed).
+            if (fallback) candidates = candidates.OrderBy(i => i.Usage == 1 ? 0 : 1).ToArray();
+            if (candidates.Length == 0) Note($"[ASUS] {headsetName} pid={pelta[0].ProductId:x4}: no 0xFF00 vendor collection");
             foreach (var d in candidates)
             {
                 token.ThrowIfCancellationRequested();
-                Note($"[ASUS] {PeltaName} pid={PeltaProductId:x4} usage={d.UsagePage:x4}:{d.Usage:x4}");
-                if (ReadPelta(d.Path, token) is { Level: not null } got) { level = got.Level; charging = got.Charging; break; }
+                Note($"[ASUS] {headsetName} pid={d.ProductId:x4} usage={d.UsagePage:x4}:{d.Usage:x4}");
+                if (ReadPelta(d.Path, fallback, token) is { Level: not null } got) { level = got.Level; charging = got.Charging; break; }
             }
-            output.Add(new("asus:rog-pelta", PeltaName, level, charging ?? false, true, Name, Kind: "headset", ChargingKnown: charging.HasValue));
+            output.Add(new(key, headsetName, level, charging ?? false, true, Name, Kind: "headset", ChargingKnown: charging.HasValue));
         }
         token.ThrowIfCancellationRequested(); return output;
     }

@@ -353,6 +353,62 @@ public sealed partial class MainWindow
         content.SelectedItem = nextContent;
         Command("setIconContent", before, new { mode = nextContent.Value });
 
+        var pageTitle = State.Pages.Single(page => page.Id == "icons").Title;
+        Check("appearance navigation title", pageTitle == T("settings.appearance"), pageTitle, T("settings.appearance"));
+        var displayMode = Find<SettingToggle>(T("settings.display_mode"));
+        ToggleSize("display mode", displayMode);
+        before = Bridge.FixtureCommands.Count;
+        displayMode.IsChecked = true;
+        Command("setGlobal", before, new { key = "display_mode", value = "widget" });
+        root.UpdateLayout();
+        var widgetSize = Find<ComboBox>(T("settings.widget_size"));
+        var widgetDisplay = Find<ComboBox>(T("settings.widget_display"));
+        var widgetAnimation = Find<ComboBox>(T("settings.widget_animation"));
+        string? Selected(ComboBox combo) => (combo.SelectedItem as Choice)?.Value.GetString();
+        void CheckSharedAppearance(string mode)
+        {
+            FrameworkElement[] shared =
+            [
+                content, Find<ComboBox>(T("preferences.icon_style")), Find<SettingToggle>(T("preferences.animation")),
+                Find<ComboBox>(T("settings.ring_thickness")), Find<ComboBox>(T("preferences.theme")),
+                Find<ComboBox>(T("preferences.ring_color")),
+                Find<SettingToggle>(T("preferences.time_left"))
+            ];
+            var hidden = shared.Where(item => !IsParityControlVisible(item)).Select(item => AutomationProperties.GetName(item)).ToArray();
+            Check(mode + " shows common icon settings", hidden.Length == 0, hidden, Array.Empty<string>());
+            Check(mode + " shows the icon preview", previewImage is not null && IsParityControlVisible(previewImage) &&
+                previewTimer is { IsEnabled: true }, previewTimer?.IsEnabled, true);
+            var fallback = Find<SettingToggle>(T("settings.fallback"));
+            Check(mode + " shows fallback only for percentages", IsParityControlVisible(fallback) == (ContentMode == "percent"),
+                IsParityControlVisible(fallback), ContentMode == "percent");
+        }
+        CheckSharedAppearance("widget");
+        Check("widget shows layout controls", IsParityControlVisible(widgetSize) && IsParityControlVisible(widgetDisplay) &&
+            IsParityControlVisible(widgetAnimation), IsParityControlVisible(widgetSize), true);
+        Check("default widget size", Selected(widgetSize) == "medium", Selected(widgetSize), "medium");
+        Check("one ring defaults to ring trace", Selected(widgetDisplay) == "one_ring" && widgetAnimation.IsEnabled &&
+            Selected(widgetAnimation) == "trace", Selected(widgetAnimation), "trace");
+        before = Bridge.FixtureCommands.Count;
+        widgetDisplay.SelectedItem = widgetDisplay.Items.Cast<Choice>().Single(item => item.Value.GetString() == "all");
+        Command("setGlobal", before, new { key = "widget_display", value = "all" });
+        ApplyState(State); // An unrelated status update can race the save acknowledgement.
+        Check("all devices disables animation while saving", !widgetAnimation.IsEnabled &&
+            Selected(widgetDisplay) == "all", widgetAnimation.IsEnabled, false);
+        before = Bridge.FixtureCommands.Count;
+        widgetDisplay.SelectedItem = widgetDisplay.Items.Cast<Choice>().Single(item => item.Value.GetString() == "one_ring");
+        Command("setGlobal", before, new { key = "widget_display", value = "one_ring" });
+        Check("one ring restores animation", widgetAnimation.IsEnabled, widgetAnimation.IsEnabled, true);
+        before = Bridge.FixtureCommands.Count;
+        displayMode.IsChecked = false;
+        Command("setGlobal", before, new { key = "display_mode", value = "tray" });
+        var saved = JsonSerializer.Deserialize(JsonSerializer.Serialize(State, SettingsJson.Context.UiState), SettingsJson.Context.UiState)!;
+        saved.Settings["widget_display"] = SettingsJson.Element("one_ring");
+        saved.Settings["display_mode"] = SettingsJson.Element("tray");
+        ApplyState(saved);
+        CheckSharedAppearance("tray");
+        Check("tray hides widget layout controls", !IsParityControlVisible(widgetSize) && !IsParityControlVisible(widgetDisplay) &&
+            !IsParityControlVisible(widgetAnimation), IsParityControlVisible(widgetSize), false);
+
         await Go("advanced");
         cards.Single(c => c.Expandable).IsExpanded = true;
         root.UpdateLayout();

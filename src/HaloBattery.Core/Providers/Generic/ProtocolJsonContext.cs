@@ -98,6 +98,11 @@ public static partial class ProtocolJson
                 if (ranking.PreferredInterface is int preferred) Range(preferred, 0, 255, "preferred interface");
             }
             Require(group.Order != HidGroupOrder.Ranked || group.Ranking is not null, "Ranked order needs ranking rules.");
+            if (group.RequireSibling is { } sibling)
+            {
+                Range(sibling.Page, 0, 65535, "sibling page"); Range(sibling.Usage, 0, 65535, "sibling usage");
+                if (sibling.Interface is int number) Range(number, 0, 255, "sibling interface");
+            }
             Require(!group.ProductAfterDedup || group.DeduplicatePaths, "Deferred product gate needs path deduplication.");
             var replyIdentities = ArrayOf(group.ReplyIdentities, 0, 256, "replyIdentities");
             var replyKeys = new HashSet<(int, int?)>();

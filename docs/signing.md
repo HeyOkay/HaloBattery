@@ -16,7 +16,7 @@ signatures fail the run; there is no unsigned publication fallback.
 
 While SignPath Foundation production signing is pending, the separate
 [`unsigned-release.yml`](../.github/workflows/unsigned-release.yml) workflow can
-prepare an explicitly acknowledged **v2.0.0 unsigned draft**. It does not invoke
+prepare an explicitly acknowledged **v2.1.0 unsigned draft**. It does not invoke
 SignPath or change the protected signing chain. This is separate from signed
 release publication and the retired one-version 1.18.0 exception.
 
@@ -24,7 +24,7 @@ Use the reviewed source ref and these explicit dispatch inputs:
 
 | Input | Value for draft review |
 | --- | --- |
-| `tag` | `v2.0.0` |
+| `tag` | `v2.1.0` |
 | `confirm_unsigned` | `UNSIGNED-RELEASE` |
 | `draft` | `true` |
 | `prerelease` | `false` for the stable-version draft |
@@ -168,6 +168,18 @@ Neither token may also exist as a repository/organization secret. Enter token
 values directly into GitHub; never put them in source, logs or chat. Inspect
 secret names, environment reviewers, ref restrictions and bypass policy before
 activation.
+
+### Manual approval in SignPath
+
+Each production request needs approval in SignPath after submission. The application
+and helper, the Inno engine and the final installer arrive in three consecutive
+requests. Review the source commit and artifact for each request. GitHub environment
+approval controls access to the signing credential and is a separate step.
+
+Each production action waits up to 60 minutes for completion. Its job has 75 minutes
+to allow for submission, download and verification. TEST keeps the action's
+10-minute default and a 30-minute job limit. If a job times out, check the request
+in SignPath before retrying to avoid duplicate requests.
 
 ## Production activation after certificate issuance
 

@@ -72,14 +72,20 @@ public sealed partial class MchoseProvider : IDeviceProvider
     public static IReadOnlyList<HidDeviceInfo> SelectCollections(int vid, int pid, IReadOnlyList<HidDeviceInfo> ifaces)
     {
         if (vid is < 0 or > 65535 || !VendorIds.Contains((ushort)vid)) return [];
-        if (vid == 0x3837 && !IsNewMouse(pid) && !IsMcTarget(pid) && !IsHeadset(pid) || vid == 0xa8a5 && pid != 0x2255 || vid == 0x2023 && !IsA5(pid) || vid == 0x3837 && pid == 0x6044) return [];
+        if (vid == 0x3837 && !IsNewMouse(pid) && !IsMcTarget(pid) && !IsHeadset(pid) && !IsG3V2(pid) || vid is 0xa8a5 or 0xa8a4 && !IsG7Family(vid, pid) || vid == 0x2023 && !IsA5(pid) || vid == 0x3837 && pid == 0x6044) return [];
         IEnumerable<HidDeviceInfo> cols = ifaces.Where(d => d.UsagePage >= 0xff00);
-        if (vid == 0xa8a5) cols = cols.Where(d => d.UsagePage == 0xff01);
+        if (vid == 0xa8a5 && pid == G7FamilyPid) cols = cols.Where(d => d.UsagePage == 0xff01);
+        // The BatteryTray ids of the family: only the FF01:0010 collection its source asks.
+        else if (vid is 0xa8a5 or 0xa8a4) cols = cols.Where(d => d.UsagePage == 0xff01 && d.Usage == 0x0010);
         else if (vid == 0x2023) cols = cols.Where(d => d.UsagePage == 0xffff);
         else if (pid == 0x6045) cols = cols.Where(d => d.UsagePage == 0xff90 && d.Usage == 1);
+        // V9 Turbo Headset / V9 Turbo: only the two 64-byte vendor collections carry the read
+        else if (IsV9TurboBare(pid)) cols = cols.Where(d => d.UsagePage is 0xff90 or 0xff82 && d.Usage == 1).OrderBy(d => d.UsagePage != 0xff90);
         // the R9's ff07:0222 collection is the only one that answered (measured, #618)
         else if (pid == R9Pid) cols = cols.Where(d => d.UsagePage == 0xff07 && d.Usage == 0x0222);
         else if (IsHeadset(pid)) cols = cols.OrderBy(d => d.UsagePage != 0xff00);
+        else if (vid == 0x3837 && IsG3V2(pid)) cols = cols.Where(d => d.UsagePage == 0xff01 && d.Usage == 0x0010);
+        else if (vid == 0x3837 && IsAnyInterface3837(pid)) cols = cols.Where(d => d.UsagePage == 0xff01 && d.Usage == 1);
         else if (vid == 0x3837) cols = cols.Where(d => d.InterfaceNumber == 2 && d.UsagePage == McTargetPage(pid) && d.Usage == 1);
         else cols = cols.OrderBy(d => d.UsagePage != 0xff01).ThenBy(d => d.Usage != 1);
         return cols.ToArray();
@@ -101,9 +107,9 @@ public sealed partial class MchoseProvider : IDeviceProvider
             if (vid == 0x3837 && pid == 0x6044) continue;
             string key = DeviceKey(vid, pid); kinds[key] = IsHeadset(pid) ? "headset" : IsMcKeyboard(pid) ? "keyboard" : "mouse";
             string product = (ifaces[0].Product ?? "").Trim();
-            if (vid == 0x3837 && !IsNewMouse(pid) && !IsMcTarget(pid) && !IsHeadset(pid)) { Note($"[MCHOSE] vid={vid:x4} pid={pid:x4}: legacy mouse query held; no sourced target for this product"); continue; }
+            if (vid == 0x3837 && !IsNewMouse(pid) && !IsMcTarget(pid) && !IsHeadset(pid) && !IsG3V2(pid)) { Note($"[MCHOSE] vid={vid:x4} pid={pid:x4}: legacy mouse query held; no sourced target for this product"); continue; }
             if (product.Length != 0 && (!names.ContainsKey(key) || product.Contains('+'))) names[key] = product;
-            if (vid == 0xa8a5 && pid != 0x2255 || vid == 0x2023 && !IsA5(pid)) continue;
+            if (vid is 0xa8a5 or 0xa8a4 && !IsG7Family(vid, pid) || vid == 0x2023 && !IsA5(pid)) continue;
             var cols = SelectCollections(vid, pid, ifaces);
             if (cols.Count == 0) { Note($"[MCHOSE] vid={vid:x4} pid={pid:x4}: no sourced control collection"); continue; }
             void Add(int level, bool charging, int model = 0)
@@ -111,7 +117,13 @@ public sealed partial class MchoseProvider : IDeviceProvider
             foreach (var d in cols)
             {
                 Note($"[MCHOSE] vid={vid:x4} pid={pid:x4} product='{product}' iface={d.InterfaceNumber} usage={d.UsagePage:x4}:{d.Usage:x4}");
-                if (vid == 0xa8a5)
+                if (vid is 0xa8a5 or 0xa8a4 && pid == T520Pid)
+                {
+                    // -1: charging at a reported 100 %, which the T520 Max sends before it is full (no level shown)
+                    var got = await ReadGuarded(() => ReadT520(d.Path, token), token).ConfigureAwait(false);
+                    if (got is { } reading) Add(reading.Charging && reading.Level == 100 ? -1 : reading.Level, reading.Charging);
+                }
+                else if (vid is 0xa8a5 or 0xa8a4 || vid == 0x3837 && IsG3V2(pid))
                 { var got = await ReadGuarded(() => ReadG7(d.Path, token), token).ConfigureAwait(false); if (got is { } reading) Add(reading.Level, reading.Charging); }
                 else if (vid == 0x2023)
                 { var got = await ReadGuarded(() => ReadA5(d.Path, token), token).ConfigureAwait(false); if (got is { } reading) Add(reading.Level, reading.Charging); }
@@ -124,8 +136,13 @@ public sealed partial class MchoseProvider : IDeviceProvider
                 }
                 else
                 {
-                    var got = await ReadGuarded(() => readerOverrides?.Collection is { } reader ? reader(d.Path, token) : ReadCollection(d.Path, token), token).ConfigureAwait(false);
-                    if (got is { } reading) { models[key] = reading.Model; Add(reading.Level, reading.Charging != 0, reading.Model); }
+                    var got = await ReadGuarded(() => readerOverrides?.Collection is { } reader ? reader(d.Path, token) : ReadCollection(d.Path, token, vid == 0x3837), token).ConfigureAwait(false);
+                    if (got is { } reading)
+                    {
+                        // an L7 Ultra / Ultra+ receiver saying the mouse is not linked: no level (its other collections are not asked)
+                        if (ReportsMouseUnlinked(pid, reading.Model, reading.Flags)) { Note($"    mouse 0x{reading.Model:x4} not linked (flags 0x{reading.Flags:x2}): no level"); break; }
+                        models[key] = reading.Model; Add(reading.Level, reading.Charging != 0, reading.Model);
+                    }
                 }
                 token.ThrowIfCancellationRequested(); if (found.TryGetValue(key, out var done) && done.Count != 0) break;
             }
@@ -133,7 +150,7 @@ public sealed partial class MchoseProvider : IDeviceProvider
         var output = new List<DeviceStatus>();
         foreach (var row in found)
         {
-            var reading = row.Value.OrderBy(r => !r.Charging).First(); int? level = reading.Level;
+            var reading = row.Value.OrderBy(r => !r.Charging).First(); int? level = reading.Level < 0 ? null : reading.Level;
             if (row.Key == DeviceKey(0xa8a5, 0x2255))
             { level = SmoothG7(reading.Level, reading.Charging); Note($"    G7 raw={reading.Level}% smoothed={(level is null ? "waiting for a usable reading" : level + "%")}"); }
             token.ThrowIfCancellationRequested(); last[row.Key] = new(level, reading.Charging, clock.UnixSeconds);

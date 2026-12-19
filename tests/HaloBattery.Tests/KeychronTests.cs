@@ -36,6 +36,17 @@ public sealed class KeychronTests
         s.Add(Write(KeyRequest())); s.Add(Read(64, 500, KeyReply(66, true))); s.Add(Close());
         var t = new KeyboardTransactionsTransport(s); Assert.Equal((66, true), await new KeychronProvider(t, t.Clock).QueryAsync(a)); t.Complete();
     }
+    // qu1ncky/BatteryTray mice_platforms.rs @0d0cb99 (MIT): the 8K line's mice on their cable.
+    [Theory]
+    [InlineData(0xd049, "Keychron M6 8K")] [InlineData(0xd050, "Keychron M3 8K")] [InlineData(0xd051, "Keychron M3 Mini 8K")]
+    [InlineData(0xd052, "Keychron M2 8K")] [InlineData(0xd053, "Keychron M4 8K")] [InlineData(0xd054, "Keychron M1 8K")]
+    [InlineData(0xd055, "Keychron M2 Mini 8K")] [InlineData(0xd056, "Keychron M7 8K")] [InlineData(0xd060, "Keychron M6")]
+    public async Task EightKMiceOnTheirCableAreReadOnFfc1UnderTheirOwnName(int pid, string name)
+    {
+        var a = Info(0x3434, pid, "cable", 0xffc1, 1, 4); var s = new List<HidReplayStep> { Enum(0x3434, Info(0x3434, pid, "kbd", 1, 6, 0), a) }; KeyQuery(s, a, KeyReply(66, true));
+        var t = new KeyboardTransactionsTransport(s); var r = Assert.Single(await new KeychronProvider(t, t.Clock).PollAsync());
+        Assert.Equal(($"keychron:{pid:x4}:" + KeyIdentity(a), name, 66, true, true), (r.Key, r.Name, r.Level!.Value, r.Charging, r.Online)); t.Complete();
+    }
     [Fact]
     public async Task NonFfc1VendorRetainsFeatureOnlyAcrossThreeFailures()
     {

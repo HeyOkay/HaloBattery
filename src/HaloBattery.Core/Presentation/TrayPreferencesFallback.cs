@@ -18,8 +18,7 @@ public static class TrayPreferencesFallback
         bool Flag(string key, bool fallback) => config[key] is JsonValue value && value.TryGetValue<bool>(out bool enabled) ? enabled : fallback;
         string Text(string key, string fallback) => config[key] is JsonValue value && value.TryGetValue<string>(out string? text) && text is not null ? text : fallback;
         int Number(string key, int fallback) => config[key] is JsonValue value && value.TryGetValue<int>(out int number) ? number : fallback;
-        bool ProviderEnabled(string name) => config["disabled_providers"] is not JsonArray disabled ||
-            !disabled.OfType<JsonValue>().Any(value => value.TryGetValue<string>(out string? key) && key == name);
+        bool ProviderEnabled(string name) => HaloBattery.Core.Config.ProviderPolicy.Enabled(config, name);
         TrayMenuEntry Toggle(string key, string label, bool fallback) => new("fallback:" + key, T(label))
         {
             IsChecked = Flag(key, fallback),
@@ -62,7 +61,9 @@ public static class TrayPreferencesFallback
             Toggle("percent_in_icon", "preferences.percent", false),
             Choices("filled_icons", "preferences.icon_style", [new(false, T("icon_style.outline")), new(true, T("icon_style.filled"))], Flag("filled_icons", false)),
             Toggle("animation", "preferences.animation", true),
-            Choices("icon_theme", "preferences.theme", SettingsParityCatalog.IconThemes(loc, language, Text("icon_theme", "auto")).Take(3), Text("icon_theme", "auto")) with { DividerAfter = true },
+            Choices("icon_theme", "preferences.theme", SettingsParityCatalog.IconThemes(loc, language, Text("icon_theme", "auto")).Take(3), Text("icon_theme", "auto")),
+            // No colour picker in the native menu: "Custom" uses the saved colour (or the starting colour).
+            Choices(Rendering.RingColorSettings.ModeKey, "preferences.ring_color", SettingsParityCatalog.RingColors(loc, language), Rendering.RingColorSettings.Mode(config)) with { DividerAfter = true },
             Toggle("status_file", "preferences.status_file", false),
             new("fallback:autostart", T("preferences.autostart")) { IsChecked = autostart, Invoke = () => actions.SetAutostart(!autostart) },
             Toggle("update_check", "preferences.updates", true),

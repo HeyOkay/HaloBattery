@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using HaloBattery.Core.Updates;
+using HaloBattery.Tray.Shell;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -49,11 +50,21 @@ internal sealed partial class WhatsNewWindow : Window, IDisposable
     internal Task Retirement => retired.Task;
     internal nint WindowHandle => closed ? 0 : hwnd;
 
-    internal WhatsNewWindow(WhatsNewPayload payload, Action? onClosed = null)
+    internal sealed record WidgetOffer(string Title, string Hint, string SaveError,
+        string OneLabel, string AllLabel, string OneHint, string AllHint,
+        bool Enabled, bool All, WidgetPreviewStyle Style, Func<string, string, Task> Save);
+    private readonly WidgetOffer? widgetOffer;
+    private ToggleSwitch? widgetToggle;
+    private bool syncingWidget, confirmedWidget, confirmedAll, widgetPending;
+    private long widgetRevision;
+    private Task widgetWrite = Task.CompletedTask;
+    internal bool HasWidgetOffer => widgetOffer is not null;
+
+    internal WhatsNewWindow(WhatsNewPayload payload, Action? onClosed = null, WidgetOffer? widgetOffer = null)
     {
         ArgumentNullException.ThrowIfNull(payload);
         uiQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        this.payload = payload; this.onClosed = onClosed;
+        this.payload = payload; this.onClosed = onClosed; this.widgetOffer = widgetOffer;
         Title = payload.Title;
         hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         AppWindow.IsShownInSwitchers = false;
@@ -152,11 +163,73 @@ internal sealed partial class WhatsNewWindow : Window, IDisposable
         args.Cancel = true; CloseWindow();
     }
     private void GotIt(object sender, RoutedEventArgs args) => CloseWindow();
+    internal void SyncWidgetMode(bool enabled, bool all, WidgetPreviewStyle style)
+    {
+        // Keep the latest acknowledged mode for rollback. An earlier command's
+        // reply must not briefly undo a second toggle while it is being saved.
+        confirmedWidget = enabled;
+        confirmedAll = all;
+        if (previewStyle != style)
+        {
+            previewStyle = style;
+            if (previewDpi != 0 && !IsClosed && allTile is not null)
+            {
+                DrawPreview(allTile);
+                RenderOneRing();
+            }
+        }
+        if (IsClosed || widgetPending || widgetToggle is null || oneTile is null || allTile is null) return;
+        var target = all ? allTile : oneTile;
+        if (widgetToggle.IsOn == enabled && target.Choice.IsChecked == true) return;
+        syncingWidget = true;
+        try
+        {
+            widgetToggle.IsOn = enabled;
+            target.Choice.IsChecked = true;
+            PaintModes();
+        }
+        finally { syncingWidget = false; }
+    }
+
+    private void WidgetToggled(object sender, RoutedEventArgs args)
+    {
+        if (syncingWidget || IsClosed || widgetToggle is null || widgetOffer is null) return;
+        SaveWidgetChoice("display_mode", widgetToggle.IsOn ? "widget" : "tray");
+    }
+
+    private void SaveWidgetChoice(string key, string value)
+    {
+        if (widgetOffer is null || IsClosed) return;
+        PaintModes();
+        widgetPending = true;
+        widgetWrite = SaveWidgetModeAsync(widgetOffer, key, value, ++widgetRevision);
+    }
+
+    private async Task SaveWidgetModeAsync(WidgetOffer offer, string key, string value, long revision)
+    {
+        bool failed = false;
+        try { await offer.Save(key, value); }
+        catch (Exception exception)
+        {
+            failed = true;
+            UiEventLog.Write("What's New widget setting failed", exception);
+        }
+        if (IsClosed || revision != widgetRevision) return;
+        widgetPending = false;
+        SyncWidgetMode(confirmedWidget, confirmedAll, previewStyle);
+        if (failed || error.Text == offer.SaveError)
+        {
+            error.Text = failed ? offer.SaveError : "";
+            error.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
+            Position();
+        }
+    }
+
     private async void OnKeyDown(object sender, KeyRoutedEventArgs args)
     {
         if (args.Key is not (VirtualKey.Escape or VirtualKey.Enter)) return;
-        if (args.Key == VirtualKey.Enter && fullNotes.XamlRoot is not null &&
-            ReferenceEquals(FocusManager.GetFocusedElement(fullNotes.XamlRoot), fullNotes)) return;
+        if (args.Key == VirtualKey.Enter && fullNotes.XamlRoot is { } xamlRoot &&
+            FocusManager.GetFocusedElement(xamlRoot) is HyperlinkButton or ToggleSwitch or RadioButton) return;
         args.Handled = true;
         if (args.Key == VirtualKey.Escape) { CloseWindow(); return; }
         if (enterPressPending || IsClosed) return;
@@ -205,6 +278,8 @@ internal sealed partial class WhatsNewWindow : Window, IDisposable
         RemoveDragging();
         gotItChrome?.Dispose(); closeChrome?.Dispose(); linkChrome?.Dispose();
         gotIt.Click -= GotIt; closeButton.Click -= GotIt; fullNotes.Click -= OpenNotes;
+        if (widgetToggle is not null) widgetToggle.Toggled -= WidgetToggled;
+        ReleaseModePicker();
         AppWindow.Closing -= OnNativeClosing;
         backing.VisibleBoundsForInput = null;
         surface?.RetireOwnedBackdropBeforeWindowClose();
@@ -254,6 +329,7 @@ internal sealed partial class WhatsNewWindow : Window, IDisposable
                 uint dpi = GetDpiForWindow(hwnd);
                 scale = dpi > 0 ? dpi / 96d : root.XamlRoot?.RasterizationScale ?? 1;
                 surface.SetScale(scale);
+                RefreshPreviews();
                 gotItChrome?.Paint(); closeChrome?.Paint(); linkChrome?.Paint();
                 card.Width = Math.Min(WhatsNewLayout.Width, workBounds.Width / scale);
                 LayoutHeader(); scroll.MaxHeight = WhatsNewLayout.BodyMaximumHeight;
@@ -375,6 +451,18 @@ internal sealed partial class WhatsNewWindow : Window, IDisposable
         if (IsClosed) throw new InvalidOperationException("What's New is closed.");
         diagnosticTheme = light; ApplyTheme(); Position(); root.UpdateLayout();
     }
+    internal Task SetDiagnosticWidgetAsync(bool value)
+    {
+        RequireFeatureDiagnostics();
+        if (IsClosed || widgetToggle is null) throw new InvalidOperationException("Widget switch unavailable.");
+        if (widgetToggle.IsOn != value)
+        {
+            var toggle = new ToggleSwitchAutomationPeer(widgetToggle).GetPattern(PatternInterface.Toggle) as IToggleProvider
+                ?? throw new InvalidOperationException("Widget switch has no native Toggle pattern.");
+            toggle.Toggle();
+        }
+        return widgetWrite;
+    }
     internal void InvokeDiagnosticGotIt() { RequireFeatureDiagnostics(); InvokeButton(gotIt); }
     internal void InvokeDiagnosticClose() { RequireFeatureDiagnostics(); InvokeButton(closeButton); }
     internal bool FocusDiagnosticLink()
@@ -417,6 +505,13 @@ internal sealed partial class WhatsNewWindow : Window, IDisposable
             ["PanelRect"] = Rect(new(panel.X, panel.Y, panel.Width, panel.Height)),
             ["WindowRect"] = Rect(new(window.X, window.Y, window.Width, window.Height)), ["ScreenRect"] = Rect(screenBounds), ["WorkAreaRect"] = Rect(workBounds),
             ["CenteredOnScreen"] = centered, ["ClampedToWorkArea"] = placement?.ClampedToWorkArea,
+            ["WidgetOfferVisible"] = !IsClosed && widgetToggle is { Visibility: Visibility.Visible },
+            ["WidgetEnabled"] = widgetToggle?.IsOn, ["WidgetPending"] = widgetPending,
+            ["WidgetDisplay"] = allTile?.Choice.IsChecked == true ? "all" : "one_ring",
+            ["WidgetModeEnabled"] = oneTile?.Choice.IsEnabled,
+            ["WidgetPreviewDpi"] = previewDpi,
+            ["WidgetTitle"] = widgetOffer?.Title, ["WidgetHint"] = widgetOffer?.Hint,
+            ["WidgetError"] = widgetOffer is not null && error.Text == widgetOffer.SaveError,
             ["BulletCount"] = bulletCount, ["BodyMaximumHeight"] = scroll.MaxHeight,
             ["BodyViewportHeight"] = scroll.ActualHeight, ["BodyContentHeight"] = sections.ActualHeight,
             ["CloseLabel"] = payload.CloseLabel, ["CloseButtonWidth"] = closeButton.ActualWidth,
@@ -449,6 +544,11 @@ internal sealed partial class WhatsNewWindow : Window, IDisposable
             result["SurfacePanelClientRect"] = Rect(new(frame.X, frame.Y, frame.Width, frame.Height));
             result["CardClientRect"] = Rect(new(border.X, border.Y, border.Width, border.Height));
             result["FrameMatchesCard"] = frame.Equals(border);
+            if (widgetToggle is not null)
+            {
+                var toggle = ClientElementBounds(widgetToggle);
+                result["WidgetToggleClientRect"] = Rect(new(toggle.X, toggle.Y, toggle.Width, toggle.Height));
+            }
             var gotItRect = ClientElementBounds(gotIt); var linkRect = ClientElementBounds(fullNotes);
             result["GotItClientRect"] = Rect(new(gotItRect.X, gotItRect.Y, gotItRect.Width, gotItRect.Height));
             result["LinkClientRect"] = Rect(new(linkRect.X, linkRect.Y, linkRect.Width, linkRect.Height));
