@@ -274,7 +274,10 @@ try {
  }
  Check-Cancel
  [IO.File]::WriteAllText($record.readyPath,$record.id,(New-Object Text.UTF8Encoding($false)))
- $deadline=[DateTime]::UtcNow.AddSeconds(35)
+ # Covers the tray's slowest exit: 20 s shutdown acknowledgement, 25 s exit allowance and 5 s to
+ # observe an unresponsive Settings child end after its job is closed. A shorter wait gave up first,
+ # and the tray then exited anyway: no update and no running application.
+ $deadline=[DateTime]::UtcNow.AddSeconds(75)
  while($true) {
   Check-Cancel
   $running=$null
