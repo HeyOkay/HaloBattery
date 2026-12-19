@@ -196,6 +196,15 @@ internal sealed unsafe class NativeTrayHost : IDisposable
         EnsureTimer();
     });
 
+    // #447: every registered icon is deleted under its current wire UID and re-added under the
+    // other one, on the same owner windows, through the Explorer-restart recovery path.
+    internal void SetSeparateIdentities(bool value) => Invoke(() =>
+    {
+        if (shell is not NativeTrayShell native || native.SeparateIdentities == value) return;
+        native.SeparateIdentities = value;
+        RestartShell();
+    });
+
     internal void SetMaintenanceEnabled(bool value) => Invoke(() =>
     { maintenanceEnabled = value; maintenanceDue = ElapsedMilliseconds() + 1000; EnsureTimer(); });
     internal void SetMaintenanceNeeded(bool value) => SetMaintenanceEnabled(value);

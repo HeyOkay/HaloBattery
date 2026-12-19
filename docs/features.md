@@ -70,6 +70,15 @@ Use the HaloBattery switch under **Taskbar → Other system tray icons** to choo
 the taskbar or hidden-icons flyout for the whole application. Per-device hiding
 remains available on the Devices page in HaloBattery.
 
+Because the icons share that one preference, Windows also moves them together
+when you drag one. Turn on **Settings > Icons > Separate tray icons** (tray
+display mode) to give each device its own Windows preference instead. Windows
+then remembers the position and visibility of each device icon on its own and
+lists each device under **Other system tray icons** by its own name. A device
+icon that Windows has not seen before starts wherever Windows places a new icon,
+usually the hidden-icons flyout: drag it onto the taskbar once. The no-devices
+icon and the application icon shown in widget mode keep the shared entry.
+
 The packaged app migrates its old per-device Windows records after creating the
 shared entry. It backs up removed values to `tray-history-backup-*.json` in the
 app's data folder and preserves the existing shared preference. Cleanup matches

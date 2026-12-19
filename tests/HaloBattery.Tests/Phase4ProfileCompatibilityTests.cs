@@ -70,8 +70,9 @@ public sealed class Phase4ProfileCompatibilityTests : IDisposable
         expected["widget_caption"] = false;
         expected["widget_animation"] = "trace";
         expected["widget_order"] = new JsonArray();
+        expected["separate_tray_icons"] = false; // #447: opt-in; a 1.18 profile keeps one shared preference.
         var loaded = Load118();
-        Assert.Equal(30, ConfigStore.CreateDefaults().Count);
+        Assert.Equal(31, ConfigStore.CreateDefaults().Count);
         Assert.False(ConfigStore.CreateDefaults()["update_auto"]!.GetValue<bool>());
         foreach (var key in ConfigStore.CreateDefaults().Select(p => p.Key))
             Assert.True(JsonNode.DeepEquals(expected[key], loaded[key]), key);

@@ -32,6 +32,10 @@ internal sealed unsafe partial class NativeTrayShell : ITrayShellApi, IDisposabl
         this.testNotify = testNotify; this.testLoadBrand = testLoadBrand; this.testDestroyBrand = testDestroyBrand;
     }
 
+    /// <summary>#447: register each device under its own wire UID. Takes effect at the next ADD;
+    /// the host deletes and re-adds every icon when this changes.</summary>
+    internal bool SeparateIdentities { get; set; }
+
     internal HWND GetIconOwner(uint logicalId) => owners.TryGetValue(logicalId, out var owner)
         ? owner.Window.Handle : default;
 
@@ -47,12 +51,13 @@ internal sealed unsafe partial class NativeTrayShell : ITrayShellApi, IDisposabl
             return reserved;
         }
         var window = new TrayWindow(compactOwner: true);
-        var owner = new Owner(window, entry.Key, entry.Id);
+        // A new HWND has no registration to clear: it starts under the current mode's UID.
+        var owner = new Owner(window, entry.Key, entry.Id) { Uid = TrayShellIdentity.WireUid(entry.Key, SeparateIdentities) };
         window.Message += (message, wParam, lParam) =>
         {
             // Only the central host observes TaskbarCreated/DPI and owns timers.
             // HWND, not the shared wire UID, selects the logical device callback.
-            if (message == callbackMessage && TrayShellIdentity.TryNormalizeCallback(owner.LogicalId, lParam, out var normalized))
+            if (message == callbackMessage && TrayShellIdentity.TryNormalizeCallback(owner.LogicalId, owner.Uid, lParam, out var normalized))
                 callback(message, wParam, normalized);
         };
         window.Error += reportError;
@@ -71,10 +76,23 @@ internal sealed unsafe partial class NativeTrayShell : ITrayShellApi, IDisposabl
         }
         // A throwing/failed DELETE is never mistaken for a safe reservation.
         if (operation == TrayOperation.Delete) owner.LastDeleteSucceeded = false;
+        if (operation == TrayOperation.Add)
+        {
+            uint wanted = TrayShellIdentity.WireUid(owner.Key, SeparateIdentities);
+            if (owner.Uid != wanted)
+            {
+                // The identity mode changed since this HWND last registered. Clear anything a
+                // rejected DELETE left under the old UID; this owner then holds exactly one icon.
+                var stale = new NOTIFYICONDATAW { cbSize = (uint)sizeof(NOTIFYICONDATAW),
+                    hWnd = owner.Window.Handle, uID = owner.Uid };
+                Send(2, in stale);
+                owner.PendingRestore = false; owner.Uid = wanted;
+            }
+        }
         var data = new NOTIFYICONDATAW
         {
             cbSize = (uint)sizeof(NOTIFYICONDATAW), hWnd = owner.Window.Handle,
-            uID = TrayShellIdentity.SharedUid, uCallbackMessage = callbackMessage,
+            uID = owner.Uid, uCallbackMessage = callbackMessage,
         };
         uint command;
         switch (operation)
@@ -108,11 +126,14 @@ internal sealed unsafe partial class NativeTrayShell : ITrayShellApi, IDisposabl
                 owner.PendingRestore = false;
             }
             var branded = data;
-            nint brand = GetBrandIcon();
+            // The branded snapshot is what Windows lists for the one shared preference. A device
+            // with its own preference is listed by its own icon and name instead.
+            bool ownIdentity = owner.Uid != TrayShellIdentity.SharedUid;
+            nint brand = ownIdentity ? 0 : GetBrandIcon();
             if (brand != 0) branded.hIcon = new(brand);
-            Copy(TrayShellIdentity.ApplicationTooltip, branded.szTip.AsSpan());
+            if (!ownIdentity) Copy(TrayShellIdentity.ApplicationTooltip, branded.szTip.AsSpan());
             success = Send(0, in branded);
-            if (success)
+            if (success && !ownIdentity)
             {
                 owner.PendingRestore = true;
                 success = Send(1, in data); // Immediately restore the exact device HICON and tooltip.
@@ -203,7 +224,7 @@ internal sealed unsafe partial class NativeTrayShell : ITrayShellApi, IDisposabl
             foreach (var owner in owners.Values)
             {
                 var deletion = new NOTIFYICONDATAW { cbSize = (uint)sizeof(NOTIFYICONDATAW),
-                    hWnd = owner.Window.Handle, uID = TrayShellIdentity.SharedUid };
+                    hWnd = owner.Window.Handle, uID = owner.Uid };
                 try { Send(2, in deletion); }
                 catch (Exception error) { failure ??= error; }
                 finally { owner.Window.Dispose(); }
@@ -233,6 +254,8 @@ internal sealed unsafe partial class NativeTrayShell : ITrayShellApi, IDisposabl
         internal TrayWindow Window { get; } = window;
         internal string Key { get; } = key;
         internal uint LogicalId = logicalId;
+        // The wire UID this HWND is, or was last, registered under.
+        internal uint Uid = TrayShellIdentity.SharedUid;
         internal bool PendingRestore, LastDeleteSucceeded;
         internal LinkedListNode<Owner>? Reservation;
     }

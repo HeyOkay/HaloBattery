@@ -73,6 +73,98 @@ public sealed class NativeTrayIdentityTests
     }
 
     [Fact]
+    public void DeviceUidIsStableInTheUpperHalfAndTheApplicationIconKeepsTheSharedIdentity()
+    {
+        // Windows stores an icon's position and visibility per executable path and UID. These
+        // values are that stored identity: changing the derivation forgets every user's choices.
+        Assert.Equal(TrayShellIdentity.DeviceUid("logitech:1234"), TrayShellIdentity.DeviceUid("logitech:1234"));
+        Assert.NotEqual(TrayShellIdentity.DeviceUid("logitech:1234"), TrayShellIdentity.DeviceUid("logitech:1235"));
+        foreach (string key in new[] { "", "a", "demo:mouse", "bluetooth:00:11:22:33:44:55", new string('x', 4096) })
+        {
+            uint uid = TrayShellIdentity.DeviceUid(key);
+            Assert.InRange(uid, 0x8000u, 0xFFFFu);
+            Assert.Equal(uid, TrayShellIdentity.WireUid(key, separate: true));
+            Assert.Equal(TrayShellIdentity.SharedUid, TrayShellIdentity.WireUid(key, separate: false));
+        }
+        Assert.Equal(0xBBBAu, TrayShellIdentity.DeviceUid("demo:mouse"));
+        Assert.Equal(0xBE97u, TrayShellIdentity.DeviceUid("demo:keyboard"));
+        Assert.Equal(TrayShellIdentity.SharedUid, TrayShellIdentity.WireUid(TrayShellIdentity.ApplicationKey, separate: true));
+    }
+
+    [Fact]
+    public void SeparateIdentitiesRegisterEachDeviceUnderItsOwnUidWithItsOwnSnapshot()
+    {
+        var shell = new Shell(); using var renderer = new IconRenderer();
+        using var icon = renderer.RenderHIcon(new(72, Size:20));
+        using var host = new NativeTrayHost(testNativeShellFactory:shell.Create);
+        host.SetSeparateIdentities(true);
+        Assert.True(host.UpdateStatic("mouse", "Mouse 72%", icon));
+        Assert.True(host.UpdateStatic("headset", "Headset 72%", icon));
+        Assert.True(host.UpdateStatic(TrayShellIdentity.ApplicationKey, "No devices", icon));
+        nint mouse = host.GetIconOwnerHandle("mouse"), headset = host.GetIconOwnerHandle("headset"),
+            application = host.GetIconOwnerHandle(TrayShellIdentity.ApplicationKey);
+        var calls = shell.Calls.ToArray();
+        Assert.All(calls.Where(c => c.Window == mouse), c => Assert.Equal(TrayShellIdentity.DeviceUid("mouse"), c.Uid));
+        Assert.All(calls.Where(c => c.Window == headset), c => Assert.Equal(TrayShellIdentity.DeviceUid("headset"), c.Uid));
+        Assert.All(calls.Where(c => c.Window == application), c => Assert.Equal(TrayShellIdentity.SharedUid, c.Uid));
+        Assert.NotEqual(TrayShellIdentity.DeviceUid("mouse"), TrayShellIdentity.DeviceUid("headset"));
+        // Windows lists a device by the icon and tooltip of its first ADD: the device's own,
+        // with no branded snapshot and therefore no restoring MODIFY.
+        var added = calls.Where(c => c.Window == mouse).ToArray();
+        Assert.Equal(new[] { 0u, 4u }, added.Select(c => c.Command));
+        Assert.Equal("Mouse 72%", added[0].Tooltip);
+        Assert.Equal(icon.DangerousGetHandle(), added[0].Icon);
+        // The application icon is still the one branded "HaloBattery" preference.
+        var app = calls.Where(c => c.Window == application).ToArray();
+        Assert.Equal(new[] { 0u, 1u, 4u }, app.Select(c => c.Command));
+        Assert.Equal(TrayShellIdentity.ApplicationTooltip, app[0].Tooltip);
+        Assert.All(calls, c => { Assert.Equal(Guid.Empty, c.Guid); Assert.False(c.Flags.HasFlag(NOTIFY_ICON_DATA_FLAGS.NIF_GUID)); });
+
+        var callbacks = new ConcurrentQueue<uint>();
+        host.Message += (message, _, packed) =>
+        { if (message == TrayWindow.CallbackMessage) callbacks.Enqueue((uint)(nuint)packed >> 16); };
+        SendMessageW(mouse, TrayWindow.CallbackMessage, 0, (nint)((TrayShellIdentity.SharedUid << 16) | 0x0202));
+        SendMessageW(mouse, TrayWindow.CallbackMessage, 0, (nint)((TrayShellIdentity.DeviceUid("headset") << 16) | 0x0202));
+        Assert.Empty(callbacks); // Only the UID this owner registered is its click.
+        SendMessageW(mouse, TrayWindow.CallbackMessage, 0, (nint)((TrayShellIdentity.DeviceUid("mouse") << 16) | 0x0202));
+        Assert.Equal(host.Entries.Single(e => e.Key == "mouse").Id, Assert.Single(callbacks));
+    }
+
+    [Fact]
+    public void SwitchingIdentityModeDeletesUnderTheOldUidAndReAddsUnderTheNewOneOnTheSameOwners()
+    {
+        var shell = new Shell(); using var renderer = new IconRenderer();
+        using var icon = renderer.RenderHIcon(new(72, Size:20));
+        using var host = new NativeTrayHost(testNativeShellFactory:shell.Create);
+        Assert.True(host.UpdateStatic("mouse", "Mouse", icon));
+        Assert.True(host.UpdateStatic("keyboard", "Keyboard", icon));
+        nint mouse = host.GetIconOwnerHandle("mouse"), keyboard = host.GetIconOwnerHandle("keyboard");
+        foreach (bool separate in new[] { true, false })
+        {
+            shell.Calls.Clear();
+            host.SetSeparateIdentities(separate);
+            host.SetSeparateIdentities(separate); // Unchanged: no second re-registration.
+            Assert.True(host.UpdateStatic("mouse", "Mouse", icon));
+            Assert.True(host.UpdateStatic("keyboard", "Keyboard", icon));
+            Assert.Equal(2, host.RegisteredCount);
+            Assert.Equal(mouse, host.GetIconOwnerHandle("mouse"));
+            Assert.Equal(keyboard, host.GetIconOwnerHandle("keyboard"));
+            foreach (var (window, key) in new[] { (mouse, "mouse"), (keyboard, "keyboard") })
+            {
+                uint before = TrayShellIdentity.WireUid(key, !separate), after = TrayShellIdentity.WireUid(key, separate);
+                var calls = shell.Calls.Where(c => c.Window == window).ToArray();
+                int deleted = Array.FindIndex(calls, c => c.Command == 2 && c.Uid == before);
+                int added = Array.FindIndex(calls, c => c.Command == 0);
+                Assert.True(deleted >= 0 && added > deleted);
+                Assert.Equal(after, calls[added].Uid);
+                Assert.Equal(1, calls.Count(c => c.Command == 0)); // Exactly one live icon per owner.
+                Assert.All(calls.Skip(added), c => Assert.Equal(after, c.Uid));
+            }
+            Assert.Equal(2, shell.Live.Count);
+        }
+    }
+
+    [Fact]
     public void ActualOwnerWindowSelectsLogicalDeviceWhileCoordinatesAndClickActionSurvive()
     {
         var shell = new Shell(); using var renderer = new IconRenderer();

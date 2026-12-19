@@ -164,7 +164,7 @@ public sealed partial class TrayApplication : IDisposable
         public IHidDevice OpenPath(byte[] path) => throw new NotSupportedException();
     }
 
-    private const string PlaceholderKey = "halobattery:idle";
+    private const string PlaceholderKey = TrayShellIdentity.ApplicationKey;
     private readonly TrayOptions options;
     private readonly AppPaths paths;
     private readonly ConfigStore configStore;
@@ -343,7 +343,7 @@ public sealed partial class TrayApplication : IDisposable
             presentation.Dispatch, ApplyMonitoredTheme, error => presentation.Dispatch(() => { if (!disposed) Log(error); }));
         lightTaskbar = DetectTheme();
         icons = new(options.Verbose);
-        try { presentation.BindDispatchOwner(icons.TryInvokeUiEnqueue); }
+        try { icons.SetSeparateIdentities(Flag("separate_tray_icons")); presentation.BindDispatchOwner(icons.TryInvokeUiEnqueue); }
         catch { icons.Dispose(); throw; }
         lifecyclePolicy = new(window.TaskbarCreated);
         shellRecovery = new(ReadTaskbarMetrics, RestoreShell, Log);

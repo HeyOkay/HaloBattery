@@ -39,6 +39,7 @@ public sealed partial class ConfigStore
         "filled_icons",
         "quiet_fullscreen",
         "keep_disconnected",
+        "separate_tray_icons",
         "status_file"
     ];
     private static readonly HashSet<string> Languages = [
@@ -96,6 +97,8 @@ public sealed partial class ConfigStore
         ["filled_icons"] = false,
         ["quiet_fullscreen"] = true,
         ["keep_disconnected"] = false,
+        // #447: one Windows tray preference per device instead of one for the application.
+        ["separate_tray_icons"] = false,
         ["status_file"] = false
     };
     public JsonObject Load(bool initializeLanguage = false, Func<string>? detectLanguage = null)
