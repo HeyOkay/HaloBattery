@@ -14,7 +14,7 @@ public sealed class WhatsNewTests
     {
         var payload = WhatsNewContent.Build(ApplicationVersion.Current, language);
         var localizer = new Localizer();
-        Assert.Equal("2.1.0", payload.Version); Assert.Equal(language, payload.Language);
+        Assert.Equal("2.1.1", payload.Version); Assert.Equal(language, payload.Language);
         Assert.Empty(payload.Subtitle); // Version is already displayed beside the wordmark.
         Assert.Contains($"Halo Battery v{ApplicationVersion.Current}", payload.Title);
         Assert.Contains(localizer.Translate("whatsnew.title", language), payload.Title);
@@ -24,15 +24,17 @@ public sealed class WhatsNewTests
         Assert.Equal(localizer.Translate("whatsnew.full_notes", language), payload.FullNotesLabel);
         Assert.Equal(new[] { localizer.Translate("whatsnew.changed", language), localizer.Translate("whatsnew.fixed", language) }, payload.Sections.Select(section => section.Heading));
         Assert.All(payload.Sections, section => Assert.All(section.Items, item => Assert.False(string.IsNullOrWhiteSpace(item))));
-        Assert.Contains(language == "ru" ? "виджет" : "widget", payload.Sections[0].Items[0], StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(language == "ru" ? "кольцо" : "ring", payload.Sections[0].Items[1], StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(language == "ru" ? "Внешний вид" : "Appearance", payload.Sections[0].Items[2]);
+        Assert.Contains(language == "ru" ? "капсулы" : "capsules", payload.Sections[0].Items[0], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("5%", payload.Sections[0].Items[1], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(language == "ru" ? "USB-кабеля" : "USB cable", payload.Sections[0].Items[2]);
+        Assert.Contains(language == "ru" ? "Заряжено" : "full-charge", payload.Sections[1].Items[0]);
+        Assert.Contains(language == "ru" ? "лицензии" : "license", payload.Sections[1].Items[1]);
         Assert.DoesNotContain("1.18.0", string.Join(" ", payload.Sections.SelectMany(section => section.Items)));
         Assert.Equal(new Uri(WhatsNewContent.NotesUrl), payload.NotesUri);
         Assert.Equal("https", payload.NotesUri.Scheme);
         Assert.Contains("/HeyOkay/HaloBattery/", payload.NotesUri.AbsoluteUri);
         Assert.Equal(ApplicationVersion.Channel == "pre-release"
-            ? "https://github.com/HeyOkay/HaloBattery/blob/pre-release/CHANGELOG.md#210---unreleased"
+            ? "https://github.com/HeyOkay/HaloBattery/blob/pre-release/CHANGELOG.md#211---unreleased"
             : "https://github.com/HeyOkay/HaloBattery/releases/tag/v" + ApplicationVersion.Current,
             payload.NotesUri.AbsoluteUri);
     }
@@ -67,7 +69,8 @@ public sealed class WhatsNewTests
     [InlineData("1.18.0")]
     [InlineData("2.0.0")]
     [InlineData("2.0.1")]
-    [InlineData("2.1.1")]
+    [InlineData("2.1.0")]
+    [InlineData("2.1.2")]
     public void ContentNeverRelabelsTheCurrentNotesAsAnUnbundledVersion(string? version) =>
         Assert.Throws<ArgumentException>(() => WhatsNewContent.Build(version!, "en"));
 

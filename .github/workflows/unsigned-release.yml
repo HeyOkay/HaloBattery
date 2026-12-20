@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Exact canonical release tag (v2.1.0)
+        description: Exact canonical release tag (v2.1.1)
         type: string
         required: true
       confirm_unsigned:
@@ -56,7 +56,7 @@ jobs:
           CONFIRM_UNSIGNED: ${{ inputs.confirm_unsigned }}
         run: |
           if ($env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:CONFIRM_UNSIGNED -cne 'UNSIGNED-RELEASE') { throw 'Explicit UNSIGNED-RELEASE confirmation is required.' }
-          if ($env:RELEASE_TAG -cne 'v2.1.0') { throw 'Only the canonical v2.1.0 tag is accepted.' }
+          if ($env:RELEASE_TAG -cne 'v2.1.1') { throw 'Only the canonical v2.1.1 tag is accepted.' }
           if ($env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid source commit.' }
           "DOTNET_INSTALL_DIR=$(Join-Path $env:RUNNER_TEMP 'dotnet-10')" >> $env:GITHUB_ENV
           "NUGET_PACKAGES=$(Join-Path $env:RUNNER_TEMP 'nuget/packages')" >> $env:GITHUB_ENV
@@ -72,7 +72,7 @@ jobs:
         run: |
           [xml]$props = Get-Content -LiteralPath Directory.Build.props -Raw
           $versions = @($props.SelectNodes('/Project/PropertyGroup/HaloBatteryReleaseVersion'))
-          if ($versions.Count -ne 1 -or $versions[0].InnerText -cne '2.1.0') { throw 'Canonical release version must be 2.1.0.' }
+          if ($versions.Count -ne 1 -or $versions[0].InnerText -cne '2.1.1') { throw 'Canonical release version must be 2.1.1.' }
           $version = $versions[0].InnerText
           if ($env:RELEASE_TAG -cne "v$version") { throw 'Tag differs from the canonical version.' }
           $null = ./scripts/verify_whats_new.ps1 -Version $version -Tag $env:RELEASE_TAG
@@ -174,7 +174,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$CONFIRM_UNSIGNED" == UNSIGNED-RELEASE ]]
-          [[ "$RELEASE_VERSION" == 2.1.0 && "$RELEASE_TAG" == "v$RELEASE_VERSION" ]]
+          [[ "$RELEASE_VERSION" == 2.1.1 && "$RELEASE_TAG" == "v$RELEASE_VERSION" ]]
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ && "$SOURCE_SHA" == "$GITHUB_SHA" ]]
           [[ "$TARGET_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
           [[ "$TARGET_REPOSITORY" == "$GITHUB_REPOSITORY" ]]
@@ -224,7 +224,7 @@ jobs:
           [[ "$KEEP_DRAFT" == true || "$KEEP_DRAFT" == false ]]
           [[ "$PRERELEASE" == true || "$PRERELEASE" == false ]]
           [[ "$ATTEST_ENABLED" == true || "$ATTEST_ENABLED" == false ]]
-          [[ "$RELEASE_VERSION" == 2.1.0 && "$RELEASE_TAG" == "v$RELEASE_VERSION" ]]
+          [[ "$RELEASE_VERSION" == 2.1.1 && "$RELEASE_TAG" == "v$RELEASE_VERSION" ]]
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ && "$SOURCE_SHA" == "$GITHUB_SHA" ]]
           [[ "$ZIP" == "release-assets/HaloBattery-$RELEASE_VERSION.zip" ]]
           [[ "$SETUP" == "release-assets/HaloBattery-$RELEASE_VERSION-setup.exe" ]]

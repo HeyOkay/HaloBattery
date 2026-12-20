@@ -35,7 +35,7 @@ function Read-NativeReleasePe([string]$Path) {
 }
 [xml]$props = [IO.File]::ReadAllText((Join-Path $repository 'Directory.Build.props'))
 $version = $props.SelectSingleNode('/Project/PropertyGroup/HaloBatteryReleaseVersion').InnerText
-if ($version -notmatch '^\d+\.\d+\.\d+$' -or $version -cne '2.1.0') { throw 'Release verification requires canonical version 2.1.0.' }
+if ($version -notmatch '^\d+\.\d+\.\d+$' -or $version -cne '2.1.1') { throw 'Release verification requires canonical version 2.1.1.' }
 $whatsNew = & (Join-Path $PSScriptRoot 'verify_whats_new.ps1') -RepositoryRoot $repository -Version $version
 $PublishDirectory = [IO.Path]::GetFullPath($PublishDirectory).TrimEnd('\','/')
 Assert-NoReleaseLink $PublishDirectory

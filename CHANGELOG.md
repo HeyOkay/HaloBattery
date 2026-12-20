@@ -6,6 +6,25 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 See [pending changes](changelog.d/) for entries awaiting the next release review.
 
+## [2.1.1] - Unreleased
+
+### Added
+
+- Choose HaloBattery capsules or Windows notifications and how they behave in fullscreen apps. Place capsules in any corner or at the top or bottom centre of the screen.
+- Get alerts when charging starts or the battery reaches 5%. Connection alerts are opt-in and can be muted for individual devices.
+- Low and critical battery alerts share one silent notification per device in Notification Center. It clears when charging starts.
+
+### Changed
+
+- Fullscreen quiet mode checks devices more often as their battery approaches a warning. A USB connection change can now update charging status without waiting for the next scheduled check. The Razer BlackShark V2 Pro (2023) can also trigger a check through its receiver when the charging cable changes.
+- Charging clears the device's battery warning without starting Settings. The capsule uses less CPU for its animated highlight.
+
+### Fixed
+
+- When a USB cable is unplugged, repeated 100% readings on battery no longer trigger a false full battery alert.
+- In-app updates now accept the LICENSE-EXCEPTION.txt file included in Halo Battery release archives. Older versions that reject the archive still need a manual update.
+- Fixed update verification and recovery on Windows PowerShell when file hashing commands are unavailable or the update journal cannot be replaced with a null backup path.
+
 <a name="210---unreleased"></a>
 
 ## [2.1.0] - 2026-12-20
@@ -2653,6 +2672,7 @@ First public release.
   in or unplugged.
 - Settings and the autostart entry are migrated from the app's earlier name, Battery Tray.
 
+[2.1.1]: ../../compare/v2.1.0...pre-release
 [2.1.0]: ../../compare/v2.0.0...v2.1.0
 [2.0.0]: ../../compare/v1.18.0...v2.0.0
 [1.18.0]: ../../compare/v1.17.0...v1.18.0

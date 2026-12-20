@@ -1,100 +1,100 @@
 <?xml version="1.0" encoding="utf-8"?>
-<WhatsNewRelease version="2.1.0" changelogSectionSha256="66f467e3b26071d41fd548dfc7bc87a988d51cfeb0600ab8be8b5acc0d2af2ed">
+<WhatsNewRelease version="2.1.1" changelogSectionSha256="01b61c0dbb341d01514a47bc95814ac039d5bb64789abdd8cf3fb4a99c8eda42">
   <Sections>
     <Section id="changed" headingKey="whatsnew.changed">
-      <Item id="taskbar_widget" />
-      <Item id="device_order" />
-      <Item id="appearance" />
+      <Item id="capsules" />
+      <Item id="alerts" />
+      <Item id="game_polling" />
     </Section>
     <Section id="fixed" headingKey="whatsnew.fixed">
-      <Item id="card_clicks" />
-      <Item id="popup_focus" />
+      <Item id="unplug" />
+      <Item id="updater" />
     </Section>
   </Sections>
   <Locales>
-    <Locale code="en" version="2.1.0">
-      <Item id="taskbar_widget">New profiles show a battery widget next to the system tray. Upgrading keeps your current layout.</Item>
-      <Item id="device_order">One ring shows the lowest charge. Hover to see the rest, or show all devices and drag them into order.</Item>
-      <Item id="appearance">In Appearance, switch between the tray and widget and customize the icons for both.</Item>
-      <Item id="card_clicks">Click the same icon to close its card or another icon to switch cards. Double-click to open Settings.</Item>
-      <Item id="popup_focus">Device cards and menus stay in front of other windows and slide behind the taskbar when closed.</Item>
+    <Locale code="en" version="2.1.1">
+      <Item id="capsules">Choose HaloBattery capsules or Windows notifications. In games, capsules let clicks pass through.</Item>
+      <Item id="alerts">Get alerts when charging starts and at 5% battery. Turn on connection alerts for the devices you want.</Item>
+      <Item id="game_polling">In games, battery checks speed up near warning levels. USB cable changes can trigger an immediate check.</Item>
+      <Item id="unplug">Unplugging a cable no longer triggers a false full-charge alert.</Item>
+      <Item id="updater">In-app updates now accept the bundled license exception file.</Item>
     </Locale>
-    <Locale code="de" version="2.1.0">
-      <Item id="taskbar_widget">Bei neuen Profilen erscheint neben dem Infobereich ein Akku-Widget. Beim Update bleibt die bisherige Ansicht erhalten.</Item>
-      <Item id="device_order">Ein Ring zeigt den niedrigsten Ladestand. Zeigen Sie mit der Maus darauf, um die anderen Geräte zu sehen, oder blenden Sie alle ein und ordnen Sie sie durch Ziehen an.</Item>
-      <Item id="appearance">Unter „Darstellung“ wechseln Sie zwischen Infobereich und Widget und passen die Symbole für beide Ansichten an.</Item>
-      <Item id="card_clicks">Ein erneuter Klick schließt die Karte. Ein Klick auf ein anderes Symbol wechselt die Karte. Ein Doppelklick öffnet die Einstellungen.</Item>
-      <Item id="popup_focus">Gerätekarten und Menüs bleiben im Vordergrund und gleiten beim Schließen hinter die Taskleiste.</Item>
+    <Locale code="de" version="2.1.1">
+      <Item id="capsules">Wähle HaloBattery-Kapseln oder Windows-Benachrichtigungen. In Spielen lassen Kapseln Klicks durch.</Item>
+      <Item id="alerts">Du wirst bei Ladebeginn und bei 5 % Akkustand benachrichtigt. Verbindungswarnungen sind optional.</Item>
+      <Item id="game_polling">In Spielen wird der Akku nahe der Warnschwelle öfter geprüft. Ein USB-Kabelwechsel kann die Prüfung sofort auslösen.</Item>
+      <Item id="unplug">Beim Abziehen des Kabels wird der Akku nicht mehr fälschlich als voll gemeldet.</Item>
+      <Item id="updater">App-Updates akzeptieren jetzt die mitgelieferte Datei zur Lizenzausnahme.</Item>
     </Locale>
-    <Locale code="es" version="2.1.0">
-      <Item id="taskbar_widget">Los perfiles nuevos muestran un widget de batería junto al área de notificación. Al actualizar, se conserva la vista actual.</Item>
-      <Item id="device_order">Un anillo indica la carga más baja. Pasa el puntero por encima para ver los demás dispositivos o muéstralos todos y arrástralos para ordenarlos.</Item>
-      <Item id="appearance">En Apariencia puedes alternar entre la bandeja del sistema y el widget y personalizar los iconos de ambos.</Item>
-      <Item id="card_clicks">Haz clic de nuevo en el icono para cerrar la tarjeta o en otro para cambiar de tarjeta. Haz doble clic para abrir la configuración.</Item>
-      <Item id="popup_focus">Las tarjetas y los menús se mantienen delante de otras ventanas y se deslizan detrás de la barra de tareas al cerrarse.</Item>
+    <Locale code="es" version="2.1.1">
+      <Item id="capsules">Elige entre cápsulas de HaloBattery y notificaciones de Windows. En los juegos, las cápsulas dejan pasar los clics.</Item>
+      <Item id="alerts">Recibe avisos al empezar la carga y al llegar al 5 %. Los avisos de conexión son opcionales.</Item>
+      <Item id="game_polling">En juegos se comprueba la batería más a menudo cerca del umbral de aviso. Conectar un cable USB puede activar una comprobación inmediata.</Item>
+      <Item id="unplug">Desconectar el cable ya no provoca un aviso falso de carga completa.</Item>
+      <Item id="updater">Las actualizaciones desde la aplicación aceptan el archivo de excepción de licencia incluido.</Item>
     </Locale>
-    <Locale code="fr" version="2.1.0">
-      <Item id="taskbar_widget">Les nouveaux profils affichent un widget de batterie près de la zone de notification. La mise à jour conserve votre mode d’affichage.</Item>
-      <Item id="device_order">Un anneau indique la charge la plus faible. Survolez-le pour voir les autres appareils ou affichez-les tous et faites-les glisser pour les réorganiser.</Item>
-      <Item id="appearance">Dans Apparence, passez de la zone de notification au widget et personnalisez les icônes des deux modes.</Item>
-      <Item id="card_clicks">Cliquez sur la même icône pour fermer la fiche ou sur une autre pour changer de fiche. Un double-clic ouvre les paramètres.</Item>
-      <Item id="popup_focus">Les fiches et les menus restent au premier plan et glissent derrière la barre des tâches à la fermeture.</Item>
+    <Locale code="fr" version="2.1.1">
+      <Item id="capsules">Choisissez les capsules HaloBattery ou les notifications Windows. En jeu, les capsules laissent passer les clics.</Item>
+      <Item id="alerts">Une alerte signale le début de la charge et le seuil de 5 %. Les alertes de connexion sont facultatives.</Item>
+      <Item id="game_polling">En jeu, la batterie est vérifiée plus souvent près du seuil d’alerte. Brancher un câble USB peut lancer une vérification immédiate.</Item>
+      <Item id="unplug">Débrancher le câble ne déclenche plus de fausse alerte de charge complète.</Item>
+      <Item id="updater">Les mises à jour intégrées acceptent le fichier d’exception de licence fourni.</Item>
     </Locale>
-    <Locale code="ja" version="2.1.0">
-      <Item id="taskbar_widget">新しいプロファイルでは、通知領域の横にバッテリーウィジェットが表示されます。更新時は現在の表示モードが維持されます。</Item>
-      <Item id="device_order">リングが 1 個のときは、残量が最も少ないデバイスを表示します。カーソルを合わせると他のデバイスも表示されます。すべて表示するとドラッグで並べ替えられます。</Item>
-      <Item id="appearance">「外観」でトレイとウィジェットを切り替え、両方のアイコンをカスタマイズできます。</Item>
-      <Item id="card_clicks">同じアイコンをもう一度クリックするとカードが閉じ、別のアイコンをクリックするとカードが切り替わります。ダブルクリックで設定が開きます。</Item>
-      <Item id="popup_focus">カードとメニューは他のウィンドウの手前に表示され、閉じるときはタスクバーの後ろに隠れます。</Item>
+    <Locale code="ja" version="2.1.1">
+      <Item id="capsules">HaloBattery のカプセルと Windows 通知を選べます。ゲーム中はカプセルの上でもクリックがゲームに届きます。</Item>
+      <Item id="alerts">充電開始時と残量が 5% になったときに通知します。接続通知は任意で有効にできます。</Item>
+      <Item id="game_polling">ゲーム中は警告のしきい値に近づくと残量をより頻繁に確認します。USB ケーブルの抜き差しで即座に確認する場合もあります。</Item>
+      <Item id="unplug">ケーブルを抜いたときに満充電の通知が誤って表示される問題を修正しました。</Item>
+      <Item id="updater">アプリ内更新で同梱のライセンス例外ファイルを受け付けるようになりました。</Item>
     </Locale>
-    <Locale code="kk" version="2.1.0">
-      <Item id="taskbar_widget">Жаңа профильдерде жүйелік науаның жанында батарея виджеті көрсетіледі. Жаңартқан кезде ағымдағы көрініс сақталады.</Item>
-      <Item id="device_order">Бір сақина ең төменгі зарядты көрсетеді. Басқа құрылғыларды көру үшін меңзерді сақинаға апарыңыз немесе барлығын көрсетіп, белгішелерді сүйреп реттеңіз.</Item>
-      <Item id="appearance">«Сыртқы көрініс» бөлімінде науа мен виджет арасында ауысып, екі режимнің де белгішелерін баптай аласыз.</Item>
-      <Item id="card_clicks">Сол белгішені қайта бассаңыз, карточка жабылады. Басқа белгішені бассаңыз, карточка ауысады. Екі рет басқанда параметрлер ашылады.</Item>
-      <Item id="popup_focus">Карточкалар мен мәзірлер басқа терезелердің алдында көрсетіліп, жабылғанда тапсырмалар тақтасының артына жылжиды.</Item>
+    <Locale code="kk" version="2.1.1">
+      <Item id="capsules">HaloBattery капсулаларын немесе Windows хабарландыруларын таңдаңыз. Ойын кезінде капсула үстін бассаңыз, әрекет ойынға беріледі.</Item>
+      <Item id="alerts">Зарядтау басталғанда және қуат 5%-ға түскенде хабарлама келеді. Құрылғы қосылғанда да хабарлама алуды таңдай аласыз.</Item>
+      <Item id="game_polling">Ойын кезінде қуат ескерту шегіне жақындаса, жиірек тексеріледі. USB кабелін жалғағанда тексеру бірден басталуы мүмкін.</Item>
+      <Item id="unplug">Кабельді ажыратқанда батарея толық зарядталды деген жалған хабарлама енді шықпайды.</Item>
+      <Item id="updater">Қолданба ішіндегі жаңарту жинақтағы лицензия ерекшелігі файлын енді қабылдайды.</Item>
     </Locale>
-    <Locale code="pl" version="2.1.0">
-      <Item id="taskbar_widget">Nowe profile wyświetlają widżet baterii obok zasobnika systemowego. Aktualizacja zachowuje bieżący tryb wyświetlania.</Item>
-      <Item id="device_order">Jeden okrąg pokazuje najniższy poziom naładowania. Najedź na niego, aby zobaczyć pozostałe urządzenia, lub wyświetl wszystkie i przeciągaj ikony, aby zmienić ich kolejność.</Item>
-      <Item id="appearance">W sekcji Wygląd możesz przełączać się między zasobnikiem a widżetem i dostosować ikony w obu trybach.</Item>
-      <Item id="card_clicks">Kliknij ponownie tę samą ikonę, aby zamknąć kartę, lub inną, aby zmienić kartę. Dwukrotne kliknięcie otwiera ustawienia.</Item>
-      <Item id="popup_focus">Karty i menu pozostają przed innymi oknami, a przy zamykaniu chowają się za paskiem zadań.</Item>
+    <Locale code="pl" version="2.1.1">
+      <Item id="capsules">Wybierz kapsułki HaloBattery lub powiadomienia Windows. W grach kliknięcia przechodzą przez kapsułki.</Item>
+      <Item id="alerts">Otrzymasz alert na początku ładowania i przy 5% baterii. Powiadomienia o połączeniu są opcjonalne.</Item>
+      <Item id="game_polling">W grach stan baterii jest sprawdzany częściej w pobliżu progu ostrzeżenia. Podłączenie kabla USB może od razu wywołać sprawdzenie.</Item>
+      <Item id="unplug">Odłączenie kabla nie powoduje już fałszywego powiadomienia o pełnym naładowaniu.</Item>
+      <Item id="updater">Aktualizacje w aplikacji akceptują teraz dołączony plik wyjątku licencyjnego.</Item>
     </Locale>
-    <Locale code="pt" version="2.1.0">
-      <Item id="taskbar_widget">Os novos perfis mostram um widget de bateria ao lado da bandeja do sistema. A atualização mantém o modo de exibição atual.</Item>
-      <Item id="device_order">Um anel mostra a carga mais baixa. Passe o mouse sobre ele para ver os outros dispositivos ou exiba todos e arraste os ícones para reordená-los.</Item>
-      <Item id="appearance">Em Aparência, alterne entre a bandeja do sistema e o widget e personalize os ícones dos dois modos.</Item>
-      <Item id="card_clicks">Clique novamente no ícone para fechar o cartão ou em outro para trocar de cartão. Clique duas vezes para abrir as configurações.</Item>
-      <Item id="popup_focus">Os cartões e menus ficam à frente das outras janelas e deslizam para trás da barra de tarefas ao fechar.</Item>
+    <Locale code="pt" version="2.1.1">
+      <Item id="capsules">Escolha cápsulas do HaloBattery ou notificações do Windows. Nos jogos, os cliques passam pelas cápsulas.</Item>
+      <Item id="alerts">Receba alertas no início da carga e quando a bateria chegar a 5%. Os alertas de conexão são opcionais.</Item>
+      <Item id="game_polling">Nos jogos, a bateria é verificada com mais frequência perto do limite de alerta. Conectar um cabo USB pode iniciar uma verificação imediata.</Item>
+      <Item id="unplug">Desconectar o cabo não gera mais um alerta falso de carga completa.</Item>
+      <Item id="updater">As atualizações no aplicativo agora aceitam o arquivo de exceção de licença incluído.</Item>
     </Locale>
-    <Locale code="ru" version="2.1.0">
-      <Item id="taskbar_widget">В новых профилях рядом с треем появляется виджет заряда. При обновлении сохраняется выбранный режим.</Item>
-      <Item id="device_order">Одно кольцо показывает самый низкий заряд. Наведите курсор, чтобы увидеть остальные устройства, или выберите «Все устройства» и перетащите значки в нужном порядке.</Item>
-      <Item id="appearance">В разделе «Внешний вид» можно переключаться между треем и виджетом и настроить значки для обоих режимов.</Item>
-      <Item id="card_clicks">Повторный щелчок закрывает карточку. Щелчок по другому значку меняет карточку. Настройки открываются по двойному щелчку.</Item>
-      <Item id="popup_focus">Карточки и меню остаются поверх других окон, а при закрытии уходят за панель задач.</Item>
+    <Locale code="ru" version="2.1.1">
+      <Item id="capsules">Выбирайте капсулы HaloBattery или уведомления Windows. В играх клики проходят сквозь капсулу.</Item>
+      <Item id="alerts">Уведомления приходят при начале зарядки и при снижении заряда до 5%. Оповещения о подключении можно включить отдельно.</Item>
+      <Item id="game_polling">В играх проверяем заряд чаще, когда он близок к порогу предупреждения. При подключении USB-кабеля проверка может начаться сразу.</Item>
+      <Item id="unplug">При отключении кабеля больше не появляется ложное уведомление «Заряжено».</Item>
+      <Item id="updater">Встроенное обновление теперь принимает файл с исключением из условий лицензии.</Item>
     </Locale>
-    <Locale code="uk" version="2.1.0">
-      <Item id="taskbar_widget">У нових профілях поруч із треєм з’являється віджет заряду. Після оновлення зберігається вибраний режим.</Item>
-      <Item id="device_order">Одне кільце показує найнижчий заряд. Наведіть на нього вказівник, щоб побачити решту пристроїв, або покажіть усі й перетягніть значки в потрібному порядку.</Item>
-      <Item id="appearance">У розділі «Вигляд» можна перемикатися між треєм і віджетом та налаштувати значки для обох режимів.</Item>
-      <Item id="card_clicks">Повторне клацання закриває картку. Клацання іншого значка змінює картку. Подвійне клацання відкриває налаштування.</Item>
-      <Item id="popup_focus">Картки й меню залишаються поверх інших вікон, а під час закриття ховаються за панеллю завдань.</Item>
+    <Locale code="uk" version="2.1.1">
+      <Item id="capsules">Виберіть капсули HaloBattery або сповіщення Windows. В іграх клацання проходять крізь капсулу.</Item>
+      <Item id="alerts">Сповіщення надходять на початку заряджання та за рівня заряду 5%. Сповіщення про підключення можна ввімкнути окремо.</Item>
+      <Item id="game_polling">В іграх заряд перевіряється частіше поблизу порога попередження. Підключення USB-кабелю може одразу запустити перевірку.</Item>
+      <Item id="unplug">Від’єднання кабелю більше не спричиняє хибного сповіщення про повний заряд.</Item>
+      <Item id="updater">Вбудоване оновлення тепер приймає файл із винятком з умов ліцензії.</Item>
     </Locale>
-    <Locale code="zh-CN" version="2.1.0">
-      <Item id="taskbar_widget">新配置默认在系统托盘旁显示电量小组件。升级时会保留当前的显示模式。</Item>
-      <Item id="device_order">单个圆环显示电量最低的设备。悬停可查看其他设备，也可以显示所有设备并拖动图标排序。</Item>
-      <Item id="appearance">在“外观”中可切换系统托盘和小组件，并自定义两种模式的图标。</Item>
-      <Item id="card_clicks">再次单击同一图标可关闭卡片，单击其他图标可切换卡片。双击可打开设置。</Item>
-      <Item id="popup_focus">设备卡片和菜单显示在其他窗口前方，关闭时滑入任务栏后方。</Item>
+    <Locale code="zh-CN" version="2.1.1">
+      <Item id="capsules">可选择 HaloBattery 胶囊通知或 Windows 通知。游戏中点击胶囊时，点击会传递给游戏。</Item>
+      <Item id="alerts">开始充电和电量降至 5% 时会收到提醒。也可按需开启设备连接提醒。</Item>
+      <Item id="game_polling">游戏中，电量接近警告阈值时会更频繁地检查。插拔 USB 线也可能触发即时检查。</Item>
+      <Item id="unplug">拔下充电线时不再误报电池已充满。</Item>
+      <Item id="updater">应用内更新现在可识别安装包附带的许可证例外文件。</Item>
     </Locale>
-    <Locale code="zh-TW" version="2.1.0">
-      <Item id="taskbar_widget">新設定檔預設會在系統匣旁顯示電量小工具。更新時會保留目前的顯示模式。</Item>
-      <Item id="device_order">單一圓環會顯示電量最低的裝置。將游標移到圓環上即可查看其他裝置，也可以顯示所有裝置並拖曳圖示來排序。</Item>
-      <Item id="appearance">在「外觀」中可切換系統匣和小工具，並自訂兩種模式的圖示。</Item>
-      <Item id="card_clicks">再按一下同一個圖示可關閉卡片，按一下其他圖示可切換卡片。按兩下可開啟設定。</Item>
-      <Item id="popup_focus">裝置卡片和選單會顯示在其他視窗前方，關閉時滑入工作列後方。</Item>
+    <Locale code="zh-TW" version="2.1.1">
+      <Item id="capsules">可選擇 HaloBattery 膠囊通知或 Windows 通知。在遊戲中點擊膠囊時，遊戲仍會收到點擊。</Item>
+      <Item id="alerts">開始充電和電量降至 5% 時會收到提醒。也可視需要開啟裝置連線提醒。</Item>
+      <Item id="game_polling">遊戲中電量接近警告門檻時，會更頻繁地檢查電量。插拔 USB 線也可能觸發即時檢查。</Item>
+      <Item id="unplug">拔掉充電線時不再誤報電池已充飽。</Item>
+      <Item id="updater">應用程式內更新現在可辨識隨附的授權例外條款檔案。</Item>
     </Locale>
   </Locales>
 </WhatsNewRelease>
