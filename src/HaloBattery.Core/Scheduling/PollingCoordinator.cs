@@ -35,7 +35,10 @@ public sealed partial class PollingCoordinator : IDisposable
         public double? LastSample;
         public readonly HidPollInterest Interest = new();
         public long InterfaceGeneration;
+        public HashSet<string>? RemovalCandidates;
+        public double RemovalUntil;
         public Action<DeviceStatus>? ChargeHandler;
+        public Dictionary<string, Providers.Vendors.Razer.BlacksharkChargeReader>? ChargeReaders;
         public DeviceStatus? SignalDuringRead;
         public bool Enabled = true;
         public long AdmissionVersion;
@@ -276,10 +279,10 @@ public sealed partial class PollingCoordinator : IDisposable
         _slots.Count(other => other.Operation is not null && other.Background is null) >= _maxConcurrentReaders;
 
     private Task StartLocked(Slot slot, bool watch, CancellationToken cancellationToken,
-        IReadOnlySet<(ushort Vid, ushort Pid)>? interfaces = null)
+        IReadOnlySet<(ushort Vid, ushort Pid)>? interfaces = null, ChargeProbe? charge = null)
     {
         slot.SignalDuringRead = null;
-        slot.ForceTokens = null;
+        if (charge is null) slot.ForceTokens = null;
         slot.Cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (watch && slot.Registration.Provider is IBackgroundDeviceProvider background)
         {
@@ -302,6 +305,8 @@ public sealed partial class PollingCoordinator : IDisposable
             try
             {
                 using var scope = slot.Interest.Enter();
+                if (charge is not null)
+                    return charge.Reader.Owner.ConfirmChargeAsync(charge.Reader, charge.Charging, slot.Cancellation.Token);
                 return interfaces is not null && slot.Registration.Provider is HidBatteryProvider standard
                     ? standard.PollInterfacesAsync(interfaces, slot.Cancellation.Token)
                     : slot.Registration.Provider.PollAsync(slot.Cancellation.Token);
@@ -309,7 +314,7 @@ public sealed partial class PollingCoordinator : IDisposable
             finally { QaTimingProbe.End(ref slot.PollHeadTiming, started); }
         }, CancellationToken.None);
         slot.Operation = native;
-        return ObserveAsync(slot, native, slot.Cancellation, _epoch, slot.AdmissionVersion, interfaces);
+        return ObserveAsync(slot, native, slot.Cancellation, _epoch, slot.AdmissionVersion, interfaces, charge);
     }
 
     // #816: a forced pass deferred this slot for capacity. Its token joins the still-live tokens of
@@ -371,6 +376,12 @@ public sealed partial class PollingCoordinator : IDisposable
                 delay = Math.Min(delay, _game.IntervalSeconds(status, normal));
         }
         slot.Due = observed + delay;
+        // A single follow-up through the normal lease, including in games. A
+        // standard HID scan would touch unrelated devices, and a background
+        // watch already owns its reader. Those confirm on their next sample.
+        if (slot.Registration.Provider is not (HidBatteryProvider or IBackgroundDeviceProvider))
+            foreach (var row in slot.Statuses)
+                if (row.VerifyFullAt is double due) slot.Due = Math.Min(slot.Due, due);
     }
 
     public void SetGamePolling(GamePollingPolicy? policy)
@@ -399,7 +410,7 @@ public sealed partial class PollingCoordinator : IDisposable
     private static bool Conflict(string a, string b) => Conflicts.Any(pair => pair == (a, b) || pair == (b, a));
 
     private async Task ObserveAsync(Slot slot, Task<IReadOnlyList<DeviceStatus>> operation, CancellationTokenSource cancellation, long epoch, long admissionVersion,
-        IReadOnlySet<(ushort Vid, ushort Pid)>? interfaces)
+        IReadOnlySet<(ushort Vid, ushort Pid)>? interfaces, ChargeProbe? charge)
     {
         // Never run the observer synchronously inside the admission lock.
         await Task.Yield();
@@ -427,7 +438,13 @@ public sealed partial class PollingCoordinator : IDisposable
         PollSnapshot? changed = null;
         lock (_gate)
         {
-            if (!_disposed && !_suspended && epoch == _epoch && slot.Enabled && slot.AdmissionVersion == admissionVersion)
+            bool admitted = !_disposed && !_suspended && epoch == _epoch && slot.Enabled && slot.AdmissionVersion == admissionVersion;
+            if (admitted && charge is not null)
+            {
+                if (error is null && !cancellation.IsCancellationRequested)
+                    changed = ConfirmChargeLocked(slot, charge, values);
+            }
+            else if (admitted)
             {
                 if (diagnostics is not null) slot.Diagnostics = diagnostics;
                 HashSet<string>? fresh = null;
@@ -447,6 +464,8 @@ public sealed partial class PollingCoordinator : IDisposable
                 slot.SignalDuringRead = null;
                 changed = CompleteLocked(slot, values, aliases, error, fresh,
                     partialRead: interfaces is not null && slot.Registration.Provider is HidBatteryProvider);
+                if (slot.Registration.Provider is Providers.Vendors.RazerProvider razer)
+                    SyncChargeReadersLocked(slot, error is null ? razer : null);
                 if (error is null)
                 {
                     // halo/polling.py: refresh_due = now + (refresh_interval or 0) after each accepted poll.
@@ -499,6 +518,8 @@ public sealed partial class PollingCoordinator : IDisposable
         string? error, IReadOnlySet<string>? freshKeys = null, bool isSnapshot = true, bool partialRead = false)
     {
         _revision++;
+        if (error is null && values is not null)
+            CheckUnpluggedLevels(slot, values, freshKeys);
         // Freshness belongs to this publication, never cached peers. An explicit background
         // projection (phone grace/expiry) may intentionally have no fresh measurements.
         _fresh.Clear();
@@ -688,6 +709,7 @@ public sealed partial class PollingCoordinator : IDisposable
                 matched++;
                 if(slot.Enabled==enabled)continue;
                 slot.Enabled=enabled;slot.AdmissionVersion++;slot.LastSample=null;slot.Due=0;slot.Failures=0;slot.Error=null;
+                slot.RemovalCandidates = null;
                 if(slot.Background is { } session)
                 {
                     session.Accepting=false;session.FirstPublication.TrySetResult();session.Activity.TrySetResult();
@@ -695,6 +717,7 @@ public sealed partial class PollingCoordinator : IDisposable
                 if(slot.Cancellation is { } active)cancellations.Add(active);
                 // A finished lease leaves no token to cancel; the provider forgets its readings itself.
                 if(!enabled && slot.Registration.Provider is IBackgroundDeviceProvider background)forget.Add(background);
+                if (!enabled) SyncChargeReadersLocked(slot);
                 slot.Statuses=[];slot.Aliases=System.Collections.ObjectModel.ReadOnlyDictionary<string,string>.Empty;
                 slot.Diagnostics=[];slot.DiagnosticSnapshot=new(slot.Registration.Provider.Name,Array.Empty<string>());
                 _fresh.Clear();_revision++;changed=SnapshotLocked();
@@ -750,6 +773,8 @@ public sealed partial class PollingCoordinator : IDisposable
             bool cleared = false;
             for (int index = 0; index < _slots.Length; index++)
             {
+                _slots[index].RemovalCandidates = null;
+                SyncChargeReadersLocked(_slots[index]);
                 if (!forgetting[index]) continue;
                 var slot = _slots[index];
                 slot.Statuses = [];
@@ -785,7 +810,12 @@ public sealed partial class PollingCoordinator : IDisposable
     public void Dispose()
     {
         CancellationTokenSource[] cancellations;
-        lock (_gate) { if (_disposed) return; _disposed = true; _epoch++; _fresh.Clear(); cancellations = ActiveCancellations(); }
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true; _epoch++; _fresh.Clear(); cancellations = ActiveCancellations();
+            foreach (var slot in _slots) SyncChargeReadersLocked(slot);
+        }
         foreach (var slot in _slots)
             if (slot.Registration.Provider is IChargeSignalSource source)
                 source.ChargeChanged -= slot.ChargeHandler;

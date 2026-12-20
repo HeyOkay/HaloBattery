@@ -108,6 +108,311 @@ public sealed class InterfacePollingTests
         }
     }
 
+    [Theory]
+    [InlineData(1, 3024, false, false)]
+    [InlineData(1, 2500, true, false)]
+    [InlineData(2, 1700, false, false)]
+    [InlineData(1, 3024, false, true)]
+    public async Task SlowReadKeepsOneFinalSampleUnlessTheEdgeIsAlreadyKnown(
+        int slowAttempt, int durationMs, bool initialCharge, bool immediateEdge)
+    {
+        var clock = new Clock();
+        var reader = new Reader("target", Cable.Vid, Cable.Pid) { Sample = Mouse with { Charging = initialCharge } };
+        using var polling = new PollingCoordinator([new(reader)], clock, maxConcurrentReaders: 1);
+        polling.SetGamePolling(new());
+        await polling.PollOnceAsync();
+        reader.Next = call =>
+        {
+            int attempt = call - 1;
+            if (attempt == slowAttempt) clock.Advance(durationMs);
+            return attempt > slowAttempt || immediateEdge
+                ? reader.Sample with { Charging = !initialCharge } : reader.Sample;
+        };
+        var job = polling.RefreshInterfacesAsync([Cable]);
+        if (slowAttempt == 2) await clock.Next(1000);
+        await job.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(clock.Pending);
+        Assert.Equal(1 + slowAttempt + (immediateEdge ? 0 : 1), reader.Calls);
+        Assert.Equal(!initialCharge, Assert.Single(polling.Snapshot.Statuses).Charging);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(99)]
+    public async Task WiredReplyBeforeTheChargeBitDoesNotWaitForAnInactiveReceiver(int chargeAt)
+    {
+        var clock = new Clock();
+        var fixture = new WL.Fixture();
+        var radio = fixture.Add(WL.Entry(0xa880), new() { Feature = WL.Feature(92) });
+        var provider = new WLmouseProvider(fixture, fixture.Clock);
+        using var polling = new PollingCoordinator([new(provider)], clock);
+        polling.SetGamePolling(new());
+        var initial = Assert.Single((await polling.PollOnceAsync()).Statuses);
+        Assert.False(initial.Charging);
+        radio.Feature = null;
+        var usb = WL.Entry(0xa881);
+        var cable = fixture.Add(usb, new() { Feature = WL.Feature(92) });
+        var job = polling.RefreshInterfacesAsync([(usb.VendorId, usb.ProductId, false)]);
+        var retry = await clock.Take(1000);
+        Assert.False(Assert.Single(polling.Snapshot.Statuses).Charging);
+        if (chargeAt == 2) cable.Feature = WL.Feature(92, 1);
+        retry();
+        if (chargeAt > 2)
+        {
+            retry = await clock.Take(1500);
+            if (chargeAt == 3) cable.Feature = WL.Feature(92, 1);
+            retry();
+        }
+        await job.WaitAsync(TimeSpan.FromSeconds(5));
+        var last = Assert.Single(polling.Snapshot.Statuses);
+        Assert.Equal(initial.Key, last.Key);
+        Assert.Equal(chargeAt <= 3, last.Charging);
+        Assert.Single(radio.Sent);
+        Assert.Equal(0, radio.InputReads);
+        Assert.Equal(Math.Min(3, chargeAt), cable.Sent.Count);
+        Assert.Equal(fixture.Opens, fixture.Closes);
+    }
+
+    [Theory]
+    [InlineData(94, 97, false, false)]
+    [InlineData(94, 97, true, true)]
+    [InlineData(99, 100, true, false)]
+    [InlineData(55, 100, false, true)]
+    public async Task UnpluggedFullNeedsAFreshConfirmationForOnlyThatDevice(
+        int startingLevel, int confirmedLevel, bool game, bool passive)
+    {
+        var clock = new Clock();
+        var target = new Reader("target", Cable.Vid, Cable.Pid)
+            { Sample = Mouse with { Level = startingLevel, Charging = true } };
+        var other = new Reader("other", Cable.Vid, 1);
+        using var polling = new PollingCoordinator([new(target), new(other)], clock);
+        if (game) polling.SetGamePolling(new());
+        List<BatteryNotification> delivered = [];
+        var manager = new BatteryNotificationManager(Substitute.For<IUserNotificationState>(), delivered.Add);
+        var options = new NotificationOptions();
+        DeviceStatus Current() => Assert.Single(polling.Snapshot.Statuses, s => s.Key == Mouse.Key).WithPowerState();
+        await polling.PollOnceAsync();
+        manager.Process(Current(), options);
+        target.Sample = Mouse with { Level = 100, Charging = false };
+        if (passive) target.Emit(target.Sample);
+        else await polling.RefreshInterfacesAsync([Cable]).WaitAsync(TimeSpan.FromSeconds(5));
+        var pending = Current();
+        Assert.True(pending.IsLevelPending);
+        Assert.Equal(startingLevel, pending.Level);
+        Assert.False(pending.Charging);
+        Assert.False(pending.Full);
+        manager.Process(pending, options);
+        var toast = manager.VisibleState(Mouse.Key, options)!;
+        Assert.False(toast.IsFull);
+        Assert.False(toast.IsCharging);
+        Assert.Empty(delivered);
+        int reads = target.Calls;
+        clock.Advance(4999);
+        await polling.PollOnceAsync();
+        Assert.Equal(reads, target.Calls);
+        target.Sample = target.Sample with { Level = confirmedLevel };
+        clock.Advance(1);
+        await polling.PollOnceAsync();
+        Assert.Equal(reads + 1, target.Calls);
+        Assert.Equal(1, other.Calls);
+        Assert.False(Current().IsLevelPending);
+        Assert.Equal(confirmedLevel, Current().Level);
+        manager.Process(Current(), options);
+        manager.Process(Current(), options);
+        if (confirmedLevel == 100) Assert.Equal("full", Assert.Single(delivered).Kind);
+        else Assert.Empty(delivered);
+        clock.Advance(5000);
+        await polling.PollOnceAsync();
+        Assert.Equal(reads + 1, target.Calls);
+    }
+
+    [Theory]
+    [InlineData(true, 100, false)]
+    [InlineData(false, 99, true)]
+    [InlineData(false, 100, true)]
+    public async Task FullOnPowerOrExplicitFullIsStillImmediate(bool powered, int level, bool hardwareFull)
+    {
+        var clock = new Clock();
+        var target = new Reader("target", Cable.Vid, Cable.Pid)
+            { Sample = Mouse with { Level = 94, Charging = true } };
+        using var polling = new PollingCoordinator([new(target)], clock);
+        List<BatteryNotification> delivered = [];
+        var manager = new BatteryNotificationManager(Substitute.For<IUserNotificationState>(), delivered.Add);
+        manager.Process(Assert.Single((await polling.PollOnceAsync()).Statuses), new());
+        target.Sample = Mouse with { Level = level, Full = hardwareFull, Charging = powered };
+        var current = Assert.Single((await polling.PollOnceAsync(force: true)).Statuses).WithPowerState();
+        Assert.False(current.IsLevelPending);
+        manager.Process(current, new());
+        Assert.Equal("full", Assert.Single(delivered).Kind);
+    }
+
+    [Fact]
+    public async Task EarlyRepeatedFullDoesNotConfirmOrPostponeTheCheckAndReplugCanStillAlert()
+    {
+        var clock = new Clock();
+        var target = new Reader("target", Cable.Vid, Cable.Pid)
+            { Sample = Mouse with { Level = 93, Charging = true } };
+        using var polling = new PollingCoordinator([new(target)], clock);
+        List<BatteryNotification> delivered = [];
+        var manager = new BatteryNotificationManager(Substitute.For<IUserNotificationState>(), delivered.Add);
+        async Task<DeviceStatus> Read()
+        {
+            var status = Assert.Single((await polling.PollOnceAsync(force: true)).Statuses);
+            manager.Process(status, new());
+            return status;
+        }
+        await Read();
+        target.Sample = Mouse with { Level = 100 };
+        Assert.True((await Read()).IsLevelPending);
+        clock.Advance(2000);
+        Assert.True((await Read()).IsLevelPending);
+        clock.Advance(3000);
+        Assert.True(polling.HasDueReader());
+        target.Sample = Mouse with { Charging = true, Level = 94 };
+        Assert.False((await Read()).IsLevelPending);
+        Assert.Equal("charging", Assert.Single(delivered).Kind);
+        Assert.False(polling.HasDueReader());
+    }
+
+    [Theory]
+    [InlineData(96, 5941, 99)]
+    [InlineData(93, 6017, 99)]
+    [InlineData(99, 6000, 100)]
+    public async Task UsbRemovalCannotTurnRepeatedBatteryOnlyReportsIntoFull(
+        int startingLevel, int repeatAfterMs, int settled)
+    {
+        var clock = new Clock();
+        var reader = new Reader("target", Cable.Vid, Cable.Pid)
+            { Sample = Mouse with { Charging = true, Level = startingLevel } };
+        using var polling = new PollingCoordinator([new(reader)], clock);
+        polling.SetGamePolling(new());
+        List<BatteryNotification> delivered = [];
+        var manager = new BatteryNotificationManager(Substitute.For<IUserNotificationState>(), delivered.Add);
+        DeviceStatus Process()
+        {
+            var sample = Assert.Single(polling.Snapshot.Statuses).WithPowerState();
+            manager.Process(sample, new());
+            return sample;
+        }
+        await polling.PollOnceAsync();
+        Process();
+        reader.Next = call => call <= 3 ? reader.Sample : Mouse with { Level = 100 };
+        var job = polling.RefreshInterfacesAsync([(Cable.Vid, Cable.Pid, true, false)]);
+        await clock.Next(1000);
+        await clock.Next(1500);
+        await job.WaitAsync(TimeSpan.FromSeconds(5));
+        var pending = Process();
+        Assert.True(pending.AfterUnplug);
+        Assert.True(pending.IsLevelPending);
+        Assert.False(pending.Charging);
+        Assert.Equal(startingLevel, pending.Level);
+        clock.Advance(repeatAfterMs);
+        await polling.PollOnceAsync(force: true);
+        Assert.True(Process().IsLevelPending);
+        Assert.Empty(delivered);
+        clock.Advance(15000 - repeatAfterMs);
+        reader.Next = null;
+        reader.Sample = Mouse with { Level = settled };
+        await polling.PollOnceAsync();
+        var last = Process();
+        Assert.False(last.IsLevelPending);
+        Assert.True(last.AfterUnplug);
+        Assert.Equal(settled, last.Level);
+        clock.Advance(300000);
+        await polling.PollOnceAsync();
+        Process();
+        Assert.Empty(delivered);
+        var visible = manager.VisibleState(Mouse.Key, new())!;
+        Assert.False(visible.IsFull);
+        Assert.NotEqual("Full", visible.EventKind);
+        reader.Sample = Mouse with { Level = 95, Charging = true };
+        await polling.RefreshInterfacesAsync([(Cable.Vid, Cable.Pid, true, true)]);
+        Assert.False(Process().AfterUnplug);
+        reader.Sample = Mouse with { Level = 100, Charging = true };
+        await polling.PollOnceAsync(force: true);
+        Process();
+        Assert.Equal(["charging", "full"], delivered.Select(n => n.Kind));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnlyTheMatchingRemovalCanSuppressInferredCompletion(bool realFull)
+    {
+        var clock = new Clock();
+        var target = new Reader("target", Cable.Vid, Cable.Pid)
+            { Sample = Mouse with { Level = 98, Charging = true } };
+        using var polling = new PollingCoordinator([new(target)], clock);
+        List<BatteryNotification> delivered = [];
+        var manager = new BatteryNotificationManager(Substitute.For<IUserNotificationState>(), delivered.Add);
+        manager.Process(Assert.Single((await polling.PollOnceAsync()).Statuses), new());
+        target.Sample = Mouse with { Level = 100, Full = realFull };
+        if (realFull)
+            await polling.RefreshInterfacesAsync([(Cable.Vid, Cable.Pid, true, false)]);
+        else
+            await polling.RefreshInterfacesAsync([(Cable.Vid, Cable.Pid, true, true), (0x0781, 0x5581, false, false)]);
+        DeviceStatus row = Assert.Single(polling.Snapshot.Statuses);
+        Assert.False(row.AfterUnplug);
+        manager.Process(row, new());
+        if (!realFull)
+        {
+            Assert.True(row.IsLevelPending);
+            clock.Advance(5000);
+            manager.Process(Assert.Single((await polling.PollOnceAsync()).Statuses), new());
+        }
+        Assert.Equal("full", Assert.Single(delivered).Kind);
+    }
+
+    [Theory]
+    [InlineData(15000, true)]
+    [InlineData(31000, false)]
+    public async Task DelayedDisconnectSurvivesProbeAndArrivalButEvidenceExpires(int elapsedMs, bool protectedEdge)
+    {
+        var clock = new Clock();
+        var target = new Reader("target", Cable.Vid, Cable.Pid)
+            { Sample = Mouse with { Level = 96, Charging = true } };
+        using var polling = new PollingCoordinator([new(target)], clock);
+        await polling.PollOnceAsync();
+        foreach (bool arrived in new[] { false, true })
+        {
+            var batch = polling.RefreshInterfacesAsync([(Cable.Vid, Cable.Pid, true, arrived)]);
+            await clock.Next(1000);
+            await clock.Next(1500);
+            await batch.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        clock.Advance(elapsedMs - 5000);
+        target.Emit(Mouse with { Level = 100 });
+        var pending = Assert.Single(polling.Snapshot.Statuses);
+        Assert.True(pending.IsLevelPending);
+        Assert.Equal(protectedEdge, pending.AfterUnplug);
+    }
+
+    [Fact]
+    public async Task UnknownPowerCannotTurnAnUnpluggedLevelIntoFull()
+    {
+        var clock = new Clock();
+        var target = new Reader("target", Cable.Vid, Cable.Pid)
+            { Sample = Mouse with { Level = 93, Charging = true } };
+        using var polling = new PollingCoordinator([new(target)], clock);
+        List<BatteryNotification> delivered = [];
+        var manager = new BatteryNotificationManager(Substitute.For<IUserNotificationState>(), delivered.Add);
+        manager.Process(Assert.Single((await polling.PollOnceAsync()).Statuses), new());
+        target.Sample = Mouse with { Level = 100 };
+        await polling.RefreshInterfacesAsync([(Cable.Vid, Cable.Pid, true, false)]);
+        manager.Process(Assert.Single(polling.Snapshot.Statuses), new());
+        foreach (bool known in new[] { false, true, true })
+        {
+            clock.Advance(16000);
+            target.Sample = target.Sample with { ChargingKnown = known };
+            var row = Assert.Single((await polling.PollOnceAsync(force: true)).Statuses);
+            Assert.True(row.AfterUnplug);
+            manager.Process(row, new());
+            Assert.False(manager.VisibleState(row.Key, new())!.IsFull);
+        }
+        Assert.Empty(delivered);
+    }
+
     [Fact]
     public async Task WLmouseBeastXSwitchesBetweenReceiverAndCableWithOneKeyAndOneAlert()
     {

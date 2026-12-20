@@ -19,6 +19,10 @@ public sealed partial class PollingCoordinator
     // One coalesced CM batch. Only match the provider's HID filters, never infer a
     // device key from a VID/PID (two identical peripherals may share both).
     public Task RefreshInterfacesAsync(IEnumerable<(ushort Vid, ushort Pid, bool IsHid)> changed,
+        CancellationToken cancellationToken = default) =>
+        RefreshInterfacesAsync(changed.Select(d => (d.Vid, d.Pid, d.IsHid, Arrived: true)), cancellationToken);
+
+    public Task RefreshInterfacesAsync(IEnumerable<(ushort Vid, ushort Pid, bool IsHid, bool Arrived)> changed,
         CancellationToken cancellationToken = default)
     {
         var devices = changed.Where(d => d.Vid != 0).ToHashSet();
@@ -35,6 +39,18 @@ public sealed partial class PollingCoordinator
                     if (Matches(slot, d.Vid, d.Pid, d.IsHid))
                         (targets ??= []).Add((d.Vid, d.Pid));
                 if (targets is null) continue;
+                // Correlate a removal only with a real falling edge on a key
+                // already charging in this reader. Never infer one from a VID alone.
+                if (devices.Any(d => !d.Arrived && targets.Contains((d.Vid, d.Pid))))
+                {
+                    // A receiver may not switch to battery until after all three
+                    // probes. Cover a late report without scheduling extra reads.
+                    slot.RemovalUntil = Now + 30;
+                    slot.RemovalCandidates = null;
+                    foreach (var row in slot.Statuses)
+                        if (LiveCharge(row) && (row.Charging || row.IsLevelPending))
+                            (slot.RemovalCandidates ??= new(StringComparer.Ordinal)).Add(row.Key);
+                }
                 jobs.Add(ProbeAsync(slot, targets, ++slot.InterfaceGeneration,
                     _epoch, slot.AdmissionVersion, slot.Statuses, cancellationToken));
             }
@@ -67,9 +83,10 @@ public sealed partial class PollingCoordinator
         after.Any(current => LiveCharge(current) && before.Any(old =>
             old.Key == current.Key && LiveCharge(old) && old.Charging != current.Charging));
 
-    private async Task ProbeAsync(Slot slot, IReadOnlySet<(ushort Vid, ushort Pid)> devices, long generation,
-        long epoch, long version, DeviceStatus[] before, CancellationToken token)
+    private async Task ProbeAsync(Slot slot, IReadOnlySet<(ushort Vid, ushort Pid)>? devices, long generation,
+        long epoch, long version, DeviceStatus[] before, CancellationToken token, ChargeProbe? charge = null)
     {
+        bool Finished() => charge is null ? Transition(before, slot.Statuses) : !charge.Needed(slot);
         // The interface can be announced before the firmware updates its power bit.
         // An unchanged first sample isn't confirmation. Stop on either confirmed edge.
         double start = Now;
@@ -77,7 +94,12 @@ public sealed partial class PollingCoordinator
         {
             for (int attempt = 0; attempt < 3; attempt++)
             {
-                double due = start + (attempt == 0 ? 0 : attempt == 1 ? 1 : 2.5);
+                double due = attempt switch
+                {
+                    0 => start,
+                    1 => start + 1,
+                    _ => Math.Max(start + 2.5, Now)
+                };
                 double wait = due - Now;
                 if (wait > 0) await Task.Delay(TimeSpan.FromSeconds(wait), _time, token).ConfigureAwait(false);
                 Task? job = null;
@@ -89,7 +111,7 @@ public sealed partial class PollingCoordinator
                         if (_disposed || _suspended || !slot.Enabled || epoch != _epoch ||
                             version != slot.AdmissionVersion || generation != slot.InterfaceGeneration ||
                             token.IsCancellationRequested || slot.Failures != 0 && Now < slot.Due ||
-                            Transition(before, slot.Statuses)) return;
+                            Finished()) return;
                         if (slot.Background is { Accepting: true } && slot.Registration.Provider is IBackgroundDeviceProvider active)
                         {
                             SignalRefresh(active);
@@ -98,7 +120,7 @@ public sealed partial class PollingCoordinator
                         bool watch = slot.Registration.Provider is IBackgroundDeviceProvider && slot.Failures < 3;
                         if (slot.Operation is null && !ConflictingReaderLocked(slot) && (watch || !AtCapacityLocked()))
                         {
-                            job = StartLocked(slot, watch, token, devices);
+                            job = StartLocked(slot, watch, token, devices, charge);
                             break;
                         }
                         available = (readerReleased ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
@@ -114,19 +136,67 @@ public sealed partial class PollingCoordinator
                 await job.ConfigureAwait(false);
                 lock (_gate)
                 {
-                    if (Transition(before, slot.Statuses) || slot.Failures != 0) return;
+                    if (Finished() || slot.Failures != 0) return;
                     // Composite hubs may expose non-battery HID controls. A different
                     // battery already cached in the standard slot cannot justify retries.
-                    if (slot.Registration.Provider is HidBatteryProvider &&
+                    if (devices is not null && slot.Registration.Provider is HidBatteryProvider &&
                         !devices.Any(d => slot.Statuses.Any(s => s.Key == HidBatteryProvider.Key(d.Vid, d.Pid))))
                         return;
                 }
-                // A long native transaction already covered the next probe window.
-                if (Now - start >= 2.5) return;
-                if (Now - start >= 1) attempt = Math.Max(attempt, 1);
+                // The sample may have been taken at the beginning of a slow vendor poll.
+                // Coalesce a missed intermediate check, but always give the final one
+                // its own read, subject to the same lease, cancellation and edge checks.
+                if (attempt == 0 && Now - start >= 1) attempt = 1;
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    // Some receivers briefly report 100% as the charger disconnects. Publish
+    // the falling edge immediately, but do not infer completion from that one
+    // sample. Only a fresh reading of the same key can confirm the percentage.
+    private void CheckUnpluggedLevels(Slot slot, DeviceStatus[] rows,
+        IReadOnlySet<string>? freshKeys)
+    {
+        if (slot.RemovalCandidates is { } candidates)
+        {
+            if (Now > slot.RemovalUntil) slot.RemovalCandidates = null;
+            else candidates.RemoveWhere(key => !Array.Exists(rows, s => s.Key == key &&
+                s.Online && !s.Asleep && !s.PollingStale && !s.PollingPaused));
+        }
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var row = rows[i];
+            if (!row.Online || row.Asleep || row.PollingPaused || row.PollingStale) continue;
+            if (row.ChargingKnown && (row.Charging || row.Full)) continue;
+            DeviceStatus? prior = null;
+            foreach (var sample in slot.Statuses)
+                if (sample.Key == row.Key) { prior = sample; break; }
+            if (prior is null) continue;
+
+            bool fresh = freshKeys is null || freshKeys.Contains(row.Key);
+            // A fresh falling edge consumes the removal evidence for this key.
+            // Keep it through unknown power reports. Only a new charge or an
+            // explicit Full can make an unplugged battery fully charged again.
+            bool detached = fresh && row.ChargingKnown && slot.RemovalCandidates?.Remove(row.Key) == true;
+            if (prior.AfterUnplug || detached)
+                rows[i] = row = row with { AfterUnplug = true };
+
+            if (row.Level != 100 || !row.ChargingKnown || !LiveCharge(prior) ||
+                prior.Level is not (>= 0 and < 100)) continue;
+            double deadline;
+            if (prior.VerifyFullAt is double pending)
+            {
+                if (fresh && Now >= pending) continue;
+                deadline = pending;
+            }
+            else
+            {
+                if (!fresh || !prior.Charging || prior.Full) continue;
+                deadline = Now + (row.AfterUnplug ? 15 : 5);
+            }
+            rows[i] = row with { Level = prior.Level, VerifyFullAt = deadline };
+        }
     }
 
     // Existing passive readers send a status, never a request to open another handle.
@@ -140,6 +210,7 @@ public sealed partial class PollingCoordinator
             if (_disposed || _suspended || !slot.Enabled || slot.Failures != 0 || slot.LastSample is null) return;
             var rows = (DeviceStatus[])slot.Statuses.Clone();
             if (!ApplyCharge(rows, signal)) return;
+            CheckUnpluggedLevels(slot, rows, null);
             slot.Statuses = rows;
             if (slot.Operation is not null) slot.SignalDuringRead = signal;
             ScheduleNextLocked(slot);
@@ -157,7 +228,8 @@ public sealed partial class PollingCoordinator
         if (index < 0 || rows[index].Charging == signal.Charging) return false;
         rows[index] = rows[index] with
         {
-            Charging = signal.Charging, Full = signal.Full, Level = signal.Level ?? rows[index].Level
+            Charging = signal.Charging, Full = signal.Full, Level = signal.Level ?? rows[index].Level,
+            VerifyFullAt = null, AfterUnplug = false
         };
         return true;
     }

@@ -54,6 +54,7 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
 
     private static bool Live(DeviceStatus status) => status.Online && !status.PollingStale && !status.PollingPaused;
     private static bool ValidLevel(DeviceStatus status) => status.Level is >= 0 and <= 100;
+    private static bool IsFull(DeviceStatus status) => status.Full || (status.Level == 100 && !status.AfterUnplug);
     private static int Threshold(DeviceStatus status, NotificationOptions options) =>
         Math.Clamp(options.LowFor?.Invoke(status) ?? options.Low, 0, 100);
     private static bool AllowConnection(string key, NotificationOptions options) =>
@@ -90,9 +91,19 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
             if (full.GetValueOrDefault(key) == "idle") full.Remove(key);
             return;
         }
+        if (status.IsLevelPending)
+        {
+            // The cable is already out. Rearm ChargingStarted immediately and
+            // preserve only an eligible completion for the confirmation read.
+            onPower.Remove(key);
+            held.Remove((key, "charging"));
+            full[key] = options.Notify && options.FullAlert && full.GetValueOrDefault(key) is ("charging" or "checking")
+                ? "checking" : "idle";
+            return;
+        }
         // A confirmed charger can precede the next percentage reading. Clear even
         // after restart or with the charging event (or notifications) turned off.
-        if (status.Charging || status.Full || status.Level == 100)
+        if (status.Charging || IsFull(status))
         {
             held.Remove((key, "low"));
             held.Remove((key, "critical"));
@@ -105,7 +116,7 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
 
         int level = status.Level!.Value;
         int low = Threshold(status, options);
-        bool isFull = status.Full || level >= 100;
+        bool isFull = IsFull(status);
         bool discharging = !status.Charging && !isFull;
         int limit = Math.Clamp(options.CriticalAt, 1, 100);
         bool belowCritical = options.Critical && discharging && level <= limit;
@@ -125,9 +136,9 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
 
         string? previous = full.GetValueOrDefault(key);
         // A provider's own charged flag counts as full below 100%.
-        if (isFull && previous == "charging" && options.FullAlert)
+        if (isFull && previous is ("charging" or "checking") && options.FullAlert)
             Emit(status, "full", options);
-        else if (!isFull && status.Charging && previous == "idle" && options.ChargingStarted)
+        else if (!isFull && status.Charging && previous is ("idle" or "checking") && options.ChargingStarted)
             Emit(status, "charging", options);
         if (isFull) full[key] = "full";
         else if (!status.Charging) full[key] = "idle";
@@ -141,7 +152,7 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
             "low" => "Low", "critical" => "Critical", "full" => "Full",
             "charging" => "ChargingStarted", _ => "Connected"
         };
-        bool charged = status.Full || status.Level == 100;
+        bool charged = IsFull(status);
         bool charging = status.ChargingKnown && status.Charging;
         string? eta = !charged && status.ChargingKnown && !charging && ValidLevel(status) && status.Approx.Length == 0
             ? options.Estimate?.Invoke(status) : null;
@@ -156,8 +167,8 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
     {
         if (!options.Notify || !latest.TryGetValue(key, out var current) || !Live(current)) return null;
         int low = Threshold(current, options);
-        string kind = current.Full || current.Level == 100 ? "full" :
-            !current.ChargingKnown || !ValidLevel(current) ? "connected" :
+        string kind = IsFull(current) ? "full" :
+            current.IsLevelPending || !current.ChargingKnown || !ValidLevel(current) ? "connected" :
             current.Charging ? "charging" :
             options.Critical && current.Level <= Math.Clamp(options.CriticalAt, 1, 100) ? "critical" :
             low > 0 && current.Level <= low ? "low" : "connected";

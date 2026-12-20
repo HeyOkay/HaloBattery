@@ -95,6 +95,12 @@ public sealed class WLmouseProvider : IDeviceProvider
         // BatteryHub wlmouse.cpp receivers (A870 Beast X Pro, A883 Beast X 8K, A885 Beast X Mini).
         or 0xa870 or 0xa883 or 0xa885;
 
+    // Only the documented shared-icon pairs (see KnownName and docs/protocols.md).
+    // A valid wired sample can precede the firmware's charging bit by seconds.
+    private static bool IsCableFor(ushort cable, ushort receiver) => (cable, receiver) is
+        (0xa881, 0xa880) or (0xa861, 0xa860) or (0xa871, 0xa870) or (0xa879, 0xa878) or
+        (0xa884, 0xa883) or (0xa869, 0xa868) or (0xa886, 0xa885);
+
     public static byte[] BuildQuery()
     {
         // ID 0, then Python QUERY (00 00 02 02 00 83), then 58 zeroes.
@@ -158,7 +164,8 @@ public sealed class WLmouseProvider : IDeviceProvider
             foreach (var group in groups.OrderBy(group => IsReceiver(group.ProductId, group.Ifaces)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (readings.Count != 0 && readings[0].Charging && IsReceiver(group.ProductId, group.Ifaces))
+                if (readings.Count != 0 && IsReceiver(group.ProductId, group.Ifaces) &&
+                    (readings[0].Charging || readings.Any(r => IsCableFor(r.ProductId, group.ProductId))))
                 {
                     diagnostics.Add($"[WLmouse] pid={group.ProductId:x4}: mouse is on the cable, skipping the receiver");
                     continue;

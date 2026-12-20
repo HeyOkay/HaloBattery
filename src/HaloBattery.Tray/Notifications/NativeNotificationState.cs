@@ -37,20 +37,62 @@ public sealed partial class NativeNotificationState : IUserNotificationState
     internal static bool ShouldSuppress(int state, bool coversMonitor, int? mode, bool overlay) =>
         state is 1 or 4 or 6 || (mode is 1 or 2 && !(overlay && (state is 2 or 3 || coversMonitor)));
 
+    // Unpackaged desktop notifications use the explicit identity set by the UI.
+    public const string AppUserModelId = "HaloBattery";
+    private const string ManagerClass = "Windows.UI.Notifications.ToastNotificationManager";
+
+    private static unsafe nint Slot(nint p, int slot) => (*(nint**)p)[slot];
+    private static unsafe void Release(nint p)
+    {
+        if (p != 0) ((delegate* unmanaged[Stdcall]<nint, uint>)Slot(p, 2))(p);
+    }
+
+    // windows.ui.notifications.h (SDK 26100). IToastNotificationManagerStatics2
+    // get_History is slot 6. IToastNotificationHistory.RemoveGroupedTagWithId
+    // follows the two RemoveGroup overloads at slot 8. Never clear a whole group.
+    public static unsafe void RemoveWarning(BatteryWarningId id)
+    {
+        static void Check(int hr)
+        {
+            if (hr < 0) throw new COMException("Toast history removal failed.", hr);
+        }
+
+        Guid statics2 = new("7ab93c52-0e48-4750-ba9d-1a4113981847");
+        nint name = 0, factory = 0, history = 0, tag = 0, group = 0, app = 0;
+        Check(RoInitialize(1)); // MTA pool worker
+        try
+        {
+            Check(WindowsCreateString(ManagerClass, (uint)ManagerClass.Length, out name));
+            Check(RoGetActivationFactory(name, statics2, out factory));
+            if (factory == 0) throw new InvalidOperationException("Toast manager unavailable.");
+            Check(((delegate* unmanaged[Stdcall]<nint, nint*, int>)Slot(factory, 6))(factory, &history));
+            if (history == 0) throw new InvalidOperationException("Toast history unavailable.");
+            Check(WindowsCreateString(id.Tag, (uint)id.Tag.Length, out tag));
+            Check(WindowsCreateString(id.Group, (uint)id.Group.Length, out group));
+            Check(WindowsCreateString(AppUserModelId, (uint)AppUserModelId.Length, out app));
+            Check(((delegate* unmanaged[Stdcall]<nint, nint, nint, nint, int>)Slot(history, 8))(history, tag, group, app));
+        }
+        finally
+        {
+            if (app != 0) WindowsDeleteString(app);
+            if (group != 0) WindowsDeleteString(group);
+            if (tag != 0) WindowsDeleteString(tag);
+            Release(history);
+            Release(factory);
+            if (name != 0) WindowsDeleteString(name);
+            RoUninitialize();
+        }
+    }
+
     // Windows.UI.Notifications.ToastNotificationManager.GetDefault().NotificationMode.
     // Native ABI from windows.ui.notifications.h (SDK 26100). QueryInterface
     // fails on older releases; the caller retains SHQueryUserNotificationState.
     // https://learn.microsoft.com/uwp/api/windows.ui.notifications.toastnotificationmode
     internal static unsafe int? ToastMode()
     {
-        const string name = "Windows.UI.Notifications.ToastNotificationManager";
+        const string name = ManagerClass;
         Guid statics5 = new("d6f5f569-d40d-407c-8989-88cab42cfd14");
         Guid forUser3 = new("3efcb176-6cc1-56dc-973b-251f7aacb1c5");
-        static nint Slot(nint p, int slot) => (*(nint**)p)[slot];
-        static void Release(nint p)
-        {
-            if (p != 0) ((delegate* unmanaged[Stdcall]<nint, uint>)Slot(p, 2))(p);
-        }
         nint text = 0, factory = 0, user = 0, manager = 0;
         int hr = RoInitialize(0);
         if (hr == unchecked((int)0x80010106)) hr = RoInitialize(1); // already MTA

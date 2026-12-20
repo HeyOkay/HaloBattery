@@ -438,7 +438,7 @@ public sealed partial class TrayApplication : IDisposable
     {
         try
         {
-            await polling.RefreshInterfacesAsync(batch.Select(d => (d.VendorId, d.ProductId, d.IsHid)), stop.Token)
+            await polling.RefreshInterfacesAsync(batch.Select(d => (d.VendorId, d.ProductId, d.IsHid, d.Arrived)), stop.Token)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
@@ -499,13 +499,15 @@ public sealed partial class TrayApplication : IDisposable
             // with_power_state (#569): full at a live charging 100 %, never charging while asleep.
             var status = reported.WithPowerState();
             if (!StatusEnabled(status, snapshot)) continue;
-            if(snapshot.FreshKeys.Contains(status.Key))dayHistory.Observe(status,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d);
+            if (!status.IsLevelPending && snapshot.FreshKeys.Contains(status.Key))
+                dayHistory.Observe(status, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d);
             if (preferences.Hidden(status.Key)) continue;
             seen.Add(status.Key); statuses[status.Key] = status;
             notifications.Observe(status);
             if (snapshot.FreshKeys.Contains(status.Key) && !status.PollingStale && !status.PollingPaused)
             {
-                history.Record(status.Key, status.Level, status.Charging, status.Online, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d, status.IsCoarseReading);
+                if (!status.IsLevelPending)
+                    history.Record(status.Key, status.Level, status.Charging, status.Online, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d, status.IsCoarseReading);
                 if (!options.TaskbarWidget) freshStatuses.Add(status);
             }
             else if (status.PollingStale || status.PollingPaused || !status.Online) notifications.BreakChargeContinuity(status.Key);
@@ -521,7 +523,8 @@ public sealed partial class TrayApplication : IDisposable
         foreach (var status in freshStatuses)
         {
             try { notifications.Process(status, CurrentNotificationOptions()); } catch (Exception error) { Log(error); }
-            lowSounds.Process(status, LowFor(status), Flag("low_sound"), uptime.Elapsed.TotalSeconds);
+            if (!status.IsLevelPending)
+                lowSounds.Process(status, LowFor(status), Flag("low_sound"), uptime.Elapsed.TotalSeconds);
         }
         foreach (string key in deviceOwners.Keys.Where(key => !statuses.ContainsKey(key) && !snapshot.Statuses.Any(status => status.Key == key) && !preferences.Hidden(key)).ToArray()) deviceOwners.Remove(key);
         TryWriteStatus();

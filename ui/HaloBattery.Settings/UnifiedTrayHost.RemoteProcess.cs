@@ -55,13 +55,6 @@ internal sealed partial class UnifiedTrayHost
                         ShowWhatsNew(whatsNewFromVersion,payload["offerWidget"]?.GetValue<bool>()==true);break;
                     case "notification":
                         var notification=payload["notification"]?.AsObject()??throw new InvalidDataException("Notification required.");
-                        if (notification["clearWarning"]?.GetValue<bool>() == true)
-                        {
-                            using var lease = BeginDurableUiWork();
-                            var id = BatteryWarningId.ForDevice(notification["deviceKey"]!.GetValue<string>());
-                            await Microsoft.Windows.AppNotifications.AppNotificationManager.Default.RemoveByTagAndGroupAsync(id.Tag, id.Group);
-                            break;
-                        }
                         Notify(new BatteryNotification(notification["deviceKey"]?.GetValue<string>()??"",notification["kind"]?.GetValue<string>()??"",
                             notification["title"]?.GetValue<string>()??"",notification["text"]?.GetValue<string>()??"",
                             BatteryToastEvent.FromJson(notification),notification["suppressPopup"]?.GetValue<bool>()??false));

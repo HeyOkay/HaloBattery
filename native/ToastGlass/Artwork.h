@@ -9,6 +9,7 @@
 #include <cmath>
 #include <vector>
 #include <memory>
+#include <emmintrin.h>
 #pragma comment(lib, "d2d1.lib")
 #pragma comment(lib, "dwrite.lib")
 #pragma comment(lib, "windowscodecs.lib")
@@ -503,12 +504,14 @@ class Artwork {
         if(r){
             pass.resize(bw*bh*4);
             for(int y=0;y<bh;y++)for(int x=0;x<bw;x++){
-                float* p=pass.data()+4*(y*bw+x);
-                for(int c=0;c<4;c++)p[c]=0;
+                __m128 p=_mm_setzero_ps();
                 for(int i=(std::max)(0,x-r);i<bw&&i<=x+r;i++){
-                    auto a=reinterpret_cast<Byte*>(&lightning[y*bw+i]);
-                    for(int c=0;c<4;c++)p[c]+=a[c]*k[i-x+64];
+                    int bgra;memcpy(&bgra,&lightning[y*bw+i],4);
+                    auto v=_mm_unpacklo_epi8(_mm_cvtsi32_si128(bgra),_mm_setzero_si128());
+                    auto a=_mm_cvtepi32_ps(_mm_unpacklo_epi16(v,_mm_setzero_si128()));
+                    p=_mm_add_ps(p,_mm_mul_ps(a,_mm_set1_ps(k[i-x+64])));
                 }
+                _mm_storeu_ps(pass.data()+4*(y*bw+x),p);
             }
         }
         int left=ox+int(roundf(216*s-bw*.5f)),top=oy+int(roundf(31*s-bh*.5f));
@@ -516,11 +519,12 @@ class Artwork {
             if(x+left<0||x+left>=w||y+top<0||y+top>=h)continue;
             Pixel p=lightning[y*bw+x];
             if(r){
-                float a[4]{};
+                __m128 v=_mm_setzero_ps();
                 for(int i=(std::max)(0,y-r);i<bh&&i<=y+r;i++){
-                    float* src=pass.data()+4*(i*bw+x);
-                    for(int c=0;c<4;c++)a[c]+=src[c]*k[i-y+64];
+                    auto src=_mm_loadu_ps(pass.data()+4*(i*bw+x));
+                    v=_mm_add_ps(v,_mm_mul_ps(src,_mm_set1_ps(k[i-y+64])));
                 }
+                float a[4];_mm_storeu_ps(a,v);
                 for(int c=0;c<4;c++)reinterpret_cast<Byte*>(&p)[c]=q(a[c]*alpha+.5f);
             }else if(alpha<1){
                 Byte* data=reinterpret_cast<Byte*>(&p);
@@ -530,6 +534,65 @@ class Artwork {
         }
     }
     struct Beam {float x,y,a,inv;};
+    // The width and curvature are fixed for the lifetime of a raster. Only
+    // the beam positions and the (possibly dissolving) text mask move.
+    struct Interior { int begin,end; };
+    std::vector<Interior> spans;
+    std::vector<float> horizontal[3];
+    void prepareSpans(){
+        int width=int(ceilf(280*s)),height=int(ceilf(62*s));
+        spans.resize(height+1);
+        for(auto& row:horizontal)row.resize(width);
+        for(int j=-1;j<height;j++){
+            float y=(j+.5f+shift)/s;
+            int first=0,last=width;
+            if(distance(140,y)*s>s+1){
+                while(first<width && distance((first+.5f)/s,y)*s<=s+1)++first;
+                while(last>first && distance((last-.5f)/s,y)*s<=s+1)--last;
+            }else first=last=0;
+            spans[j+1]={ox+first,ox+last};
+        }
+    }
+
+    // Four horizontally adjacent pixels. Preserve the scalar order of the
+    // opacity operations and the same per-pixel dither in all three channels.
+    void interior(Pixel* dst,const Byte* mask,int j,float y,Interior span,const Beam* beams,int count){
+        if(!count)return;
+        float dy2[3]{};
+        for(int b=0;b<count;++b){
+            float dy=(beams[b].y-y)*beams[b].inv;
+            dy2[b]=dy*dy;
+        }
+        const auto& grain=noise();
+        const int row=j-oy+67+(shift>0);
+        const auto zero=_mm_setzero_ps(),one=_mm_set1_ps(1.f);
+        // Every interior row crosses the entire straight part of the capsule.
+        // Overlap the last group to avoid reading past the right edge.
+        for(int x=span.begin;x<span.end;x+=4){
+            int i=(std::min)(x,span.end-4)-ox;
+            __m128 opacity=zero;
+            for(int b=0;b<count;++b){
+                auto d2=_mm_add_ps(_mm_loadu_ps(horizontal[b].data()+i),_mm_set1_ps(dy2[b]));
+                auto t=_mm_div_ps(d2,_mm_set1_ps(.95f*.95f));
+                if(!_mm_movemask_ps(_mm_cmplt_ps(t,one)))continue;
+                auto u=_mm_max_ps(zero,_mm_sub_ps(one,t));
+                auto a=_mm_mul_ps(_mm_mul_ps(_mm_sub_ps(one,opacity),_mm_set1_ps(.01f)),_mm_set1_ps(beams[b].a));
+                auto v=_mm_mul_ps(_mm_mul_ps(_mm_mul_ps(a,u),u),u);
+                opacity=_mm_add_ps(opacity,_mm_div_ps(v,_mm_add_ps(one,_mm_mul_ps(_mm_set1_ps(.70f),t))));
+            }
+            if(!_mm_movemask_ps(_mm_cmpgt_ps(opacity,zero)))continue;
+            auto z=_mm_set_ps(grain.at(i+56,row),grain.at(i+55,row),grain.at(i+54,row),grain.at(i+53,row));
+            auto channel=[&](float k){return _mm_cvttps_epi32(_mm_add_ps(_mm_mul_ps(opacity,_mm_set1_ps(k)),z));};
+            auto a=channel(255);
+            auto bg=_mm_or_si128(light?channel(42):a,_mm_slli_epi32(light?channel(34):a,8));
+            auto ra=_mm_or_si128(light?channel(30):a,_mm_slli_epi32(a,8));
+            int bits;memcpy(&bits,mask+i,4);
+            auto m=_mm_cvtsi32_si128(bits);
+            m=_mm_unpacklo_epi8(m,m);
+            m=_mm_cmpeq_epi32(_mm_unpacklo_epi16(m,m),_mm_setzero_si128());
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst+i),_mm_and_si128(m,_mm_or_si128(bg,_mm_slli_epi32(ra,16))));
+        }
+    }
     static Beam head(float t,float a){
         constexpr float pi=3.141592654f,arc=31*pi;
         float d=(t-floorf(t))*2*(218+arc);
@@ -561,6 +624,7 @@ public:
         auto dst=reinterpret_cast<Pixel*>(pixels);
         material(dst,d.tint,(d.flags&8)!=0);
         lettering(d,dst,occupied);
+        prepareSpans();
     }
 
     void Effects(Byte* pixels,const Byte* occupied,float sweep,float hover,float mouseX,float mouseY,float boltPhase){
@@ -573,31 +637,23 @@ public:
             if(a>.004f){beams[n++]=head(u,a);beams[n++]=head(u+.5f,a);}
         }
         if(hover>.004f)beams[n++]={mouseX,mouseY,hover,1.f/127.5f};
-        const auto& grain=noise();
         int stride=int(ceilf(280*s));
+        for(int b=0;b<n;b++)for(int x=0;x<stride;x++){
+            float dx=(beams[b].x-(x+.5f)/s)*beams[b].inv;
+            horizontal[b][x]=dx*dx;
+        }
         int right=(std::min)(w,ox+stride),bottom=(std::min)(h,oy+int(ceilf(62*s)));
         for(int j=(std::max)(0,oy-1);j<bottom;j++){
             float y=(j-oy+.5f+shift)/s;
+            auto span=spans[j-oy+1];
+            if(j>=oy && span.end-span.begin>=4)
+                interior(dst+j*w+ox,occupied+(j-oy)*stride,j,y,span,beams,n);
             for(int i=(std::max)(0,ox);i<right;i++){
+                if(i==span.begin && span.end>i)i=span.end;
+                if(i>=right)break;
                 float x=(i-ox+.5f)/s,d=distance(x,y)*s;
                 if(d<-.5f)continue;
                 Pixel& out=dst[j*w+i];
-                if(d>s+1){
-                    if(j>=oy && occupied[(j-oy)*stride+i-ox])continue;
-                    float opacity=0;
-                    for(int b=0;b<n;b++){
-                        auto& p=beams[b];float dx=(p.x-x)*p.inv,dy=(p.y-y)*p.inv;
-                        float t=(dx*dx+dy*dy)/(.95f*.95f);
-                        if(t>=1)continue;
-                        float u=1-t;opacity+=(1-opacity)*.01f*p.a*u*u*u/(1+.70f*t);
-                    }
-                    if(opacity>0){
-                        float z=grain.at(i-ox+53,j-oy+67+(shift>0));
-                        Byte a=q(opacity*255+z);
-                        out=light?Pixel{q(opacity*42+z),q(opacity*34+z),q(opacity*30+z),a}:Pixel{a,a,a,a};
-                    }
-                    continue;
-                }
                 float a=cover(d),base=(a-cover(d-s))*(light?.13f:.085f),rest=1;
                 float halo=a-cover(d-1.05f*s),core=a-cover(d-1.1f*s);
                 for(int b=0;b<n;b++){

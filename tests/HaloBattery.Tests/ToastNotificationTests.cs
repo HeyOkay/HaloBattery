@@ -48,6 +48,35 @@ public sealed class ToastNotificationTests : IUserNotificationState
     }
 
     [Fact]
+    public async Task HistoryRemovalWaitsForWritesAndKeepsTheDeviceScopedIdentity()
+    {
+        var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var removed = new List<BatteryWarningId>();
+        var first = HaloBattery.Host.NativeApplication.RemoveWarningAfterAsync(delivered.Task, "headset", removed.Add);
+        var second = HaloBattery.Host.NativeApplication.RemoveWarningAfterAsync(first, "mouse", removed.Add);
+        Assert.False(first.IsCompleted);
+        Assert.False(second.IsCompleted);
+        delivered.SetResult();
+        await second.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal([BatteryWarningId.ForDevice("headset"), BatteryWarningId.ForDevice("mouse")], removed);
+        Assert.Equal("HaloBattery", NativeNotificationState.AppUserModelId);
+    }
+
+    [Fact]
+    public async Task UnavailableHistoryDoesNotPoisonLaterNotificationWork()
+    {
+        int calls = 0;
+        var failed = HaloBattery.Host.NativeApplication.RemoveWarningAfterAsync(Task.CompletedTask, "headset", _ =>
+        {
+            calls++;
+            throw new UnauthorizedAccessException();
+        });
+        var next = HaloBattery.Host.NativeApplication.RemoveWarningAfterAsync(failed, "mouse", _ => calls++);
+        await next.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
     public void ConfirmedPowerClearsOnlyItsOwnWarningEvenWhenDisabledOrPercentageIsMissing()
     {
         var cleared = new List<string>();

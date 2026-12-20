@@ -71,15 +71,18 @@ struct Layer {
     CompositionDrawingSurface surface{nullptr};
     com_ptr<abi::ICompositionDrawingSurfaceInterop> draw;
     com_ptr<ID2D1Bitmap> bitmap;
-    int w=0,h=0;
-    void Init(ContainerVisual const& root,int width,int height) {
+    int w=0,h=0,sourcePitch=0,sourceOffset=0;
+    void Init(ContainerVisual const& root,int width,int height,int left=0,int top=0,int stride=0) {
         w=width; h=height;
+        sourcePitch=4*(stride?stride:w);
+        sourceOffset=top*sourcePitch+left*4;
         auto& c=engine->compositor;
         surface=engine->graphics.CreateDrawingSurface({float(w),float(h)},
             dx::DirectXPixelFormat::B8G8R8A8UIntNormalized,dx::DirectXAlphaMode::Premultiplied);
         draw=surface.as<abi::ICompositionDrawingSurfaceInterop>();
         auto v=c.CreateSpriteVisual();
         v.Size({float(w),float(h)});
+        v.Offset({float(left),float(top),0});
         v.Brush(c.CreateSurfaceBrush(surface));
         root.Children().InsertAtTop(v);
         bitmap=nullptr;
@@ -89,10 +92,11 @@ struct Layer {
         com_ptr<ID2D1DeviceContext> dc;
         check_hresult(draw->BeginDraw(nullptr,__uuidof(ID2D1DeviceContext),dc.put_void(),&p));
         HRESULT hr=S_OK;
+        auto src=bytes.data()+sourceOffset;
         if(!bitmap){
             auto prop=D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED));
-            hr=dc->CreateBitmap({UINT(w),UINT(h)},bytes.data(),w*4,&prop,bitmap.put());
-        } else hr=bitmap->CopyFromMemory(nullptr,bytes.data(),w*4);
+            hr=dc->CreateBitmap({UINT(w),UINT(h)},src,sourcePitch,&prop,bitmap.put());
+        } else hr=bitmap->CopyFromMemory(nullptr,src,sourcePitch);
         dc->Clear(D2D1::ColorF(0,0.f));
         if(SUCCEEDED(hr)) dc->DrawBitmap(bitmap.get(),D2D1::RectF(float(p.x),float(p.y),float(p.x+w),float(p.y+h)));
         check_hresult(draw->EndDraw());
@@ -285,7 +289,10 @@ struct Card {
         stroke.StrokeStartCap(CompositionStrokeCap::Round);stroke.StrokeEndCap(CompositionStrokeCap::Round);
         indicator.Shapes().Append(stroke);
         root.Children().InsertAtTop(indicator);
-        fx.Init(root,w,h);
+        // Only the static base contains the outer shadows. Keep one transparent
+        // texel around the moving artwork for bilinear filtering during motion,
+        // including the fractional top row at non-integral DPI.
+        fx.Init(root,int(ceilf(280*s))+2,int(ceilf(62*s))+3,padX-1,padY-2,w);
         effects.resize(w*h*4);
     }
     void Motion(bool enter){
@@ -386,7 +393,7 @@ struct Card {
             SetWindowPos(hwnd,nullptr,x,y,0,0,SWP_NOACTIVATE|SWP_NOSIZE|SWP_NOZORDER);
             if(u>=1)moved=0;
         }
-        std::fill(effects.begin(),effects.end(),0);
+        std::fill_n(effects.data()+size_t(padY-2)*w*4,size_t(fx.h)*w*4,0);
         art.Effects(effects.data(),current.data()+size_t(w)*h*4,sweeping?phase-floorf(phase):-1,hover,mx,my,bolt);
         fx.Upload(effects);
         if(sweeping||moved||fading||hover!=dest||bolt!=toBolt)Schedule();

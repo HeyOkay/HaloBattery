@@ -20,12 +20,24 @@ internal sealed partial class NativeApplication
 
     public void ClearBatteryWarning(string deviceKey)
     {
+        if (disposed || exiting) return;
         capsules?.CancelWarning(deviceKey);
-        Show("notification", extra: new()
-        {
-            ["notification"] = new JsonObject { ["deviceKey"] = deviceKey, ["clearWarning"] = true }
-        });
+        systemNotifications = RemoveWarningAfterAsync(systemNotifications, deviceKey, NativeNotificationState.RemoveWarning);
     }
+
+    // Stay on the same ordered chain as history writes and shutdown. Shell calls
+    // run off the dispatcher, even when the previous operation already completed.
+    internal static Task RemoveWarningAfterAsync(Task previous, string key, Action<BatteryWarningId> remove) =>
+        Task.Run(async () =>
+        {
+            await previous.ConfigureAwait(false);
+            try { remove(BatteryWarningId.ForDevice(key)); }
+            catch (Exception error)
+            {
+                // A failed cleanup must not prevent later deliveries or start WinUI.
+                TrayTrace.Log($"Toast history removal failed: 0x{error.HResult:X8}");
+            }
+        });
 
     public void Notify(BatteryNotification notification)
     {
