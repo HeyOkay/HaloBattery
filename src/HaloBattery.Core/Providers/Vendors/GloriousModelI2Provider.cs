@@ -18,7 +18,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// consecutive frames; Glorious CORE shows it as "charging", all three sources say it is not, so Halo ignores it.
 /// The trailing <c>06 00 ..</c> frame and the button/profile frames (<c>06 F9</c>, <c>06 F6</c>) are not battery
 /// frames. On its cable (093A:821A) the mouse sends no frames at all, so the cable's presence marks the last level
-/// as charging. Bluetooth (093A:821B) uses another layout and is not read here.</para></summary>
+/// as charging. Once the cable is gone that level is from before the charge, so it is never shown as current again:
+/// until the first frame heard after the cable, the icon says the level isn't reported yet. Bluetooth (093A:821B)
+/// uses another layout and is not read here.</para></summary>
 public sealed class GloriousModelI2Provider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null,
     Func<double>? monotonicSeconds = null) : IDeviceProvider
 {
@@ -39,6 +41,8 @@ public sealed class GloriousModelI2Provider(IHidTransport transport, IClock? clo
     private double lastPoll;
     private (int Level, double When)? last;
     private byte[]? lastPath;
+    // The last poll that saw the cable, and the first poll after it that didn't; both cleared by a frame heard later.
+    private double? cableSeen, unplugged;
     public string Name => "glorious";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
 
@@ -74,12 +78,30 @@ public sealed class GloriousModelI2Provider(IHidTransport transport, IClock? clo
             bool cable = infos.Any(info => info.ProductId == Cable);
             if (cable)
             {
+                cableSeen = monotonic(); unplugged = null;
                 // No frame comes while the cable is in; the level stays the one heard on the receiver.
                 diagnostics.Add($"  the mouse is on its cable ({Cable:x4}): it sends no battery report there, so the level is the last one heard");
                 return [last is { } before
                     ? new(Key, DisplayName, before.Level, true, Source: Name, Kind: "mouse", Approx: $"charging (about {before.Level}% before it was plugged in)",
                         UiMessage: "state.charging_was", UiParams: new Dictionary<string, object?> { ["level"] = before.Level })
                     : new(Key, DisplayName, Charging: true, Source: Name, Kind: "mouse", Approx: "charging (level not reported while charging)", UiMessage: "state.charging_level_unknown")];
+            }
+            if (cableSeen is { } seen)
+            {
+                // The mouse sends nothing on its cable, so a frame newer than the last poll that saw the cable came after
+                // the unplug and is current again. Until then the last level is the one from before charging.
+                if (last is { } after && after.When > seen) { cableSeen = null; unplugged = null; }
+                else
+                {
+                    double now = monotonic(), since = now - (unplugged ??= now);
+                    if (since <= FreshSeconds + AsleepKeepSeconds)
+                    {
+                        diagnostics.Add($"  off the cable for {since:F0} s with no battery report since: the level from before charging is out of date, waiting for the next report");
+                        return [new(Key, DisplayName, Source: Name, Approx: "connected, battery level not reported yet", Kind: "mouse", ChargingKnown: false, UiMessage: "state.pending")];
+                    }
+                    diagnostics.Add($"  off the cable for {since:F0} s with no battery report since: asleep or off");
+                    return [];
+                }
             }
             if (last is not { } reading) { diagnostics.Add("  no battery report yet (the mouse sends one every 20-40 s while it is used)"); return []; }
             double age = monotonic() - reading.When;
@@ -122,7 +144,7 @@ public sealed class GloriousModelI2Provider(IHidTransport transport, IClock? clo
     }
 
     /// <summary>The receiver or its collection is gone: close the handle and drop what was heard.</summary>
-    private void Forget() { listener?.Dispose(); listener = null; last = null; lastPath = null; }
+    private void Forget() { listener?.Dispose(); listener = null; last = null; lastPath = null; cableSeen = null; unplugged = null; }
 }
 
 /// <summary>A background reader on its own read-only handle to the receiver's FF00:FF00 collection. It never writes.

@@ -5348,7 +5348,11 @@ charging; the sources below say it isn't, and Halo ignores it. On its cable the
 mouse sends no frames at all (from neither the cable nor the receiver), so while
 `093a:821a` is present the last level heard is shown as charging, the same way
 Logitech devices show a charge with no level ("about N% before it was plugged in").
-With a wall charger the PC sees no cable, and the icon goes asleep as above.
+Once the cable is gone that level is from before the charge, so Halo doesn't show it
+as current again: until the first `06 FB` frame heard after the cable left, the icon
+says "connected, battery level not reported yet" (no level, charging unknown). If no
+frame comes within 6.5 minutes of unplugging (90 s + the 5-minute asleep window), the
+icon goes. With a wall charger the PC sees no cable, and the icon goes asleep as above.
 
 Sources (facts only, no code copied): tvollstaedt/glorious-i2-battery
 `1ebd2d5c` README (GPL-2.0; derived from Glorious CORE 2.1.21's
@@ -5363,7 +5367,9 @@ the same collection.
 **Confirmed on hardware** with test build `7c8bb1bb` on the receiver: the level
 matched Glorious CORE; with the cable plugged into the PC the icon showed charging
 within seconds, and after unplugging the mouse's new level appeared straight away.
-Untested: a wall charger (the icon should go asleep as described above) and the
+That build showed the pre-charge level as current until the new frame; the
+"not reported yet" wait after unplugging came later, from review, and hasn't run on
+the mouse. Untested: a wall charger (the icon should go asleep as described above) and the
 Model O 2 / D 2 / O 2 Mini ids, which stay out.
 
 ### ASUS ROG mice on their own receiver

@@ -125,7 +125,61 @@ public sealed class GloriousModelI2Tests
         Assert.Equal(61, status.UiParams["level"]);
         Assert.Equal([Vendor], rig.Transport.OpenedPaths());   // the cable is never opened
         rig.Transport.Remove(CableInfo);
-        Assert.Empty(await rig.Provider.PollAsync());   // unplugged: the held level is 600 s old, and nothing new came
+        // Unplugged with nothing new heard: 61 % is from before the charge, so no level until the next frame.
+        var waiting = Assert.Single(await rig.Provider.PollAsync());
+        Assert.Equal(((int?)null, false, true, false, "state.pending"), (waiting.Level, waiting.Charging, waiting.Online, waiting.ChargingKnown, waiting.UiMessage));
+    }
+
+    [Fact]
+    public async Task UnpluggedWithinNinetySecondsOfTheLastFrameTheOldLevelIsNotShownAsCurrent()
+    {
+        // #902 review: plug in and unplug while the last receiver frame is still under 90 s old, before any new frame.
+        var rig = new Rig(ReporterLayout(), new FixedCaps(8, 0, 0));
+        rig.Device(Vendor).Push(Frame(61));
+        await rig.FirstStatus();
+        rig.Transport.Add(CableInfo);
+        Assert.True(Assert.Single(await rig.Provider.PollAsync()).Charging);
+        rig.Clock.Now += 30;
+        rig.Transport.Remove(CableInfo);
+        var waiting = Assert.Single(await rig.Provider.PollAsync());
+        Assert.Equal(((int?)null, false, false, "state.pending"), (waiting.Level, waiting.Charging, waiting.ChargingKnown, waiting.UiMessage));
+        Assert.Contains(rig.Provider.Diagnostics, line => line.Contains("the level from before charging is out of date", StringComparison.Ordinal));
+        rig.Clock.Now += 20;
+        Assert.Null(Assert.Single(await rig.Provider.PollAsync()).Level);   // still nothing new: still no level
+        // The first frame after the unplug is shown as current.
+        rig.Device(Vendor).Push(Frame(66));
+        var fresh = await rig.FirstStatus();
+        Assert.Equal(((int?)66, false, true, true), (fresh.Level, fresh.Charging, fresh.Online, fresh.ChargingKnown));
+        Assert.Equal(0, rig.Device(Vendor).Writes);
+    }
+
+    [Fact]
+    public async Task WithNoFrameAfterUnpluggingTheIconWaitsThenGoes()
+    {
+        var rig = new Rig(ReporterLayout(), new FixedCaps(8, 0, 0));
+        rig.Device(Vendor).Push(Frame(40));
+        await rig.FirstStatus();
+        rig.Transport.Add(CableInfo);
+        await rig.Provider.PollAsync();
+        rig.Transport.Remove(CableInfo);
+        Assert.Equal("state.pending", Assert.Single(await rig.Provider.PollAsync()).UiMessage);
+        rig.Clock.Now += 390;   // 90 s fresh + 300 s asleep, counted from the unplug
+        Assert.Equal("state.pending", Assert.Single(await rig.Provider.PollAsync()).UiMessage);
+        rig.Clock.Now += 1;
+        Assert.Empty(await rig.Provider.PollAsync());
+        Assert.Contains(rig.Provider.Diagnostics, line => line.Contains("with no battery report since: asleep or off", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task WithoutTheCableARecentFrameIsStillCurrent()
+    {
+        // Positive case: no cable ever seen, a 30 s old frame still shows its level.
+        var rig = new Rig(ReporterLayout(), new FixedCaps(8, 0, 0));
+        rig.Device(Vendor).Push(Frame(58));
+        await rig.FirstStatus();
+        rig.Clock.Now += 30;
+        var status = Assert.Single(await rig.Provider.PollAsync());
+        Assert.Equal(((int?)58, true, true), (status.Level, status.Online, status.ChargingKnown));
     }
 
     [Fact]
