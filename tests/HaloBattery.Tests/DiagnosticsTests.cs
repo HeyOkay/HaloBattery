@@ -119,6 +119,11 @@ PlayStation full mode over Bluetooth: off (listen only)
         });
         string separate = Report(new JsonObject { ["separate_tray_icons"] = true });
         Assert.Contains("ring colour: default\ntray icons: separate Windows preference per device\n  [demo:mouse] UID 0xBBBA\n  [demo:keyboard] UID 0xBE97\nwindow events:", separate);
+        Assert.Contains("tray icons: separate Windows preference per device\n  [demo:mouse] UID 0xBBBA", Report(new JsonObject { ["separate_tray_icons"] = true, ["display_mode"] = "tray" }));
+        // Widget mode registers only the application icon: say so, and list no UID that no icon uses.
+        string widget = Report(new JsonObject { ["separate_tray_icons"] = true, ["display_mode"] = "widget" });
+        Assert.Contains("tray icons: separate Windows preference per device (not used in widget mode)\nwindow events:", widget);
+        Assert.DoesNotContain("] UID 0x", widget);
         foreach (var settings in new[] { new JsonObject(), new JsonObject { ["separate_tray_icons"] = false }, new JsonObject { ["separate_tray_icons"] = null } })
         {
             string shared = Report(settings);

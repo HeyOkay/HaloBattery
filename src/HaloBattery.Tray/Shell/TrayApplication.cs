@@ -717,7 +717,9 @@ public sealed partial class TrayApplication : IDisposable
     private static extern bool NativePostMessage(nint hwnd,uint message,nuint wparam,nint lparam);
     private unsafe TrayAnchor? IconRectangle(TrayEntry entry)
     {
-        var identity=new Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER {cbSize=(uint)sizeof(Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER),hWnd=icons.GetIconIdentity(entry.Key).Window,uID=icons.GetIconIdentity(entry.Key).Uid};
+        // One read: hWnd and uID must describe the same registration.
+        var (owner,uid)=icons.GetIconIdentity(entry.Key);
+        var identity=new Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER {cbSize=(uint)sizeof(Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER),hWnd=owner,uID=uid};
         int hr=PInvoke.Shell_NotifyIconGetRect(in identity,out var rectangle).Value;
         string source="hwnd+uid";
         if(hr>=0&&rectangle.right>rectangle.left&&rectangle.bottom>rectangle.top) {

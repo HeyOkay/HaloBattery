@@ -206,7 +206,10 @@ public sealed class NativeTrayIdentityTests
         string source = File.ReadAllText(Path.Combine(ProviderContractTests.FindRepository(), "src", "HaloBattery.Tray", "Shell", "TrayApplication.cs"));
         int rectangle = source.IndexOf("private unsafe TrayAnchor? IconRectangle(TrayEntry entry)", StringComparison.Ordinal);
         string lookup = source[rectangle..source.IndexOf("Shell_NotifyIconGetRect", rectangle, StringComparison.Ordinal)];
-        Assert.Contains("icons.GetIconIdentity(entry.Key)", lookup, StringComparison.Ordinal);
+        // Read once, so hWnd and uID describe the same registration, and passed through unchanged.
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(lookup, "GetIconIdentity"));
+        Assert.Contains("var (owner,uid)=icons.GetIconIdentity(entry.Key);", lookup, StringComparison.Ordinal);
+        Assert.Contains("hWnd=owner,uID=uid}", lookup, StringComparison.Ordinal);
         Assert.DoesNotContain("SharedUid", lookup, StringComparison.Ordinal);
         Assert.Contains("icons.UpdateAnimated(status.Key, tooltip, frames, DisplayName(status))", source, StringComparison.Ordinal);
         Assert.Contains("icons.UpdateStatic(status.Key, tooltip, icon, DisplayName(status))", source, StringComparison.Ordinal);
