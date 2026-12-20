@@ -48,6 +48,11 @@ public sealed class PollingCoordinator : IDisposable
         // turning the provider off or on, RequestRefresh and Resume all set Due = 0, which makes the
         // slot due anyway.
         public List<CancellationToken>? ForceTokens;
+        // RequestRefresh arrived while this slot's read was in flight. That read began before the
+        // hotplug or wake it should observe, and its completion sets the next Due, which used to
+        // discard the request for a whole interval. The completion honours it once with Due = 0;
+        // the next admission clears it, because a read admitted later starts after the request.
+        public bool RefreshPending;
     }
     private sealed class BackgroundSession(CancellationTokenSource cancellation, long epoch, long admissionVersion)
     {
@@ -217,7 +222,13 @@ public sealed class PollingCoordinator : IDisposable
     }
     private static bool ValidAliasKey(string? value) => value is { Length: > 0 and <= 256 } && !value.Any(ch => ch < 32 || ch == 127);
 
-    public async Task<PollSnapshot> PollOnceAsync(bool force = false, CancellationToken cancellationToken = default)
+    public Task<PollSnapshot> PollOnceAsync(bool force = false, CancellationToken cancellationToken = default) =>
+        PollOnceAsync(force, cancellationToken, only: null);
+
+    // only: admit that one slot and nothing else. A read that honoured a pending refresh re-reads
+    // through this, so the request does not wait for the caller's next pump (up to five minutes
+    // while quiet) and does not start the other families ahead of their own schedule either.
+    private async Task<PollSnapshot> PollOnceAsync(bool force, CancellationToken cancellationToken, Slot? only)
     {
         List<Task> jobs = [];
         lock (_gate)
@@ -226,7 +237,8 @@ public sealed class PollingCoordinator : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             if (_suspended) return SnapshotLocked();
             _pumpToken = cancellationToken;
-            _deferredForCapacity = false;
+            // A single-slot pass says nothing about the other slots still waiting for a lease.
+            if (only is null) _deferredForCapacity = false;
             // #816: readers a forced pass left waiting for a lease first, then most overdue first
             // (registry order among equals), so a full set of leases can only delay a reader, never
             // skip the same readers on every pump. A force whose caller has cancelled it is dropped
@@ -234,6 +246,7 @@ public sealed class PollingCoordinator : IDisposable
             foreach (Slot slot in _slots) DropCancelledForceLocked(slot);
             foreach (Slot slot in _slots.OrderBy(slot => slot.ForceTokens is null).ThenBy(AdmissionDueLocked))
             {
+                if (only is not null && !ReferenceEquals(slot, only)) continue;
                 if (!slot.Enabled) continue;
                 if (force && slot.Failures == 0 && slot.Background is { Accepting: true } && slot.Registration.Provider is IBackgroundDeviceProvider active)
                     SignalRefresh(active);
@@ -252,6 +265,7 @@ public sealed class PollingCoordinator : IDisposable
                     continue;
                 }
                 slot.ForceTokens = null;
+                slot.RefreshPending = false;
                 slot.Cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 if (watch && slot.Registration.Provider is IBackgroundDeviceProvider background)
                 {
@@ -352,6 +366,7 @@ public sealed class PollingCoordinator : IDisposable
         // diagnostic list remains owned by that operation until it really exits.
         if (operation.IsCompleted) diagnostics = ReadDiagnostics(slot.Registration.Provider);
         PollSnapshot? changed = null;
+        bool refreshHonoured = false;
         lock (_gate)
         {
             if (!_disposed && !_suspended && epoch == _epoch && slot.Enabled && slot.AdmissionVersion == admissionVersion)
@@ -364,34 +379,54 @@ public sealed class PollingCoordinator : IDisposable
                     slot.RefreshInterval = refresh;
                     slot.RefreshDue = Now + (refresh ?? 0);
                 }
+                if (slot.RefreshPending)
+                {
+                    // One immediate re-read for the request this read could not have seen. A
+                    // failure keeps its count; only this single retry skips the backoff delay,
+                    // as RequestRefresh does for an idle slot.
+                    slot.RefreshPending = false;
+                    slot.Due = 0;
+                    refreshHonoured = true;
+                }
             }
         }
         if (changed is not null) Publish(changed);
         // Await late native completion only in a detached cleanup observer, never blocking peers or shutdown.
-        _ = RetireAsync(slot, operation, cancellation);
+        _ = RetireAsync(slot, operation, cancellation, refreshHonoured);
     }
 
-    private async Task RetireAsync(Slot slot, Task operation, CancellationTokenSource cancellation)
+    private async Task RetireAsync(Slot slot, Task operation, CancellationTokenSource cancellation, bool refreshHonoured = false)
     {
         try { await operation.ConfigureAwait(false); } catch (Exception) { /* observed above, or deliberately discarded late result */ }
         bool admitMore;
         CancellationToken token;
         lock (_gate)
         {
-            if (ReferenceEquals(slot.Operation, operation)) { slot.Operation = null; slot.Cancellation = null; }
+            if (ReferenceEquals(slot.Operation, operation))
+            {
+                slot.Operation = null; slot.Cancellation = null;
+                // A request that arrived after this read was already observed (it timed out, but its
+                // native call still held the lease) set Due = 0 itself; nothing could admit the slot
+                // until now. Start that read too. Admission clears the flag, so it is one read.
+                refreshHonoured |= slot.RefreshPending;
+            }
             // Disposed or suspended: PollOnceAsync admits nothing. Only ordinary leases retire here.
             admitMore = _deferredForCapacity;
             token = _pumpToken;
         }
         cancellation.Dispose();
+        if (token.IsCancellationRequested) return;
         // #816: a lease just freed while due readers waited for one: admit them now. The pass is
         // not forced; a slot a forced pass deferred carries that pass's token in ForceTokens.
-        if (admitMore && !token.IsCancellationRequested) _ = AdmitDeferredAsync(token);
+        if (admitMore) _ = AdmitDeferredAsync(token);
+        // The lease this read held is free now: start the re-read its pending refresh asked for.
+        // The full pass above, when there is one, has already considered this slot.
+        else if (refreshHonoured) _ = AdmitDeferredAsync(token, slot);
     }
 
-    private async Task AdmitDeferredAsync(CancellationToken token)
+    private async Task AdmitDeferredAsync(CancellationToken token, Slot? only = null)
     {
-        try { await PollOnceAsync(cancellationToken: token).ConfigureAwait(false); }
+        try { await PollOnceAsync(false, token, only).ConfigureAwait(false); }
         catch (Exception) { /* disposed, cancelled or a provider failure already recorded on its slot */ }
     }
 
@@ -631,6 +666,8 @@ public sealed class PollingCoordinator : IDisposable
         {
             slot.Due = 0;
             slot.Failures = 0; // Explicit refresh/hotplug resets retry delay, not cached health.
+            // An ordinary read still being observed will overwrite Due when it completes.
+            if (slot.Operation is not null && slot.Background is null) slot.RefreshPending = true;
             if (slot.Background is { Accepting: true } && slot.Registration.Provider is IBackgroundDeviceProvider background)
                 SignalRefresh(background);
         }

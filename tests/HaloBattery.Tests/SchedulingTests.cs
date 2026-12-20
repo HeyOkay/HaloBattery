@@ -527,6 +527,176 @@ public sealed class SchedulingTests
     }
 
     [Fact]
+    public async Task RefreshRequestedDuringAnActiveReadIsHonouredWhenThatReadCompletes()
+    {
+        var clock = new Clock();
+        var gate = Gate();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int reads = 0;
+        var provider = new Provider("mouse", _ =>
+        {
+            if (Interlocked.Increment(ref reads) > 1) return Task.FromResult<IReadOnlyList<DeviceStatus>>([new("mouse", "Mouse", 40)]);
+            entered.SetResult();
+            return gate.Task;
+        });
+        using var scheduler = new PollingCoordinator([new(provider, Interval: TimeSpan.FromSeconds(60))], clock);
+        Task<PollSnapshot> first = scheduler.PollOnceAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        scheduler.RequestRefresh(); // The receiver arrives after this read enumerated.
+        gate.SetResult([]);
+        Assert.Empty((await first.WaitAsync(TimeSpan.FromSeconds(2))).Statuses);
+        // The clock never advances: only the pending request can admit the second read, once the
+        // first read's lease has retired.
+        for (int i = 0; i < 200 && provider.Calls < 2; i++)
+        {
+            await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            if (provider.Calls < 2) await Task.Delay(10);
+        }
+        Assert.Equal(2, provider.Calls);
+        // The re-read may have been started by the retiring lease rather than by a pump above.
+        for (int i = 0; i < 200 && scheduler.Snapshot.Statuses.Count == 0; i++) await Task.Delay(10);
+        Assert.Equal(40, Assert.Single(scheduler.Snapshot.Statuses).Level);
+        for (int i = 0; i < 5; i++)
+        {
+            await Task.Delay(10);
+            await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        Assert.Equal(2, provider.Calls); // One extra read per request; the interval applies again.
+        clock.Seconds += 60;
+        await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(3, provider.Calls);
+    }
+
+    [Fact]
+    public async Task RefreshHonouredByAReadStartsItsReReadWithoutAnotherPumpAndStartsNoOtherFamily()
+    {
+        // While quiet the tray pumps only on a refresh request or every five minutes. The request's
+        // own pump has already skipped the busy slot, so the re-read must not depend on a later one.
+        var clock = new Clock();
+        var gate = Gate();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int reads = 0;
+        var provider = new Provider("mouse", _ =>
+        {
+            if (Interlocked.Increment(ref reads) > 1) return Task.FromResult<IReadOnlyList<DeviceStatus>>([new("mouse", "Mouse", 40)]);
+            entered.SetResult();
+            return gate.Task;
+        });
+        var other = Value("keyboard");
+        using var scheduler = new PollingCoordinator([new(provider, Interval: TimeSpan.FromSeconds(60)), new(other, Interval: TimeSpan.FromSeconds(60))], clock);
+        Task<PollSnapshot> first = scheduler.PollOnceAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        for (int i = 0; i < 200 && other.Calls < 1; i++) await Task.Delay(10);
+        scheduler.RequestRefresh();
+        // The request's own pump: the busy slot is skipped, the idle family is read once more.
+        Task<PollSnapshot> requested = scheduler.PollOnceAsync();
+        for (int i = 0; i < 200 && other.Calls < 2; i++) await Task.Delay(10);
+        Assert.Equal(2, other.Calls);
+        clock.Seconds += 120; // Every family is overdue by the time the long read returns.
+        gate.SetResult([]);
+        await Task.WhenAll(first, requested).WaitAsync(TimeSpan.FromSeconds(2));
+        for (int i = 0; i < 200 && provider.Calls < 2; i++) await Task.Delay(10); // No pump from here on.
+        Assert.Equal(2, provider.Calls);
+        for (int i = 0; i < 200 && !scheduler.Snapshot.Statuses.Any(status => status.Key == "mouse"); i++) await Task.Delay(10);
+        Assert.Equal(40, scheduler.Snapshot.Statuses.Single(status => status.Key == "mouse").Level);
+        await Task.Delay(50);
+        Assert.Equal(2, provider.Calls); // One re-read for one request.
+        Assert.Equal(2, other.Calls); // The overdue idle family still waits for the caller's pump.
+    }
+
+    [Fact]
+    public async Task RefreshDuringATimedOutLeaseGivesExactlyOneNewRead()
+    {
+        // The read was already observed (timed out) but its native call still holds the lease.
+        // RequestRefresh sets Due = 0 itself then; admission must clear the pending flag, or the
+        // next read would also end with Due = 0 and one request would cost two reads.
+        var clock = new Clock();
+        var gate = Gate();
+        int reads = 0;
+        var provider = new Provider("mouse", _ => Interlocked.Increment(ref reads) == 1
+            ? gate.Task : Task.FromResult<IReadOnlyList<DeviceStatus>>([new("mouse", "Mouse", 40)]));
+        using var scheduler = new PollingCoordinator([new(provider, Interval: TimeSpan.FromSeconds(60), Timeout: TimeSpan.FromMilliseconds(30))], clock);
+        Assert.Single((await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2))).Errors); // Timed out, lease kept.
+        scheduler.RequestRefresh();
+        gate.SetResult([]);
+        for (int i = 0; i < 200 && provider.Calls < 2; i++)
+        {
+            await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            if (provider.Calls < 2) await Task.Delay(10);
+        }
+        Assert.Equal(2, provider.Calls);
+        for (int i = 0; i < 10; i++)
+        {
+            await Task.Delay(10);
+            await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        Assert.Equal(2, provider.Calls);
+    }
+
+    [Fact]
+    public async Task RefreshDuringATimedOutLeaseStartsItsReadWhenTheLeaseRetiresWithoutAnotherPump()
+    {
+        // Quiet mode: after the request's own pump nothing pumps for up to five minutes. The read
+        // was already observed, so only the retiring lease can start the one the request asked for.
+        var clock = new Clock();
+        var gate = Gate();
+        int reads = 0;
+        var provider = new Provider("mouse", _ => Interlocked.Increment(ref reads) == 1
+            ? gate.Task : Task.FromResult<IReadOnlyList<DeviceStatus>>([new("mouse", "Mouse", 40)]));
+        using var scheduler = new PollingCoordinator([new(provider, Interval: TimeSpan.FromSeconds(60), Timeout: TimeSpan.FromMilliseconds(30))], clock);
+        Assert.Single((await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2))).Errors); // Timed out, lease kept.
+        scheduler.RequestRefresh();
+        await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2)); // The request's pump skips the busy slot.
+        Assert.Equal(1, provider.Calls);
+        gate.SetResult([]); // The native call returns. No pump from here on.
+        for (int i = 0; i < 200 && provider.Calls < 2; i++) await Task.Delay(10);
+        Assert.Equal(2, provider.Calls);
+        for (int i = 0; i < 200 && scheduler.Snapshot.Statuses.Count == 0; i++) await Task.Delay(10);
+        Assert.Equal(40, Assert.Single(scheduler.Snapshot.Statuses).Level);
+        await Task.Delay(50);
+        Assert.Equal(2, provider.Calls); // Exactly one new read.
+    }
+
+    [Fact]
+    public async Task RefreshRequestedDuringAFailingReadRetriesOnceAndThenBacksOff()
+    {
+        var clock = new Clock();
+        var gate = Gate();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int reads = 0;
+        var provider = new Provider("mouse", _ =>
+        {
+            if (Interlocked.Increment(ref reads) > 1) throw new IOException("receiver busy");
+            entered.SetResult();
+            return gate.Task;
+        });
+        using var scheduler = new PollingCoordinator([new(provider, Interval: TimeSpan.FromSeconds(60))], clock);
+        Task<PollSnapshot> first = scheduler.PollOnceAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        scheduler.RequestRefresh();
+        gate.SetException(new IOException("receiver gone"));
+        Assert.Single((await first.WaitAsync(TimeSpan.FromSeconds(2))).Errors);
+        for (int i = 0; i < 200 && provider.Calls < 2; i++)
+        {
+            await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            if (provider.Calls < 2) await Task.Delay(10);
+        }
+        Assert.Equal(2, provider.Calls); // The single retry the request asked for.
+        for (int i = 0; i < 5; i++)
+        {
+            await Task.Delay(10);
+            await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        Assert.Equal(2, provider.Calls); // The second failure waits out its backoff.
+        clock.Seconds += 9;
+        await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(2, provider.Calls);
+        clock.Seconds++;
+        await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(3, provider.Calls);
+    }
+
+    [Fact]
     public void ShortModelFragmentsNeverHideUnrelatedDevice()
     {
         DeviceStatus hid = new("hid:x", "Razer", 50, Source: "razer");
