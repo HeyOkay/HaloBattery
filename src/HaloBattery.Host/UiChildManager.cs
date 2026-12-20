@@ -195,6 +195,10 @@ internal sealed partial class UiChildManager : IAsyncDisposable
     {
         if (startingChild is not { } child) return;
         await UiStartingChildRetirement.RunAsync(child.WaitForExitAsync, child.Terminate, timeout, cancel).ConfigureAwait(false);
+        CompleteStartingChild(child);
+    }
+    private void CompleteStartingChild(IUiStartingChild child)
+    {
         int code = child.ExitCode;
         LastExitCode = code; ProcessExited?.Invoke(code);
         child.Dispose(); startingChild = null;
@@ -207,8 +211,11 @@ internal sealed partial class UiChildManager : IAsyncDisposable
         if (startingChild is not { } child) return;
         try
         {
+            // Its job is closed here, so wait once for the exit. The retirement helper would wait,
+            // report that it "did not exit", close the job again and wait a second time.
             child.Terminate();
-            await RetireStartingChildAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await child.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            CompleteStartingChild(child);
         }
         catch (Exception error) when (error is TimeoutException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {

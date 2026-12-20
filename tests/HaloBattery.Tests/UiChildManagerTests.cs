@@ -374,7 +374,9 @@ public sealed class UiChildManagerTests
         });
         manager.ProcessExited += _ => exits++;
         await using var owned = manager;
-        await Assert.ThrowsAsync<IOException>(() => manager.CallAsync("open", new()));
+        // "At once": without the Terminate in the failure path the child would only end after the
+        // retirement helper's five-second wait.
+        await Assert.ThrowsAsync<IOException>(() => manager.CallAsync("open", new()).WaitAsync(TimeSpan.FromSeconds(2)));
         // Ended in the failure path itself: it no longer counts as a running UI (BusyForUpdate).
         Assert.Equal(1, stuck.TerminateCount);
         Assert.Equal(1, stuck.DisposeCount);
@@ -385,16 +387,17 @@ public sealed class UiChildManagerTests
         Assert.Equal(2, starts);
         Assert.Single(replacement.Calls);
         Assert.Equal(1, stuck.TerminateCount); // Ended once, never touched again.
+        Assert.Equal(1, stuck.ExitWaits); // One wait for the exit, not the helper's wait-terminate-wait.
     }
 
     private sealed class StartingChild : IUiStartingChild
     {
         internal const int Code = 1067;
         private readonly TaskCompletionSource exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal int TerminateCount, DisposeCount;
+        internal int TerminateCount, DisposeCount, ExitWaits;
         public int? RunningProcessId => exited.Task.IsCompleted ? null : 4242;
         public int ExitCode => exited.Task.IsCompleted ? Code : throw new InvalidOperationException("Still running.");
-        public Task WaitForExitAsync(CancellationToken cancel) => exited.Task.WaitAsync(cancel);
+        public Task WaitForExitAsync(CancellationToken cancel) { ExitWaits++; return exited.Task.WaitAsync(cancel); }
         public void Terminate() { TerminateCount++; exited.TrySetResult(); }
         public void Dispose() => DisposeCount++;
     }
