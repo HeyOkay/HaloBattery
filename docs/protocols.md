@@ -5358,7 +5358,13 @@ Sources (facts only, no code copied): tvollstaedt/glorious-i2-battery
 only; its device requests list the 8/0/0 report lengths). BatteryHub also lists
 `093a:822d` / `822a` / `824d` / `826d` (Model O 2 / D 2 / O 2 Mini Wireless) on the
 same frame, untested there; Halo leaves them out until an owner's Diagnostics shows
-the same collection. **Unverified** in Halo: no owner has run it yet.
+the same collection.
+
+**Confirmed on hardware** with test build `7c8bb1bb` on the receiver: the level
+matched Glorious CORE; with the cable plugged into the PC the icon showed charging
+within seconds, and after unplugging the mouse's new level appeared straight away.
+Untested: a wall charger (the icon should go asleep as described above) and the
+Model O 2 / D 2 / O 2 Mini ids, which stay out.
 
 ### ASUS ROG mice on their own receiver
 
