@@ -402,7 +402,14 @@ public sealed class PollingCoordinator : IDisposable
         CancellationToken token;
         lock (_gate)
         {
-            if (ReferenceEquals(slot.Operation, operation)) { slot.Operation = null; slot.Cancellation = null; }
+            if (ReferenceEquals(slot.Operation, operation))
+            {
+                slot.Operation = null; slot.Cancellation = null;
+                // A request that arrived after this read was already observed (it timed out, but its
+                // native call still held the lease) set Due = 0 itself; nothing could admit the slot
+                // until now. Start that read too. Admission clears the flag, so it is one read.
+                refreshHonoured |= slot.RefreshPending;
+            }
             // Disposed or suspended: PollOnceAsync admits nothing. Only ordinary leases retire here.
             admitMore = _deferredForCapacity;
             token = _pumpToken;

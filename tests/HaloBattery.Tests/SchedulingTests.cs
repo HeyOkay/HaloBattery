@@ -634,6 +634,30 @@ public sealed class SchedulingTests
     }
 
     [Fact]
+    public async Task RefreshDuringATimedOutLeaseStartsItsReadWhenTheLeaseRetiresWithoutAnotherPump()
+    {
+        // Quiet mode: after the request's own pump nothing pumps for up to five minutes. The read
+        // was already observed, so only the retiring lease can start the one the request asked for.
+        var clock = new Clock();
+        var gate = Gate();
+        int reads = 0;
+        var provider = new Provider("mouse", _ => Interlocked.Increment(ref reads) == 1
+            ? gate.Task : Task.FromResult<IReadOnlyList<DeviceStatus>>([new("mouse", "Mouse", 40)]));
+        using var scheduler = new PollingCoordinator([new(provider, Interval: TimeSpan.FromSeconds(60), Timeout: TimeSpan.FromMilliseconds(30))], clock);
+        Assert.Single((await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2))).Errors); // Timed out, lease kept.
+        scheduler.RequestRefresh();
+        await scheduler.PollOnceAsync().WaitAsync(TimeSpan.FromSeconds(2)); // The request's pump skips the busy slot.
+        Assert.Equal(1, provider.Calls);
+        gate.SetResult([]); // The native call returns. No pump from here on.
+        for (int i = 0; i < 200 && provider.Calls < 2; i++) await Task.Delay(10);
+        Assert.Equal(2, provider.Calls);
+        for (int i = 0; i < 200 && scheduler.Snapshot.Statuses.Count == 0; i++) await Task.Delay(10);
+        Assert.Equal(40, Assert.Single(scheduler.Snapshot.Statuses).Level);
+        await Task.Delay(50);
+        Assert.Equal(2, provider.Calls); // Exactly one new read.
+    }
+
+    [Fact]
     public async Task RefreshRequestedDuringAFailingReadRetriesOnceAndThenBacksOff()
     {
         var clock = new Clock();
