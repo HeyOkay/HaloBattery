@@ -19,7 +19,7 @@ public sealed class UnsignedReleaseWorkflowContractTests
         Assert.True(text.IndexOf("$env:CONFIRM_UNSIGNED -cne", StringComparison.Ordinal) <
             text.IndexOf("uses: actions/checkout@", StringComparison.Ordinal));
         Assert.Contains("$env:RELEASE_TAG -cne \"v$version\"", text);
-        Assert.Contains("$versions[0].InnerText -cne '2.0.0'", text);
+        Assert.Contains("$versions[0].InnerText -cne '2.1.0'", text);
         Assert.Contains("$source -cne $env:GITHUB_SHA", text);
         foreach (var (input, expected) in new[] { ("draft", "true"), ("enable_attestation", "true"), ("prerelease", "false") })
         {

@@ -86,13 +86,7 @@ internal sealed class TaskbarWidget : IDisposable
         bool showAll, IReadOnlyList<string> order)
     {
         var next = WidgetLayout.Order(statuses, showAll ? order : null);
-        motion.Animation = animation switch
-        {
-            "rise" => WidgetAnimation.Rise,
-            "slide" => WidgetAnimation.Slide,
-            "trace" => WidgetAnimation.Trace,
-            _ => WidgetAnimation.Focus
-        };
+        motion.Animation = WidgetMotion.ParseAnimation(animation);
         // A poll finishing while the button is down must not move its target.
         if (pressed >= 0 && this.showAll == showAll && this.sizeDip == sizeDip)
         {

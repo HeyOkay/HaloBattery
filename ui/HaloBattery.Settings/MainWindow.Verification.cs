@@ -386,8 +386,8 @@ public sealed partial class MainWindow
         Check("widget shows layout controls", IsParityControlVisible(widgetSize) && IsParityControlVisible(widgetDisplay) &&
             IsParityControlVisible(widgetAnimation), IsParityControlVisible(widgetSize), true);
         Check("default widget size", Selected(widgetSize) == "medium", Selected(widgetSize), "medium");
-        Check("one ring enables focus", Selected(widgetDisplay) == "one_ring" && widgetAnimation.IsEnabled &&
-            Selected(widgetAnimation) == "focus", Selected(widgetAnimation), "focus");
+        Check("one ring defaults to ring trace", Selected(widgetDisplay) == "one_ring" && widgetAnimation.IsEnabled &&
+            Selected(widgetAnimation) == "trace", Selected(widgetAnimation), "trace");
         before = Bridge.FixtureCommands.Count;
         widgetDisplay.SelectedItem = widgetDisplay.Items.Cast<Choice>().Single(item => item.Value.GetString() == "all");
         Command("setGlobal", before, new { key = "widget_display", value = "all" });
