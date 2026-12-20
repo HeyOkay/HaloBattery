@@ -384,6 +384,8 @@
     "settings.saved": "\u00c4nderungen werden sofort \u00fcbernommen",
     "settings.select_device": "Ger\u00e4t ausw\u00e4hlen",
     "settings.show_device": "Dieses Ger\u00e4t im Infobereich anzeigen",
+    "settings.show_when_low": "Nur bei niedrigem Akkustand anzeigen",
+    "settings.show_when_low_hint": "Das Ger\u00e4t wird weiter \u00fcberwacht. Sein Symbol erscheint ab der Warnschwelle f\u00fcr niedrigen Akkustand.",
     "settings.show_widget_device": "Dieses Ger\u00e4t im Widget anzeigen",
     "settings.sound_hint": "Wiederholt sich alle 5 Minuten bei niedrigem Akkustand, auch in Apps im Vollbildmodus.",
     "settings.status_hint": "F\u00fcr Rainmeter, Stream Deck und Skripte. Wenn Sie dies ausschalten, wird die Datei gel\u00f6scht.",

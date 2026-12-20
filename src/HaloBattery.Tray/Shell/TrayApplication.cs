@@ -545,7 +545,7 @@ public sealed partial class TrayApplication : IDisposable
         if (showingWidget)
         {
             // The widget owns device visuals. Explorer receives only a static application entry.
-            WidgetDevices = statuses.Values.ToArray();
+            WidgetDevices = statuses.Values.Where(preferences.IconShown).ToArray();
             if (force || icons.RegisteredCount == 0)
             {
                 try { icons.UpdateApplicationIcon(PlaceholderKey); }
@@ -553,7 +553,9 @@ public sealed partial class TrayApplication : IDisposable
             }
             return;
         }
-        var wanted = statuses.Count == 0 ? new[] { new DeviceStatus(PlaceholderKey, Tr("menu.no_devices"), Online: false) } : statuses.Values.ToArray();
+        // A device shown only when low (#898) stays in statuses for alerts and history; it just has no icon now.
+        var wanted = statuses.Values.Where(preferences.IconShown).ToArray();
+        if (wanted.Length == 0) wanted = [new DeviceStatus(PlaceholderKey, Tr("menu.no_devices"), Online: false)];
         foreach (var entry in icons.Entries.Where(e => !wanted.Any(s => s.Key == e.Key)).ToArray())
         { icons.Remove(entry.Key); tooltipCache.Remove(entry.Key); rendered.Remove(entry.Key); renderedSelections.Remove(entry.Key); animatedStates.Remove(entry.Key); }
         var activeCustom = new List<(string Id,IconRenderOptions Options)>();

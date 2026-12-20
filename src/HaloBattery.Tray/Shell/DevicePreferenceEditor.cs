@@ -52,6 +52,7 @@ public static class DevicePreferenceEditor
                 if (!SettingsParityCatalog.IsBrand(brand)) throw new ArgumentException("Invalid controller brand.");
                 mapName = "controller_brands"; remove = brand == "default"; break;
             case "brand_color": mapName = "controller_colors"; remove = !Boolean(); break;
+            case "low_only": mapName = LowBatteryVisibility.MapKey; remove = !Boolean(); break;
             case "low_override":
                 if (value is not null && (value is not JsonValue number || !number.TryGetValue<int>(out int threshold) || threshold is < 0 or > 100))
                     throw new ArgumentException("Invalid battery threshold.");

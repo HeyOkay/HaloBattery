@@ -390,6 +390,8 @@
     "settings.saved": "Zmiany s\u0105 stosowane od razu",
     "settings.select_device": "Wybierz urz\u0105dzenie",
     "settings.show_device": "Pokazuj to urz\u0105dzenie w zasobniku",
+    "settings.show_when_low": "Pokazuj tylko przy niskim poziomie baterii",
+    "settings.show_when_low_hint": "Urz\u0105dzenie jest nadal monitorowane. Ikona pojawia si\u0119 po osi\u0105gni\u0119ciu progu alertu niskiego poziomu baterii.",
     "settings.show_widget_device": "Pokazuj to urz\u0105dzenie w wid\u017cecie",
     "settings.sound_hint": "Powtarzaj co 5 minut przy niskim poziomie, tak\u017ce w aplikacjach pe\u0142noekranowych.",
     "settings.status_hint": "Dla Rainmeter, Stream Deck i skrypt\u00f3w. Wy\u0142\u0105czenie tej opcji usuwa plik.",

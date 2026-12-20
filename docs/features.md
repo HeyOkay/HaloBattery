@@ -123,7 +123,11 @@ back, while the ring fades, slides and scales through native Composition animati
 - **Devices**: select a device, rename it or reset its name, show or hide its
   tray icon, choose its pictogram and controller logo, and set its own low-battery
   threshold (off, 5–30%, or the app default). Hidden devices can be shown again
-  here. Windows Bluetooth discovery and keeping disconnected devices until restart
+  here. **Show only when battery is low** keeps a device monitored, with its
+  alerts, history and status file entry unchanged, but shows its tray icon or
+  widget entry only while its level is at or below its low-battery threshold
+  (10% if the alert is off for that device). The icon goes away again once the
+  level is above the threshold. Windows Bluetooth discovery and keeping disconnected devices until restart
   are also configured here. Controller logos include generic, Xbox, PlayStation and Nintendo Switch,
   with optional brand colors. These choices do not change the device type in
   the status file. The device summary always uses a basic outline glyph for the
