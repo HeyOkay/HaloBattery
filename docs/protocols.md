@@ -345,6 +345,14 @@ On battery and after charge completion, it displays the reported level unchanged
 
 The headset's own "PA" protocol: output reports 0x02 on the vendor interface 0xFF00, remote mode 0xE1, commands 0x21 (battery) and 0x2A (charging)
 
+Local BlackShark V2 Pro (2023) cable captures, 2026-12-21, 1532:0555, interface 3,
+usage FF00:0001. The 64-byte input report (offsets include ID 02) had bytes
+1/2/10 = 0E/50/04. At offsets 12-15 the receiver sent 2A 02 01 00 on unplug
+and 2A 02 01 01 on plug, between queries. It also repeated the current state.
+Type 01 is the ordinary reply. The read-only listener ignores those replies and
+level reports (21), and only a changed flag on a known live device triggers
+confirmation through the existing PA exchange on the same collection.
+
 ### Razer Kraken V4
 
 **Connection:** 2.4 GHz receiver (1532:056C) or USB-C cable (1532:056B), both on usage page 0xFF14
@@ -1573,9 +1581,11 @@ Active requests are limited to the seven explicit PIDs (`A887`, `A868`, `A856`,
 `A860`, `A880`, `A881`, `A861`) on `ffff:0000`. Other collections and unlisted
 identities receive no
 feature query; the existing passive vendor heartbeat fallback is retained.
-The cable is not a receiver: its charging reading wins without querying the
-silent receiver, and unplugging it restores the receiver with the same icon
-and device key. Silent-device backoff is unchanged.
+For the Max and other documented shared-icon pairs, a valid wired battery
+reply skips the matching receiver even before the charging flag changes.
+Only the device-reported flag confirms charging. If the cable fails to answer
+or is unplugged, the receiver remains available under the same device key.
+Silent-device backoff is unchanged.
 
 ### WLmouse Sword X 8K
 

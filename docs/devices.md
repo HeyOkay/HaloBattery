@@ -379,7 +379,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [WLmouse Beast G](protocols.md#wlmouse-beast-x-and-beast-x-mini-pro) | 8K receiver; USB cable | Reported | Unverified |  |
 | [WLmouse Beast X / Beast X V2 / Beast X Mini Pro](protocols.md#wlmouse-beast-x-and-beast-x-mini-pro) | 8K or 1K receiver; supported USB cable | Reported | Likely |  |
 | [WLmouse Beast X 8K / Beast X Mini](protocols.md#wlmouse-beast-x-8k-beast-x-pro-and-beast-x-mini-batteryhub-114) | 8K receiver; USB cable | Reported | Unverified | Ported from BatteryHub; also the Sword X 8K and Beast X Mini Pro cables |
-| [WLmouse Beast X Max](protocols.md#wlmouse-beast-x-max) | 8K receiver; USB cable | Reported | Verified |  |
+| [WLmouse Beast X Max](protocols.md#wlmouse-beast-x-max) | 8K receiver; USB cable | Reported | Verified | A valid wired reply takes priority over the receiver while the charging flag settles. |
 | [WLmouse Beast X Pro](protocols.md#wlmouse-beast-x-pro) | 8K receiver; USB cable | Reported | Partial | Receiver and charging confirmed; cable id unverified. |
 | [WLmouse Beast X V2 (USB cable)](protocols.md#wlmouse-huan-strider-ying-and-beast-x-v2-cable-batterytray) | USB cable | Reported | Unverified | Has its own icon, apart from the receiver's. |
 | [WLmouse Huan / Huan M / Strider / Ying](protocols.md#wlmouse-huan-strider-ying-and-beast-x-v2-cable-batterytray) | 8K receiver; USB cable | Reported | Unverified | Receiver and cable have separate icons. |
@@ -617,7 +617,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Razer Barracuda X Chroma](protocols.md#razer-barracuda-x-chroma) | 2.4 GHz receiver | Reported | Verified | Level matches Razer Synapse; charging shows with the cable in. |
 | [Razer BlackShark V2 HyperSpeed](protocols.md#razer-blackshark-v2-hyperspeed-mediatek) | 2.4 GHz receiver or USB-C | Reported | Partial | Battery confirmed; receiver and cable not separately verified. |
 | [Razer BlackShark V2 Pro (2020)](protocols.md#razer-blackshark-v2-pro-2020) | 2.4 GHz receiver | Reported | Verified | Charging can make the percentage unreliable. |
-| [Razer BlackShark V2 Pro (2023)](protocols.md#razer-blackshark-v2-pro-2023) | 2.4 GHz receiver | Reported | Verified |  |
+| [Razer BlackShark V2 Pro (2023)](protocols.md#razer-blackshark-v2-pro-2023) | 2.4 GHz receiver | Reported | Verified | Charging changes can appear immediately when using the wireless receiver. |
 | [Razer BlackShark V2 Pro (Xbox)](protocols.md#razer-blackshark-v3-cables-v2-pro-xbox-and-nari) | 2.4 GHz receiver | Reported | Verified | Only with the receiver switched to USB mode; in Xbox mode it is not read. |
 | [Razer BlackShark V3](protocols.md#razer-blackshark-v3-blackshark-v3-pro) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Razer BlackShark V3 and V3 Pro (USB cable)](protocols.md#razer-blackshark-v3-cables-v2-pro-xbox-and-nari) | USB cable | Reported | Unverified |  |

@@ -29,9 +29,14 @@ public sealed class ConfigTests : IDisposable
     public void DefaultsAreCompleteValidAndOwnTheirMutableMaps()
     {
         var first = ConfigStore.CreateDefaults();
-        Assert.Equal(30, first.Count);
+        Assert.Equal(41, first.Count);
         Assert.True(first["update_check"]!.GetValue<bool>());
         Assert.False(first["update_auto"]!.GetValue<bool>());
+        Assert.False(first["notify_connected"]!.GetValue<bool>());
+        Assert.True(first["notify_charging"]!.GetValue<bool>());
+        Assert.True(first["notify_critical"]!.GetValue<bool>());
+        Assert.True(first["notification_history"]!.GetValue<bool>());
+        Assert.Equal(5, first["critical_alert_at"]!.GetValue<int>());
         foreach (var item in first)
         {
             Assert.True(ConfigStore.IsValidSetting(item.Key, item.Value), item.Key);
@@ -48,6 +53,50 @@ public sealed class ConfigTests : IDisposable
         Assert.Empty((JsonObject)second["custom_icons"]!);
         Assert.Empty((JsonArray)second["disabled_providers"]!);
         Assert.Empty((JsonArray)second["enabled_providers"]!);
+    }
+
+    [Theory]
+    [InlineData("top_left")]
+    [InlineData("top_center")]
+    [InlineData("top_right")]
+    [InlineData("bottom_left")]
+    [InlineData("bottom_center")]
+    [InlineData("bottom_right")]
+    public void CapsulePositionSurvivesRestart(string position)
+    {
+        Assert.True(ConfigStore.IsValidSetting("notification_corner", JsonValue.Create(position)));
+        var config = ConfigStore.CreateDefaults();
+        config["notification_corner"] = position;
+        Assert.True(Store().Save(config));
+        Assert.Equal(position, Store().Load()["notification_corner"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void NotificationSettingsRoundTripAndRejectInvalidOptions()
+    {
+        Put("""
+            { "notification_style":"windows", "notification_fullscreen":"defer",
+              "notification_corner":"bottom_left", "notification_monitor":"active",
+              "notification_focus_assist":false, "notification_history":false, "notification_game_solid":true,
+              "notify_connected":true, "notify_charging":false, "notify_critical":false, "critical_alert_at":8 }
+            """);
+        var saved = JsonNode.Parse(File.ReadAllText(ConfigPath))!.AsObject();
+        var config = Store().Load();
+        Assert.True(Store().Save(config));
+        var loaded = Store().Load();
+        foreach (var item in saved)
+            Assert.True(JsonNode.DeepEquals(item.Value, loaded[item.Key]), item.Key);
+        Put("""
+            { "notification_style":false, "notification_fullscreen":"always",
+              "notify_charging":"false", "notify_critical":0, "notification_history":null,
+              "notification_corner":null, "notification_monitor":2, "critical_alert_at":0 }
+            """);
+        loaded = Store().Load();
+        foreach (var item in saved)
+            Assert.True(JsonNode.DeepEquals(ConfigStore.CreateDefaults()[item.Key], loaded[item.Key]), item.Key);
+        Assert.False(ConfigStore.IsValidSetting("notification_corner", JsonValue.Create("center")));
+        Assert.False(ConfigStore.IsValidSetting("critical_alert_at", JsonValue.Create("5")));
+        Assert.False(ConfigStore.IsValidSetting("critical_alert_at", JsonValue.Create(101)));
     }
 
     [Theory]
