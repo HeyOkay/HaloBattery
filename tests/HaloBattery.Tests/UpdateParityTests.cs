@@ -16,7 +16,7 @@ public sealed class UpdateParityTests : IDisposable
     // Model the token/signature explicitly; hosted Windows runners may be elevated.
     private static readonly UpdateProcessSecurity TestSecurity=new(false,_=>true);
     private static WindowsUpdateInstaller TestInstaller(Func<UpdateCleanupResult,CancellationToken,Task<bool>>? commit=null,
-        IInstalledVersionRegistry? registry=null,Func<string?>? executable=null,Func<int,long,bool>? helperAlive=null)=>
+        IInstalledVersionRegistry? registry=null,Func<string?>? executable=null,Func<int,long,bool?>? helperAlive=null)=>
         new(commit,registry??new FakeInstalledVersionRegistry(""),executable??(()=>null),TestSecurity,helperAlive);
     private readonly string root=Path.Combine(Environment.GetEnvironmentVariable("HALOBATTERY_TEST_ROOT")??Path.GetTempPath(),"halo-update-parity-"+Guid.NewGuid().ToString("N"));
     public UpdateParityTests()=>Directory.CreateDirectory(root);
@@ -417,9 +417,70 @@ public sealed class UpdateParityTests : IDisposable
     public void ProcessLivenessMatchesTheExactProcessAndNeverAReusedId()
     {
         using var self=System.Diagnostics.Process.GetCurrentProcess();long ticks=self.StartTime.ToUniversalTime().Ticks;
-        Assert.True(WindowsUpdateInstaller.ProcessAlive(self.Id,ticks));
-        Assert.False(WindowsUpdateInstaller.ProcessAlive(self.Id,ticks-1)); // Same id, another process lifetime.
-        Assert.False(WindowsUpdateInstaller.ProcessAlive(int.MaxValue-7,ticks)); // No such process.
+        Assert.Equal(true,WindowsUpdateInstaller.ProcessAlive(self.Id,ticks));
+        Assert.Equal(false,WindowsUpdateInstaller.ProcessAlive(self.Id,ticks-1)); // Same id, another process lifetime.
+        Assert.Equal(false,WindowsUpdateInstaller.ProcessAlive(int.MaxValue-7,ticks)); // No such process.
+        // A live process is never called stopped because of the boot-time rule, even with a boot time after its start.
+        Assert.Equal(true,WindowsUpdateInstaller.ProcessAlive(self.Id,ticks,ticks+TimeSpan.TicksPerHour));
+    }
+    [Fact]
+    public void AnIdNowHeldByAProcessThisUserCannotOpenIsNeverTakenForALiveHelper()
+    {
+        // The System process (id 4) denies StartTime to a normal user and reports it to an elevated one.
+        long boot=WindowsUpdateInstaller.BootTicksUtc();
+        Assert.InRange(boot,DateTime.UtcNow.Ticks-TimeSpan.TicksPerDay*400,DateTime.UtcNow.Ticks);
+        // Recorded before this boot (power loss): stopped, whoever holds the id now.
+        Assert.Equal(false,WindowsUpdateInstaller.ProcessAlive(4,boot-TimeSpan.TicksPerMinute,boot));
+        // Recorded in this boot: either unknown (denied, so the ready rule decides) or stopped (inspected, another start time).
+        Assert.NotEqual(true,WindowsUpdateInstaller.ProcessAlive(4,boot+TimeSpan.TicksPerHour,boot));
+    }
+    [Fact]
+    public async Task UninspectableHelperRecordFallsBackToTheReadyRule()
+    {
+        // Liveness answers "cannot tell": exactly as with no record, runner.ready decides.
+        var blocked=RecoveryFixture("pending");File.WriteAllText(Path.Combine(Attempt(blocked.Staged),"runner.ready"),TransactionId);
+        WindowsUpdateInstaller.WriteHelperIdentity(Attempt(blocked.Staged),TransactionId,4,1);
+        await TestInstaller(helperAlive:(_,_)=>null).CleanupCompletedAsync(blocked.Context,CancellationToken.None);
+        Assert.True(File.Exists(blocked.Journal));Assert.True(File.Exists(blocked.Backup));
+        File.Delete(Path.Combine(Attempt(blocked.Staged),"runner.ready")); // It never signalled ready.
+        await TestInstaller(helperAlive:(_,_)=>null).CleanupCompletedAsync(blocked.Context,CancellationToken.None);
+        Assert.False(File.Exists(blocked.Journal));Assert.False(File.Exists(blocked.Backup));
+    }
+    [Fact]
+    public async Task RealHelperProcessBlocksRecoveryWhileItRunsAndAllowsItOnceItHasExited()
+    {
+        var fixture=RecoveryFixture("pending");string attempt=Attempt(fixture.Staged);
+        File.WriteAllText(Path.Combine(attempt,"runner.ready"),TransactionId); // Past handoff: only the process record can decide.
+        var start=new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"cmd.exe"))
+            {UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true};
+        using var helper=WindowsUpdateInstaller.StartHelper(start,attempt,TransactionId,fixture.Journal,[]); // Waits on its open standard input.
+        try
+        {
+            Assert.True(File.Exists(Path.Combine(attempt,WindowsUpdateInstaller.HelperIdentityName)));
+            await TestInstaller().CleanupCompletedAsync(fixture.Context,CancellationToken.None); // The real liveness check.
+            Assert.False(helper.HasExited);
+            Assert.True(File.Exists(fixture.Journal));Assert.Equal("old",File.ReadAllText(fixture.Backup));Assert.Equal("new",File.ReadAllText(fixture.Staged));
+        }
+        finally { helper.Kill();helper.WaitForExit(10000); }
+        await TestInstaller().CleanupCompletedAsync(fixture.Context,CancellationToken.None);
+        Assert.False(File.Exists(fixture.Journal));Assert.False(File.Exists(fixture.Backup));Assert.Equal("old",File.ReadAllText(fixture.Target));
+    }
+    [Fact]
+    public void StartingTheHelperRecordsItsProcessAndAFailedStartLeavesNoJournal()
+    {
+        var h=Handoff();string attempt=Path.GetDirectoryName(h.Ready)!;var info=new System.Diagnostics.ProcessStartInfo("unused");
+        using(var started=WindowsUpdateInstaller.StartHelper(info,attempt,TransactionId,h.Journal,h.Manifest,_=>System.Diagnostics.Process.GetCurrentProcess()))
+        {
+            Assert.Equal(Environment.ProcessId,started.Id);
+            Assert.Equal(false,WindowsUpdateInstaller.HelperStopped(attempt,TransactionId,WindowsUpdateInstaller.ProcessAlive)); // Recorded, and running.
+            Assert.True(File.Exists(h.Journal));
+        }
+        File.Delete(Path.Combine(attempt,WindowsUpdateInstaller.HelperIdentityName));
+        Assert.Throws<IOException>(()=>WindowsUpdateInstaller.StartHelper(info,attempt,TransactionId,h.Journal,h.Manifest,_=>null));
+        Assert.False(File.Exists(h.Journal));Assert.False(File.Exists(Path.Combine(attempt,WindowsUpdateInstaller.HelperIdentityName)));
+        File.WriteAllBytes(h.Journal,h.Manifest);
+        Assert.Throws<System.ComponentModel.Win32Exception>(()=>WindowsUpdateInstaller.StartHelper(info,attempt,TransactionId,h.Journal,h.Manifest,_=>throw new System.ComponentModel.Win32Exception(2)));
+        Assert.False(File.Exists(h.Journal));
     }
     private (string Ready,string Cancel,string Journal,byte[] Manifest) Handoff()
     {
@@ -463,18 +524,30 @@ public sealed class UpdateParityTests : IDisposable
         await Assert.ThrowsAnyAsync<IOException>(()=>WindowsUpdateInstaller.AwaitHandoffAsync(()=>true,h.Ready,missing,TransactionId,h.Journal,h.Manifest,TimeSpan.FromSeconds(5),CancellationToken.None));
         Assert.False(File.Exists(h.Journal));
     }
-    [Theory]
-    [InlineData(true,1)]
-    [InlineData(false,0)]
-    public async Task InstallAttemptRepeatsCleanupFirstOnlyWhenAJournalIsPresent(bool journalPresent,int cleanups)
+    // Refuses while a journal exists, as WindowsUpdateInstaller.GetEligibility does; cleanup removes it when recoverable.
+    private sealed class JournalAwareInstaller(string journal,bool recoverable) : IUpdateInstaller
     {
-        // Startup cleanup can leave a journal whose helper was still running then; it must not block until the next start.
+        public int Launches,Cleanups;
+        public UpdateInstallEligibility GetEligibility(UpdateRuntimeContext context)=>File.Exists(journal)?new(false,"Previous update cleanup or recovery is pending."):new(true,"");
+        public Task<bool> PrepareAndLaunchAsync(UpdateInstallRequest request,CancellationToken token){Launches++;return Task.FromResult(true);}
+        public Task CleanupCompletedAsync(UpdateRuntimeContext context,CancellationToken token){Cleanups++;if(recoverable)File.Delete(journal);return Task.CompletedTask;}
+    }
+    [Theory]
+    [InlineData(true,true)]    // A journal whose transaction has ended since startup: recovered, and the install goes ahead.
+    [InlineData(true,false)]   // Still unrecoverable: refused as before, after one cleanup attempt.
+    [InlineData(false,false)]  // No journal: no extra cleanup.
+    public async Task InstallAttemptRepeatsCleanupBeforeItsFirstEligibilityCheck(bool journalPresent,bool recoverable)
+    {
         var context=Context();Directory.CreateDirectory(context.ApplicationDirectory);
-        if(journalPresent)File.WriteAllText(Path.Combine(context.ApplicationDirectory,WindowsUpdateInstaller.JournalName),"{}");
-        byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip);using var client=http.Client;var owner=new Owner();var installer=new FakeInstaller();
+        string journal=Path.Combine(context.ApplicationDirectory,WindowsUpdateInstaller.JournalName);
+        if(journalPresent)File.WriteAllText(journal,"{}");
+        byte[] zip=Zip(("HaloBattery/HaloBattery.exe","MZfixture"));var http=Http(zip);using var client=http.Client;var owner=new Owner();var installer=new JournalAwareInstaller(journal,recoverable);
         using var service=new ApplicationUpdateService(TestSecurity,context,owner.Callbacks,http:client,installer:installer);
-        await service.CheckAsync();await service.StartUpdateAsync();
-        Assert.Equal(cleanups,installer.Cleanups);
+        await service.CheckAsync();bool started=await service.StartUpdateAsync();
+        Assert.Equal(journalPresent?1:0,installer.Cleanups);
+        bool blocked=journalPresent&&!recoverable;
+        Assert.Equal(!blocked,started);Assert.Equal(blocked?0:1,installer.Launches);
+        Assert.Equal(blocked?1:0,owner.Opened.Count); // The release page opens only when it really cannot install.
     }
     [Fact]
     public void JournalOfAHelperThatNeverStartedIsRemovedOnlyWhileItIsStillTheWrittenManifest()

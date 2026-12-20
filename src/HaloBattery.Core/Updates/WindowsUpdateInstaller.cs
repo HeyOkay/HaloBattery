@@ -18,12 +18,12 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
     private readonly IInstalledVersionRegistry installedVersions;
     private readonly Func<string?> runningExecutable;
     private readonly UpdateProcessSecurity security;
-    private readonly Func<int,long,bool> helperAlive;
+    private readonly Func<int,long,bool?> helperAlive;
     public WindowsUpdateInstaller(Func<UpdateCleanupResult,CancellationToken,Task<bool>>? commitCleanup=null)
         : this(commitCleanup,new WindowsInstalledVersionRegistry(),()=>Environment.ProcessPath) { }
     internal WindowsUpdateInstaller(Func<UpdateCleanupResult,CancellationToken,Task<bool>>? commitCleanup,
         IInstalledVersionRegistry installedVersions,Func<string?> runningExecutable,UpdateProcessSecurity? security=null,
-        Func<int,long,bool>? helperAlive=null)
+        Func<int,long,bool?>? helperAlive=null)
     { this.commitCleanup=commitCleanup;this.installedVersions=installedVersions;this.runningExecutable=runningExecutable;this.security=security??UpdateProcessSecurity.Current;this.helperAlive=helperAlive??ProcessAlive; }
     private static string Canonical(string value)=>UpdateCommandLine.NormalizePath(value);
     private static string DirectoryPrefix(string value)=>Path.EndsInDirectorySeparator(value)?value:value+Path.DirectorySeparatorChar;
@@ -116,12 +116,19 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
         string shell=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe");
         var start=new ProcessStartInfo(shell){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,WorkingDirectory=attempt};
         foreach(string value in new[]{"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",scriptPath,"-Manifest",manifestPath})start.ArgumentList.Add(value);
-        Process launchedRunner;
-        try { launchedRunner=Process.Start(start)??throw new IOException("Could not start the trusted update helper."); }
-        catch { RemoveUnstartedJournal(journal,manifest);throw; }
-        using var runner=launchedRunner;
-        WriteHelperIdentity(attempt,identity,runner);
+        using var runner=StartHelper(start,attempt,identity,journal,manifest);
         return await AwaitHandoffAsync(()=>runner.HasExited,ready,cancel,identity,journal,manifest,TimeSpan.FromSeconds(15),cancellationToken).ConfigureAwait(false);
+    }
+    /// <summary>Starts the helper and records its process identity beside the manifest, which is what
+    /// startup recovery later reads. A helper that could not be started leaves no journal behind.</summary>
+    internal static Process StartHelper(ProcessStartInfo start,string attempt,string identity,string journal,byte[] manifest,
+        Func<ProcessStartInfo,Process?>? launch=null)
+    {
+        Process helper;
+        try { helper=(launch??(info=>Process.Start(info)))(start)??throw new IOException("Could not start the trusted update helper."); }
+        catch { RemoveUnstartedJournal(journal,manifest);throw; }
+        WriteHelperIdentity(attempt,identity,helper);
+        return helper;
     }
     /// <summary>Waits for the helper to signal ready. On any failure the cancel request is written; a
     /// helper that has already exited without signalling ready never reached a mutation, so its journal
@@ -178,8 +185,8 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
         catch(Exception error) when(error is IOException or UnauthorizedAccessException) { }
     }
     /// <summary>True: the recorded helper process no longer exists. False: it is still running.
-    /// Null: there is no usable record for this transaction.</summary>
-    internal static bool? HelperStopped(string attempt,string identity,Func<int,long,bool> alive)
+    /// Null: there is no usable record for this transaction, or its process cannot be inspected.</summary>
+    internal static bool? HelperStopped(string attempt,string identity,Func<int,long,bool?> alive)
     {
         try
         {
@@ -187,17 +194,28 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
             if(!File.Exists(path)||new FileInfo(path).Length>4096)return null;
             UpdatePathSafety.RequireNoReparse(path);
             if(JsonNode.Parse(File.ReadAllText(path,Encoding.UTF8)) is not JsonObject record||record["id"]?.GetValue<string>()!=identity)return null;
-            return !alive(record["processId"]!.GetValue<int>(),record["startTicks"]!.GetValue<long>());
+            return alive(record["processId"]!.GetValue<int>(),record["startTicks"]!.GetValue<long>()) is bool running?!running:null;
         }
         catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or FormatException or NullReferenceException or InvalidDataException) { return null; }
     }
-    internal static bool ProcessAlive(int processId,long startTicks)
+    internal static bool? ProcessAlive(int processId,long startTicks)=>ProcessAlive(processId,startTicks,BootTicksUtc());
+    /// <summary>True only for the exact recorded process. Null when whatever holds the id cannot be
+    /// inspected and nothing else settles it.</summary>
+    internal static bool? ProcessAlive(int processId,long startTicks,long bootTicksUtc)
     {
         try { using var process=Process.GetProcessById(processId);return process.StartTime.ToUniversalTime().Ticks==startTicks&&!process.HasExited; }
         catch(ArgumentException) { return false; } // No process has this id.
         catch(InvalidOperationException) { return false; } // It exited while being inspected.
-        catch(System.ComponentModel.Win32Exception) { return true; } // Cannot be inspected: never assume it stopped.
+        catch(System.ComponentModel.Win32Exception)
+        {
+            // The id now belongs to a process this user may not open. The helper is always started by this
+            // user and never elevated, so that is not the helper, but it is not proof by itself either. A
+            // helper recorded before this boot cannot be running (the power-loss case); otherwise the
+            // caller falls back to the ready rule, as if there were no record.
+            return startTicks<bootTicksUtc?false:null;
+        }
     }
+    internal static long BootTicksUtc()=>DateTime.UtcNow.Ticks-TimeSpan.FromMilliseconds(Environment.TickCount64).Ticks;
     public async Task CleanupCompletedAsync(UpdateRuntimeContext context,CancellationToken cancellationToken)
     {
         if(security.IsElevated)return; // Retain recovery evidence for the next normal launch.
