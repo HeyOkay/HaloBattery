@@ -247,6 +247,10 @@ public sealed class ApplicationUpdateService : IDisposable
             if(release is null || release.ArchiveUri is null)release=await client.FetchLatestAsync(token).ConfigureAwait(false);
             if(!UpdateVersionPolicy.IsAvailable(release.Version,context.CurrentVersion,context.Channel)) { reset=false;Publish(new("",null,true,"current","",null,""));return false; }
             if(automatic && !await WaitAutomaticAsync(release.Version,token).ConfigureAwait(false))return false;
+            // Startup cleanup may have left a journal whose helper was still running then. Cleanup is safe to
+            // repeat, so a transaction that has since ended does not block this attempt until the next start.
+            if(File.Exists(Path.Combine(context.ApplicationDirectory,WindowsUpdateInstaller.JournalName)))
+                await installer.CleanupCompletedAsync(context,token).ConfigureAwait(false);
             // #634: a folder that became unwritable or a pending recovery is a local, permanent failure.
             eligible=installer.GetEligibility(context);
             if(!eligible.Allowed){permanent=eligible.InstalledBuild;throw new IOException(eligible.Reason);}
