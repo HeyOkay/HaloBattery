@@ -349,10 +349,12 @@ public sealed partial class TrayApplication : IDisposable
         shellRecovery = new(ReadTaskbarMetrics, RestoreShell, Log);
         lifecycle = new(signal => presentation.Dispatch(() => OnLifecycle(signal)));
         lifecycle.Error += error => presentation.Dispatch(() => Log(error));
-        notifications = new(userState, n => presentation.Notify(n), localizer);
+        notifications = new(userState, presentation.Notify, localizer,
+            clearWarning: options.Demo ? null : presentation.ClearBatteryWarning);
         notificationOptions = new(Low: Integer("low", 20), FullAlert: Flag("full_alert", true),
-            Notify: !options.Demo && Flag("notify", true), QuietFullscreen: Flag("quiet_fullscreen", true),
-            Language: Language, LowFor: LowFor, DisplayName: DisplayName);
+            Language: Language, LowFor: LowFor, DisplayName: DisplayName, Glyph: preferences.Kind,
+            Estimate: ToastEstimate, MuteConnected: key => (config["mute_connected"] as JsonObject)?[key]
+                is JsonValue muted && muted.TryGetValue<bool>(out var mute) && mute);
         List<PollRegistration> registrations = [];
         statusFile = new(paths.StatusPath, () => !options.Demo && !disposed);
         lowSounds = new(kind =>
@@ -426,7 +428,7 @@ public sealed partial class TrayApplication : IDisposable
         // Frames belong exclusively to the native window's WM_TIMER. Wake XAML
         // only for actual pending notification/rebind work, never empty ticks.
         bool nextSuspended=suspended || !Flag("animation", true);
-        bool nextMaintenance=options.RunForSeconds.HasValue || notifications.HeldCount > 0 || heldUpdates.Count > 0 || shellRecovery.Pending;
+        bool nextMaintenance=options.RunForSeconds.HasValue || notifications.NeedsMaintenance || heldUpdates.Count > 0 || shellRecovery.Pending;
         if(requestedNativeSuspended!=nextSuspended){icons.SetSuspended(nextSuspended);requestedNativeSuspended=nextSuspended;}
         if(requestedNativeMaintenance!=nextMaintenance){icons.SetMaintenanceNeeded(nextMaintenance);requestedNativeMaintenance=nextMaintenance;}
         var interval=TimeSpan.FromSeconds(1);
@@ -590,7 +592,35 @@ public sealed partial class TrayApplication : IDisposable
         selectedIcons.Retain(activeCustom);
     }
     private NotificationOptions CurrentNotificationOptions() => notificationOptions with
-    { Low = Integer("low",20), FullAlert = Flag("full_alert",true), Notify = !options.Demo && Flag("notify",true), QuietFullscreen = Flag("quiet_fullscreen",true), Language = Language };
+    {
+        Low = Integer("low", 20), FullAlert = Flag("full_alert", true),
+        Notify = !options.Demo && Flag("notify", true), Language = Language,
+        QuietFullscreen = preferences.Text("notification_fullscreen", "overlay") == "defer",
+        Connected = Flag("notify_connected"), ChargingStarted = Flag("notify_charging", true),
+        Critical = Flag("notify_critical", true), CriticalAt = Integer("critical_alert_at", 5)
+    };
+
+    // Called on the runtime owner only. Avoid cloning the complete profile per toast.
+    public string ToastSetting(string key, string fallback) => preferences.Text(key, fallback);
+    public bool ToastFlag(string key, bool fallback = false) => preferences.Flag(key, fallback);
+    public BatteryToastEvent? ToastFor(string key) => notifications.VisibleState(key, CurrentNotificationOptions());
+
+    private string? ToastEstimate(DeviceStatus status)
+    {
+        if (!Flag("time_left", true) || !TrayTooltipCache.UsesEta(status) ||
+            history.SecondsLeft(status.Key, status.Level) is not double seconds ||
+            !double.IsFinite(seconds) || seconds <= 0) return null;
+        var (unit, divisor) = seconds switch
+        {
+            < 3600 => ("minutes", 60d),
+            < 172800 => ("hours", 3600d),
+            _ => ("days", 86400d)
+        };
+        int value = (int)Math.Clamp(Math.Round(seconds / divisor), 1, int.MaxValue);
+        return localizer.Translate($"toast.{unit}_left", Language, value,
+            new Dictionary<string, object?> { [unit] = value });
+    }
+
     private void DispatchSingleClick(string key)
     {
         if(disposed||icons.Entries.FirstOrDefault(e=>e.Key==key) is not {} entry)return;
@@ -604,7 +634,11 @@ public sealed partial class TrayApplication : IDisposable
         switch (DeviceEvents.Classify(message, wParam))
         {
             case DeviceEvents.Device: lifecycle.DeviceChanged(); return;
-            case DeviceEvents.Resume: lifecycle.Resumed(); return;
+            case DeviceEvents.Resume:
+                // Inhibit receiver arrivals immediately, before the delayed rescan.
+                notifications.ResetContinuity();
+                lifecycle.Resumed();
+                return;
         }
         if (message == 0x0016 && wParam != 0) { presentation.Exit(); return; }
         if (lifecyclePolicy.Message(message) == TrayLifecycleAction.ExplorerRestarted)
@@ -661,7 +695,7 @@ public sealed partial class TrayApplication : IDisposable
         double seconds = uptime.Elapsed.TotalSeconds;
         if (options.RunForSeconds is int duration && seconds >= duration) { presentation.Exit(); return; }
         shellRecovery.Tick(uptime.ElapsedMilliseconds);
-        if (notifications.HeldCount > 0) notifications.FlushHeld(CurrentNotificationOptions());
+        if (notifications.NeedsMaintenance) notifications.FlushHeld(CurrentNotificationOptions());
         FlushHeldUpdates();
         UpdateTimer();
     }
@@ -743,12 +777,13 @@ public sealed partial class TrayApplication : IDisposable
         {
             "names" => value is null ? "reset_name" : "name", "lows" => "low_override", "hidden" => "hidden",
             "icons" => "pictogram", "controller_brands" => "brand", "controller_colors" => "brand_color",
+            "mute_connected" => "mute_connected",
             _ => throw new ArgumentException("Invalid device setting.")
         };
         if (map == "hidden" && value is null) value = JsonValue.Create(false);
         if (map == "icons" && value is null) value = JsonValue.Create("");
         if (map == "controller_brands" && value is null) value = JsonValue.Create("default");
-        if (map == "controller_colors" && value is null) value = JsonValue.Create(false);
+        if (map is "controller_colors" or "mute_connected" && value is null) value = JsonValue.Create(false);
         SetDevicePreference(key, field, value);
     }
     public void SetAutostart(bool enabled)

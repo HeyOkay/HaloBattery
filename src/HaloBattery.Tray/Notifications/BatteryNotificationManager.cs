@@ -1,103 +1,254 @@
 using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Localization;
+using HaloBattery.Core.Presentation;
 
 namespace HaloBattery.Tray.Notifications;
 
 public interface IUserNotificationState { bool FullscreenAppRunning(); }
-public sealed record BatteryNotification(string DeviceKey, string Kind, string Title, string Text);
+public sealed record BatteryNotification(string DeviceKey, string Kind, string Title, string Text,
+    BatteryToastEvent? Toast = null, bool SuppressPopup = false)
+{
+    public bool IsWarning => Kind is "low" or "critical";
+}
+
+// Both severities replace one another. Keep raw device identifiers out of the shell
+// and fit each field within the 16-character limit of older Windows versions.
+public readonly record struct BatteryWarningId(string Tag, string Group)
+{
+    public static BatteryWarningId ForDevice(string deviceKey)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(deviceKey));
+        return new(Convert.ToHexString(hash.AsSpan(0, 8)), "HB" + Convert.ToHexString(hash.AsSpan(8, 7)));
+    }
+}
+
 public sealed record NotificationOptions(
     int Low = 20, bool FullAlert = true, bool Notify = true, bool QuietFullscreen = true,
     string Language = "en", Func<DeviceStatus, int>? LowFor = null,
-    Func<DeviceStatus, string>? DisplayName = null);
+    Func<DeviceStatus, string>? DisplayName = null, bool Connected = false, bool ChargingStarted = true,
+    bool Critical = true, int CriticalAt = 5, Func<string, bool>? MuteConnected = null,
+    Func<DeviceStatus, string>? Glyph = null, Func<DeviceStatus, string?>? Estimate = null);
 
-/// <summary>Single-owner policy, called by the Tray message thread. Port of check_alert,
-/// check_full, notify and flush_held in halo_battery.pyw. No OS or hardware side effects.</summary>
+/// <summary>Single-owner policy, called by the Tray message thread.
+/// No OS or hardware side effects. Connection alerts are opt-in.</summary>
 public sealed class BatteryNotificationManager(IUserNotificationState userState,
-    Action<BatteryNotification> deliver, Localizer? localizer = null)
+    Action<BatteryNotification> deliver, Localizer? localizer = null, Func<long>? milliseconds = null,
+    Action<string>? clearWarning = null)
 {
     private readonly Localizer localizer = localizer ?? new();
+    private readonly Func<long> clock = milliseconds ?? (() => Environment.TickCount64);
+    private const int StartupMs = 15_000, DebounceMs = 1_500;
+    private long suppressUntil = (milliseconds?.Invoke() ?? Environment.TickCount64) + StartupMs;
     private readonly Dictionary<string, bool> alerted = new(StringComparer.Ordinal);
+    private readonly HashSet<string> critical = new(StringComparer.Ordinal);
+    private readonly HashSet<string> onPower = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> full = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DeviceStatus> latest = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Key, string Kind), DeviceStatus> held = [];
+    private readonly HashSet<string> online = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> pending = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (long Until, bool Low, bool Critical)> disconnected = new(StringComparer.Ordinal);
     public int HeldCount => held.Count;
+    public bool NeedsMaintenance => held.Count > 0 || pending.Count > 0 || disconnected.Count > 0;
+
+    private static bool Live(DeviceStatus status) => status.Online && !status.PollingStale && !status.PollingPaused;
+    private static bool ValidLevel(DeviceStatus status) => status.Level is >= 0 and <= 100;
+    private static int Threshold(DeviceStatus status, NotificationOptions options) =>
+        Math.Clamp(options.LowFor?.Invoke(status) ?? options.Low, 0, 100);
+    private static bool AllowConnection(string key, NotificationOptions options) =>
+        options.Notify && options.Connected && options.MuteConnected?.Invoke(key) != true;
 
     public void Observe(DeviceStatus status)
     {
         latest[status.Key] = status;
-        if (!status.Online || status.PollingStale || status.PollingPaused) full.Remove(status.Key);
+        if (!Live(status)) BreakChargeContinuity(status.Key);
     }
 
     public void Process(DeviceStatus status, NotificationOptions options)
     {
         Observe(status);
-        if (!status.Online || status.PollingStale)
+        if (!Live(status)) return;
+        string key = status.Key;
+        // A short disappearance even across Forget() is typical receiver chatter.
+        // Restore only delivered threshold latches. Charging continuity must
+        // always break and cancelled deferred notifications must be eligible again.
+        if (online.Add(key))
         {
-            full.Remove(status.Key);
-            return;
-        }
-        if (status.PollingPaused || status.Level is not int level || level is < 0 or > 100 || !status.ChargingKnown)
-            return;
-        int low = Math.Clamp(options.LowFor?.Invoke(status) ?? options.Low, 0, 100);
-        if (low > 0)
-        {
-            if (status.Charging || level > low + 5)
-                alerted[status.Key] = false;
-            else if (level <= low && !alerted.GetValueOrDefault(status.Key))
+            long now = clock();
+            if (disconnected.Remove(key, out var previousContact) && now < previousContact.Until)
             {
-                alerted[status.Key] = true;
-                Emit(status, "low", options);
+                if (previousContact.Low) alerted[key] = true;
+                if (previousContact.Critical) critical.Add(key);
             }
+            else if (now >= suppressUntil && AllowConnection(key, options))
+                pending[key] = now + DebounceMs;
         }
-        string? previous = full.GetValueOrDefault(status.Key);
-        // check_full (#569): a provider's own charged flag counts as full below 100 %.
+        if (!status.ChargingKnown) return;
+        // A confirmed charger can precede the next percentage reading. Clear even
+        // after restart or with the charging event (or notifications) turned off.
+        if (status.Charging || status.Full || status.Level == 100)
+        {
+            held.Remove((key, "low"));
+            held.Remove((key, "critical"));
+            alerted.Remove(key);
+            critical.Remove(key);
+            if (onPower.Add(key)) clearWarning?.Invoke(key);
+        }
+        else onPower.Remove(key);
+        if (!ValidLevel(status)) return;
+
+        int level = status.Level!.Value;
+        int low = Threshold(status, options);
         bool isFull = status.Full || level >= 100;
+        bool discharging = !status.Charging && !isFull;
+        int limit = Math.Clamp(options.CriticalAt, 1, 100);
+        bool belowCritical = options.Critical && discharging && level <= limit;
+        if (level > low + 5) alerted.Remove(key);
+        if (level > limit + 5 || !options.Critical) critical.Remove(key);
+
+        // A first reading below both thresholds emits only the critical event.
+        bool belowLow = low > 0 && discharging && level <= low;
+        bool firstLow = belowLow && !alerted.GetValueOrDefault(key);
+        if (firstLow) alerted[key] = true;
+        if (belowCritical)
+        {
+            held.Remove((key, "low"));
+            if (critical.Add(key)) Emit(status, "critical", options);
+        }
+        else if (firstLow) Emit(status, "low", options);
+
+        string? previous = full.GetValueOrDefault(key);
+        // A provider's own charged flag counts as full below 100%.
         if (isFull && previous == "charging" && options.FullAlert)
             Emit(status, "full", options);
-        if (isFull) full[status.Key] = "full";
-        else if (!status.Charging) full[status.Key] = "idle";
-        else if (!(previous == "full" && level >= 95)) full[status.Key] = "charging";
+        else if (!isFull && status.Charging && previous == "idle" && options.ChargingStarted)
+            Emit(status, "charging", options);
+        if (isFull) full[key] = "full";
+        else if (!status.Charging) full[key] = "idle";
+        else if (!(previous == "full" && level >= 95)) full[key] = "charging";
+    }
+
+    private BatteryToastEvent Model(DeviceStatus status, string kind, NotificationOptions options)
+    {
+        string eventKind = kind switch
+        {
+            "low" => "Low", "critical" => "Critical", "full" => "Full",
+            "charging" => "ChargingStarted", _ => "Connected"
+        };
+        bool charged = status.Full || status.Level == 100;
+        bool charging = status.ChargingKnown && status.Charging;
+        string? eta = !charged && status.ChargingKnown && !charging && ValidLevel(status) && status.Approx.Length == 0
+            ? options.Estimate?.Invoke(status) : null;
+        return new(status.Key, eventKind, options.DisplayName?.Invoke(status) ?? status.Name,
+            options.Glyph?.Invoke(status) ?? DevicePresentationKind.Automatic(status),
+            ValidLevel(status) ? status.Level : null, status.ChargingKnown, charging, charged, eta,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), localizer.Translate("toast." + kind, options.Language));
+    }
+
+    // Refresh only an already visible capsule. This path never admits a new alert.
+    public BatteryToastEvent? VisibleState(string key, NotificationOptions options)
+    {
+        if (!options.Notify || !latest.TryGetValue(key, out var current) || !Live(current)) return null;
+        int low = Threshold(current, options);
+        string kind = current.Full || current.Level == 100 ? "full" :
+            !current.ChargingKnown || !ValidLevel(current) ? "connected" :
+            current.Charging ? "charging" :
+            options.Critical && current.Level <= Math.Clamp(options.CriticalAt, 1, 100) ? "critical" :
+            low > 0 && current.Level <= low ? "low" : "connected";
+        return Model(current, kind, options);
     }
 
     private void Emit(DeviceStatus status, string kind, NotificationOptions options)
     {
         if (!options.Notify) return;
+        pending.Remove(status.Key);
         if (options.QuietFullscreen && userState.FullscreenAppRunning())
         {
             held[(status.Key, kind)] = status;
             return;
         }
-        string name = options.DisplayName?.Invoke(status) ?? status.Name;
-        var parameters = new Dictionary<string, object?> { ["name"] = name, ["level"] = status.Level };
+        var toast = Model(status, kind, options);
+        if (kind is "connected" or "charging" or "critical")
+        {
+            string body = toast.BatteryPercent is int level ? $"{toast.DisplayName} ({level}%)" : toast.DisplayName;
+            deliver(new(status.Key, kind, toast.Status, body, toast));
+            return;
+        }
+        var parameters = new Dictionary<string, object?> { ["name"] = toast.DisplayName, ["level"] = status.Level };
         string textKey = kind == "full" ? "notification.full" :
             status.Approx.Length > 0 ? "notification.low_approx" : "notification.low";
         deliver(new(status.Key, kind, localizer.Translate($"notification.{kind}_title", options.Language),
-            localizer.Translate(textKey, options.Language, parameters: parameters)));
+            localizer.Translate(textKey, options.Language, parameters: parameters), toast));
     }
 
     public void FlushHeld(NotificationOptions options)
     {
-        if (options.QuietFullscreen && userState.FullscreenAppRunning()) return;
-        var pending = held.ToArray();
-        held.Clear();
-        foreach (var ((key, kind), status) in pending)
+        if (pending.Count > 0 || disconnected.Count > 0)
         {
-            if (kind == "low" && latest.TryGetValue(key, out var current) &&
-                (!current.ChargingKnown || current.Charging ||
-                 (current.Level is int level && level > (options.LowFor?.Invoke(current) ?? options.Low)))) continue;
-            Emit(status, kind, options);
+            long now = clock();
+            foreach (var pair in disconnected.ToArray())
+                if (now >= pair.Value.Until) disconnected.Remove(pair.Key);
+            foreach (var (key, deadline) in pending.ToArray())
+            {
+                if (now < deadline) continue;
+                pending.Remove(key);
+                if (AllowConnection(key, options) && latest.TryGetValue(key, out var current) && Live(current))
+                    Emit(current, "connected", options);
+            }
+        }
+        if (held.Count == 0 || options.QuietFullscreen && userState.FullscreenAppRunning()) return;
+        var deferred = held.ToArray();
+        held.Clear();
+        foreach (var ((key, kind), status) in deferred)
+        {
+            if (!latest.TryGetValue(key, out var current) || !Live(current)) continue;
+            if (kind == "full")
+            {
+                // Preserve the original confirmed completion even after discharge.
+                if (options.FullAlert) Emit(status, kind, options);
+                continue;
+            }
+            if (kind == "connected" && !AllowConnection(key, options)) continue;
+            if (kind == "charging" && (!options.ChargingStarted || !current.ChargingKnown ||
+                !current.Charging || current.Full || current.Level == 100)) continue;
+            if (kind is "low" or "critical")
+            {
+                int threshold = kind == "low" ? Threshold(current, options) :
+                    options.Critical ? Math.Clamp(options.CriticalAt, 1, 100) : 0;
+                if (!current.ChargingKnown || current.Charging || current.Full || threshold == 0 ||
+                    !ValidLevel(current) || current.Level > threshold) continue;
+            }
+            Emit(current, kind, options);
         }
     }
 
-    // Source low_override re-arms only low alerts; full-charge continuity is independent.
     public void ResetLow(string key) => alerted.Remove(key);
 
-    // Missing/stale observations must break full-charge continuity, including sleep.
-    public void BreakChargeContinuity(string key) => full.Remove(key);
-    public void ResetContinuity() => full.Clear();
+    public void BreakChargeContinuity(string key)
+    {
+        full.Remove(key);
+        if (online.Remove(key) && !pending.Remove(key))
+            disconnected[key] = (clock() + DebounceMs,
+                alerted.GetValueOrDefault(key) && !held.ContainsKey((key, "low")),
+                critical.Contains(key) && !held.ContainsKey((key, "critical")));
+        held.Remove((key, "connected"));
+        held.Remove((key, "charging"));
+    }
+
+    public void ResetContinuity()
+    {
+        full.Clear();
+        suppressUntil = clock() + StartupMs;
+        online.Clear();
+        pending.Clear();
+        disconnected.Clear();
+        foreach (var id in held.Keys.Where(id => id.Kind is "connected" or "charging").ToArray()) held.Remove(id);
+    }
+
     public void Forget(string key)
     {
-        full.Remove(key); alerted.Remove(key); latest.Remove(key);
-        held.Remove((key, "low")); held.Remove((key, "full"));
+        BreakChargeContinuity(key);
+        alerted.Remove(key); critical.Remove(key); latest.Remove(key); onPower.Remove(key);
+        held.Remove((key, "low")); held.Remove((key, "full")); held.Remove((key, "critical"));
     }
 }

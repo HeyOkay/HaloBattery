@@ -55,8 +55,16 @@ internal sealed partial class UnifiedTrayHost
                         ShowWhatsNew(whatsNewFromVersion,payload["offerWidget"]?.GetValue<bool>()==true);break;
                     case "notification":
                         var notification=payload["notification"]?.AsObject()??throw new InvalidDataException("Notification required.");
+                        if (notification["clearWarning"]?.GetValue<bool>() == true)
+                        {
+                            using var lease = BeginDurableUiWork();
+                            var id = BatteryWarningId.ForDevice(notification["deviceKey"]!.GetValue<string>());
+                            await Microsoft.Windows.AppNotifications.AppNotificationManager.Default.RemoveByTagAndGroupAsync(id.Tag, id.Group);
+                            break;
+                        }
                         Notify(new BatteryNotification(notification["deviceKey"]?.GetValue<string>()??"",notification["kind"]?.GetValue<string>()??"",
-                            notification["title"]?.GetValue<string>()??"",notification["text"]?.GetValue<string>()??""));
+                            notification["title"]?.GetValue<string>()??"",notification["text"]?.GetValue<string>()??"",
+                            BatteryToastEvent.FromJson(notification),notification["suppressPopup"]?.GetValue<bool>()??false));
                         break;
                     case "open-release":await LaunchSettingsUriAsync("startUpdate",new Uri(payload["uri"]!.GetValue<string>()));break;
                     case "ui-smoke":StartShellVerificationWindow();break;
@@ -67,7 +75,16 @@ internal sealed partial class UnifiedTrayHost
             case "qa":
                 if(!FeatureVerificationGuard.Allowed)throw new UnauthorizedAccessException("UI QA requires an isolated, authenticated parent.");
                 JsonNode? result;
-                if(FeatureVerificationGuard.ProfileEnabled&&!runtime.Demo)result=await HandleProfileFeatureCheck(payload);
+                if (runtime.Demo && payload["command"]?.GetValue<string>() == "toast-history")
+                {
+                    using var lease = BeginDurableUiWork();
+                    var id = BatteryWarningId.ForDevice("toast-qa:" + Guid.Parse(payload["sample"]!.GetValue<string>()).ToString("N"));
+                    var entries = await Microsoft.Windows.AppNotifications.AppNotificationManager.Default.GetAllAsync();
+                    var matches = entries.Where(n => n.Tag == id.Tag && n.Group == id.Group).ToArray();
+                    result = new JsonObject { ["Count"] = matches.Length,
+                        ["Critical"] = matches.Any(n => n.Payload.Contains(">critical<", StringComparison.Ordinal)) };
+                }
+                else if(FeatureVerificationGuard.ProfileEnabled&&!runtime.Demo)result=await HandleProfileFeatureCheck(payload);
                 else result=await HandleDemoShellRequest(payload);
                 await runtime.FlushAsync();
                 ReconsiderUiIdle();
