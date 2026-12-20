@@ -16,7 +16,7 @@ signatures fail the run; there is no unsigned publication fallback.
 
 While SignPath Foundation production signing is pending, the separate
 [`unsigned-release.yml`](../.github/workflows/unsigned-release.yml) workflow can
-prepare an explicitly acknowledged **v2.1.0 unsigned draft**. It does not invoke
+prepare an explicitly acknowledged **v2.1.1 unsigned draft**. It does not invoke
 SignPath or change the protected signing chain. This is separate from signed
 release publication and the retired one-version 1.18.0 exception.
 
@@ -24,7 +24,7 @@ Use the reviewed source ref and these explicit dispatch inputs:
 
 | Input | Value for draft review |
 | --- | --- |
-| `tag` | `v2.1.0` |
+| `tag` | `v2.1.1` |
 | `confirm_unsigned` | `UNSIGNED-RELEASE` |
 | `draft` | `true` |
 | `prerelease` | `false` for the stable-version draft |
