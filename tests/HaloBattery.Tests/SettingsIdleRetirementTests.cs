@@ -74,7 +74,17 @@ public sealed class SettingsIdleRetirementTests
         string preparation = host[prepare..end];
         Assert.Contains("UiIdlePreparation.DrainAsync(", preparation, StringComparison.Ordinal);
         Assert.Contains("hidden.DrainRemoteWindowWritesAsync", preparation, StringComparison.Ordinal);
-        Assert.Contains("if(uiIdleRetry.TryTake())TryEnqueueUi(", preparation, StringComparison.Ordinal);
-        Assert.True(preparation.IndexOf("uiIdleRetry.Reset();", StringComparison.Ordinal) < preparation.IndexOf("_=WaitForUiIdleAsync(deadline,ticket);", StringComparison.Ordinal));
+        // The whole retry: taken once, and the queued callback really reconsiders.
+        Assert.Contains("if(uiIdleRetry.TryTake())TryEnqueueUi(()=>{if(!disposed&&!exiting)ReconsiderUiIdle();});", preparation, StringComparison.Ordinal);
+        // Reset exactly once in the preparation, on the success path before the deadline is armed.
+        // A missing reset allows one retry per process; one in the catch lets a repeating error spin.
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(preparation, System.Text.RegularExpressions.Regex.Escape("uiIdleRetry.Reset();")));
+        int reset = preparation.IndexOf("uiIdleRetry.Reset();", StringComparison.Ordinal);
+        int arm = preparation.IndexOf("_=WaitForUiIdleAsync(deadline,ticket);", StringComparison.Ordinal);
+        int failure = preparation.IndexOf("catch(Exception error)", StringComparison.Ordinal);
+        Assert.True(reset >= 0 && reset < arm && arm < failure);
+        // Reopening the UI before a queued retry runs starts a new episode.
+        int reconsider = host.IndexOf("private void ReconsiderUiIdle()", StringComparison.Ordinal);
+        Assert.Contains("if(HasVisibleUi)uiIdleRetry.Reset();", host[reconsider..prepare], StringComparison.Ordinal);
     }
 }

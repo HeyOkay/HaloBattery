@@ -122,6 +122,9 @@ internal sealed partial class UnifiedTrayHost
     private void ReconsiderUiIdle()
     {
         uiIdlePolicy.SetVisibleSurfaces(HasVisibleUi?1:0);
+        // A retry queued after a failure can find the UI reopened and never run its pass. The user
+        // opening something starts a new episode; this cannot spin, since it needs that action.
+        if(HasVisibleUi)uiIdleRetry.Reset();
         if(disposed||exiting||quitRequested||HasVisibleUi||durableUiWork!=0||runtime.WorkPending)
         {CancelUiIdle();return;}
         if(uiIdle is not null||preparingUiIdle)return;
