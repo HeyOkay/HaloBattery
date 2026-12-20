@@ -384,6 +384,8 @@
     "settings.saved": "Les modifications s\u2019appliquent imm\u00e9diatement",
     "settings.select_device": "S\u00e9lectionner un appareil",
     "settings.show_device": "Afficher cet appareil dans la zone de notification",
+    "settings.show_when_low": "Afficher uniquement si la batterie est faible",
+    "settings.show_when_low_hint": "L\u2019appareil reste surveill\u00e9. Son ic\u00f4ne appara\u00eet d\u00e8s son seuil de batterie faible.",
     "settings.show_widget_device": "Afficher cet appareil dans le widget",
     "settings.sound_hint": "R\u00e9p\u00e9t\u00e9 toutes les 5 minutes lorsque la batterie est faible, m\u00eame avec des applications en plein \u00e9cran.",
     "settings.status_hint": "Pour Rainmeter, Stream Deck et les scripts. D\u00e9sactiver cette option supprime le fichier.",

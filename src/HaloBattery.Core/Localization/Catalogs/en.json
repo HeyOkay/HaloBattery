@@ -384,6 +384,8 @@
     "settings.saved": "Changes apply immediately",
     "settings.select_device": "Select a device",
     "settings.show_device": "Show this device in the tray",
+    "settings.show_when_low": "Show only when battery is low",
+    "settings.show_when_low_hint": "The device stays monitored. Its icon appears at or below its low battery alert level.",
     "settings.show_widget_device": "Show this device in the widget",
     "settings.sound_hint": "Repeats every 5 minutes while low, including full-screen apps.",
     "settings.status_hint": "For Rainmeter, Stream Deck and scripts. Turning this off deletes the file.",

@@ -384,6 +384,8 @@
     "settings.saved": "Los cambios se aplican de inmediato",
     "settings.select_device": "Selecciona un dispositivo",
     "settings.show_device": "Mostrar este dispositivo en la bandeja",
+    "settings.show_when_low": "Mostrar solo con bater\u00eda baja",
+    "settings.show_when_low_hint": "El dispositivo se sigue supervisando. Su icono aparece al llegar a su umbral de bater\u00eda baja.",
     "settings.show_widget_device": "Mostrar este dispositivo en el widget",
     "settings.sound_hint": "Se repite cada 5 minutos mientras la bater\u00eda est\u00e9 baja, incluso con aplicaciones a pantalla completa.",
     "settings.status_hint": "Para Rainmeter, Stream Deck y scripts. Al desactivar esta opci\u00f3n se elimina el archivo.",

@@ -26,6 +26,8 @@ internal sealed class TrayPreferences(JsonObject config)
     // Python stores the display name as the map value; admission is by key membership, not truthiness.
     public bool RetainMissing(string key) => !Hidden(key) && Flag("keep_disconnected");
     public bool Hidden(string key) => (config["hidden"] as JsonObject)?.ContainsKey(key) == true;
+    /// <summary>"Show only when battery is low" (#898): the device stays monitored and has an icon only while low.</summary>
+    public bool IconShown(DeviceStatus status) => LowBatteryVisibility.Shown(config, status, Low(status));
     /// <summary>Windows accent colour (0xRRGGBB); the tray reads it only while "Ring colour" is the accent (#590).</summary>
     public uint? WindowsAccent { get; set; }
     public RingColor Ring => RingColorSettings.Resolve(config, WindowsAccent);

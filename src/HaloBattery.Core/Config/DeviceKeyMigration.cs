@@ -9,7 +9,7 @@ public static class DeviceKeyMigration
     public static bool Apply(JsonObject config, IReadOnlyDictionary<string, string> aliases)
     {
         bool changed = false;
-        foreach (string field in new[] { "names", "hidden", "icons", "lows", "controller_brands", "controller_colors", "custom_icons" })
+        foreach (string field in new[] { "names", "hidden", "icons", "lows", "low_only", "controller_brands", "controller_colors", "custom_icons" })
         {
             if (config[field] is not JsonObject values) continue;
             foreach (var (oldKey, currentKey) in aliases.Take(256))
