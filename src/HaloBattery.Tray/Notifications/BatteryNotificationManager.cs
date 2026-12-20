@@ -48,6 +48,7 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
     private readonly HashSet<string> online = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> pending = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (long Until, bool Low, bool Critical)> disconnected = new(StringComparer.Ordinal);
+    internal bool InStartupGrace => clock() < suppressUntil;
     public int HeldCount => held.Count;
     public bool NeedsMaintenance => held.Count > 0 || pending.Count > 0 || disconnected.Count > 0;
 
@@ -83,7 +84,12 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
             else if (now >= suppressUntil && AllowConnection(key, options))
                 pending[key] = now + DebounceMs;
         }
-        if (!status.ChargingKnown) return;
+        if (!status.ChargingKnown)
+        {
+            // An unknown sample cannot establish a subsequent rising edge.
+            if (full.GetValueOrDefault(key) == "idle") full.Remove(key);
+            return;
+        }
         // A confirmed charger can precede the next percentage reading. Clear even
         // after restart or with the charging event (or notifications) turned off.
         if (status.Charging || status.Full || status.Level == 100)

@@ -402,7 +402,7 @@
     "settings.project": "Page GitHub",
     "settings.providers": "Familles d\u2019appareils prises en charge",
     "settings.providers_hint": "Les familles d\u00e9sactiv\u00e9es ne sont ni ouvertes ni interrog\u00e9es.",
-    "settings.quiet_hint": "Interroger les appareils au plus toutes les 5 minutes et reporter les mises \u00e0 jour. Les rappels sonores restent actifs.",
+    "settings.quiet_hint": "Interroger les appareils moins souvent, sauf quand la batterie approche du niveau faible ou critique. Les mises \u00e0 jour sont report\u00e9es. Les rappels sonores restent actifs.",
     "settings.quit": "Quitter HaloBattery",
     "settings.rename": "Nom de l\u2019appareil",
     "settings.reset": "R\u00e9initialiser",

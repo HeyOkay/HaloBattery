@@ -402,7 +402,7 @@
     "settings.project": "GitHub page",
     "settings.providers": "Supported device families",
     "settings.providers_hint": "Disabled families are not opened or queried.",
-    "settings.quiet_hint": "Check devices at most once every 5 minutes and delay updates. Sound reminders stay on.",
+    "settings.quiet_hint": "Check devices less often except near low or critical battery levels. Updates are delayed. Sound reminders stay on.",
     "settings.quit": "Exit HaloBattery",
     "settings.rename": "Device name",
     "settings.reset": "Reset",

@@ -408,7 +408,7 @@
     "settings.project": "Strona na GitHubie",
     "settings.providers": "Obs\u0142ugiwane rodziny urz\u0105dze\u0144",
     "settings.providers_hint": "Wy\u0142\u0105czone rodziny nie s\u0105 otwierane ani odpytywane.",
-    "settings.quiet_hint": "Sprawdzaj urz\u0105dzenia najwy\u017cej raz na 5 minut i od\u0142\u00f3\u017c aktualizacje. Przypomnienia d\u017awi\u0119kowe pozostaj\u0105 aktywne.",
+    "settings.quiet_hint": "Sprawdzaj urz\u0105dzenia rzadziej, chyba \u017ce poziom baterii zbli\u017ca si\u0119 do niskiego lub krytycznego. Aktualizacje s\u0105 odk\u0142adane. Przypomnienia d\u017awi\u0119kowe pozostaj\u0105 aktywne.",
     "settings.quit": "Zako\u0144cz HaloBattery",
     "settings.rename": "Nazwa urz\u0105dzenia",
     "settings.reset": "Resetuj",

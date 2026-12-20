@@ -402,7 +402,7 @@
     "settings.project": "P\u00e1gina de GitHub",
     "settings.providers": "Familias de dispositivos compatibles",
     "settings.providers_hint": "Las familias desactivadas no se abren ni se consultan.",
-    "settings.quiet_hint": "Consultar los dispositivos como m\u00e1ximo cada 5 minutos y aplazar las actualizaciones. Los recordatorios sonoros siguen activos.",
+    "settings.quiet_hint": "Consultar los dispositivos con menos frecuencia, salvo cuando la bater\u00eda se acerque al nivel bajo o cr\u00edtico. Se aplazan las actualizaciones. Los recordatorios sonoros siguen activos.",
     "settings.quit": "Salir de HaloBattery",
     "settings.rename": "Nombre del dispositivo",
     "settings.reset": "Restablecer",

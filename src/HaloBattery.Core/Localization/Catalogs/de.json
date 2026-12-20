@@ -402,7 +402,7 @@
     "settings.project": "GitHub-Seite",
     "settings.providers": "Unterst\u00fctzte Ger\u00e4tefamilien",
     "settings.providers_hint": "Deaktivierte Ger\u00e4tefamilien werden weder ge\u00f6ffnet noch abgefragt.",
-    "settings.quiet_hint": "Ger\u00e4te h\u00f6chstens alle 5 Minuten abfragen und Updates verschieben. Tonerinnerungen bleiben aktiv.",
+    "settings.quiet_hint": "Ger\u00e4te seltener abfragen, au\u00dfer nahe den Warnschwellen f\u00fcr niedrigen oder kritischen Akkustand. Updates werden verschoben. Tonerinnerungen bleiben aktiv.",
     "settings.quit": "HaloBattery beenden",
     "settings.rename": "Ger\u00e4tename",
     "settings.reset": "Zur\u00fccksetzen",

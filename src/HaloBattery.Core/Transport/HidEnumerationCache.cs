@@ -87,6 +87,7 @@ public sealed class HidEnumerationCache(IHidTransport? inner = null, IHidPresenc
     /// parallel (see the note at the top of this class).</summary>
     public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
     {
+        HidPollInterest.Record(vendorId, productId);
         long ticket = Interlocked.Increment(ref tickets);
         HashSet<string>? key = null;
         HidDeviceInfo[]? cachedDevices = null;
