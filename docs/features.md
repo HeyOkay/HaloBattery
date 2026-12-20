@@ -198,7 +198,9 @@ Source runs open the release page instead. A built copy in a folder it cannot
 write to, or awaiting recovery, reports the problem in the app; its manual
 **Download** action opens the release page. From version 1.14.0 or older, update by
 hand: tray menu > **Exit**, then replace the folder; **Start with Windows** follows
-the new copy. If you used the old single-file `HaloBattery.exe`, delete it.
+the new copy. If you used the old single-file `HaloBattery.exe`, delete it before
+you start the new copy: the startup entry is moved only once the program it names
+is gone.
 
 Before replacing files, the updater saves `.halobattery-update.json` beside the
 executable. Startup removes only that transaction’s `.old` backups after it

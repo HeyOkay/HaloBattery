@@ -131,6 +131,38 @@ public sealed class AutostartTests
         Assert.EndsWith("--some-future-option", store.Values[WindowsAutostart.AppName]);
         Assert.Single(store.Changes); // Only the initial enable.
     }
+    [Fact]
+    public void RepointingAStaleEntryKeepsTheArgumentsThatFollowedItsProgram()
+    {
+        // A moved copy that was registered with --profile-dir must not start the default profile.
+        var store = new Store(); store.Values[WindowsAutostart.AppName] = "\"D:\\HB\\HaloBattery.exe\"   --profile-dir \"D:\\p q\"  ";
+        var start = new WindowsAutostart(store, @"E:\Tools\HB\HaloBattery.exe", [], fileExists: _ => false);
+        Assert.True(start.RefreshEnabled());
+        Assert.Equal("\"E:\\Tools\\HB\\HaloBattery.exe\" --profile-dir \"D:\\p q\"", store.Values[WindowsAutostart.AppName]);
+        Assert.False(start.RefreshEnabled()); // It now names this program: nothing more to do.
+        Assert.Single(store.Changes);
+    }
+    [Theory]
+    [InlineData(@"C:\Program Files\HB\HaloBattery.exe")]
+    [InlineData(@"C:\Program Files\HB\HaloBattery.exe --profile-dir D:\p")]
+    [InlineData("chosen --option")]
+    public void UnquotedEntryWithASpaceIsAmbiguousAndIsLeftAlone(string command)
+    {
+        // Windows can still start such a value as one path with spaces; its first token proves nothing.
+        var store = new Store(); store.Values[WindowsAutostart.AppName] = command;
+        var start = new WindowsAutostart(store, @"E:\Tools\HB\HaloBattery.exe", [], fileExists: _ => false);
+        Assert.False(start.RefreshEnabled()); Assert.Null(start.RepairAtStartup());
+        Assert.Equal(command, store.Values[WindowsAutostart.AppName]);
+        Assert.Empty(store.Changes);
+    }
+    [Theory]
+    [InlineData("\"D:\\HB\\HaloBattery.exe\" --a \"b c\"", "--a \"b c\"")]
+    [InlineData("\"D:\\HB\\HaloBattery.exe\"", "")]
+    [InlineData(@"D:\HB\HaloBattery.exe --flag", "")]
+    [InlineData("\"D:\\HB\\unterminated", "")]
+    [InlineData("  ", "")]
+    public void RegisteredArgumentsAreTheTextAfterAQuotedProgram(string command, string expected) =>
+        Assert.Equal(expected, WindowsAutostart.RegisteredArguments(command));
     [Theory]
     [InlineData("\"D:\\HB\\HaloBattery.exe\"", @"D:\HB\HaloBattery.exe")]
     [InlineData("  \"D:\\My Apps\\HB\\HaloBattery.exe\" --profile-dir \"D:\\p q\"  ", @"D:\My Apps\HB\HaloBattery.exe")]
@@ -211,9 +243,11 @@ public sealed class AutostartTests
         // Call order and the log sink are the only facts not reachable through TrayStartupRepair.
         string source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "HaloBattery.Tray", "Shell", "TrayApplication.cs"));
         int migrate = source.IndexOf("TrayStartupRepair.MigrateSettings(", StringComparison.Ordinal);
+        // Read after the migration: a migrated profile counts as existing for What's New.
+        int existed = source.IndexOf("profileConfigExisted = File.Exists(", StringComparison.Ordinal);
         int load = source.IndexOf("configStore.Load(", StringComparison.Ordinal);
         int repair = source.IndexOf("TrayStartupRepair.RepairAutostart(", StringComparison.Ordinal);
-        Assert.True(migrate >= 0 && migrate < load && load < repair);
+        Assert.True(migrate >= 0 && migrate < existed && existed < load && load < repair);
         foreach (int call in new[] { migrate, repair })
             Assert.Contains("LogInfo(\"startup \"", source[call..source.IndexOf('\n', call)], StringComparison.Ordinal);
     }

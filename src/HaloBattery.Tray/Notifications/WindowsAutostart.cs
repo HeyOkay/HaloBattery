@@ -124,12 +124,30 @@ public sealed class WindowsAutostart
         {
             string? existing = store.Read(AppName);
             if (existing is null || string.Equals(existing.Trim(), command, StringComparison.OrdinalIgnoreCase)) return false;
-            string registered = RegisteredExecutable(existing);
+            string text = existing.Trim();
+            // An unquoted value with a space is ambiguous: Windows can still start it as one path
+            // ("C:\Program Files\...\HaloBattery.exe"), so its first token proves nothing. Nothing
+            // this application writes is unquoted; leave a hand-edited entry alone.
+            if (text.Length != 0 && text[0] != '"' && text.Contains(' ')) return false;
+            string registered = RegisteredExecutable(text);
             if (registered.Length != 0 && (string.Equals(registered, executablePath, StringComparison.OrdinalIgnoreCase) || fileExists(registered)))
                 return false;
-            return SetEnabled(true);
+            // Repoint the program and keep whatever followed it (a --profile-dir, for instance).
+            string arguments = RegisteredArguments(text);
+            if (arguments.Length == 0) return SetEnabled(true);
+            store.Write(AppName, "\"" + executablePath + "\" " + arguments);
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
+    }
+    /// <summary>The text after a quoted program token, trimmed. Empty when there is none or the
+    /// value does not start with a terminated quote.</summary>
+    internal static string RegisteredArguments(string command)
+    {
+        string text = command.Trim();
+        if (text.Length == 0 || text[0] != '"') return "";
+        int close = text.IndexOf('"', 1);
+        return close < 0 ? "" : text[(close + 1)..].Trim();
     }
     /// <summary>The program a Run value starts: the first quoted token, else the text up to the
     /// first space, with environment variables expanded. Empty when it is not a usable path.</summary>
