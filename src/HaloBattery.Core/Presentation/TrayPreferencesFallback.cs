@@ -61,6 +61,7 @@ public static class TrayPreferencesFallback
             Toggle("percent_in_icon", "preferences.percent", false),
             Choices("filled_icons", "preferences.icon_style", [new(false, T("icon_style.outline")), new(true, T("icon_style.filled"))], Flag("filled_icons", false)),
             Toggle("animation", "preferences.animation", true),
+            Toggle("separate_tray_icons", "preferences.separate_tray_icons", false),
             Choices("icon_theme", "preferences.theme", SettingsParityCatalog.IconThemes(loc, language, Text("icon_theme", "auto")).Take(3), Text("icon_theme", "auto")),
             // No colour picker in the native menu: "Custom" uses the saved colour (or the starting colour).
             Choices(Rendering.RingColorSettings.ModeKey, "preferences.ring_color", SettingsParityCatalog.RingColors(loc, language), Rendering.RingColorSettings.Mode(config)) with { DividerAfter = true },

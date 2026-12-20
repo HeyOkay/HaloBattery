@@ -109,6 +109,15 @@ public static partial class DiagnosticsReport
         lines.Add("=== Icon colour ===");
         lines.Add($"mode: {(c.Settings.ContainsKey("icon_theme") ? PythonValue(c.Settings["icon_theme"]) : "auto")}, icons drawn for a {(c.LightTaskbar ? "light" : "dark")} bar");
         lines.Add("ring colour: " + HaloBattery.Core.Rendering.RingColorSettings.Describe(c.Settings, c.WindowsAccent));
+        // #447: which Windows tray preference each icon is stored under ("they all went to the hidden
+        // area", "they still move together"). The UID is the one in HKCU\Control Panel\NotifyIconSettings.
+        bool separateIcons = Truthy(c.Settings["separate_tray_icons"]);
+        // Widget mode registers only the application icon, under the shared UID, whatever the setting says.
+        bool widgetMode = c.Settings["display_mode"] is JsonValue display && display.TryGetValue<string>(out string? mode) && mode == "widget";
+        lines.Add("tray icons: " + (separateIcons ? "separate Windows preference per device" + (widgetMode ? " (not used in widget mode)" : "")
+            : $"shared Windows preference (UID 0x{HaloBattery.Core.Presentation.TrayIconIdentity.SharedUid:X4})"));
+        if (separateIcons && !widgetMode)
+            lines.AddRange(c.Results.Select(s => $"  [{s.Key}] UID 0x{HaloBattery.Core.Presentation.TrayIconIdentity.DeviceUid(s.Key):X4}"));
         lines.Add("window events: " + (c.WindowEvents is null ? "not used" : $"{(c.WindowEvents.Running ? "on" : "unavailable")}, {c.WindowEvents.Count} received"));
         try
         {

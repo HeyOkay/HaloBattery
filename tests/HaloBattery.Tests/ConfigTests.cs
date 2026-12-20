@@ -29,7 +29,7 @@ public sealed class ConfigTests : IDisposable
     public void DefaultsAreCompleteValidAndOwnTheirMutableMaps()
     {
         var first = ConfigStore.CreateDefaults();
-        Assert.Equal(30, first.Count);
+        Assert.Equal(31, first.Count);
         Assert.True(first["update_check"]!.GetValue<bool>());
         Assert.False(first["update_auto"]!.GetValue<bool>());
         foreach (var item in first)

@@ -125,6 +125,7 @@ public sealed partial class TrayApplication
         if (key == "update_check" && value is JsonValue flag && flag.TryGetValue<bool>(out bool check) && check) next["update_last"] = 0;
         CommitSettings(next);
         if (key == "quiet_fullscreen") pollingSettings.Configure(config);
+        if (key == "separate_tray_icons") icons.SetSeparateIdentities(Flag("separate_tray_icons"));
         if (key == "playstation_full_mode" && playStationProvider is not null) playStationProvider.SwitchBluetooth = Flag("playstation_full_mode");
         if (key == "interval") polling.SetInterval(TimeSpan.FromSeconds(Integer("interval", ConfigStore.DefaultPollIntervalSeconds)));
         if (key == "bluetooth")

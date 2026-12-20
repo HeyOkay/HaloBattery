@@ -164,7 +164,7 @@ public sealed partial class TrayApplication : IDisposable
         public IHidDevice OpenPath(byte[] path) => throw new NotSupportedException();
     }
 
-    private const string PlaceholderKey = "halobattery:idle";
+    private const string PlaceholderKey = TrayShellIdentity.ApplicationKey;
     private readonly TrayOptions options;
     private readonly AppPaths paths;
     private readonly ConfigStore configStore;
@@ -343,7 +343,7 @@ public sealed partial class TrayApplication : IDisposable
             presentation.Dispatch, ApplyMonitoredTheme, error => presentation.Dispatch(() => { if (!disposed) Log(error); }));
         lightTaskbar = DetectTheme();
         icons = new(options.Verbose);
-        try { presentation.BindDispatchOwner(icons.TryInvokeUiEnqueue); }
+        try { icons.SetSeparateIdentities(Flag("separate_tray_icons")); presentation.BindDispatchOwner(icons.TryInvokeUiEnqueue); }
         catch { icons.Dispose(); throw; }
         lifecyclePolicy = new(window.TaskbarCreated);
         shellRecovery = new(ReadTaskbarMetrics, RestoreShell, Log);
@@ -573,7 +573,7 @@ public sealed partial class TrayApplication : IDisposable
                     animatedStates[status.Key] = state;
                     var frames = selectedAsset is not null ? selectedIcons.Frames(state,selectedAsset) : new SafeHIcon[IconRenderer.ChargingFrames];
                     if(selectedAsset is null)for (int i = 0; i < frames.Length; i++) frames[i] = animation.GetHIconAt(state, i);
-                    if (icons.UpdateAnimated(status.Key, tooltip, frames)) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
+                    if (icons.UpdateAnimated(status.Key, tooltip, frames, DisplayName(status))) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
                     else rendered.Remove(status.Key);
                 }
                 else
@@ -581,7 +581,7 @@ public sealed partial class TrayApplication : IDisposable
                     animatedStates.Remove(status.Key);
                     Interlocked.Increment(ref Diagnostics.TrayRuntimeMetrics.StaticIconRenders);
                     using var icon = selectedAsset is null ? renderer.RenderHIcon(renderOptions) : selectedIcons.Render(renderOptions,selectedAsset);
-                    if (icons.UpdateStatic(status.Key, tooltip, icon)) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
+                    if (icons.UpdateStatic(status.Key, tooltip, icon, DisplayName(status))) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
                     else rendered.Remove(status.Key);
                 }
             }
@@ -717,7 +717,9 @@ public sealed partial class TrayApplication : IDisposable
     private static extern bool NativePostMessage(nint hwnd,uint message,nuint wparam,nint lparam);
     private unsafe TrayAnchor? IconRectangle(TrayEntry entry)
     {
-        var identity=new Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER {cbSize=(uint)sizeof(Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER),hWnd=icons.GetIconOwner(entry.Key),uID=TrayShellIdentity.SharedUid};
+        // One read: hWnd and uID must describe the same registration.
+        var (owner,uid)=icons.GetIconIdentity(entry.Key);
+        var identity=new Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER {cbSize=(uint)sizeof(Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER),hWnd=owner,uID=uid};
         int hr=PInvoke.Shell_NotifyIconGetRect(in identity,out var rectangle).Value;
         string source="hwnd+uid";
         if(hr>=0&&rectangle.right>rectangle.left&&rectangle.bottom>rectangle.top) {
