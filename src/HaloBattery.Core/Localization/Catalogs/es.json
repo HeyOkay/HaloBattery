@@ -370,7 +370,7 @@
     "settings.providers": "Familias de dispositivos compatibles",
     "settings.providers_hint": "Las familias desactivadas no se abren ni se consultan.",
     "settings.quiet_hint": "Posponer las alertas visuales durante las aplicaciones a pantalla completa y consultar como m\u00e1ximo cada 5 minutos. Los recordatorios sonoros siguen activos.",
-    "settings.separate_tray_icons_hint": "Windows recuerda el orden y la visibilidad de cada icono de dispositivo por separado. Un icono nuevo puede aparecer primero entre los iconos ocultos. Arr\u00e1stralo una vez a la barra de tareas.",
+    "settings.separate_tray_icons_hint": "Windows recuerda el orden y la visibilidad de cada icono de dispositivo por separado. Un icono nuevo puede aparecer primero entre los iconos ocultos. Arr\u00e1stralo una vez a la barra de tareas. Un dispositivo en otro puerto USB, o conectado por cable en lugar de por su receptor, cuenta como un icono nuevo.",
     "settings.quit": "Salir de HaloBattery",
     "settings.rename": "Nombre del dispositivo",
     "settings.reset": "Restablecer",

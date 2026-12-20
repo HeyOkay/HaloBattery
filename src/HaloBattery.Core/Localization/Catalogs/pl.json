@@ -376,7 +376,7 @@
     "settings.providers": "Obs\u0142ugiwane rodziny urz\u0105dze\u0144",
     "settings.providers_hint": "Wy\u0142\u0105czone rodziny nie s\u0105 otwierane ani odpytywane.",
     "settings.quiet_hint": "Wstrzymaj alerty wizualne w aplikacjach pe\u0142noekranowych i odpytywanie nie cz\u0119\u015bciej ni\u017c co 5 minut. Przypomnienia d\u017awi\u0119kowe pozostaj\u0105 w\u0142\u0105czone.",
-    "settings.separate_tray_icons_hint": "Windows zapami\u0119tuje kolejno\u015b\u0107 i widoczno\u015b\u0107 ikony ka\u017cdego urz\u0105dzenia osobno. Nowa ikona mo\u017ce pocz\u0105tkowo trafi\u0107 do ukrytych ikon. Przeci\u0105gnij j\u0105 raz na pasek zada\u0144.",
+    "settings.separate_tray_icons_hint": "Windows zapami\u0119tuje kolejno\u015b\u0107 i widoczno\u015b\u0107 ikony ka\u017cdego urz\u0105dzenia osobno. Nowa ikona mo\u017ce pocz\u0105tkowo trafi\u0107 do ukrytych ikon. Przeci\u0105gnij j\u0105 raz na pasek zada\u0144. Urz\u0105dzenie pod\u0142\u0105czone do innego portu USB albo kablem zamiast przez odbiornik liczy si\u0119 jako nowa ikona.",
     "settings.quit": "Zako\u0144cz HaloBattery",
     "settings.rename": "Nazwa urz\u0105dzenia",
     "settings.reset": "Resetuj",

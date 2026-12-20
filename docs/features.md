@@ -65,19 +65,22 @@ does not work on your PC, set `"fluent_menu": false` in
 
 ## Windows tray visibility
 
-All device icons share one Windows visibility preference per executable path.
+By default, all device icons share one Windows visibility preference per executable path.
 Use the HaloBattery switch under **Taskbar → Other system tray icons** to choose
 the taskbar or hidden-icons flyout for the whole application. Per-device hiding
 remains available on the Devices page in HaloBattery.
 
 Because the icons share that one preference, Windows also moves them together
-when you drag one. Turn on **Settings > Icons > Separate tray icons** (tray
+when you drag one. Turn on **Settings > Appearance > Separate tray icons** (tray
 display mode) to give each device its own Windows preference instead. Windows
 then remembers the position and visibility of each device icon on its own and
 lists each device under **Other system tray icons** by its own name. A device
 icon that Windows has not seen before starts wherever Windows places a new icon,
-usually the hidden-icons flyout: drag it onto the taskbar once. The no-devices
-icon and the application icon shown in widget mode keep the shared entry.
+usually the hidden-icons flyout: drag it onto the taskbar once. A device on
+another USB port, or on its cable instead of its receiver, counts as a new icon,
+and the entries Windows has recorded stay in its list after the setting is turned
+off. The no-devices icon and the application icon shown in widget mode keep the
+shared entry.
 
 The packaged app migrates its old per-device Windows records after creating the
 shared entry. It backs up removed values to `tray-history-backup-*.json` in the

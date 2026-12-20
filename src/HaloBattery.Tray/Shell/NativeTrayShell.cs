@@ -38,6 +38,8 @@ internal sealed unsafe partial class NativeTrayShell : ITrayShellApi, IDisposabl
 
     internal HWND GetIconOwner(uint logicalId) => owners.TryGetValue(logicalId, out var owner)
         ? owner.Window.Handle : default;
+    internal (HWND Window, uint Uid) GetIconIdentity(uint logicalId) => owners.TryGetValue(logicalId, out var owner)
+        ? (owner.Window.Handle, owner.Uid) : default;
 
     private Owner CreateOwner(TrayEntry entry)
     {
@@ -126,14 +128,22 @@ internal sealed unsafe partial class NativeTrayShell : ITrayShellApi, IDisposabl
                 owner.PendingRestore = false;
             }
             var branded = data;
-            // The branded snapshot is what Windows lists for the one shared preference. A device
-            // with its own preference is listed by its own icon and name instead.
+            // Windows keeps the icon and tooltip of the first ADD as the entry it lists in Settings.
+            // The one shared preference is listed as the application. A device with its own
+            // preference is listed by its own icon and its name alone: a tooltip with a reading
+            // ("Mouse: 72%") would stay there long after that reading was true.
             bool ownIdentity = owner.Uid != TrayShellIdentity.SharedUid;
-            nint brand = ownIdentity ? 0 : GetBrandIcon();
-            if (brand != 0) branded.hIcon = new(brand);
-            if (!ownIdentity) Copy(TrayShellIdentity.ApplicationTooltip, branded.szTip.AsSpan());
+            bool restore = true;
+            if (!ownIdentity)
+            {
+                nint brand = GetBrandIcon();
+                if (brand != 0) branded.hIcon = new(brand);
+                Copy(TrayShellIdentity.ApplicationTooltip, branded.szTip.AsSpan());
+            }
+            else if (entry.Label.Length != 0 && entry.Label != entry.Tooltip) Copy(entry.Label, branded.szTip.AsSpan());
+            else restore = false; // Already the exact device HICON and tooltip.
             success = Send(0, in branded);
-            if (success && !ownIdentity)
+            if (success && restore)
             {
                 owner.PendingRestore = true;
                 success = Send(1, in data); // Immediately restore the exact device HICON and tooltip.

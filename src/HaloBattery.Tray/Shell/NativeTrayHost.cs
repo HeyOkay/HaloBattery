@@ -102,6 +102,10 @@ internal sealed unsafe class NativeTrayHost : IDisposable
         shell is NativeTrayShell native ? native.GetIconOwner(logicalId) : Handle);
     internal HWND GetIconOwner(string key) => Invoke(() => FindKey(key) is { } entry
         ? shell is NativeTrayShell native ? native.GetIconOwner(entry.Id) : Handle : default);
+    /// <summary>The exact hWnd + uID pair the Shell knows this icon by. Shell_NotifyIconGetRect and
+    /// any other lookup must use both: in separate mode the UID is the device's own.</summary>
+    internal (HWND Window, uint Uid) GetIconIdentity(string key) => Invoke(() => FindKey(key) is not { } entry ? default :
+        shell is NativeTrayShell native ? native.GetIconIdentity(entry.Id) : (Handle, TrayShellIdentity.SharedUid));
     internal nint GetIconOwnerHandle(uint logicalId) => (nint)GetIconOwner(logicalId).Value;
     internal nint GetIconOwnerHandle(string key) => (nint)GetIconOwner(key).Value;
     internal NativeTrayFrameStats FrameStats => Invoke(SnapshotStats);
@@ -158,15 +162,15 @@ internal sealed unsafe class NativeTrayHost : IDisposable
         return Install(key, TrayShellIdentity.ApplicationTooltip, IconLease.Copy(logo), animated: false);
     });
 
-    internal bool UpdateStatic(string key, string tooltip, SafeHIcon icon) =>
-        Invoke(() => Install(key, tooltip, IconLease.Acquire([icon]), animated: false));
+    internal bool UpdateStatic(string key, string tooltip, SafeHIcon icon, string label = "") =>
+        Invoke(() => Install(key, tooltip, IconLease.Acquire([icon]), animated: false, label));
 
-    internal bool UpdateAnimated(string key, string tooltip, SafeHIcon[] warmedFrames)
+    internal bool UpdateAnimated(string key, string tooltip, SafeHIcon[] warmedFrames, string label = "")
     {
         ArgumentNullException.ThrowIfNull(warmedFrames);
         if (warmedFrames.Length != IconRenderer.ChargingFrames)
             throw new ArgumentException("A complete warmed charging cycle is required.", nameof(warmedFrames));
-        return Invoke(() => Install(key, tooltip, IconLease.Acquire(warmedFrames), animated: true));
+        return Invoke(() => Install(key, tooltip, IconLease.Acquire(warmedFrames), animated: true, label));
     }
 
     // Compatibility for callers which have only a borrowed raw handle. Prefer
@@ -396,13 +400,13 @@ internal sealed unsafe class NativeTrayHost : IDisposable
         return new(metrics.Window, metrics.Monitor, metrics.Dpi, metrics.Pixels, system != 0, app != 0);
     }
 
-    private bool Install(string key, string tooltip, IconLease lease, bool animated)
+    private bool Install(string key, string tooltip, IconLease lease, bool animated, string label = "")
     {
         bool installed = false;
         try
         {
             int first = animated ? CurrentFrame() : 0;
-            bool registered = icons!.Update(key, tooltip, lease.Handles[first]);
+            bool registered = icons!.Update(key, tooltip, lease.Handles[first], label);
             TrayEntry entry = FindKey(key) ?? throw new InvalidOperationException("Shell desired entry was not retained.");
             var next = new Player(key, entry, lease, animated, registered, registered ? first : -1);
             states.TryGetValue(key, out var previous);

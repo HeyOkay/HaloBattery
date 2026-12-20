@@ -370,7 +370,7 @@
     "settings.providers": "Unterst\u00fctzte Ger\u00e4tefamilien",
     "settings.providers_hint": "Deaktivierte Ger\u00e4tefamilien werden weder ge\u00f6ffnet noch abgefragt.",
     "settings.quiet_hint": "Visuelle Warnungen in Apps im Vollbildmodus zur\u00fcckhalten und h\u00f6chstens alle 5 Minuten abfragen. Tonerinnerungen bleiben aktiv.",
-    "settings.separate_tray_icons_hint": "Windows merkt sich Reihenfolge und Sichtbarkeit jedes Ger\u00e4tesymbols einzeln. Ein neues Symbol kann zun\u00e4chst bei den ausgeblendeten Symbolen erscheinen. Ziehen Sie es einmal auf die Taskleiste.",
+    "settings.separate_tray_icons_hint": "Windows merkt sich Reihenfolge und Sichtbarkeit jedes Ger\u00e4tesymbols einzeln. Ein neues Symbol kann zun\u00e4chst bei den ausgeblendeten Symbolen erscheinen. Ziehen Sie es einmal auf die Taskleiste. Ein Ger\u00e4t an einem anderen USB-Anschluss oder am Kabel statt am Empf\u00e4nger z\u00e4hlt als neues Symbol.",
     "settings.quit": "HaloBattery beenden",
     "settings.rename": "Ger\u00e4tename",
     "settings.reset": "Zur\u00fccksetzen",

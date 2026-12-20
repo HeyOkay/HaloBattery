@@ -10,7 +10,7 @@ public sealed class DiagnosticsTests
     [Fact]
     public void EmptyFallbackSnapshotRetainsExactSectionsAndTechnicalEnglish()
     {
-        // #590 adds the "ring colour:" line to the Icon colour section on purpose.
+        // #590 adds the "ring colour:" line to the Icon colour section on purpose; #447 the "tray icons:" line.
         var report = DiagnosticsReport.Generate(new DiagnosticsContext
         {
             Version = "2.0.0",
@@ -37,6 +37,7 @@ status file: off
 === Icon colour ===
 mode: auto, icons drawn for a dark bar
 ring colour: default
+tray icons: shared Windows preference (UID 0x4D10)
 window events: not used
 
 === Protocol details ===
@@ -106,6 +107,24 @@ PlayStation full mode over Bluetooth: off (listen only)
             HidBackendError = "unavailable"
         }));
         Assert.Equal(["hid.enumerate: gone"], DiagnosticsReport.DumpHid(new DiagnosticsContext { HidEnumerationError = "gone" }));
+    }
+
+    [Fact]
+    public void SeparateTrayIconsNameEachDevicesWindowsPreferenceUid()
+    {
+        string Report(JsonObject settings) => DiagnosticsReport.Generate(new DiagnosticsContext
+        {
+            Settings = settings,
+            Results = [new("demo:mouse", "Demo mouse", 72), new("demo:keyboard", "Demo keyboard", 46)]
+        });
+        string separate = Report(new JsonObject { ["separate_tray_icons"] = true });
+        Assert.Contains("ring colour: default\ntray icons: separate Windows preference per device\n  [demo:mouse] UID 0xBBBA\n  [demo:keyboard] UID 0xBE97\nwindow events:", separate);
+        foreach (var settings in new[] { new JsonObject(), new JsonObject { ["separate_tray_icons"] = false }, new JsonObject { ["separate_tray_icons"] = null } })
+        {
+            string shared = Report(settings);
+            Assert.Contains("tray icons: shared Windows preference (UID 0x4D10)\nwindow events:", shared);
+            Assert.DoesNotContain("] UID 0x", shared);
+        }
     }
 
     [Fact]

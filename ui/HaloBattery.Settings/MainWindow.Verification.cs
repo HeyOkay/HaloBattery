@@ -383,6 +383,8 @@ public sealed partial class MainWindow
                 IsParityControlVisible(fallback), ContentMode == "percent");
         }
         CheckSharedAppearance("widget");
+        var separateInWidget = Find<SettingToggle>(T("preferences.separate_tray_icons"));
+        Check("widget hides separate tray icons", !IsParityControlVisible(separateInWidget), IsParityControlVisible(separateInWidget), false);
         Check("widget shows layout controls", IsParityControlVisible(widgetSize) && IsParityControlVisible(widgetDisplay) &&
             IsParityControlVisible(widgetAnimation), IsParityControlVisible(widgetSize), true);
         Check("default widget size", Selected(widgetSize) == "medium", Selected(widgetSize), "medium");
@@ -406,6 +408,13 @@ public sealed partial class MainWindow
         saved.Settings["display_mode"] = SettingsJson.Element("tray");
         ApplyState(saved);
         CheckSharedAppearance("tray");
+        var separateIcons = Find<SettingToggle>(T("preferences.separate_tray_icons"));
+        Check("tray shows separate tray icons", IsParityControlVisible(separateIcons), IsParityControlVisible(separateIcons), true);
+        ToggleSize("separate tray icons", separateIcons);
+        var separateValue = separateIcons.IsChecked != true;
+        before = Bridge.FixtureCommands.Count;
+        separateIcons.IsChecked = separateValue;
+        Command("setGlobal", before, new { key = "separate_tray_icons", value = separateValue });
         Check("tray hides widget layout controls", !IsParityControlVisible(widgetSize) && !IsParityControlVisible(widgetDisplay) &&
             !IsParityControlVisible(widgetAnimation), IsParityControlVisible(widgetSize), false);
 

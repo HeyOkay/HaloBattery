@@ -370,7 +370,7 @@
     "settings.providers": "Supported device families",
     "settings.providers_hint": "Disabled families are not opened or queried.",
     "settings.quiet_hint": "Hold visual alerts during full-screen apps and poll no more often than every 5 minutes. Sound reminders remain enabled.",
-    "settings.separate_tray_icons_hint": "Windows remembers the order and visibility of each device icon on its own. A new icon can start among the hidden icons. Drag it onto the taskbar once.",
+    "settings.separate_tray_icons_hint": "Windows remembers the order and visibility of each device icon on its own. A new icon can start among the hidden icons. Drag it onto the taskbar once. A device on another USB port, or on its cable instead of its receiver, counts as a new icon.",
     "settings.quit": "Exit HaloBattery",
     "settings.rename": "Device name",
     "settings.reset": "Reset",

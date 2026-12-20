@@ -4,7 +4,9 @@ using System.Text;
 namespace HaloBattery.Tray.Shell;
 
 internal enum TrayOperation { Add, Modify, Image, Delete, SetVersion }
-internal sealed record TrayEntry(uint Id, Guid Guid, string Key, string Tooltip);
+/// <summary>Label: the device's name alone, with no reading. Windows keeps the tooltip of an
+/// icon's first ADD as its name in Settings, so a separately registered device adds with this.</summary>
+internal sealed record TrayEntry(uint Id, Guid Guid, string Key, string Tooltip, string Label = "");
 internal interface ITrayShellApi
 {
     bool Notify(TrayOperation operation, TrayEntry entry, nint icon = 0, string title = "", string body = "");
@@ -21,7 +23,7 @@ internal sealed class TrayIconManager(ITrayShellApi shell) : IDisposable
     public int RegisteredCount => registered.Count;
     public IReadOnlyCollection<TrayEntry> Entries => entries.Values;
     public TrayEntry? Find(uint id) => entries.Values.FirstOrDefault(e => e.Id == id);
-    public bool Update(string key, string tooltip, nint icon)
+    public bool Update(string key, string tooltip, nint icon, string label = "")
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (icon == 0) throw new ArgumentException("An owned, live HICON is required.", nameof(icon));
@@ -32,7 +34,8 @@ internal sealed class TrayIconManager(ITrayShellApi shell) : IDisposable
             entry = new(nextId++, StableGuid(key), key, "");
             entries.Add(key, entry);
         }
-        entry = entry with { Tooltip = TruncateTooltip(tooltip) };
+        // An update without a label (recovery, image fallback) keeps the one already known.
+        entry = entry with { Tooltip = TruncateTooltip(tooltip), Label = label.Length == 0 ? entry.Label : TruncateTooltip(label) };
         entries[key] = entry; // Desired state survives failed native operations.
         bool adding = !registered.Contains(key);
         if (!shell.Notify(adding ? TrayOperation.Add : TrayOperation.Modify, entry, icon))

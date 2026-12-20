@@ -120,6 +120,13 @@ public sealed class NativeTrayIdentityTests
         Assert.Equal(TrayShellIdentity.ApplicationTooltip, app[0].Tooltip);
         Assert.All(calls, c => { Assert.Equal(Guid.Empty, c.Guid); Assert.False(c.Flags.HasFlag(NOTIFY_ICON_DATA_FLAGS.NIF_GUID)); });
 
+        // Shell_NotifyIconGetRect finds an icon by hWnd + uID: the flyout and the context menu
+        // anchor on that pair, so it must be the UID the icon is registered under.
+        Assert.Equal(((Windows.Win32.Foundation.HWND)mouse, TrayShellIdentity.DeviceUid("mouse")), host.GetIconIdentity("mouse"));
+        Assert.Equal(((Windows.Win32.Foundation.HWND)headset, TrayShellIdentity.DeviceUid("headset")), host.GetIconIdentity("headset"));
+        Assert.Equal(((Windows.Win32.Foundation.HWND)application, TrayShellIdentity.SharedUid), host.GetIconIdentity(TrayShellIdentity.ApplicationKey));
+        Assert.Equal(default, host.GetIconIdentity("missing"));
+
         var callbacks = new ConcurrentQueue<uint>();
         host.Message += (message, _, packed) =>
         { if (message == TrayWindow.CallbackMessage) callbacks.Enqueue((uint)(nuint)packed >> 16); };
@@ -128,6 +135,81 @@ public sealed class NativeTrayIdentityTests
         Assert.Empty(callbacks); // Only the UID this owner registered is its click.
         SendMessageW(mouse, TrayWindow.CallbackMessage, 0, (nint)((TrayShellIdentity.DeviceUid("mouse") << 16) | 0x0202));
         Assert.Equal(host.Entries.Single(e => e.Key == "mouse").Id, Assert.Single(callbacks));
+    }
+
+    [Fact]
+    public void SeparateDeviceIsFirstAddedUnderItsNameAloneAndThenShowsItsRealTooltip()
+    {
+        // Windows keeps the first ADD's tooltip as the entry's name in Settings. A reading in it
+        // ("Mouse: 72%") would stay there long after it was true.
+        var shell = new Shell(); using var renderer = new IconRenderer();
+        using var icon = renderer.RenderHIcon(new(72, Size:20));
+        using var host = new NativeTrayHost(testNativeShellFactory:shell.Create);
+        host.SetSeparateIdentities(true);
+        Assert.True(host.UpdateStatic("mouse", "MX Master 3S: 72%", icon, "MX Master 3S"));
+        var calls = shell.Calls.ToArray();
+        Assert.Equal(new[] { 0u, 1u, 4u }, calls.Select(c => c.Command));
+        Assert.Equal("MX Master 3S", calls[0].Tooltip);
+        Assert.Equal(icon.DangerousGetHandle(), calls[0].Icon); // Its own icon, not the brand.
+        Assert.Equal("MX Master 3S: 72%", calls[1].Tooltip);
+        Assert.All(calls, c => Assert.Equal(TrayShellIdentity.DeviceUid("mouse"), c.Uid));
+        Assert.Equal(0, shell.BrandLoads);
+        // A later reading is an ordinary MODIFY with the real tooltip.
+        shell.Calls.Clear();
+        Assert.True(host.UpdateStatic("mouse", "MX Master 3S: 71%", icon, "MX Master 3S"));
+        var update = Assert.Single(shell.Calls);
+        Assert.Equal((1u, "MX Master 3S: 71%"), (update.Command, update.Tooltip));
+        // Re-registration after an Explorer restart has no label argument and still uses the name.
+        shell.Calls.Clear();
+        host.ExplorerRestarted();
+        Assert.True(host.UpdateStatic("mouse", "MX Master 3S: 71%", icon));
+        Assert.Equal("MX Master 3S", shell.Calls.First(c => c.Command == 0).Tooltip);
+    }
+
+    [Fact]
+    public void SharedIdentityStillAddsTheBrandedSnapshotWhateverLabelIsSupplied()
+    {
+        var shell = new Shell(); using var renderer = new IconRenderer();
+        using var icon = renderer.RenderHIcon(new(72, Size:20));
+        using var host = new NativeTrayHost(testNativeShellFactory:shell.Create);
+        Assert.True(host.UpdateStatic("mouse", "MX Master 3S: 72%", icon, "MX Master 3S"));
+        var calls = shell.Calls.ToArray();
+        Assert.Equal(new[] { 0u, 1u, 4u }, calls.Select(c => c.Command));
+        Assert.Equal(TrayShellIdentity.ApplicationTooltip, calls[0].Tooltip);
+        Assert.Equal((nint)900, calls[0].Icon);
+        Assert.Equal("MX Master 3S: 72%", calls[1].Tooltip);
+        Assert.Equal(((Windows.Win32.Foundation.HWND)host.GetIconOwnerHandle("mouse"), TrayShellIdentity.SharedUid), host.GetIconIdentity("mouse"));
+    }
+
+    [Fact]
+    public void FailedRestoreOfASeparateDeviceDeletesItsNameOnlyRegistrationAndRetries()
+    {
+        var shell = new Shell { RejectRestore = true }; using var renderer = new IconRenderer();
+        using var icon = renderer.RenderHIcon(new(72, Size:20));
+        using var host = new NativeTrayHost(testNativeShellFactory:shell.Create);
+        host.SetSeparateIdentities(true);
+        Assert.False(host.UpdateStatic("mouse", "Mouse: 72%", icon, "Mouse"));
+        nint owner = host.GetIconOwnerHandle("mouse");
+        bool noLiveIcon = false;
+        OnOwner(host, () => noLiveIcon = shell.Live.IsEmpty);
+        Assert.True(noLiveIcon);
+        Assert.Contains(shell.Calls, c => c.Command == 2 && c.Window == owner && c.Uid == TrayShellIdentity.DeviceUid("mouse"));
+        OnOwner(host, () => shell.RejectRestore = false);
+        Assert.True(host.UpdateStatic("mouse", "Mouse: 72%", icon, "Mouse"));
+        Assert.Equal(owner, host.GetIconOwnerHandle("mouse"));
+    }
+
+    [Fact]
+    public void TrayApplicationLooksUpIconRectanglesByTheRegisteredIdentityAndSuppliesTheDeviceName()
+    {
+        // TrayApplication has no test harness; these are the call sites the behaviour above depends on.
+        string source = File.ReadAllText(Path.Combine(ProviderContractTests.FindRepository(), "src", "HaloBattery.Tray", "Shell", "TrayApplication.cs"));
+        int rectangle = source.IndexOf("private unsafe TrayAnchor? IconRectangle(TrayEntry entry)", StringComparison.Ordinal);
+        string lookup = source[rectangle..source.IndexOf("Shell_NotifyIconGetRect", rectangle, StringComparison.Ordinal)];
+        Assert.Contains("icons.GetIconIdentity(entry.Key)", lookup, StringComparison.Ordinal);
+        Assert.DoesNotContain("SharedUid", lookup, StringComparison.Ordinal);
+        Assert.Contains("icons.UpdateAnimated(status.Key, tooltip, frames, DisplayName(status))", source, StringComparison.Ordinal);
+        Assert.Contains("icons.UpdateStatic(status.Key, tooltip, icon, DisplayName(status))", source, StringComparison.Ordinal);
     }
 
     [Fact]

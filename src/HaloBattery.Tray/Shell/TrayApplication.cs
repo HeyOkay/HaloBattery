@@ -573,7 +573,7 @@ public sealed partial class TrayApplication : IDisposable
                     animatedStates[status.Key] = state;
                     var frames = selectedAsset is not null ? selectedIcons.Frames(state,selectedAsset) : new SafeHIcon[IconRenderer.ChargingFrames];
                     if(selectedAsset is null)for (int i = 0; i < frames.Length; i++) frames[i] = animation.GetHIconAt(state, i);
-                    if (icons.UpdateAnimated(status.Key, tooltip, frames)) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
+                    if (icons.UpdateAnimated(status.Key, tooltip, frames, DisplayName(status))) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
                     else rendered.Remove(status.Key);
                 }
                 else
@@ -581,7 +581,7 @@ public sealed partial class TrayApplication : IDisposable
                     animatedStates.Remove(status.Key);
                     Interlocked.Increment(ref Diagnostics.TrayRuntimeMetrics.StaticIconRenders);
                     using var icon = selectedAsset is null ? renderer.RenderHIcon(renderOptions) : selectedIcons.Render(renderOptions,selectedAsset);
-                    if (icons.UpdateStatic(status.Key, tooltip, icon)) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
+                    if (icons.UpdateStatic(status.Key, tooltip, icon, DisplayName(status))) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
                     else rendered.Remove(status.Key);
                 }
             }
@@ -717,7 +717,7 @@ public sealed partial class TrayApplication : IDisposable
     private static extern bool NativePostMessage(nint hwnd,uint message,nuint wparam,nint lparam);
     private unsafe TrayAnchor? IconRectangle(TrayEntry entry)
     {
-        var identity=new Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER {cbSize=(uint)sizeof(Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER),hWnd=icons.GetIconOwner(entry.Key),uID=TrayShellIdentity.SharedUid};
+        var identity=new Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER {cbSize=(uint)sizeof(Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER),hWnd=icons.GetIconIdentity(entry.Key).Window,uID=icons.GetIconIdentity(entry.Key).Uid};
         int hr=PInvoke.Shell_NotifyIconGetRect(in identity,out var rectangle).Value;
         string source="hwnd+uid";
         if(hr>=0&&rectangle.right>rectangle.left&&rectangle.bottom>rectangle.top) {
