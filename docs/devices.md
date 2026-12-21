@@ -186,6 +186,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [G-Wolves HTX Mini Asym / Fenrir Max Asym / VUK Mini (USB cable)](protocols.md#g-wolves-htx-mini-asym-fenrir-max-asym-and-vuk-mini-cables-batteryhub-114) | USB cable | Reported | Unverified | Ported from BatteryHub |
 | [Glorious Model D / D- Wireless](protocols.md#glorious-model-o-o--d-and-d--wireless) | 2.4 GHz receiver | Reported | Likely |  |
 | [Glorious Model D 2 PRO](protocols.md#glorious-model-o-2-wireless-and-model-d-2-pro) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Glorious Model I 2 Wireless](protocols.md#glorious-model-i-2-wireless) | 2.4 GHz receiver; USB cable | Reported | Verified | The level updates when the mouse sends it, every 20-40 s while in use; on its cable the last level is shown charging. |
 | [Glorious Model O / O- Wireless](protocols.md#glorious-model-o-o--d-and-d--wireless) | 2.4 GHz receiver | Reported | Verified |  |
 | [Glorious Model O 2 PRO 4K/8KHz](protocols.md#mice-added-from-batterytray-other-brands) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Glorious Model O 2 Wireless](protocols.md#glorious-model-o-2-wireless-and-model-d-2-pro) | 2.4 GHz receiver | Reported | Unverified |  |
