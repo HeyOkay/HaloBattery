@@ -173,7 +173,7 @@ public sealed partial class PulsarProvider
             // src/VigilWatt.Core/Plugins/Atk/AtkPlugin.cs: "Wireless mouse 8k dongle-M", the F1 V3
             // ULTIMATE+ 8K-M receiver, answered the same 08 04 power query on MI_01 ff02:0002 (17/17
             // output/input, no feature report) on hardware. Its own icon: the 12A9 cable (AtkHubPids)
-            // is not folded into it, since no handoff was observed. Unverified in Halo.
+            // is not folded into it, since no handoff was observed. Level and charging confirmed by its owner.
             [0x1303] = "ATK F1 V3 Ultimate+ (8K receiver)",
             // BatteryHub 1.1.4 src/drivers/kysona.cpp @ 1f964ae1 kR1Links: the R1 Pro on its cable,
             // paired with the 3554:F58A receiver (a user's device dump, BatteryHub issue #364).
