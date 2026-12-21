@@ -1,6 +1,7 @@
 using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Providers;
 using HaloBattery.Core.Providers.Generic;
+using HaloBattery.Core.Providers.Vendors;
 using HaloBattery.Core.Transport;
 
 namespace HaloBattery.Tests;
@@ -130,6 +131,57 @@ public sealed class Device784GanssGs3104tTests
         { Clock = clock };
         Assert.Empty(await Provider(hid, clock).PollAsync());
         Assert.Empty(hid.Opened);
+    }
+
+    /// <summary>Every other reader on 05AC:024F with its own receiver plugged in next to a GS3104T-PRO
+    /// receiver: AULA F108 Pro ("F108Pro Dongle" on FF60:0061, the GS3104T's own collection) and Lofree
+    /// Flow ("2.4G Wireless Receiver" on FF02:0002) listed before it, so the GS3104T reader meets their
+    /// collections first, and MCHOSE K87/K99 (FF02:0002 + FF04:0002 on interface 1) after it, so the
+    /// MCHOSE reader meets the GS3104T's interface-1 collection first. The GS3104T reader asks only the
+    /// GS3104T vendor collection, and none of the other readers opens any GS3104T collection, even with
+    /// report sizes that fit their frames.</summary>
+    [Fact]
+    public async Task OnlyTheGs3104tReaderAsksTheGs3104tReceiverNextToTheOtherAppleIdReceivers()
+    {
+        static HidDeviceInfo Other(string path, int iface, ushort page, ushort usage, string product) =>
+            ScriptedHidTransport.Info(path, AppleVid, ReceiverPid, page, usage, iface, product);
+        HidDeviceInfo[] layout =
+        [
+            Other("aula-ff60", 3, 0xFF60, 0x0061, "F108Pro Dongle"),
+            Other("lofree-ff02", 1, 0xFF02, 0x0002, "2.4G Wireless Receiver"),
+            .. ReporterLayout(),
+            Other("mchose-kbd", 0, 0x0001, 0x0006, "MCHOSE K87"), Other("mchose-feature", 1, 0xFF04, 0x0002, "MCHOSE K87"),
+            Other("mchose-by", 1, 0xFF02, 0x0002, "MCHOSE K87")
+        ];
+        var gs3104t = ReporterLayout().Select(d => System.Text.Encoding.ASCII.GetString(d.Path)).ToHashSet();
+        // Each reader's own frame size on every GS3104T collection; the other receivers keep their real sizes.
+        IGenericHidReportCaps Fits(int size) => new SizeCaps(path => gs3104t.Contains(path) ? size
+            : path switch { "aula-ff60" => 33, "lofree-ff02" => 17, "mchose-by" => 20, _ => 0 });
+        var clock = new ReceiverClock();
+
+        var hid = new ScriptedHidTransport(layout) { Clock = clock };
+        hid.Next.Enqueue(new ScriptedHidDevice(Captured));
+        var status = Assert.Single(await Provider(hid, clock).PollAsync());
+        Assert.Equal("gs3104t:024f", status.Key);
+        Assert.Equal(77, status.Level);
+        Assert.Equal(["path-05ac-024f-3-ff60-0061"], hid.Opened);
+
+        var mchose = new ScriptedHidTransport(layout) { Clock = clock };
+        await new MchoseKbAppleProvider(mchose, clock, Fits(20)).PollAsync();
+        Assert.Equal(["mchose-by"], mchose.Opened);
+
+        var aula = new ScriptedHidTransport(layout) { Clock = clock };
+        await new AulaF108Provider(aula, clock, Fits(33)).PollAsync();
+        Assert.Equal(["aula-ff60"], aula.Opened);
+
+        var lofree = new ScriptedHidTransport(layout) { Clock = clock };
+        await new LofreeProvider(lofree, clock, Fits(17)).PollAsync();
+        Assert.Equal(["lofree-ff02"], lofree.Opened);
+    }
+
+    private sealed class SizeCaps(Func<string, int> size) : IGenericHidReportCaps
+    {
+        public HidReportLengths? Get(byte[] path) { int n = size(System.Text.Encoding.ASCII.GetString(path)); return new(n, n, 0); }
     }
 
     [Fact]
