@@ -17,7 +17,8 @@ public static class ProviderPolicy
     /// <summary>Device types that stay off until the user turns them on.</summary>
     public static IReadOnlyList<string> OptIn { get; } = Array.AsReadOnly(new[]
     {
-        "airpods",     // experimental: public advertisements, any pair nearby looks the same (#40)
+        "airpods",     // experimental: public advertisements; shown only while that model is connected here, but
+                       // another pair of it nearby looks the same (#40). Still opt-in: see docs/protocols.md
         "fastpair",    // experimental, as airpods; Fast Pair advertisements do not even name the model
         "huawei_buds", // experimental: connects to the user's own FreeBuds, whose channel holds one app at a time (#663)
     });

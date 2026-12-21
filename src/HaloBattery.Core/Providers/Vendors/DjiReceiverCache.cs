@@ -17,6 +17,9 @@ public sealed class DjiReceiverCache
     private bool opened;
     private int bitmask;
     private TaskCompletionSource settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal const int LiveSeconds = 8;
+    private int liveSlots;
+    internal event Action? ChargingChanged;
     public event Action? Settled;
     public DjiReceiverCache(IClock? clock = null) { this.clock = clock ?? new SystemClock(); }
     public Task SettledTask { get { lock (gate) return settled.Task; } }
@@ -29,16 +32,17 @@ public sealed class DjiReceiverCache
         info.Clear(); foreach (var p in before.Info) info.Add(p.Key, new(p.Value, StringComparer.Ordinal));
         counts.Clear(); foreach (var p in before.Counts) counts.Add(p.Key, p.Value); dialect = before.Dialect; error = before.Error; opened = before.Opened; bitmask = before.Bitmask;
     }
-    public void RestoreState(DjiReceiverSnapshot before) { lock (gate) { Restore(before); settled = new(TaskCreationOptions.RunContinuationsAsynchronously); if (before.Counts.GetValueOrDefault("status") > 0 || before.Error.Length != 0) settled.TrySetResult(); } }
+    public void RestoreState(DjiReceiverSnapshot before) { lock (gate) { Restore(before); liveSlots = 0; settled = new(TaskCreationOptions.RunContinuationsAsynchronously); if (before.Counts.GetValueOrDefault("status") > 0 || before.Error.Length != 0) settled.TrySetResult(); } }
     public void SetSessionState(bool value, string? failure = null)
     {
         TaskCompletionSource? signal = null;
-        lock (gate) { opened = value; if (failure is not null) { error = failure; if (failure.Length != 0) signal = settled; } }
+        lock (gate) { opened = value; liveSlots = 0; if (failure is not null) { error = failure; if (failure.Length != 0) signal = settled; } }
         signal?.TrySetResult(); if (signal is not null) Settled?.Invoke();
     }
     public void Absorb(ReadOnlySpan<byte> frame, CancellationToken cancellationToken = default)
     {
         TaskCompletionSource? signal = null;
+        bool chargingChanged = false;
         lock (gate)
         {
             var before = Snapshot();
@@ -51,10 +55,21 @@ public sealed class DjiReceiverCache
                 if (status is not null) kind = "status";
                 else { var tags = DjiProtocol.RecordTags(frame); kind = tags.Contains(1) || tags.Contains(6) ? "identity" : tags.Contains(5) ? "level" : frame.Length == 14 ? "ack" : "other"; }
                 counts[kind] = counts.GetValueOrDefault(kind) + 1; double now = clock.UnixSeconds; cancellationToken.ThrowIfCancellationRequested();
+                int connected = 0;
                 if (kind == "status")
                 {
                     bitmask = frame.Length > 44 ? frame[44] : 0;
-                    foreach (var (name, tx) in status!) state[name] = new(tx.Unit, tx.Gauge, tx.Charging, tx.Raw, 0, now, null);
+                    // Compare only consecutive, connected samples from the same receiver session.
+                    // A first report after a gap establishes a baseline without waking the watch.
+                    foreach (var (name, tx) in status!)
+                    {
+                        int bit = 1 << (tx.Unit - 1);
+                        connected |= bitmask & bit;
+                        if ((liveSlots & connected & bit) != 0 && state.TryGetValue(name, out var previous)
+                            && now - previous.Seen is >= 0 and <= LiveSeconds && previous.Charging != tx.Charging)
+                            chargingChanged = true;
+                        state[name] = new(tx.Unit, tx.Gauge, tx.Charging, tx.Raw, 0, now, null);
+                    }
                     foreach (string name in state.Keys.ToArray())
                     {
                         int bit = name == "tx1" ? 1 : name == "tx2" ? 2 : 0; if (bit != 0 && (bitmask & bit) != 0) continue;
@@ -65,11 +80,13 @@ public sealed class DjiReceiverCache
                 else if (kind == "identity") foreach (var (name, fields) in DjiProtocol.IdentityRecords(frame))
                 { if (!info.TryGetValue(name, out var existing)) info[name] = existing = new(StringComparer.Ordinal); foreach (var p in fields) existing[p.Key] = p.Value; }
                 cancellationToken.ThrowIfCancellationRequested();
+                if (signal is not null) liveSlots = connected;
             }
             catch { Restore(before); throw; }
         }
         // Source guarantees state/bitmask visible before settled notification;
         // never call observers while holding the cache lock.
         signal?.TrySetResult(); if (signal is not null) Settled?.Invoke();
+        if (chargingChanged) ChargingChanged?.Invoke();
     }
 }

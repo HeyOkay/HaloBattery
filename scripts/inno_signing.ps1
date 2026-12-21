@@ -81,7 +81,7 @@ $binding = @{ version=$AppVersion; output=$OutputBaseFilename
     signedHelper=(Get-FileHash -LiteralPath $SignedHelperPath -Algorithm SHA256).Hash
     patchedData=$patchReceipt.output_sha256
     script=(Get-FileHash -LiteralPath $script -Algorithm SHA256).Hash
-    icon=(Get-FileHash -LiteralPath (Join-Path $repo 'halo.ico') -Algorithm SHA256).Hash
+    icon=(Get-FileHash -LiteralPath (Join-Path $repo 'assets/halo.ico') -Algorithm SHA256).Hash
     payload=(Get-SourceDigest) }
 $cache = Join-Path $WorkDirectory $(if ($Stage -eq 'Prepare') { 'unsigned-cache' } else { 'compiler-cache' })
 if (Test-Path -LiteralPath $cache) { throw 'Use a fresh compiler cache directory' }

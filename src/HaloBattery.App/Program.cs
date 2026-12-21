@@ -14,5 +14,6 @@ internal static class Program
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int RunSettings(string[] args) => HaloBattery.Settings.WinUiEntry.Run(args);
+    private static int RunSettings(string[] args) => HaloBattery.Settings.WinUiEntry.Run(args,
+        static () => new HaloBattery.Host.Surfaces.WidgetPreview());
 }

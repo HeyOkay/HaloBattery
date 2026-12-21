@@ -8,13 +8,26 @@ public sealed partial class PulsarProvider
     // js/protocol.js lines 48-79, 581-603 and js/mouse-api.js lines 164-185.
     // Same report-8 command 04 and checksum. WebHID filters FF04, but on Windows
     // only FF02:0002 carries report 8 (17-byte input/output); FF04 is feature-only.
-    public static IReadOnlySet<ushort> Redragon4kPids { get; } = new HashSet<ushort> { 0xf54c, 0xf54f, 0xf55f, 0xf54e };
+    public static IReadOnlySet<ushort> Redragon4kPids { get; } = new HashSet<ushort> { 0xf54c, 0xf54f, 0xf55f, 0xf54e, 0xf54d };
     public const double RedragonRefresh = 15.0;   // seconds; receiver power-cycle refresh
     private static bool IsRedragon4k(ushort vid, ushort pid) => vid == 0x3554 && Redragon4kPids.Contains(pid);
     // #607: the ME5 Pro receiver and cable (providers/pulsar.py poll: me5).
     private static bool IsMe5(ushort vid, ushort pid) => vid == 0x3554 && pid is 0xf5bc or 0xfb2d;
     public static byte[] MakeModelRequest()
     { var frame = new byte[17]; frame[0] = 8; frame[1] = 0x10; frame[16] = (byte)CompXProtocol.Checksum(frame.AsSpan(0, 16)); return frame; }
+    /// <summary>qu1ncky/BatteryTray src/providers/oem_mouse.rs @0d0cb99 (MIT, facts only): command 03
+    /// asks a receiver whether its mouse is linked, in the same 17-byte frame (08 03 .. 4a).</summary>
+    public static byte[] MakeLinkRequest()
+    { var frame = new byte[17]; frame[0] = 8; frame[1] = 3; frame[16] = (byte)CompXProtocol.Checksum(frame.AsSpan(0, 16)); return frame; }
+    /// <summary>The answer to command 03: status 0, at least one data byte, data byte 6 non-zero
+    /// when the mouse is linked. Null for anything else (refused, another command, bad checksum).</summary>
+    public static bool? ParseLink(ReadOnlySpan<byte> r)
+    {
+        if (r.Length < 17 || r[0] != 8 || r[1] != 3 || r[16] != CompXProtocol.Checksum(r[..16]) || r[2] != 0 || r[5] < 1) return null;
+        return r[6] != 0;
+    }
+    /// <summary>How a CompX id's level is asked: LinkCheckPids first ask command 03.</summary>
+    public static PulsarQueryKind PowerKind(ushort vid, ushort pid) => LinkCheckPids.Contains((vid, pid)) ? PulsarQueryKind.LinkedPower : PulsarQueryKind.Power;
     public static (int Cid, int Mid)? ParseModel(ReadOnlySpan<byte> r)
     {
         if (r.Length < 17 || r[0] != 8 || r[1] != 0x10 || r[16] != CompXProtocol.Checksum(r[..16]) || r[2] != 0 || r[5] < 2) return null;

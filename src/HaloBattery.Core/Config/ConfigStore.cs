@@ -16,6 +16,7 @@ namespace HaloBattery.Core.Config;
 public sealed partial class ConfigStore
 {
     public const int DefaultPollIntervalSeconds = 15;
+    public const string DefaultWidgetAnimation = "trace";
     private const string LegacyAutoUpdateKey = "auto_install_updates";
     private static readonly ConcurrentDictionary<string, object> Gates = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private readonly object gate;
@@ -25,6 +26,12 @@ public sealed partial class ConfigStore
         "full_alert",
         "low_sound",
         "notify",
+        "notify_connected",
+        "notify_charging",
+        "notify_critical",
+        "notification_game_solid",
+        "notification_focus_assist",
+        "notification_history",
         "bluetooth",
         "badges",
         "animation",
@@ -71,6 +78,17 @@ public sealed partial class ConfigStore
         ["full_alert"] = true,
         ["low_sound"] = false,
         ["notify"] = true,
+        ["notify_connected"] = false,
+        ["notify_charging"] = true,
+        ["notify_critical"] = true,
+        ["critical_alert_at"] = 5,
+        ["notification_style"] = "capsule",
+        ["notification_fullscreen"] = "overlay",
+        ["notification_game_solid"] = false,
+        ["notification_corner"] = "top_right",
+        ["notification_monitor"] = "primary",
+        ["notification_focus_assist"] = true,
+        ["notification_history"] = true,
         ["bluetooth"] = true,
         ["badges"] = true,
         ["animation"] = true,
@@ -90,7 +108,7 @@ public sealed partial class ConfigStore
         ["widget_display"] = "one_ring",
         ["widget_size"] = "medium",
         ["widget_caption"] = false,
-        ["widget_animation"] = "focus",
+        ["widget_animation"] = DefaultWidgetAnimation,
         ["widget_order"] = new JsonArray(),
         ["filled_icons"] = false,
         ["quiet_fullscreen"] = true,
@@ -281,6 +299,11 @@ public sealed partial class ConfigStore
                 return false;
             }
         }
+        else if (key == "critical_alert_at")
+        {
+            if (value is not JsonValue threshold || !threshold.TryGetValue<int>(out int level) || level is < 1 or > 100)
+                return false;
+        }
         else if (key is "interval" or "low")
         {
             if (value is not JsonValue number)
@@ -309,7 +332,8 @@ public sealed partial class ConfigStore
         {
             if (!WidgetOrder.Valid(value)) return false;
         }
-        else if (key is "display_mode" or "widget_display" or "widget_size" or "widget_animation")
+        else if (key is "display_mode" or "widget_display" or "widget_size" or "widget_animation"
+                 or "notification_style" or "notification_fullscreen" or "notification_corner" or "notification_monitor")
         {
             if (!TryString(value, out var choice)) return false;
             bool valid = key switch
@@ -318,6 +342,11 @@ public sealed partial class ConfigStore
                 "widget_display" => choice is "one_ring" or "all",
                 "widget_size" => choice is "standard" or "medium" or "large",
                 "widget_animation" => choice is "trace" or "rise" or "slide" or "focus",
+                "notification_style" => choice is "capsule" or "windows",
+                "notification_fullscreen" => choice is "overlay" or "windows" or "defer",
+                "notification_corner" => choice is "top_left" or "top_center" or "top_right"
+                    or "bottom_left" or "bottom_center" or "bottom_right",
+                "notification_monitor" => choice is "primary" or "active",
                 _ => false
             };
             if (!valid) return false;
@@ -325,6 +354,21 @@ public sealed partial class ConfigStore
         else if (key == "ring_style")
         {
             if (!TryString(value, out var style) || style is not ("thin" or "classic"))
+            {
+                return false;
+            }
+        }
+        else if (key == HaloBattery.Core.Rendering.RingColorSettings.ModeKey)
+        {
+            // Unknown names are tolerated like icon_theme and render with the default rule (#590).
+            if (!TryString(value, out _))
+            {
+                return false;
+            }
+        }
+        else if (key == HaloBattery.Core.Rendering.RingColorSettings.CustomKey)
+        {
+            if (!TryString(value, out var hex) || !HaloBattery.Core.Rendering.RingColorSettings.TryParseHex(hex, out _))
             {
                 return false;
             }

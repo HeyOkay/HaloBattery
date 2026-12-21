@@ -172,7 +172,7 @@ internal sealed class WidgetGlyphs : IDisposable
         // needs full black, since its antialiased strokes are the narrowest.
         SKColor foreground = active && (!light || standard) ? track
             : light ? new SKColor(31, 29, 30) : new SKColor(224, 226, 225);
-        SKColor arc = placeholder ? foreground : IconRenderer.ArcColor(level, charging, options.LowThreshold, foreground);
+        SKColor arc = placeholder ? foreground : options.Ring.Arc(level, charging, options.LowThreshold, foreground);
         paint.Style = SKPaintStyle.Stroke;
         var (stroke, radius) = Ring(pixels, options.ClassicRing);
         paint.StrokeWidth = standard ? stroke : stroke * .91f;

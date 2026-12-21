@@ -88,7 +88,23 @@ public static partial class SteelSeriesAdapters
             };
             return normalized with { Failure = error };
         });
-        return Key(steps, record.Expected.GetProperty("return"), record.Record.GetProperty("enumeration"));
+        return Key(steps, FullChargeAnswer(record) ?? record.Expected.GetProperty("return"), record.Record.GetProperty("enumeration"));
+    }
+    // Deliberate difference (OpenMouse-Project/mouse-protocol src/steelseries/aerox9-wireless.ts @fbb6b751, AGPL-3.0,
+    // facts only): an Aerox 5 / 9 Wireless answering d2 ff is fully charged on the cable (0x7F in the level bits), so
+    // Halo reports 100 % charging where Python returned nothing. Only this one record of the named test changes, and
+    // only after checking it still has exactly the old shape (one d2 ff read on the Aerox 9, empty return).
+    private static JsonElement? FullChargeAnswer(GoldenObservation record)
+    {
+        if (record.Test != "test_steelseries_aerox.AeroxTest.test_invalid_level_is_not_emitted_and_next_good_reply_recovers") return null;
+        var reads = record.Record.GetProperty("transport").EnumerateArray().Where(step => step.GetProperty("operation").GetString() == "read").ToArray();
+        var reply = Bytes(Assert.Single(reads).GetProperty("result"));
+        if (reply.Length < 2 || reply[0] != 0xd2 || reply[1] != 0xff) return null;
+        Assert.Equal(JsonValueKind.Array, record.Expected.GetProperty("return").ValueKind);
+        Assert.Empty(record.Expected.GetProperty("return").EnumerateArray());
+        Assert.Contains("\"product_id\":6232", record.Record.GetProperty("enumeration").GetRawText().Replace(" ", ""), StringComparison.Ordinal);
+        var status = new HaloBattery.Core.Abstractions.DeviceStatus("steelseries:1858", "SteelSeries Aerox 9 Wireless", 100, true, true, "steelseries", Kind: "mouse");
+        return JsonSerializer.SerializeToElement(new[] { VendorWaveOneAdapters.Status(status) });
     }
     private static string SnapshotKey(Snapshot snapshot) => Key(snapshot.Steps, JsonSerializer.SerializeToElement(snapshot.Statuses.Select(VendorWaveOneAdapters.Status).ToArray()), snapshot.Enumerations);
     private static string Key(IEnumerable<HidReplayStep> steps, JsonElement statuses, JsonElement enumeration) => Canonical(GoldenEnumerations.Normalize(enumeration)) + "|" + Canonical(JsonSerializer.SerializeToElement(steps.Select(step => new { operation = step.Operation.ToString(), step.Request, step.Response, step.Result, step.Length, step.TimeoutMilliseconds, step.NonBlocking, failure = (step.Failure as GoldenTransportException)?.PythonExceptionType }))) + "|" + Canonical(statuses);

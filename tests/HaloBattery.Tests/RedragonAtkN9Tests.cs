@@ -290,7 +290,7 @@ public sealed class RedragonAtkN9Tests
     }
 
     [Theory]
-    [InlineData(0xF54C)] [InlineData(0xF54F)] [InlineData(0xF55F)] [InlineData(0xF54E)]
+    [InlineData(0xF54C)] [InlineData(0xF54F)] [InlineData(0xF55F)] [InlineData(0xF54E)] [InlineData(0xF54D)]
     public async Task OnlyDocumentedCollectionIsOpened(int pid)
     {
         // Reference WebHID payload 04 00 00 00 00 02 32 01 0f a0 ..., with report ID 08 and
@@ -305,6 +305,32 @@ public sealed class RedragonAtkN9Tests
         Assert.Equal(new[] { new byte[] { 8, 4 }.Concat(new byte[14]).Append((byte)0x49).ToArray() }, dev.Writes);
         Assert.Equal((50, true), (found[0].Level, found[0].Charging));
         Assert.Equal(1, dev.Closed);
+    }
+
+    // #857: the reporter's cable 3554:F54D ("3-Mode Mouse") with its full layout. Only the interface-1
+    // FF02:0002 collection is opened; the mouse gets the M916 Pro 4K cable name on its own key, and
+    // a report-8 answer with the charge flag set shows charging.
+    [Fact]
+    public async Task TheSecondCableIdIsReadOnItsReport8CollectionOnly()
+    {
+        var clock = new ReceiverClock();
+        HidDeviceInfo Col(string path, int iface, ushort page, ushort usage) =>
+            ScriptedHidTransport.Info(path, 0x3554, 0xF54D, page, usage, iface, "3-Mode Mouse");
+        var hid = new ScriptedHidTransport(
+            Col("if0-mouse", 0, 0x0001, 0x0006), Col("if1-ff02", 1, 0xFF02, 0x0002), Col("if1-ff04", 1, 0xFF04, 0x0002),
+            Col("if1-ff05", 1, 0xFF05, 0x0000), Col("if1-ff03", 1, 0xFF03, 0x0000), Col("if1-consumer", 1, 0x000C, 0x0001),
+            Col("if1-system", 1, 0x0001, 0x0080), Col("if2-mouse", 2, 0x0001, 0x0002)) { Clock = clock };
+        var dev = new ScriptedHidDevice([], PowerFrame(64, 1)); hid.Next.Enqueue(dev);
+        var provider = new PulsarProvider(hid, clock, new Caps());
+        var status = Assert.Single(await provider.PollAsync());
+        Assert.Equal(new[] { "if1-ff02" }, hid.Opened);
+        Assert.Equal(("pulsar:3554f54d", "Redragon M916 Pro 4K (wired)", 64, true), (status.Key, status.Name, status.Level.GetValueOrDefault(), status.Charging));
+        // The M916 Pro 4K rules apply to it too: its own 15 s refresh, and a charge flag outside 0/1
+        // is not a reading.
+        Assert.Equal(15, provider.RefreshInterval);
+        hid.Next.Enqueue(new ScriptedHidDevice([], PowerFrame(64, 2)));
+        var held = Assert.Single(await provider.PollAsync());
+        Assert.False(held.Online);
     }
 
     [Fact]

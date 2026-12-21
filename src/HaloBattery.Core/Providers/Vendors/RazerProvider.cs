@@ -31,6 +31,8 @@ public class RazerProvider : IDeviceProvider, IDisposable
     protected readonly Dictionary<string, (int Level, bool? Charging, double When)> last = [];
     private readonly Dictionary<string, string> failing = [];
     private readonly Dictionary<string, BlacksharkV3Protocol.Session> v3 = [];
+    internal Dictionary<string, byte[]> ChargePaths { get; } = new(StringComparer.Ordinal);
+    internal Stream? OpenChargeStream(byte[] path) => transport.OpenInputStream(path);
     private int disposed;
     public const ushort VendorId = 0x1532;
     public const int StatusOk = 2, StatusBusy = 1, StatusTimeout = 4, StatusForeign = 0x100;
@@ -145,6 +147,20 @@ public class RazerProvider : IDeviceProvider, IDisposable
         [0x00d4] = ("Razer Basilisk Mobile", 0x1f),
         [0x00d6] = ("Razer Basilisk V3 Pro 35K Phantom Green", 0x1f),
         [0x00d7] = ("Razer Basilisk V3 Pro 35K Phantom Green", 0x1f),
+        // qu1ncky/BatteryTray src/providers/razer_peripheral.rs @0d0cb99 (MIT), MODELS: ids OpenRazer has no
+        // release for yet, with the transaction ids their owners' pull requests use. Untested there and here.
+        // The Naga V3 Pro receiver (00E8) and the Basilisk V4 HyperSpeed pair (00EA/00EB) answer on interface 3;
+        // the walk over every collection finds it, and "busy" is waited out within the 1 s deadline.
+        [0x0095] = ("Razer Orochi V2", 0x1f),
+        [0x00e0] = ("Razer Orochi V2", 0x1f),
+        [0x00da] = ("Razer Cobra HyperSpeed", 0x1f),
+        [0x00db] = ("Razer Cobra HyperSpeed", 0x1f),
+        [0x00e7] = ("Razer Naga V3 Pro", 0x1f),
+        [0x00e8] = ("Razer Naga V3 Pro", 0x1f),
+        [0x00ea] = ("Razer Basilisk V4 HyperSpeed", 0x1f),
+        [0x00eb] = ("Razer Basilisk V4 HyperSpeed", 0x1f),
+        [0x00ef] = ("Razer DeathAdder V4 Pro", 0x1f),
+        [0x00f0] = ("Razer DeathAdder V4 Pro", 0x1f),
         [0x025a] = ("Razer BlackWidow V3 Pro", 0x3f),
         [0x025c] = ("Razer BlackWidow V3 Pro", 0x9f),
         [0x027b] = ("Razer Pro Type Ultra", 0x9f),
@@ -153,13 +169,22 @@ public class RazerProvider : IDeviceProvider, IDisposable
         // Tenkeyless pair. The reporter's receiver answered 0x1f with 04 while awake.
         [0x02c9] = ("Razer BlackWidow V4 Low-profile HyperSpeed", 0x9f),
         [0x02cc] = ("Razer BlackWidow V4 Low-profile HyperSpeed", 0x1f),
+        // BatteryTray razer_peripheral.rs @0d0cb99 (MIT): receiver 0x9F on interface 2, cable 0x1F on
+        // interface 3, as the V4 Tenkeyless pair; the Joro answers 0x1F on interface 3. The Pro Type Ultra's
+        // cable 0277 stays out (held since the Python reader, pinned by the golden corpus).
+        [0x02c2] = ("Razer Pro Type Ergo", 0x9f),
+        [0x02c4] = ("Razer Pro Type Ergo", 0x1f),
+        [0x02cd] = ("Razer Joro", 0x1f),
+        [0x02d2] = ("Razer BlackWidow V4 Low-profile TKL HyperSpeed", 0x9f),
+        [0x02d4] = ("Razer BlackWidow V4 Low-profile TKL HyperSpeed", 0x1f),
     });
     private static readonly IReadOnlyDictionary<ushort, int> keyboardInterfaces = new ReadOnlyDictionary<ushort, int>(new Dictionary<ushort, int>
     {
         [0x0290] = 2, [0x0296] = 2, [0x02d5] = 2,
         [0x0292] = 3, [0x0298] = 3, [0x02d7] = 3,
         [0x0271] = 3, [0x0258] = 3, [0x02ba] = 3, [0x02b9] = 3,
-        [0x02c9] = 2, [0x02cc] = 3
+        [0x02c9] = 2, [0x02cc] = 3,
+        [0x02c2] = 2, [0x02c4] = 3, [0x02cd] = 3, [0x02d2] = 2, [0x02d4] = 3
     });
     public static IReadOnlyDictionary<ushort, (string Name, byte Tid)> Known => known;
     public static IReadOnlyDictionary<ushort, int> KeyboardInterfaces => keyboardInterfaces;
@@ -283,6 +308,7 @@ public class RazerProvider : IDeviceProvider, IDisposable
     private async Task<IReadOnlyList<DeviceStatus>> PollDevicesAsync(CancellationToken token)
     {
         diagnostics.Clear();
+        ChargePaths.Clear();
         IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(VendorId); }
         catch (Exception error) when (error is not OperationCanceledException) { diagnostics.Add("hid.enumerate(razer): " + error.Message); return []; }
@@ -428,7 +454,15 @@ public class RazerProvider : IDeviceProvider, IDisposable
             token.ThrowIfCancellationRequested();
             diagnostics.Add($"  [PA] iface={info.InterfaceNumber} usage={info.UsagePage:x4}:{info.Usage:x4}");
             var (state, level, charging) = await pa.ReadBatteryAsync(info.Path, diagnostics, token).ConfigureAwait(false);
-            if (state == "ok") { paCache[group] = new(info.Path.ToArray(), 0); return new(StatusOk, level, charging); }
+            if (state == "ok")
+            {
+                paCache[group] = new(info.Path.ToArray(), 0);
+                // Only the collection that actually answered PA, never a sibling with the same VID.
+                if (identity == 0x0555 && info is { InterfaceNumber: 3, UsagePage: 0xff00, Usage: 1 } &&
+                    charging.HasValue && ifaces.Count(i => i is { InterfaceNumber: 3, UsagePage: 0xff00, Usage: 1 }) == 1)
+                    ChargePaths["razer:0555:" + serial] = info.Path.ToArray();
+                return new(StatusOk, level, charging);
+            }
             if (state == "offline") { paCache[group] = new(info.Path.ToArray(), 0); offline = new(StatusTimeout, null, null); break; }
             if (state == "nowake") asleep ??= new(StatusTimeout, null, null);
         }
@@ -476,6 +510,26 @@ public class RazerProvider : IDeviceProvider, IDisposable
             if (v3.Remove(path, out var stale)) stale.Dispose(); return null;
         }
     }
+    // The coordinator owns the ordinary lease. Reuse the exact proven PA path;
+    // no enumeration or fallback to another collection on a missed confirmation.
+    internal async Task<IReadOnlyList<DeviceStatus>> ConfirmChargeAsync(BlacksharkChargeReader reader,
+        bool expected, CancellationToken cancellationToken)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
+        var token = linked.Token;
+        await pollGate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            if (!ChargePaths.TryGetValue(reader.Key, out var path) || !Same(path, reader.Path)) return [];
+            var (state, level, charging) = await pa.ReadBatteryAsync(path, [], token).ConfigureAwait(false);
+            if (state != "ok" || level is not (>= 0 and <= 100) || charging != expected) return [];
+            token.ThrowIfCancellationRequested();
+            last[reader.Key] = (level.Value, expected, clock.UnixSeconds);
+            return [new(reader.Key, known[0x0555].Name, level, expected, true, "razer", Kind: "headset")];
+        }
+        finally { pollGate.Release(); }
+    }
+
     private void CloseV3() { foreach (var session in v3.Values) session.Dispose(); v3.Clear(); }
     private void CloseV3(IEnumerable<HidDeviceInfo> ifaces) { foreach (var info in ifaces) if (v3.Remove(PathKey(info.Path), out var session)) session.Dispose(); }
     // No thread writes/no finalizer device commands. The host currently ends

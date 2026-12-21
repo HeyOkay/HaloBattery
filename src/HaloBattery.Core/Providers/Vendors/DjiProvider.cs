@@ -54,14 +54,14 @@ public sealed class DjiProvider : IBackgroundDeviceProvider, IDisposable, IAsync
         var old = reader; reader = null; started = false; if (old is null) return;
         old.Stop(); try { await old.Completion.ConfigureAwait(false); } finally { old.Dispose(); }
     }
-    private async Task<IReadOnlyList<DeviceStatus>> PollCore(CancellationToken token)
+    private async Task<(IReadOnlyList<DeviceStatus> Values, int StatusCount)> PollCore(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!sessions.Available) { diagnostics.Clear(); diagnostics.Add("[DJI] USB bulk backend is unavailable - the microphone provider is off"); return []; }
+        if (!sessions.Available) { diagnostics.Clear(); diagnostics.Add("[DJI] USB bulk backend is unavailable - the microphone provider is off"); return ([], 0); }
         if (lazy && !started)
         {
             bool present = ReceiverPresent(); token.ThrowIfCancellationRequested();
-            if (!present) { diagnostics.Clear(); diagnostics.Add("[DJI] receiver 2ca3:4011 not plugged in - USB reader not started"); return []; }
+            if (!present) { diagnostics.Clear(); diagnostics.Add("[DJI] receiver 2ca3:4011 not plugged in - USB reader not started"); return ([], 0); }
             reader = new(sessions, cache); reader.Start(); started = true;
             using var cancel = token.Register(reader.Stop);
             await reader.WaitSettledAsync(firstPushWait, token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
@@ -69,7 +69,7 @@ public sealed class DjiProvider : IBackgroundDeviceProvider, IDisposable, IAsync
         var snapshot = cache.SnapshotState(); double now = clock.UnixSeconds; token.ThrowIfCancellationRequested(); var result = new List<DeviceStatus>();
         foreach (string name in new[] { "tx1", "tx2" })
         {
-            if (!snapshot.State.TryGetValue(name, out var tx) || tx.Gone is double gone && gone != 0 || now - tx.Seen > 8) continue;
+            if (!snapshot.State.TryGetValue(name, out var tx) || tx.Gone is double gone && gone != 0 || now - tx.Seen > DjiReceiverCache.LiveSeconds) continue;
             var meta = snapshot.Info.GetValueOrDefault(name); string serial = meta?.GetValueOrDefault("serial") ?? "", product = meta?.GetValueOrDefault("product") ?? ""; if (product.Length == 0) product = "DJI Mic";
             int? level = GaugeToPercent.TryGetValue(tx.Gauge, out int percent) ? percent : null; string approx = level is int value ? $"about {value}% (gauge {tx.Gauge} of 7)" : "";
             result.Add(new("dji:" + (serial.Length == 0 ? name : serial), product + " " + name.ToUpperInvariant(), level, tx.Charging, true, Name, approx, Kind: "microphone"));
@@ -81,7 +81,7 @@ public sealed class DjiProvider : IBackgroundDeviceProvider, IDisposable, IAsync
             if (!snapshot.State.TryGetValue(name, out var tx)) { diagnostics.Add($"[DJI] {name}: no slot (0 missed pushes: switched off, or out of range)"); continue; }
             var meta = snapshot.Info.GetValueOrDefault(name); diagnostics.Add($"[DJI] {name}: {meta?.GetValueOrDefault("product") ?? "?"} serial={meta?.GetValueOrDefault("serial") ?? "?"} fw={meta?.GetValueOrDefault("firmware") ?? "?"} gauge={tx.Gauge} charging={tx.Charging} seen={now - tx.Seen:F1}s ago"); if (tx.Raw.Length != 0) diagnostics.Add($"[DJI] {name} raw slot: {tx.Raw}");
         }
-        token.ThrowIfCancellationRequested(); return result;
+        token.ThrowIfCancellationRequested(); return (result, snapshot.Counts.GetValueOrDefault("status"));
     }
     public async Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default)
     {
@@ -90,7 +90,7 @@ public sealed class DjiProvider : IBackgroundDeviceProvider, IDisposable, IAsync
         {
             lock (lifecycle) { ObjectDisposedException.ThrowIf(disposed, this); if (watching) { linked.Token.ThrowIfCancellationRequested(); return published.ToArray(); } scoped = ownsTransaction = true; }
             using var stopOnCancel = linked.Token.Register(() => Volatile.Read(ref reader)?.Stop());
-            var result = await PollCore(linked.Token).ConfigureAwait(false); linked.Token.ThrowIfCancellationRequested(); scoped = false; await StopReader().ConfigureAwait(false); linked.Token.ThrowIfCancellationRequested(); return result;
+            var (result, _) = await PollCore(linked.Token).ConfigureAwait(false); linked.Token.ThrowIfCancellationRequested(); scoped = false; await StopReader().ConfigureAwait(false); linked.Token.ThrowIfCancellationRequested(); return result;
         }
         catch
         {
@@ -109,6 +109,7 @@ public sealed class DjiProvider : IBackgroundDeviceProvider, IDisposable, IAsync
         try
         {
             await pollGate.WaitAsync(linked.Token).ConfigureAwait(false); try { lock (lifecycle) { ObjectDisposedException.ThrowIf(disposed, this); watching = true; admitted = true; } } finally { pollGate.Release(); }
+            cache.ChargingChanged += RequestBackgroundRefresh;
             // Cancellation stops the producer immediately, even while the watch
             // is idle between snapshots. A read completing after cancel cannot
             // absorb into the cache before asynchronous owner cleanup catches up.
@@ -119,7 +120,7 @@ public sealed class DjiProvider : IBackgroundDeviceProvider, IDisposable, IAsync
                 try
                 {
                     IReadOnlyList<DeviceStatus> values; long count;
-                    try { values = await PollCore(linked.Token).ConfigureAwait(false); linked.Token.ThrowIfCancellationRequested(); count = cache.SnapshotState().Counts.GetValueOrDefault("status"); lock (lifecycle) published = values.ToArray(); }
+                    try { (values, count) = await PollCore(linked.Token).ConfigureAwait(false); linked.Token.ThrowIfCancellationRequested(); lock (lifecycle) published = values.ToArray(); }
                     finally { pollGate.Release(); }
                     linked.Token.ThrowIfCancellationRequested(); inPublish.Value = true;
                     try { publish(new(values, count != previousStatusCount ? values.Where(s => s.Level is not null).Select(s => s.Key).ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal))); previousStatusCount = count; }
@@ -138,6 +139,7 @@ public sealed class DjiProvider : IBackgroundDeviceProvider, IDisposable, IAsync
         {
             try
             {
+                cache.ChargingChanged -= RequestBackgroundRefresh;
                 if (admitted) { await pollGate.WaitAsync(CancellationToken.None).ConfigureAwait(false); try { await StopReader().ConfigureAwait(false); } finally { lock (lifecycle) watching = false; pollGate.Release(); } }
             }
             finally { watchGate.Release(); }

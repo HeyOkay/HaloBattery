@@ -14,6 +14,7 @@ public static class NativeEntry
         if (args.Contains("--probe") || args.Contains("--help")) return ProbeEntry.RunAsync(args).GetAwaiter().GetResult();
         try
         {
+            if (args is ["--toast-overlay"] or ["--toast-verify"]) return ToastOverlay.Run(args[0]=="--toast-verify");
             var options = TrayOptions.Parse(args);
             using var admission = TrayApplication.AcquireInstance(options);
             using var dispatcher = new NativeDispatcher();

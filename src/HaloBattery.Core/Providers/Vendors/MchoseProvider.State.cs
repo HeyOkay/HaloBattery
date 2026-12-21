@@ -89,6 +89,8 @@ public sealed partial class MchoseProvider
     {
         int model = models.GetValueOrDefault(key);
         if (model == 0x31) return "MCHOSE M7 Ultra";
+        // read only after its firmware id matched, so the model is known whatever the product string says
+        if (IsT520Key(key)) return "AJAZZ T520 Max";
         string name = names.GetValueOrDefault(key, "").Trim(); if (name.Length != 0) return name;
         if (key == DeviceKey(0x3837, V9TurboHeadsetPid)) return "MCHOSE V9 Turbo Headset";
         if (key == DeviceKey(0x3837, V9TurboPid)) return "MCHOSE V9 Turbo";

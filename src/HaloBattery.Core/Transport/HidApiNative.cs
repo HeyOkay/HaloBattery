@@ -41,6 +41,9 @@ public sealed class HidApiNative(IHidApi? native = null, IHidSetReportApi? setRe
     // compx.set_output_query returns None off Windows; an injected boundary always runs.
     private readonly IHidSetReportApi? setReportApi = setReport ?? (OperatingSystem.IsWindows() ? new PInvokeHidSetReportApi() : null);
     public IHidOutputReportChannel? OpenOutputReportChannel(byte[] path) => setReportApi is null ? null : HidOutputReportNative.Open(setReportApi, path);
+    public Stream? OpenInputStream(byte[] path) => api is PInvokeHidApi && OperatingSystem.IsWindows()
+        ? PInvokeHidApi.OpenInputStream(path) : null;
+    public string? PhysicalParentOf(byte[] path) => HidPhysicalParent.Resolve(path);
     public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
     {
         nint head = api.Enumerate(vendorId, productId);
@@ -233,6 +236,21 @@ public sealed class HidApiNative(IHidApi? native = null, IHidSetReportApi? setRe
 // Packaging supplies exactly hidapi.dll in the application directory. No Python extension/DLL alias guessing.
 internal sealed unsafe partial class PInvokeHidApi : IHidApi
 {
+    internal static Stream? OpenInputStream(byte[] path)
+    {
+        string name = System.Text.Encoding.UTF8.GetString(path);
+        if (!name.StartsWith(@"\\?\hid#", StringComparison.OrdinalIgnoreCase) || name.Contains('\0')) return null;
+        // GENERIC_READ, share read/write, OPEN_EXISTING, FILE_FLAG_OVERLAPPED.
+        var file = CreateFile(name, 0x80000000, 3, 0, 3, 0x40000000, 0);
+        if (file.IsInvalid) { file.Dispose(); return null; }
+        try { return new FileStream(file, FileAccess.Read, 1, isAsync: true); }
+        catch { file.Dispose(); throw; }
+    }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial SafeFileHandle CreateFile(string path, uint access, uint share, nint security, uint disposition, uint flags, nint template);
+
     private bool? includesBusType;
     public bool IncludesBusType => includesBusType ??= ReadBusTypeCapability();
     private static bool ReadBusTypeCapability()

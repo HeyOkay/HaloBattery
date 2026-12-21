@@ -58,14 +58,65 @@ public sealed class AsusTests
         steps.Add(Close()); var test = new AsusTestTransport(steps); Assert.Empty(await test.Provider().PollAsync()); test.Complete();
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ErrorMarkerOrAllZeroReplyEndsWithoutResending(bool error)
+    // Was ErrorMarkerOrAllZeroReplyEndsWithoutResending(error: true/false). The FF AA half changed on purpose: a
+    // mouse's first FF AA is now resent once after 40 ms (OpenMouse mouse-protocol src/drivers/asus/hid.ts
+    // @fbb6b751); the tests below pin that. An all-zero reply still ends the ask without a resend.
+    [Fact]
+    public async Task AllZeroReplyEndsWithoutResending()
     {
         var info = Info(0x1a72); var steps = new List<HidReplayStep> { Enumerate(info) };
-        Ask(steps, info, Packet(65, 0, 0x12, 7), error ? Packet(64, 0xff, 0xaa) : new byte[64]);
+        Ask(steps, info, Packet(65, 0, 0x12, 7), new byte[64]);
         var test = new AsusTestTransport(steps); Assert.Empty(await test.Provider().PollAsync()); test.Complete();
+    }
+
+    [Fact]
+    public async Task MouseFfAaIsResentOnceAfter40MsAndASecondFfAaEndsTheAsk()
+    {
+        var info = Info(0x1a72); var steps = new List<HidReplayStep> { Enumerate(info), Open(info), Mode(true), Read(65, 0), Mode(false),
+            Write(Packet(65, 0, 0x12, 7)), Read(65, 300, Packet(64, 0xff, 0xaa)), Write(Packet(65, 0, 0x12, 7)), Read(65, 300, Packet(64, 0xff, 0xaa)), Close() };
+        var test = new AsusTestTransport(steps); var provider = test.Provider();
+        Assert.Empty(await provider.PollAsync()); Assert.Equal([40.0], test.Clock.Delays);
+        Assert.Contains(provider.Diagnostics, line => line.Contains("asking once more", StringComparison.Ordinal)); test.Complete();
+    }
+
+    [Fact]
+    public async Task MouseWakingWithFfAaIsReadOnTheResend()
+    {
+        var info = Info(0x1a72); var steps = new List<HidReplayStep> { Enumerate(info), Open(info), Mode(true), Read(65, 0), Mode(false),
+            Write(Packet(65, 0, 0x12, 7)), Read(65, 300, Packet(64, 0xff, 0xaa)), Write(Packet(65, 0, 0x12, 7)), Read(65, 300, Mouse(87)), Close() };
+        var test = new AsusTestTransport(steps); var status = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal((87, false), (status.Level, status.Charging)); test.Complete();
+    }
+
+    // The resend does not use up one of the three attempts: silence after it still gets the other two.
+    [Fact]
+    public async Task MouseSilenceAfterTheWakeResendKeepsItsThreeAttempts()
+    {
+        var info = Info(0x1a72); var steps = new List<HidReplayStep> { Enumerate(info), Open(info), Mode(true), Read(65, 0), Mode(false),
+            Write(Packet(65, 0, 0x12, 7)), Read(65, 300, Packet(64, 0xff, 0xaa)) };
+        for (int i = 0; i < 3; i++) { steps.Add(Write(Packet(65, 0, 0x12, 7))); steps.Add(Read(65, 300)); }
+        steps.Add(Close()); var test = new AsusTestTransport(steps); Assert.Empty(await test.Provider().PollAsync()); test.Complete();
+    }
+
+    [Fact]
+    public async Task OmniMouseWakingWithFfAaIsReadOnTheResend()
+    {
+        var control = Receiver("alpha", 0xff02); var mouse = Receiver("alpha", 0xff01);
+        var steps = new List<HidReplayStep> { Enumerate(control, mouse) };
+        Ask(steps, control, Packet(64, 1, 0xa0, 0, 0), Pairs(0x1a94), "pairs");
+        steps.AddRange([Open(mouse, "mouse"), Mode(true, "mouse"), Read(64, 0, id: "mouse"), Mode(false, "mouse"), Write(Packet(64, 3, 0x12, 7), "mouse"),
+            Read(64, 300, Packet(64, 3, 0xff, 0xaa), "mouse"), Write(Packet(64, 3, 0x12, 7), "mouse"), Read(64, 300, OmniMouse(80), "mouse"), Close("mouse")]);
+        var test = new AsusTestTransport(steps); var status = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(("ROG Harpe Ace Aim Lab Edition", 80), (status.Name, status.Level)); test.Complete();
+    }
+
+    // Keyboards and the Omni pair list keep the old rule: FF AA ends the ask without a resend.
+    [Fact]
+    public async Task DirectKeyboardFfAaIsNotResent()
+    {
+        var info = Info(0x1a07, 1, 0xff00, 1); var steps = new List<HidReplayStep> { Enumerate(info) };
+        Ask(steps, info, Packet(65, 0, 0x12, 1), Packet(64, 0xff, 0xaa));
+        var test = new AsusTestTransport(steps); Assert.Empty(await test.Provider().PollAsync()); Assert.Empty(test.Clock.Delays); test.Complete();
     }
 
     [Fact]

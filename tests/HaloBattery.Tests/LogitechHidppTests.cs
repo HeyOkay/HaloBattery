@@ -42,6 +42,9 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
     [InlineData(0xc547, "LIGHTSPEED")]
     [InlineData(0xc52b, "USB Receiver")]
     [InlineData(0xbeef, "Wireless Receiver")]
+    // BatteryTray logitech.rs @0d0cb99: any C5xx is a receiver, whatever its product string says.
+    [InlineData(0xc500, "Nano")]
+    [InlineData(0xc5ff, "Presenter")]
     public async Task ReceiverPollsAllSixSlotsAndEmptySlotsDoNotBecomeAsleep(int pid, string product)
     {
         var bus = Receiver(pid, product); bus.Models["long"][1] = G502();
@@ -50,6 +53,51 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
         Assert.Equal(("G502 LIGHTSPEED", 76, false, "mouse", "logitech:C15E09CD"), (status.Name, status.Level, status.Charging, status.Kind, status.Key));
         Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, bus.Writes.Where(item => item.Data[2] == 0 && item.Data[3] >> 4 == 1).Select(item => (int)item.Data[1]));
         Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("asleep")); Assert.Equal(bus.Opened.Count, bus.Closed);
+    }
+    // Just outside the C5xx range a device with a plain product string is a direct one: index 0xFF only.
+    [Theory]
+    [InlineData(0xc4ff)]
+    [InlineData(0xc600)]
+    public async Task IdsOutsideTheC5RangeWithoutAReceiverNameAreDirect(int pid)
+    {
+        var bus = new Bus(); bus.AddPair(pid, "cable", "Gaming Mouse"); bus.Models["cable-long"][255] = G502();
+        Assert.Equal(76, Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync()).Level);
+        Assert.All(bus.Writes, item => Assert.Equal(255, item.Data[1]));
+    }
+    // BatteryTray logitech.rs @0d0cb99: Logitech webcams (0800-09FF) lock up when asked, so they are never opened.
+    [Theory]
+    [InlineData(0x0800, false)]
+    [InlineData(0x09ff, false)]
+    [InlineData(0x07ff, true)]
+    [InlineData(0x0a00, true)]
+    public async Task WebcamIdsAreNeverOpened(int pid, bool read)
+    {
+        var bus = new Bus(); bus.AddPair(pid, "cam", "Logitech device"); bus.Models["cam-long"][255] = G502();
+        var statuses = await new LogitechProvider(bus, bus.Clock).PollAsync();
+        Assert.Equal(read ? 1 : 0, statuses.Count); Assert.Equal(read, bus.Opened.Count > 0);
+    }
+    // BatteryTray logitech.rs @0d0cb99: a directly connected HID++ 1.0 device answers on index 0x00; when 0xFF
+    // says "no device" (error 08) it is asked there. Before, such a device got no icon.
+    [Fact]
+    public async Task DirectDeviceWithNoDeviceAt255IsAskedOnIndexZero()
+    {
+        var bus = new Bus(); bus.AddPair(0xc077, "cable", "Gaming Mouse"); bus.Models["cable-long"][0] = new Model { Error = 1, Registers = { [0x0d] = [87, 0, 0x50] } };
+        var status = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync());
+        Assert.Equal(("logitech:c077:0", 87, true), (status.Key, status.Level, status.Charging));
+        Assert.Equal(new[] { 255, 0 }, bus.Writes.Where(item => item.Data[2] == 0 && item.Data[3] >> 4 == 1).Select(item => (int)item.Data[1]));
+    }
+    // Only "no device" moves the ask: a silent or switched-off 0xFF, a headset and the PRO X3 cable stay on 0xFF.
+    [Theory]
+    [InlineData(0xc077, "silent")]
+    [InlineData(0xc077, "off")]
+    [InlineData(0x0a66, "none")]
+    [InlineData(0xc0a9, "none")]
+    public async Task IndexZeroIsAskedOnlyAfterNoDeviceOnADirectNonHeadset(int pid, string at255)
+    {
+        var bus = new Bus(); bus.AddPair(pid, "cable", "Gaming Mouse"); bus.Models["cable-long"][0] = G502();
+        if (at255 != "none") bus.Models["cable-long"][255] = at255 == "silent" ? new Model { Silent = true } : new Model { Error = 9 };
+        Assert.Empty(await new LogitechProvider(bus, bus.Clock).PollAsync());
+        Assert.All(bus.Writes, item => Assert.Equal(255, item.Data[1]));
     }
     [Fact]
     public async Task DirectG502XPlusUses255AndKeepsStableIdOnCableWithChargingPreferredInEitherOrder()
@@ -140,6 +188,60 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
         var unknown = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync()); Assert.Null(unknown.Level); Assert.Equal("state.charging_level_unknown", unknown.UiMessage);
         model.Features[feature] = (6, new() { [0] = [0x10, 0x6a, 0x81] });
         var full = Assert.Single(await provider.PollAsync()); Assert.Equal(100, full.Level); Assert.Equal(feature == 0x1001, full.Charging);
+    }
+    [Fact]
+    public async Task MxErgoChargeCompleteWithLevelZeroShowsFull()
+    {
+        // #878: an MX Ergo on a Unifying receiver (046d:c52b, slot 2) answered battery status 00 00 03,
+        // level 0 with "charge complete", and showed nothing.
+        var bus = Receiver(0xc52b, "Cordless Receiver"); var model = Battery(0x1000, [0, 0, 3]); model.Name = "MX Ergo Multi-Device Trackball";
+        model.Features[5] = (3, new() { [2] = [3] }); bus.Models["long"][2] = model;
+        var status = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync());
+        Assert.Equal(("MX Ergo Multi-Device Trackball", (int?)100, true, true), (status.Name, status.Level, status.Charging, status.Online));
+    }
+    [Fact]
+    public async Task BatteryStatusChargingWithLevelZeroUsesTheLevelBeforeOrUnknown()
+    {
+        var bus = Receiver(0xc52b); var model = Battery(0x1000, [45, 0, 0]); bus.Models["long"][2] = model;
+        var provider = new LogitechProvider(bus, bus.Clock); Assert.Equal(45, Assert.Single(await provider.PollAsync()).Level);
+        foreach (byte state in new byte[] { 1, 2, 4 })
+        {
+            model.Features[0x1000] = (6, new() { [0] = [0, 0, state] });
+            var charging = Assert.Single(await provider.PollAsync());
+            Assert.Equal((45, true, "state.charging_was"), (charging.Level, charging.Charging, charging.UiMessage));
+            var unknown = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync());
+            Assert.Equal(((int?)null, true, "state.charging_level_unknown"), (unknown.Level, unknown.Charging, unknown.UiMessage));
+        }
+        model.Features[0x1000] = (6, new() { [0] = [60, 0, 1] });
+        var withLevel = Assert.Single(await provider.PollAsync()); Assert.Equal((60, true), (withLevel.Level!.Value, withLevel.Charging));
+    }
+    [Fact]
+    public async Task BatteryStatusChargingWithoutALevelYieldsToAChargeCompleteVoltageReport()
+    {
+        // PR #879 review: 0x1000 answers 00 00 01 (charging, no level) but 0x1001 has a charge-complete
+        // voltage report. Before #878 the voltage gave 100 %; the charging-only status must not hide it.
+        var bus = Receiver(0xc52b); var model = Battery(0x1001, [0x10, 0x6a, 0x81]); model.Features[0x1000] = (4, new() { [0] = [0, 0, 1] });
+        bus.Models["long"][2] = model;
+        var status = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync());
+        Assert.Equal(((int?)100, true, ""), (status.Level, status.Charging, status.UiMessage));
+    }
+    [Fact]
+    public async Task BatteryStatusChargingWithoutALevelYieldsToTheRegisterFallback()
+    {
+        var bus = Receiver(0xc52b); var model = Battery(0x1000, [0, 0, 1]); model.Registers[0x0d] = [75, 0, 0x50];
+        bus.Models["long"][2] = model;
+        var status = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync());
+        Assert.Equal(((int?)75, true), (status.Level, status.Charging));
+    }
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(0, 0, 5)]
+    [InlineData(0, 0, 6)]
+    [InlineData(101, 0, 3)]
+    public void BatteryStatusWithoutALevelOnBatteryOrOnAFaultGivesNothing(byte level, byte next, byte state)
+    {
+        var (value, charging, _) = LogitechProvider.ParseBattery(0x1000, [level, next, state]);
+        Assert.Null(value); Assert.False(charging);
     }
     [Theory]
     [InlineData(0xc52b, 7, 5, 0x21, 50, true, "Logitech device", "")]

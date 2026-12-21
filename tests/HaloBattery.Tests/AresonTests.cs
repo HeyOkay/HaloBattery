@@ -24,12 +24,22 @@ public sealed class AresonTests
         r[16] ^= 1; Assert.Null(AresonProvider.ParseReply(r));
     }
     [Theory]
-    [InlineData(0xfa07)] [InlineData(0xfa08)]
+    [InlineData(0xfa07)] [InlineData(0xfa08)] [InlineData(0xfa4a)]
     public async Task EligibleSplitCollectionsOpenReplyFirstAndCloseCommandFirst(int pid)
     {
         var cmd = Info(pid); var rep = ReplyInfo(pid); var t = new CompxBatchOneTransport([Enum(0x25a7, rep, cmd), Open(rep, "rep"), Open(cmd, "cmd"), Feature(), Read(Areson(8, 1)), Close("cmd"), Close("rep")]);
         t.Caps.Set(cmd, feature: 17); t.Caps.Set(rep, input: 17); var r = Assert.Single(await new AresonProvider(t, t.Clock, t.Caps).PollAsync());
         Assert.Equal(($"areson:{pid:x4}", 80, true, "2.4 GHz receiver", "mouse"), (r.Key, r.Level, r.Charging, r.Via, r.Kind)); t.Complete();
+    }
+    [Fact]
+    public async Task ArdorRenegadeReceiverReadsItsLevelInTensUnderItsOwnName()
+    {
+        // qu1ncky/BatteryTray oem_mouse.rs @0d0cb99 (MIT): the owner's level byte 07 was 70 % in Ardor's software.
+        var cmd = Info(0xfa4a); var rep = ReplyInfo(0xfa4a);
+        var t = new CompxBatchOneTransport([Enum(0x25a7, rep, cmd), Open(rep, "rep"), Open(cmd, "cmd"), Feature(), Read(Areson(7, 0)), Close("cmd"), Close("rep")]);
+        t.Caps.Set(cmd, feature: 17); t.Caps.Set(rep, input: 17); var r = Assert.Single(await new AresonProvider(t, t.Clock, t.Caps).PollAsync());
+        Assert.Equal(("areson:fa4a", "ARDOR GAMING Renegade", 70, false, true), (r.Key, r.Name, r.Level, r.Charging, r.Online)); t.Complete();
+        Assert.Equal("Redragon wireless mouse", AresonProvider.ModelName(0xfa07));
     }
     [Theory]
     [InlineData(0xfa7b)] [InlineData(0xfa7c)] [InlineData(0xfa7e)] [InlineData(0xffff)]

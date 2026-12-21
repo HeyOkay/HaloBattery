@@ -133,6 +133,14 @@ internal readonly record struct WidgetReveal(float Opacity, float X = 0, float Y
 
 internal sealed class WidgetMotion
 {
+    internal static WidgetAnimation ParseAnimation(string animation) => animation switch
+    {
+        "rise" => WidgetAnimation.Rise,
+        "slide" => WidgetAnimation.Slide,
+        "focus" => WidgetAnimation.Focus,
+        _ => WidgetAnimation.Trace
+    };
+
     internal const int CloseDelay = 300;
     private double? leave;
     internal const int FadeMs = 230, StaggerMs = 55;
@@ -266,7 +274,7 @@ internal sealed class WidgetMotion
         if (!open && Progress == 0) EndPreview();
     }
 
-    internal WidgetAnimation Animation { get; set; } = WidgetAnimation.Focus;
+    internal WidgetAnimation Animation { get; set; } = WidgetAnimation.Trace;
 
     private static float Smooth(float t) => t * t * (3 - 2 * t);
 

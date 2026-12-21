@@ -224,7 +224,9 @@ internal abstract class NativeSkiaSurface : IDisposable
     private void CompleteHide()
     {
         awaitingPendingPresentation=false;StopAnimationClock();animating=false;
-        try{if(lastLayers.Length>0)NativeSurfaceWindowBatch.Commit(NativeSurfaceWindowBatch.Plan(lastLayers,0,NativeSurfaceWindowBatch.NoMoveOrSize|4|NativeSurfaceWindowBatch.Hide));}
+        bool retained = FromWidget && opacity == 0 && WidgetInputLease.Retain(Handle, post);
+        var retiring = retained ? lastLayers.Where(layer => layer.Window != Handle).ToArray() : lastLayers;
+        try{if(retiring.Length>0)NativeSurfaceWindowBatch.Commit(NativeSurfaceWindowBatch.Plan(retiring,0,NativeSurfaceWindowBatch.NoMoveOrSize|4|NativeSurfaceWindowBatch.Hide));}
         catch(Win32Exception error)
         {
             // A failed HDWP must not leak the already-zero group. Destroy it
@@ -233,8 +235,9 @@ internal abstract class NativeSkiaSurface : IDisposable
         }
         mapped=false;IsVisible=false;
         backdropLayer?.Dispose();backdropLayer=null;shadowLayer?.Dispose();shadowLayer=null;OnDismissed();
-        // Only a currently visible HWND may be reused. No hidden window/buffer pool.
-        colorRefresh?.Dispose();colorRefresh=null;shadowLayer?.Dispose();shadowLayer=null;windows.Remove(Handle);NativeSurfaceInterop.DestroyWindow(Handle);Handle=0;ReleaseBuffer();presentationRect=null;
+        colorRefresh?.Dispose();colorRefresh=null;shadowLayer?.Dispose();shadowLayer=null;windows.Remove(Handle);
+        if (!retained) NativeSurfaceInterop.DestroyWindow(Handle);
+        Handle=0;ReleaseBuffer();presentationRect=null;
         noiseTile?.Dispose();noiseTile=null;noiseAttempted=false;lastViewport=null;
         retiredQpc=Stopwatch.GetTimestamp();RetainTerminal();
         if(!windows.Values.Any(window=>window.IsVisible))NativeSurfaceText.ClearCache();Hidden?.Invoke();

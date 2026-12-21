@@ -12,7 +12,7 @@ namespace HaloBattery.Tests;
 // is added to every layout to prove only the vendor collection is opened.
 public sealed class BatteryHubWLmousePortTests
 {
-    private static HidDeviceInfo Standard(ushort pid) => Entry(pid, 0, 0x0001, 2, "");
+    private static HidDeviceInfo Standard(ushort pid, string product = "") => Entry(pid, 0, 0x0001, 2, product);
     private static byte[] Reply(byte level, byte charging) => [0, 0xa1, 0, 2, 2, 0, 0x83, charging, level, ..new byte[56]];
 
     [Theory]
@@ -24,12 +24,14 @@ public sealed class BatteryHubWLmousePortTests
     [InlineData(0xa871, "WLmouse Beast X Pro", true)]
     [InlineData(0xa885, "WLmouse Beast X Mini", false)]
     [InlineData(0xa886, "WLmouse Beast X Mini", true)]
-    [InlineData(0xa866, "WLmouse mouse", true)]
-    [InlineData(0xa867, "WLmouse mouse", true)]
-    public async Task PortedIdGetsTheFeatureQueryOnlyOnItsVendorCollection(int pid, string name, bool cable)
+    // #881's Diagnostics: the Beast Miao's receiver and cable name themselves, and its receiver on its own
+    // answers not charging.
+    [InlineData(0xa866, "WLmouse Beast Miao", false, "WLMOUSE MIAO 8K RECEIVER")]
+    [InlineData(0xa867, "WLmouse Beast Miao", true, "WLMOUSE MIAO")]
+    public async Task PortedIdGetsTheFeatureQueryOnlyOnItsVendorCollection(int pid, string name, bool cable, string product = "")
     {
-        var fixture = new Fixture(); fixture.Add(Standard((ushort)pid));
-        var puck = fixture.Add(Entry((ushort)pid, 2, 0xffff, 0, ""), new() { Feature = Reply(57, cable ? (byte)1 : (byte)0), Caps = new(0, 0, 65) });
+        var fixture = new Fixture(); fixture.Add(Standard((ushort)pid, product));
+        var puck = fixture.Add(Entry((ushort)pid, 2, 0xffff, 0, product), new() { Feature = Reply(57, cable ? (byte)1 : (byte)0), Caps = new(0, 0, 65) });
         var provider = new WLmouseProvider(fixture, fixture.Clock);
         var status = Assert.Single(await provider.PollAsync());
         Assert.Equal((name, (int?)57, cable, true), (status.Name, status.Level, status.Charging, status.Online));
@@ -49,6 +51,27 @@ public sealed class BatteryHubWLmousePortTests
         Assert.Equal(("WLmouse Beast X 8K", (int?)41, true), (status.Name, status.Level, status.Charging));
         Assert.Single(cable.Sent); Assert.Empty(receiver.Sent);
         Assert.Contains(provider.Diagnostics, line => line.Contains("pid=a883: mouse is on the cable, skipping the receiver", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task BeastMiaoOnItsCableShowsTheOwnersCapturedChargingReply()
+    {
+        // #881's Diagnostics with the cable in: the cable A867 ("WLMOUSE MIAO") answered
+        // 00 a1 00 02 02 00 83 01 4a = 74 %, charging. The receiver A866 names itself
+        // "WLMOUSE MIAO 8K RECEIVER", so the charging cable wins and the receiver is skipped.
+        var fixture = new Fixture();
+        fixture.Add(Entry(0xa866, 0, 0x0001, 2, "WLMOUSE MIAO 8K RECEIVER"));
+        fixture.Add(Entry(0xa866, 1, 0xffff, 1, "WLMOUSE MIAO 8K RECEIVER"));
+        var receiver = fixture.Add(Entry(0xa866, 2, 0xffff, 0, "WLMOUSE MIAO 8K RECEIVER"), new() { Feature = Reply(75, 0), Caps = new(0, 0, 65) });
+        fixture.Add(Entry(0xa867, 0, 0x0001, 2, "WLMOUSE MIAO"));
+        fixture.Add(Entry(0xa867, 1, 0xffff, 1, "WLMOUSE MIAO"));
+        byte[] captured = [.. Convert.FromHexString("00a10002020083014a000000"), .. new byte[53]];
+        var cable = fixture.Add(Entry(0xa867, 2, 0xffff, 0, "WLMOUSE MIAO"), new() { Feature = captured, Caps = new(0, 0, 65) });
+        var provider = new WLmouseProvider(fixture, fixture.Clock);
+        var status = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("wlmouse", "WLmouse Beast Miao", (int?)74, true, true), (status.Key, status.Name, status.Level, status.Charging, status.Online));
+        Assert.Single(cable.Sent); Assert.Empty(receiver.Sent);
+        Assert.Contains(provider.Diagnostics, line => line.Contains("reply: 00 a1 00 02 02 00 83 01 4a 00 00 00", StringComparison.Ordinal));
     }
 
     [Theory]

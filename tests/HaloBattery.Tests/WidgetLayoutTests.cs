@@ -7,20 +7,27 @@ namespace HaloBattery.Tests;
 
 public sealed class WidgetLayoutTests
 {
+    private static Func<nint, nint, nint> Children(params nint[] order) => (shell, after) =>
+    {
+        Assert.Equal((nint)99, shell);
+        int index = after == 0 ? 0 : Array.IndexOf(order, after) + 1;
+        return index < order.Length ? order[index] : 0;
+    };
+
     [Fact]
     public void WidgetKeepsItsPlaceAboveContentWhenAnotherWidgetIsInBetween()
     {
-        WidgetTaskbar.EnsureAboveContent(1, 3, h => h - 1,
+        WidgetTaskbar.EnsureAboveContent(99, 1, 3, Children(1, 2, 3),
             (_, _) => Assert.Fail("Already above Explorer"));
     }
 
     [Fact]
     public void WidgetUsesSiblingWithoutRaisingToTopWhenPlacementWorks()
     {
-        nint anchor = 2;
+        var children = Children(2, 3, 1);
         List<nint> placements = [];
-        WidgetTaskbar.EnsureAboveContent(1, 3, h => h == 3 ? anchor : 0,
-            (window, after) => { placements.Add(after); anchor = window; });
+        WidgetTaskbar.EnsureAboveContent(99, 1, 3, (shell, after) => children(shell, after),
+            (window, after) => { placements.Add(after); children = Children(2, window, 3); });
         Assert.Equal([(nint)2], placements);
     }
 
@@ -28,7 +35,7 @@ public sealed class WidgetLayoutTests
     public void WidgetRecoversWhenSiblingPlacementLeavesItBehindExplorer()
     {
         List<nint> placements = [];
-        WidgetTaskbar.EnsureAboveContent(1, 3, h => h == 3 ? 2 : 0,
+        WidgetTaskbar.EnsureAboveContent(99, 1, 3, Children(2, 3, 1),
             (_, after) => placements.Add(after));
         Assert.Equal([(nint)2, 0], placements);
     }
@@ -37,8 +44,36 @@ public sealed class WidgetLayoutTests
     public void WidgetRaisesOnlyOnceWhenExplorerIsFirst()
     {
         List<nint> placements = [];
-        WidgetTaskbar.EnsureAboveContent(1, 3, _ => 0, (_, after) => placements.Add(after));
+        WidgetTaskbar.EnsureAboveContent(99, 1, 3, Children(3, 1), (_, after) => placements.Add(after));
         Assert.Equal([(nint)0], placements);
+    }
+
+    [Fact]
+    public void QuickSettingsDoesNotPromoteWidgetWhenOtherOverlaysReorderAboveIt()
+    {
+        // 1 = One Ring, 3 = Explorer, 4/5/6 = independent overlays.
+        foreach (var order in new[] { Children(4, 5, 6, 1, 3), Children(6, 4, 5, 1, 3),
+            Children(4, 5, 1, 6, 3), Children(4, 5, 6, 1, 3) })
+            WidgetTaskbar.EnsureAboveContent(99, 1, 3, order,
+                (_, _) => Assert.Fail("Do not raise One Ring above other overlays"));
+    }
+
+    [Fact]
+    public void IncompleteTaskbarEnumerationCannotRaiseWidget()
+    {
+        foreach (var order in new[] { Children(), Children(2, 3), Children(2, 4), Children(3, 3) })
+            WidgetTaskbar.EnsureAboveContent(99, 1, 3, order,
+                (_, _) => Assert.Fail("Sibling order is unknown"));
+    }
+
+    [Fact]
+    public void LosingContentDuringPlacementDoesNotTriggerTopFallback()
+    {
+        var children = Children(2, 3, 1);
+        List<nint> placements = [];
+        WidgetTaskbar.EnsureAboveContent(99, 1, 3, (shell, after) => children(shell, after),
+            (_, after) => { placements.Add(after); children = Children(2); });
+        Assert.Equal([(nint)2], placements);
     }
 
     [Fact]
@@ -285,15 +320,18 @@ public sealed class WidgetLayoutTests
     }
 
     [Fact]
-    public void NewWidgetStartsWithFocusAndCanSwitchToRingTrace()
+    public void NewWidgetStartsWithRingTraceAndCanSwitchToFocus()
     {
         var motion = new WidgetMotion();
-        Assert.Equal(WidgetAnimation.Focus, motion.Animation);
-        motion.Animation = WidgetAnimation.Trace;
+        Assert.Equal(WidgetAnimation.Trace, motion.Animation);
+        Assert.Equal(WidgetAnimation.Trace, WidgetMotion.ParseAnimation("unsupported"));
         motion.Update(0, true, true, false, true, 4);
         motion.Update(115, true, true, false, true, 4);
         Assert.Equal(.5f, motion.Sample(1).Sweep);
         Assert.Equal(1, motion.Sample(1).Opacity);
+        motion.Animation = WidgetMotion.ParseAnimation("focus");
+        Assert.Equal(WidgetAnimation.Focus, motion.Animation);
+        Assert.Equal(2f, motion.Sample(1).Blur);
     }
 
     [Fact]

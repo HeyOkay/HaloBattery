@@ -388,6 +388,58 @@ public sealed class UpdateParityTests : IDisposable
         Assert.Equal(argument,Assert.Single(WindowsArguments(UpdateCommandLine.QuoteArgument(argument))));
 
     [Theory]
+    [InlineData(false, "Update handoff cancelled")]
+    [InlineData(true, "Staged payload changed")]
+    public async Task WindowsPowerShellValidatesLicenseAndPersistsFailureBeforeSwap(bool tampered, string expected)
+    {
+        var context = Context();
+        string attempt = Path.Combine(context.StagingDirectory, "attempt-test");
+        string payload = Path.Combine(attempt, "payload");
+        Directory.CreateDirectory(context.ApplicationDirectory);
+        Directory.CreateDirectory(payload);
+        const string name = "LICENSE-EXCEPTION.txt";
+        string license = Path.Combine(payload, name);
+        string script = Path.Combine(attempt, "runner.ps1");
+        string manifest = Path.Combine(attempt, "runner.json");
+        string journal = Path.Combine(context.ApplicationDirectory, WindowsUpdateInstaller.JournalName);
+        string id = Guid.NewGuid().ToString("N");
+        File.WriteAllText(script, WindowsUpdateInstaller.RunnerScript, new UTF8Encoding(false));
+        File.WriteAllText(context.ExecutablePath, "old");
+        File.WriteAllText(license, "license");
+        var record = new
+        {
+            format = 1, id, state = "pending", appDirectory = context.ApplicationDirectory,
+            executable = context.ExecutablePath, oldExeSha256 = Digest(File.ReadAllBytes(context.ExecutablePath)),
+            payloadDirectory = payload, backupDirectory = Path.Combine(context.ApplicationDirectory, ".halobattery-backup-" + id),
+            scriptSha256 = Digest(File.ReadAllBytes(script)), cancelPath = Path.Combine(attempt, "runner.cancel"),
+            readyPath = Path.Combine(attempt, "runner.ready"),
+            files = new[] { new { relative = name, sha256 = Digest(File.ReadAllBytes(license)), existed = false } }
+        };
+        File.WriteAllText(manifest, JsonSerializer.Serialize(record));
+        File.Copy(manifest, journal);
+        File.WriteAllText(record.cancelPath, id);
+        if (tampered) File.AppendAllText(license, "changed");
+
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))
+        {
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = attempt, RedirectStandardError = true
+        };
+        foreach (string value in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Manifest", manifest })
+            start.ArgumentList.Add(value);
+        using var runner = Process.Start(start)!;
+        var errors = runner.StandardError.ReadToEndAsync();
+        await runner.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(runner.ExitCode == 1, await errors);
+        using var result = JsonDocument.Parse(File.ReadAllBytes(journal));
+        Assert.Equal("failed", result.RootElement.GetProperty("state").GetString());
+        Assert.Equal(expected, result.RootElement.GetProperty("error").GetString());
+        Assert.Equal("old", File.ReadAllText(context.ExecutablePath));
+        Assert.False(File.Exists(Path.Combine(context.ApplicationDirectory, name)));
+        Assert.False(File.Exists(record.readyPath));
+        Assert.False(File.Exists(journal + ".tmp"));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task VerifiedRollbackAlwaysRestartsWhenTerminalJournalSaveFails(bool saveThrows)

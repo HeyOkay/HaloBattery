@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- Canonical C# version; retained Python metadata is not the v2 release source. -->
-    <HaloBatteryReleaseVersion>2.1.0</HaloBatteryReleaseVersion>
+    <HaloBatteryReleaseVersion>2.1.1</HaloBatteryReleaseVersion>
     <Version>$(HaloBatteryReleaseVersion)</Version>
     <AssemblyVersion>$(HaloBatteryReleaseVersion).0</AssemblyVersion>
     <FileVersion>$(HaloBatteryReleaseVersion).0</FileVersion>

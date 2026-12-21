@@ -9,7 +9,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 // flozz/rivalcfg devices/aerox{3,5,9}_wireless_{wired,wireless}.py;
 // alloyctl and gort818/aerox3-wireless captures (receiver D2, never silent wired92).
 // Pro Wireless zero-report-ID fallback is sourced from confirmed upstream PR389.
-public enum SteelSeriesParser { Nova7, Nova7Discrete, Nova5, Arctis7Plus, GameBuds, Rival3, Aerox3 }
+public enum SteelSeriesParser { Nova7, Nova7Discrete, Nova5, Arctis7Plus, GameBuds, Rival3, Aerox3, Aerox3Wired, AeroxGen2, AeroxGen2Wired }
 public enum SteelSeriesClassicExchange { Arctis1, Arctis7_2018, Arctis7, Arctis9, ProWireless, NovaPro, NovaProOmni }
 public sealed record SteelSeriesModel(string Name, SteelSeriesParser Parser);
 public sealed record SteelSeriesClassicModel(string Name, int[] Interfaces, ushort? UsagePage, SteelSeriesClassicExchange Exchange);
@@ -24,6 +24,9 @@ public sealed partial class SteelSeriesProvider
     public static byte[] Request() => [0, 0xb0];
     public static byte[] MouseRequest() => [0, 0xaa, 1];
     public static byte[] AeroxRequest() => [0, 0xd2];
+    /// <summary>The same battery command without the 0x40 wireless flag, which a mouse on its USB cable
+    /// answers (rivalcfg aerox*_wireless_wired, via qu1ncky/BatteryTray src/providers/steelseries.rs @0d0cb99).</summary>
+    public static byte[] AeroxWiredRequest() => [0, 0x92];
     public static byte[] NovaProRequest() => [6, 0xb0];
     public static byte[] NovaProOmniRequest() { var r = new byte[64]; r[0] = 1; r[1] = 0xb0; return r; }
     public static IReadOnlyDictionary<ushort, SteelSeriesModel> Models { get; } = new Dictionary<ushort, SteelSeriesModel>
@@ -65,6 +68,26 @@ public sealed partial class SteelSeriesProvider
         [0x1860] = new("SteelSeries Aerox 5 Wireless Diablo IV Edition", SteelSeriesParser.Aerox3),
         [0x1858] = new("SteelSeries Aerox 9 Wireless", SteelSeriesParser.Aerox3),
         [0x1874] = new("SteelSeries Aerox 9 Wireless WOW Edition", SteelSeriesParser.Aerox3),
+        // qu1ncky/BatteryTray src/providers/steelseries.rs @0d0cb99 (MIT; facts only, own C#; after flozz/rivalcfg):
+        // the Prime receivers take the Aerox D2 exchange, every cable id the same command without the wireless
+        // flag (92, echo 92), the Rival 650 the Rival 3's AA 01 on its FFC0 collection (interface 0). Each cable id
+        // keeps its own key and icon. The Aerox 3 Wireless Gen 2 answers [echo, status, level %] (an owner's log in
+        // rivalcfg issue 276). Untested on hardware there and in Halo; the cables' FFC0:0001 collection is assumed.
+        [0x183a] = new("SteelSeries Aerox 3 Wireless (wired)", SteelSeriesParser.Aerox3Wired),
+        [0x187a] = new("SteelSeries Aerox 3 Wireless (wired)", SteelSeriesParser.Aerox3Wired),
+        [0x1854] = new("SteelSeries Aerox 5 Wireless (wired)", SteelSeriesParser.Aerox3Wired),
+        [0x185e] = new("SteelSeries Aerox 5 Wireless (wired)", SteelSeriesParser.Aerox3Wired),
+        [0x1862] = new("SteelSeries Aerox 5 Wireless (wired)", SteelSeriesParser.Aerox3Wired),
+        [0x185a] = new("SteelSeries Aerox 9 Wireless (wired)", SteelSeriesParser.Aerox3Wired),
+        [0x1876] = new("SteelSeries Aerox 9 Wireless (wired)", SteelSeriesParser.Aerox3Wired),
+        [0x1840] = new("SteelSeries Prime Wireless", SteelSeriesParser.Aerox3),
+        [0x1842] = new("SteelSeries Prime Wireless (wired)", SteelSeriesParser.Aerox3Wired),
+        [0x1848] = new("SteelSeries Prime Mini Wireless", SteelSeriesParser.Aerox3),
+        [0x184a] = new("SteelSeries Prime Mini Wireless (wired)", SteelSeriesParser.Aerox3Wired),
+        [0x1890] = new("SteelSeries Aerox 3 Wireless Gen 2", SteelSeriesParser.AeroxGen2),
+        [0x1892] = new("SteelSeries Aerox 3 Wireless Gen 2 (wired)", SteelSeriesParser.AeroxGen2Wired),
+        [0x1726] = new("SteelSeries Rival 650 Wireless", SteelSeriesParser.Rival3),
+        [0x172b] = new("SteelSeries Rival 650 Wireless (wired)", SteelSeriesParser.Rival3),
     };
     public static IReadOnlyDictionary<ushort, SteelSeriesMouseExchange> MouseExchanges { get; } = new Dictionary<ushort, SteelSeriesMouseExchange>
     {
@@ -75,6 +98,19 @@ public sealed partial class SteelSeriesProvider
         [0x1860] = new(AeroxRequest(), 0xd2),
         [0x1858] = new(AeroxRequest(), 0xd2),
         [0x1874] = new(AeroxRequest(), 0xd2),
+        [0x1840] = new(AeroxRequest(), 0xd2),
+        [0x1848] = new(AeroxRequest(), 0xd2),
+        [0x1890] = new(AeroxRequest(), 0xd2),
+        [0x183a] = new(AeroxWiredRequest(), 0x92),
+        [0x187a] = new(AeroxWiredRequest(), 0x92),
+        [0x1854] = new(AeroxWiredRequest(), 0x92),
+        [0x185e] = new(AeroxWiredRequest(), 0x92),
+        [0x1862] = new(AeroxWiredRequest(), 0x92),
+        [0x185a] = new(AeroxWiredRequest(), 0x92),
+        [0x1876] = new(AeroxWiredRequest(), 0x92),
+        [0x1842] = new(AeroxWiredRequest(), 0x92),
+        [0x184a] = new(AeroxWiredRequest(), 0x92),
+        [0x1892] = new(AeroxWiredRequest(), 0x92),
     };
     public static IReadOnlyDictionary<ushort, SteelSeriesClassicModel> ClassicModels { get; } = new Dictionary<ushort, SteelSeriesClassicModel>
     {
@@ -86,6 +122,10 @@ public sealed partial class SteelSeriesProvider
         [0x1260] = new("Arctis 7", [5], null, SteelSeriesClassicExchange.Arctis7),
         [0x1252] = new("Arctis Pro Wireless 2019", [5], null, SteelSeriesClassicExchange.Arctis7),
         [0x12c2] = new("Arctis 9", [0], null, SteelSeriesClassicExchange.Arctis9),
+        // 12C4: a later Arctis 9 hardware revision, read with the same 00 20 exchange on interface 0 (HeadsetControl
+        // lib/devices/steelseries_arctis_9.hpp at 34831c9a, "reported, not verified on hardware"; also qu1ncky/
+        // BatteryTray src/providers/headset.rs @0d0cb99, MIT). Untested there and here.
+        [0x12c4] = new("Arctis 9", [0], null, SteelSeriesClassicExchange.Arctis9),
         [0x1290] = new("Arctis Pro Wireless", [0], null, SteelSeriesClassicExchange.ProWireless),
         [0x12e0] = new("Arctis Nova Pro Wireless", [3, 4], null, SteelSeriesClassicExchange.NovaPro),
         [0x12e5] = new("Arctis Nova Pro Wireless X", [3, 4], null, SteelSeriesClassicExchange.NovaPro),
@@ -100,4 +140,14 @@ public sealed partial class SteelSeriesProvider
         [0x2290] = new("Arctis Nova Pro Omni", [3], 0xffc0, SteelSeriesClassicExchange.NovaProOmni),
     };
     public static IReadOnlySet<ushort> CoarseModels { get; } = new HashSet<ushort> { 0x12e0, 0x12e5, 0x225d, 0x1290 };
+    // OpenMouse-Project/mouse-protocol src/steelseries/aerox5-wireless.ts and aerox9-wireless.ts @fbb6b751
+    // (AGPL-3.0, facts only, own C#): a fully charged Aerox 5 / Aerox 9 Wireless puts 0x7F in the level bits
+    // of its D2 answer (bit 7 stays the charging flag), which the step formula would turn into 630 %. For
+    // these models exactly that value reads as 100 %; every other value above 100 is still refused, and the
+    // Aerox 3 Wireless (full = 0x15, observed on hardware there) is left as it was.
+    public static IReadOnlySet<ushort> FullChargeMarkerModels { get; } = new HashSet<ushort> { 0x1852, 0x185c, 0x1860, 0x1858, 0x1874 };
+    // OpenMouse-Project/mouse-protocol src/steelseries/rival-3-wireless-v2.ts @fbb6b751 (AGPL-3.0, facts only):
+    // the Rival 3 Wireless Gen 2 answers AA 01 with a two-byte little-endian level and no charging flag, so
+    // the byte the Gen 1 parser takes as charging means nothing here: charging is reported as unknown.
+    public static IReadOnlySet<ushort> NoChargingFlagModels { get; } = new HashSet<ushort> { 0x1872 };
 }

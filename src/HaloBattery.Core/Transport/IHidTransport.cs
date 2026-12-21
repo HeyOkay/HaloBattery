@@ -11,10 +11,16 @@ public interface IHidTransport
 {
     IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0);
     IHidDevice OpenPath(byte[] path);
+    // Independent, shared, read-only HID queue. No writes or feature requests.
+    Stream? OpenInputStream(byte[] path) => null;
     // providers/compx.py set_output_query (#571): HID SET_REPORT and input reads on a
     // handle opened just for that, outside hidapi. Null = this transport has no such path
     // (non-Windows, or a fake that does not script it); a failed open throws.
     IHidOutputReportChannel? OpenOutputReportChannel(byte[] path) => null;
+    // #816: the device instance id of the USB device a collection belongs to (on Windows the
+    // composite USB device, so every interface of one receiver gives the same value). Null =
+    // unknown (non-Windows, not a USB device, the lookup failed, or a fake that doesn't script it).
+    string? PhysicalParentOf(byte[] path) => null;
 }
 
 /// <summary>One collection opened for HID SET_REPORT (HidD_SetOutputReport) and overlapped

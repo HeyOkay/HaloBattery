@@ -115,6 +115,9 @@ public sealed class Localizer
         return last is >= 2 and <= 4 && pair is not (>= 12 and <= 14) ? "few" : "many";
     }
 
+    // A key the English catalog has; every other catalog falls back to it.
+    private bool HasMessage(string key) => Languages["en"].Messages.ContainsKey(key) && Languages["en"].Messages[key] is not null;
+
     public string Translate(string key, string? language = "en", object? count = null, IReadOnlyDictionary<string, object?>? parameters = null)
     {
         var fallback = Languages["en"];
@@ -277,7 +280,9 @@ public sealed class Localizer
                 var parameters = s.UiParams is null ? new Dictionary<string, object?>() : new Dictionary<string, object?>(s.UiParams);
                 if (parameters.TryGetValue("grade", out var grade))
                 {
-                    parameters["grade"] = Translate("level." + grade, language);
+                    // #730: a step name without a "level.<name>" key keeps its own word instead of
+                    // throwing; a throw here emptied the whole taskbar widget, not just this device.
+                    parameters["grade"] = HasMessage("level." + grade) ? Translate("level." + grade, language) : grade;
                 }
 
                 result = Translate(s.UiMessage, language, parameters: parameters);
