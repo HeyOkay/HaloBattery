@@ -64,7 +64,9 @@ public sealed class WLmouseProvider : IDeviceProvider
         0xa883 or 0xa884 => "WLmouse Beast X 8K",
         0xa869 => "WLmouse Beast X Mini Pro",
         0xa885 or 0xa886 => "WLmouse Beast X Mini",
-        0xa866 or 0xa867 => "WLmouse mouse",
+        // #881: WL MOUSE HUB's env-models.json lists A866 (PIDWireless4K8K) and A867 (PIDWired) as
+        // the BEAST MIAO; its owner confirmed the level on the receiver and charging on the cable.
+        0xa866 or 0xa867 => "WLmouse Beast Miao",
         _ => null
     };
 
