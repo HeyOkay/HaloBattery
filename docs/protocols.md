@@ -971,7 +971,7 @@ ATTACKSHARK X66), so only a receiver whose product string contains "GS3075T"
 Sonix receiver), product string `GS3104T-PRO 2.4G`, vendor collection `FF60:0061`
 on interface 3 with 33-byte input and output reports. The same id and collection
 are used by the AULA F108 Pro and other Sonix keyboards, and `05AC:024F` also by
-Lofree Flow receivers, so only a receiver whose product string contains
+Lofree Flow and MCHOSE K87 / K99 receivers, so only a receiver whose product string contains
 `GS3104T` is asked (case-insensitive, trimmed).
 
 It answers the same device-info read as the [GS3075T](#ganss-gs3075t): the 32-byte
@@ -983,8 +983,17 @@ keyboard answered `55 10 18 00 00 00 00 00 40 00 00 0c ac 05 4f 02 08 01 ff ff 0
 01 00 02 4d 00 ...` (77 % at byte 25, `00` at byte 26) and BatteryHub's level was
 then confirmed against the maker's software on hardware. Halo reads it with its
 own definition (`gs3104t.json`, Settings toggle "GANSS GS3104T-PRO keyboards"):
-one write per poll, never re-sent after silence. **Not yet confirmed in Halo**, and
-the charge byte has not been seen non-zero on this model.
+one write per poll, never re-sent after silence.
+
+**Confirmed on hardware:** an owner ran test build 2 (`6e777335`) with the keyboard
+on this receiver and confirmed that Halo detects it and shows the battery level
+correctly. Charging (the USB cable in while the keyboard stays on the receiver) has
+not been reported yet, and the charge byte has not been seen non-zero on this model,
+so byte 26 still follows the GS3075T rule unchecked. The confirming build predates a
+merge of `pre-release` (Release 2.1.1 and the merges after it): `gs3104t.json` is
+unchanged by it, but the shared generic HID reader and the HID transport it runs on
+picked up those releases' changes, and a test now pins that the MCHOSE, AULA F108 Pro
+and Lofree readers on `05AC:024F` never open a GS3104T-PRO collection.
 
 ### WEIKAV NUT75
 
