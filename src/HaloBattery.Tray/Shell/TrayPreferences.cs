@@ -25,6 +25,19 @@ internal sealed class TrayPreferences(JsonObject config)
     }
     // Python stores the display name as the map value; admission is by key membership, not truthiness.
     public bool RetainMissing(string key) => !Hidden(key) && Flag("keep_disconnected");
+    /// <summary>Devices that get a tray icon or a widget row. "Hide disconnected devices" drops the unreachable ones; Settings still lists them.</summary>
+    public DeviceStatus[] Shown(IEnumerable<DeviceStatus> statuses) =>
+        Flag("hide_disconnected") ? statuses.Where(status => !Disconnected(status)).ToArray() : statuses.ToArray();
+    /// <summary>
+    /// Off, asleep or out of range. A receiver or dock that stays plugged in reports an online device without a level: the
+    /// "no link" state of Localizer.DeviceState. A provider that explains a missing level in Approx (a PlayStation pad in
+    /// basic Bluetooth mode, a pending first reading) means a connected device.
+    /// </summary>
+    public static bool Disconnected(DeviceStatus status) =>
+        !status.PollingPaused && !status.PollingStale && !RetainedPhone(status) &&
+        (!status.Online || status.Level is null && !status.Charging && !status.Full && status.Approx.Length == 0);
+    private static bool RetainedPhone(DeviceStatus status) =>
+        status.Source == "phone_link" && status.UiMessage == "state.phone_link_last_reported" && status.Level is >= 0 and <= 100;
     public bool Hidden(string key) => (config["hidden"] as JsonObject)?.ContainsKey(key) == true;
     /// <summary>Windows accent colour (0xRRGGBB); the tray reads it only while "Ring colour" is the accent (#590).</summary>
     public uint? WindowsAccent { get; set; }
@@ -36,8 +49,7 @@ internal sealed class TrayPreferences(JsonObject config)
         string brand = kind is "gamepad" or "xbox" or "dualshock" or "dualsense" or "ps4" or "ps5" or "G"
             ? String(Map("controller_brands", status.Key), "default") : "default";
         if (brand is not ("xbox" or "playstation" or "nintendo")) brand = "default";
-        bool retainedPhone = status.Source == "phone_link" && status.UiMessage == "state.phone_link_last_reported" && status.Level is >= 0 and <= 100;
-        return new(status.Level, status.Charging, status.Online || status.PollingPaused || retainedPhone, pixels, kind, light,
+        return new(status.Level, status.Charging, status.Online || status.PollingPaused || RetainedPhone(status), pixels, kind, light,
             Low(status), Flag("filled_icons"), percentage, !percentage && (!Flag("badges", true) || kind == "none"),
             Text("ring_style") == "classic", ForceActive: status.PollingPaused,
             // A fully charged device keeps its green ring but stops breathing (#569).

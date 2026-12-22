@@ -153,6 +153,7 @@
     "preferences.icon_style": "Estilo do \u00edcone",
     "preferences.interval": "Intervalo de verifica\u00e7\u00e3o",
     "preferences.keep_disconnected": "Manter dispositivos desconectados at\u00e9 reiniciar",
+    "preferences.hide_disconnected": "Ocultar dispositivos desconectados",
     "preferences.language": "Idioma",
     "preferences.low": "Alerta de bateria fraca",
     "preferences.low_sound": "Som no alerta de bateria fraca",

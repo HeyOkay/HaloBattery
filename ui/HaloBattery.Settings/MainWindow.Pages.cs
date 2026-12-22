@@ -288,6 +288,7 @@ public sealed partial class MainWindow
         Section(p, T("settings.compatibility"));
         GlobalToggle(p, "bluetooth", icon: "bluetooth");
         GlobalToggle(p, "keep_disconnected", icon: "eye");
+        GlobalToggle(p, "hide_disconnected", icon: "eye-closed");
     }
 
     // The flyout closes before the tray can acknowledge a write. Keep the

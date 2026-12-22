@@ -16,7 +16,7 @@ public sealed class TrayPreferencesFallbackTests
         var actions = new TrayPreferencesFallbackActions((key, value) => calls.Add(key + "=" + value?.ToJsonString()),
             (name, enabled) => calls.Add(name + "=" + enabled), enabled => calls.Add("autostart=" + enabled), () => calls.Add("check"));
         var menu = Build(config, language, actions);
-        Assert.Equal(new[] { "language", "interval", "low", "full_alert", "time_left", "quiet_fullscreen", "low_sound", "keep_disconnected",
+        Assert.Equal(new[] { "language", "interval", "low", "full_alert", "time_left", "quiet_fullscreen", "low_sound", "hide_disconnected", "keep_disconnected",
             "bluetooth", "playstation_full_mode", "providers", "badges", "percent_in_icon", "filled_icons", "animation", "icon_theme", "ring_color", "status_file", "autostart", "update_check", "update_auto", "checkUpdate" },
             menu.Select(entry => entry.Id["fallback:".Length..]));
         Assert.All(menu, entry => Assert.False(entry.Label.StartsWith("preferences.", StringComparison.Ordinal)));

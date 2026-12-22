@@ -27,6 +27,29 @@ public sealed class TrayPreferencesTests
         var prefs=new TrayPreferences(new JsonObject { ["keep_disconnected"]=true,["hidden"]=new JsonObject{["a"]="Mouse"} });
         Assert.False(prefs.RetainMissing("a"));Assert.True(prefs.RetainMissing("other"));
     }
+    [Fact]
+    public void HideDisconnectedDropsUnreachableDevicesOnlyWhenTurnedOn()
+    {
+        DeviceStatus[] gone =
+        [
+            new("off", "Headset", 45, Online: false),
+            new("asleep", "Keyboard", 95, Online: false, ChargingKnown: false, Asleep: true),
+            new("dock", "Headset behind its dock", ChargingKnown: false),
+        ];
+        DeviceStatus[] here =
+        [
+            new("empty", "Mouse", 0), new("full", "Mouse", 100, true, Full: true), new("cable", "Mouse", Charging: true),
+            new("pad", "Sony DualSense Edge", Approx: "level shown over Bluetooth only while Steam or a game uses it", UiMessage: "state.playstation_basic"),
+            new("paused", "Mouse", 50, Online: false, PollingPaused: true), new("stale", "Mouse", PollingStale: true),
+            new("phone", "Phone", 80, Online: false, Source: "phone_link", UiMessage: "state.phone_link_last_reported"),
+        ];
+        DeviceStatus[] all = [.. gone, .. here];
+        Assert.Equal(here, new TrayPreferences(new JsonObject { ["hide_disconnected"] = true }).Shown(all));
+        Assert.Equal(all, new TrayPreferences(new JsonObject()).Shown(all));
+        Assert.Equal(all, new TrayPreferences(new JsonObject { ["hide_disconnected"] = "yes" }).Shown(all));
+        // Turned on together, hiding wins: a kept device is a disconnected one.
+        Assert.Empty(new TrayPreferences(new JsonObject { ["hide_disconnected"] = true, ["keep_disconnected"] = true }).Shown(gone));
+    }
     [Theory]
     [InlineData("--run-for", "0")]
     [InlineData("--run-for", "86401")]

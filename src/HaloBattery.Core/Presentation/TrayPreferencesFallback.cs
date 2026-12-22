@@ -47,6 +47,7 @@ public static class TrayPreferencesFallback
             Toggle("time_left", "preferences.time_left", true),
             Toggle("quiet_fullscreen", "preferences.quiet", true),
             Toggle("low_sound", "preferences.low_sound", false),
+            Toggle("hide_disconnected", "preferences.hide_disconnected", false),
             Toggle("keep_disconnected", "preferences.keep_disconnected", false) with { DividerAfter = true },
             Toggle("bluetooth", "preferences.bluetooth", true),
             Toggle("playstation_full_mode", "preferences.playstation", false),
