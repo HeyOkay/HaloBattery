@@ -202,7 +202,6 @@ public sealed partial class TrayApplication : IDisposable
     private readonly HashSet<string> reportedErrors = new(StringComparer.Ordinal);
     private readonly List<string> smokeErrors = [];
     private readonly Stopwatch uptime = Stopwatch.StartNew();
-    private int refreshRequested;
     private int maintenanceQueued;
     private bool lightTaskbar, disposed;
     private int pixels;
@@ -349,10 +348,12 @@ public sealed partial class TrayApplication : IDisposable
         shellRecovery = new(ReadTaskbarMetrics, RestoreShell, Log);
         lifecycle = new(signal => presentation.Dispatch(() => OnLifecycle(signal)));
         lifecycle.Error += error => presentation.Dispatch(() => Log(error));
-        notifications = new(userState, n => presentation.Notify(n), localizer);
+        notifications = new(userState, presentation.Notify, localizer,
+            clearWarning: options.Demo ? null : presentation.ClearBatteryWarning);
         notificationOptions = new(Low: Integer("low", 20), FullAlert: Flag("full_alert", true),
-            Notify: !options.Demo && Flag("notify", true), QuietFullscreen: Flag("quiet_fullscreen", true),
-            Language: Language, LowFor: LowFor, DisplayName: DisplayName);
+            Language: Language, LowFor: LowFor, DisplayName: DisplayName, Glyph: preferences.Kind,
+            Estimate: ToastEstimate, MuteConnected: key => (config["mute_connected"] as JsonObject)?[key]
+                is JsonValue muted && muted.TryGetValue<bool>(out var mute) && mute);
         List<PollRegistration> registrations = [];
         statusFile = new(paths.StatusPath, () => !options.Demo && !disposed);
         lowSounds = new(kind =>
@@ -381,6 +382,7 @@ public sealed partial class TrayApplication : IDisposable
         ApplyInitialProviderPreferences();
         if (!options.TaskbarWidget) InitializeUpdateService(allowUpdateInstall);
         polling.Updated += QueueSnapshot;
+        if (!options.Demo) lifecycle.InterfacesChanged += batch => _ = RefreshInterfacesAsync(batch);
         window.Error += error => presentation.Dispatch(() => Log(error));
         window.Message += (message, wParam, lParam) =>
         {
@@ -426,29 +428,33 @@ public sealed partial class TrayApplication : IDisposable
         // Frames belong exclusively to the native window's WM_TIMER. Wake XAML
         // only for actual pending notification/rebind work, never empty ticks.
         bool nextSuspended=suspended || !Flag("animation", true);
-        bool nextMaintenance=options.RunForSeconds.HasValue || notifications.HeldCount > 0 || heldUpdates.Count > 0 || shellRecovery.Pending;
+        bool nextMaintenance=options.RunForSeconds.HasValue || notifications.NeedsMaintenance || heldUpdates.Count > 0 || shellRecovery.Pending;
         if(requestedNativeSuspended!=nextSuspended){icons.SetSuspended(nextSuspended);requestedNativeSuspended=nextSuspended;}
         if(requestedNativeMaintenance!=nextMaintenance){icons.SetMaintenanceNeeded(nextMaintenance);requestedNativeMaintenance=nextMaintenance;}
         var interval=TimeSpan.FromSeconds(1);
         if(TickInterval!=interval){TickInterval=interval;TickIntervalChanged?.Invoke(interval);}
     }
+    private async Task RefreshInterfacesAsync(IReadOnlyList<DeviceInterfaceChange> batch)
+    {
+        try
+        {
+            await polling.RefreshInterfacesAsync(batch.Select(d => (d.VendorId, d.ProductId, d.IsHid, d.Arrived)), stop.Token)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (ObjectDisposedException) when (stop.IsCancellationRequested) { }
+        catch (Exception error) { presentation.Dispatch(() => Log(error)); }
+    }
+
     private async Task PollLoopAsync()
     {
-        double lastQuietPoll = double.NegativeInfinity;
         try
         {
             while (!stop.IsCancellationRequested)
             {
-                bool quiet = pollingSettings.QuietFullscreen && icons.QueryFullscreenState();
-                bool refresh = Interlocked.Exchange(ref refreshRequested, 0) != 0;
-                // #604: a game going full screen stops the receiver refresh polls at once,
-                // not at the next scheduled poll (halo_battery.pyw configure(refresh=...)).
-                polling.SetRefreshEnabled(!quiet);
-                if (!quiet || refresh || uptime.Elapsed.TotalSeconds - lastQuietPoll >= 300)
-                {
-                    _ = PumpOnceAsync(); // Per-slot leases bound concurrency; one slow provider never delays admission for peers.
-                    lastQuietPoll = uptime.Elapsed.TotalSeconds;
-                }
+                var policy = pollingSettings.Policy;
+                polling.SetGamePolling(policy is not null && icons.QueryFullscreenState() ? policy : null);
+                if (polling.HasDueReader()) _ = PumpOnceAsync();
                 await Task.Delay(TimeSpan.FromSeconds(1), stop.Token).ConfigureAwait(false);
             }
         }
@@ -476,7 +482,11 @@ public sealed partial class TrayApplication : IDisposable
         foreach (var pair in snapshot.ProviderNamesByDeviceKey) deviceOwners[pair.Key] = pair.Value;
         if (snapshot.Aliases.Count > 0)
         {
-            if (DeviceKeyMigration.Apply(config, snapshot.Aliases) && !options.Demo) configStore.Save(config);
+            if (DeviceKeyMigration.Apply(config, snapshot.Aliases))
+            {
+                pollingSettings.Configure(config);
+                if (!options.Demo) configStore.Save(config);
+            }
             if (history.MigrateDeviceKeys(snapshot.Aliases)) history.Save(force: true);
             if (dayHistory.MigrateDeviceKeys(snapshot.Aliases)) dayHistory.Save(true, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d);
         }
@@ -489,13 +499,15 @@ public sealed partial class TrayApplication : IDisposable
             // with_power_state (#569): full at a live charging 100 %, never charging while asleep.
             var status = reported.WithPowerState();
             if (!StatusEnabled(status, snapshot)) continue;
-            if(snapshot.FreshKeys.Contains(status.Key))dayHistory.Observe(status,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d);
+            if (!status.IsLevelPending && snapshot.FreshKeys.Contains(status.Key))
+                dayHistory.Observe(status, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d);
             if (preferences.Hidden(status.Key)) continue;
             seen.Add(status.Key); statuses[status.Key] = status;
             notifications.Observe(status);
             if (snapshot.FreshKeys.Contains(status.Key) && !status.PollingStale && !status.PollingPaused)
             {
-                history.Record(status.Key, status.Level, status.Charging, status.Online, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d, status.IsCoarseReading);
+                if (!status.IsLevelPending)
+                    history.Record(status.Key, status.Level, status.Charging, status.Online, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d, status.IsCoarseReading);
                 if (!options.TaskbarWidget) freshStatuses.Add(status);
             }
             else if (status.PollingStale || status.PollingPaused || !status.Online) notifications.BreakChargeContinuity(status.Key);
@@ -511,7 +523,8 @@ public sealed partial class TrayApplication : IDisposable
         foreach (var status in freshStatuses)
         {
             try { notifications.Process(status, CurrentNotificationOptions()); } catch (Exception error) { Log(error); }
-            lowSounds.Process(status, LowFor(status), Flag("low_sound"), uptime.Elapsed.TotalSeconds);
+            if (!status.IsLevelPending)
+                lowSounds.Process(status, LowFor(status), Flag("low_sound"), uptime.Elapsed.TotalSeconds);
         }
         foreach (string key in deviceOwners.Keys.Where(key => !statuses.ContainsKey(key) && !snapshot.Statuses.Any(status => status.Key == key) && !preferences.Hidden(key)).ToArray()) deviceOwners.Remove(key);
         TryWriteStatus();
@@ -590,7 +603,35 @@ public sealed partial class TrayApplication : IDisposable
         selectedIcons.Retain(activeCustom);
     }
     private NotificationOptions CurrentNotificationOptions() => notificationOptions with
-    { Low = Integer("low",20), FullAlert = Flag("full_alert",true), Notify = !options.Demo && Flag("notify",true), QuietFullscreen = Flag("quiet_fullscreen",true), Language = Language };
+    {
+        Low = Integer("low", 20), FullAlert = Flag("full_alert", true),
+        Notify = !options.Demo && Flag("notify", true), Language = Language,
+        QuietFullscreen = preferences.Text("notification_fullscreen", "overlay") == "defer",
+        Connected = Flag("notify_connected"), ChargingStarted = Flag("notify_charging", true) && !notifications.InStartupGrace,
+        Critical = Flag("notify_critical", true), CriticalAt = Integer("critical_alert_at", 5)
+    };
+
+    // Called on the runtime owner only. Avoid cloning the complete profile per toast.
+    public string ToastSetting(string key, string fallback) => preferences.Text(key, fallback);
+    public bool ToastFlag(string key, bool fallback = false) => preferences.Flag(key, fallback);
+    public BatteryToastEvent? ToastFor(string key) => notifications.VisibleState(key, CurrentNotificationOptions());
+
+    private string? ToastEstimate(DeviceStatus status)
+    {
+        if (!Flag("time_left", true) || !TrayTooltipCache.UsesEta(status) ||
+            history.SecondsLeft(status.Key, status.Level) is not double seconds ||
+            !double.IsFinite(seconds) || seconds <= 0) return null;
+        var (unit, divisor) = seconds switch
+        {
+            < 3600 => ("minutes", 60d),
+            < 172800 => ("hours", 3600d),
+            _ => ("days", 86400d)
+        };
+        int value = (int)Math.Clamp(Math.Round(seconds / divisor), 1, int.MaxValue);
+        return localizer.Translate($"toast.{unit}_left", Language, value,
+            new Dictionary<string, object?> { [unit] = value });
+    }
+
     private void DispatchSingleClick(string key)
     {
         if(disposed||icons.Entries.FirstOrDefault(e=>e.Key==key) is not {} entry)return;
@@ -604,7 +645,11 @@ public sealed partial class TrayApplication : IDisposable
         switch (DeviceEvents.Classify(message, wParam))
         {
             case DeviceEvents.Device: lifecycle.DeviceChanged(); return;
-            case DeviceEvents.Resume: lifecycle.Resumed(); return;
+            case DeviceEvents.Resume:
+                // Inhibit receiver arrivals immediately, before the delayed rescan.
+                notifications.ResetContinuity();
+                lifecycle.Resumed();
+                return;
         }
         if (message == 0x0016 && wParam != 0) { presentation.Exit(); return; }
         if (lifecyclePolicy.Message(message) == TrayLifecycleAction.ExplorerRestarted)
@@ -661,7 +706,7 @@ public sealed partial class TrayApplication : IDisposable
         double seconds = uptime.Elapsed.TotalSeconds;
         if (options.RunForSeconds is int duration && seconds >= duration) { presentation.Exit(); return; }
         shellRecovery.Tick(uptime.ElapsedMilliseconds);
-        if (notifications.HeldCount > 0) notifications.FlushHeld(CurrentNotificationOptions());
+        if (notifications.NeedsMaintenance) notifications.FlushHeld(CurrentNotificationOptions());
         FlushHeldUpdates();
         UpdateTimer();
     }
@@ -699,7 +744,7 @@ public sealed partial class TrayApplication : IDisposable
         Diagnostics.TrayTrace.Log($"Shell rebind dpi={metrics.Dpi} pixels={pixels} taskbar=0x{metrics.Window:x} monitor=0x{metrics.Monitor:x} source={metrics.Source} registered={icons.RegisteredCount}/{icons.Entries.Count} animated={animatedStates.Count} tickMs={TickInterval.TotalMilliseconds} restored={restored}");
         return restored;
     }
-    public void RequestRefresh() { polling.RequestRefresh(); Interlocked.Exchange(ref refreshRequested, 1); if(options.Demo)_=PumpOnceAsync(); }
+    public void RequestRefresh() { polling.RequestRefresh(); if(options.Demo)_=PumpOnceAsync(); }
     public TrayAnchor? AnchorFor(string key) => icons.Entries.FirstOrDefault(e=>e.Key==key) is { } entry ? IconRectangle(entry) : null;
     // Integration QA traverses the actual hidden WndProc and version-4 identity;
     // this is not physical mouse input and is available only in the synthetic smoke run.
@@ -743,12 +788,13 @@ public sealed partial class TrayApplication : IDisposable
         {
             "names" => value is null ? "reset_name" : "name", "lows" => "low_override", "hidden" => "hidden",
             "icons" => "pictogram", "controller_brands" => "brand", "controller_colors" => "brand_color",
+            "mute_connected" => "mute_connected",
             _ => throw new ArgumentException("Invalid device setting.")
         };
         if (map == "hidden" && value is null) value = JsonValue.Create(false);
         if (map == "icons" && value is null) value = JsonValue.Create("");
         if (map == "controller_brands" && value is null) value = JsonValue.Create("default");
-        if (map == "controller_colors" && value is null) value = JsonValue.Create(false);
+        if (map is "controller_colors" or "mute_connected" && value is null) value = JsonValue.Create(false);
         SetDevicePreference(key, field, value);
     }
     public void SetAutostart(bool enabled)

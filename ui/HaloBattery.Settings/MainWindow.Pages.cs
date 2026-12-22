@@ -182,10 +182,10 @@ public sealed partial class MainWindow
         row.Children.Add(toggle);
         return row;
     }
-    private CardView GlobalToggle(StackPanel parent, string key, string? label = null, string hint = "", string icon = "sliders-horizontal")
+    private CardView GlobalToggle(StackPanel parent, string key, string? label = null, string hint = "", string icon = "sliders-horizontal", bool fallback = false)
     {
         var title = T(label ?? "preferences." + key);
-        var c = Card(title, hint.Length == 0 ? "" : T(hint), ToggleControl(title, () => BoolCfg(key), v => SetGlobal(key, v)), icon);
+        var c = Card(title, hint.Length == 0 ? "" : T(hint), ToggleControl(title, () => BoolCfg(key, fallback), v => SetGlobal(key, v)), icon);
         parent.Children.Add(c);
         return c;
     }
@@ -277,6 +277,11 @@ public sealed partial class MainWindow
                 levels.Insert(0, Pick(null, IntCfg("low") == 0 ? T("menu.default_off") : F("menu.default_low", ("level", IntCfg("low")))));
                 return levels;
             }, () => SelectedDevice?.LowOverride, v => ChangeDevice("low_override", v)), "bell"));
+            var muteLabel = T("settings.mute_connected");
+            p.Children.Add(Card(muteLabel, "", ToggleControl(muteLabel, () =>
+                State.Settings.TryGetValue("mute_connected", out var muted) &&
+                muted.ValueKind == JsonValueKind.Object && muted.TryGetProperty(deviceKey, out var value) &&
+                value.ValueKind == JsonValueKind.True, muted => ChangeDevice("mute_connected", muted)), "bell-off"));
             BuildIconCatalog(p, deviceKey);
         }
         else p.Children.Add(Card(T("settings.no_devices"), "", icon: "mouse"));
@@ -475,11 +480,41 @@ public sealed partial class MainWindow
 
     private void BuildNotifications(StackPanel p)
     {
+        Section(p, T("settings.notification_delivery"));
+        GlobalToggle(p, "notify", "settings.notify", icon: "bell");
+        GlobalChoice(p, "notification_style", "settings.notification_style", () =>
+            [Pick("capsule", "HaloBattery Capsule"), Pick("windows", "Windows Toast")],
+            () => StrCfg("notification_style", "capsule"), icon: "palette");
+        GlobalChoice(p, "notification_corner", "settings.notification_corner", () =>
+            [Pick("top_left", T("settings.top_left")), Pick("top_center", T("settings.top_center")),
+             Pick("top_right", T("settings.top_right")), Pick("bottom_left", T("settings.bottom_left")),
+             Pick("bottom_center", T("settings.bottom_center")), Pick("bottom_right", T("settings.bottom_right"))],
+            () => StrCfg("notification_corner", "top_right"), icon: "maximize-2");
+        GlobalChoice(p, "notification_monitor", "settings.notification_monitor", () =>
+            [Pick("primary", T("settings.monitor_primary")), Pick("active", T("settings.monitor_active"))],
+            () => StrCfg("notification_monitor", "primary"), icon: "tv-minimal");
+        GlobalToggle(p, "notification_focus_assist", icon: "bell-off", fallback: true);
+        GlobalToggle(p, "notification_history", hint: "settings.notification_history_hint", icon: "bell", fallback: true);
+
         Section(p, T("settings.battery_alerts"));
+        GlobalToggle(p, "notify_connected", icon: "bluetooth");
+        GlobalToggle(p, "notify_charging", icon: "battery-full", fallback: true);
         GlobalChoice(p, "low", "preferences.low", () => Thresholds(IntCfg("low")), () => IntCfg("low"), "settings.low_hint", "bell");
+        GlobalToggle(p, "notify_critical", icon: "bell", fallback: true);
+        var critical = ChoiceBox(T("settings.critical_alert_at"), () =>
+        {
+            var values = new[] { 1, 2, 3, 5, 10, 15, IntCfg("critical_alert_at", 5) };
+            return values.Distinct().Order().Select(n => Pick(n, n + "%")).ToList();
+        }, () => IntCfg("critical_alert_at", 5), v => SetGlobal("critical_alert_at", v), () => BoolCfg("notify_critical", true));
+        p.Children.Add(Card(T("settings.critical_alert_at"), "", critical, "bell"));
         GlobalToggle(p, "full_alert", "preferences.full", icon: "battery-full");
         GlobalToggle(p, "low_sound", hint: "settings.sound_hint", icon: "bell");
+
         Section(p, T("settings.fullscreen"));
+        GlobalChoice(p, "notification_fullscreen", "settings.notification_fullscreen", () =>
+            [Pick("overlay", T("settings.game_overlay")), Pick("windows", "Windows Toast"), Pick("defer", T("settings.game_defer"))],
+            () => StrCfg("notification_fullscreen", "overlay"), "settings.game_overlay_hint", "gamepad-2");
+        GlobalToggle(p, "notification_game_solid", icon: "gamepad-2");
         GlobalToggle(p, "quiet_fullscreen", "preferences.quiet", "settings.quiet_hint", "bell-off");
     }
 

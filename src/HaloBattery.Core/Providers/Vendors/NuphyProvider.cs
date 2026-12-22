@@ -69,6 +69,7 @@ public sealed class NuphyHalo96Reader : INuphyHalo96Reader
     private readonly Task worker;
     private (int Level, bool Charging, double When)? sample;
     private int stop;
+    internal event Action<int, bool>? ChargeChanged;
     public NuphyHalo96Reader(IHidTransport transport, byte[] path, Func<double> monotonic)
     {
         this.transport = transport; this.path = path.ToArray(); this.monotonic = monotonic;
@@ -106,20 +107,28 @@ public sealed class NuphyHalo96Reader : INuphyHalo96Reader
                 byte[] report;
                 try { report = dev.Read(NuphyProvider.Halo96ReportLength, NuphyProvider.Halo96ReadTimeoutMs); }
                 catch (Exception e) when (e is IOException or ArgumentException or Win32Exception) { Note("  read: " + e.Message); return; }
+                if (Volatile.Read(ref stop) != 0) break;
                 if (report.Length == 0) continue;
                 if (frame.Consume(report, monotonic()) is not { } parsed) continue;
+                bool changed;
                 lock (gate)
                 {
-                    sample = (parsed.Level, parsed.Charging, monotonic());
+                    double now = monotonic();
+                    changed = sample is { } previous && previous.Charging != parsed.Charging &&
+                        now - previous.When <= NuphyProvider.Halo96SampleLifetimeSeconds;
+                    sample = (parsed.Level, parsed.Charging, now);
                     Remember($"  battery report: {VendorHid.Hex(report, 4)} -> {parsed.Level}%{(parsed.Charging ? " charging" : "")}");
                 }
+                if (changed && Volatile.Read(ref stop) == 0)
+                    try { ChargeChanged?.Invoke(parsed.Level, parsed.Charging); }
+                    catch (Exception e) { Note("  charge notification: " + e.Message); }
             }
         }
         finally { try { dev.Dispose(); } catch { } }
     }
 }
 
-public sealed class NuphyProvider : IDeviceProvider, IDisposable
+public sealed class NuphyProvider : IDeviceProvider, IChargeSignalSource, IDisposable
 {
     public const ushort VendorId = 0x19f5, Wh80ProductId = 0xa011, Halo96ProductId = 0x3247, Kick75IoProductId = 0x2620;
     public static ReadOnlySpan<byte> Wh80Request => [0x55, 0x05, 0x00, 0x00, 0x01, 0x20, 0x00, 0x00];
@@ -135,6 +144,8 @@ public sealed class NuphyProvider : IDeviceProvider, IDisposable
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
     private readonly List<(byte[] Path, INuphyHalo96Reader Reader)> readers = [];
+    private volatile NuphyHalo96Reader? activeReader;
+    public event Action<DeviceStatus>? ChargeChanged;
     private bool disposed;
     public string Name => "nuphy";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
@@ -231,8 +242,14 @@ public sealed class NuphyProvider : IDeviceProvider, IDisposable
 
     private int ReaderIndex(byte[] path) => readers.FindIndex(r => r.Path.AsSpan().SequenceEqual(path));
 
+    private DeviceStatus Halo96Status(byte[] path, int level, bool charging) =>
+        new($"nuphy:halo96:{Identity(path)}", "NuPhy Halo96 V2", level, charging, true, Name, Kind: "keyboard");
+
     private DeviceStatus? Halo96(IReadOnlyList<HidDeviceInfo> infos)
     {
+        // A missing receiver may keep its reader until the HID read fails. Only the
+        // receiver selected for this poll can signal a change to an existing row.
+        activeReader = null;
         var mine = infos.Where(d => d.ProductId == Halo96ProductId).ToArray();
         if (mine.Length == 0) return null;
         var present = new List<byte[]>();
@@ -246,13 +263,21 @@ public sealed class NuphyProvider : IDeviceProvider, IDisposable
             if (reader is null || !reader.Alive)
             {
                 reader?.Stop();
-                reader = readerFactory(d.Path.ToArray());
+                var path = d.Path.ToArray();
+                reader = readerFactory(path);
+                if (reader is NuphyHalo96Reader source)
+                    source.ChargeChanged += (level, charging) =>
+                    {
+                        if (ReferenceEquals(activeReader, source)) ChargeChanged?.Invoke(Halo96Status(path, level, charging));
+                    };
                 if (index >= 0) readers[index] = (readers[index].Path, reader); else readers.Add((d.Path.ToArray(), reader));
             }
+            activeReader = reader as NuphyHalo96Reader;
             var sample = reader.Take();
+            if (sample is null) activeReader = null;
             diagnostics.AddRange(reader.Diagnostics());
             if (sample is not { } s) { diagnostics.Add("[NuPhy] Halo96 V2: no fresh battery broadcast yet"); continue; }
-            output = new($"nuphy:halo96:{Identity(d.Path)}", "NuPhy Halo96 V2", s.Level, s.Charging, true, Name, Kind: "keyboard");
+            output = Halo96Status(d.Path, s.Level, s.Charging);
             break;
         }
         for (int i = readers.Count - 1; i >= 0; i--)
@@ -272,7 +297,7 @@ public sealed class NuphyProvider : IDeviceProvider, IDisposable
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             cancellationToken.ThrowIfCancellationRequested(); diagnostics.Clear(); IReadOnlyList<HidDeviceInfo> infos;
-            try { infos = transport.Enumerate(VendorId); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
+            try { infos = transport.Enumerate(VendorId); } catch (Exception e) when (e is not OperationCanceledException) { activeReader = null; diagnostics.Add("enumerate: " + e.Message); return []; }
             cancellationToken.ThrowIfCancellationRequested();
             var output = new List<DeviceStatus>();
             if (Wh80(infos, cancellationToken) is { } wh80) output.Add(wh80);
@@ -291,6 +316,7 @@ public sealed class NuphyProvider : IDeviceProvider, IDisposable
         {
             if (disposed) return;
             disposed = true;
+            activeReader = null;
             foreach (var (_, reader) in readers) reader.Stop();
             readers.Clear();
         }

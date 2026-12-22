@@ -71,7 +71,8 @@ public class BlacksharkProtocol(IHidTransport transport, IClock clock)
             if (battery is null || battery.Length == 0) return ("offline", null, false);
             if (battery[0] > 100) { diagnostics.Add($"    unexpected battery value: {battery[0]}"); return ("offline", null, false); }
             var charging = await session.QueryAsync(ChargingCommand, token).ConfigureAwait(false);
-            return ("ok", battery[0], charging is { Length: > 0 } && charging[0] != 0);
+            // A missing charge reply must not manufacture a falling edge.
+            return ("ok", battery[0], charging is { Length: > 0 } ? charging[0] != 0 : null);
         }
         catch (OperationCanceledException)
         {

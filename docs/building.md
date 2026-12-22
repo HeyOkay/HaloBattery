@@ -142,10 +142,10 @@ The artifact contract remains compatible with 1.18.0:
 
 | Kind | File name |
 | --- | --- |
-| Stable ZIP | `HaloBattery-2.1.0.zip` |
-| Stable installer | `HaloBattery-2.1.0-setup.exe` |
-| Pre-release ZIP | `HaloBattery-2.1.0-pre-<7-hex-commit>.zip` |
-| Pre-release installer | `HaloBattery-2.1.0-pre-<7-hex-commit>-setup.exe` |
+| Stable ZIP | `HaloBattery-2.1.1.zip` |
+| Stable installer | `HaloBattery-2.1.1-setup.exe` |
+| Pre-release ZIP | `HaloBattery-2.1.1-pre-<7-hex-commit>.zip` |
+| Pre-release installer | `HaloBattery-2.1.1-pre-<7-hex-commit>-setup.exe` |
 | Checksums | `SHA256SUMS.txt`, ASCII `sha256 *filename`, ZIP then installer |
 
 The ZIP retains one `HaloBattery/` root. Entries have sorted names and fixed
@@ -246,7 +246,7 @@ changed or checked by a local build.
 
 Pushes to `pre-release` build artifacts without publishing. A maintainer can
 explicitly select `publish_prerelease=true` for that branch to publish a unique
-`pre-2.1.0-<commit>-<run>-<attempt>` tag/release. The publisher refuses existing
+`pre-2.1.1-<commit>-<run>-<attempt>` tag/release. The publisher refuses existing
 tags/releases and never rewrites old candidates. The normal stable updater
 continues to consume the latest stable release. Interrupted drafts are retained
 for inspection rather than automatically overwritten or deleted.
@@ -260,7 +260,7 @@ separate unsigned v2 draft from an explicitly selected source ref:
 ```powershell
 gh workflow run unsigned-release.yml --repo HeyOkay/HaloBattery `
   --ref '<reviewed-source-ref>' `
-  -f tag=v2.1.0 -f confirm_unsigned=UNSIGNED-RELEASE `
+  -f tag=v2.1.1 -f confirm_unsigned=UNSIGNED-RELEASE `
   -f draft=true -f prerelease=false -f enable_attestation=true
 ```
 

@@ -15,7 +15,7 @@ public sealed class NotificationsTests
     [InlineData(0)] [InlineData(5)] [InlineData(20)]
     public void LowAlertsOnceAndRearmsWithHysteresis(int level)
     {
-        var manager = Create(); var options = new NotificationOptions();
+        var manager = Create(); var options = new NotificationOptions(Critical: false);
         manager.Process(Device(level), options); manager.Process(Device(level), options);
         manager.Process(Device(25), options); manager.Process(Device(level), options);
         Assert.Single(delivered);
@@ -76,8 +76,9 @@ public sealed class NotificationsTests
     public void HeldLowIsDroppedAfterChargerAttached()
     {
         state.FullscreenAppRunning().Returns(true);
-        var manager = Create(); var options = new NotificationOptions();
+        var manager = Create(); var options = new NotificationOptions(ChargingStarted: false);
         manager.Process(Device(15), options); manager.Process(Device(16, true), options);
+        Assert.Equal(0, manager.HeldCount);
         state.FullscreenAppRunning().Returns(false); manager.FlushHeld(options);
         Assert.Empty(delivered);
     }
@@ -103,7 +104,7 @@ public sealed class NotificationsTests
         manager.Process(Device(15), options); Assert.Empty(delivered);
         manager.Process(Device(10), options); Assert.Contains("Work mouse", Assert.Single(delivered).Text);
         manager.Process(Device(10, true), options); manager.Process(Device(10), options);
-        Assert.Equal(2, delivered.Count);
+        Assert.Equal(new[] { "low", "charging", "low" }, delivered.Select(n => n.Kind));
     }
     [Fact]
     public void ForgetRemovesHeldNotificationsAndDoesNotContaminateOtherDevice()
