@@ -21,6 +21,7 @@ HaloBattery 2.1.1 brings battery alerts to your desktop and games. Choose where 
 
 ### Device support
 
+- Xbox-compatible controllers now use the product name from Windows when a slot can be matched to its physical device. HaloBattery hides confirmed wired gamepad interfaces built into USB keyboards.
 - **ATK F1 V3 Ultimate+** now shows battery level and charging status on the newer 8K dongle-M receiver.
 - **GANSS GS3104T-PRO** now shows the battery level over its 2.4 GHz receiver. Charging status is still unverified.
 - **Glorious Model I 2 Wireless** reports its battery level every 20–40 seconds while in use. On the cable, HaloBattery marks the last reading as charging. After you unplug it, the widget waits for a fresh reading.

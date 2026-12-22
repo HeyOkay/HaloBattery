@@ -2726,6 +2726,32 @@ Any Xbox-compatible controller is read the same way as the GameSir G7 Pro: the b
 
 A third-party Xbox-protocol pad can leave XInput's battery type at "disconnected" (or report only the coarse "medium") while Windows.Gaming.Input still returns a real percentage. When exactly one XInput slot and one WGI report are present, use that report even if its vendor id is not one this provider names; this is the `2c16:a2b3` "Xbox One Game Controller" from [#596](https://github.com/HeyOkay/HaloBattery/issues/596), which reported 70 % and answered at once in the test build. A `remain=full=1000` placeholder is still refused, and the acceptance is limited to the unambiguous one-slot/one-report case.
 
+#### Identifying Xbox-compatible controllers and keyboard interfaces
+
+Windows can give an Xbox-compatible controller a generic name in Windows.Gaming.Input
+and a compatibility id in XInput. For each connected slot we request the optional
+XInput 1.4 extended capabilities, following SDL's [ordinal lookup](https://github.com/libsdl-org/SDL/blob/main/src/core/windows/SDL_xinput.c#L89-L90),
+[record layout](https://github.com/libsdl-org/SDL/blob/main/src/core/windows/SDL_xinput.h#L202-L231)
+and [slot query](https://github.com/libsdl-org/SDL/blob/main/src/joystick/windows/SDL_xinputjoystick.c#L86-L96).
+Missing ids never justify hiding a slot. One remaining unambiguous WGI report
+can still supply a model for naming. Slot numbers and user overrides are preserved.
+
+The Windows Configuration Manager query uses present HID nodes with an `&IG_` component.
+Follow `DEVPKEY_Device_Parent` past the compatibility interface to the physical device.
+Prefer its bus-reported description, then its friendly name. The Windows SDK defines
+the keys in `devpkey.h`. Never use list order, a shared hub or just a vendor id to identify a pad.
+Metadata is cached for up to eight seconds and refreshed on slot or id changes.
+No extra HID collections are opened and no vendor commands are sent by this lookup.
+
+On the test PC, the GameSir-G7 Pro reported `045E:02FF` through XInput and
+`3537:105E` on its USB parent. The NuPhy Air75 HE (`19F5:6138`) also published a
+wired XUSB slot. Filtering requires a unique slot match, wired battery type,
+a USB XUSB interface and a separate boot keyboard interface
+(`Class_03&SubClass_01&Prot_01`, with a `kbdhid` child) under the same USB device.
+An unrelated keyboard or a macro collection is insufficient. Ambiguous devices,
+receivers and controller-like product names are retained. The keyboard's battery
+report cannot supply another pad with a level. The keyboard's own provider is independent.
+
 WGI report order is not an XInput user index. Associate a level only with one
 eligible WGI report and one XInput slot; multiple pads keep their own coarse
 XInput levels. An ambiguous receiver's "wired" type has no trustworthy percentage

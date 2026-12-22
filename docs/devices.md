@@ -693,7 +693,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Sony DualShock 4](protocols.md#sony-dualshock-4-ps4) | USB or Bluetooth | Reported | Verified | Bluetooth level requires full reports or the optional full-mode setting. |
 | [Steam Controller (2025), USB](protocols.md#steam-controller-2025-with-its-puck) | USB | Reported | Unverified | Recovered wired reader awaits hardware confirmation. |
 | [Steam Controller (2025), with puck](protocols.md#steam-controller-2025-with-its-puck) | 2.4 GHz puck | Reported | Partial | Puck level confirmed; recovered multi-controller behavior unconfirmed. |
-| [Xbox-compatible controllers (other models)](protocols.md#xbox-compatible-controllers-other-models) | Receiver, USB or Xbox wireless adapter | Windows-dependent | Likely | Windows percentage when unambiguous; otherwise coarse XInput level. |
+| [Xbox-compatible controllers (other models)](protocols.md#xbox-compatible-controllers-other-models) | Receiver, USB or Xbox wireless adapter | Windows-dependent | Likely | Uses the Windows product name when identifiable. Hides confirmed keyboard gamepad interfaces. Uses a coarse XInput level when the Windows percentage is ambiguous. |
 
 ## Microphones & Other
 
