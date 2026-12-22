@@ -225,6 +225,7 @@
     "provider.fractal": "Fractal Scape",
     "provider.glorious": "Glorious Model O / D Wireless, Model O 2, Model D 2 PRO, Model I 2 Wireless",
     "provider.gs3075t": "\u041a\u043b\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044b GANSS GS3075T / WEIKAV NUT75",
+    "provider.gs3104t": "\u041a\u043b\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044b GANSS GS3104T-PRO",
     "provider.gwolves": "\u041c\u044b\u0448\u0438 G-Wolves",
     "provider.hecate": "HECATE G5 Max",
     "provider.hid_battery": "\u0414\u0440\u0443\u0433\u0438\u0435 \u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432\u0430 \u0441\u043e \u0441\u0442\u0430\u043d\u0434\u0430\u0440\u0442\u043d\u044b\u043c HID",
