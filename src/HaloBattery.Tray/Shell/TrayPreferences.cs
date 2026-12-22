@@ -29,8 +29,9 @@ internal sealed class TrayPreferences(JsonObject config)
     public DeviceStatus[] Shown(IEnumerable<DeviceStatus> statuses) =>
         Flag("hide_disconnected") ? statuses.Where(status => !Disconnected(status)).ToArray() : statuses.ToArray();
     /// <summary>
-    /// Off, asleep or out of range. A receiver or dock that stays plugged in reports an online device without a level: the
-    /// "no link" state of Localizer.DeviceState. A provider that explains a missing level in Approx (a PlayStation pad in
+    /// Reported as off, asleep or out of range. A receiver or dock that stays plugged in reports an online device without a level: the
+    /// "no link" state of Localizer.DeviceState. That state can also be an ambiguous answer from a connected device, which
+    /// is then hidden too; a wrong state needs a fix in its provider, not here. A provider that explains a missing level in Approx (a PlayStation pad in
     /// basic Bluetooth mode, a pending first reading) means a connected device.
     /// </summary>
     public static bool Disconnected(DeviceStatus status) =>

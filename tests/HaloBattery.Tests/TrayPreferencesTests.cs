@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
 using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Config;
+using HaloBattery.Host.Surfaces;
 using HaloBattery.Tray.Shell;
 
 namespace HaloBattery.Tests;
@@ -49,6 +51,27 @@ public sealed class TrayPreferencesTests
         Assert.Equal(all, new TrayPreferences(new JsonObject { ["hide_disconnected"] = "yes" }).Shown(all));
         // Turned on together, hiding wins: a kept device is a disconnected one.
         Assert.Empty(new TrayPreferences(new JsonObject { ["hide_disconnected"] = true, ["keep_disconnected"] = true }).Shown(gone));
+    }
+    [Fact]
+    public void HideDisconnectedPromotesTheNextWidgetDeviceAndRestoresTheOrder()
+    {
+        var prefs = new TrayPreferences(new JsonObject { ["hide_disconnected"] = true });
+        DeviceStatus low = new("low", "Headset", 15), middle = new("middle", "Mouse", 40), high = new("high", "Keyboard", 90);
+        string[] Keys(DeviceStatus first, string[]? saved) =>
+            WidgetLayout.Order(prefs.Shown([high, first, middle]), saved).Select(status => status.Key).ToArray();
+        DeviceStatus off = low with { Online = false }, silentDock = low with { Level = null };
+        // 1 Ring: the lowest charge is first.
+        Assert.Equal(["low", "middle", "high"], Keys(low, null));
+        Assert.Equal(["middle", "high"], Keys(off, null));
+        Assert.Equal(["middle", "high"], Keys(silentDock, null));
+        Assert.Equal(["low", "middle", "high"], Keys(low, null));
+        // All devices: the saved slots survive, also when the others are dragged meanwhile.
+        string[] saved = ["high", "low", "middle"];
+        Assert.Equal(saved, Keys(low, saved));
+        Assert.Equal(["high", "middle"], Keys(off, saved));
+        Assert.Equal(saved, Keys(low, saved));
+        string[] dragged = WidgetOrder.Merge(saved, ["middle", "high"]).Select(key => key!.GetValue<string>()).ToArray();
+        Assert.Equal(["middle", "low", "high"], Keys(low, dragged));
     }
     [Theory]
     [InlineData("--run-for", "0")]
