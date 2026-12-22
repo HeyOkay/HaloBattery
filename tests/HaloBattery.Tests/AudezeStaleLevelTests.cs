@@ -47,14 +47,16 @@ public sealed class AudezeStaleLevelTests
     {
         Assert.Null(AudezeProvider.FindLevel(HeadsetOffBeforeWrite)); Assert.Null(AudezeProvider.FindLevel(HeadsetOffAfterWrite));
         // Read directly (the poll itself skips a dongle named "... Dongle" before writing): the battery query sent
-        // 3 times with 8 reads of leftovers each, then the 20-packet sequence, and still nothing - never the old 100 %.
+        // 3 times with 8 reads of leftovers each and still nothing - never the old 100 %. Test build 2 (second fix):
+        // len 0 reports WITH leftovers are not the stuck empty echo, so no 20-packet sequence and no stuck flag.
         var a = Audeze(); var s = new List<TurtleBeachTestStep>{ Open(a) };
         for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(send == 0 && i == 0 ? HeadsetOffBeforeWrite : HeadsetOffAfterWrite)); }
-        foreach (var request in AudezeFullPackets()) { s.Add(Write(request)); s.Add(Input(HeadsetOffAfterWrite)); }
-        s.Add(Input(HeadsetOffAfterWrite)); s.Add(Input(HeadsetOffAfterWrite)); s.Add(Close());
+        s.Add(Close());
         var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
         Assert.Equal(((int?)null, (bool?)null), await p.ReadBatteryAsync(a.Path, (a.ProductId, "SN")));
-        Assert.True(p.SnapshotState().LastEchoOnly); Assert.Contains(p.Diagnostics, l => l.Contains("no battery result in 46 frames, last reply: len=0 07 00 80 05 5b", StringComparison.Ordinal)); f.Complete();
+        Assert.False(p.SnapshotState().LastEchoOnly); Assert.False(p.SnapshotState().ShortUseless[(a.ProductId, "SN")]);
+        Assert.Contains(p.Diagnostics, l => l.Contains("no battery result in 24 frames, last reply: len=0 07 00 80 05 5b", StringComparison.Ordinal));
+        Assert.Contains("    only len 0 replies with leftovers (another app may have read the answer first)", p.Diagnostics); f.Complete();
         var off = Audeze(product: "Audeze Maxwell Dongle"); var g = new AudezeTestTransport([Enum(off)]); Assert.Empty(await new AudezeProvider(g, g.Clock, g).PollAsync()); g.Complete();
     }
 
@@ -107,27 +109,29 @@ public sealed class AudezeStaleLevelTests
     }
 
     [Fact]
-    public void LenZeroReportsWithLeftoversAreEmptyEchoes()
+    public void OnlyTrulyEmptyEchoesAreEmptyEchoesNotLenZeroReportsWithLeftovers()
     {
-        Assert.True(AudezeProvider.EchoOnly([Stale64, Stale64, Stale64, Stale64, Stale64]));
-        Assert.False(AudezeProvider.EchoOnly([Stale64, Stale64, Stale64, Stale64, Frame("07 07 80 05 5b 03 00 d6 0c 01")]));
+        // Test build 2 (second fix) restores the 2.1.0/Python signature: len 0 AND zeros from byte 3. Build 1 counted
+        // any len 0 report, so Audeze Overlay taking every fresh reply (len 0 with leftovers) looked stuck.
+        var empty = Frame("07 00 80");
+        Assert.True(AudezeProvider.IsEmptyEcho(empty)); Assert.False(AudezeProvider.IsEmptyEcho(Stale64)); Assert.False(AudezeProvider.IsEmptyEcho(Frame("07 05 80")));
+        Assert.True(AudezeProvider.EchoOnly([empty, empty, empty, empty, Frame("07 00 00")]));
+        Assert.False(AudezeProvider.EchoOnly([Stale64, Stale64, Stale64, Stale64, Stale64]));
+        Assert.False(AudezeProvider.EchoOnly([empty, empty, empty, empty, Stale64]));
+        Assert.False(AudezeProvider.EchoOnly([empty, empty, empty, empty, Frame("07 07 80 05 5b 03 00 d6 0c 01")]));
     }
 
     [Fact]
     public async Task FreshSixtyFourThenOnlyLenZeroLeftoversNeverShowsSixtyFourAsLiveAgain()
     {
         var a = Audeze(pid: 0x4b18); var s = new List<TurtleBeachTestStep> { Enum(a), Open(a), Write(AudezeBatteryPacket()), Input(Fresh(0x40)), Input(Stale64), Input(Stale64), Close() };
-        // Second poll: the battery query sent 3 times, 8 reads of leftovers each, then the 20-packet sequence.
-        s.Add(Enum(a)); s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(Stale64)); }
-        void Full() { foreach (var request in AudezeFullPackets()) { s.Add(Write(request)); s.Add(Input(Stale64)); } s.Add(Input(Stale64)); s.Add(Input(Stale64)); }
-        Full(); s.Add(Close());
-        // Third poll: the dongle passed nothing at all, so only the sequence; still nothing new.
-        s.Add(Enum(a)); s.Add(Open(a)); Full(); s.Add(Close());
+        // Second and third poll: the battery query sent 3 times, 8 reads of leftovers each. Leftovers are not the
+        // stuck empty echo, so no 20-packet sequence, the battery query stays, and no stuck hint.
+        for (int poll = 0; poll < 2; poll++) { s.Add(Enum(a)); s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(Stale64)); } s.Add(Close()); }
         var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
         Assert.Equal(64, Assert.Single(await p.PollAsync()).Level);
         // Test build 2: the last reading greyed (offline, asleep), never the leftover 64 as a live level.
-        var kept = Assert.Single(await p.PollAsync()); Assert.Equal(64, kept.Level); Assert.False(kept.Online); Assert.True(kept.Asleep);
-        var hint = Assert.Single(await p.PollAsync()); Assert.Null(hint.Level); Assert.Equal("state.audeze_stuck", hint.UiMessage);
+        for (int poll = 0; poll < 2; poll++) { var kept = Assert.Single(await p.PollAsync()); Assert.Equal(64, kept.Level); Assert.False(kept.Online); Assert.True(kept.Asleep); Assert.Equal("", kept.UiMessage); }
         f.Complete();
     }
 }

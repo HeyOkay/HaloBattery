@@ -53,6 +53,65 @@ public sealed class AudezeSharedDongleTests
     ];
     // Round 1, a len 0 report whose leftovers still hold `d6 0c 00 00 64` (round 1 read 1).
     private const string Round1LenZero = "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00";
+    // Rounds 1 and 4, reads 1-24: 25 reads each, ALL len 0, with leftovers the Overlay kept refreshing (it read every
+    // fresh reply first). Not the stuck empty echo: the headset was on and answering the whole time.
+    private static readonly string[] Round1 =
+    [
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 01 09 22 00 00 ff 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 07 00 00 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 01 09 2c 00 00 05 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 01 09 24 00 00 02 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 01 09 22 00 00 ff 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 07 00 00 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+    ];
+    private static readonly string[] Round4 =
+    [
+        "07 00 80 05 5b 03 00 d6 0c 00 05 5d 05 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 01 09 22 00 00 ff 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 07 00 00 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 01 09 2c 00 00 05 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 01 09 24 00 00 02 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 01 09 22 00 00 ff 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 07 00 00 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+    ];
+    // A truly empty echo (len 0, nothing but zeros from byte 3): the stuck dongle of 2.1.0/Python, and the golden
+    // FakeDongle's stuck reply. No capture of it on the owner's dongle; the shape is the one Python pinned.
+    private static byte[] EmptyEcho => Frame("07 00 80");
     // The Overlay's own `83 2C` parameter reply (round 2 read 20): fresh, but not a battery answer.
     private static byte[] OverlayReply => Frame(Round2[19]);
 
@@ -134,18 +193,52 @@ public sealed class AudezeSharedDongleTests
     }
 
     [Fact]
-    public async Task OnlyLenZeroReportsForEverySendIsTheStuckEmptyEchoPath()
+    public async Task OverlayRoundsOfLenZeroLeftoversKeepTheLastLevelGreyedNeverTheStuckHint()
     {
-        var a = Audeze(); var stale = Frame(Round1LenZero); var s = new List<TurtleBeachTestStep> { Enum(a), Open(a) };
-        for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(stale)); }
-        void Full() { foreach (var request in AudezeFullPackets()) { s.Add(Write(request)); s.Add(Input(stale)); } s.Add(Input(stale)); s.Add(Input(stale)); }
+        // Rounds 1 and 4 as captured (all len 0, leftovers refreshed by the Overlay), two polls in a row after a
+        // good reading: the hold both times, no stuck hint, no 20-packet sequence, the battery query next poll.
+        var a = Audeze(); var s = new List<TurtleBeachTestStep>(); Live(s, a);
+        foreach (var round in new[] { Round1, Round4 })
+        { s.Add(Enum(a)); s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(Frame(round[send * 8 + i]))); } s.Add(Close()); }
+        Live(s, a);
+        var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
+        Assert.Equal(100, Assert.Single(await p.PollAsync()).Level);
+        for (int poll = 0; poll < 2; poll++)
+        {
+            var row = Assert.Single(await p.PollAsync()); AssertHeld(row, 100); Assert.Equal("", row.UiMessage);
+            Assert.Contains("    battery: 3 sends, 24 reads", p.Diagnostics);
+            Assert.Contains("    only len 0 replies with leftovers (another app may have read the answer first)", p.Diagnostics);
+            Assert.DoesNotContain(p.Diagnostics, l => l.Contains("20-packet", StringComparison.Ordinal) || l.Contains("stuck", StringComparison.Ordinal) || l.Contains("empty echo", StringComparison.Ordinal));
+            var state = p.SnapshotState(); Assert.False(state.ShortUseless[(a.ProductId, "SN")]); Assert.False(state.LastEchoOnly); Assert.Equal(0, state.EchoPolls[(a.ProductId, "SN")]);
+        }
+        var live = Assert.Single(await p.PollAsync()); Assert.Equal(100, live.Level); Assert.True(live.Online); f.Complete();
+    }
+
+    [Fact]
+    public async Task OverlayRoundsOfLenZeroLeftoversWithNoEarlierLevelShowNothingAndKeepTheBatteryQuery()
+    {
+        var a = Audeze(); var s = new List<TurtleBeachTestStep>();
+        foreach (var round in new[] { Round1, Round4 })
+        { s.Add(Enum(a)); s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(Frame(round[send * 8 + i]))); } s.Add(Close()); }
+        Live(s, a);
+        var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
+        Assert.Empty(await p.PollAsync()); Assert.Empty(await p.PollAsync());
+        Assert.Equal(100, Assert.Single(await p.PollAsync()).Level); f.Complete();
+    }
+
+    [Fact]
+    public async Task TrulyEmptyEchoesForEverySendAreTheStuckPath()
+    {
+        var a = Audeze(); var s = new List<TurtleBeachTestStep> { Enum(a), Open(a) };
+        for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(EmptyEcho)); }
+        void Full() { foreach (var request in AudezeFullPackets()) { s.Add(Write(request)); s.Add(Input(EmptyEcho)); } s.Add(Input(EmptyEcho)); s.Add(Input(EmptyEcho)); }
         Full(); s.Add(Close());
         // The dongle passed nothing at all: next poll skips the battery query, and the stuck hint shows.
         s.Add(Enum(a)); s.Add(Open(a)); Full(); s.Add(Close());
         var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
         Assert.Empty(await p.PollAsync());
         Assert.Contains("    battery: 3 sends, 24 reads", p.Diagnostics); Assert.Contains("    the battery query alone gave no answer, sending the full 20-packet sequence", p.Diagnostics);
-        Assert.DoesNotContain(p.Diagnostics, l => l.Contains("other replies", StringComparison.Ordinal));
+        Assert.DoesNotContain(p.Diagnostics, l => l.Contains("other replies", StringComparison.Ordinal) || l.Contains("leftovers", StringComparison.Ordinal));
         Assert.True(p.SnapshotState().ShortUseless[(a.ProductId, "SN")]); Assert.True(p.SnapshotState().LastEchoOnly);
         var hint = Assert.Single(await p.PollAsync()); Assert.Null(hint.Level); Assert.Equal("state.audeze_stuck", hint.UiMessage); f.Complete();
     }
@@ -153,9 +246,9 @@ public sealed class AudezeSharedDongleTests
     [Fact]
     public async Task TheStuckHintWinsOverTheHold()
     {
-        var a = Audeze(); var stale = Frame(Round1LenZero); var s = new List<TurtleBeachTestStep>(); Live(s, a);
-        void Full() { foreach (var request in AudezeFullPackets()) { s.Add(Write(request)); s.Add(Input(stale)); } s.Add(Input(stale)); s.Add(Input(stale)); }
-        s.Add(Enum(a)); s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(stale)); } Full(); s.Add(Close());
+        var a = Audeze(); var s = new List<TurtleBeachTestStep>(); Live(s, a);
+        void Full() { foreach (var request in AudezeFullPackets()) { s.Add(Write(request)); s.Add(Input(EmptyEcho)); } s.Add(Input(EmptyEcho)); s.Add(Input(EmptyEcho)); }
+        s.Add(Enum(a)); s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(EmptyEcho)); } Full(); s.Add(Close());
         s.Add(Enum(a)); s.Add(Open(a)); Full(); s.Add(Close());
         var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
         Assert.Equal(100, Assert.Single(await p.PollAsync()).Level);
@@ -184,13 +277,18 @@ public sealed class AudezeSharedDongleTests
         var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
         Assert.Equal(((int?)null, (bool?)null), await p.ReadBatteryAsync(a.Path, (a.ProductId, "SN")));
         Assert.Equal(24, f.Clock.Delays.Count); Assert.All(f.Clock.Delays, d => Assert.Equal(60, d)); f.Complete();
-        // Nothing fresh at all (the stuck state): the same 3 x 8, then the 20-packet sequence's 22 reads.
-        var stale = Frame(Round1LenZero); s = [Open(a)];
-        for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(stale)); }
-        foreach (var request in AudezeFullPackets()) { s.Add(Write(request)); s.Add(Input(stale)); } s.Add(Input(stale)); s.Add(Input(stale)); s.Add(Close());
+        // Nothing passed at all (the stuck state, truly empty echoes): the same 3 x 8, then the 20-packet sequence's 22 reads.
+        s = [Open(a)];
+        for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(EmptyEcho)); }
+        foreach (var request in AudezeFullPackets()) { s.Add(Write(request)); s.Add(Input(EmptyEcho)); } s.Add(Input(EmptyEcho)); s.Add(Input(EmptyEcho)); s.Add(Close());
         var g = new AudezeTestTransport(s); var q = new AudezeProvider(g, g.Clock, g);
         Assert.Equal(((int?)null, (bool?)null), await q.ReadBatteryAsync(a.Path, (a.ProductId, "SN")));
         Assert.Equal(46, g.Clock.Delays.Count); g.Complete();
+        // Len 0 leftovers only (Overlay round 1): the 3 x 8 alone.
+        s = [Open(a)]; for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(Frame(Round1[send * 8 + i]))); } s.Add(Close());
+        var h = new AudezeTestTransport(s); var r = new AudezeProvider(h, h.Clock, h);
+        Assert.Equal(((int?)null, (bool?)null), await r.ReadBatteryAsync(a.Path, (a.ProductId, "SN")));
+        Assert.Equal(24, h.Clock.Delays.Count); h.Complete();
     }
 
     [Fact]

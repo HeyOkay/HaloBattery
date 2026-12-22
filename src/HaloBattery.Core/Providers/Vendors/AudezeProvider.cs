@@ -28,8 +28,11 @@ namespace HaloBattery.Core.Providers.Vendors;
 // the Overlay's `83 2C` reply, two saw nothing in 25 reads). So the query is sent again when no
 // answer arrives (BatterySends x ReadsPerSend), a battery result in any fresh report counts (it is
 // the headset's current level whoever asked), and a linked headset that gave no answer keeps its
-// last level greyed for HoldSeconds. Only a dongle that passed nothing at all (every report len 0,
-// the stuck "empty echo" state) gets the 20-packet sequence.
+// last level greyed for HoldSeconds. Only a dongle that passed nothing at all (every report a truly
+// empty echo: len 0 AND nothing but zeros from byte 3, the stuck state) gets the 20-packet sequence
+// and, after two such polls, the unplug hint. A len 0 report with leftover bytes is not that state:
+// with the Overlay running, whole rounds of 25 reads were len 0 with changing leftovers while the
+// headset worked, because the Overlay read every fresh reply first.
 public sealed record AudezeSnapshot(IReadOnlySet<string> DownLogged,
     IReadOnlyDictionary<(ushort Pid, string Serial), bool> ShortUseless,
     IReadOnlyDictionary<(ushort Pid, string Serial), int> EchoPolls,
@@ -156,9 +159,15 @@ public sealed class AudezeProvider : IDeviceProvider
     private static string Reply(byte[] f) => $"len={(f.Length > 1 ? f[1] : 0)} " + string.Join(" ", f.Take(24).Select(b => b.ToString("x2")));
     /// <summary>The report carries new bytes (len &gt; 0): the dongle passed something on, ours or another app's.</summary>
     public static bool HasNewBytes(byte[] report) => !Fragment(report).IsEmpty;
-    /// <summary>Every reply carried nothing new (len 0): the dongle passed none of the requests to the headset.
-    /// Leftover bytes behind the zero length don't count as an answer.</summary>
-    public static bool EchoOnly(IReadOnlyList<byte[]> frames) => frames.Count >= 5 && frames.All(f => f.Length > 3 && f[0] == 7 && f[1] == 0);
+    /// <summary>A truly empty echo: report 07 with len 0 and nothing but zeros from byte 3 (the stuck signature of
+    /// 2.1.0 and Python). A len 0 report with leftover bytes is not one: the dongle did pass replies on, and another
+    /// app (Audeze Overlay) read them first.</summary>
+    public static bool IsEmptyEcho(byte[] f) => f.Length > 3 && f[0] == 7 && f[1] == 0 && f.AsSpan(FragmentOffset).IndexOfAnyExcept((byte)0) < 0;
+    /// <summary>Every reply was a truly empty echo: the dongle passed none of the requests to the headset.</summary>
+    public static bool EchoOnly(IReadOnlyList<byte[]> frames) => frames.Count >= 5 && frames.All(IsEmptyEcho);
+    /// <summary>The dongle passed nothing at all (no report, or only truly empty echoes): the only case for the
+    /// 20-packet sequence. Fresh reports and len 0 reports with leftovers both show it passes requests on.</summary>
+    private static bool PassedNothing(IEnumerable<byte[]> frames) => frames.All(f => IsEmptyEcho(f));
     public static bool IsVendorInterface(HidDeviceInfo d) => d.UsagePage == 0xff13 && d.Usage == 1;
     public static bool NoHeadsetLinked(IEnumerable<HidDeviceInfo> ifaces) => ifaces.Any(d => KeyboardReceiverIdentity.Strip(d.Product ?? "").EndsWith("dongle", StringComparison.OrdinalIgnoreCase));
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
@@ -222,31 +231,33 @@ public sealed class AudezeProvider : IDeviceProvider
         {
             try { token.ThrowIfCancellationRequested(); dev = sessions.Open(path); token.ThrowIfCancellationRequested(); }
             catch (Exception e) when (IsIo(e)) { diagnostics.Add("    open: " + e.Message); return (null, null); }
-            bool useShort = stateKey is not { } key || !shortUseless.GetValueOrDefault(key); bool passed = false; var frames = new List<byte[]>();
+            bool useShort = stateKey is not { } key || !shortUseless.GetValueOrDefault(key); bool nothing = true; var frames = new List<byte[]>();
             (byte[]? Frame, AudezeBatteryAnswer Answer) found = (null, default);
             if (useShort)
             {
-                var asked = await AskBattery(dev, token).ConfigureAwait(false); frames.AddRange(asked.Frames); found = Newest(asked.Frames); passed = asked.Frames.Any(HasNewBytes);
+                var asked = await AskBattery(dev, token).ConfigureAwait(false); frames.AddRange(asked.Frames); found = Newest(asked.Frames); nothing = PassedNothing(asked.Frames);
                 diagnostics.Add($"    battery: {asked.Sends} send{(asked.Sends == 1 ? "" : "s")}, {asked.Reads} reads");
-                if (found.Frame is null && passed) diagnostics.Add("    other replies seen (another app may be using the headset)");
+                if (found.Frame is null && asked.Frames.Any(HasNewBytes)) diagnostics.Add("    other replies seen (another app may be using the headset)");
+                else if (found.Frame is null && !nothing) diagnostics.Add("    only len 0 replies with leftovers (another app may have read the answer first)");
             }
-            // A refusal is the headset's answer, and fresh reports without ours mean the dongle passes requests on
-            // (another app took the answer): the 20-packet sequence, for a dongle that passes nothing on, won't help.
-            if (found.Frame is null && !passed)
+            // A refusal is the headset's answer, and fresh reports or leftovers without ours mean the dongle passes
+            // requests on (another app took the answer): the 20-packet sequence, for a dongle that passes nothing on,
+            // won't help.
+            if (found.Frame is null && nothing)
             {
                 diagnostics.Add((useShort ? "    the battery query alone gave no answer, " : "    skipping the battery query, ") + "sending the full 20-packet sequence");
                 var more = await Sequence(dev, init.Concat(status), token).ConfigureAwait(false); frames.AddRange(more.Frames); found = Newest(more.Frames);
             }
             token.ThrowIfCancellationRequested();
-            // The battery query is skipped next poll only when this poll's dongle passed nothing at all (every report
-            // len 0). Any fresh report, here or in the 20-packet sequence, brings the query back, so one unlucky poll
-            // never locks the headset into the 20-packet path.
-            if (stateKey is { } k) shortUseless[k] = found.Frame is null && !frames.Any(HasNewBytes);
+            // The battery query is skipped next poll only when this poll's dongle passed nothing at all (only truly
+            // empty echoes). Any fresh report or leftover, here or in the 20-packet sequence, brings the query back,
+            // so one unlucky poll never locks the headset into the 20-packet path.
+            if (stateKey is { } k) shortUseless[k] = found.Frame is null && PassedNothing(frames);
             if (found.Answer.Refused is byte code) diagnostics.Add($"    battery query refused, status {code:x2}");
             if (found.Answer.Level is not int level)
             {
                 diagnostics.Add($"    no battery result in {frames.Count} frames" + (frames.Count == 0 ? "" : ", last reply: " + Reply(frames[^1]))); lastEchoOnly = EchoOnly(frames);
-                if (lastEchoOnly) diagnostics.Add("    every reply is an empty echo of the request (len 0): the dongle is not passing the requests to the headset. Unplugging the dongle and plugging it back in fixes this");
+                if (lastEchoOnly) diagnostics.Add("    every reply is an empty echo of the request (len 0, nothing but zeros): the dongle is not passing the requests to the headset. Unplugging the dongle and plugging it back in fixes this");
                 return (null, null);
             }
             diagnostics.Add("    level from reply: " + Reply(found.Frame!));
