@@ -46,15 +46,15 @@ public sealed class AudezeStaleLevelTests
     public async Task HeadsetSwitchedOffDongleRepeatingOnlyLenZeroLeftoversGivesNoLevel()
     {
         Assert.Null(AudezeProvider.FindLevel(HeadsetOffBeforeWrite)); Assert.Null(AudezeProvider.FindLevel(HeadsetOffAfterWrite));
-        // Read directly (the poll itself skips a dongle named "... Dongle" before writing): the battery query,
-        // 25 reads of leftovers, then the 20-packet sequence, and still nothing - never the old 100 %.
-        var a = Audeze(); var s = new List<TurtleBeachTestStep> { Open(a), Write(AudezeBatteryPacket()), Input(HeadsetOffBeforeWrite) };
-        for (int i = 1; i < 25; i++) s.Add(Input(HeadsetOffAfterWrite));
+        // Read directly (the poll itself skips a dongle named "... Dongle" before writing): the battery query sent
+        // 3 times with 8 reads of leftovers each, then the 20-packet sequence, and still nothing - never the old 100 %.
+        var a = Audeze(); var s = new List<TurtleBeachTestStep>{ Open(a) };
+        for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(send == 0 && i == 0 ? HeadsetOffBeforeWrite : HeadsetOffAfterWrite)); }
         foreach (var request in AudezeFullPackets()) { s.Add(Write(request)); s.Add(Input(HeadsetOffAfterWrite)); }
         s.Add(Input(HeadsetOffAfterWrite)); s.Add(Input(HeadsetOffAfterWrite)); s.Add(Close());
         var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
         Assert.Equal(((int?)null, (bool?)null), await p.ReadBatteryAsync(a.Path, (a.ProductId, "SN")));
-        Assert.True(p.SnapshotState().LastEchoOnly); Assert.Contains(p.Diagnostics, l => l.Contains("no battery result in 47 frames, last reply: len=0 07 00 80 05 5b", StringComparison.Ordinal)); f.Complete();
+        Assert.True(p.SnapshotState().LastEchoOnly); Assert.Contains(p.Diagnostics, l => l.Contains("no battery result in 46 frames, last reply: len=0 07 00 80 05 5b", StringComparison.Ordinal)); f.Complete();
         var off = Audeze(product: "Audeze Maxwell Dongle"); var g = new AudezeTestTransport([Enum(off)]); Assert.Empty(await new AudezeProvider(g, g.Clock, g).PollAsync()); g.Complete();
     }
 
@@ -114,18 +114,19 @@ public sealed class AudezeStaleLevelTests
     }
 
     [Fact]
-    public async Task FreshSixtyFourThenOnlyLenZeroLeftoversNeverShowsSixtyFourAgain()
+    public async Task FreshSixtyFourThenOnlyLenZeroLeftoversNeverShowsSixtyFourAsLiveAgain()
     {
         var a = Audeze(pid: 0x4b18); var s = new List<TurtleBeachTestStep> { Enum(a), Open(a), Write(AudezeBatteryPacket()), Input(Fresh(0x40)), Input(Stale64), Input(Stale64), Close() };
-        // Second poll: the battery query, 25 reads of leftovers, then the 20-packet sequence.
-        s.Add(Enum(a)); s.Add(Open(a)); s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 25; i++) s.Add(Input(Stale64));
+        // Second poll: the battery query sent 3 times, 8 reads of leftovers each, then the 20-packet sequence.
+        s.Add(Enum(a)); s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(Stale64)); }
         void Full() { foreach (var request in AudezeFullPackets()) { s.Add(Write(request)); s.Add(Input(Stale64)); } s.Add(Input(Stale64)); s.Add(Input(Stale64)); }
         Full(); s.Add(Close());
-        // Third poll: the battery query alone proved useless, so only the sequence; still nothing new.
+        // Third poll: the dongle passed nothing at all, so only the sequence; still nothing new.
         s.Add(Enum(a)); s.Add(Open(a)); Full(); s.Add(Close());
         var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
         Assert.Equal(64, Assert.Single(await p.PollAsync()).Level);
-        Assert.Empty(await p.PollAsync());
+        // Test build 2: the last reading greyed (offline, asleep), never the leftover 64 as a live level.
+        var kept = Assert.Single(await p.PollAsync()); Assert.Equal(64, kept.Level); Assert.False(kept.Online); Assert.True(kept.Asleep);
         var hint = Assert.Single(await p.PollAsync()); Assert.Null(hint.Level); Assert.Equal("state.audeze_stuck", hint.UiMessage);
         f.Complete();
     }

@@ -1,0 +1,205 @@
+using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Providers.Vendors;
+using HaloBattery.Core.Transport;
+using Xunit;
+using static HaloBattery.Tests.AudioLinkTestWire;
+using static HaloBattery.Tests.TurtleBeachTestWire;
+
+namespace HaloBattery.Tests;
+
+// The Maxwell dongle has one input report slot shared by every app that talks to it: a fresh report is handed
+// out once (len > 0) and reads as len 0 afterwards. Frames below are the owner's capture on the PC dongle 4B19
+// with Audeze's own tray app (Audeze Overlay) running, headset on, Audeze app showing 100 % (first 24 bytes as
+// captured, zero-padded to 62). Of four battery queries with 25 reads each: round 1 and 4 saw only len 0 reports,
+// round 2 saw only the Overlay's own `83 2C` reply (len 10), round 3 got our answer at the first read.
+public sealed class AudezeSharedDongleTests
+{
+    private static byte[] Frame(string hex) { var r = new byte[62]; Convert.FromHexString(hex.Replace(" ", "")).CopyTo(r, 0); return r; }
+    // Round 2, reads 1-25 (read 1 still holds a 5D result behind len 0; read 20 is the Overlay's own reply).
+    private static readonly string[] Round2 =
+    [
+        "07 00 80 05 5d 05 00 d6 0c 00 00 64 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 01 09 22 00 00 ff 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 07 00 00 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 01 09 2c 00 00 05 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 01 09 24 00 00 02 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 0a 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 07 00 00 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 01 09 2c 00 00 05 05 5b 03 00 d6 0c 00 0b 00 0a 00",
+    ];
+    // Round 3, reads 1-3: our answer (len 16, 100 %), then len 0 reports.
+    private static readonly string[] Round3 =
+    [
+        "07 10 80 05 5b 03 00 d6 0c 00 05 5d 05 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00",
+        "07 00 80 05 5b 06 00 01 09 22 00 00 ff 00 d6 0c 00 00 64 00 0b 00 0a 00",
+    ];
+    // Round 1, a len 0 report whose leftovers still hold `d6 0c 00 00 64` (round 1 read 1).
+    private const string Round1LenZero = "07 00 80 05 5b 06 00 83 2c 00 0b 00 0a 00 d6 0c 00 00 64 00 0b 00 0a 00";
+    // The Overlay's own `83 2C` parameter reply (round 2 read 20): fresh, but not a battery answer.
+    private static byte[] OverlayReply => Frame(Round2[19]);
+
+    private static void Live(List<TurtleBeachTestStep> s, HidDeviceInfo a)
+    { s.Add(Enum(a)); s.Add(Open(a)); s.Add(Write(AudezeBatteryPacket())); foreach (string hex in Round3) s.Add(Input(Frame(hex))); s.Add(Close()); }
+    // A poll whose three battery queries each see 8 reports from the Overlay and none of ours.
+    private static void OthersOnly(List<TurtleBeachTestStep> s, HidDeviceInfo a)
+    { s.Add(Enum(a)); s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(OverlayReply)); } s.Add(Close()); }
+    private static void AssertHeld(DeviceStatus row, int level)
+    { Assert.Equal("audeze:SN", row.Key); Assert.Equal("Audeze Maxwell", row.Name); Assert.Equal(level, row.Level); Assert.False(row.Online); Assert.True(row.Asleep); Assert.False(row.Charging); }
+
+    [Fact]
+    public void FreshReportsAreLenAboveZeroWhateverTheirLeftovers()
+    {
+        Assert.True(AudezeProvider.HasNewBytes(OverlayReply)); Assert.True(AudezeProvider.HasNewBytes(Frame(Round3[0])));
+        Assert.False(AudezeProvider.HasNewBytes(Frame(Round2[0]))); Assert.False(AudezeProvider.HasNewBytes(Frame(Round1LenZero)));
+        Assert.Null(AudezeProvider.FindLevel(OverlayReply)); Assert.Null(AudezeProvider.FindLevel(Frame(Round2[0]))); Assert.Null(AudezeProvider.FindLevel(Frame(Round1LenZero)));
+    }
+
+    [Fact]
+    public async Task RoundTwoSequenceWithTheOverlaysReplyThenAResendGetsOurAnswer()
+    {
+        // First send: round 2 reads 13-20 (len 0, then the Overlay's `83 2C` reply); no answer in 8 reads, so the
+        // query goes out again and round 3's answer arrives at the first read.
+        var a = Audeze(); var s = new List<TurtleBeachTestStep> { Open(a), Write(AudezeBatteryPacket()) };
+        foreach (string hex in Round2[12..20]) s.Add(Input(Frame(hex)));
+        s.Add(Write(AudezeBatteryPacket())); foreach (string hex in Round3) s.Add(Input(Frame(hex))); s.Add(Close());
+        var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
+        Assert.Equal(((int?)100, (bool?)false), await p.ReadBatteryAsync(a.Path, (a.ProductId, "SN")));
+        Assert.Contains("    battery: 2 sends, 11 reads", p.Diagnostics); Assert.DoesNotContain(p.Diagnostics, l => l.Contains("other replies", StringComparison.Ordinal));
+        Assert.Equal(11, f.Clock.Delays.Count); Assert.False(p.SnapshotState().ShortUseless[(a.ProductId, "SN")]); f.Complete();
+    }
+
+    [Fact]
+    public async Task NoAnswerToThreeSendsButOtherRepliesKeepsTheLastLevelGreyedAndTheBatteryQuery()
+    {
+        var a = Audeze(); var s = new List<TurtleBeachTestStep>(); Live(s, a);
+        // Second poll: round 2 as captured (reads 1-24 over three sends): only the Overlay's reply is fresh.
+        s.Add(Enum(a)); s.Add(Open(a));
+        for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(Frame(Round2[send * 8 + i]))); }
+        s.Add(Close());
+        // Third poll: still the battery query (not the 20-packet sequence), answered this time.
+        Live(s, a);
+        var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
+        var live = Assert.Single(await p.PollAsync()); Assert.Equal(100, live.Level); Assert.True(live.Online);
+        AssertHeld(Assert.Single(await p.PollAsync()), 100);
+        Assert.Contains("    battery: 3 sends, 24 reads", p.Diagnostics);
+        Assert.Contains("    other replies seen (another app may be using the headset)", p.Diagnostics);
+        Assert.Contains("    no answer, keeping the last level greyed (1 s old)", p.Diagnostics);
+        Assert.DoesNotContain(p.Diagnostics, l => l.Contains("20-packet", StringComparison.Ordinal));
+        Assert.False(p.SnapshotState().ShortUseless[(a.ProductId, "SN")]);
+        live = Assert.Single(await p.PollAsync()); Assert.Equal(100, live.Level); Assert.True(live.Online); f.Complete();
+    }
+
+    [Fact]
+    public async Task TheHoldEndsThreeHundredSecondsAfterTheLastGoodReading()
+    {
+        var a = Audeze(); var s = new List<TurtleBeachTestStep>(); Live(s, a); OthersOnly(s, a); OthersOnly(s, a);
+        var f = new AudezeTestTransport(s); f.Clock.AdvanceDelays = false; var p = new AudezeProvider(f, f.Clock, f);
+        Assert.Equal(100, Assert.Single(await p.PollAsync()).Level);
+        f.Clock.Milliseconds = 299_000; AssertHeld(Assert.Single(await p.PollAsync()), 100);
+        Assert.Contains("    no answer, keeping the last level greyed (299 s old)", p.Diagnostics);
+        f.Clock.Milliseconds = 301_000; Assert.Empty(await p.PollAsync());
+        Assert.DoesNotContain(p.Diagnostics, l => l.Contains("keeping the last level", StringComparison.Ordinal)); f.Complete();
+    }
+
+    [Fact]
+    public async Task HeadsetSwitchedOffDuringAHoldShowsNoRowAndEndsTheHold()
+    {
+        var a = Audeze(); var s = new List<TurtleBeachTestStep>(); Live(s, a); OthersOnly(s, a);
+        s.Add(Enum(Audeze(product: "Audeze Maxwell Dongle")));
+        // Back on, still no answer: the hold ended with the switch-off, so no row.
+        OthersOnly(s, a);
+        var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
+        Assert.Equal(100, Assert.Single(await p.PollAsync()).Level);
+        AssertHeld(Assert.Single(await p.PollAsync()), 100);
+        Assert.Empty(await p.PollAsync());
+        Assert.Empty(await p.PollAsync()); Assert.Empty(p.SnapshotState().Held); f.Complete();
+    }
+
+    [Fact]
+    public async Task OnlyLenZeroReportsForEverySendIsTheStuckEmptyEchoPath()
+    {
+        var a = Audeze(); var stale = Frame(Round1LenZero); var s = new List<TurtleBeachTestStep> { Enum(a), Open(a) };
+        for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(stale)); }
+        void Full() { foreach (var request in AudezeFullPackets()) { s.Add(Write(request)); s.Add(Input(stale)); } s.Add(Input(stale)); s.Add(Input(stale)); }
+        Full(); s.Add(Close());
+        // The dongle passed nothing at all: next poll skips the battery query, and the stuck hint shows.
+        s.Add(Enum(a)); s.Add(Open(a)); Full(); s.Add(Close());
+        var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
+        Assert.Empty(await p.PollAsync());
+        Assert.Contains("    battery: 3 sends, 24 reads", p.Diagnostics); Assert.Contains("    the battery query alone gave no answer, sending the full 20-packet sequence", p.Diagnostics);
+        Assert.DoesNotContain(p.Diagnostics, l => l.Contains("other replies", StringComparison.Ordinal));
+        Assert.True(p.SnapshotState().ShortUseless[(a.ProductId, "SN")]); Assert.True(p.SnapshotState().LastEchoOnly);
+        var hint = Assert.Single(await p.PollAsync()); Assert.Null(hint.Level); Assert.Equal("state.audeze_stuck", hint.UiMessage); f.Complete();
+    }
+
+    [Fact]
+    public async Task TheStuckHintWinsOverTheHold()
+    {
+        var a = Audeze(); var stale = Frame(Round1LenZero); var s = new List<TurtleBeachTestStep>(); Live(s, a);
+        void Full() { foreach (var request in AudezeFullPackets()) { s.Add(Write(request)); s.Add(Input(stale)); } s.Add(Input(stale)); s.Add(Input(stale)); }
+        s.Add(Enum(a)); s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(stale)); } Full(); s.Add(Close());
+        s.Add(Enum(a)); s.Add(Open(a)); Full(); s.Add(Close());
+        var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
+        Assert.Equal(100, Assert.Single(await p.PollAsync()).Level);
+        AssertHeld(Assert.Single(await p.PollAsync()), 100);
+        Assert.Equal("state.audeze_stuck", Assert.Single(await p.PollAsync()).UiMessage); f.Complete();
+    }
+
+    [Fact]
+    public async Task AnotherAppsFreshBatteryResultCountsAsTheLevel()
+    {
+        // A 5D result with no 5B of ours in front (another app asked): the shape the Overlay received in round 2
+        // (read 1 still holds it behind len 0), here handed out fresh with len 9.
+        var other = Frame("07 09 80 05 5d 05 00 d6 0c 00 00 64 0a 05 5b 03 00 d6 0c 00 0b 00 0a 00");
+        Assert.Equal(new AudezeBatteryAnswer(100, null), AudezeProvider.ParseReport(other));
+        var a = Audeze(); var s = new List<TurtleBeachTestStep> { Open(a), Write(AudezeBatteryPacket()), Input(Frame(Round2[1])), Input(Frame(Round2[2])), Input(other), Close() };
+        var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
+        Assert.Equal(((int?)100, (bool?)false), await p.ReadBatteryAsync(a.Path, (a.ProductId, "SN")));
+        Assert.Contains("    battery: 1 send, 3 reads", p.Diagnostics); f.Complete();
+    }
+
+    [Fact]
+    public async Task TheWorstCaseIsThreeQueriesAndABoundedNumberOfReads()
+    {
+        // Fresh replies that are never ours: 3 sends x 8 reads, no 20-packet sequence.
+        var a = Audeze(); List<TurtleBeachTestStep> s = [Open(a)]; for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(OverlayReply)); } s.Add(Close());
+        var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
+        Assert.Equal(((int?)null, (bool?)null), await p.ReadBatteryAsync(a.Path, (a.ProductId, "SN")));
+        Assert.Equal(24, f.Clock.Delays.Count); Assert.All(f.Clock.Delays, d => Assert.Equal(60, d)); f.Complete();
+        // Nothing fresh at all (the stuck state): the same 3 x 8, then the 20-packet sequence's 22 reads.
+        var stale = Frame(Round1LenZero); s = [Open(a)];
+        for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(stale)); }
+        foreach (var request in AudezeFullPackets()) { s.Add(Write(request)); s.Add(Input(stale)); } s.Add(Input(stale)); s.Add(Input(stale)); s.Add(Close());
+        var g = new AudezeTestTransport(s); var q = new AudezeProvider(g, g.Clock, g);
+        Assert.Equal(((int?)null, (bool?)null), await q.ReadBatteryAsync(a.Path, (a.ProductId, "SN")));
+        Assert.Equal(46, g.Clock.Delays.Count); g.Complete();
+    }
+
+    [Fact]
+    public async Task AReadWithNoReportEndsTheQueryWithoutAResend()
+    {
+        // No report at all (the collection stopped answering) is not another app taking the answer: no resend.
+        var a = Audeze(); var s = new List<TurtleBeachTestStep> { Open(a), Write(AudezeBatteryPacket()), Input(OverlayReply), Input(), Input(), Close() };
+        var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
+        Assert.Equal(((int?)null, (bool?)null), await p.ReadBatteryAsync(a.Path, (a.ProductId, "SN")));
+        Assert.Contains("    battery: 1 send, 3 reads", p.Diagnostics); f.Complete();
+    }
+}
