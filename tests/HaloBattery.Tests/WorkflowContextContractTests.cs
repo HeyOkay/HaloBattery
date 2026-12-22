@@ -10,7 +10,7 @@ public sealed class WorkflowContextContractTests
     public void EveryWorkflowUsesOnlyAvailableEnvIfAndPermissionContexts()
     {
         string[] files = Directory.GetFiles(WorkflowDirectory, "*.yml");
-        Assert.Equal(5, files.Length);
+        Assert.Equal(6, files.Length);
         foreach (string file in files)
             Assert.True(Problems(File.ReadAllText(file)).Count == 0,
                 $"{Path.GetFileName(file)}: {string.Join("; ", Problems(File.ReadAllText(file)))}");
