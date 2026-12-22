@@ -359,6 +359,9 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 if (vid == 0x3554 && pid == IoFb40Pid && (d.Product ?? "").Contains("Aurora Pro", StringComparison.OrdinalIgnoreCase)) name = "IO Aurora Pro (8K receiver)";
                 // #743: the shared 8K dongle is named after the mouse only when its product string says Revenger.
                 if (vid == 0x3554 && pid is 0xf517 or 0xf515 && IsRevenger(d)) name = RevengerName;
+                // #544: on the NANO dongle's icon the cable keeps the dongle's neutral name. 12FF is named after the
+                // X1 Ultra Max 2.0 in ATK HUB's catalog, but the owner's V1 X2 enumerates as 12FF too.
+                if (key == NanoCable && cableOf.ContainsKey(key)) name = NanoDongleName;
                 Note($"[Pulsar] pid={vid:x4}:{pid:x4} '{name}' iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4} output={LengthText(compx.OutputLength(d.Path, token))}");
                 bool usedSetReport = false;
                 byte[]? reply = null; (int Level, bool Charging)? parsed;
@@ -562,6 +565,12 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
     private static string? CableReceiver(string key, HidDeviceInfo[] cable, IReadOnlyList<HidDeviceInfo> infos)
     {
         if (!ReceiverOf.TryGetValue(key, out string? receiver)) return null;
+        // #544: the 12FF cable takes the NANO dongle's icon only while an 11FE dongle is enumerated in this
+        // poll (infos is this vendor's list). The owner saw the handoff: with the cable in, the mouse enumerates
+        // as 12FF and the dongle answers for a few seconds more, then goes quiet. A handoff-window rule
+        // (HandoffCables) would undo the fold on those late dongle answers; here the cable, asked first, simply
+        // wins the poll. A 12FF cable alone keeps its own "ATK X1 Ultra Max 2.0" icon.
+        if (key == NanoCable) return infos.Any(d => d.ProductId == NanoDonglePid) ? receiver : null;
         if (key != RevengerCable) return receiver;
         var dongles = infos.Where(d => d.VendorId == 0x3554 && d.ProductId == 0xf517).ToArray();
         return dongles.Length == 0 || (cable.All(IsRevenger) && dongles.All(IsRevenger)) ? receiver : null;

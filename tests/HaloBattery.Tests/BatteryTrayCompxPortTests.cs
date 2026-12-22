@@ -34,7 +34,7 @@ public sealed class BatteryTrayCompxPortTests
     [InlineData(0x3554, 0xf57d, "Kysona M600 (wired)")]
     [InlineData(0x3554, 0xf511, "Compx mouse (wired)")]
     [InlineData(0x373b, 0x103f, "VXE MAD R (wired)")]
-    [InlineData(0x373b, 0x11fe, "ATK A9 Ultra Max 2.0 (8K NANO dongle)")]
+    [InlineData(0x373b, 0x11fe, "ATK mouse (8K NANO dongle)")]
     [InlineData(0x373b, 0x1017, "ATK X1 Pro Max (wired)")]
     [InlineData(0x373b, 0x1115, "ATK A9 Plus (wired)")]
     [InlineData(0x373b, 0x11e4, "ATK F1 Ultimate 2.0 (wired)")]
