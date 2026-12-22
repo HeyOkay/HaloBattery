@@ -128,10 +128,11 @@ public sealed class AudezeStaleLevelTests
         // Second and third poll: the battery query sent 3 times, 8 reads of leftovers each. Leftovers are not the
         // stuck empty echo, so no 20-packet sequence, the battery query stays, and no stuck hint.
         for (int poll = 0; poll < 2; poll++) { s.Add(Enum(a)); s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(Stale64)); } s.Add(Close()); }
-        var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
+        var f = new AudezeTestTransport(s); f.Clock.AdvanceDelays = false; var p = new AudezeProvider(f, f.Clock, f);
         Assert.Equal(64, Assert.Single(await p.PollAsync()).Level);
-        // Test build 2: the last reading greyed (offline, asleep), never the leftover 64 as a live level.
-        for (int poll = 0; poll < 2; poll++) { var kept = Assert.Single(await p.PollAsync()); Assert.Equal(64, kept.Level); Assert.False(kept.Online); Assert.True(kept.Asleep); Assert.Equal("", kept.UiMessage); }
+        // The last reading greyed (offline, asleep), never the leftover 64 as a live level. Test build 3 (rewritten):
+        // the polls run after the 90 s grace, within which the real 64 would still be shown live (AudezeGraceTests).
+        for (int poll = 0; poll < 2; poll++) { f.Clock.Milliseconds = 91_000 + poll * 15_000; var kept = Assert.Single(await p.PollAsync()); Assert.Equal(64, kept.Level); Assert.False(kept.Online); Assert.True(kept.Asleep); Assert.Equal("", kept.UiMessage); }
         f.Complete();
     }
 }

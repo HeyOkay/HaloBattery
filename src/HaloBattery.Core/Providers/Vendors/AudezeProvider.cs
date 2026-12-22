@@ -28,8 +28,10 @@ namespace HaloBattery.Core.Providers.Vendors;
 // the Overlay's `83 2C` reply, two saw nothing in 25 reads). So the query is sent again when no
 // answer arrives (BatterySends x ReadsPerSend), a battery result in any fresh report counts (it is
 // the headset's current level whoever asked), and a linked headset that gave no answer keeps its
-// last level greyed for HoldSeconds. Only a dongle that passed nothing at all (every report a truly
-// empty echo: len 0 AND nothing but zeros from byte 3, the stuck state) gets the 20-packet sequence
+// last level for HoldSeconds: live for the first GraceSeconds (the Overlay takes about one answer in
+// two or three, so a single miss is no news), then greyed. With no level yet to show, the reader asks
+// the coordinator for a quick re-check (IRefreshIntervalProvider), a few times per serial. Only a
+// dongle that passed nothing at all (every report a truly empty echo: len 0 AND nothing but zeros from byte 3, the stuck state) gets the 20-packet sequence
 // and, after two such polls, the unplug hint. A len 0 report with leftover bytes is not that state:
 // with the Overlay running, whole rounds of 25 reads were len 0 with changing leftovers while the
 // headset worked, because the Overlay read every fresh reply first.
@@ -37,10 +39,10 @@ public sealed record AudezeSnapshot(IReadOnlySet<string> DownLogged,
     IReadOnlyDictionary<(ushort Pid, string Serial), bool> ShortUseless,
     IReadOnlyDictionary<(ushort Pid, string Serial), int> EchoPolls,
     IReadOnlyDictionary<string, double> UpSince, bool LastEchoOnly, bool Pending,
-    IReadOnlyDictionary<string, (int Level, double When)> Held);
+    IReadOnlyDictionary<string, (int Level, double When)> Held, IReadOnlyDictionary<string, int> Rechecks, double? RefreshInterval);
 /// <summary>The battery part of one Maxwell input report: a level, or the status of a refused query.</summary>
 public readonly record struct AudezeBatteryAnswer(int? Level, byte? Refused);
-public sealed class AudezeProvider : IDeviceProvider
+public sealed class AudezeProvider : IDeviceProvider, IRefreshIntervalProvider
 {
     public const ushort VendorId = 0x3329;
     public const int MessageSize = 62;
@@ -91,19 +93,25 @@ public sealed class AudezeProvider : IDeviceProvider
     private readonly Dictionary<string, double> upSince = new(StringComparer.Ordinal);
     // Last good level per serial and when it was read (monotonic seconds), for the greyed hold.
     private readonly Dictionary<string, (int Level, double When)> held = new(StringComparer.Ordinal);
+    // Quick re-checks asked per serial since its last reading or relink (capped at QuickRechecks).
+    private readonly Dictionary<string, int> rechecks = new(StringComparer.Ordinal);
     private readonly Func<double> monotonic;
     private bool lastEchoOnly;
     public string Name => "audeze";
     public bool Pending { get; private set; }
+    /// <summary>Set for one poll when a linked headset gave no level and there is nothing to show yet: the coordinator
+    /// polls this reader again <see cref="QuickRecheckSeconds"/> later instead of after the normal interval.</summary>
+    public double? RefreshInterval { get; private set; }
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public AudezeProvider(IHidTransport transport, IClock? clock = null, ITurtleBeachSessionFactory? sessions = null)
     { this.transport = transport; this.clock = clock ?? new SystemClock(); this.sessions = sessions ?? NativeTurtleBeachSessionFactory.FromTransport(transport); monotonic = ProviderMonotonic.Resolve(null, this.clock); }
-    public AudezeSnapshot SnapshotState() => new(new HashSet<string>(downLogged, StringComparer.Ordinal), new Dictionary<(ushort, string), bool>(shortUseless), new Dictionary<(ushort, string), int>(echoPolls), new Dictionary<string, double>(upSince, StringComparer.Ordinal), lastEchoOnly, Pending, new Dictionary<string, (int, double)>(held, StringComparer.Ordinal));
+    public AudezeSnapshot SnapshotState() => new(new HashSet<string>(downLogged, StringComparer.Ordinal), new Dictionary<(ushort, string), bool>(shortUseless), new Dictionary<(ushort, string), int>(echoPolls), new Dictionary<string, double>(upSince, StringComparer.Ordinal), lastEchoOnly, Pending, new Dictionary<string, (int, double)>(held, StringComparer.Ordinal), new Dictionary<string, int>(rechecks, StringComparer.Ordinal), RefreshInterval);
     private void Restore(AudezeSnapshot state)
     {
         downLogged.Clear(); downLogged.UnionWith(state.DownLogged); shortUseless.Clear(); foreach (var p in state.ShortUseless) shortUseless.Add(p.Key, p.Value);
         echoPolls.Clear(); foreach (var p in state.EchoPolls) echoPolls.Add(p.Key, p.Value); upSince.Clear(); foreach (var p in state.UpSince) upSince.Add(p.Key, p.Value);
         lastEchoOnly = state.LastEchoOnly; Pending = state.Pending; held.Clear(); foreach (var p in state.Held) held.Add(p.Key, p.Value);
+        rechecks.Clear(); foreach (var p in state.Rechecks) rechecks.Add(p.Key, p.Value); RefreshInterval = state.RefreshInterval;
     }
     // Python sorts strings by Unicode scalar value, including non-BMP serials.
     private static int CompareSerial(string left, string right)
@@ -118,9 +126,21 @@ public sealed class AudezeProvider : IDeviceProvider
     // BatterySends times in all while no answer (result or refusal) has arrived. Worst case per poll:
     // 3 sends x 8 reads = 24 reads, about 1.5 s plus the I/O (build 1 waited up to 25 reads). The
     // 20-packet sequence (22 more reads, about 1.3 s) follows only in the stuck state where every report
-    // was len 0. A linked headset with no answer keeps its last level greyed for HoldSeconds.
+    // was len 0. A linked headset with no answer keeps its last level for HoldSeconds (live, then greyed).
     public const int BatterySends = 3, ReadsPerSend = 8;
     public const double HoldSeconds = 300;
+    // The tray polls each reader every `interval` seconds (ConfigStore.DefaultPollIntervalSeconds, 15 s by default)
+    // counted from the end of the last poll, on a 1 s pump tick, so a Maxwell poll (up to ~2 s with resends) comes
+    // about every 16-18 s. With Audeze Overlay open on the owner's 4B19 (test build 2 in the tray), about one poll in
+    // two or three got no answer, in runs of up to three (a 54 s gap between answers). GraceSeconds keeps the last
+    // level live through five missed polls in a row at that cadence; only then is it greyed, until HoldSeconds.
+    public const double GraceSeconds = 90;
+    // No level yet and nothing to show (first polls after start or relink, the Overlay taking the answers): ask the
+    // coordinator to poll again after QuickRecheckSeconds (it honours 2.5-60 s, only after a successful poll, not
+    // during a full-screen game), at most QuickRechecks times per serial until a reading or a relink resets it, so it
+    // cannot spin: afterwards the normal interval applies.
+    public const double QuickRecheckSeconds = 5;
+    public const int QuickRechecks = 3;
     /// <summary>The new bytes of an input report 07: <c>report[3 .. 3+len)</c>, len = byte 1 clamped to 59 and
     /// to the bytes received. Empty for a len 0 report, whose remaining bytes are leftovers.</summary>
     public static ReadOnlySpan<byte> Fragment(ReadOnlySpan<byte> report) =>
@@ -268,7 +288,7 @@ public sealed class AudezeProvider : IDeviceProvider
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => Poll(cancellationToken), cancellationToken);
     private async Task<IReadOnlyList<DeviceStatus>> Poll(CancellationToken token)
     {
-        diagnostics.Clear(); Pending = false; token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
+        diagnostics.Clear(); Pending = false; RefreshInterval = null; token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(VendorId); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested(); var groups = new Dictionary<(ushort Pid, string Serial), List<HidDeviceInfo>>();
         foreach (var d in infos)
@@ -277,14 +297,14 @@ public sealed class AudezeProvider : IDeviceProvider
             var key = (d.ProductId, d.SerialNumber ?? ""); if (!groups.TryGetValue(key, out var group)) groups[key] = group = []; group.Add(d);
         }
         var order = groups.OrderBy(p => !CablePids.Contains(p.Key.Pid)).ThenBy(p => p.Key.Pid).ThenBy(p => p.Key.Serial, Comparer<string>.Create(CompareSerial)).ToArray();
-        var result = new List<DeviceStatus>(); DeviceStatus? stuck = null; (string Serial, int Level, double Age)? hold = null;
+        var result = new List<DeviceStatus>(); DeviceStatus? stuck = null; (string Serial, ushort Pid, int Level, double Age)? hold = null; string? recheck = null;
         foreach (var ((pid, serial), ifaces) in order)
         {
             string name = Known[pid]; diagnostics.Add($"[Audeze] {name} pid={pid:x4}, interfaces: {ifaces.Count}");
             bool off = !CablePids.Contains(pid) && NoHeadsetLinked(ifaces); var candidates = ifaces.Where(IsVendorInterface).ToArray();
             if (candidates.Length == 0) { diagnostics.Add("    no vendor collection on this device (not writing to the standard collections)"); result.Add(new($"audeze:{serial}", HeadsetName, Source: Name, Kind: "headset")); continue; }
             int? level = null; bool echoed = false;
-            if (off) { diagnostics.Add("    the dongle reports no headset linked (switched off), skipping the read"); held.Remove(serial); }
+            if (off) { diagnostics.Add("    the dongle reports no headset linked (switched off), skipping the read"); held.Remove(serial); rechecks.Remove(serial); }
             else foreach (var d in candidates)
             {
                 if (candidates.Length > 1) diagnostics.Add($"  iface={d.InterfaceNumber} usage={d.UsagePage:x4}:{d.Usage:x4}");
@@ -295,27 +315,48 @@ public sealed class AudezeProvider : IDeviceProvider
             if (level is null)
             {
                 downLogged.Add(serial); upSince.Remove(serial);
-                // Linked but no answer this poll (another app took it, or a refusal): the last level, greyed, for
-                // HoldSeconds after the last good reading. Switched off (above) clears it.
+                // Linked but no answer this poll (another app took it, or a refusal): the last level for HoldSeconds after
+                // the last good reading (live for GraceSeconds, then greyed). Switched off (above) clears it.
                 if (!off && hold is null && held.TryGetValue(serial, out var last))
-                { double age = monotonic() - last.When; if (age <= HoldSeconds) hold = (serial, last.Level, age); else held.Remove(serial); }
+                { double age = monotonic() - last.When; if (age <= HoldSeconds) hold = (serial, pid, last.Level, age); else held.Remove(serial); }
+                // A candidate for a quick re-check, unless the dongle passed nothing (the stuck path keeps its two polls
+                // at the normal interval before the unplug hint). It is used only when the poll shows no row at all
+                // (below), so a serial whose last level is shown (live or greyed) never asks.
+                if (!off && !echoed && recheck is null) recheck = serial;
                 continue;
             }
             downLogged.Remove(serial); double now = clock.UnixSeconds; if (!upSince.TryGetValue(serial, out double since)) upSince[serial] = since = now;
             if (level == 0 && now - since < 90)
             { diagnostics.Add($"    0% within {now - since:F0} s of the headset coming on: not measured yet, re-checking in a few seconds"); Pending = true; result.Add(new($"audeze:{serial}", HeadsetName, Source: Name, Approx: WakingText, Kind: "headset", UiMessage: "state.pending")); break; }
             if (order.Length > 1) diagnostics.Add($"  {name} answered, the other endpoint is not read");
-            result.Add(new($"audeze:{serial}", HeadsetName, level, CablePids.Contains(pid), true, Name, Kind: "headset")); held[serial] = (level.Value, monotonic()); break;
+            result.Add(new($"audeze:{serial}", HeadsetName, level, CablePids.Contains(pid), true, Name, Kind: "headset")); held[serial] = (level.Value, monotonic()); rechecks.Remove(serial); break;
         }
-        // The stuck hint (the dongle passed nothing for two polls) wins over the greyed hold.
+        // The stuck hint (the dongle passed nothing for two polls) wins over the hold, live or greyed.
         if (result.Count == 0 && stuck is not null) result.Add(stuck);
-        else if (result.Count == 0 && hold is { } h)
+        else if (result.Count == 0 && hold is { } h && h.Age < GraceSeconds)
         {
-            diagnostics.Add($"    no answer, keeping the last level greyed ({h.Age:F0} s old)");
-            result.Add(new($"audeze:{h.Serial}", HeadsetName, h.Level, false, false, Name, Kind: "headset", ChargingKnown: false, Asleep: true));
+            // Within the grace a missed answer is the shared slot, not news: the same live row as the last reading.
+            diagnostics.Add($"    no answer, showing the last level ({h.Age:F0} s old, greyed after {GraceSeconds:F0} s)");
+            result.Add(new($"audeze:{h.Serial}", HeadsetName, h.Level, CablePids.Contains(h.Pid), true, Name, Kind: "headset"));
+        }
+        else if (result.Count == 0 && hold is { } g)
+        {
+            diagnostics.Add($"    no answer, keeping the last level greyed ({g.Age:F0} s old)");
+            result.Add(new($"audeze:{g.Serial}", HeadsetName, g.Level, false, false, Name, Kind: "headset", ChargingKnown: false, Asleep: true));
+        }
+        if (result.Count == 0 && recheck is { } r)
+        {
+            int asked = rechecks.GetValueOrDefault(r);
+            if (asked < QuickRechecks)
+            {
+                rechecks[r] = ++asked; Pending = true; RefreshInterval = QuickRecheckSeconds;
+                diagnostics.Add($"    no reading yet, re-checking in {QuickRecheckSeconds:F0} s ({asked} of {QuickRechecks})");
+            }
+            else diagnostics.Add($"    no reading yet, {QuickRechecks} quick re-checks used: back to the normal interval");
         }
         var present = groups.Keys.Select(k => k.Serial).ToHashSet(StringComparer.Ordinal); foreach (string serial in upSince.Keys.Where(s => !present.Contains(s)).ToArray()) upSince.Remove(serial);
         foreach (string serial in held.Keys.Where(s => !present.Contains(s)).ToArray()) held.Remove(serial);
+        foreach (string serial in rechecks.Keys.Where(s => !present.Contains(s)).ToArray()) rechecks.Remove(serial);
         return result;
     }
 }

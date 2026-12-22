@@ -122,6 +122,9 @@ public sealed class AudezeSharedDongleTests
     { s.Add(Enum(a)); s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(OverlayReply)); } s.Add(Close()); }
     private static void AssertHeld(DeviceStatus row, int level)
     { Assert.Equal("audeze:SN", row.Key); Assert.Equal("Audeze Maxwell", row.Name); Assert.Equal(level, row.Level); Assert.False(row.Online); Assert.True(row.Asleep); Assert.False(row.Charging); }
+    // Test build 3: within 90 s of the last reading a miss shows the last level live (AudezeGraceTests).
+    private static void AssertGrace(DeviceStatus row, int level)
+    { Assert.Equal("audeze:SN", row.Key); Assert.Equal("Audeze Maxwell", row.Name); Assert.Equal(level, row.Level); Assert.True(row.Online); Assert.False(row.Asleep); Assert.False(row.Charging); Assert.True(row.ChargingKnown); }
 
     [Fact]
     public void FreshReportsAreLenAboveZeroWhateverTheirLeftovers()
@@ -146,7 +149,7 @@ public sealed class AudezeSharedDongleTests
     }
 
     [Fact]
-    public async Task NoAnswerToThreeSendsButOtherRepliesKeepsTheLastLevelGreyedAndTheBatteryQuery()
+    public async Task NoAnswerToThreeSendsButOtherRepliesKeepsTheLastLevelAndTheBatteryQuery()
     {
         var a = Audeze(); var s = new List<TurtleBeachTestStep>(); Live(s, a);
         // Second poll: round 2 as captured (reads 1-24 over three sends): only the Overlay's reply is fresh.
@@ -157,10 +160,11 @@ public sealed class AudezeSharedDongleTests
         Live(s, a);
         var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
         var live = Assert.Single(await p.PollAsync()); Assert.Equal(100, live.Level); Assert.True(live.Online);
-        AssertHeld(Assert.Single(await p.PollAsync()), 100);
+        // Test build 3 (rewritten): 1 s after the reading, the miss shows the last level live (build 2 greyed it).
+        AssertGrace(Assert.Single(await p.PollAsync()), 100);
         Assert.Contains("    battery: 3 sends, 24 reads", p.Diagnostics);
         Assert.Contains("    other replies seen (another app may be using the headset)", p.Diagnostics);
-        Assert.Contains("    no answer, keeping the last level greyed (1 s old)", p.Diagnostics);
+        Assert.Contains("    no answer, showing the last level (1 s old, greyed after 90 s)", p.Diagnostics);
         Assert.DoesNotContain(p.Diagnostics, l => l.Contains("20-packet", StringComparison.Ordinal));
         Assert.False(p.SnapshotState().ShortUseless[(a.ProductId, "SN")]);
         live = Assert.Single(await p.PollAsync()); Assert.Equal(100, live.Level); Assert.True(live.Online); f.Complete();
@@ -179,7 +183,7 @@ public sealed class AudezeSharedDongleTests
     }
 
     [Fact]
-    public async Task HeadsetSwitchedOffDuringAHoldShowsNoRowAndEndsTheHold()
+    public async Task HeadsetSwitchedOffDuringTheGraceShowsNoRowAndEndsTheHold()
     {
         var a = Audeze(); var s = new List<TurtleBeachTestStep>(); Live(s, a); OthersOnly(s, a);
         s.Add(Enum(Audeze(product: "Audeze Maxwell Dongle")));
@@ -187,16 +191,18 @@ public sealed class AudezeSharedDongleTests
         OthersOnly(s, a);
         var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
         Assert.Equal(100, Assert.Single(await p.PollAsync()).Level);
-        AssertHeld(Assert.Single(await p.PollAsync()), 100);
+        // Test build 3 (rewritten): the miss is within the grace, so live; switching off still clears it at once.
+        AssertGrace(Assert.Single(await p.PollAsync()), 100);
         Assert.Empty(await p.PollAsync());
         Assert.Empty(await p.PollAsync()); Assert.Empty(p.SnapshotState().Held); f.Complete();
     }
 
     [Fact]
-    public async Task OverlayRoundsOfLenZeroLeftoversKeepTheLastLevelGreyedNeverTheStuckHint()
+    public async Task OverlayRoundsOfLenZeroLeftoversKeepTheLastLevelNeverTheStuckHint()
     {
         // Rounds 1 and 4 as captured (all len 0, leftovers refreshed by the Overlay), two polls in a row after a
-        // good reading: the hold both times, no stuck hint, no 20-packet sequence, the battery query next poll.
+        // good reading: the last level both times, no stuck hint, no 20-packet sequence, the battery query next poll.
+        // Test build 3 (rewritten): within the grace that level is live (build 2 greyed it).
         var a = Audeze(); var s = new List<TurtleBeachTestStep>(); Live(s, a);
         foreach (var round in new[] { Round1, Round4 })
         { s.Add(Enum(a)); s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(Frame(round[send * 8 + i]))); } s.Add(Close()); }
@@ -205,7 +211,7 @@ public sealed class AudezeSharedDongleTests
         Assert.Equal(100, Assert.Single(await p.PollAsync()).Level);
         for (int poll = 0; poll < 2; poll++)
         {
-            var row = Assert.Single(await p.PollAsync()); AssertHeld(row, 100); Assert.Equal("", row.UiMessage);
+            var row = Assert.Single(await p.PollAsync()); AssertGrace(row, 100); Assert.Equal("", row.UiMessage);
             Assert.Contains("    battery: 3 sends, 24 reads", p.Diagnostics);
             Assert.Contains("    only len 0 replies with leftovers (another app may have read the answer first)", p.Diagnostics);
             Assert.DoesNotContain(p.Diagnostics, l => l.Contains("20-packet", StringComparison.Ordinal) || l.Contains("stuck", StringComparison.Ordinal) || l.Contains("empty echo", StringComparison.Ordinal));
@@ -237,6 +243,9 @@ public sealed class AudezeSharedDongleTests
         s.Add(Enum(a)); s.Add(Open(a)); Full(); s.Add(Close());
         var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
         Assert.Empty(await p.PollAsync());
+        // Nothing to show, but the dongle passed nothing: no quick re-check, so the stuck hint keeps its two polls at the
+        // normal interval.
+        Assert.Null(p.RefreshInterval); Assert.False(p.Pending); Assert.DoesNotContain(p.Diagnostics, l => l.Contains("re-check", StringComparison.Ordinal));
         Assert.Contains("    battery: 3 sends, 24 reads", p.Diagnostics); Assert.Contains("    the battery query alone gave no answer, sending the full 20-packet sequence", p.Diagnostics);
         Assert.DoesNotContain(p.Diagnostics, l => l.Contains("other replies", StringComparison.Ordinal) || l.Contains("leftovers", StringComparison.Ordinal));
         Assert.True(p.SnapshotState().ShortUseless[(a.ProductId, "SN")]); Assert.True(p.SnapshotState().LastEchoOnly);
@@ -244,7 +253,7 @@ public sealed class AudezeSharedDongleTests
     }
 
     [Fact]
-    public async Task TheStuckHintWinsOverTheHold()
+    public async Task TheStuckHintWinsOverTheGrace()
     {
         var a = Audeze(); var s = new List<TurtleBeachTestStep>(); Live(s, a);
         void Full() { foreach (var request in AudezeFullPackets()) { s.Add(Write(request)); s.Add(Input(EmptyEcho)); } s.Add(Input(EmptyEcho)); s.Add(Input(EmptyEcho)); }
@@ -252,7 +261,8 @@ public sealed class AudezeSharedDongleTests
         s.Add(Enum(a)); s.Add(Open(a)); Full(); s.Add(Close());
         var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f);
         Assert.Equal(100, Assert.Single(await p.PollAsync()).Level);
-        AssertHeld(Assert.Single(await p.PollAsync()), 100);
+        // Test build 3 (rewritten): one stuck poll within the grace shows the last level live; the second shows the hint.
+        AssertGrace(Assert.Single(await p.PollAsync()), 100);
         Assert.Equal("state.audeze_stuck", Assert.Single(await p.PollAsync()).UiMessage); f.Complete();
     }
 
