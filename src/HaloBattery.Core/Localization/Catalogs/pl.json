@@ -1,6 +1,7 @@
 {
   "code": "pl",
   "messages": {
+    "toast.preview": "Przyk\u0142adowe powiadomienie",
     "toast.connected": "Po\u0142\u0105czono",
     "toast.charging": "\u0141adowanie",
     "toast.low": "Niski poziom",

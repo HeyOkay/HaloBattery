@@ -1,6 +1,7 @@
 {
   "code": "zh-CN",
   "messages": {
+    "toast.preview": "\u901a\u77e5\u793a\u4f8b",
     "toast.connected": "\u5df2\u8fde\u63a5",
     "toast.charging": "\u6b63\u5728\u5145\u7535",
     "toast.low": "\u7535\u91cf\u4f4e",

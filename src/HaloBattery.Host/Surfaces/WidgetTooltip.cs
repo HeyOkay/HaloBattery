@@ -81,13 +81,11 @@ internal sealed class WidgetTooltip(nint owner, Func<DeviceStatus?, string> text
 
     [DllImport("comctl32", ExactSpelling = true)]
     private static extern bool InitCommonControlsEx(ref CommonControls controls);
-    [DllImport("uxtheme", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern int SetWindowTheme(nint hwnd, string theme, string? names);
 
     private readonly WidgetTooltipMotion motion = new();
     private nint buffer;
     private uint dpi;
-    private bool lightTheme, pendingReveal;
+    private bool pendingReveal;
     private int displayed = -1;
     private bool dirty;
     internal bool Moving => motion.Moving;
@@ -96,10 +94,28 @@ internal sealed class WidgetTooltip(nint owner, Func<DeviceStatus?, string> text
     private nint window;
     internal nint Handle => Text is null ? 0 : window;
 
+    private WidgetTooltipStyle style;
+    private bool acrylic;
+
+    internal void RefreshStyle(bool light, bool transparent)
+    {
+        var next = WidgetTooltipStyle.Current(light, transparent);
+        if (style == next) return;
+        Clear();
+        Release();
+        style = next;
+    }
+
+    internal nint OnNotify(nint data)
+    {
+        if (!acrylic || buffer == 0) return 0;
+        return style.OnNotify(window, buffer, data, ref acrylic);
+    }
+
     internal void Invalidate() => dirty = true;
 
-    // Windows paints the control. Only its whole-window opacity changes during a fade.
-    internal void Update(double now, int index, DeviceStatus? device, WidgetTaskbar bar, int pitch, bool light, bool animate)
+    // Only whole-window opacity changes during a fade.
+    internal void Update(double now, int index, DeviceStatus? device, WidgetTaskbar bar, int pitch, bool animate)
     {
         int delay = index >= 0 && index != motion.Target ? MouseHoverDelay() : 0;
         byte previous = motion.Alpha;
@@ -121,7 +137,7 @@ internal sealed class WidgetTooltip(nint owner, Func<DeviceStatus?, string> text
             if (changed || Text != text)
             {
                 int center = bar.Right - index * pitch - pitch / 2;
-                if (!Show(text, center, bar, WorkArea(center, bar.Top), light))
+                if (!Show(text, center, bar, WorkArea(center, bar.Top)))
                 {
                     TrayTrace.Log("One Ring: system tooltip unavailable");
                     Release();
@@ -143,15 +159,14 @@ internal sealed class WidgetTooltip(nint owner, Func<DeviceStatus?, string> text
         if (motion.Alpha > 0) pendingReveal = false;
     }
 
-    private unsafe bool Show(string text, int center, WidgetTaskbar bar, RECT work, bool light)
+    private unsafe bool Show(string text, int center, WidgetTaskbar bar, RECT work)
     {
-        if (window != 0 && (dpi != bar.Dpi || lightTheme != light)) Release();
+        if (window != 0 && dpi != bar.Dpi) Release();
         bool first = window == 0;
         bool activating = Text is null;
         if (first)
         {
             dpi = bar.Dpi;
-            lightTheme = light;
             var controls = new CommonControls { Size = (uint)sizeof(CommonControls), Classes = 4 }; // ICC_BAR_CLASSES
             if (!InitCommonControlsEx(ref controls)) return false;
             // Layered, topmost and non-activating. Disable the control's own effects
@@ -160,7 +175,7 @@ internal sealed class WidgetTooltip(nint owner, Func<DeviceStatus?, string> text
             window = CreateWindowExW(0x08080088, "tooltips_class32", "", styles,
                 center, bar.Top, 0, 0, owner, 0, GetModuleHandleW(null), 0);
             if (window == 0) return false;
-            SetWindowTheme(window, light ? "Explorer" : "DarkMode_Explorer", null);
+            acrylic = style.Apply(window, dpi);
             SendMessageW(window, SetMaxWidth, 0, Math.Min(work.Width, (int)(320 * bar.Dpi / 96)));
         }
 
@@ -220,6 +235,7 @@ internal sealed class WidgetTooltip(nint owner, Func<DeviceStatus?, string> text
 
     private void Release()
     {
+        acrylic = false;
         if (window != 0) DestroyWindow(window);
         window = 0;
         displayed = -1;
