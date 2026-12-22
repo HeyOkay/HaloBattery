@@ -1,6 +1,7 @@
 {
   "code": "de",
   "messages": {
+    "toast.preview": "Beispielbenachrichtigung",
     "toast.connected": "Verbunden",
     "toast.charging": "Wird geladen",
     "toast.low": "Akku schwach",

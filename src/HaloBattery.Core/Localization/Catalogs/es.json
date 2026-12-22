@@ -1,6 +1,7 @@
 {
   "code": "es",
   "messages": {
+    "toast.preview": "Notificaci\u00f3n de ejemplo",
     "toast.connected": "Conectado",
     "toast.charging": "Cargando",
     "toast.low": "Bater\u00eda baja",
