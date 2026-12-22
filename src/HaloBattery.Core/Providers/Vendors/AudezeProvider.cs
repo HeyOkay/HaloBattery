@@ -8,10 +8,23 @@ namespace HaloBattery.Core.Providers.Vendors;
 // UNIQUE_REQUESTS / audeze_maxwell2.hpp. Exact table, 62-byte output06/control-input07.
 // This includes the sourced seventh 00 packet. Only KNOWN FF13:0001 is written.
 // Reuse the accepted SAME-HANDLE control-input adapter, without shared/native edits.
+//
+// Input report 07 is `07 <len> <route> <fragment...>`: only the first <len> bytes of the
+// fragment (at most 59) are new. Everything after them is padding or leftovers of older
+// replies, and a len 0 report means "nothing new yet" whatever its other bytes look like
+// (HeadsetControl lib/devices/audeze_maxwell_device.hpp @ 580e62d43a1f). The fragment holds
+// messages `05 <type> <body len, 2 bytes LE> <body>`: 5B response, 5D asynchronous result.
+// The battery query `D6 0C 00` is answered `5B: D6 0C <status>` (00 ok; anything else is a
+// refusal and no result follows), then `5D: D6 0C 00 00 <percent>`. A level is taken only
+// from that 5D inside the valid fragment: scanning the whole report read a leftover copy of
+// an old 5D forever (PR #15 comment: a Maxwell stuck at 64 % on the Xbox dongle 4B18; the
+// owner's 4B19 returns len 0 reports still carrying the previous reply).
 public sealed record AudezeSnapshot(IReadOnlySet<string> DownLogged,
     IReadOnlyDictionary<(ushort Pid, string Serial), bool> ShortUseless,
     IReadOnlyDictionary<(ushort Pid, string Serial), int> EchoPolls,
     IReadOnlyDictionary<string, double> UpSince, bool LastEchoOnly, bool Pending);
+/// <summary>The battery part of one Maxwell input report: a level, or the status of a refused query.</summary>
+public readonly record struct AudezeBatteryAnswer(int? Level, byte? Refused);
 public sealed class AudezeProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x3329;
@@ -82,15 +95,48 @@ public sealed class AudezeProvider : IDeviceProvider
     }
     private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
     public static byte[] Packet(ReadOnlySpan<byte> values) { var result = new byte[Math.Max(MessageSize, values.Length)]; values.CopyTo(result); return result; }
-    public static int? FindLevel(ReadOnlySpan<byte> data)
+    public const int FragmentOffset = 3, MaxFragment = MessageSize - FragmentOffset;
+    // Audeze's app reads every 50 ms and gives up after 25 reads (HeadsetControl, same file).
+    public const int BatteryReads = 25;
+    /// <summary>The new bytes of an input report 07: <c>report[3 .. 3+len)</c>, len = byte 1 clamped to 59 and
+    /// to the bytes received. Empty for a len 0 report, whose remaining bytes are leftovers.</summary>
+    public static ReadOnlySpan<byte> Fragment(ReadOnlySpan<byte> report) =>
+        report.Length <= FragmentOffset ? [] : report.Slice(FragmentOffset, Math.Min(Math.Min((int)report[1], MaxFragment), report.Length - FragmentOffset));
+    /// <summary>What one input report says about the battery: the level of a <c>5D D6 0C 00 00 &lt;percent&gt;</c>
+    /// result (clamped to 100), or the status of a refused <c>5B D6 0C &lt;status&gt;</c> response. A message cut
+    /// off by the fragment end is ignored (the battery pair is 16 bytes and fits one report).</summary>
+    public static AudezeBatteryAnswer ParseReport(ReadOnlySpan<byte> report)
     {
-        for (int i = 0; i + 4 < data.Length; i++)
-            if (data[i] == 0xd6 && data[i + 1] == 0x0c && data[i + 2] == 0 && data[i + 3] == 0 && data[i + 4] <= 100) return data[i + 4];
-        return null;
+        var f = Fragment(report); int? level = null; byte? refused = null;
+        for (int i = 0; i + 4 <= f.Length;)
+        {
+            if (f[i] != 0x05) { i++; continue; }
+            int size = 4 + (f[i + 2] | f[i + 3] << 8);
+            if (i + size > f.Length) break;
+            var body = f.Slice(i + 4, size - 4);
+            if (body.Length >= 3 && body[0] == 0xd6 && body[1] == 0x0c)
+            {
+                if (f[i + 1] == 0x5d && body.Length >= 5 && body[2] == 0 && body[3] == 0) level = Math.Min(body[4], (byte)100);
+                else if (f[i + 1] == 0x5b && body[2] != 0) refused = body[2];
+            }
+            i += size;
+        }
+        return new(level, level is null ? refused : null);
     }
+    public static int? FindLevel(ReadOnlySpan<byte> report) => ParseReport(report).Level;
     public static int? NewestLevel(IEnumerable<byte[]> frames)
     { foreach (var f in frames.Reverse()) if (FindLevel(f) is int level) return level; return null; }
-    public static bool EchoOnly(IReadOnlyList<byte[]> frames) => frames.Count >= 5 && frames.All(f => f.Length > 3 && f[0] == 7 && !f.Skip(3).Any(b => b != 0));
+    /// <summary>The newest report carrying a level, else the newest refusal, else none.</summary>
+    private static (byte[]? Frame, AudezeBatteryAnswer Answer) Newest(IReadOnlyList<byte[]> frames)
+    {
+        for (int i = frames.Count - 1; i >= 0; i--) if (ParseReport(frames[i]) is { Level: not null } a) return (frames[i], a);
+        for (int i = frames.Count - 1; i >= 0; i--) if (ParseReport(frames[i]) is { Refused: not null } a) return (frames[i], a);
+        return (null, default);
+    }
+    private static string Reply(byte[] f) => $"len={(f.Length > 1 ? f[1] : 0)} " + string.Join(" ", f.Take(24).Select(b => b.ToString("x2")));
+    /// <summary>Every reply carried nothing new (len 0): the dongle passed none of the requests to the headset.
+    /// Leftover bytes behind the zero length don't count as an answer.</summary>
+    public static bool EchoOnly(IReadOnlyList<byte[]> frames) => frames.Count >= 5 && frames.All(f => f.Length > 3 && f[0] == 7 && f[1] == 0);
     public static bool IsVendorInterface(HidDeviceInfo d) => d.UsagePage == 0xff13 && d.Usage == 1;
     public static bool NoHeadsetLinked(IEnumerable<HidDeviceInfo> ifaces) => ifaces.Any(d => KeyboardReceiverIdentity.Strip(d.Product ?? "").EndsWith("dongle", StringComparison.OrdinalIgnoreCase));
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
@@ -104,21 +150,29 @@ public sealed class AudezeProvider : IDeviceProvider
         try { token.ThrowIfCancellationRequested(); var r = dev.GetInputReport(7, MessageSize); token.ThrowIfCancellationRequested(); return r.Length == 0 ? null : r; }
         catch (Exception e) when (IsIo(e)) { diagnostics.Add("    read: " + e.Message); return null; }
     }
-    private async Task<(IReadOnlyList<byte[]> Frames, bool Answered)> Sequence(ITurtleBeachSession dev, IEnumerable<byte[]> requests, CancellationToken token)
+    private async Task<(IReadOnlyList<byte[]> Frames, bool Answered)> Sequence(ITurtleBeachSession dev, IEnumerable<byte[]> requests, CancellationToken token, bool awaitBattery = false)
     {
-        var frames = new List<byte[]>(); int unanswered = 0;
+        var frames = new List<byte[]>(); int unanswered = 0, reads = 0; byte[]? last = null;
         foreach (var request in requests)
         {
             try { token.ThrowIfCancellationRequested(); dev.Write(Packet(request)); token.ThrowIfCancellationRequested(); }
             catch (Exception e) when (IsIo(e)) { diagnostics.Add($"    write {request[7]:x2}:{request[8]:x2}: {e.Message}"); break; }
             token.ThrowIfCancellationRequested(); await clock.DelayAsync(TimeSpan.FromMilliseconds(60), token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
-            if (ReadFrame(dev, token) is { } frame) frames.Add(frame);
+            reads++; if ((last = ReadFrame(dev, token)) is { } frame) frames.Add(frame);
             else if (frames.Count == 0 && ++unanswered >= 3) { diagnostics.Add("    the collection does not answer"); return (frames, false); }
         }
         for (int i = 0; i < 2; i++)
         {
             token.ThrowIfCancellationRequested(); await clock.DelayAsync(TimeSpan.FromMilliseconds(60), token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
-            if (ReadFrame(dev, token) is { } frame) frames.Add(frame);
+            reads++; if ((last = ReadFrame(dev, token)) is { } frame) frames.Add(frame);
+        }
+        // The headset's answer usually comes within 60-120 ms, but the owner's 4B19 also answered only at
+        // the fourth read; until then the dongle returns len 0 reports. While it keeps returning reports,
+        // keep reading up to BatteryReads in all; a read that returns no report at all ends the wait.
+        while (awaitBattery && last is not null && reads < BatteryReads && Newest(frames).Frame is null)
+        {
+            token.ThrowIfCancellationRequested(); await clock.DelayAsync(TimeSpan.FromMilliseconds(60), token).ConfigureAwait(false); token.ThrowIfCancellationRequested();
+            reads++; if ((last = ReadFrame(dev, token)) is { } frame) frames.Add(frame);
         }
         return (frames, true);
     }
@@ -131,21 +185,25 @@ public sealed class AudezeProvider : IDeviceProvider
         {
             try { token.ThrowIfCancellationRequested(); dev = sessions.Open(path); token.ThrowIfCancellationRequested(); }
             catch (Exception e) when (IsIo(e)) { diagnostics.Add("    open: " + e.Message); return (null, null); }
-            bool useShort = stateKey is not { } key || !shortUseless.GetValueOrDefault(key); bool answered = true; int? level = null; var frames = new List<byte[]>();
-            if (useShort) { var first = await Sequence(dev, [init[13]], token).ConfigureAwait(false); frames.AddRange(first.Frames); answered = first.Answered; level = NewestLevel(frames); }
-            if (level is null && answered)
+            bool useShort = stateKey is not { } key || !shortUseless.GetValueOrDefault(key); bool answered = true; var frames = new List<byte[]>();
+            (byte[]? Frame, AudezeBatteryAnswer Answer) found = (null, default);
+            if (useShort) { var first = await Sequence(dev, [init[13]], token, awaitBattery: true).ConfigureAwait(false); frames.AddRange(first.Frames); answered = first.Answered; found = Newest(first.Frames); }
+            // A refusal is the headset's answer: the 20-packet sequence (for a dongle that passes nothing on) won't change it.
+            if (found.Frame is null && answered)
             {
-                diagnostics.Add((useShort ? "    the battery query alone gave no marker, " : "    skipping the battery query, ") + "sending the full 20-packet sequence");
-                var more = await Sequence(dev, init.Concat(status), token).ConfigureAwait(false); frames.AddRange(more.Frames); level = NewestLevel(more.Frames);
+                diagnostics.Add((useShort ? "    the battery query alone gave no answer, " : "    skipping the battery query, ") + "sending the full 20-packet sequence");
+                var more = await Sequence(dev, init.Concat(status), token).ConfigureAwait(false); frames.AddRange(more.Frames); found = Newest(more.Frames);
             }
             token.ThrowIfCancellationRequested();
-            if (stateKey is { } k) { if (level is not null) shortUseless[k] = false; else if (useShort) shortUseless[k] = true; }
-            if (level is null)
+            if (stateKey is { } k) { if (found.Frame is not null) shortUseless[k] = false; else if (useShort) shortUseless[k] = true; }
+            if (found.Answer.Refused is byte code) diagnostics.Add($"    battery query refused, status {code:x2}");
+            if (found.Answer.Level is not int level)
             {
-                diagnostics.Add($"    no battery marker in {frames.Count} frames" + (frames.Count == 0 ? "" : ", last: " + string.Join(" ", frames[^1].Take(32).Select(b => b.ToString("x2"))))); lastEchoOnly = EchoOnly(frames);
-                if (lastEchoOnly) diagnostics.Add("    every reply is an empty echo of the request: the dongle is not passing the requests to the headset. Unplugging the dongle and plugging it back in fixes this");
+                diagnostics.Add($"    no battery result in {frames.Count} frames" + (frames.Count == 0 ? "" : ", last reply: " + Reply(frames[^1]))); lastEchoOnly = EchoOnly(frames);
+                if (lastEchoOnly) diagnostics.Add("    every reply is an empty echo of the request (len 0): the dongle is not passing the requests to the headset. Unplugging the dongle and plugging it back in fixes this");
                 return (null, null);
             }
+            diagnostics.Add("    level from reply: " + Reply(found.Frame!));
             return (level, false);
         }
         finally { if (dev is not null) try { dev.Dispose(); } catch { } }

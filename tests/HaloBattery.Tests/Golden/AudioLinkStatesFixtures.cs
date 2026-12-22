@@ -25,7 +25,7 @@ public static partial class AudioLinkStatesAdapters
         }
         if (module == "audeze")
         {
-            f.Entries = AudezeEntries();
+            f.Entries = AudezeEntries(); f.Test = test;
             switch (test)
             {
                 // The original non-fake-clock stuck tests lose their first outage

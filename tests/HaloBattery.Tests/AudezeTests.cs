@@ -7,11 +7,13 @@ namespace HaloBattery.Tests;
 
 public sealed class AudezeTests
 {
+    // C# honours the fragment length and clamps like HeadsetControl (Python skipped a value above 100 and
+    // searched the bare marker anywhere in the report; AudezeStaleLevelTests pins why).
     [Theory]
-    [InlineData(0)] [InlineData(100)] [InlineData(101)]
-    public void MarkerSearchSkipsInvalidHistoricalValuesAndNewestFrameWins(byte level)
+    [InlineData(0, 0)] [InlineData(100, 100)] [InlineData(101, 100)]
+    public void ResultIsReadFromTheValidFragmentAndNewestFrameWins(byte level, int expected)
     {
-        var r = AudezeBattery(level); Assert.Equal(level <= 100 ? (int?)level : null, AudezeProvider.FindLevel(r)); Assert.Equal(80, AudezeProvider.FindLevel([0xd6, 12, 0, 0, 255, 0xd6, 12, 0, 0, 80])); Assert.Null(AudezeProvider.FindLevel([0xd6, 12, 0, 0])); Assert.Equal(79, AudezeProvider.NewestLevel([AudezeBattery(80), AudezeBattery(79), [7, 0]]));
+        Assert.Equal(expected, AudezeProvider.FindLevel(AudezeBattery(level))); Assert.Null(AudezeProvider.FindLevel([0xd6, 12, 0, 0, 80])); Assert.Null(AudezeProvider.FindLevel([7, 0])); Assert.Equal(79, AudezeProvider.NewestLevel([AudezeBattery(80), AudezeBattery(79), [7, 0]]));
     }
     [Fact]
     public void FullSourceSequenceIncludingSeventhZeroByteAndAllPaddingMatchesIndependentLiteralTable()
