@@ -44,7 +44,9 @@ public static class ToastProbe {
    double expectedY=bottom?m.work.b-Math.Round((82+70*index)*s):m.work.y+Math.Round((20+70*index)*s);
    bool aligned=position.EndsWith("_center",StringComparison.Ordinal)
       ? Math.Abs(x+140*s-(m.work.x+m.work.r)/2.0)<=.5
-      : x==m.work.r-Math.Round(300*s);
+      : position.EndsWith("_left",StringComparison.Ordinal)
+          ? x==m.work.x+Math.Round(20*s)
+          : x==m.work.r-Math.Round(300*s);
    if(!aligned || y!=expectedY)
       throw new Exception($"Unexpected {position} capsule {index} at {x},{y}, scale {s}");
    if(r.x!=x-60*s || r.y!=y-52*s || r.r!=x+340*s || r.b!=y+Math.Ceiling(62*s)+76*s)
@@ -211,9 +213,25 @@ try{
         "$position at $scale OK: rcWork, padding, adjacent bodies, corners, shadow, 8 DIP gaps and reflow"
       }
     }
+    # A position selection replaces the previous sample and replays its entrance.
+    # A full stack of battery alerts takes priority over Settings previews.
+    $last=$null
+    foreach($position in 'top_left','bottom_center','top_right','bottom_left','top_center','bottom_right'){
+        $sample=Send-Sample 76 Preview 0 1.25 sample preview $position
+        if($sample.action -ne 'shown'){throw 'Missing position preview'}
+        [ToastProbe]::CheckLayout($sample.hwnd,$proc.Id,1.25,$sample.x,$sample.y,0,$position)
+        if($last -and $last.hwnd -ne $sample.hwnd -and [ToastProbe]::IsWindowVisible($last.hwnd)){
+            throw 'Previous position preview was left on screen'
+        }
+        $last=$sample
+    }
+    $null=Send-Sample 76 Preview 0 1.25 sample close
     $a=Send-Sample 14 Low 16 1.25 one
     $b=Send-Sample 14 Low 16 1.25 two
     $c=Send-Sample 14 Low 16 1.25 three
+    $blocked=Send-Sample 76 Preview 0 1.25 sample preview bottom_left
+    if($blocked.action -ne 'closed'){throw 'Preview displaced a battery warning'}
+    "Position previews replaced each other in all six locations and respected the full stack"
     [ToastProbe]::SetStack([IntPtr[]]@($a.hwnd,$b.hwnd,$c.hwnd),$proc.Id)
     $ex=[ToastProbe]::GetWindowLongW($a.hwnd,-20)
     if(($ex -band 0x080000A8) -ne 0x080000A8){throw "Game window style $ex"}

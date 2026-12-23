@@ -51,6 +51,7 @@
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/aula.json" LogicalName="HaloBattery.ProtocolDefinitions.aula.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/coolermaster.json" LogicalName="HaloBattery.ProtocolDefinitions.coolermaster.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/gs3075t.json" LogicalName="HaloBattery.ProtocolDefinitions.gs3075t.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/gs3104t.json" LogicalName="HaloBattery.ProtocolDefinitions.gs3104t.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/hyperx_alpha2.json" LogicalName="HaloBattery.ProtocolDefinitions.hyperx_alpha2.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/logitech_g325.json" LogicalName="HaloBattery.ProtocolDefinitions.logitech_g325.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/hyperx_alpha_wireless.json" LogicalName="HaloBattery.ProtocolDefinitions.hyperx_alpha_wireless.json" />

@@ -101,7 +101,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ATK and VXE NearLink mice (USB cable)](protocols.md#atk-and-vxe-nearlink-bitmouse-ids-openmouse) | USB cable | Reported | Unverified | Ported from OpenMouse; model list in the protocols section |
 | [ATK and VXE NearLink receivers (8K / NANO / TOWER)](protocols.md#atk-and-vxe-nearlink-bitmouse-ids-openmouse) | 8K or NANO receiver | Reported | Unverified | Ported from OpenMouse; shared by several mice, so the name stays neutral |
 | [ATK F1 V3 LEVIATAN+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Verified | Receiver and cable confirmed. Charging shown on both. |
-| [ATK F1 V3 Ultimate+ / A9 Air+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Partial | Shared receiver level confirmed; cable unverified. |
+| [ATK F1 V3 Ultimate+ / A9 Air+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receivers; USB cable | Reported | Partial | Both models use dongle-L. Battery level and charging on dongle-M are confirmed for the F1 V3 Ultimate+ only. Cable support is unverified. |
 | [ATK Fire X 8K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver | Reported | Unverified |  |
 | [ATK HUB catalog mice (CompX channel)](protocols.md#atk-hub-catalog-mice-on-the-compx-frame-openmouse) | USB cable or receiver | Reported | Unverified | Ported from OpenMouse; model list in the protocols section |
 | [ATK MAD R+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Verified |  |
@@ -461,6 +461,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Essential75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [EWEADN X87 (2.4G Dongle)](protocols.md#eweadn-x87) | 2.4 GHz receiver | Reported | Partial | Level confirmed; charging unconfirmed. USB cable is not queried. |
 | [GANSS GS3075T](protocols.md#ganss-gs3075t) | 2.4 GHz receiver | Reported | Verified |  |
+| [GANSS GS3104T-PRO](protocols.md#ganss-gs3104t-pro) | 2.4 GHz receiver | Reported | Partial | Level confirmed; charging unconfirmed. |
 | [I-CHIP receiver keyboards (Yunzii B87, MageGee Light87)](protocols.md#i-chip-keyboard-receiver) | 2.4 GHz receiver | Not reported | Unverified | The receiver repeats the level from the last reconnect. |
 | [iLovBee B75 (shared receiver)](protocols.md#vgn-and-ilovbee-keyboard-receivers) | 2.4 GHz receiver | Reported | Unverified | Shown under a generic name; other brands use the same receiver. |
 | [IO Custom 68](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
@@ -692,7 +693,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Sony DualShock 4](protocols.md#sony-dualshock-4-ps4) | USB or Bluetooth | Reported | Verified | Bluetooth level requires full reports or the optional full-mode setting. |
 | [Steam Controller (2025), USB](protocols.md#steam-controller-2025-with-its-puck) | USB | Reported | Unverified | Recovered wired reader awaits hardware confirmation. |
 | [Steam Controller (2025), with puck](protocols.md#steam-controller-2025-with-its-puck) | 2.4 GHz puck | Reported | Partial | Puck level confirmed; recovered multi-controller behavior unconfirmed. |
-| [Xbox-compatible controllers (other models)](protocols.md#xbox-compatible-controllers-other-models) | Receiver, USB or Xbox wireless adapter | Windows-dependent | Likely | Windows percentage when unambiguous; otherwise coarse XInput level. |
+| [Xbox-compatible controllers (other models)](protocols.md#xbox-compatible-controllers-other-models) | Receiver, USB or Xbox wireless adapter | Windows-dependent | Likely | Uses the Windows product name when identifiable. Hides confirmed keyboard gamepad interfaces. Uses a coarse XInput level when the Windows percentage is ambiguous. |
 
 ## Microphones & Other
 

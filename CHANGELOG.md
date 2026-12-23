@@ -6,28 +6,41 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 See [pending changes](changelog.d/) for entries awaiting the next release review.
 
-## [2.1.1] - Unreleased
+<a name="211---unreleased"></a>
 
-### Added
+## [2.1.1] - 2026-12-23
 
-- Choose HaloBattery capsules or Windows notifications and how they behave in fullscreen apps. Place capsules in any corner or at the top or bottom centre of the screen.
-- Get alerts when charging starts or the battery reaches 5%. Connection alerts are opt-in and can be muted for individual devices.
-- Low and critical battery alerts share one silent notification per device in Notification Center. It clears when charging starts.
+HaloBattery 2.1.1 brings battery alerts to your desktop and games. Choose where they appear, preview them in Settings and decide which devices can interrupt you.
 
-### Changed
+### Notifications
 
-- Fullscreen quiet mode checks devices more often as their battery approaches a warning. A USB connection change can now update charging status without waiting for the next scheduled check. The Razer BlackShark V2 Pro (2023) can also trigger a check through its receiver when the charging cable changes.
-- Charging clears the device's battery warning without starting Settings. The capsule uses less CPU for its animated highlight.
+- Open **Settings → Notifications** to choose HaloBattery capsules or Windows notifications. Pick a monitor and one of six positions. A sample capsule appears as soon as you change its position.
+- In fullscreen games, let clicks pass through the capsule, use Windows notifications or wait until you leave the game. You can also switch to a solid background in games.
+- Charging alerts and the critical **5%** warning are on by default. Connection alerts are optional and can be muted for individual devices.
+- Low and critical warnings share one silent entry per device in Notification Center. It clears when charging starts, without opening Settings.
 
-### Fixed
+### Device support
 
-- When a USB cable is unplugged, repeated 100% readings on battery no longer trigger a false full battery alert.
-- In-app updates now accept the LICENSE-EXCEPTION.txt file included in Halo Battery release archives. Older versions that reject the archive still need a manual update.
-- Fixed update verification and recovery on Windows PowerShell when file hashing commands are unavailable or the update journal cannot be replaced with a null backup path.
+- Xbox-compatible controllers now use the product name from Windows when a slot can be matched to its physical device. HaloBattery hides confirmed wired gamepad interfaces built into USB keyboards.
+- **ATK F1 V3 Ultimate+** now shows battery level and charging status on the newer 8K dongle-M receiver.
+- **GANSS GS3104T-PRO** now shows the battery level over its 2.4 GHz receiver. Charging status is still unverified.
+- **Glorious Model I 2 Wireless** reports its battery level every 20–40 seconds while in use. On the cable, HaloBattery marks the last reading as charging. After you unplug it, the widget waits for a fresh reading.
+- **WLmouse Beast Miao** now appears under its own name. Battery level on the 8K receiver and charging over USB have both been confirmed.
 
-<a name="210---unreleased"></a>
+### Fixes and improvements
+
+- In games, battery checks speed up near warning levels. On supported devices, plugging or unplugging a USB cable triggers a check immediately. The **Razer BlackShark V2 Pro (2023)** can signal changes through its receiver.
+- Unplugging a cable no longer triggers a false full-charge alert when the device keeps reporting 100%.
+- Widget tooltips have rounded corners, a subtle border and more space around the text in both Windows 11 themes. The animated highlight in capsules uses less CPU.
+- Closing Settings now frees its memory even if Windows cannot save the window position. This also prevents a hidden window from holding up automatic updates.
+- The updater now accepts the bundled `LICENSE-EXCEPTION.txt` file and handles verification and recovery failures on Windows PowerShell.
+
+### Updating from 2.1.0
+
+If the built-in updater rejects the archive, download the [Windows installer](https://github.com/HeyOkay/HaloBattery/releases/download/v2.1.1/HaloBattery-2.1.1-setup.exe) or the [portable ZIP](https://github.com/HeyOkay/HaloBattery/releases/download/v2.1.1/HaloBattery-2.1.1.zip) and update manually.
 
 ## [2.1.0] - 2026-12-20
+<a name="210---unreleased"></a>
 
 **Halo Battery 2.1.0 brings battery levels to the taskbar.** New profiles start with the widget next to the system tray. If you already use tray icons, the update keeps them. Try the widget in **What's New** or switch at any time in **Settings > Appearance**.
 
@@ -2672,7 +2685,7 @@ First public release.
   in or unplugged.
 - Settings and the autostart entry are migrated from the app's earlier name, Battery Tray.
 
-[2.1.1]: ../../compare/v2.1.0...pre-release
+[2.1.1]: ../../compare/v2.1.0...v2.1.1
 [2.1.0]: ../../compare/v2.0.0...v2.1.0
 [2.0.0]: ../../compare/v1.18.0...v2.0.0
 [1.18.0]: ../../compare/v1.17.0...v1.18.0
