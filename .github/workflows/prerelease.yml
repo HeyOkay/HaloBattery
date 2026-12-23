@@ -85,6 +85,9 @@ jobs:
           "@ | Set-Content -LiteralPath release-assets/release_notes.md -Encoding utf8
           $pending = ./tools/changelog.ps1
           if ($pending) { Add-Content -LiteralPath release-assets/release_notes.md -Value "`n$pending" -Encoding utf8 }
+      - name: Verify upgrade from the previous stable release
+        timeout-minutes: 10
+        run: ./scripts/verify_previous_update.ps1 -AssetsDirectory release-assets -Preview
       - name: Upload publish assets
         id: publish_assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

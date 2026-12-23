@@ -134,6 +134,9 @@ jobs:
 
           Verify both downloaded assets against SHA256SUMS.txt before use. In PowerShell, run ``Get-FileHash -Algorithm SHA256 .\HaloBattery-$env:RELEASE_VERSION.zip`` and ``Get-FileHash -Algorithm SHA256 .\HaloBattery-$env:RELEASE_VERSION-setup.exe`` and compare the complete hashes with their exact entries in SHA256SUMS.txt. On Linux, run ``sha256sum --check SHA256SUMS.txt`` with both assets in the same folder.
           "@ | Add-Content -LiteralPath release-assets/release_notes.md -Encoding utf8
+      - name: Verify upgrade from the previous stable release
+        timeout-minutes: 10
+        run: ./scripts/verify_previous_update.ps1 -AssetsDirectory release-assets
       - name: Upload only exact unsigned release data
         id: assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
