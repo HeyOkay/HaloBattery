@@ -39,6 +39,13 @@ internal sealed partial class NativeApplication
             }
         });
 
+    public void PreviewCapsule(string label)
+    {
+        if (disposed || exiting) return;
+        capsules ??= new(this);
+        capsules.Preview(label);
+    }
+
     public void Notify(BatteryNotification notification)
     {
         if(disposed||exiting)return;
@@ -107,12 +114,6 @@ internal sealed partial class NativeApplication
         {
             if(disposed)return;
             var id=++sequence;
-            var msg=new JsonObject{
-                ["id"]=id,["action"]=action,["toast"]=n.Toast!.ToJson(),
-                ["corner"]=owner.runtime.ToastSetting("notification_corner","top_right"),
-                ["active"]=owner.runtime.ToastSetting("notification_monitor","primary")=="active",
-                ["solid"]=owner.runtime.ToastFlag("notification_game_solid")
-            };
             if(action!="close")
             {
                 visible.TryGetValue(n.DeviceKey,out var last);
@@ -120,6 +121,27 @@ internal sealed partial class NativeApplication
                 visible[n.DeviceKey]=new(id,n,history || (action=="update"&&last?.History==true),
                     action=="update"&&last?.Acknowledged==true);
             }
+            Write(id, n.Toast!, action);
+        }
+
+        internal void Preview(string label)
+        {
+            if (disposed) return;
+            // Deliberately omit the sample from visible. It has no device state,
+            // history entry or Windows notification fallback if the renderer fails.
+            var sample = new BatteryToastEvent("halobattery:position-preview", "Preview", "HaloBattery",
+                "mouse", 76, true, false, false, null, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), label);
+            Write(++sequence, sample, "preview");
+        }
+
+        private void Write(long id, BatteryToastEvent item, string action)
+        {
+            var msg=new JsonObject{
+                ["id"]=id,["action"]=action,["toast"]=item.ToJson(),
+                ["corner"]=owner.runtime.ToastSetting("notification_corner","top_right"),
+                ["active"]=owner.runtime.ToastSetting("notification_monitor","primary")=="active",
+                ["solid"]=owner.runtime.ToastFlag("notification_game_solid")
+            };
             try
             {
                 if(process==null)

@@ -251,6 +251,35 @@ tags/releases and never rewrites old candidates. The normal stable updater
 continues to consume the latest stable release. Interrupted drafts are retained
 for inspection rather than automatically overwritten or deleted.
 
+### Upgrade from the previous stable release
+
+Before uploading the final ZIP, each release build runs
+`scripts/verify_previous_update.ps1` on Windows with read-only repository access.
+It resolves the immutable latest stable GitHub release, verifies its ZIP digest
+and compiles the updater from the matching tag. A missing baseline, unverified
+download, incompatible update or failed restart blocks publication.
+
+The published NativeAOT app cannot accept a local update feed. In a disposable
+copy of its files, a console host stands in for the previous EXE and supplies
+the candidate ZIP over an in-memory HTTP transport. It models a non-elevated
+user clicking Update, including on an elevated runner. The previous installer
+and Windows PowerShell runner perform the swap. Only the test copy's restart
+arguments add a timed demo tray and report, keeping hardware and user profiles
+out of the test. The gate checks the transaction, restarted native app, all
+installed file hashes and preservation of settings, history and unrelated data.
+
+Run from the repository root with the pinned SDK and a fresh package directory.
+
+```powershell
+./scripts/verify_previous_update.ps1 -AssetsDirectory ./release-assets
+```
+
+Stable publication requires a higher version. For previews use `-Preview`
+to simulate the eventual stable ZIP name. Equal-version previews exercise the
+existing pre-release channel's same-version rule. The public stable feed remains
+unchanged. The temporary directory printed by the check contains the journal
+and restart report for troubleshooting.
+
 ## Unsigned v2 draft preparation
 
 While SignPath Foundation production signing is pending,

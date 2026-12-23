@@ -965,6 +965,36 @@ same receiver ships with other Sonix boards (other GANSS T-series models, the
 ATTACKSHARK X66), so only a receiver whose product string contains "GS3075T"
 (the reporter's says "GS3075T 2.4G") is asked.
 
+### GANSS GS3104T-PRO
+
+**Connection:** 2.4 GHz receiver `05AC:024F` (Apple's vendor id, reused by the
+Sonix receiver), product string `GS3104T-PRO 2.4G`, vendor collection `FF60:0061`
+on interface 3 with 33-byte input and output reports. The same id and collection
+are used by the AULA F108 Pro and other Sonix keyboards, and `05AC:024F` also by
+Lofree Flow and MCHOSE K87 / K99 receivers, so only a receiver whose product string contains
+`GS3104T` is asked (case-insensitive, trimmed).
+
+It answers the same device-info read as the [GS3075T](#ganss-gs3075t): the 32-byte
+output report `AA 10 18 00 ...` (sent as `00 AA 10 18 ...`) is answered by
+`55 10 18 ...` with the level at byte 25 and the charge byte at 26 (`01`/`02` on
+external power, `00` on battery). Source: a reporter's USB capture of GANSS's own
+software in BatteryHub (ferloom/Wireless-Device-Battery-Monitor) issue 968, where the
+keyboard answered `55 10 18 00 00 00 00 00 40 00 00 0c ac 05 4f 02 08 01 ff ff 06 00
+01 00 02 4d 00 ...` (77 % at byte 25, `00` at byte 26) and BatteryHub's level was
+then confirmed against the maker's software on hardware. Halo reads it with its
+own definition (`gs3104t.json`, Settings toggle "GANSS GS3104T-PRO keyboards"):
+one write per poll, never re-sent after silence.
+
+**Confirmed on hardware:** an owner ran test build 2 (`6e777335`) with the keyboard
+on this receiver and confirmed that Halo detects it and shows the battery level
+correctly. Charging (the USB cable in while the keyboard stays on the receiver) has
+not been reported yet, and the charge byte has not been seen non-zero on this model,
+so byte 26 still follows the GS3075T rule unchecked. The confirming build predates a
+merge of `pre-release` (Release 2.1.1 and the merges after it): `gs3104t.json` is
+unchanged by it, but the shared generic HID reader and the HID transport it runs on
+picked up those releases' changes, and a test now pins that the MCHOSE, AULA F108 Pro
+and Lofree readers on `05AC:024F` never open a GS3104T-PRO collection.
+
 ### WEIKAV NUT75
 
 **Connection:** 2.4 GHz receiver (`0C45:FEF9`, product `NUT75 2.4G`, manufacturer `HFD`), interface 3, usage `FF60:0061`
@@ -1303,6 +1333,8 @@ VGN's Dragonfly 4K receiver (`3554:f505`) and the same mouse on its cable (`3554
 ATK HUB 3.2.36 lists `373B:129D` as ATK F1 V3 LEVIATAN+ and `373B:12CC` as Wireless mouse 8k dongle-H. [Windows tests on both connections](https://github.com/HeyOkay/HaloBattery/pull/756#issuecomment-7675335155) confirmed the CompX power query on `ff02:0002` via normal writes and HID `SET_REPORT`. The normal write runs first. Report `08`, command `04` carries the percentage in byte 6 and charging flag in byte 7. [A power-bank test and model queries](https://github.com/HeyOkay/HaloBattery/pull/756#issuecomment-7675696826) confirmed wireless charging status and the LEVIATAN+ model code.
 
 After a live power sample, dongle-H uses the same transport for the CompX model query (report `08`, command `0x10`). Only a valid CID/MID of `(1, 60)` matches the ATK HUB `mouseCidMid` for the LEVIATAN+. This pairing shares the wired key, with a live cable reading taking precedence. The receiver retains its confirmed identity through missed or invalid replies until another valid model answers or the receiver disconnects. Unidentified receivers have a neutral label and a separate key.
+
+`373B:1303` ("Wireless mouse 8k dongle-M", manufacturer `compx`) is a newer 8K receiver of the ATK F1 V3 Ultimate+, reported by an owner on Discord whose mouse read on its cable (`373B:12A9`, the ATK HUB catalog id) but not on this receiver, which was in no table. Its protocol comes from [evren-oct/vigil-watt at `c97adc38`](https://github.com/evren-oct/vigil-watt/blob/c97adc38/docs/hardware/brands/atk.md) (MIT; `docs/hardware/brands/atk.md` and `src/VigilWatt.Core/Plugins/Atk/AtkPlugin.cs`, facts only), measured there on this receiver id: the battery channel is `MI_01` `ff02:0002` with 17-byte output and input reports and no feature report, and it answers the family's power query (report `08`, command `04`, zeros, checksum `49`). All five of that source's queries were answered with valid checksums: `08 04 00 00 00 02 4B 00 10 3A 00 00 00 00 00 00 B2` and `08 04 00 00 00 02 4B 00 10 35 00 00 00 00 00 00 B7` (75 %, flag 0 = not charging, 4154 / 4149 mV). The same source's capture of the wired body `373B:12A9` is `08 04 00 00 00 02 5F 01 10 E2 00 00 00 00 00 00 F5` (95 %, charging). The receiver sends nothing while the mouse is asleep or off, which that source notes is not a protocol difference. late-autumn-gif/mousedock also lists this id as a receiver (name only, no read). Its plugin writes the frame normally and falls back to `HidD_SetOutputReport` when the write fails, so Halo puts `373B:1303` with the dongle-H ids that try the normal write first and HID `SET_REPORT` second. It is asked only on its interface-1 `ff02:0002` collection with a 17-byte (or unknown) output report; the `ff03`-`ff06` collections on the same interface never get the frame, and without that control nothing is sent. Only the read-only power query is sent: no model query. The receiver keeps its own icon, separate from the `12A9` cable's, because no handoff between the two was observed. **Confirmed on hardware:** the owner ran test build 1 (`e08e85bf`) and reported that the receiver's icon appears, its level works and charging shows (reported on Discord, no Diagnostics file).
 
 The ATK MAD R+ uses the same 17-byte report `08`, command `04` frame on interface 1 (`ff02:0002`) across the shared ATK MAD 8K dongle (`373B:1040`, `MAD 8K DONGLE`) and its USB cable (`373B:104B`, `MAD R+`), sourced from [NasirA1991/atk-control at `4822253`](https://github.com/NasirA1991/atk-control/blob/4822253b0b02036f727c130bddf4d6db156e880b/docs/PROTOCOL.md) (`atk_control/protocol.py`, `atk_control/devices.py`). Because `373B:1040` is shared across the MAD R 8K family (MAD R, MAD R MAJOR, MAD R MAJOR+, MAD R+), the receiver uses the neutral name `ATK MAD 8K Dongle`, while the MAD R+ cable maps to the receiver key (`pulsar:373b104b` -> `pulsar:373b1040`) so both transports share one tray icon. Confirmed on Windows hardware: the 8K receiver answered `08 04 00 00 00 02 37 00 0f 3c ... c5` on battery (55%, flag 0, 3900 mV) and `08 04 00 00 00 02 5f 01 0f f0 ... e8` with external power (95%, flag 1, 4080 mV), and the wired USB interface answered `08 04 00 00 00 02 5f 01 0f ec ... ec` (95%, flag 1, 4076 mV). On external power, the mouse firmware jumps to around 95% and drops back to 55-60% after unplugging; Halo Battery shows that reading raw without smoothing.
 
@@ -2729,6 +2761,32 @@ above 100 is refused rather than shown.
 Any Xbox-compatible controller is read the same way as the GameSir G7 Pro: the battery level from `Windows.Gaming.Input.RawGameControllers`, with XInput's coarse level (low / medium / full) as the fallback. Controllers other than the GameSir have not been individually tested on hardware, apart from the third-party pad below.
 
 A third-party Xbox-protocol pad can leave XInput's battery type at "disconnected" (or report only the coarse "medium") while Windows.Gaming.Input still returns a real percentage. When exactly one XInput slot and one WGI report are present, use that report even if its vendor id is not one this provider names; this is the `2c16:a2b3` "Xbox One Game Controller" from [#596](https://github.com/HeyOkay/HaloBattery/issues/596), which reported 70 % and answered at once in the test build. A `remain=full=1000` placeholder is still refused, and the acceptance is limited to the unambiguous one-slot/one-report case.
+
+#### Identifying Xbox-compatible controllers and keyboard interfaces
+
+Windows can give an Xbox-compatible controller a generic name in Windows.Gaming.Input
+and a compatibility id in XInput. For each connected slot we request the optional
+XInput 1.4 extended capabilities, following SDL's [ordinal lookup](https://github.com/libsdl-org/SDL/blob/main/src/core/windows/SDL_xinput.c#L89-L90),
+[record layout](https://github.com/libsdl-org/SDL/blob/main/src/core/windows/SDL_xinput.h#L202-L231)
+and [slot query](https://github.com/libsdl-org/SDL/blob/main/src/joystick/windows/SDL_xinputjoystick.c#L86-L96).
+Missing ids never justify hiding a slot. One remaining unambiguous WGI report
+can still supply a model for naming. Slot numbers and user overrides are preserved.
+
+The Windows Configuration Manager query uses present HID nodes with an `&IG_` component.
+Follow `DEVPKEY_Device_Parent` past the compatibility interface to the physical device.
+Prefer its bus-reported description, then its friendly name. The Windows SDK defines
+the keys in `devpkey.h`. Never use list order, a shared hub or just a vendor id to identify a pad.
+Metadata is cached for up to eight seconds and refreshed on slot or id changes.
+No extra HID collections are opened and no vendor commands are sent by this lookup.
+
+On the test PC, the GameSir-G7 Pro reported `045E:02FF` through XInput and
+`3537:105E` on its USB parent. The NuPhy Air75 HE (`19F5:6138`) also published a
+wired XUSB slot. Filtering requires a unique slot match, wired battery type,
+a USB XUSB interface and a separate boot keyboard interface
+(`Class_03&SubClass_01&Prot_01`, with a `kbdhid` child) under the same USB device.
+An unrelated keyboard or a macro collection is insufficient. Ambiguous devices,
+receivers and controller-like product names are retained. The keyboard's battery
+report cannot supply another pad with a level. The keyboard's own provider is independent.
 
 WGI report order is not an XInput user index. Associate a level only with one
 eligible WGI report and one XInput slot; multiple pads keep their own coarse

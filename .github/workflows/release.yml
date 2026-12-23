@@ -72,6 +72,9 @@ jobs:
           ISCC: ${{ steps.compiler.outputs.path }}
         run: |
           ./scripts/build_release.ps1 -PublishDirectory (Join-Path $env:GITHUB_WORKSPACE 'dist/HaloBattery') -OutputDirectory (Join-Path $env:GITHUB_WORKSPACE 'dist/release') -IntermediateDirectory (Join-Path $env:RUNNER_TEMP 'halo-release-publish') -ToolchainCache (Join-Path $env:RUNNER_TEMP 'halo-release-toolchain') -PackagesDirectory $env:NUGET_PACKAGES -CompilerPath $env:ISCC -RequireInstaller
+      - name: Verify upgrade from the previous stable release
+        timeout-minutes: 10
+        run: ./scripts/verify_previous_update.ps1 -AssetsDirectory dist/release -Preview
       - name: Upload unsigned local-preview artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -989,6 +992,13 @@ jobs:
         run: |
           $name = if ($env:SIGNING_MODE -ceq 'Test') { 'HaloBattery-test-setup.exe' } else { "HaloBattery-$env:APP_VERSION-setup.exe" }
           ./scripts/test_signed_installer.ps1 -InstallerPath (Join-Path release-assets $name) -SignedCacheDirectory signpath-input/inno/final-verified-cache -SigningMode $env:SIGNING_MODE -CertificateThumbprint $env:CERTIFICATE_THUMBPRINT -ReportPath signpath-input/inno/audit/installer-smoke.json
+      - name: Set up pinned .NET 10 for the previous updater
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.404'
+      - name: Verify upgrade from the previous stable release
+        timeout-minutes: 10
+        run: ./scripts/verify_previous_update.ps1 -AssetsDirectory release-assets -Preview:($env:SIGNING_MODE -ceq 'Test')
       - name: Upload audit
         id: audit
         if: always()

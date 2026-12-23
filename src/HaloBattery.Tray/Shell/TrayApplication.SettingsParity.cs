@@ -122,9 +122,13 @@ public sealed partial class TrayApplication
             throw new ArgumentException("Invalid ring colour.");
         if (key is "interval" or "low" && value is JsonValue number && number.TryGetValue<string>(out string? numeric))
             value = JsonValue.Create(int.Parse(numeric, NumberStyles.Integer, CultureInfo.InvariantCulture));
+        bool previewPosition = key == "notification_corner" && !JsonNode.DeepEquals(config[key], value);
         var next = (JsonObject)config.DeepClone(); next[key] = value?.DeepClone();
         if (key == "update_check" && value is JsonValue flag && flag.TryGetValue<bool>(out bool check) && check) next["update_last"] = 0;
         CommitSettings(next);
+        // Only a committed change from Settings should trigger a sample. Startup,
+        // snapshot refreshes and a failed save must leave the desktop alone.
+        if (previewPosition) presentation.PreviewCapsule(Tr("toast.preview"));
         if (key == "playstation_full_mode" && playStationProvider is not null) playStationProvider.SwitchBluetooth = Flag("playstation_full_mode");
         if (key == "interval") polling.SetInterval(TimeSpan.FromSeconds(Integer("interval", ConfigStore.DefaultPollIntervalSeconds)));
         if (key == "bluetooth")

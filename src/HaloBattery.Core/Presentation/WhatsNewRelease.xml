@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<WhatsNewRelease version="2.1.1" changelogSectionSha256="01b61c0dbb341d01514a47bc95814ac039d5bb64789abdd8cf3fb4a99c8eda42">
+<WhatsNewRelease version="2.1.1" changelogSectionSha256="a7fcf46a3f90bcb044e38a7b2899f39cee2f619683fab108226902ee3fcfcf4d">
   <Sections>
     <Section id="changed" headingKey="whatsnew.changed">
       <Item id="capsules" />
@@ -13,84 +13,84 @@
   </Sections>
   <Locales>
     <Locale code="en" version="2.1.1">
-      <Item id="capsules">Choose HaloBattery capsules or Windows notifications. In games, capsules let clicks pass through.</Item>
+      <Item id="capsules">Choose HaloBattery capsules or Windows notifications. Preview any of six capsule positions in Settings.</Item>
       <Item id="alerts">Get alerts when charging starts and at 5% battery. Turn on connection alerts for the devices you want.</Item>
       <Item id="game_polling">In games, battery checks speed up near warning levels. USB cable changes can trigger an immediate check.</Item>
       <Item id="unplug">Unplugging a cable no longer triggers a false full-charge alert.</Item>
       <Item id="updater">In-app updates now accept the bundled license exception file.</Item>
     </Locale>
     <Locale code="de" version="2.1.1">
-      <Item id="capsules">Wähle HaloBattery-Kapseln oder Windows-Benachrichtigungen. In Spielen lassen Kapseln Klicks durch.</Item>
+      <Item id="capsules">Wähle HaloBattery-Kapseln oder Windows-Benachrichtigungen. Teste in den Einstellungen alle sechs Kapselpositionen.</Item>
       <Item id="alerts">Du wirst bei Ladebeginn und bei 5 % Akkustand benachrichtigt. Verbindungswarnungen sind optional.</Item>
       <Item id="game_polling">In Spielen wird der Akku nahe der Warnschwelle öfter geprüft. Ein USB-Kabelwechsel kann die Prüfung sofort auslösen.</Item>
       <Item id="unplug">Beim Abziehen des Kabels wird der Akku nicht mehr fälschlich als voll gemeldet.</Item>
       <Item id="updater">App-Updates akzeptieren jetzt die mitgelieferte Datei zur Lizenzausnahme.</Item>
     </Locale>
     <Locale code="es" version="2.1.1">
-      <Item id="capsules">Elige entre cápsulas de HaloBattery y notificaciones de Windows. En los juegos, las cápsulas dejan pasar los clics.</Item>
+      <Item id="capsules">Elige entre cápsulas de HaloBattery y notificaciones de Windows. Prueba las seis posiciones de las cápsulas en Ajustes.</Item>
       <Item id="alerts">Recibe avisos al empezar la carga y al llegar al 5 %. Los avisos de conexión son opcionales.</Item>
       <Item id="game_polling">En juegos se comprueba la batería más a menudo cerca del umbral de aviso. Conectar un cable USB puede activar una comprobación inmediata.</Item>
       <Item id="unplug">Desconectar el cable ya no provoca un aviso falso de carga completa.</Item>
       <Item id="updater">Las actualizaciones desde la aplicación aceptan el archivo de excepción de licencia incluido.</Item>
     </Locale>
     <Locale code="fr" version="2.1.1">
-      <Item id="capsules">Choisissez les capsules HaloBattery ou les notifications Windows. En jeu, les capsules laissent passer les clics.</Item>
+      <Item id="capsules">Choisissez les capsules HaloBattery ou les notifications Windows. Prévisualisez les six positions des capsules dans les paramètres.</Item>
       <Item id="alerts">Une alerte signale le début de la charge et le seuil de 5 %. Les alertes de connexion sont facultatives.</Item>
       <Item id="game_polling">En jeu, la batterie est vérifiée plus souvent près du seuil d’alerte. Brancher un câble USB peut lancer une vérification immédiate.</Item>
       <Item id="unplug">Débrancher le câble ne déclenche plus de fausse alerte de charge complète.</Item>
       <Item id="updater">Les mises à jour intégrées acceptent le fichier d’exception de licence fourni.</Item>
     </Locale>
     <Locale code="ja" version="2.1.1">
-      <Item id="capsules">HaloBattery のカプセルと Windows 通知を選べます。ゲーム中はカプセルの上でもクリックがゲームに届きます。</Item>
+      <Item id="capsules">HaloBattery のカプセルと Windows 通知を選べます。設定でカプセルの表示位置を 6 か所から選んでプレビューできます。</Item>
       <Item id="alerts">充電開始時と残量が 5% になったときに通知します。接続通知は任意で有効にできます。</Item>
       <Item id="game_polling">ゲーム中は警告のしきい値に近づくと残量をより頻繁に確認します。USB ケーブルの抜き差しで即座に確認する場合もあります。</Item>
       <Item id="unplug">ケーブルを抜いたときに満充電の通知が誤って表示される問題を修正しました。</Item>
       <Item id="updater">アプリ内更新で同梱のライセンス例外ファイルを受け付けるようになりました。</Item>
     </Locale>
     <Locale code="kk" version="2.1.1">
-      <Item id="capsules">HaloBattery капсулаларын немесе Windows хабарландыруларын таңдаңыз. Ойын кезінде капсула үстін бассаңыз, әрекет ойынға беріледі.</Item>
+      <Item id="capsules">HaloBattery капсулаларын немесе Windows хабарландыруларын таңдаңыз. Параметрлерде капсуланың алты орнын алдын ала көре аласыз.</Item>
       <Item id="alerts">Зарядтау басталғанда және қуат 5%-ға түскенде хабарлама келеді. Құрылғы қосылғанда да хабарлама алуды таңдай аласыз.</Item>
       <Item id="game_polling">Ойын кезінде қуат ескерту шегіне жақындаса, жиірек тексеріледі. USB кабелін жалғағанда тексеру бірден басталуы мүмкін.</Item>
       <Item id="unplug">Кабельді ажыратқанда батарея толық зарядталды деген жалған хабарлама енді шықпайды.</Item>
       <Item id="updater">Қолданба ішіндегі жаңарту жинақтағы лицензия ерекшелігі файлын енді қабылдайды.</Item>
     </Locale>
     <Locale code="pl" version="2.1.1">
-      <Item id="capsules">Wybierz kapsułki HaloBattery lub powiadomienia Windows. W grach kliknięcia przechodzą przez kapsułki.</Item>
+      <Item id="capsules">Wybierz kapsułki HaloBattery lub powiadomienia systemu Windows. W ustawieniach możesz sprawdzić sześć położeń kapsułki.</Item>
       <Item id="alerts">Otrzymasz alert na początku ładowania i przy 5% baterii. Powiadomienia o połączeniu są opcjonalne.</Item>
       <Item id="game_polling">W grach stan baterii jest sprawdzany częściej w pobliżu progu ostrzeżenia. Podłączenie kabla USB może od razu wywołać sprawdzenie.</Item>
       <Item id="unplug">Odłączenie kabla nie powoduje już fałszywego powiadomienia o pełnym naładowaniu.</Item>
       <Item id="updater">Aktualizacje w aplikacji akceptują teraz dołączony plik wyjątku licencyjnego.</Item>
     </Locale>
     <Locale code="pt" version="2.1.1">
-      <Item id="capsules">Escolha cápsulas do HaloBattery ou notificações do Windows. Nos jogos, os cliques passam pelas cápsulas.</Item>
+      <Item id="capsules">Escolha cápsulas do HaloBattery ou notificações do Windows. Veja uma prévia das seis posições da cápsula nas configurações.</Item>
       <Item id="alerts">Receba alertas no início da carga e quando a bateria chegar a 5%. Os alertas de conexão são opcionais.</Item>
       <Item id="game_polling">Nos jogos, a bateria é verificada com mais frequência perto do limite de alerta. Conectar um cabo USB pode iniciar uma verificação imediata.</Item>
       <Item id="unplug">Desconectar o cabo não gera mais um alerta falso de carga completa.</Item>
       <Item id="updater">As atualizações no aplicativo agora aceitam o arquivo de exceção de licença incluído.</Item>
     </Locale>
     <Locale code="ru" version="2.1.1">
-      <Item id="capsules">Выбирайте капсулы HaloBattery или уведомления Windows. В играх клики проходят сквозь капсулу.</Item>
+      <Item id="capsules">Выбирайте капсулы HaloBattery или уведомления Windows. При выборе одного из шести положений сразу появится пример.</Item>
       <Item id="alerts">Уведомления приходят при начале зарядки и при снижении заряда до 5%. Оповещения о подключении можно включить отдельно.</Item>
       <Item id="game_polling">В играх проверяем заряд чаще, когда он близок к порогу предупреждения. При подключении USB-кабеля проверка может начаться сразу.</Item>
       <Item id="unplug">При отключении кабеля больше не появляется ложное уведомление «Заряжено».</Item>
       <Item id="updater">Встроенное обновление теперь принимает файл с исключением из условий лицензии.</Item>
     </Locale>
     <Locale code="uk" version="2.1.1">
-      <Item id="capsules">Виберіть капсули HaloBattery або сповіщення Windows. В іграх клацання проходять крізь капсулу.</Item>
+      <Item id="capsules">Виберіть капсули HaloBattery або сповіщення Windows. У налаштуваннях можна переглянути всі шість положень капсули.</Item>
       <Item id="alerts">Сповіщення надходять на початку заряджання та за рівня заряду 5%. Сповіщення про підключення можна ввімкнути окремо.</Item>
       <Item id="game_polling">В іграх заряд перевіряється частіше поблизу порога попередження. Підключення USB-кабелю може одразу запустити перевірку.</Item>
       <Item id="unplug">Від’єднання кабелю більше не спричиняє хибного сповіщення про повний заряд.</Item>
       <Item id="updater">Вбудоване оновлення тепер приймає файл із винятком з умов ліцензії.</Item>
     </Locale>
     <Locale code="zh-CN" version="2.1.1">
-      <Item id="capsules">可选择 HaloBattery 胶囊通知或 Windows 通知。游戏中点击胶囊时，点击会传递给游戏。</Item>
+      <Item id="capsules">可选择 HaloBattery 胶囊通知或 Windows 通知。在设置中可预览胶囊的六种显示位置。</Item>
       <Item id="alerts">开始充电和电量降至 5% 时会收到提醒。也可按需开启设备连接提醒。</Item>
       <Item id="game_polling">游戏中，电量接近警告阈值时会更频繁地检查。插拔 USB 线也可能触发即时检查。</Item>
       <Item id="unplug">拔下充电线时不再误报电池已充满。</Item>
       <Item id="updater">应用内更新现在可识别安装包附带的许可证例外文件。</Item>
     </Locale>
     <Locale code="zh-TW" version="2.1.1">
-      <Item id="capsules">可選擇 HaloBattery 膠囊通知或 Windows 通知。在遊戲中點擊膠囊時，遊戲仍會收到點擊。</Item>
+      <Item id="capsules">可選擇 HaloBattery 膠囊通知或 Windows 通知。在設定中可預覽膠囊的六個顯示位置。</Item>
       <Item id="alerts">開始充電和電量降至 5% 時會收到提醒。也可視需要開啟裝置連線提醒。</Item>
       <Item id="game_polling">遊戲中電量接近警告門檻時，會更頻繁地檢查電量。插拔 USB 線也可能觸發即時檢查。</Item>
       <Item id="unplug">拔掉充電線時不再誤報電池已充飽。</Item>

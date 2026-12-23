@@ -155,6 +155,16 @@ internal sealed partial class ToastOverlay : IDisposable
             Reply("closed",new Card(item){Id=id});
             return;
         }
+        bool preview = action == "preview";
+        if (preview)
+        {
+            // Replay the entrance at the new edge instead of sliding across the
+            // desktop. A preview never displaces a full stack of battery alerts.
+            if (card != null) Remove(card, "closed");
+            if (cards.Count == 3) { Reply("closed", new Card(item) { Id = id }); return; }
+            card = new(item);
+            cards.Insert(0, card);
+        }
         timer?.Change(80,Timeout.Infinite);
         if(verify){
             scaleOverride=Math.Clamp(msg["scale"]!.GetValue<float>(),1,3);

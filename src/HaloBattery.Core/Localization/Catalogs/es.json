@@ -1,6 +1,7 @@
 {
   "code": "es",
   "messages": {
+    "toast.preview": "Notificaci\u00f3n de ejemplo",
     "toast.connected": "Conectado",
     "toast.charging": "Cargando",
     "toast.low": "Bater\u00eda baja",
@@ -218,6 +219,7 @@
     "provider.fractal": "Fractal Scape",
     "provider.glorious": "Glorious Model O / D Wireless, Model O 2, Model D 2 PRO, Model I 2 Wireless",
     "provider.gs3075t": "Teclados GANSS GS3075T / WEIKAV NUT75",
+    "provider.gs3104t": "Teclados GANSS GS3104T-PRO",
     "provider.gwolves": "Ratones G-Wolves",
     "provider.hecate": "HECATE G5 Max",
     "provider.hid_battery": "Otros dispositivos HID est\u00e1ndar",
