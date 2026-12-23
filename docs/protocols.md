@@ -1424,8 +1424,13 @@ answers next to the cable, which this dongle does for a few seconds after the ca
 `12FF` cable next to an `11FE` dongle is evidence, not proof, that it is the same mouse. The cable
 gets no `SET_REPORT` fallback: only the `373B:1278` dongle family (#571) and the LEVIATAN+ pair were
 measured needing or taking it, OpenMouse measured the normal write on the ATK `1017` and `1115`
-cables, and this mouse's dongle answers the normal write. Whether `12FF` answers the read at all is
-unverified.
+cables, and this mouse's dongle answers the normal write. **Confirmed on hardware** by the #544 owner with
+test build 3 (`0fd2de5b`, [comment](https://github.com/HeyOkay/HaloBattery/issues/544#issuecomment-7976934161)):
+on the dongle Halo showed 50 %, the same as ATK HUB; with the PC cable in, the same icon kept a
+level and showed charging at once (70 %); after unplugging it went back to the dongle, 60 %, not
+charging. The 50 / 70 / 60 % steps are the mouse's own readings (its level follows its battery
+voltage, which rises while it charges, as in the wall-charger file above). The confirmation has
+no raw reply bytes for the cable.
 
 Left out: the VGN Dragonfly F2 cable `3554:FB57` (VGN's own notes, see the
 [BatteryHub CompX section](#compx-layout-receivers-and-cables-batteryhub-114), say these mice

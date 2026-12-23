@@ -104,7 +104,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ATK Fire X 8K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver | Reported | Unverified |  |
 | [ATK HUB catalog mice (CompX channel)](protocols.md#atk-hub-catalog-mice-on-the-compx-frame-openmouse) | USB cable or receiver | Reported | Unverified | Ported from OpenMouse; model list in the protocols section |
 | [ATK MAD R+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Verified |  |
-| [ATK mouse (8K NANO dongle)](protocols.md#compx-mice-from-batterytray) | 8K NANO dongle; USB cable | Reported | Partial | Receiver level confirmed with an ATK V1 X2; the receiver rarely reports charging; cable unverified. |
+| [ATK mouse (8K NANO dongle)](protocols.md#compx-mice-from-batterytray) | 8K NANO dongle; USB cable | Reported | Verified | Confirmed with an ATK V1 X2, on the dongle and on a PC cable. A wall charger shows no charging. |
 | [ATK NK 8K NANO (A9 Pro Max 3.0 NK)](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 8K receiver | Reported | Verified |  |
 | [ATK NK NANO Nearlink](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 2.4 GHz receiver | Reported | Verified |  |
 | [ATK X1 Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 1K receiver | Reported | Verified |  |

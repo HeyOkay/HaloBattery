@@ -1,7 +1,7 @@
 ### Added
 
 - Show the mouse on the ATK 8K NANO dongle's icon while it charges on its USB cable, with its
-  level and charging state (not yet confirmed on hardware).
+  level and charging state (confirmed on hardware with an ATK V1 X2).
 
 ### Changed
 
