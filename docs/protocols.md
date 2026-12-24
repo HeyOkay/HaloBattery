@@ -5777,7 +5777,13 @@ Diagnostics list that collection on the dongle and later on the cable. **The
 dongle reading is confirmed on hardware** by that reporter: the level matched
 Swarm II's, and charging showed with the mouse on its docking station. The cable
 reader was added after their second file, which had only the cable plugged in
-and no ROCCAT lines; it is not tested on hardware yet.
+and no ROCCAT lines. **The cable reading is confirmed on hardware** too, with test
+build 2 (`57821165`) in
+[this comment](https://github.com/HeyOkay/HaloBattery/issues/856#issuecomment-8040255273):
+the wired icon showed charging with a level close to Swarm II's. With the dongle
+plugged in at the same time both icons showed, both charging. Raw replies from that
+Diagnostics file: dongle `06 01 44 08 11 01 00 3c ..` and cable
+`06 00 44 08 11 01 00 3c ..`, each read as 60 %, charging (byte 6 `00`).
 
 [`RoccatKoneXpAirProvider`](../src/HaloBattery.Core/Providers/Vendors/RoccatKoneXpAirProvider.cs)
 uses one feature report, id `06`, both to send (SET) and to read (GET):

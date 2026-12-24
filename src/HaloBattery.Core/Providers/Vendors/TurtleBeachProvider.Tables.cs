@@ -34,7 +34,8 @@ public sealed partial class TurtleBeachProvider
         // #856: the PlayStation transmitter ("Stealth 700P Gen 3"). The reporter's Diagnostics show the same
         // FF13:0001 collection on interface 3 next to a consumer 000C:0001 one. lykosapps/Neap FINDINGS.md
         // @42b514d2 (GPL-3.0, facts only) lists the 700's PC, PlayStation and Xbox versions in Swarm II's
-        // catalogue as the same Airoha chip family, so the same CoAP tunnel applies. Untested on hardware.
+        // catalogue as the same Airoha chip family, so the same CoAP tunnel applies. Level confirmed on hardware
+        // there; charging is not reported ("250" stays "0" while it charges).
         [0x226b] = "Turtle Beach Stealth 700 Gen 3 (PlayStation)",
         [0x225e] = "Turtle Beach Atlas Air",
         [0x2232] = "Turtle Beach Stealth 600X Gen 3",
