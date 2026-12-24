@@ -492,7 +492,6 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [NuPhy Air75 V2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [NuPhy Halo75 V2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [NuPhy Halo96 V2](protocols.md#nuphy) | 2.4 GHz receiver | Reported | Unverified | Requires compatible custom QMK firmware. |
-| [NuPhy Kick75](protocols.md#nuphy-kick75-io-24-ghz-dongle) | 2.4 GHz receiver | Reported | Unverified |  |
 | [NuPhy WH80](protocols.md#nuphy) | USB | Reported | Unverified |  |
 | [NUT65](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [PMO 80](protocols.md#pmo-hub-keyboards-pmo-wave-75-aurora-80-pmo-p75-pmo-80) | 2.4 GHz receiver or USB | Not reported | Unverified |  |
