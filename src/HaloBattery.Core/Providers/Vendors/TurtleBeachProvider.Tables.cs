@@ -31,11 +31,17 @@ public sealed partial class TurtleBeachProvider
         // 86c6c7b8: the PC transmitter ("Stealth 700PC Gen 3"); BatteryHub's turtlebeach.cpp shows the
         // same FF13:0001 62-byte collection at interface 3, so the same CoAP tunnel applies.
         [0x2262] = "Turtle Beach Stealth 700 Gen 3 (PC)",
+        // #856: the PlayStation transmitter ("Stealth 700P Gen 3"). The reporter's Diagnostics show the same
+        // FF13:0001 collection on interface 3 next to a consumer 000C:0001 one. lykosapps/Neap FINDINGS.md
+        // @42b514d2 (GPL-3.0, facts only) lists the 700's PC, PlayStation and Xbox versions in Swarm II's
+        // catalogue as the same Airoha chip family, so the same CoAP tunnel applies. Level confirmed on hardware
+        // there; charging is not reported ("250" stays "0" while it charges).
+        [0x226b] = "Turtle Beach Stealth 700 Gen 3 (PlayStation)",
         [0x225e] = "Turtle Beach Atlas Air",
         [0x2232] = "Turtle Beach Stealth 600X Gen 3",
     };
-    public static IReadOnlySet<ushort> EnabledPids { get; } = new HashSet<ushort> { 0x229b, 0x229e, 0x2285, 0x2250, 0x2251, 0x2253, 0x2262, 0x225e };
-    public static IReadOnlySet<ushort> CoapPids { get; } = new HashSet<ushort> { 0x2250, 0x2251, 0x2253, 0x2262 };
+    public static IReadOnlySet<ushort> EnabledPids { get; } = new HashSet<ushort> { 0x229b, 0x229e, 0x2285, 0x2250, 0x2251, 0x2253, 0x2262, 0x226b, 0x225e };
+    public static IReadOnlySet<ushort> CoapPids { get; } = new HashSet<ushort> { 0x2250, 0x2251, 0x2253, 0x2262, 0x226b };
     public static IReadOnlySet<ushort> DualPids { get; } = new HashSet<ushort> { 0x225e, 0x2232 };
     public static IReadOnlySet<ushort> CoapFallbackPids { get; } = new HashSet<ushort> { 0x2232 };
     public static IReadOnlyDictionary<ushort, string> DualKeys { get; } = new Dictionary<ushort, string> { [0x225e] = AtlasKey, [0x2232] = "turtlebeach:stealth600x" };

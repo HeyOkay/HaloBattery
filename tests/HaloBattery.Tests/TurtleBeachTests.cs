@@ -1,3 +1,4 @@
+using System.Text;
 using HaloBattery.Core.Providers.Vendors;
 using HaloBattery.Core.Transport;
 using NSubstitute;
@@ -18,12 +19,14 @@ public sealed class TurtleBeachTests
         Assert.Empty(native.ReceivedCalls()); Assert.Empty(sessions.ReceivedCalls()); Assert.Equal(0, cache.NativeEnumerations); Assert.Equal(1, cache.AbsentSkips);
     }
     [Fact]
-    public void IdentityAllowlistsRemainNineKnownEightEnabledAndOnlyFourCoapTargets()
+    public void IdentityAllowlistsRemainTenKnownNineEnabledAndOnlyFiveCoapTargets()
     {
-        // 86c6c7b8 added the Stealth 700 Gen 3 PC transmitter 2262 to all three lists.
-        Assert.Equal(new ushort[] { 0x229b, 0x229e, 0x2285, 0x2250, 0x2251, 0x2253, 0x2262, 0x225e, 0x2232 }, TurtleBeachProvider.Known.Keys);
-        Assert.Equal(new ushort[] { 0x2250, 0x2251, 0x2253, 0x225e, 0x2262, 0x2285, 0x229b, 0x229e }, TurtleBeachProvider.EnabledPids.Order());
-        Assert.Equal(new ushort[] { 0x2250, 0x2251, 0x2253, 0x2262 }, TurtleBeachProvider.CoapPids.Order());
+        // 86c6c7b8 added the Stealth 700 Gen 3 PC transmitter 2262 to all three lists;
+        // #856 added the PlayStation transmitter 226B ("Stealth 700P Gen 3") the same way.
+        Assert.Equal(new ushort[] { 0x229b, 0x229e, 0x2285, 0x2250, 0x2251, 0x2253, 0x2262, 0x226b, 0x225e, 0x2232 }, TurtleBeachProvider.Known.Keys);
+        Assert.Equal(new ushort[] { 0x2250, 0x2251, 0x2253, 0x225e, 0x2262, 0x226b, 0x2285, 0x229b, 0x229e }, TurtleBeachProvider.EnabledPids.Order());
+        Assert.Equal(new ushort[] { 0x2250, 0x2251, 0x2253, 0x2262, 0x226b }, TurtleBeachProvider.CoapPids.Order());
+        Assert.Equal("Turtle Beach Stealth 700 Gen 3 (PlayStation)", TurtleBeachProvider.Known[0x226b]);
         Assert.Equal(new ushort[] { 0x2232 }, TurtleBeachProvider.CoapFallbackPids);
         Assert.Equal(new ushort[] { 0x2232, 0x225e }, TurtleBeachProvider.DualPids.Order());
     }
@@ -101,6 +104,21 @@ public sealed class TurtleBeachTests
         var a = Info(pid, product: "  Stealth 700X Gen 3  "); var steps = new List<TurtleBeachTestStep> { Enum(a) }; CoapSuccess(steps, a, 100);
         var f = new TurtleBeachTestFixture(steps); var r = Assert.Single(await f.Provider().PollAsync());
         Assert.Equal(("turtlebeach:stealth700", "Stealth 700X Gen 3", 100, false, false), (r.Key, r.Name, r.Level, r.Charging, r.ChargingKnown));
+        Assert.Equal(new double[] { 300, 30 }, f.Clock.Delays); f.Complete();
+    }
+    [Theory]
+    [InlineData("Stealth 700P Gen 3", "Stealth 700P Gen 3")] [InlineData("", "Turtle Beach Stealth 700 Gen 3 (PlayStation)")]
+    public async Task Issue856PlayStationTransmitterTakesTheSameTwoCoapWritesOnItsVendorCollection(string product, string expectedName)
+    {
+        // #856 reporter's layout for 10F5:226B: both collections on interface 3, the consumer 000C:0001 one
+        // listed FIRST, so the near-miss collection precedes the FF13:0001 one the tunnel must use.
+        HidDeviceInfo Collection(string path, int page) =>
+            new(Encoding.UTF8.GetBytes(path), 0x10f5, 0x226b, "SN", 0, "Turtle Beach Corp", product, (ushort)page, 1, 3);
+        var consumer = Collection("226b-consumer", 0x000c); var vendor = Collection("226b-vendor", 0xff13);
+        var steps = new List<TurtleBeachTestStep> { Enum(consumer, vendor) }; CoapSuccess(steps, vendor, 70);
+        var f = new TurtleBeachTestFixture(steps); var p = f.Provider(); var r = Assert.Single(await p.PollAsync());
+        Assert.Equal(("turtlebeach:stealth700", expectedName, 70, true, false), (r.Key, r.Name, r.Level, r.Online, r.ChargingKnown));
+        Assert.DoesNotContain(p.Diagnostics, line => line.Contains("not a known model", StringComparison.Ordinal));
         Assert.Equal(new double[] { 300, 30 }, f.Clock.Delays); f.Complete();
     }
     [Theory]
