@@ -6,6 +6,11 @@ namespace HaloBattery.Settings;
 
 public sealed partial class MainWindow
 {
+    // Share only immutable templates within this window's XAML thread.
+    internal ControlTemplate? ToggleTemplate { get; set; }
+    private ControlTemplate? comboTemplate;
+    private (bool Dark, string Accent) comboPalette;
+
     // Native ComboBox/ComboBoxItem retain selection, keyboard and automation.
     // Explicit item colors avoid cached platform ThemeResource accent tints.
     internal void ConfigureComboSelection(ComboBox box)
@@ -15,7 +20,13 @@ public sealed partial class MainWindow
         var text = dark ? "#FFFFFF" : "#1B1B1B";
         var selectedText = dark ? "#1B1B1B" : "#FFFFFF";
         var disabledText = dark ? "#5DFFFFFF" : "#5C000000";
-        var template = (ControlTemplate)XamlReader.Load($$"""
+        var palette = (dark, AccentHex);
+        if (comboPalette != palette)
+        {
+            comboTemplate = null;
+            comboPalette = palette;
+        }
+        var template = comboTemplate ??= (ControlTemplate)XamlReader.Load($$"""
             <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="ComboBoxItem">
                 <Grid x:Name="LayoutRoot" Background="{TemplateBinding Background}"

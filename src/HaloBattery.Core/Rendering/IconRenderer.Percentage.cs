@@ -63,7 +63,7 @@ public sealed partial class IconRenderer
     // small-size native font grid. FreeType and Skia coverage are not identical.
     private void DrawNumber(SKCanvas target, IconRenderOptions o, SKColor foreground, bool active, byte alpha)
     {
-        SKColor color = active ? ArcColor(o.Level, false, o.LowThreshold, foreground) : foreground;
+        SKColor color = active ? o.Ring.Arc(o.Level, false, o.LowThreshold, foreground) : foreground;
         color = color.WithAlpha(color == foreground ? NeutralAlpha(alpha) : alpha);
         var key = (o.Level!.Value, o.Size, (uint)color);
         if (!percentageImages.TryGetValue(key, out var cached))

@@ -24,7 +24,7 @@ public sealed class InphicProvider : IDeviceProvider
     /// Attack Shark V3 Pro, hardware-tested there on FA60; 20 Delux M600 Pro; 50 Delux M900 Pro;
     /// 66 FURYCUBE G3; 05 FURYCUBE F1 Pro / F3) and the model table of these brands' common web
     /// driver (bk-gmice.com). BatteryTray reads every known code on both FA60 and FA65, so these are
-    /// accepted on both. None is hardware-tested in Halo.</summary>
+    /// accepted on both. Only 0x0e (Attack Shark G3 Pro) on fa60 is hardware-verified in Halo; the rest are unverified.</summary>
     public static IReadOnlyDictionary<int, string> BatteryTrayModels { get; } = new Dictionary<int, string>
     {
         [0xe5] = "Attack Shark V3 Pro", [0x20] = "Delux M600 Pro", [0x50] = "Delux M900 Pro", [0x66] = "FURYCUBE G3",
@@ -47,6 +47,10 @@ public sealed class InphicProvider : IDeviceProvider
     {
         [0xfa65] = ("Inphic In9 Pro", [.. Fa65Codes, .. BatteryTrayModels.Keys]), [0xfa60] = ("Attack Shark X11 / R1 / X3 Max", [.. Fa60Codes, .. BatteryTrayModels.Keys]),
         [0xfa41] = ("Inphic IN6", [0x41]),
+        // Attack Shark G3 Pro on its USB cable (Beken / "G3PRO Mouse", 000a:0000): hardware capture
+        // sends 03 0e 40 03 <lvl> every ~2 s while charging with the level byte frozen; fa60 stays
+        // enumerated and goes silent on cable, so 212c folds onto fa60's icon like fa41.
+        [0x212c] = ("Attack Shark G3 Pro", [0x0e]),
         // OpenMouse-Project/mouse-protocol docs/vortexseries-ignix-f3-pro.md and
         // src/vortexseries/index.ts @fbb6b751 (AGPL-3.0, facts only): the VortexSeries IGNIX F3 Pro
         // on its USB cable (BEKEN / "USB Gaming Mouse") pushes this report on its 000a:0000
@@ -70,11 +74,19 @@ public sealed class InphicProvider : IDeviceProvider
     /// table, 08 (Attack Shark X8 Pro, "03 08 40 01 41") was read on the "8K HS Receiver" variant;
     /// FA60 24 (Attack Shark V6, "03 24 41 01 64") and 47 (IO Nova SE, "03 47 40 01 64") were read
     /// by users. None is hardware-tested in Halo. BatteryTray (xenta.rs @0d0cb99) applies the same
-    /// rule to every code, so its codes and every code on its cable ids get it too.</summary>
+    /// rule to every code, so its codes and every code on its cable ids get it too, except
+    /// (fa60, 0x0e) which is hardware-verified on Attack Shark G3 Pro (broadcasts every ~4 s).</summary>
     public static IReadOnlySet<(ushort Pid, int Model)> ConfirmedModels { get; } = new HashSet<(ushort, int)>(
         new (ushort, int)[] { (0xfa65, 0x73), (0xfa65, 0x74), (0xfa65, 0x08), (0xfa60, 0x24), (0xfa60, 0x47), (0xfa61, 0x10) }
-            .Concat(new ushort[] { 0xfa65, 0xfa60 }.SelectMany(pid => BatteryTrayModels.Keys.Select(code => (pid, code))))
+            .Concat(new ushort[] { 0xfa65, 0xfa60 }.SelectMany(pid => BatteryTrayModels.Keys.Select(code => (pid, code))).Where(pair => pair != (0xfa60, 0x0e)))
             .Concat(BatteryTrayCables.Keys.SelectMany(pid => Pids[pid].Models.Select(code => (pid, code)))));
+    /// <summary>Single-frame codes whose reading still belongs to the receiver connection it came
+    /// from: the Attack Shark G3 Pro on fa60 is shown from one frame (it broadcasts only every ~4 s),
+    /// but its frame and HID path are recorded like a ConfirmedModels code, so a receiver that
+    /// leaves or comes back on another path drops the kept level instead of showing it as the new
+    /// receiver's (#872 review).</summary>
+    public static IReadOnlySet<(ushort Pid, int Model)> PathBoundModels { get; } = new HashSet<(ushort, int)> { (0xfa60, 0x0e) };
+    private static bool TiedToPath(ushort pid, int code) => ConfirmedModels.Contains((pid, code)) || PathBoundModels.Contains((pid, code));
     /// <summary>Models whose firmware sends event byte 41 instead of 40 (BatteryHub accepts both for
     /// every Xenta frame; Halo only for the models captured with it). 66: a FURYCUBE G3's
     /// "03 66 41 01 50" (BatteryTray xenta.rs @0d0cb99, from furycube-g3-linux-bridge).</summary>
@@ -83,7 +95,10 @@ public sealed class InphicProvider : IDeviceProvider
     /// its owner's frame in BatteryTray xenta.rs @0d0cb99). Only that code.</summary>
     public static IReadOnlySet<int> Event43Models { get; } = new HashSet<int> { 0x05 };
     /// <summary>inphic.py CABLE_ICON: cable id -> (receiver id, the model code both must carry).</summary>
-    public static IReadOnlyDictionary<ushort, (ushort Receiver, int Model)> CableIcons { get; } = new Dictionary<ushort, (ushort, int)> { [0xfa41] = (0xfa60, 0x41) };
+    public static IReadOnlyDictionary<ushort, (ushort Receiver, int Model)> CableIcons { get; } = new Dictionary<ushort, (ushort, int)>
+    {
+        [0xfa41] = (0xfa60, 0x41), [0x212c] = (0xfa60, 0x0e)
+    };
     /// <summary>Ids that are the mouse itself on its USB cable, with their own icon (the IGNIX F3
     /// Pro's 211B): their reading belongs to the cable path it came from.</summary>
     public static IReadOnlySet<ushort> OwnCables { get; } = new HashSet<ushort> { 0x211b };
@@ -94,7 +109,7 @@ public sealed class InphicProvider : IDeviceProvider
         {
             [(0xfa65, 0x3f)] = "Delux M900 Pro", [(0xfa65, 0x30)] = "Delux M900 Pro", [(0xfa60, 0x07)] = "Attack Shark X11", [(0xfa60, 0x41)] = "Inphic IN6", [(0xfa41, 0x41)] = "Inphic IN6",
             [(0xfa65, 0x73)] = "Inphic IN10R MAX", [(0xfa65, 0x74)] = "Inphic IN10 MAX", [(0xfa65, 0x08)] = "Attack Shark X8 Pro",
-            [(0xfa60, 0x24)] = "Attack Shark V6", [(0xfa60, 0x47)] = "IO Nova SE"
+            [(0xfa60, 0x24)] = "Attack Shark V6", [(0xfa60, 0x47)] = "IO Nova SE", [(0x212c, 0x0e)] = "Attack Shark G3 Pro"
         }.Concat(new ushort[] { 0xfa65, 0xfa60 }.SelectMany(pid => BatteryTrayModels.Select(m => new KeyValuePair<(ushort, int), string>((pid, m.Key), m.Value)))));
     private readonly IHidTransport transport;
     private readonly IClock clock;
@@ -136,6 +151,7 @@ public sealed class InphicProvider : IDeviceProvider
         // BatteryTray xenta.rs @0d0cb99: on the cable or the dock (state 02 or 03) the level byte is
         // frozen. Halo keeps INPHIC HUB's "02 = full" for its own codes and applies BatteryTray's
         // reading only to the codes taken from it (and to the X3 Max, from its own capture).
+        // 0x0e stays in BatteryTrayModels so both state 02 and 03 return (null, true) without taking the frozen cable level byte.
         if (frame[2] == 2) return frame[0] == 0x4e || BatteryTrayModels.ContainsKey(frame[0]) ? (null, true) : (100, true);
         // 85 is the web driver's X6, whose 10 sibling counts in tens: a level up to 10 may be tens
         if (frame[0] == 0x85 && frame[3] <= 10) return null;
@@ -199,6 +215,8 @@ public sealed class InphicProvider : IDeviceProvider
                         continue;
                     }
                 }
+                else if (PathBoundModels.Contains((pid, incoming)))
+                    lastFrame[pid] = ((r[0] == 3 ? r : [3, .. r]).Take(5).ToArray(), info.Path.ToArray());
                 if (parsed.Level is not null) return pending is not null ? (parsed.Level, true) : parsed;
                 pending = parsed;
             }
@@ -209,19 +227,26 @@ public sealed class InphicProvider : IDeviceProvider
         finally { if (dev is not null) try { dev.Dispose(); } catch { } }
     }
     /// <summary>inphic.py _icon: a cable id joins its receiver's icon only while the receiver's
-    /// frames are its own model, or it has sent none (PR #715 review).</summary>
-    private ushort Icon(ushort pid)
+    /// frames are its own model, or it has sent none and no other cable for that receiver is
+    /// present (PR #715 review).</summary>
+    private ushort Icon(ushort pid, IReadOnlySet<ushort> present)
     {
         if (!CableIcons.TryGetValue(pid, out var cable)) return pid;
-        return !model.TryGetValue(cable.Receiver, out int code) || code == cable.Model ? cable.Receiver : pid;
+        if (model.TryGetValue(cable.Receiver, out int code)) return code == cable.Model ? cable.Receiver : pid;
+        return CableIcons.Count(other => other.Value.Receiver == cable.Receiver && present.Contains(other.Key)) > 1
+            ? pid
+            : cable.Receiver;
     }
-    private DeviceStatus? PollPid(ushort pid, string name, int[] models, IReadOnlyList<HidDeviceInfo> mine, CancellationToken token)
+    private DeviceStatus? PollPid(ushort pid, string name, int[] models, IReadOnlyList<HidDeviceInfo> mine, IReadOnlySet<ushort> present, CancellationToken token)
     {
-        ushort icon = Icon(pid);              // state is per icon, so the level survives
+        ushort icon = Icon(pid, present);      // state is per icon, so the level survives
         if (CableIcons.ContainsKey(pid)) cableIcon[pid] = icon;   // the switch between receiver and cable
         string key = $"inphic:{icon:x4}";
-        // the model of the icon's reading names the header too, as on the icon (#691)
-        int? shown = owner.TryGetValue(icon, out int shownOwner) ? shownOwner : model.TryGetValue(pid, out int shownModel) ? shownModel : null;
+        // the model of the icon's reading names the header too, as on the icon (#691);
+        // a cable does not borrow another model's name from the shared receiver icon
+        int? shown = CableIcons.TryGetValue(pid, out var cableDef)
+            ? (owner.TryGetValue(icon, out int cableOwner) && cableOwner == cableDef.Model ? cableOwner : model.TryGetValue(pid, out int cableModel) ? cableModel : null)
+            : (owner.TryGetValue(icon, out int shownOwner) ? shownOwner : model.TryGetValue(pid, out int shownModel) ? shownModel : null);
         diagnostics.Add($"[Inphic] pid={pid:x4} '{NameOf(icon, shown, name)}' product='{(mine[0].Product ?? "").Trim()}'");
         var order = Candidates(mine).ToArray(); chosen.TryGetValue(pid, out var knownPath); bool known = knownPath is not null && order.Any(d => d.Path.AsSpan().SequenceEqual(knownPath));
         bool haveLast = last.TryGetValue(icon, out var old); token.ThrowIfCancellationRequested(); double now = clock.UnixSeconds; token.ThrowIfCancellationRequested();
@@ -235,8 +260,10 @@ public sealed class InphicProvider : IDeviceProvider
         foreach (var d in budget)
         {
             bool isChosen = knownPath is not null && d.Path.AsSpan().SequenceEqual(knownPath), patience = d.UsagePage == 10 && d.Usage == 0;
-            // 211B: the IGNIX cable announces about every 2 s (OpenMouse's capture), longer than 5 reads.
-            int attempts = isChosen || patience ? pid is 0xfa65 or 0x211b ? 12 : 5 : 2;
+            // 211B / 212C: USB cables announce about every 2 s, longer than 5 reads;
+            // an active G3 Pro on fa60 announces every ~4 s, so extend to 18 reads (~4.5 s) unless 212c is plugged in or silent >= 300 s.
+            bool g3ProActive = pid == 0xfa60 && owner.GetValueOrDefault((ushort)0xfa60) == 0x0e && haveLast && (now - old.When) < 300 && !present.Contains(0x212c);
+            int attempts = isChosen || patience ? (g3ProActive ? 18 : pid is 0xfa65 or 0x211b or 0x212c ? 12 : 5) : 2;
             diagnostics.Add($"  listening on iface={d.InterfaceNumber} usage={d.UsagePage:x4}:{d.Usage:x4}");
             got = Listen(d, attempts, models, pid, token); token.ThrowIfCancellationRequested(); if (got is null) continue;
             if (knownPath is null || !knownPath.AsSpan().SequenceEqual(d.Path)) chosen[pid] = d.Path.ToArray(); break;
@@ -282,7 +309,8 @@ public sealed class InphicProvider : IDeviceProvider
         try { infos = transport.Enumerate(0x1d57); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
         token.ThrowIfCancellationRequested();
         var present = infos.Select(d => d.ProductId).ToHashSet();
-        // A two-frame confirmation belongs to one uninterrupted receiver connection.
+        // A two-frame confirmation, and a path-bound single-frame reading, belong to one
+        // uninterrupted receiver connection.
         foreach (var pid in lastFrame.Keys.ToArray())
         {
             var path = lastFrame[pid].Path;
@@ -291,7 +319,7 @@ public sealed class InphicProvider : IDeviceProvider
             chosen.Remove(pid);
             swept.Remove(pid);
             model.Remove(pid);
-            if (owner.TryGetValue(pid, out var code) && ConfirmedModels.Contains((pid, code)))
+            if (owner.TryGetValue(pid, out var code) && TiedToPath(pid, code))
             {
                 last.Remove(pid);
                 owner.Remove(pid);
@@ -304,8 +332,23 @@ public sealed class InphicProvider : IDeviceProvider
             if (chosen.TryGetValue(pid, out var from) && !infos.Any(d => d.ProductId == pid && d.Path.AsSpan().SequenceEqual(from)))
             { chosen.Remove(pid); swept.Remove(pid); last.Remove(pid); charging.Remove(pid); owner.Remove(pid); model.Remove(pid); }
         foreach (var cable in CableIcons)
-            // the cable came out: the mouse is back on battery until its receiver announces again
-            if (onCable.Contains(cable.Key) && !present.Contains(cable.Key)) charging[cableIcon.GetValueOrDefault(cable.Key, cable.Value.Receiver)] = false;
+        {
+            // the cable came out: the mouse is back on battery until its receiver announces again,
+            // or drop a cable-only entry that has no wireless level to return to
+            if (!onCable.Contains(cable.Key) || present.Contains(cable.Key)) continue;
+            ushort target = cableIcon.GetValueOrDefault(cable.Key, cable.Value.Receiver);
+            cableIcon.Remove(cable.Key);
+            if (CableIcons.Any(other => other.Key != cable.Key && present.Contains(other.Key) && Icon(other.Key, present) == target))
+                continue;
+            if (last.TryGetValue(target, out var prev) && prev.Level is null && owner.GetValueOrDefault(target) == cable.Value.Model)
+            {
+                last.Remove(target);
+                owner.Remove(target);
+                charging.Remove(target);
+            }
+            else
+                charging[target] = false;
+        }
         onCable.Clear(); onCable.UnionWith(CableIcons.Keys.Where(present.Contains));
         foreach (var cable in CableIcons.Values)
             // the model belongs to the receiver's current connection (PR #715 review)
@@ -314,7 +357,7 @@ public sealed class InphicProvider : IDeviceProvider
         foreach (var item in Pids)
         {
             var mine = infos.Where(d => d.ProductId == item.Key).ToArray(); if (mine.Length == 0) continue;
-            if (PollPid(item.Key, item.Value.Name, item.Value.Models, mine, token) is not { } status) continue;
+            if (PollPid(item.Key, item.Value.Name, item.Value.Models, mine, present, token) is not { } status) continue;
             // receiver and cable on one icon: a live reading beats a kept one, and of two live
             // ones the charging one wins - the cable is in
             if (!byKey.TryGetValue(status.Key, out var seen)) { order.Add(status.Key); byKey[status.Key] = status; }

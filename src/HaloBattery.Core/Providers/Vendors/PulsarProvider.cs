@@ -311,7 +311,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                     : key is RevengerCable or RevengerReceiver ? PickRevengerControl(mine, token)
                     : isBitMouse ? BitMouseProtocol.Pick(mine)
                     : vid == 0x373b && AtkHubPids.ContainsKey(pid) ? PickAtkHubControl(mine, token)
-                    : PickCore(mine, token, me5);
+                    : PickCore(mine, token, me5 || Interface1ControlOnlyPids.Contains((vid, pid)));
                 if (d is null) { Note($"[Pulsar] pid={vid:x4}:{pid:x4}: no collection to read among {mine.Length}"); continue; }
                 string? handoffReceiver = null; string cablePath = ""; (long Seen, bool? Handoff) cable = default;
                 if (handoffCable)
@@ -388,7 +388,8 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 }
                 else
                 {
-                    reply = await Query(d.Path, null, me5 ? PulsarQueryKind.Me5Power : PowerKind(vid, pid), token).ConfigureAwait(false); parsed = CompXProtocol.ParsePower(reply);
+                    reply = await Query(d.Path, null, me5 ? PulsarQueryKind.Me5Power : PowerKind(vid, pid), token,
+                        PatientPowerPids.GetValueOrDefault((vid, pid))).ConfigureAwait(false); parsed = CompXProtocol.ParsePower(reply);
                     // Same-target source accepts only a boolean charging flag and
                     // refuses level 0 (mouse-api.js readBattery: level < 1).
                     if (redragon4k && parsed is { } redragon && (reply![7] is not (0 or 1) || redragon.Level < 1)) parsed = null;

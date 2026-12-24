@@ -75,4 +75,307 @@ public sealed class InphicTests
     {
         var a = Inphic(); var v = Inphic("v", page: 0xff00, usage: 1); var steps = new List<HidReplayStep> { Enum(0x1d57, a, v) }; Passive(steps, a, 100, InphicFrame()); steps.Add(Enum(0x1d57, a, v)); Passive(steps, a, 100, attempts: 12); steps.Add(Enum(0x1d57, a, v)); Passive(steps, a, 100, attempts: 12); Passive(steps, v, 100, InphicFrame(level: 80)); var t = new KeyboardTransactionsTransport(steps) { AdvanceReadTime = false }; var p = new InphicProvider(t, t.Clock); await p.PollAsync(); t.Clock.Milliseconds = 599999; Assert.Empty(await p.PollAsync()); t.Clock.Milliseconds = 600000; Assert.Equal(80, Assert.Single(await p.PollAsync()).Level); Assert.Equal(v.Path, p.SnapshotState().Chosen[0xfa65]); t.Complete();
     }
+
+    [Theory]
+    [InlineData(0x01, 1)]
+    [InlineData(0x4f, 79)]
+    [InlineData(0x64, 100)]
+    public async Task AttackSharkG3ProReadsSingleFrameOnFa60AndRequiresTwoOnFa65(byte rawLevel, int expected)
+    {
+        var a = Inphic("status", 0xfa60);
+        var s = new List<HidReplayStep> { Enum(0x1d57, a), Open(a), Read(100, 250, InphicFrame(0x0e, rawLevel, 1)), Close() };
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false };
+        var r = Assert.Single(await new InphicProvider(t, t.Clock).PollAsync());
+        Assert.Equal(("inphic:fa60", "Attack Shark G3 Pro", (int?)expected, false, true), (r.Key, r.Name, r.Level, r.Charging, r.Online));
+        t.Complete();
+
+        var fa65 = Inphic("status", 0xfa65);
+        var s65 = new List<HidReplayStep> { Enum(0x1d57, fa65), Open(fa65), Read(100, 250, InphicFrame(0x0e, rawLevel, 1)) };
+        for (int i = 1; i < 12; i++) s65.Add(Read(100, 250));
+        s65.Add(Close());
+        s65.Add(Enum(0x1d57, fa65));
+        s65.Add(Open(fa65));
+        s65.Add(Read(100, 250, InphicFrame(0x0e, rawLevel, 1)));
+        s65.Add(Close());
+        var t65 = new KeyboardTransactionsTransport(s65) { AdvanceReadTime = false };
+        var p65 = new InphicProvider(t65, t65.Clock);
+        Assert.Empty(await p65.PollAsync());
+        var r65 = Assert.Single(await p65.PollAsync());
+        Assert.Equal(("inphic:fa65", "Attack Shark G3 Pro", (int?)expected, false, true), (r65.Key, r65.Name, r65.Level, r65.Charging, r65.Online));
+        t65.Complete();
+    }
+
+    [Fact]
+    public async Task AttackSharkG3ProLevelFromOneFa60ReceiverIsNotShownOnASilentReplacement()
+    {
+        // #872 review: 79 % read on receiver A; a different FA60 receiver B replaces it and has not
+        // announced yet. A's level must not stay lit as B's; B's own first frame then shows.
+        var a = Inphic("A", 0xfa60);
+        var b = Inphic("B", 0xfa60);
+        var s = new List<HidReplayStep> { Enum(0x1d57, a) };
+        Passive(s, a, 100, InphicFrame(0x0e, 0x4f, 1));
+        s.Add(Enum(0x1d57, b));
+        Passive(s, b, 100, attempts: 5);
+        s.Add(Enum(0x1d57, b));
+        Passive(s, b, 100, InphicFrame(0x0e, 0x3c, 1));
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false };
+        var p = new InphicProvider(t, t.Clock);
+
+        Assert.Equal(79, Assert.Single(await p.PollAsync()).Level);
+        Assert.Equal(a.Path, p.SnapshotState().LastFrame![0xfa60].Path);
+
+        t.Clock.Milliseconds = 30000;
+        Assert.Empty(await p.PollAsync());
+        var cleared = p.SnapshotState();
+        Assert.False(cleared.Last.ContainsKey(0xfa60));
+        Assert.False(cleared.Owner.ContainsKey(0xfa60));
+
+        t.Clock.Milliseconds = 60000;
+        var own = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:fa60", "Attack Shark G3 Pro", (int?)60, false, true), (own.Key, own.Name, own.Level, own.Charging, own.Online));
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task AttackSharkG3ProKeepsItsLevelWhileTheSameFa60ReceiverIsBrieflySilent()
+    {
+        // The positive side: the same receiver path, silent between ~4 s broadcasts, keeps the level lit.
+        var a = Inphic("A", 0xfa60);
+        var s = new List<HidReplayStep> { Enum(0x1d57, a) };
+        Passive(s, a, 100, InphicFrame(0x0e, 0x4f, 1));
+        s.Add(Enum(0x1d57, a));
+        Passive(s, a, 100, attempts: 18);
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false };
+        var p = new InphicProvider(t, t.Clock);
+
+        Assert.Equal(79, Assert.Single(await p.PollAsync()).Level);
+        t.Clock.Milliseconds = 30000;
+        var kept = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:fa60", (int?)79, true), (kept.Key, kept.Level, kept.Online));
+        t.Complete();
+    }
+
+    [Theory]
+    [InlineData(0, 1, false, false)]
+    [InlineData(101, 1, false, false)]
+    [InlineData(0x64, 3, true, true)]
+    [InlineData(0x64, 2, true, true)]
+    public void AttackSharkG3ProParseFrameValidatesRangeAndFrozenChargingStates(byte rawLevel, byte sub, bool valid, bool charging)
+    {
+        foreach (ushort pid in new ushort[] { 0xfa60, 0x212c })
+        {
+            var models = InphicProvider.Pids[pid].Models;
+            var got = InphicProvider.ParseFrame(InphicFrame(0x0e, rawLevel, sub), models);
+            if (!valid) Assert.Null(got);
+            else Assert.Equal(((int?)null, charging), got);
+            Assert.Null(InphicProvider.ParseFrame([3, 0x0e, 0x40], models));
+            Assert.Null(InphicProvider.ParseFrame([3, 0x0e, 0x41, 1, 0x50], models));
+            Assert.Null(InphicProvider.ParseFrame([3, 0x0e, 0x43, 1, 0x50], models));
+        }
+        Assert.Null(InphicProvider.ParseFrame(InphicFrame(0xe5, 0x50, 1), InphicProvider.Pids[0x212c].Models));
+        Assert.Null(InphicProvider.ParseFrame(InphicFrame(0x55, 0x50, 1), InphicProvider.Pids[0x212c].Models));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(2)]
+    public async Task AttackSharkG3ProCable212cFoldsOntoFa60KeepsWirelessLevelAndClearsChargingOnUnplug(byte sub)
+    {
+        var rx = Inphic("rx", 0xfa60);
+        var cable = Inphic("cable", 0x212c);
+        byte[] wireless = InphicFrame(0x0e, 0x4f, 1);
+        byte[] wired = InphicFrame(0x0e, 0x64, sub);
+
+        var s = new List<HidReplayStep> { Enum(0x1d57, rx), Open(rx), Read(100, 250, wireless), Close() };
+        s.Add(Enum(0x1d57, rx, cable));
+        Passive(s, rx, 100, attempts: 5);
+        s.Add(Open(cable));
+        for (int i = 0; i < 11; i++) s.Add(Read(100, 250));
+        s.Add(Read(100, 250, wired));
+        s.Add(Close());
+        s.Add(Enum(0x1d57, rx));
+        Passive(s, rx, 100, attempts: 18);
+
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false };
+        var p = new InphicProvider(t, t.Clock);
+
+        var first = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:fa60", "Attack Shark G3 Pro", (int?)79, false, true), (first.Key, first.Name, first.Level, first.Charging, first.Online));
+
+        t.Clock.Milliseconds = 30000;
+        var charging = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:fa60", "Attack Shark G3 Pro", (int?)79, true, true), (charging.Key, charging.Name, charging.Level, charging.Charging, charging.Online));
+        Assert.Contains(p.Diagnostics, line => line.StartsWith("[Inphic] pid=212c 'Attack Shark G3 Pro'", StringComparison.Ordinal));
+
+        t.Clock.Milliseconds = 60000;
+        var unplugged = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:fa60", "Attack Shark G3 Pro", (int?)79, false, true), (unplugged.Key, unplugged.Name, unplugged.Level, unplugged.Charging, unplugged.Online));
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task AttackSharkG3ProCable212cDoesNotInheritUnpluggedIn6DiagnosticsName()
+    {
+        var rx = Inphic("rx", 0xfa60);
+        var cable = Inphic("cable", 0x212c);
+        var s = new List<HidReplayStep> { Enum(0x1d57, rx), Open(rx), Read(100, 250, InphicFrame(0x41, 0x43, 1)), Close() };
+        s.Add(Enum(0x1d57));
+        s.Add(Enum(0x1d57, cable));
+        s.Add(Open(cable));
+        s.Add(Read(100, 250, InphicFrame(0x0e, 0x64, 3)));
+        for (int i = 1; i < 12; i++) s.Add(Read(100, 250));
+        s.Add(Close());
+
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false };
+        var p = new InphicProvider(t, t.Clock);
+
+        Assert.Equal("Inphic IN6", Assert.Single(await p.PollAsync()).Name);
+        t.Clock.Milliseconds = 30000;
+        Assert.Empty(await p.PollAsync());
+
+        t.Clock.Milliseconds = 60000;
+        var onCable = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:fa60", "Attack Shark G3 Pro", (int?)null, true), (onCable.Key, onCable.Name, onCable.Level, onCable.Charging));
+        Assert.Contains(p.Diagnostics, line => line.StartsWith("[Inphic] pid=212c 'Attack Shark G3 Pro'", StringComparison.Ordinal));
+        Assert.DoesNotContain(p.Diagnostics, line => line.Contains("pid=212c 'Inphic IN6'", StringComparison.Ordinal));
+        t.Complete();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MultiCableCollisionOnSilentOrAbsentFa60KeepsSeparateIconsAndSurvivesSingleUnplug(bool rxPresent)
+    {
+        var rx = Inphic("rx", 0xfa60);
+        var fa41 = Inphic("fa41", 0xfa41);
+        var cable = Inphic("cable", 0x212c);
+
+        var s = new List<HidReplayStep> { rxPresent ? Enum(0x1d57, rx, fa41, cable) : Enum(0x1d57, fa41, cable) };
+        if (rxPresent) Passive(s, rx, 100, attempts: 5);
+        s.Add(Open(fa41));
+        s.Add(Read(100, 250, InphicFrame(0x41, 0x3b, 3)));
+        for (int i = 1; i < 5; i++) s.Add(Read(100, 250));
+        s.Add(Close());
+        s.Add(Open(cable));
+        s.Add(Read(100, 250, InphicFrame(0x0e, 0x64, 3)));
+        for (int i = 1; i < 12; i++) s.Add(Read(100, 250));
+        s.Add(Close());
+
+        s.Add(rxPresent ? Enum(0x1d57, rx, cable) : Enum(0x1d57, cable));
+        if (rxPresent) Passive(s, rx, 100, attempts: 5);
+        s.Add(Open(cable));
+        s.Add(Read(100, 250, InphicFrame(0x0e, 0x64, 3)));
+        for (int i = 1; i < 12; i++) s.Add(Read(100, 250));
+        s.Add(Close());
+
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false };
+        var p = new InphicProvider(t, t.Clock);
+
+        var both = await p.PollAsync();
+        Assert.Equal(
+            new[]
+            {
+                ("inphic:fa41", "Inphic IN6", (int?)null, true),
+                ("inphic:212c", "Attack Shark G3 Pro", (int?)null, true)
+            },
+            both.Select(r => (r.Key, r.Name, r.Level, r.Charging)));
+
+        t.Clock.Milliseconds = 30000;
+        var afterUnplug = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:fa60", "Attack Shark G3 Pro", (int?)null, true), (afterUnplug.Key, afterUnplug.Name, afterUnplug.Level, afterUnplug.Charging));
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task AttackSharkG3ProCable212cUnpluggedAloneDoesNotLeaveZombieRow()
+    {
+        var rx = Inphic("rx", 0xfa60);
+        var cable = Inphic("cable", 0x212c);
+        var s = new List<HidReplayStep> { Enum(0x1d57, rx, cable) };
+        Passive(s, rx, 100, attempts: 5);
+        s.Add(Open(cable));
+        s.Add(Read(100, 250, InphicFrame(0x0e, 0x64, 3)));
+        for (int i = 1; i < 12; i++) s.Add(Read(100, 250));
+        s.Add(Close());
+        s.Add(Enum(0x1d57, rx));
+        Passive(s, rx, 100, attempts: 5);
+
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false };
+        var p = new InphicProvider(t, t.Clock);
+
+        var charging = Assert.Single(await p.PollAsync());
+        Assert.Equal(("inphic:fa60", "Attack Shark G3 Pro", (int?)null, true), (charging.Key, charging.Name, charging.Level, charging.Charging));
+
+        t.Clock.Milliseconds = 30000;
+        Assert.Empty(await p.PollAsync());
+        Assert.Empty(p.SnapshotState().Last);
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task AttackSharkG3ProAdaptiveFa60WindowUses18ReadsAndDropsBackOnCableOrSilence()
+    {
+        var rx = Inphic("rx", 0xfa60);
+        var cable = Inphic("cable", 0x212c);
+        var s = new List<HidReplayStep> { Enum(0x1d57, rx), Open(rx), Read(100, 250, InphicFrame(0x0e, 0x4f, 1)), Close() };
+
+        s.Add(Enum(0x1d57, rx));
+        s.Add(Open(rx));
+        for (int i = 0; i < 17; i++) s.Add(Read(100, 250));
+        s.Add(Read(100, 250, InphicFrame(0x0e, 0x4e, 1)));
+        s.Add(Close());
+
+        s.Add(Enum(0x1d57, rx, cable));
+        Passive(s, rx, 100, attempts: 5);
+        s.Add(Open(cable));
+        s.Add(Read(100, 250, InphicFrame(0x0e, 0x64, 3)));
+        for (int i = 1; i < 12; i++) s.Add(Read(100, 250));
+        s.Add(Close());
+
+        s.Add(Enum(0x1d57, rx));
+        Passive(s, rx, 100, attempts: 5);
+
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false };
+        var p = new InphicProvider(t, t.Clock);
+
+        Assert.Equal(79, Assert.Single(await p.PollAsync()).Level);
+
+        t.Clock.Milliseconds = 10000;
+        var eighteenth = Assert.Single(await p.PollAsync());
+        Assert.Equal((78, true), (eighteenth.Level, eighteenth.Online));
+
+        t.Clock.Milliseconds = 20000;
+        var onCable = Assert.Single(await p.PollAsync());
+        Assert.Equal((78, true), (onCable.Level, onCable.Charging));
+
+        t.Clock.Milliseconds = 320000;
+        Assert.Empty(await p.PollAsync());
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task AttackSharkG3ProCable212cStaysSeparateWhenFa60ServesAnotherModelAndIgnoresOtherCodes()
+    {
+        var rx = Inphic("rx", 0xfa60);
+        var cable = Inphic("cable", 0x212c);
+        var s = new List<HidReplayStep> { Enum(0x1d57, rx, cable) };
+        Passive(s, rx, 100, InphicFrame(0x55, 0x5f, 1), attempts: 1);
+        s.Add(Open(cable));
+        s.Add(Read(100, 250, InphicFrame(0x0e, 0x64, 3)));
+        for (int i = 1; i < 12; i++) s.Add(Read(100, 250));
+        s.Add(Close());
+
+        var t = new KeyboardTransactionsTransport(s) { AdvanceReadTime = false };
+        var rows = await new InphicProvider(t, t.Clock).PollAsync();
+        Assert.Equal(
+            new[] { ("inphic:fa60", "Attack Shark X11 / R1 / X3 Max", (int?)95, false), ("inphic:212c", "Attack Shark G3 Pro", (int?)null, true) },
+            rows.Select(r => (r.Key, r.Name, r.Level, r.Charging)));
+        t.Complete();
+
+        var onlyCable = new List<HidReplayStep> { Enum(0x1d57, cable) };
+        Passive(onlyCable, cable, 100, InphicFrame(0x55, 0x5f, 1), attempts: 12);
+        var t2 = new KeyboardTransactionsTransport(onlyCable) { AdvanceReadTime = false };
+        Assert.Empty(await new InphicProvider(t2, t2.Clock).PollAsync());
+        t2.Complete();
+    }
 }

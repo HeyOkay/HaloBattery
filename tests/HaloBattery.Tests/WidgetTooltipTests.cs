@@ -6,6 +6,28 @@ namespace HaloBattery.Tests;
 public sealed class WidgetTooltipTests
 {
     [Theory]
+    [InlineData(96, 10, 7, 9)]
+    [InlineData(120, 13, 9, 11)]
+    [InlineData(144, 15, 11, 14)]
+    [InlineData(168, 18, 12, 16)]
+    [InlineData(192, 20, 14, 18)]
+    public void TrackingControlInsetsIncludeItsNativeBorder(uint dpi, int side, int top, int bottom)
+    {
+        var margins = WidgetTooltipStyle.Margins(dpi);
+        Assert.Equal(side, margins.Left + 2);
+        Assert.Equal(side, margins.Right + 3);
+        Assert.Equal(top, margins.Top + 1);
+        Assert.Equal(bottom, margins.Bottom + 2);
+    }
+
+    [Theory]
+    [InlineData(1, 0xE50, false)] // DT_CALCRECT for a wrapped label
+    [InlineData(1, 0xA50, true)]
+    [InlineData(2, 0xA50, false)] // CDDS_POSTPAINT
+    public void AcrylicOnlyReplacesTheFinalTextPass(int stage, uint flags, bool expected) =>
+        Assert.Equal(expected, WidgetTooltipStyle.ShouldPaint(stage, flags));
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void DepartingExplorerTipPostponesRevealWithoutRestartingHover(bool animate)

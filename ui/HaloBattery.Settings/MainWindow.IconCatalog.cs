@@ -201,8 +201,28 @@ public sealed partial class MainWindow
                 hint.Text = T("settings.iconify_hint") + (SelectedDevice?.CustomIconUnavailable == true
                     ? "\n\n" + T("settings.iconify_saved_unavailable") : "");
         }
-        RefreshSavedIconHint();
+        pageBindings.Add(RefreshSavedIconHint);
         parent.Children.Add(catalog);
+        // The folded card needs only its header. Build the GridView, search
+        // controls and previews once, before the first expansion is measured.
+        catalog.PrepareBody = () =>
+        {
+            if (current == "devices" && selectedDeviceKey == deviceKey && cards.Contains(catalog))
+                BuildIconCatalogBody(catalog, deviceKey);
+        };
+        browse.Click += (_, _) =>
+        {
+            if (!cards.Contains(catalog) || IsSettingsWindowHidden || IsClosingSettings) return;
+            catalog.IsExpanded = true;
+            if (iconCatalog is not { } view || view.Panel != catalog || !CatalogActive(view)) return;
+            catalog.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
+            if (!FeatureVerificationGuard.Allowed) view.Search.Focus(FocusState.Programmatic);
+            if (view.Items.Count == 0 && !view.Loading) BeginCatalogSearch(view);
+        };
+    }
+
+    private void BuildIconCatalogBody(Controls.CardView catalog, string deviceKey)
+    {
         var body = new StackPanel { Spacing = 12, Margin = new(24, 16, 24, 20) };
         catalog.AddBody(body);
         var search = new TextBox
@@ -291,7 +311,6 @@ public sealed partial class MainWindow
             view.RootChanged = (_, _) => RefreshCatalogScale(view);
             view.Root.Changed += view.RootChanged;
         };
-        browse.Click += (_, _) => { if (!CatalogActive(view)) return; catalog.IsExpanded = true; catalog.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 }); if(!FeatureVerificationGuard.Allowed)search.Focus(FocusState.Programmatic); if (view.Items.Count == 0 && !view.Loading) BeginCatalogSearch(view); };
         search.TextChanged += async (_, _) =>
         {
             if (!CatalogActive(view) || !catalog.IsExpanded) return;
@@ -365,25 +384,26 @@ public sealed partial class MainWindow
         restore.Click += (_, _) => { if (CatalogActive(view)) SendCatalog(view, "restore"); };
         license.Click += async (_, _) => { if (CatalogActive(view)) await ShowCatalogNotices(view.Notices); };
         allLicenses.Click += (_, _) => { if (CatalogActive(view)) SendCatalog(view, "licenses"); };
-        pageBindings.Add(() =>
+        void RefreshCatalog()
         {
             if (!CatalogActive(view)) return;
-            // Explain an unavailable saved selection outside the collapsed
-            // gallery; do not silently clear the user's configured choice.
             view.Current.Text = SelectedDevice?.CustomIconName is { Length: > 0 } id
                 ? T("settings.iconify_current") + ": " + id : T("settings.iconify_default");
-            RefreshSavedIconHint();
             view.PreviewBackground.Background = Brush(State.IconLightTaskbar ? "#F3F3F3" : "#202020");
             RefreshCatalogScale(view);
-        });
+        }
+        pageBindings.Add(RefreshCatalog);
+        RefreshCatalog();
     }
 
     private string CatalogPreviewSignature()
     {
         var device = SelectedDevice;
-        return string.Join("|", device?.Level, device?.Charging, device?.Online, device?.LowOverride, device?.Paused,
-            State.IconLightTaskbar, State.Settings.GetValueOrDefault("low").ToString(),
-            State.Settings.GetValueOrDefault("ring_style").ToString());
+        return HaloBattery.Core.Presentation.IconCatalogPreviewSignature.Build(device?.Level, device?.Charging, device?.Online ?? false,
+            device?.LowOverride, device?.Paused ?? false, State.IconLightTaskbar, State.Settings.GetValueOrDefault("low").ToString(),
+            State.Settings.GetValueOrDefault("ring_style").ToString(),
+            State.Settings.GetValueOrDefault("ring_color").ToString(), State.Settings.GetValueOrDefault("ring_color_custom").ToString(),
+            State.Ring);
     }
     private void RefreshCatalogScale(IconCatalogView view)
     {

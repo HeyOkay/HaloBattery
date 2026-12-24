@@ -23,12 +23,13 @@ public sealed class BarracudaXSequence
 /// <see cref="BarracudaXListener"/>): their percentage and charger state win over the voltage estimate while that
 /// listener keeps running.</summary>
 public sealed class BarracudaXProvider(IHidTransport transport, IClock? clock = null, BarracudaXSequence? sequence = null,
-    bool listen = false, Func<double>? monotonicSeconds = null) : IDeviceProvider
+    bool listen = false, Func<double>? monotonicSeconds = null) : IDeviceProvider, IChargeSignalSource
 {
     private readonly IClock clock = clock ?? new SystemClock();
     private readonly Func<double> monotonic = Shared.ProviderMonotonic.Resolve(monotonicSeconds, clock);
     private BarracudaXListener? listener;
     private double lastPoll;
+    public event Action<DeviceStatus>? ChargeChanged;
     /// <summary>A listener stops by itself once no poll has come for this long (the type was turned off, or Halo
     /// stopped polling), so no handle stays open for a reader nobody asks. The next poll starts a fresh one.</summary>
     public const double ListenLeaseSeconds = 900;
@@ -96,7 +97,7 @@ public sealed class BarracudaXProvider(IHidTransport transport, IClock? clock = 
             diagnostics.Clear();
             IReadOnlyList<HidDeviceInfo> infos;
             try { infos = transport.Enumerate(VendorId); }
-            catch (Exception error) when (error is not OperationCanceledException) { diagnostics.Add("enumerate: " + error.Message); return []; }
+            catch (Exception error) when (error is not OperationCanceledException) { listener?.Heard.Disarm(); diagnostics.Add("enumerate: " + error.Message); return []; }
             var candidate = Pick(infos.Where(info => info.ProductId == ProductId));
             if (candidate is null) { StopListening(); return []; }
             if (listen) EnsureListening(candidate.Path);
@@ -104,13 +105,14 @@ public sealed class BarracudaXProvider(IHidTransport transport, IClock? clock = 
             if (parsed is { } result)
             {
                 var (own, charger, count) = listener is { Running: true } running && running.Path.AsSpan().SequenceEqual(candidate.Path)
-                    ? running.Heard.Snapshot() : (null, null, 0);
+                    ? running.Heard.SnapshotForPoll(result.Charging) : (null, null, 0);
                 if (count != 0) diagnostics.Add($"  headset notifications heard: {count}, level {(own is int p ? p + "%" : "none yet")}, charger {(charger is bool c ? c ? "on" : "off" : "unknown")}");
                 int level = own ?? result.Level; bool charging = charger ?? result.Charging;
                 if (own is int heard) diagnostics.Add($"  the headset's own level {heard}% (voltage estimate {result.Level}%)");
                 last = (level, clock.UnixSeconds);
                 return [Status(level, charging, true)];
             }
+            listener?.Heard.Disarm();
             diagnostics.Add("  no answer (headset off, out of range, or the dongle refused)");
             return [Status(last is { } cache && clock.UnixSeconds - cache.When < 300 ? cache.Level : null, false, false)];
         }
@@ -118,11 +120,16 @@ public sealed class BarracudaXProvider(IHidTransport transport, IClock? clock = 
     }
     private void EnsureListening(byte[] path)
     {
-        lastPoll = monotonic();
+        Volatile.Write(ref lastPoll, monotonic());
         if (listener is { } old) foreach (var line in old.TakeNotes()) diagnostics.Add(line);
         if (listener is { Running: true } running && running.Path.AsSpan().SequenceEqual(path)) return;
         listener?.Dispose();
-        listener = BarracudaXListener.Start(transport, path, () => monotonic() - lastPoll < ListenLeaseSeconds);
+        bool Leased() => monotonic() - Volatile.Read(ref lastPoll) < ListenLeaseSeconds;
+        var source = listener = BarracudaXListener.Start(transport, path, Leased);
+        source.Heard.ChargeChanged += (percent, charging) =>
+        {
+            if (source.Running && Leased()) ChargeChanged?.Invoke(Status(percent, charging, true));
+        };
         foreach (var line in listener.TakeNotes()) diagnostics.Add(line);
     }
     private void StopListening() { listener?.Dispose(); listener = null; }
@@ -228,12 +235,14 @@ public sealed class BarracudaXHeard
     private readonly object gate = new();
     private int? percent;
     private bool? charger;
+    private bool? lastReported;
+    internal event Action<int?, bool>? ChargeChanged;
     private int count;
     /// <summary>The notifications (id, value) in one Macronix input report <c>01 80 &lt;length&gt; frames..</c>.</summary>
     public static IReadOnlyList<(byte Id, byte Value)> Notifications(ReadOnlySpan<byte> report)
     {
-        if (report.Length < 3 || report[0] != 1 || report[1] != 0x80) return [];
-        var found = new List<(byte, byte)>(); int end = Math.Min(3 + report[2], report.Length), position = 3;
+        if (report.Length < 3 || report[0] != 1 || report[1] != 0x80 || report[2] > report.Length - 3) return [];
+        var found = new List<(byte, byte)>(); int end = 3 + report[2], position = 3;
         while (position + 10 <= end && report[position] == 0x50 && report[position + 1] == 0x49)
         {
             int length = report[position + 8] | report[position + 9] << 8, frameEnd = position + 10 + length;
@@ -248,19 +257,39 @@ public sealed class BarracudaXHeard
     public bool Process(ReadOnlySpan<byte> report)
     {
         bool taken = false;
-        foreach (var (id, value) in Notifications(report))
+        int? level;
+        bool? transition = null;
+        var notifications = Notifications(report);
+        lock (gate)
         {
-            lock (gate)
+            foreach (var (id, value) in notifications)
             {
-                if (id == 0x20 && value <= 1) { percent = null; charger = null; }
+                if (id == 0x20 && value <= 1) { percent = null; charger = null; lastReported = null; }
                 else if (id == 0x21 && value <= 100) percent = value;
                 else if (id == 0x2a && value <= 1) charger = value == 1;
                 else continue;
                 count++; taken = true;
             }
+            // Use the final state of the complete report. A link reset invalidates
+            // the baseline until a successful poll confirms this headset is online.
+            if (lastReported is bool previous && charger is bool current && current != previous)
+                transition = lastReported = current;
+            level = percent;
         }
+        if (transition is bool charging)
+            try { ChargeChanged?.Invoke(level, charging); }
+            catch (Exception) { /* A subscriber must not stop the passive reader. */ }
         return taken;
     }
+    internal (int? Percent, bool? Charger, int Count) SnapshotForPoll(bool estimate)
+    {
+        lock (gate)
+        {
+            lastReported = charger ?? estimate;
+            return (percent, charger, count);
+        }
+    }
+    internal void Disarm() { lock (gate) lastReported = null; }
     public (int? Percent, bool? Charger, int Count) Snapshot() { lock (gate) return (percent, charger, count); }
 }
 

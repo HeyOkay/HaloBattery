@@ -6,7 +6,279 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 See [pending changes](changelog.d/) for entries awaiting the next release review.
 
-## [2.1.0] - Unreleased
+<a name="211---unreleased"></a>
+
+## [2.1.1] - 2026-12-23
+
+HaloBattery 2.1.1 brings battery alerts to your desktop and games. Choose where they appear, preview them in Settings and decide which devices can interrupt you.
+
+### Notifications
+
+- Open **Settings → Notifications** to choose HaloBattery capsules or Windows notifications. Pick a monitor and one of six positions. A sample capsule appears as soon as you change its position.
+- In fullscreen games, let clicks pass through the capsule, use Windows notifications or wait until you leave the game. You can also switch to a solid background in games.
+- Charging alerts and the critical **5%** warning are on by default. Connection alerts are optional and can be muted for individual devices.
+- Low and critical warnings share one silent entry per device in Notification Center. It clears when charging starts, without opening Settings.
+
+### Device support
+
+- Xbox-compatible controllers now use the product name from Windows when a slot can be matched to its physical device. HaloBattery hides confirmed wired gamepad interfaces built into USB keyboards.
+- **ATK F1 V3 Ultimate+** now shows battery level and charging status on the newer 8K dongle-M receiver.
+- **GANSS GS3104T-PRO** now shows the battery level over its 2.4 GHz receiver. Charging status is still unverified.
+- **Glorious Model I 2 Wireless** reports its battery level every 20–40 seconds while in use. On the cable, HaloBattery marks the last reading as charging. After you unplug it, the widget waits for a fresh reading.
+- **WLmouse Beast Miao** now appears under its own name. Battery level on the 8K receiver and charging over USB have both been confirmed.
+
+### Fixes and improvements
+
+- In games, battery checks speed up near warning levels. On supported devices, plugging or unplugging a USB cable triggers a check immediately. The **Razer BlackShark V2 Pro (2023)** can signal changes through its receiver.
+- Unplugging a cable no longer triggers a false full-charge alert when the device keeps reporting 100%.
+- Widget tooltips have rounded corners, a subtle border and more space around the text in both Windows 11 themes. The animated highlight in capsules uses less CPU.
+- Closing Settings now frees its memory even if Windows cannot save the window position. This also prevents a hidden window from holding up automatic updates.
+- The updater now accepts the bundled `LICENSE-EXCEPTION.txt` file and handles verification and recovery failures on Windows PowerShell.
+
+### Updating from 2.1.0
+
+If the built-in updater rejects the archive, download the [Windows installer](https://github.com/HeyOkay/HaloBattery/releases/download/v2.1.1/HaloBattery-2.1.1-setup.exe) or the [portable ZIP](https://github.com/HeyOkay/HaloBattery/releases/download/v2.1.1/HaloBattery-2.1.1.zip) and update manually.
+
+## [2.1.0] - 2026-12-20
+<a name="210---unreleased"></a>
+
+**Halo Battery 2.1.0 brings battery levels to the taskbar.** New profiles start with the widget next to the system tray. If you already use tray icons, the update keeps them. Try the widget in **What's New** or switch at any time in **Settings > Appearance**.
+
+### Choose how much to show
+
+- **One Ring** shows the device with the lowest charge. Hover to reveal the rest. When another device connects, its icon briefly appears beside the ring. Ring Trace is the default animation for new profiles. Your saved animation stays in place.
+- **All Devices** keeps every device visible. Drag the icons into the order you want and turn on percentage labels if you prefer numbers.
+- **Preview both layouts** in What's New before switching. The previews use sample devices, so you can see the animation even with just one device connected.
+
+### Colours and everyday use
+
+- Keep the original ring colours, colour by battery level, match the active window indicator on the Windows taskbar, or pick a custom colour. Choose **OK** to save or **Cancel** to keep your old colour.
+- Click another device to switch cards, click the same one to close it, or double-click to open Settings. Switching from Wi-Fi or Bluetooth to a battery card no longer immediately closes the card.
+- The colour picker, Settings tabs and device family list respond faster. The widget also stays steady while Windows Quick Settings is open.
+
+### Devices and battery readings
+
+- New additions include Logitech PRO X 3 LIGHTSPEED, ASUS ROG Delta II, Sony INZONE Mouse-A, WEIKAV NUT75 and more mice, keyboards, headsets and controllers.
+- Improved charging and full-battery readings, cable and receiver handoffs, and support for multiple devices on Corsair Slipstream receivers.
+- Experimental AirPods, Google Fast Pair and HUAWEI FreeBuds readers are off by default. You can enable them in **Settings > Advanced > Compatibility**. See the [device list](https://github.com/HeyOkay/HaloBattery/blob/v2.1.0/docs/devices.md) for tested models, connection requirements and known limitations.
+
+### Downloads
+
+Choose **HaloBattery-2.1.0-setup.exe** for installation or extract **HaloBattery-2.1.0.zip** for portable use. This release is **unsigned**. See the verification instructions below and check your download against **SHA256SUMS.txt**.
+
+<details>
+<summary>Full change list and device-specific notes</summary>
+
+### Added
+
+- **Earbuds and charging cases.** Enable AirPods, Google Fast Pair or HUAWEI FreeBuds in
+  Settings > Advanced > Compatibility. These experimental readers are off by default.
+  AirPods and Fast Pair use passive Bluetooth LE broadcasts. Fast Pair can show nearby devices.
+  AirPods require a matching model connected to this PC and the Bluetooth device type enabled.
+  FreeBuds must be connected.
+- **Mice.** Added COUGAR Revenger Pro 8K, LAMZU Orbital 8K and LM20 mice, plus
+  more models from WLmouse, G-Wolves, VGN, ASUS ROG, HyperX, Glorious, Rapoo and others.
+  LAMZU can keep the receiver's icon when the mouse switches to its cable.
+- **Keyboards.** Added AJAZZ AK980 PRO, CHERRY MX-LP 2.1, 8BitDo Retro 87, PMO,
+  NuPhy Kick75, AULA HERO 68 Air and more keyboards using SONiX or I-CHIP receivers.
+- **Headsets.** Added Corsair HS80 MAX v2 Wireless with charging status, ASTRO A50 X,
+  Logitech G522 LIGHTSPEED and more models from SteelSeries, HyperX, Jabra,
+  Razer, Sony, ATK and MCHOSE. ATK N9 Pro and Ultra can show separate icons
+  when both the cable and receiver are connected.
+- **Controllers.** Added LeadJoy Saber Plus, more GameSir Nova and Cyclone models,
+  Tarantula Pro, BEITONG KP20/KP70, FlyDigi Apex 5 and additional 8BitDo controllers.
+- **Hardware coverage.** Many readers ported from BatteryHub still need hardware
+  confirmation. Check the [device list](https://github.com/HeyOkay/HaloBattery/blob/v2.1.0/docs/devices.md)
+  for tested models, supported connections and limitations.
+- A new Ring colour setting next to Icon colour (#590): keep the default
+  colours, colour the ring by battery level (green above 50 %, amber down to
+  the low battery alert, red at or below it), use the Windows accent colour, or
+  pick your own colour in Settings. Low battery warnings and charging keep their
+  amber, red and green, and the device pictogram stays white or black. The
+  percentage in the icon, the taskbar widget and the Settings preview follow the
+  same choice, and Diagnostics show which one is in use.
+- JBL Quantum 810 Wireless: shown as charging while it charges from the PC's USB port, where
+  the headset shows up as its own USB device (`0ECB:206A`) next to its receiver (#701). That
+  device is never opened. With a wall charger, or with two 810 receivers attached (the USB
+  device can't be tied to one of them), the charging state stays unknown. Confirmed on hardware
+  with one receiver.
+- WEIKAV NUT75 on its 2.4 GHz receiver (`0C45:FEF9`, #726), read with the same SONiX
+  query as the GANSS GS3075T, as WEIKAV's own driver does. Only a receiver named
+  NUT75 is asked. It shows charging only for the charge state WEIKAV's driver reads
+  as charging. The level is confirmed on hardware; charging is unconfirmed.
+- Corsair devices on the Slipstream v2 receiver `1B1C:2B1B`, such as the VANGUARD 96
+  Wireless (#729): read with the same battery and charge queries as the SABRE v3 PRO's
+  receiver, and named from the paired device's own product id. On its own USB cable the
+  keyboard is asked directly, since the receiver stops answering then; it keeps the
+  receiver's icon only when it appears just as that receiver goes silent. Level, charging and the cable handoff
+  confirmed on hardware.
+- Sony INZONE Mouse-A on its 2.4 GHz dongle (`054C:0FAF`) or USB-C cable (`054C:0FAE`, #730):
+  the mouse's four battery steps are shown as an approximate level, with its charging state.
+  Confirmed on the dongle and on the cable.
+- Read the Logitech PRO X 3 LIGHTSPEED headset (`046D:0B45`) in normal polling.
+  The release hold is lifted: the three 50/23 exchanges the diagnostic reader was
+  written from were replayed against a real receiver (bridge index 3, battery
+  feature 5) and the level was read, so the PID is no longer excluded before HID
+  is opened. Charging comes from the battery reply's state byte and stays unknown
+  for values other than 0, 1 and 2; plugging the headset into its charger reported
+  state 2 and the running app showed the charging state and reset that device's
+  history. The provider's separate diagnostic entry point is unchanged.
+- Battery readings for the ATK F1 V3 LEVIATAN+ via its 8K wireless receiver and USB cable.
+- The ARDOR GAMING Impact PRO on its 2.4 GHz receiver (`3554:F53C`, #761) and its USB
+  cable (`3554:F59A`), read with the same CompX power query as the other `3554` receivers.
+  On the cable it shows charging and keeps the receiver's icon when the receiver goes
+  silent as the cable is plugged in; next to a receiver that still answers, each keeps its
+  own icon. Confirmed on hardware on both.
+- GravaStar Mercury X Pro on its 4K receiver (`3554:F54B`) and cable (`3554:F549`),
+  read with the shared CompX power query (#526). The owner confirmed the level and
+  charging against GravaStar's software on a 1.18 test build. The cable reading
+  keeps the receiver's icon.
+- **Corsair Void Elite Wireless** receiver `1b1c:0a51`, read with the same
+  `c9 64` exchange as `0a55`. Battery level and charging checked on hardware.
+- Corsair Void Elite Wireless is now marked Verified: the `0a55` receiver was
+  already confirmed in #330.
+- Show the battery level of the SteelSeries Apex Pro TKL Wireless on its 2.4 GHz
+  receiver, and charging while its USB cable is plugged in.
+- Battery readings for the ATK MAD R+ via the shared ATK MAD 8K dongle and its USB cable.
+- Razer BlackShark V3 Pro Xbox edition on its receiver (`1532:0A55`) or USB (`1532:0A4E`).
+- Battery level and charging for mice on the 2.4 GHz receiver used by the
+  Delux M800 Pro, the original Ninjutso Sora and the Machenike M7 Pro (`248A:5B2F`,
+  #792), and on the Delux M800 Pro's USB cable (`248A:5B2E`), which shares the
+  receiver's icon unless it answers as a different mouse than the receiver names
+  (then each gets its own icon); two receivers plugged in at once get an icon each.
+  Confirmed on a Machenike M7 Pro, which shows "charging" without a number while
+  charging, since it reports 100 % then; the other mice are ported from BatteryHub
+  and not yet confirmed on hardware.
+- Battery level and charging for the PowerColor ALPHYN AM10 mouse on its 2.4 GHz receiver
+  (`2DBF:5036`, #792), read the way PowerColor Keystone reads it; confirmed on hardware.
+- Show the battery level and charging of the Pulsar eS Xlite and eS X2 on the eS LINK dongle
+  (`3710:5602`) and over USB (#794). They use the VAXEE protocol and share the VAXEE toggle,
+  now named "VAXEE / Pulsar eS mice". The dongle and the eS Xlite cable share one icon; the
+  eS X2 cable has its own, so a USB eS Xlite and a USB eS X2 connected together show as two
+  icons. An eS X2 moved from the dongle to its cable gets its own cable icon; if the dongle
+  stays plugged in, its old icon stays greyed for up to five minutes. Confirmed on hardware
+  with an eS Xlite; the eS X2 is unverified.
+- iRocks M49R on its receiver (`14A5:C018`, #748), read with the CompX power query on
+  `ff02:0002`. The M31R keeps its own reader. Confirmed on hardware: the level is
+  within 4 % of the iRocks app and charging shows.
+- Delux M900 Pro units that announce model `30` on the 8K receiver (`1D57:FA65`, #741):
+  the passive listener only accepted the `3F` unit, so this mouse showed no icon.
+  Confirmed on hardware by the reporter, level and charging.
+- INCOTT 2K receiver (`3554:F53E`, #744), read with the same CompX power query as the
+  other `3554` receivers. Confirmed on hardware with an HPC02M PRO 2K, level and charging.
+- Support for the Lenovo Legion M410 Wireless RGB Gaming Mouse (`17EF:6198` 2.4 GHz receiver and `17EF:6197` USB cable) using the official LADM `FF1C:0092` battery protocol.
+- In Appearance, optionally show the battery level as digits below each
+  taskbar widget icon. Labels are off by default.
+- Show the battery level and charging state of the ASUS ROG Delta II headset on its 2.4 GHz
+  receiver (also the Phantom Blade Zero edition receiver, which gets its own icon). Confirmed on
+  the standard receiver.
+- The Corsair Scimitar Elite Wireless SE on its Slipstream receiver (`1b1c:2b00`, #764), read
+  with the same route-09 Bragi battery and charge properties as the M65 and M75 receivers.
+  Level and charging confirmed on hardware (iCUE shows no percentage to compare).
+- EWEADN X87 keyboards on the "2.4G Dongle" receiver (`0C45:FEFE`, #816): the level and
+  charging state are asked the way EWEADN's own web driver asks this receiver family.
+  The level is confirmed on the reporter's X87; charging is not confirmed yet.
+- GravaStar Mercury M1 Pro on its 2.4 GHz receiver (`3554:F548`, #819): the level and
+  charging state are read with the CompX power query, shown as "Compx 2.4 GHz mouse".
+  Confirmed on hardware by the reporter.
+- Redragon M916 Pro 4K (K1NG Pro 4K): a second USB cable id ("3-Mode Mouse") is now read like the
+  first one, so the mouse keeps a battery icon on its cable. Level and charging confirmed on
+  hardware.
+- Show charging status for the Attack Shark G3 Pro over its USB cable on the same icon as its 2.4 GHz receiver.
+- More devices read from the protocols in BatteryTray (all unverified on hardware): the ASUS
+  MD200, ProArt Mouse MD301, ROG Gladius II Wireless and ROG Strix Carry mice; the ROG Azoth,
+  Azoth Extreme / Extreme SE, Azoth X, Falchion RX Low Profile and Strix Scope II 96 / RX
+  keyboards on their USB cable, and the first ROG Falchion on its receiver and cable.
+- SteelSeries Prime Wireless, Prime Mini Wireless, Rival 650 Wireless and Aerox 3 Wireless
+  Gen 2, and the Aerox 3 / 5 / 9 and Prime mice on their USB cable (shown as their own entry).
+- CHERRY PIXIU 75, MX 2.0S Wireless and MX 2.0S WL Pro keyboards.
+- VGN S99, V98 PRO / V98 PRO V2, VXE75 / VXE75 V2 and VXE V87 keyboards on the receiver the
+  ATK V75X and VGN N75 PRO use (like those two, only one such receiver is read at a time), and
+  the VGN V98 Pro V3, V87 V2, N75 V2 and V108 keyboard receivers and the iLovBee B75 receiver.
+- More CompX mice: Kysona M600, Red Square Kiro, two more GravaStar receivers, the VXE MAD R's
+  1K dongle and cable, the ATK A9 Ultra Max 2.0's NANO dongle, the ATK X1 Pro Max, A9 Plus,
+  F1 Ultimate 2.0 and A9 Mini+ cables, the Corsair Sabre v2 Pro MG and CF (and the Ultralight's
+  cable), CHERRY XTRFY, ARDOR GAMING Phantom PRO V2 and a second Pulsar X2 V2 receiver. The new
+  receivers are first asked whether the mouse is connected, so a mouse that is off shows as
+  asleep instead of a repeated level. Not yet confirmed on hardware.
+- More LAMZU mice: the other receivers and cables of the Maya, Maya X, Maya M, Inca, Paro, Thorn,
+  Thorn V2, Atlantis OG Champion, Atlantis Mini, Orcus, Mini and Tachi Lite, and LAMZU's shared
+  receivers, which take the name of the mouse they hold when they report it. Not yet confirmed
+  on hardware.
+- WLmouse Huan / Huan M, Strider, Ying and the Beast X V2 on its cable, each on its own icon. Not
+  yet confirmed on hardware.
+- **Corsair mice and keyboards.** Dark Core RGB Pro, Harpoon RGB Wireless,
+  Ironclaw RGB Wireless, K57 RGB Wireless and Katar Pro Wireless on their own
+  receivers, and 23 Corsair mice and keyboards on their USB cable (Ironclaw,
+  Harpoon, Sabre, Nightsabre, Darkstar, M75, Scimitar, K70, K65 PLUS, K100 Air,
+  MAKR 75 and others). Not yet tested on hardware.
+- **Razer mice and keyboards.** Cobra HyperSpeed, Naga V3 Pro, Basilisk V4
+  HyperSpeed, newer DeathAdder V4 Pro and Orochi V2 versions, Pro Type Ergo,
+  Joro and BlackWidow V4 Low-profile TKL HyperSpeed. Not yet tested on hardware.
+- Battery level for more headsets, none of them tested on hardware yet:
+  Corsair HS80 MAX, Virtuoso MAX and Void MAX Wireless v2 receivers (including
+  the Xbox versions), Corsair Virtuoso RGB Wireless on its receiver or cable,
+  another Corsair HS80 RGB Wireless receiver, a later SteelSeries Arctis 9,
+  the other Jabra Link 390 versions, Jabra Evolve2 65 Flex and the other
+  Evolve3 75 versions on their cable, more HyperX Cloud Flight and Cloud Alpha
+  Wireless receivers, FIFINE HT6, ASTRO A20 X on its USB cable, Razer Kraken
+  V4 Pro and Razer Kraken Kitty V3 Pro.
+- More mice and cables, with ids and protocol facts from BatteryTray (all unverified in Halo
+  Battery): ARDOR GAMING Renegade; Attack Shark R6 and R8, CRDRAKO KO-ONE and LunaFury LUNA33 /
+  TYPE33 on their receiver or cable, and the Attack Shark R5 Ultra on its cable; Glorious Model O
+  PRO Wireless, Series One PRO Wireless, Series 2 PRO and Model O 2 PRO 4K/8KHz, plus the cables
+  of the Model O 2 and Model D 2 PRO; the Endgame Gear XM2we on its cable; Keychron's 8K mice on
+  their cable; two more AJAZZ AJ179 cables; the AJAZZ T520 Max on its receiver or cable; the cable
+  of the AJAZZ / K-Snake mice on the MCHOSE G7's receiver; MCHOSE A7 V2 and newer mice on their
+  cable; and the DAREU A980 Pro on its receiver or cable. A mouse on its cable gets its own icon
+  next to its receiver's.
+- **Rapoo mice.** 53 more VT models (the VT0 to VT9S V2, Max V2, Air Max V2, Max Master V2 and
+  Pro V2 lines, VT2K Max, VT6 / VT6 Max and others), the VT9 Pro V2's USB cable and a VT9 Pro on a
+  second receiver. Not yet confirmed on hardware.
+- **Mice on Xenta receivers.** Attack Shark V3 Pro, G3 Pro, V3, X1, X3, X3 Pro, X6, X8 Plus, X8 SE
+  and X11 Pro, Delux M600 Pro and M900 Mini, FURYCUBE F1, F1 Pro, F3, G3, G9, G9 Pro, G11 and G13S,
+  Inphic IN6 SE and IN9, MAMBASNAKE M3, and another Delux M900 Pro model code. The USB cables of the
+  Attack Shark X11 and X8 Pro, Delux M600 Pro and IO Nova SE now show as their own entry while
+  charging. Not yet confirmed on hardware.
+- Show the battery of keyboards and mice on 81 more Rongyuan 2.4 GHz receivers
+  (Attack Shark, Akko, MonsGeek and other brands). A keyboard and a mouse on one
+  receiver get separate icons, and a mouse that moves to its USB cable shows as
+  charging on its receiver's icon. Unverified.
+- Show a mouse paired to a ROYUAN, Epomaker or MonsGeek keyboard receiver, and a
+  keyboard paired to an AJAZZ AJ159 PRO, Kysona or HP 2.4 GHz mouse receiver, as
+  its own icon. Unverified.
+- Show the battery level and charging state of 126 more ATK and VXE mice from ATK HUB's list
+  (F1, X1, Z1, U2, Y9, A9, MAD R, Ghost, Duckbill, Phantom, Dragonfly, VXE R1 and X3 families),
+  80 more ATK and VXE NearLink mice on their USB cable (A9 NK, A9 3.0 NK, X1 NK, F1 V3, ZERO +,
+  VXE V3 NK, R1 NK, R2 SE NK and others) and 16 more ATK NearLink 8K and NANO receivers. Each
+  shows as its own entry. Untested on hardware.
+- More CompX-family mice from the OpenMouse project's device tables: two more Teevolution ids,
+  a GravaStar mouse cable, the G-Wolves HTX Ultra, HTS Plus (Pro), Lycan, Fenrir Pro, Fenrir
+  Asym, HTX Mini (Asym) and WARG on their USB cables, the G-Wolves HT-S ACE, and DAREU's A950
+  Wing (cable), A950 PRO Mg (cable) and 8K receiver. Not yet confirmed on hardware.
+- INCOTT mice (Ghero, G23, G23V2, G24, Zero 29, Zero 39) on their PixArt receiver and cable,
+  read like the Wraith W1 under their own name. The level appears while the mouse is in use.
+  With two of these receivers plugged in (for example a Wraith and an INCOTT), each mouse is
+  read on its own receiver and gets its own icon. Not yet confirmed on hardware.
+- Keychron: the TurboLink 8K, "Keychron Receiver" and CANDYSIGN Link receivers,
+  read like the Ultra-Link 8K but only on that receiver's battery collection,
+  and the 8K Nordic mice (G3 Air, LM7 Air) on their
+  Ultra-Link 8K receivers and USB cable. All unverified.
+- AULA: the HERO 68 XS on its USB cable and the MINI60HE MAX on its USB cable,
+  each with its own icon next to the receiver. Unverified.
+- Read more mice, all unverified: the MCHOSE L7 Ultra+ on its USB cable, the
+  Pulsar X2A V3 and two other wired Pulsar XS-1 mice, two more Ninjutso Sora V2
+  receivers and five Sora V2 cable ids, and another Ninjutso Ten / Ten Air id.
+- Read the VortexSeries IGNIX F3 Pro on its USB cable (charging shown, without a
+  level) and the Redragon Invader Pro on its USB cable. Unverified.
+- Show the battery level and charging state of the HyperX Pulsefire Haste 2 S on its
+  2.4 GHz receiver and on its USB cable (untested on hardware).
+- Show the battery level of the Reccazr R66 keyboard over its 2.4 GHz receiver. Its receiver
+  reports the generic name "Wireless Gaming Keyboard", so the icon uses that name.
+- Animate newly connected devices using the selected widget effect. One Ring
+  briefly shows the connected device beside the current ring. Hover to see
+  all devices.
+- Preview One Ring and All Devices and choose the taskbar widget layout in What's New.
 
 ### Changed
 
@@ -18,6 +290,79 @@ See [pending changes](changelog.d/) for entries awaiting the next release review
   The widget remembers the order across restarts.
 - Open Settings > Appearance to switch between tray icons and the widget,
   preview shared icon settings, or choose the widget size and reveal animation.
+- Confirmed battery readings for the G-Wolves WARG on its 8K receiver and charging
+  for the AULA F87 Pro on its wireless receiver.
+- Confirmed the battery level for the Kysona Uranus on its 2.4 GHz receiver.
+- Docs: the Razer BlackShark V2 Pro for Xbox on its receiver in USB mode (`1532:0A49`, #739)
+  is now Verified: the level matched Razer Synapse and charging showed. In Xbox mode the
+  receiver is not read.
+- Confirmed the battery level and charging for the HyperX Cloud Stinger 2 Wireless on
+  its 2.4 GHz receiver.
+- Docs: the Razer Barracuda X Chroma on its 2.4 GHz receiver (`1532:0574`) is confirmed
+  on hardware: the level matches Razer Synapse and charging shows with the cable in (#757).
+- Tests: the Pulsar/CompX reader enumerates eight vendor ids instead of seven (iRocks `14A5`
+  added last), so the enumeration-count and cancellation tests expect 10 skipped lookups
+  and cancel after `14A5`.
+- The experimental AirPods reader now shows AirPods only while AirPods of the same
+  model are connected to this PC, so someone else's AirPods nearby no longer appear.
+  It needs the Bluetooth device type turned on.
+- Corsair Slipstream receivers (M65 RGB Ultra, M75 and Scimitar Elite SE
+  receivers) now read every paired device, each with its own icon, and name
+  the device by its own model instead of the receiver's, checked again at every
+  poll so a device swapped into a slot is renamed at once. The first device
+  keeps its icon and history.
+- Logitech: every Logitech receiver id is now polled as a receiver, Logitech
+  webcams are never opened, and a directly connected older device that isn't
+  found at the usual address is asked at its other one.
+- Razer Barracuda X (2022): when the headset reports its own battery level
+  and charging state, Halo shows those instead of its voltage-based estimate.
+  After the headset loses and regains its link, the estimate shows again until
+  the headset reports a new level.
+- Rapoo VT mice: a status report that says "charging" in its second form now shows charging instead
+  of being ignored, and a mouse that has not measured its battery yet shows no level instead of 0 %.
+- Rapoo VT mice: when the receiver reports that no mouse is linked, the last level greys out instead
+  of being shown as current, and a receiver that names its paired mouse shows that model's name.
+  When the receiver is paired with another mouse, the previous mouse's last level is no longer
+  shown under the new mouse's name.
+- AJAZZ AJ159 PRO, Kysona and HP 2.4 GHz receivers: the mouse level is now read
+  when a keyboard shares the receiver. Before, the keyboard's level in the same
+  reply hid the mouse.
+- DAREU's A950 PRO Mg receiver (shown as Zenith Pro) now shows charging only for the status
+  values DAREU defines as charging; any other value shows the level without a charging state.
+- AULA receivers on the SONiX `AA 10` read (F87 Pro V2C, MINI60HE MAX) now show
+  charging from the keyboard's own charging flag.
+- AULA HERO 68 Air: any charging bit in the status byte now shows charging, and
+  a full battery is shown as full.
+- Keychron 4K Link receiver: a full battery is shown as full, and only the states
+  the protocol defines count as charging.
+- MCHOSE L7 Ultra and L7 Ultra+ on their receiver: while the receiver says the
+  mouse is not linked, no new level is shown and the last one stays greyed.
+- Name the Valkyrie VK M3 and VK M3 Lite on the receiver they share with the
+  AJAZZ AJ179 V2 MAX, with charging shown as unknown for them. The name, the
+  last level and charging stay with the receiver or cable that reported them,
+  so another mouse on those ids never shows them; a cable that takes over
+  from the receiver starts fresh until it sends its own reading.
+- Show an AJAZZ AJ159 Apex on the receiver it shares with the AM Infinity under
+  its own name and icon; a receiver on that id that names neither is no longer
+  asked.
+- Corsair mice read through their SLIPSTREAM receiver, such as the Scimitar
+  Elite Wireless SE, now show as charging (full at 100 %) when the mouse
+  reports a finished charge, instead of not charging. A charge answer that
+  could also be a late battery answer at a near-empty level now leaves charging
+  unknown instead of showing the mouse or headset as charging.
+- ASUS ROG and TUF mice that refuse the first battery request while waking up
+  are asked once more, so the level shows on that poll instead of the next.
+- ROCCAT Kone Pro Air: show the exact battery percentage instead of the value rounded
+  down to 10 %, and take the charging state from the mouse's own charging flag instead
+  of assuming the USB cable always charges it (untested on hardware).
+- One Ring now expands with Ring Trace by default. Existing animation choices are preserved.
+
+### Removed
+
+- 8BitDo Ultimate 2C Wireless on its 2.4 GHz receiver (`2DC8:310A`): the receiver is no
+  longer asked the Ultimate 2's battery questions. On hardware it answered neither, and
+  8BitDo's own software shows no battery for it either (#758). The pad is still named and
+  shown as connected, with no battery level.
 
 ### Fixed
 
@@ -27,6 +372,80 @@ See [pending changes](changelog.d/) for entries awaiting the next release review
 - Device cards and menus stay in front of other windows and slide behind the
   taskbar when dismissed. The widget keeps the active device highlighted
   while its card is open.
+- A phone with both hands-free and Bluetooth LE readings now shows one icon when
+  Windows identifies both connections as the same device. Two phones with the
+  same name stay separate.
+- MCHOSE V9 Pro keeps one icon across receiver and cable connections and distinguishes
+  charging, full and asleep states. A sleeping headset can show its last reading
+  greyed out for up to five minutes.
+- IPI PIAO mice with short replies now show their battery level on the receiver
+  and cable, including the Float 88 8K.
+- Supported GameSir controllers no longer show a false 100% when their own report
+  is missing. Switching controllers or receivers no longer transfers a cached
+  reading to a different device.
+- Device cards and tray menus stay clear of a visible auto-hide taskbar.
+- Halo Battery can start with more than 128 registered readers without increasing
+  the number of simultaneous device queries.
+- With MyDockFinder, the icon colour now follows the colour MyDockFinder uses
+  for its menu bar text, read from the logo and app name at the bar's left end,
+  and from its clock when those can't be read. Before, the colour was guessed
+  from the wallpaper and windows, so the icons could be black on a bar with
+  white text, and could flash black for a moment on Start or Alt+Tab (#650).
+  Only the bar itself is read: an end of the bar that a window covers, even
+  partly, is ignored, and while its text can't be read the icons keep the last
+  colour read from it, also after switching Icon colour to White or Black and
+  back. Diagnostics now show which
+  rule set the colour.
+- A reader that has to wait its turn (another reader on the same receiver, or the
+  concurrent-reader limit) is never counted as a failure and is read as soon as it
+  gets its turn (#660). The C# app already behaved this way; a test now pins it.
+- 8BitDo Ultimate 3C+ next to another controller (#553): it keeps its own name and
+  the level from its `2dc8:2069` dongle instead of both pads showing as "Gamepad 1" /
+  "Gamepad 2". The 3C+ is the only controller its dongle presents as "wired"; with two
+  "wired" controllers, or when another controller's battery type isn't known, neither
+  is named. When exactly one other controller and one
+  Windows report are left, that controller takes its name from Windows (cleaned up like
+  a single pad's, so "Xbox Wireless Controller" shows as "Xbox controller"). Names are
+  numbered only where two would read the same.
+- WLmouse Beast X Pro on its 8K receiver (`36A7:A870`) and cable (`A871`) is shown
+  again. Like the Sword X 8K, it was left off the list of WLmouse receivers asked for
+  the battery level, so the mouse didn't appear (#720). Ids from WL MOUSE HUB's model
+  table; the receiver and charging with the cable in were confirmed by the owner
+  with a 1.18 test build.
+- Wait up to 1.5 s for the first reply from the G-Wolves 8K receiver before marking the
+  WARG asleep (#785).
+- Recover the taskbar widget when Explorer's content layer covers it and
+  the first attempt to restore its position has no effect.
+- Use white for active widget icons on a dark taskbar at every size and
+  restore contrast for Standard on a light taskbar. Antialiasing and stroke
+  widths are unchanged.
+- The 2.1.0 pre-release builds never polled the device readers registered last, about 25
+  of them (among others ATK N9, Endgame Gear, ROCCAT, PMO, I-CHIP, the SONiX keyboard
+  dongles and the standard HID battery reader): the tray let at most 8 readers start per
+  second, too few for every reader to get a turn within the 15 s interval. A reader that
+  waits for a free slot now starts as soon as one frees, and the longest-waiting reader
+  goes first (#816).
+- Logitech devices that report battery status with no level: show a fully charged device as
+  100 % and charging, and a charging one with its last level or as charging, instead of nothing
+  (MX Ergo, #878; level and the full state confirmed on hardware).
+- Show the Attack Shark G3 Pro's battery level on its 2.4 GHz receiver on the first status frame and avoid grey-outs between its 4-second broadcasts.
+- SteelSeries Aerox 5 Wireless and Aerox 9 Wireless: a fully charged mouse now shows
+  100 % instead of disappearing.
+- SteelSeries Rival 3 Wireless Gen 2: the charging state is shown as unknown, since this
+  model's battery reply carries no charging flag.
+- Make the colour wheel more responsive and save a custom ring colour only
+  after OK. Cancel, Escape and clicking outside keep the previous choice.
+- Reduce work during Settings tab transitions, especially when opening Advanced
+  or Devices with the icon browser collapsed.
+- Reduce opening delays for supported device families and long license notices.
+- Show a single experimental banner in Advanced with details beside each switch.
+- Match the ring and percentage to the active window indicator on the Windows
+  taskbar when Windows accent colour is selected.
+- Keep the taskbar widget from repeatedly moving above other widgets when
+  Windows Quick Settings is open, including the Wi-Fi and Bluetooth lists.
+- Keep the One Ring battery card open when switching from Quick Settings and avoid overlapping tray tooltips.
+
+</details>
 
 ## [2.0.0] - 2026-12-12
 
@@ -2266,7 +2685,8 @@ First public release.
   in or unplugged.
 - Settings and the autostart entry are migrated from the app's earlier name, Battery Tray.
 
-[2.1.0]: ../../compare/v2.0.0...pre-release
+[2.1.1]: ../../compare/v2.1.0...v2.1.1
+[2.1.0]: ../../compare/v2.0.0...v2.1.0
 [2.0.0]: ../../compare/v1.18.0...v2.0.0
 [1.18.0]: ../../compare/v1.17.0...v1.18.0
 [1.17.0]: ../../compare/v1.15.0...v1.17.0

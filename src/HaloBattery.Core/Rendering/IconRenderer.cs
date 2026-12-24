@@ -11,7 +11,8 @@ public sealed record IconRenderOptions(int? Level, bool Charging = false, bool O
     int Size = 16, string Kind = "mouse", bool LightTaskbar = false, int LowThreshold = 20,
     bool Filled = false, bool Percentage = false, bool RingOnly = false, bool ClassicRing = false,
     bool ForceActive = false, double AnimationPhase = 0, string Brand = "default",
-    bool BrandColor = false, string? CustomSvg = null, bool FullyCharged = false);
+    bool BrandColor = false, string? CustomSvg = null, bool FullyCharged = false,
+    RingColor Ring = default);
 
 /// <summary>Owned tightly packed, top-down premultiplied BGRA, suitable for a 32-bit DIB.</summary>
 public sealed record RenderedIcon(int Size, byte[] BgraPremultiplied);
@@ -34,9 +35,9 @@ public sealed partial class IconRenderer : IDisposable
     public const double ChargingPeriodSeconds = 3;
     public static double BreathLevel(double phase) => .12 + .88 * Math.Pow(.5 + .5 * Math.Cos(2 * Math.PI * phase), .7);
     public static int SizeForDpi(uint dpi) => dpi <= 96 ? 16 : dpi <= 120 ? 20 : dpi <= 144 ? 24 : 32;
-    public static SKColor ArcColor(int? level, bool charging, int low, SKColor foreground) => charging
-        ? new(16, 196, 80) : level <= Math.Max(low, 10) ? new(232, 17, 35)
-        : level <= Math.Max(low, 10) + 10 ? new(255, 185, 0) : foreground;
+    /// <summary>The default "Ring colour" rule; every renderer goes through <see cref="RingColor.Arc"/>.</summary>
+    public static SKColor ArcColor(int? level, bool charging, int low, SKColor foreground) =>
+        RingColor.Default.Arc(level, charging, low, foreground);
 
     public SafeHIcon RenderHIcon(IconRenderOptions options) => SafeHIcon.Create(Render(options));
 
@@ -128,7 +129,7 @@ public sealed partial class IconRenderer : IDisposable
             item = (coverage, ++ringUse); rings[name] = item;
         }
         else rings[name] = (item.Bytes, ++ringUse);
-        SKColor arc = ArcColor(o.Level, o.Charging, o.LowThreshold, foreground);
+        SKColor arc = o.Ring.Arc(o.Level, o.Charging, o.LowThreshold, foreground);
         int arcAlpha = arc == foreground ? 230 : 255;
         if (o.Charging && o.Level.HasValue) arcAlpha = (int)(arcAlpha * BreathLevel(o.AnimationPhase));
         int trackAlpha = NeutralAlpha(active ? 70 : 45);

@@ -11,6 +11,8 @@ public interface ITrayPresentation
     void ShowSettings(TrayDeviceView device);
     void ShowContextMenu(TrayDeviceView device, TrayAnchor anchor);
     void Notify(BatteryNotification notification);
+    void PreviewCapsule(string label) { }
+    void ClearBatteryWarning(string deviceKey) { }
     void Exit();
     /// <summary>
     /// Python SettingsHost.busy_for_update (#631): true while Settings or another UI surface would be
