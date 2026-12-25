@@ -33,7 +33,8 @@ internal static class AudioLinkTestWire
     public static HidDeviceInfo Jabra(string path = "a", int pid = 0x24c7) => Info(0x0b0e, pid, path, 0xff00, 1);
     public static HidDeviceInfo Jbl(string path = "a") => Info(0x0ecb, 0x2088, path, 0xff13, 1, 5);
     public static byte[] AudezeBatteryPacket() => Packet(62, 6, 7, 0x80, 5, 0x5a, 3, 0, 0xd6, 0x0c);
-    public static byte[] AudezeBattery(byte level = 80) => Packet(62, 7, 5, 0x5d, 7, 0, 0xd6, 0x0c, 0, 0, level);
+    // A real-shaped 5D battery result: `07 <len 9> 80 05 5D 05 00 D6 0C 00 00 <percent>`.
+    public static byte[] AudezeBattery(byte level = 80) => Packet(62, 7, 9, 0x80, 5, 0x5d, 5, 0, 0xd6, 0x0c, 0, 0, level);
     public static byte[][] AudezeFullPackets() => new byte[][]
     {
         [6,8,128,5,90,4,0,1,9,32],[6,8,128,5,90,4,0,1,9,37],[6,7,128,5,90,3,0,7,28],[6,8,128,5,90,4,0,1,9,40],
