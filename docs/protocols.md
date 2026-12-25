@@ -4009,6 +4009,20 @@ LADM v2.0.1.1 UI side-by-side at 83% charging).
   byte 9 = 1 or 2 for charging. A `ff` command byte means the keyboard sleeps.
   Source: BatteryHub `src/drivers/atk_bitmouse.cpp`, `atk_mercury.cpp`,
   `atk_keyboard.cpp`.
+- **A98 Pro receiver, `373b:1152`.** Interface 3, usage `ff60:0061`, 33-byte
+  output report `00 02 96 24 00 ..`; the reply is `02 96 24 <percent> <state>`,
+  where state 0 = on battery. A level of 0 (an echoed request) or above 100 is
+  refused. An idle keyboard answered after up to 0.96 s here, so the read waits
+  2 s. A silent receiver keeps the last level greyed as asleep for up to
+  30 minutes. Request, reply and level come from an owner's USB capture of ATK
+  HUB and its replay on the same receiver id, in
+  [ferloom/Wireless-Device-Battery-Monitor #581](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/581)
+  (`02 96 24 4f` = 79 %). The charging byte comes from MoFeng2223/BrimDeck
+  `src/BrimDeck.Core/Brands/AtkOfficial.cs` @5b2deaef (Apache-2.0, facts only)
+  and was checked on hardware here: it was set with the cable connected and 0
+  again without it. The level is read on hardware too (`02 96 24 5f 00` = 95 %). The `373B:1151` id of the
+  [SONiX table](#sonix-keyboard-dongles) is a different USB id with its own
+  request and is unchanged.
 
 ### Keychron additions
 

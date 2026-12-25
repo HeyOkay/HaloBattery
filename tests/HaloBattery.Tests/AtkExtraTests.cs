@@ -172,4 +172,88 @@ public sealed class AtkExtraTests
         Assert.Empty(await provider.PollAsync());
         Assert.Equal(new[] { "[ATK Nano] query: gone", "[ATK Mercury] mailbox did not answer", "[ATK Z87] query: gone" }, provider.Diagnostics);
     }
+
+    // ATK A98 Pro receiver 373B:1152. Real replies: 4F = 79 % (ferloom/Wireless-Device-Battery-Monitor
+    // #581) and 5F = 95 % (read on hardware for this change).
+    private static byte[] A98ProReply(int level, int charging = 0) { var r = new byte[32]; r[0] = 0x02; r[1] = 0x96; r[2] = 0x24; r[3] = (byte)level; r[4] = (byte)charging; return r; }
+    private static HaloBattery.Core.Transport.HidDeviceInfo A98ProInfo(string path = "a98", int iface = 3, ushort page = 0xff60, ushort pid = AtkExtraProvider.A98ProProductId) =>
+        Info(0x373b, pid, path, page, 0x0061, iface, "ATK A98 Pro");
+
+    [Fact]
+    public void A98ProLevelAndCharging()
+    {
+        Assert.Equal((79, false), AtkExtraProvider.ParseA98Pro(A98ProReply(0x4f)));
+        Assert.Equal((95, false), AtkExtraProvider.ParseA98Pro(A98ProReply(0x5f)));
+        Assert.Equal((95, true), AtkExtraProvider.ParseA98Pro([0x00, .. A98ProReply(0x5f, 1)]));
+        Assert.Equal((1, false), AtkExtraProvider.ParseA98Pro(A98ProReply(1)));
+        Assert.Equal((100, true), AtkExtraProvider.ParseA98Pro(A98ProReply(100, 2)));
+    }
+
+    [Fact]
+    public void A98ProRefusesEchoOutOfRangeShortAndForeignReports()
+    {
+        Assert.Null(AtkExtraProvider.ParseA98Pro(AtkExtraProvider.MakeA98ProRequest()));   // an echo has level 0
+        Assert.Null(AtkExtraProvider.ParseA98Pro(A98ProReply(101)));
+        Assert.Null(AtkExtraProvider.ParseA98Pro(A98ProReply(0xff)));
+        Assert.Null(AtkExtraProvider.ParseA98Pro([0x02, 0x96, 0x24, 50]));
+        Assert.Null(AtkExtraProvider.ParseA98Pro([0x02, 0x96, 0x25, 50, 0]));
+        Assert.Null(AtkExtraProvider.ParseA98Pro([]));
+    }
+
+    [Fact]
+    public async Task A98ProReadsItsRawCollectionOnly()
+    {
+        var t = new BhPortTransport(A98ProInfo("tail", 4, 0xff59), A98ProInfo("other", 1), A98ProInfo("cable", pid: 0x1151), A98ProInfo());
+        var dev = t.Device("a98", [[0x02, 0x01, 0, 0, 0], A98ProReply(0x5f)]);
+        var s = Assert.Single(await new AtkExtraProvider(t, t.Clock, t.Clock.Monotonic, nativeWriteErrorsAsNegative: false).PollAsync());
+        Assert.Equal(("atk:a98pro:1152", "ATK A98 Pro", 95, false, true, true, "keyboard"), (s.Key, s.Name, s.Level!.Value, s.Charging, s.ChargingKnown, s.Online, s.Kind));
+        Assert.Equal(new[] { "a98" }, t.Opened);
+        Assert.Equal(new byte[] { 0x00, 0x02, 0x96, 0x24 }.Concat(new byte[29]), Assert.Single(dev.Writes));
+        Assert.True(dev.Disposed);
+    }
+
+    [Fact]
+    public async Task A98ProWaitsForTheSlowReplyOfAnIdleKeyboard()
+    {
+        var t = new BhPortTransport(A98ProInfo());
+        t.Device("a98", [.. Enumerable.Repeat(Array.Empty<byte>(), 10), [0x02, 0x96, 0x46, 0, 0], A98ProReply(0x5f)]);
+        // Each read takes 0.1 s, so the reply arrives after about 1 s, as measured.
+        var s = Assert.Single(await new AtkExtraProvider(t, t.Clock, () => t.Clock.Now += 0.1).PollAsync());
+        Assert.Equal((95, true, false), (s.Level!.Value, s.Online, s.Asleep));
+    }
+
+    [Fact]
+    public async Task A98ProSilenceKeepsTheLevelGreyedForThirtyMinutes()
+    {
+        var t = new BhPortTransport(A98ProInfo());
+        t.Device("a98", [A98ProReply(40, 1)]);
+        var provider = new AtkExtraProvider(t, t.Clock, t.Clock.Monotonic);
+        Assert.True(Assert.Single(await provider.PollAsync()).Charging);
+        var asleep = Assert.Single(await provider.PollAsync());
+        Assert.Equal((40, false, false, false, true), (asleep.Level!.Value, asleep.Online, asleep.Charging, asleep.ChargingKnown, asleep.Asleep));
+        t.Clock.Now += AtkExtraProvider.A98ProAsleepKeepSeconds;
+        Assert.Empty(await provider.PollAsync());
+    }
+
+    [Fact]
+    public async Task A98ProHeldLevelIsDroppedWithItsReceiver()
+    {
+        var t = new BhPortTransport(A98ProInfo());
+        t.Device("a98", [A98ProReply(40)]); t.Device("second");
+        var provider = new AtkExtraProvider(t, t.Clock, t.Clock.Monotonic);
+        Assert.Single(await provider.PollAsync());
+        t.Infos.Clear(); t.Infos.Add(A98ProInfo("second"));
+        Assert.Empty(await provider.PollAsync());      // another receiver, silent
+        t.Infos.Clear(); t.Infos.Add(A98ProInfo());
+        Assert.Empty(await provider.PollAsync());      // the first one again: nothing was held
+    }
+
+    [Fact]
+    public async Task A98ProOpenFailureGivesNoStatus()
+    {
+        var t = new BhPortTransport(A98ProInfo()) { OpenFailure = new IOException("gone") };
+        var provider = new AtkExtraProvider(t, t.Clock, t.Clock.Monotonic);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(new[] { "[ATK A98 Pro] query: gone" }, provider.Diagnostics);
+    }
 }
