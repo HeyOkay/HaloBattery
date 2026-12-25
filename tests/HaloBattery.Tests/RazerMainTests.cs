@@ -11,6 +11,40 @@ namespace HaloBattery.Tests;
 public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     [Theory]
+    [InlineData("00 00")]
+    [InlineData("ff ff")]
+    public async Task BarracudaRejectsOfflineAndInvalidVoltage(string voltage)
+    {
+        var fixture = new Fixture { Features = new([OldFrame($"ff 0f 05 fe 12 04 1f 08 05 03 05 01 {voltage} 32")]),
+            Entries = [Entry(0x0536, "link", "Hid Interface", 3, 0xffc0, 1), Entry(0x0536, "rx", "Hid Interface", 3, 0xff00, 1)] };
+        using var provider = new RazerProvider(fixture, fixture.Clock);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(1, fixture.Opens);
+        Assert.Empty(fixture.Writes);
+    }
+    [Theory]
+    [InlineData("01 0e 40", 27)]
+    [InlineData("01 0e 30", 25)]
+    [InlineData("01 0e 20", 22)]
+    [InlineData("01 0e 18", 21)]
+    [InlineData("01 0e 10", 20)]
+    [InlineData("01 0c f8", 0)]
+    [InlineData("06 0f f0", 100)]
+    [InlineData("09 0f 3c", 70)]
+    public async Task BarracudaReceiverReadsOnlyTheVerifiedFeatureCollection(string sample, int expected)
+    {
+        var fixture = new Fixture { Features = new([OldFrame($"ff 0f 05 fe 12 04 1f 08 05 03 05 {sample} 32")]),
+            Entries = [Entry(0x0536, "link", "Hid Interface", 3, 0xffc0, 1), Entry(0x0536, "rx", "Hid Interface", 3, 0xff00, 1)] };
+        using var provider = new RazerProvider(fixture, fixture.Clock);
+        var battery = Assert.Single(await provider.PollAsync());
+        Assert.Equal(expected, battery.Level);
+        Assert.True(battery.IsCoarseReading);
+        Assert.Equal(sample.StartsWith("09", StringComparison.Ordinal), battery.Charging);
+        Assert.Equal("headset", battery.Kind);
+        Assert.Empty(fixture.Writes);
+        Assert.Equal(1, fixture.Opens);
+    }
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task AllMainObservationsReplayWithNoUnlistedPendingOrExpectedDrivenState(bool reverse)
@@ -132,6 +166,7 @@ public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
     }
     [Theory]
     [InlineData(0x0550)]
+    [InlineData(0x0535)]
     [InlineData(0x0536)]
     [InlineData(0x0552)]
     [InlineData(0x053a)]

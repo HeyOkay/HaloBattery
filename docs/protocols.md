@@ -3131,6 +3131,23 @@ distinguish a changed link bit from missing replies. The existing Synapse-based
 on-battery interpretation for connected readings is retained; no charging flag
 or charging-case battery reading is inferred from this observation.
 
+### Razer Barracuda X (2021)
+
+Unplugging the charging cable removed `1532:0535` while `1532:0536` continued
+playing wireless audio. On interface 3 the FFC0:0001 collection sent
+`64 03` on power-off and `64 01` on reconnect. Require this collection
+and exactly one FF00:0001 collection on that interface. Only the latter
+receives the existing BlackShark 2020 Avnera feature request (report FF).
+
+Source: [Battery Hub #326](https://github.com/battery-hub/battery-hub/issues/326),
+Battery Hub 2.1.2 `src/main/hid/drivers/table.js` (0536 entry and LI_ION)
+and `exchange.js` (fromVoltage), verified against local Windows HID replies.
+The reply prefix was `ff 0f 05 fe 12 04 1f 08 05 03 05 01 0e 40 32`.
+Byte 14 stayed at 50 while bytes 12-13 fell from 3648 to 3608 mV.
+Interpolate the voltage curve and mark the result approximate (27% to 21%).
+Zero voltage means offline. Charging (09) and full (06) follow the reference
+and have only been tested with simulated frames.
+
 ### Razer Barracuda X (2022) (2.4 GHz)
 
 **Connection:** 2.4 GHz dongle (1532:0552, "Razer Barracuda X 2.4", Macronix bridge)
