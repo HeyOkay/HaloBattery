@@ -10,7 +10,7 @@ internal sealed record UiChildLaunchReceipt(string Executable, int ParentProcess
     uint StartupFlags, uint CreationFlags, bool KillOnJobClose, bool IsProcessInJob);
 
 /// <summary>Suspended self-launch, assigned to a parent-owned kill-on-close job before child code executes.</summary>
-internal sealed class UiChildProcess : IDisposable
+internal sealed class UiChildProcess : IUiStartingChild
 {
     internal const uint StartupFlags = 0x00000080; // STARTF_FORCEOFFFEEDBACK
     internal const uint CreationFlags = 0x08000004; // CREATE_NO_WINDOW | CREATE_SUSPENDED
@@ -86,6 +86,12 @@ internal sealed class UiChildProcess : IDisposable
     internal static string CommandLine(string executable, IReadOnlyList<string> arguments) =>
         string.Join(" ", new[] { QuoteArgument(executable) }.Concat(arguments.Select(QuoteArgument)));
 
+    /// <summary>Closes the kill-on-close job: the child and anything it started end now. The
+    /// Process object stays usable so the caller can still observe the exit code.</summary>
+    public void Terminate() => job.Dispose();
+    public int? RunningProcessId { get { try { return Process.HasExited ? null : Process.Id; } catch (InvalidOperationException) { return null; } } }
+    public int ExitCode => Process.ExitCode;
+    public Task WaitForExitAsync(CancellationToken cancel) => Process.WaitForExitAsync(cancel);
     public void Dispose() { Process.Dispose(); job.Dispose(); }
 
     [StructLayout(LayoutKind.Sequential)]
