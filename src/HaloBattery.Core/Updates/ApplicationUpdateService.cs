@@ -220,6 +220,11 @@ public sealed class ApplicationUpdateService : IDisposable
             // Python start_update(automatic=True): due, then ready (no full-screen app, Settings not busy),
             // then can_install. A busy presentation simply defers to the next 30 s poll, without a block.
             if(automatic && !await AutomaticReadyAsync(static ()=>true,token).ConfigureAwait(false))return false;
+            // Startup cleanup may have left a journal whose helper was still running then. Cleanup is safe to
+            // repeat, and it must run before the first eligibility check: that check refuses while a journal
+            // exists, and would record a permanent automatic failure or open the release page instead.
+            if(File.Exists(Path.Combine(context.ApplicationDirectory,WindowsUpdateInstaller.JournalName)))
+                await installer.CleanupCompletedAsync(context,token).ConfigureAwait(false);
             var eligible=installer.GetEligibility(context);
             if(!eligible.Allowed)
             {

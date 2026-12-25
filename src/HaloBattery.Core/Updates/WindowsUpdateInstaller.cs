@@ -13,15 +13,18 @@ namespace HaloBattery.Core.Updates;
 public sealed class WindowsUpdateInstaller : IUpdateInstaller
 {
     public const string JournalName=".halobattery-update.json";
+    internal const string HelperIdentityName="runner.pid";
     private readonly Func<UpdateCleanupResult,CancellationToken,Task<bool>>? commitCleanup;
     private readonly IInstalledVersionRegistry installedVersions;
     private readonly Func<string?> runningExecutable;
     private readonly UpdateProcessSecurity security;
+    private readonly Func<int,long,bool?> helperAlive;
     public WindowsUpdateInstaller(Func<UpdateCleanupResult,CancellationToken,Task<bool>>? commitCleanup=null)
         : this(commitCleanup,new WindowsInstalledVersionRegistry(),()=>Environment.ProcessPath) { }
     internal WindowsUpdateInstaller(Func<UpdateCleanupResult,CancellationToken,Task<bool>>? commitCleanup,
-        IInstalledVersionRegistry installedVersions,Func<string?> runningExecutable,UpdateProcessSecurity? security=null)
-    { this.commitCleanup=commitCleanup;this.installedVersions=installedVersions;this.runningExecutable=runningExecutable;this.security=security??UpdateProcessSecurity.Current; }
+        IInstalledVersionRegistry installedVersions,Func<string?> runningExecutable,UpdateProcessSecurity? security=null,
+        Func<int,long,bool?>? helperAlive=null)
+    { this.commitCleanup=commitCleanup;this.installedVersions=installedVersions;this.runningExecutable=runningExecutable;this.security=security??UpdateProcessSecurity.Current;this.helperAlive=helperAlive??ProcessAlive; }
     private static string Canonical(string value)=>UpdateCommandLine.NormalizePath(value);
     private static string DirectoryPrefix(string value)=>Path.EndsInDirectorySeparator(value)?value:value+Path.DirectorySeparatorChar;
     // Owned NativeAOT publish layout, not arbitrary files placed next to the executable.
@@ -113,28 +116,106 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
         string shell=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe");
         var start=new ProcessStartInfo(shell){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,WorkingDirectory=attempt};
         foreach(string value in new[]{"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",scriptPath,"-Manifest",manifestPath})start.ArgumentList.Add(value);
-        Process launchedRunner;
-        try { launchedRunner=Process.Start(start)??throw new IOException("Could not start the trusted update helper."); }
-        catch { if(File.Exists(journal)&&File.ReadAllBytes(journal).AsSpan().SequenceEqual(manifest))File.Delete(journal);throw; }
-        using var runner=launchedRunner;
+        using var runner=StartHelper(start,attempt,identity,journal,manifest);
+        return await AwaitHandoffAsync(()=>runner.HasExited,ready,cancel,identity,journal,manifest,TimeSpan.FromSeconds(15),cancellationToken).ConfigureAwait(false);
+    }
+    /// <summary>Starts the helper and records its process identity beside the manifest, which is what
+    /// startup recovery later reads. A helper that could not be started leaves no journal behind.</summary>
+    internal static Process StartHelper(ProcessStartInfo start,string attempt,string identity,string journal,byte[] manifest,
+        Func<ProcessStartInfo,Process?>? launch=null)
+    {
+        Process helper;
+        try { helper=(launch??(info=>Process.Start(info)))(start)??throw new IOException("Could not start the trusted update helper."); }
+        catch { RemoveUnstartedJournal(journal,manifest);throw; }
+        WriteHelperIdentity(attempt,identity,helper);
+        return helper;
+    }
+    /// <summary>Waits for the helper to signal ready. On any failure the cancel request is written; a
+    /// helper that has already exited without signalling ready never reached a mutation, so its journal
+    /// is removed at once while it is still the exact manifest this application wrote. A helper that is
+    /// still running (timeout, caller cancellation) keeps its journal: only it may finish or fail it.</summary>
+    internal static async Task<bool> AwaitHandoffAsync(Func<bool> helperExited,string ready,string cancel,string identity,
+        string journal,byte[] manifest,TimeSpan timeout,CancellationToken cancellationToken)
+    {
+        bool exitedBeforeHandoff=false;
         try
         {
             var deadline=Stopwatch.StartNew();
-            while(deadline.Elapsed<TimeSpan.FromSeconds(15))
+            while(deadline.Elapsed<timeout)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if(File.Exists(ready)&&File.ReadAllText(ready).Trim()==identity)return true;
-                if(runner.HasExited)throw new IOException("Update helper failed before handoff; application remains running.");
+                if(helperExited()){exitedBeforeHandoff=true;throw new IOException("Update helper failed before handoff; application remains running.");}
                 await Task.Delay(50,cancellationToken).ConfigureAwait(false);
             }
             throw new IOException("Update helper startup timed out; application remains running.");
         }
         catch
         {
-            // Helper owns only this transaction. It observes cancellation before EVERY mutation and never kills the application.
-            File.WriteAllText(cancel,identity,new UTF8Encoding(false));throw;
+            // The removal must not depend on the cancel write: the attempt folder may be gone or read-only.
+            try
+            {
+                // Helper owns only this transaction. It observes cancellation before EVERY mutation and never kills the application.
+                File.WriteAllText(cancel,identity,new UTF8Encoding(false));
+            }
+            finally
+            {
+                // If the helper could not record a terminal state either (a script policy stopped it before it
+                // parsed the manifest), the journal left behind blocks every later update as "recovery is pending".
+                if(exitedBeforeHandoff)RemoveUnstartedJournal(journal,manifest);
+            }
+            throw;
         }
     }
+    internal static void RemoveUnstartedJournal(string journal,byte[] manifest)
+    {
+        try { if(File.Exists(journal)&&File.ReadAllBytes(journal).AsSpan().SequenceEqual(manifest))File.Delete(journal); }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException) { /* startup recovery handles it once the helper is known to have stopped */ }
+    }
+    // The helper's process identity, recorded by the application that started it. Startup recovery reads
+    // it to know whether that exact process still exists; a journal's age says nothing about that.
+    internal static void WriteHelperIdentity(string attempt,string identity,Process helper)
+    {
+        try { WriteHelperIdentity(attempt,identity,helper.Id,helper.StartTime.ToUniversalTime().Ticks); }
+        catch(Exception error) when(error is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { /* recovery then relies on runner.ready alone */ }
+    }
+    internal static void WriteHelperIdentity(string attempt,string identity,int processId,long startTicks)
+    {
+        try { File.WriteAllText(Path.Combine(attempt,HelperIdentityName),new JsonObject{["id"]=identity,["processId"]=processId,["startTicks"]=startTicks}.ToJsonString(),new UTF8Encoding(false)); }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException) { }
+    }
+    /// <summary>True: the recorded helper process no longer exists. False: it is still running.
+    /// Null: there is no usable record for this transaction, or its process cannot be inspected.</summary>
+    internal static bool? HelperStopped(string attempt,string identity,Func<int,long,bool?> alive)
+    {
+        try
+        {
+            string path=Path.Combine(attempt,HelperIdentityName);
+            if(!File.Exists(path)||new FileInfo(path).Length>4096)return null;
+            UpdatePathSafety.RequireNoReparse(path);
+            if(JsonNode.Parse(File.ReadAllText(path,Encoding.UTF8)) is not JsonObject record||record["id"]?.GetValue<string>()!=identity)return null;
+            return alive(record["processId"]!.GetValue<int>(),record["startTicks"]!.GetValue<long>()) is bool running?!running:null;
+        }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or FormatException or NullReferenceException or InvalidDataException) { return null; }
+    }
+    internal static bool? ProcessAlive(int processId,long startTicks)=>ProcessAlive(processId,startTicks,BootTicksUtc());
+    /// <summary>True only for the exact recorded process. Null when whatever holds the id cannot be
+    /// inspected and nothing else settles it.</summary>
+    internal static bool? ProcessAlive(int processId,long startTicks,long bootTicksUtc)
+    {
+        try { using var process=Process.GetProcessById(processId);return process.StartTime.ToUniversalTime().Ticks==startTicks&&!process.HasExited; }
+        catch(ArgumentException) { return false; } // No process has this id.
+        catch(InvalidOperationException) { return false; } // It exited while being inspected.
+        catch(System.ComponentModel.Win32Exception)
+        {
+            // The id now belongs to a process this user may not open. The helper is always started by this
+            // user and never elevated, so that is not the helper, but it is not proof by itself either. A
+            // helper recorded before this boot cannot be running (the power-loss case); otherwise the
+            // caller falls back to the ready rule, as if there were no record.
+            return startTicks<bootTicksUtc?false:null;
+        }
+    }
+    internal static long BootTicksUtc()=>DateTime.UtcNow.Ticks-TimeSpan.FromMilliseconds(Environment.TickCount64).Ticks;
     public async Task CleanupCompletedAsync(UpdateRuntimeContext context,CancellationToken cancellationToken)
     {
         if(security.IsElevated)return; // Retain recovery evidence for the next normal launch.
@@ -154,7 +235,11 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
             }
             string Read(string key)=>record[key]?.GetValue<string>()??"";
             string state=Read("state");
-            if(state is not ("installed" or "rolled_back" or "failed"))return;
+            // Only the helper moves a journal out of "pending". One that died first (killed, power loss, a
+            // script policy) used to leave it there for good, and eligibility then refused every update.
+            bool abandonedPending=state=="pending";
+            if(state is not ("installed" or "rolled_back" or "failed" or "pending"))return;
+            if(abandonedPending&&(Read("id").Length!=32||!Read("id").All(char.IsAsciiHexDigitLower)))return;
             if(!Read("appDirectory").Equals(app,StringComparison.OrdinalIgnoreCase)||!Read("executable").Equals(context.ExecutablePath,StringComparison.OrdinalIgnoreCase))return;
             string expected=Read(state=="installed"?"newExeSha256":"oldExeSha256");
             if(!UpdatePackageClient.ValidDigest(expected)||!Hash(context.ExecutablePath).Equals(expected,StringComparison.OrdinalIgnoreCase))return;
@@ -163,6 +248,26 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
             string attempt=Canonical(Read("attemptDirectory")),staging=Canonical(context.StagingDirectory);
             if(!attempt.StartsWith(DirectoryPrefix(staging),StringComparison.OrdinalIgnoreCase)||!Path.GetFileName(attempt).StartsWith("attempt-",StringComparison.Ordinal))return;
             UpdatePathSafety.RequireNoReparse(backup);UpdatePathSafety.RequireNoReparse(attempt);
+            if(abandonedPending)
+            {
+                // Recovery may read the targets and delete backups only once the helper can no longer change
+                // them. The cancel file is a request, not an acknowledgement, so it is never the evidence:
+                // - its recorded process no longer exists: it has stopped;
+                // - no record, and no runner.ready after the cancel request: the runner writes ready before
+                //   its first mutation and checks cancel again after writing it, so it cannot reach a move;
+                // - otherwise it may be mid-swap or rolling back: leave journal, backups and staging alone.
+                if(Directory.Exists(attempt))File.WriteAllText(Path.Combine(attempt,"runner.cancel"),Read("id"),new UTF8Encoding(false));
+                bool? stopped=HelperStopped(attempt,Read("id"),helperAlive);
+                if(stopped==false)return;
+                if(stopped is null)
+                {
+                    string ready=Path.Combine(attempt,"runner.ready");
+                    if(!Directory.Exists(attempt)||File.Exists(ready))return;
+                }
+                // Hold the transaction to the "failed" rule below: every target must still be the old file.
+                // A half-swapped installation fails that rule and stays blocked for manual recovery.
+                state="failed";
+            }
             if(record["files"] is not JsonArray files||files.Count>30000)return;
             var remove=new List<string>();
             foreach(var row in files.OfType<JsonObject>())
@@ -180,6 +285,14 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
                 }
                 if(File.Exists(old)){if(!existed||Hash(old)!=oldHash)return;remove.Add(old);}
                 if(File.Exists(source)){if(Hash(source)!=newHash)return;remove.Add(source);}
+                if(abandonedPending)
+                {
+                    // A helper that died during its copy leaves this partial file next to the target. Its name
+                    // carries the transaction id, only the runner creates it, and the runner's own rollback
+                    // deletes the same file.
+                    string partial=target+".halobattery-"+Read("id")+".tmp";
+                    if(File.Exists(partial)){UpdatePathSafety.RequireNoReparse(partial);remove.Add(partial);}
+                }
             }
             string script=Path.Combine(attempt,"runner.ps1"),zip=Path.Combine(attempt,"release.zip");
             if(File.Exists(script)){if(Hash(script)!=Read("scriptSha256"))return;remove.Add(script);}
