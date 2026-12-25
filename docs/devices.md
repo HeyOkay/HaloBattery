@@ -97,7 +97,6 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ATK A9 Mini+ / A9 Plus / F1 Ultimate 2.0 / X1 Pro Max (USB cable)](protocols.md#compx-mice-from-batterytray) | USB cable | Reported | Unverified | Each cable has its own icon. |
 | [ATK A9 SE](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Unverified |  |
 | [ATK A9 Ultimate](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
-| [ATK A9 Ultra Max 2.0](protocols.md#compx-mice-from-batterytray) | 8K receiver | Reported | Unverified |  |
 | [ATK and VXE NearLink mice (USB cable)](protocols.md#atk-and-vxe-nearlink-bitmouse-ids-openmouse) | USB cable | Reported | Unverified | Ported from OpenMouse; model list in the protocols section |
 | [ATK and VXE NearLink receivers (8K / NANO / TOWER)](protocols.md#atk-and-vxe-nearlink-bitmouse-ids-openmouse) | 8K or NANO receiver | Reported | Unverified | Ported from OpenMouse; shared by several mice, so the name stays neutral |
 | [ATK F1 V3 LEVIATAN+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Verified | Receiver and cable confirmed. Charging shown on both. |
@@ -105,6 +104,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ATK Fire X 8K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver | Reported | Unverified |  |
 | [ATK HUB catalog mice (CompX channel)](protocols.md#atk-hub-catalog-mice-on-the-compx-frame-openmouse) | USB cable or receiver | Reported | Unverified | Ported from OpenMouse; model list in the protocols section |
 | [ATK MAD R+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Verified |  |
+| [ATK mouse (8K NANO dongle)](protocols.md#compx-mice-from-batterytray) | 8K NANO dongle; USB cable | Reported | Verified | Confirmed with an ATK V1 X2, on the dongle and on a PC cable. A wall charger shows no charging. |
 | [ATK NK 8K NANO (A9 Pro Max 3.0 NK)](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 8K receiver | Reported | Verified |  |
 | [ATK NK NANO Nearlink](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 2.4 GHz receiver | Reported | Verified |  |
 | [ATK X1 Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 1K receiver | Reported | Verified |  |
