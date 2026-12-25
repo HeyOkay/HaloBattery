@@ -5472,6 +5472,13 @@ the OMNI receiver; they join the
 `Known` table with a percentage level (scale 1) and keep the OMNI name, so the
 mouse has one icon on either receiver. Untested in BatteryHub and Halo.
 
+**Harpe Ace Mini on its USB cable confirmed on hardware** (#915): `0b05:1b63` is the id the mouse
+shows on its cable (product 'ROG HARPE ACE MINI', interface 0, `ff01:0001`). The reply
+`12 07 00 00 60 01 14 80 10 01 00 01` was read as 96 %, charging, the same level as ASUS Gear
+Link. While charging the level rose from 79 % to 96 % in 1 % steps, the icon went away after
+the cable was unplugged and came back charging when it was plugged in again. The mouse's own
+2.4 GHz receiver and the other ids above are still untested in Halo.
+
 Four more mice take the same `00 12 07` query on the vendor collection of
 another interface, from qu1ncky/BatteryTray src/providers/devices/asus.rs @0d0cb99 (MIT)
 (facts only; its own sources are G-Helper and OpenRGB's detector tables):
