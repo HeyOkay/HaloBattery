@@ -5363,7 +5363,7 @@ variants have their own guarded readers.
 
 [`TurtleBeachProvider.Tables.cs`](../src/HaloBattery.Core/Providers/Vendors/TurtleBeachProvider.Tables.cs)
 keeps an explicit enabled allowlist: Stealth Pro II (`229B`, `229E`, Xbox
-`2285`), Stealth 700 Gen 3 (`2250`, `2251`, headset `2253`, PC transmitter
+`2285`, PC charging dock `2287`), Stealth 700 Gen 3 (`2250`, `2251`, headset `2253`, PC transmitter
 `2262`) and Atlas Air (`225E`), all under vendor `10F5`.
 
 The sourced `FF13:0001` control exchange uses 62-byte reports. Stealth Pro II
@@ -5375,6 +5375,16 @@ from [#211](https://github.com/HeyOkay/HaloBattery/issues/211), and the Xbox
 Pro II record in [#401](https://github.com/HeyOkay/HaloBattery/issues/401) /
 [PR #423](https://github.com/HeyOkay/HaloBattery/pull/423). The PC transmitter's
 same-collection evidence is recorded from BatteryHub's `turtlebeach.cpp`.
+
+The PC charging dock `2287` ("Stealth Pro II PC") is the "PC base, Charging
+Dock" of Swarm II's product catalogue, listed in
+[Turt's FINDINGS.md](https://github.com/shteeeb/Turt/blob/e74a5bf/FINDINGS.md)
+(GPL-3.0, facts only). Turt reads the same `GSI` keys 240 (level) and 250
+(charging) from it with the same report 6 / report 7 exchange on `FF13:0001`.
+On hardware this provider read 45 % and saw charging start and stop; with the
+headset off the dock sends only empty reports.
+Replies go to whichever program reads them first, so with Swarm II or Turt
+running Halo can see only empty reports, and Halo's reads can take theirs.
 
 Atlas Air's earlier [owner confirmation](https://github.com/HeyOkay/HaloBattery/issues/310#issuecomment-6741190943)
 covered level agreement, cable charging and updates after unplugging. This

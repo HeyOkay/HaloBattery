@@ -18,11 +18,11 @@ public sealed class TurtleBeachTests
         Assert.Empty(native.ReceivedCalls()); Assert.Empty(sessions.ReceivedCalls()); Assert.Equal(0, cache.NativeEnumerations); Assert.Equal(1, cache.AbsentSkips);
     }
     [Fact]
-    public void IdentityAllowlistsRemainNineKnownEightEnabledAndOnlyFourCoapTargets()
+    public void IdentityAllowlistsRemainTenKnownNineEnabledAndOnlyFourCoapTargets()
     {
         // 86c6c7b8 added the Stealth 700 Gen 3 PC transmitter 2262 to all three lists.
-        Assert.Equal(new ushort[] { 0x229b, 0x229e, 0x2285, 0x2250, 0x2251, 0x2253, 0x2262, 0x225e, 0x2232 }, TurtleBeachProvider.Known.Keys);
-        Assert.Equal(new ushort[] { 0x2250, 0x2251, 0x2253, 0x225e, 0x2262, 0x2285, 0x229b, 0x229e }, TurtleBeachProvider.EnabledPids.Order());
+        Assert.Equal(new ushort[] { 0x229b, 0x229e, 0x2285, 0x2287, 0x2250, 0x2251, 0x2253, 0x2262, 0x225e, 0x2232 }, TurtleBeachProvider.Known.Keys);
+        Assert.Equal(new ushort[] { 0x2250, 0x2251, 0x2253, 0x225e, 0x2262, 0x2285, 0x2287, 0x229b, 0x229e }, TurtleBeachProvider.EnabledPids.Order());
         Assert.Equal(new ushort[] { 0x2250, 0x2251, 0x2253, 0x2262 }, TurtleBeachProvider.CoapPids.Order());
         Assert.Equal(new ushort[] { 0x2232 }, TurtleBeachProvider.CoapFallbackPids);
         Assert.Equal(new ushort[] { 0x2232, 0x225e }, TurtleBeachProvider.DualPids.Order());
@@ -35,7 +35,7 @@ public sealed class TurtleBeachTests
         Assert.Empty(await p.PollAsync()); Assert.Empty(p.SnapshotLast()); Assert.Contains(p.Diagnostics, s => s.Contains("release hold", StringComparison.Ordinal)); f.Complete();
     }
     [Theory]
-    [InlineData(0x2286)] [InlineData(0x229c)] [InlineData(0xffff)]
+    [InlineData(0x2286)] [InlineData(0x2288)] [InlineData(0x2289)] [InlineData(0x229c)] [InlineData(0xffff)]
     public async Task UnknownNeighborIdsNeverReceiveRequests(int pid)
     { var f = new TurtleBeachTestFixture([Enum(Info(pid))]); Assert.Empty(await f.Provider().PollAsync()); f.Complete(); }
     [Theory]
@@ -137,6 +137,27 @@ public sealed class TurtleBeachTests
         var steps = new List<TurtleBeachTestStep> { Enum(cable, tx, xbox) }; SinfSilent(steps, xbox); SinfSuccess(steps, tx, 40, false); SinfSuccess(steps, cable, 80, true);
         var f = new TurtleBeachTestFixture(steps); var r = Assert.Single(await f.Provider().PollAsync());
         Assert.Equal("Turtle Beach Stealth Pro II Xbox", r.Name); Assert.Equal(40, r.Level); Assert.False(r.Charging); Assert.True(r.ChargingKnown); f.Complete();
+    }
+    [Theory]
+    [InlineData(0, false)] [InlineData(48, false)] [InlineData(100, true)]
+    public async Task PcChargingDockUsesTheStealthProIiExchangeAndIcon(int level, bool charging)
+    {
+        var dock = Info(0x2287, path: "dock"); var steps = new List<TurtleBeachTestStep> { Enum(Info(0x2287, path: "media", page: 0xc), dock) }; SinfSuccess(steps, dock, level, charging);
+        var f = new TurtleBeachTestFixture(steps); var r = Assert.Single(await f.Provider().PollAsync());
+        Assert.Equal((TurtleBeachProvider.FamilyKey, "Turtle Beach Stealth Pro II PC", (int?)level, charging, true, true), (r.Key, r.Name, r.Level, r.Charging, r.ChargingKnown, r.Online)); f.Complete();
+    }
+    [Fact]
+    public async Task PcChargingDockWithTheHeadsetOffKeepsTheLevelOffline()
+    {
+        var dock = Info(0x2287, path: "dock"); var steps = new List<TurtleBeachTestStep> { Enum(dock) }; SinfSuccess(steps, dock, 45, false); steps.Add(Enum(dock)); SinfSilent(steps, dock);
+        var f = new TurtleBeachTestFixture(steps); var p = f.Provider(); Assert.True(Assert.Single(await p.PollAsync()).Online);
+        var off = Assert.Single(await p.PollAsync()); Assert.Equal((45, false), (off.Level!.Value, off.Online)); f.Complete();
+    }
+    [Fact]
+    public async Task PcChargingDockWithoutARecordHasNoLevel()
+    {
+        var dock = Info(0x2287, path: "dock"); var steps = new List<TurtleBeachTestStep> { Enum(dock) }; SinfSilent(steps, dock);
+        var f = new TurtleBeachTestFixture(steps); var r = Assert.Single(await f.Provider().PollAsync()); Assert.Null(r.Level); Assert.False(r.ChargingKnown); f.Complete();
     }
     [Fact]
     public async Task PresentSilentKeepsLevelGreyBeforeThreeHundredSecondsButRemovalDoesNotClearCache()
