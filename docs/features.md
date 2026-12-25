@@ -198,7 +198,9 @@ Source runs open the release page instead. A built copy in a folder it cannot
 write to, or awaiting recovery, reports the problem in the app; its manual
 **Download** action opens the release page. From version 1.14.0 or older, update by
 hand: tray menu > **Exit**, then replace the folder; **Start with Windows** follows
-the new copy. If you used the old single-file `HaloBattery.exe`, delete it.
+the new copy. If you used the old single-file `HaloBattery.exe`, delete it before
+you start the new copy: the startup entry is moved only once the program it names
+is gone.
 
 Before replacing files, the updater saves `.halobattery-update.json` beside the
 executable. Startup removes only that transaction’s `.old` backups after it
@@ -222,7 +224,7 @@ Windows SmartScreen may warn about an unrecognized app on first launch, because 
 
 ## Portable mode
 
-To keep the settings, the log and the battery history next to the app instead of in `%APPDATA%\HaloBattery` (for a USB stick or a folder you sync), create an empty file named `portable.txt` in the app's folder, next to `HaloBattery.exe`, and restart the app. The folder must be writable: if it is not (e.g. inside `C:\Program Files`), the app keeps using `%APPDATA%\HaloBattery`. Settings are not moved over by themselves: copy `config.json` from `%APPDATA%\HaloBattery` to keep them. **Start with Windows** still adds an entry to the registry of the current user.
+To keep the settings, the log and the battery history next to the app instead of in `%APPDATA%\HaloBattery` (for a USB stick or a folder you sync), create an empty file named `portable.txt` in the app's folder, next to `HaloBattery.exe`, and restart the app. The folder must be writable: if it is not (e.g. inside `C:\Program Files`), the app keeps using `%APPDATA%\HaloBattery`. Settings are not moved over by themselves: copy `config.json` from `%APPDATA%\HaloBattery` to keep them. **Start with Windows** still adds an entry to the registry of the current user. If you move the folder, that entry is corrected the next time you start the app from its new place, once the old copy is gone. An entry that still names an existing copy is never changed.
 
 Setup shows the installation folder and remembers a previous custom location.
 Choose a folder writable by your Windows account; administrator permission is

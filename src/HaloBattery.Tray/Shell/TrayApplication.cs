@@ -304,9 +304,12 @@ public sealed partial class TrayApplication : IDisposable
             paths = paths with { DataDirectory = options.ProfileDirectory ?? Path.Combine(Path.GetTempPath(), "HaloBattery-Demo", Environment.ProcessId.ToString(CultureInfo.InvariantCulture)) };
         diagnosticsWriter = new(paths.DiagnosticsPath, paths.LogPath,
             options.TaskbarWidget && options.Demo ? new DemoInventory() : null);
-        profileConfigExisted = File.Exists(paths.ConfigPath);
         if (!options.Demo) Directory.CreateDirectory(paths.DataDirectory);
         configStore = new(paths.ConfigPath, () => !options.Demo && !disposed);
+        // halo_battery.pyw main(): the app used to be called "Battery Tray"; pick up its settings
+        // before the first Load writes defaults, which would block the copy for good.
+        if (TrayStartupRepair.MigrateSettings(paths, options.Demo, configStore) is { } migrated) LogInfo("startup " + migrated);
+        profileConfigExisted = File.Exists(paths.ConfigPath);
         config = options.Demo ? ConfigStore.CreateDefaults() : configStore.Load(initializeLanguage: true);
         // --demo-tray exercises individual notification icons even though
         // new user profiles now start with the taskbar widget.
@@ -336,6 +339,9 @@ public sealed partial class TrayApplication : IDisposable
         if (demoProvider is null) dayHistory.Load(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d);
         else demoProvider.SeedDayHistory(dayHistory, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d);
         autostart = new(new RegistryAutostartStore(), Environment.ProcessPath!, profileDirectory: options.ProfileDirectory);
+        // Retire the BatteryTray entry, else repoint an enabled entry whose program is gone (a moved
+        // portable folder). Written to halo_battery.log so Diagnostics can show why sign-in changed.
+        if (TrayStartupRepair.RepairAutostart(paths, options.Demo, autostart) is { } repaired) LogInfo("startup " + repaired);
         pixels = SupportedPixels(NativeTrayShell.TrayPixels());
         themeMonitor = new(mode => themeDetector.Detect(mode, NativeTrayShell.LightTaskbar()),
             mode => themeDetector.NeedsMonitoring(mode), () => Volatile.Read(ref lightTaskbar),
