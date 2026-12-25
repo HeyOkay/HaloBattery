@@ -153,6 +153,7 @@
     "preferences.icon_style": "Symbolstil",
     "preferences.interval": "Abfrageintervall",
     "preferences.keep_disconnected": "Getrennte Ger\u00e4te bis zum Neustart behalten",
+    "preferences.hide_disconnected": "Getrennte Ger\u00e4te ausblenden",
     "preferences.language": "Sprache",
     "preferences.low": "Warnung bei niedrigem Akkustand",
     "preferences.low_sound": "Ton bei der Warnung f\u00fcr niedrigen Akkustand",

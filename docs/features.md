@@ -124,7 +124,14 @@ back, while the ring fades, slides and scales through native Composition animati
   tray icon, choose its pictogram and controller logo, and set its own low-battery
   threshold (off, 5–30%, or the app default). Hidden devices can be shown again
   here. Windows Bluetooth discovery and keeping disconnected devices until restart
-  are also configured here. Controller logos include generic, Xbox, PlayStation and Nintendo Switch,
+  are also configured here. **Hide disconnected devices** (off by default) removes
+  the tray icon and widget row of a device that is off or asleep, also when its
+  receiver or dock stays plugged in, and brings them back with the device. It also
+  hides a device that shows "no link (off or asleep)": its reader found no battery
+  level, charging state or reason. That is not always a confirmed disconnect, so a
+  connected device can be hidden too. A device stays visible when its reader gives
+  a reason for the missing level, such as a PlayStation controller in basic
+  Bluetooth mode. Hidden devices are still monitored and listed here. Controller logos include generic, Xbox, PlayStation and Nintendo Switch,
   with optional brand colors. These choices do not change the device type in
   the status file. The device summary always uses a basic outline glyph for the
   detected device type, without a battery ring or tray artwork customizations.

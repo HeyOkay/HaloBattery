@@ -45,6 +45,7 @@ public sealed partial class ConfigStore
         "filled_icons",
         "quiet_fullscreen",
         "keep_disconnected",
+        "hide_disconnected",
         "status_file"
     ];
     private static readonly HashSet<string> Languages = [
@@ -113,6 +114,7 @@ public sealed partial class ConfigStore
         ["filled_icons"] = false,
         ["quiet_fullscreen"] = true,
         ["keep_disconnected"] = false,
+        ["hide_disconnected"] = false,
         ["status_file"] = false
     };
     public JsonObject Load(bool initializeLanguage = false, Func<string>? detectLanguage = null)

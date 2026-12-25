@@ -153,6 +153,7 @@
     "preferences.icon_style": "Style des ic\u00f4nes",
     "preferences.interval": "Intervalle d\u2019actualisation",
     "preferences.keep_disconnected": "Conserver les p\u00e9riph\u00e9riques d\u00e9connect\u00e9s jusqu\u2019au red\u00e9marrage",
+    "preferences.hide_disconnected": "Masquer les p\u00e9riph\u00e9riques d\u00e9connect\u00e9s",
     "preferences.language": "Langue",
     "preferences.low": "Alerte de batterie faible",
     "preferences.low_sound": "Son avec l\u2019alerte de batterie faible",
