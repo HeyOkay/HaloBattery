@@ -187,6 +187,10 @@ retry rather than repeatedly restarting. A later release can update normally.
 Local installation or settings-save failures also stop automatic retries for
 that version until a manual retry or a newer release. If the failure state cannot
 be saved, this block lasts only for the current session; restarting may retry.
+A copy that runs through a junction (such as a Scoop install's `current` folder)
+or whose temporary folder sits behind one is never installed automatically. That
+refusal is not saved as a block: the next update check (daily or manual) or the
+next start looks again, so a copy whose junction is gone updates as usual.
 After fixing folder permissions or repairing an installation with leftover
 update backups, use the manual update action to try again. If in-app installation
 is still unavailable, **Download** opens the release page for a setup repair.
