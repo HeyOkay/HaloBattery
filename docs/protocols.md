@@ -5782,8 +5782,13 @@ build 2 (`57821165`) in
 [this comment](https://github.com/HeyOkay/HaloBattery/issues/856#issuecomment-8040255273):
 the wired icon showed charging with a level close to Swarm II's. With the dongle
 plugged in at the same time both icons showed, both charging. Raw replies from that
-Diagnostics file: dongle `06 01 44 08 11 01 00 3c ..` and cable
-`06 00 44 08 11 01 00 3c ..`, each read as 60 %, charging (byte 6 `00`).
+Diagnostics file: link check op `04` `06 00 00 08 00 ..` (no data) and op `05`
+`06 00 00 08 09 (serial hidden) 01 00 00`, then dongle `06 01 44 08 11 01 00 3c ..`
+and cable `06 00 44 08 11 01 00 3c ..`, each read as 60 %, charging (byte 6 `00`).
+Their declared data lengths (`00`, `09`, `11`) cover every field the reader takes,
+so the declared-length check added after review still reads them the same way (a
+test replays them). That check and the 0 % rule below came after test build 2 and
+were not run on hardware; no near-empty reading has been seen yet.
 
 [`RoccatKoneXpAirProvider`](../src/HaloBattery.Core/Providers/Vendors/RoccatKoneXpAirProvider.cs)
 uses one feature report, id `06`, both to send (SET) and to read (GET):
@@ -5794,22 +5799,30 @@ uses one feature report, id `06`, both to send (SET) and to read (GET):
 - reply: `06 <target> <cmd> <status> <length> <data from byte 5>`. Status `00` is
   busy, `08` is an answer, anything else is an error. Like Swarm, Halo waits 90 ms
   before the SET and 90 ms before the GET.
+- the frame is always 30 bytes, and the dongle leaves older bytes behind the data
+  a reply declares. Halo reads a field only when it lies inside the declared
+  length (byte 4) and that length fits in the bytes that came back.
 
 **Link check.** Before the mouse answers through the dongle, Swarm reads the
 dongle's link state: target `00`, command `00`, op `04` and then op `05`. Halo
 asks each again while the status is `00` (busy), 50 ms apart, at most 20 times
-and for at most 3 s. An op-05 answer with status `08` and byte 13 = `01` means
-the mouse is linked; bytes 5-12 of that answer are the mouse's serial number, and
-Diagnostics print `(serial hidden)` instead. Without the link check the dongle
-answered status `0c` with no data to every request for the mouse. A mouse that is
-not linked gets nothing sent.
+and for at most 3 s. An op-05 answer with status `08`, at least 9 declared data
+bytes and byte 13 = `01` means the mouse is linked; bytes 5-12 of that answer are
+the mouse's serial number. Diagnostics print `(serial hidden)` for bytes 5-12 of
+both link-check answers, so a stale op-05 answer to op `04` can't print it. An
+op-`04` answer that declares more data than came back stops the check before op
+`05`. Without the link check the dongle answered status `0c` with no data to every
+request for the mouse. A mouse that is not linked gets nothing sent.
 
-**Battery.** Command `44`, read, target `01`. With status `08`, byte 6 is `00` on
-the cable / charging and `01` over the 2.4 GHz link, and byte 7 is the level in
-percent, which the firmware rounds to 10 % steps. Byte 6 above 1, a level of 0 or
-above 100, another command, another target or a reply shorter than 8 bytes is not
-a reading. konexp also names bytes 13-14 as a raw ADC value (probable); Halo does
-not use them.
+**Battery.** Command `44`, read, target `01`. With status `08` and at least 3
+declared data bytes, byte 6 is `00` on the cable / charging and `01` over the
+2.4 GHz link, and byte 7 is the level in percent, which the firmware rounds to
+10 % steps. Byte 6 above 1, a level above 100, another command, another target or
+fewer than 3 declared data bytes (or a declared length longer than the reply) is
+not a reading. A level of 0 is shown as 0 %: konexp's reading of the mouse firmware
+(probable) maps everything under 3100 mV to 0 % before the rounding, so 0 is the
+near-empty step, not a missing value. konexp also names bytes 13-14 as a raw ADC
+value (probable); Halo does not use them.
 
 **Never sent.** After the link check Swarm also writes command `4e`
 (`01 00 00 ff`, "software active") and `00 00 00 ff` when it closes. Halo does not
