@@ -15,12 +15,18 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// Target 1 is the mouse behind the dongle, target 0 the dongle itself; on the cable (2CB2, same
 /// collection) target 0 is the mouse, and no link check is needed. Status 00 is busy (the
 /// request is sent again, at most 20 times and within a monotonic deadline), 08 is an answer,
-/// anything else an error. Before the mouse answers through the dongle, the dongle's link check is
-/// read: target 0, command 00, op 04 and then op 05; an op-05 answer with status 08 and byte 13 = 01
-/// means the mouse is linked (bytes 5-12 are the mouse's serial number and are never printed).
+/// anything else an error. Byte 4 is the length of the data the reply carries: the frame is always
+/// 30 bytes and the dongle leaves older bytes behind it, so a field is only read when it lies inside
+/// that declared length and the declared length fits in the bytes that came back. Before the mouse
+/// answers through the dongle, the dongle's link check is read: target 0, command 00, op 04 and then
+/// op 05; an op-05 answer with status 08, at least 9 data bytes and byte 13 = 01 means the mouse is
+/// linked (bytes 5-12 are the mouse's serial number; Diagnostics never print bytes 5-12 of either
+/// link-check answer). The owner's op-04 answer carried no data (length 00), the op-05 one 9 bytes.
 /// Without that check the dongle answered status 0C with no data to every request for the mouse.
-/// The battery is command 44 to target 1: byte 6 is 0 on the cable / charging and 1 over the
-/// 2.4 GHz link, byte 7 the level in percent, which the firmware rounds to 10 % steps.
+/// The battery is command 44 to target 1, at least 3 data bytes: byte 6 is 0 on the cable / charging
+/// and 1 over the 2.4 GHz link, byte 7 the level in percent, which the firmware rounds to 10 % steps.
+/// A level of 0 is shown as 0 %: konexp's reading of the mouse firmware maps anything under 3100 mV
+/// to 0 % before the rounding, so it is the near-empty step, not a missing value.
 /// <para>Never sent: command 4E (Swarm's "software active" write after the link check), and no
 /// other command at all. Halo sends only the op-04/op-05 link-check reads to the dongle and the 44
 /// read to the mouse. The docking station 1E7D:2CB8 and the bootloader 2CB7 are never opened.</para>
@@ -86,25 +92,38 @@ public sealed class RoccatKoneXpAirProvider : IDeviceProvider
         return request;
     }
 
+    /// <summary>Data bytes (from byte 5) the op-05 link-state answer needs: the serial (5-12) and the state (13).</summary>
+    public const int LinkStateLength = 9;
+    /// <summary>Data bytes (from byte 5) the 44 answer needs: ack (5), link (6) and level (7).</summary>
+    public const int BatteryLength = 3;
+
     /// <summary>A reply that echoes the report id, target and command of the request (status at byte 3).</summary>
     public static bool IsReplyTo(ReadOnlySpan<byte> reply, byte target, byte cmd) =>
         reply.Length >= 5 && reply[0] == ReportId && reply[1] == target && reply[2] == cmd;
 
-    /// <summary>The op-05 link-check answer says the mouse is linked: status 08 and byte 13 = 01.</summary>
-    public static bool IsLinked(ReadOnlySpan<byte> reply) =>
-        IsReplyTo(reply, TargetDongle, CmdLink) && reply[3] == StatusOk && reply.Length > 13 && reply[13] == 0x01;
+    /// <summary>The reply's declared data length (byte 4) is at least <paramref name="needed"/> and fits in
+    /// the bytes that came back after the 5-byte header. Bytes past the declared length are leftovers.</summary>
+    public static bool Declares(ReadOnlySpan<byte> reply, int needed) =>
+        reply.Length >= 5 && reply[4] >= needed && 5 + reply[4] <= reply.Length;
 
-    /// <summary>A 44 answer from the mouse: byte 6 = 0 (cable / charging) or 1 (2.4 GHz), byte 7 = 1-100 %.
-    /// Anything else is not a reading. Target 1 behind the dongle, target 0 on the cable.</summary>
+    /// <summary>The op-05 link-check answer says the mouse is linked: status 08, at least 9 declared data
+    /// bytes, and byte 13 = 01.</summary>
+    public static bool IsLinked(ReadOnlySpan<byte> reply) =>
+        IsReplyTo(reply, TargetDongle, CmdLink) && reply[3] == StatusOk && Declares(reply, LinkStateLength) && reply[13] == 0x01;
+
+    /// <summary>A 44 answer from the mouse with at least 3 declared data bytes: byte 6 = 0 (cable / charging)
+    /// or 1 (2.4 GHz), byte 7 = 0-100 %. Anything else is not a reading. Target 1 behind the dongle,
+    /// target 0 on the cable.</summary>
     public static (int Level, bool Charging)? ParseBattery(ReadOnlySpan<byte> reply, byte target = TargetMouse)
     {
-        if (!IsReplyTo(reply, target, CmdBattery) || reply.Length < 8 || reply[3] != StatusOk) return null;
+        if (!IsReplyTo(reply, target, CmdBattery) || reply[3] != StatusOk || !Declares(reply, BatteryLength)) return null;
         byte link = reply[6]; int level = reply[7];
-        if (link > 1 || level is < 1 or > 100) return null;
+        if (link > 1 || level > 100) return null;
         return (level, link == 0);
     }
 
-    // The reply bytes for Diagnostics, at most 16; the op-05 answer's serial number (bytes 5-12) is hidden.
+    // The reply bytes for Diagnostics, at most 16; on both link-check answers bytes 5-12 (where op 05
+    // carries the mouse's serial number) are hidden, so a stale op-05 answer to op 04 can't print it.
     private static string Shown(byte[] reply, bool hideSerial)
     {
         if (reply.Length == 0) return "(empty)";
@@ -212,7 +231,8 @@ public sealed class RoccatKoneXpAirProvider : IDeviceProvider
             if (reply[3] == StatusRefused) { diagnostics.Add(linkCheck ? "  battery: status 0c: the dongle refused (not linked yet)" : "  battery: status 0c: refused"); return null; }
             if (ParseBattery(reply, target) is { } battery) return battery;
             diagnostics.Add(reply[3] != StatusOk ? $"  battery: status {reply[3]:x2}: error"
-                : reply.Length < 8 ? "  battery: reply too short" : $"  battery: rejected (link byte {reply[6]}, level {reply[7]})");
+                : !Declares(reply, BatteryLength) ? $"  battery: declares {reply[4]} data bytes, {reply.Length - 5} came back (needs 3): not a reading"
+                : $"  battery: rejected (link byte {reply[6]}, level {reply[7]})");
             return null;
         }
         catch (Exception e) when (BatteryHubHid.IsIo(e)) { diagnostics.Add("  query: " + e.Message); return null; }
@@ -222,12 +242,21 @@ public sealed class RoccatKoneXpAirProvider : IDeviceProvider
     // The read-only half of Swarm's open sequence on the dongle: op 04, then op 05.
     private async Task<bool> LinkCheck(IHidDevice device, CancellationToken token)
     {
-        var start = await Ask(device, TargetDongle, CmdLink, OpLinkStart, "link op 04", false, token).ConfigureAwait(false);
+        var start = await Ask(device, TargetDongle, CmdLink, OpLinkStart, "link op 04", true, token).ConfigureAwait(false);
         if (start is null || !IsReplyTo(start, TargetDongle, CmdLink)) { diagnostics.Add("  link check: no answer from the dongle"); return false; }
+        // Op 04 carries no data the reader uses (the owner's answer declared 00), but a declared length
+        // longer than the bytes that came back is a malformed frame: stop before op 05 and the mouse.
+        if (!Declares(start, 0)) { diagnostics.Add($"  link check: op 04 declares {start[4]} data bytes, {start.Length - 5} came back: malformed"); return false; }
         var state = await Ask(device, TargetDongle, CmdLink, OpLinkState, "link op 05", true, token).ConfigureAwait(false);
         if (state is null || !IsReplyTo(state, TargetDongle, CmdLink)) { diagnostics.Add("  link check: no answer from the dongle"); return false; }
         if (state[3] == StatusRefused) { diagnostics.Add("  link check: status 0c: the dongle refused (not linked yet)"); return false; }
-        if (!IsLinked(state)) { diagnostics.Add("  not linked: the mouse is off, asleep or out of range"); return false; }
+        if (!IsLinked(state))
+        {
+            diagnostics.Add(state[3] == StatusOk && !Declares(state, LinkStateLength)
+                ? $"  link check: op 05 declares {state[4]} data bytes, {state.Length - 5} came back (needs 9): malformed"
+                : "  not linked: the mouse is off, asleep or out of range");
+            return false;
+        }
         return true;
     }
 

@@ -241,10 +241,120 @@ public sealed class Device856RoccatKoneXpAirTests
         Assert.Equal("other-port-2cb6-if2-ff03-ff00", hid.Opened[^1]);
     }
 
+    // PR #939 review: byte 4 is the declared data length of a fixed 30-byte frame; bytes past it are the
+    // dongle's leftovers. The reviewer's frame: an op-05 answer that declares no data but still has a
+    // leftover 01 at byte 13 must not pass the link gate, and nothing may then go to the mouse.
+    [Theory]
+    [InlineData(0x00, 30, "op 05 declares 0 data bytes, 25 came back (needs 9): malformed")]
+    [InlineData(0x08, 30, "op 05 declares 8 data bytes, 25 came back (needs 9): malformed")]
+    [InlineData(0x0a, 14, "op 05 declares 10 data bytes, 9 came back (needs 9): malformed")]
+    public async Task ALinkStateAnswerWhoseDeclaredDataDoesNotCoverByteThirteenIsNotLinkedAndTheMouseIsNeverAsked(int declared, int length, string line)
+    {
+        var state = Frame([0x06, 0x00, 0x00, 0x08, (byte)declared, .. Serial, 0x01])[..length];
+        var device = new Device().On(0, 0, 4, LinkStart()).On(0, 0, 5, state).On(1, 0x44, 7, Battery(0x01, 80));
+        var (_, _, p) = Setup(device);
+        Assert.Empty(await p.PollAsync());
+        Assert.Equal(new[] { AskLinkStart, AskLinkState }.Select(b => Convert.ToHexString(b)), device.Sent.Select(b => Convert.ToHexString(b)));
+        Assert.Contains(p.Diagnostics, l => l.Contains(line, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void IsLinkedNeedsNineDeclaredDataBytesThatFitInTheReply()
+    {
+        Assert.True(RoccatKoneXpAirProvider.IsLinked(LinkState()));
+        Assert.True(RoccatKoneXpAirProvider.IsLinked(LinkState()[..14]));                          // 9 declared, exactly 9 came back
+        Assert.False(RoccatKoneXpAirProvider.IsLinked(Frame([0x06, 0x00, 0x00, 0x08, 0x00, .. Serial, 0x01])));   // the reviewer's frame
+        Assert.False(RoccatKoneXpAirProvider.IsLinked(Frame([0x06, 0x00, 0x00, 0x08, 0x08, .. Serial, 0x01])));   // byte 13 just outside
+        Assert.False(RoccatKoneXpAirProvider.IsLinked(Frame([0x06, 0x00, 0x00, 0x08, 0x0a, .. Serial, 0x01])[..14])); // declares more than came back
+        Assert.False(RoccatKoneXpAirProvider.IsLinked(Frame([0x06, 0x00, 0x00, 0x08, 0x09, .. Serial, 0x00])));   // linked byte 00
+    }
+
+    // The reviewer's battery frame: 06 01 44 08 00 01 01 50 declares no data, so the 80 behind it is a
+    // leftover. It is no fresh reading: the last real level stays greyed instead of a fresh 80 %.
+    [Fact]
+    public async Task ABatteryAnswerThatDeclaresNoDataIsNoFreshReadingAndKeepsTheLastLevelGreyed()
+    {
+        var device = Linked(Battery(0x01, 70)); var (_, _, p) = Setup(device);
+        Assert.Equal(70, Assert.Single(await p.PollAsync()).Level);
+        device.On(0, 0, 4, LinkStart()).On(0, 0, 5, LinkState()).On(1, 0x44, 7, Frame(0x06, 0x01, 0x44, 0x08, 0x00, 0x01, 0x01, 0x50));
+        var held = Assert.Single(await p.PollAsync());
+        Assert.Equal(((int?)70, false, true), (held.Level, held.Online, held.Asleep));
+        Assert.Contains(p.Diagnostics, l => l.Contains("battery: declares 0 data bytes, 25 came back (needs 3): not a reading", StringComparison.Ordinal));
+        Assert.Contains(p.Diagnostics, l => l.Contains("keeping 70 % greyed", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ParseBatteryNeedsThreeDeclaredDataBytesThatFitInTheReply()
+    {
+        Assert.Equal((80, false), RoccatKoneXpAirProvider.ParseBattery(Frame(0x06, 0x01, 0x44, 0x08, 0x03, 0x01, 0x01, 0x50)));
+        // a short GET that still holds the 3 bytes it declares is a reading
+        Assert.Equal((80, false), RoccatKoneXpAirProvider.ParseBattery(new byte[] { 0x06, 0x01, 0x44, 0x08, 0x03, 0x01, 0x01, 0x50 }));
+        Assert.Null(RoccatKoneXpAirProvider.ParseBattery(Frame(0x06, 0x01, 0x44, 0x08, 0x02, 0x01, 0x01, 0x50)));
+        Assert.Null(RoccatKoneXpAirProvider.ParseBattery(Frame(0x06, 0x01, 0x44, 0x08, 0x00, 0x01, 0x01, 0x50)));
+        Assert.Null(RoccatKoneXpAirProvider.ParseBattery(new byte[] { 0x06, 0x01, 0x44, 0x08, 0x11, 0x01, 0x01, 0x50 }));
+    }
+
+    // The owner's own replies from the #856 Diagnostics (test build 2, dongle and cable plugged in): the first
+    // 16 bytes as printed there, the rest zero. Their declared lengths (op 04: 00, op 05: 09, 44: 11) cover
+    // every field the reader takes, so the declared-length check keeps both readings at 60 %, charging.
+    private static readonly byte[] OwnerBatteryTail = [0x11, 0x01, 0x00, 0x3c, 0x00, 0x00, 0x00, 0x00, 0x14, 0x32, 0x50, 0x14];
+
+    [Fact]
+    public async Task TheOwnersRepliesStillReadSixtyPercentChargingOnTheDongleAndTheCable()
+    {
+        var device = new Device().On(0, 0, 4, Frame(0x06, 0x00, 0x00, 0x08, 0x00))
+            .On(0, 0, 5, Frame([0x06, 0x00, 0x00, 0x08, 0x09, .. Serial, 0x01, 0x00, 0x00]))
+            .On(1, 0x44, 7, Frame([0x06, 0x01, 0x44, 0x08, .. OwnerBatteryTail]));
+        var (hid, _, p) = Setup(device);
+        hid.Infos.AddRange(CableLayout());
+        hid.Devices[CableVendor] = new Device().On(0, 0x44, 7, Frame([0x06, 0x00, 0x44, 0x08, .. OwnerBatteryTail]));
+        var statuses = await p.PollAsync();
+        Assert.Equal(new[] { ("roccat:kone-xp-air", 60, true, true), ("roccat:kone-xp-air:cable", 60, true, true) },
+            statuses.Select(s => (s.Key, s.Level.GetValueOrDefault(), s.Charging, s.Online)));
+        Assert.Contains(p.Diagnostics, l => l.Contains("link op 04 #1: 06 00 00 08 00 (serial hidden) 00 00 00", StringComparison.Ordinal));
+        Assert.Contains(p.Diagnostics, l => l.Contains("link op 05 #1: 06 00 00 08 09 (serial hidden) 01 00 00", StringComparison.Ordinal));
+        Assert.Equal(2, p.Diagnostics.Count(l => l.Contains("battery #1: 06 0", StringComparison.Ordinal) && l.EndsWith("44 08 11 01 00 3c 00 00 00 00 14 32 50 14", StringComparison.Ordinal)));
+    }
+
+    // A stale or unexpected op-05-shaped answer (serial in bytes 5-12) to op 04: Diagnostics hide bytes 5-12 on
+    // both link-check answers, so the serial is never printed.
+    [Fact]
+    public async Task AnOpFiveShapedAnswerToOpFourNeverPrintsTheSerial()
+    {
+        var device = new Device().On(0, 0, 4, LinkState()).On(0, 0, 5, LinkState()).On(1, 0x44, 7, Battery(0x01, 80));
+        var (_, _, p) = Setup(device);
+        Assert.Equal(80, Assert.Single(await p.PollAsync()).Level);
+        Assert.Contains(p.Diagnostics, l => l.Contains("link op 04 #1: 06 00 00 08 09 (serial hidden) 01", StringComparison.Ordinal));
+        Assert.DoesNotContain(p.Diagnostics, l => l.Contains("53 45 52", StringComparison.Ordinal) || l.Contains("SERIAL", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AnOpFourAnswerThatDeclaresMoreDataThanCameBackStopsBeforeOpFive()
+    {
+        var device = new Device().On(0, 0, 4, Frame(0x06, 0x00, 0x00, 0x08, 0x1a)).On(0, 0, 5, LinkState()).On(1, 0x44, 7, Battery(0x01, 80));
+        var (_, _, p) = Setup(device);
+        Assert.Empty(await p.PollAsync());
+        Assert.Equal(new[] { Convert.ToHexString(AskLinkStart) }, device.Sent.Select(b => Convert.ToHexString(b)));
+        Assert.Contains(p.Diagnostics, l => l.Contains("link check: op 04 declares 26 data bytes, 25 came back: malformed", StringComparison.Ordinal));
+    }
+
+    // konexp (PROTOCOL-XP-AIR.md, battery section, from the mouse firmware): under 3100 mV the table gives 0 %,
+    // before the rounding to 10 % steps. A declared, well-formed 0 is the near-empty step: shown as 0 %.
+    [Fact]
+    public async Task ZeroPercentIsTheNearEmptyStepAndIsShownOnTheDongleAndTheCable()
+    {
+        Assert.Equal((0, false), RoccatKoneXpAirProvider.ParseBattery(Battery(0x01, 0)));
+        var (hid, _, p) = Setup(Linked(Battery(0x01, 0)));
+        hid.Infos.AddRange(CableLayout());
+        hid.Devices[CableVendor] = new Device().On(0, 0x44, 7, CableBattery(0x00, 0));
+        var statuses = await p.PollAsync();
+        Assert.Equal(new[] { ("roccat:kone-xp-air", (int?)0, false, true), ("roccat:kone-xp-air:cable", (int?)0, true, true) },
+            statuses.Select(s => (s.Key, s.Level, s.Charging, s.Online)));
+    }
+
     public static TheoryData<string, byte[]> Rejected => new()
     {
         { "level above 100", Battery(0x01, 101) },
-        { "level 0", Battery(0x01, 0) },
         { "link byte 2", Battery(0x02, 80) },
         { "status 01", Battery(0x01, 80, status: 0x01) },
         { "status 0a", Battery(0x01, 80, status: 0x0a) },
@@ -252,6 +362,9 @@ public sealed class Device856RoccatKoneXpAirTests
         { "wrong target", Frame(0x06, 0x00, 0x44, 0x08, 0x0f, 0x01, 0x01, 80) },
         { "short reply", Battery(0x01, 80)[..7] },
         { "empty reply", [] },
+        { "declares no data (reviewer's frame)", Frame(0x06, 0x01, 0x44, 0x08, 0x00, 0x01, 0x01, 0x50) },
+        { "declares 2 data bytes", Frame(0x06, 0x01, 0x44, 0x08, 0x02, 0x01, 0x01, 0x50) },
+        { "declares 17 data bytes, 3 came back", new byte[] { 0x06, 0x01, 0x44, 0x08, 0x11, 0x01, 0x01, 0x50 } },
     };
 
     [Theory]
@@ -361,7 +474,6 @@ public sealed class Device856RoccatKoneXpAirTests
     [Theory]
     [InlineData("refused", 0x00, 90, 0x0c, 0x00)]
     [InlineData("another target", 0x00, 90, 0x08, 0x01)]
-    [InlineData("level 0", 0x00, 0, 0x08, 0x00)]
     [InlineData("link byte 2", 0x02, 90, 0x08, 0x00)]
     public async Task ACableAnswerThatIsNotAReadingShowsNoIcon(string why, byte link, byte level, byte status, byte target)
     {
