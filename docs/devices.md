@@ -647,7 +647,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [SteelSeries Arctis Nova Pro Omni](protocols.md#steelseries-arctis-nova-pro-additions) | Wireless base station | Reported | Unverified |  |
 | [SteelSeries Arctis Nova Pro Wireless / X](protocols.md#steelseries-arctis-nova-pro-wireless-103812e0-103812e5-x) | Wireless base station | Reported | Unverified |  |
 | [Turtle Beach Atlas Air](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz receiver | Reported | Verified |  |
-| [Turtle Beach Stealth 600X Gen 3](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Unverified | One transmitter revision; the other one is not enabled yet. |
+| [Turtle Beach Stealth 600X Gen 3](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Verified | One transmitter revision; the other one is not enabled yet. Swarm II must be closed. |
 | [Turtle Beach Stealth 700 Gen 3](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Several transmitter variants; individual variants have differing evidence. |
 | [Turtle Beach Stealth Pro II](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Includes Xbox variant; not every transmitter individually verified. |
 | [VGN OMNISOUND](protocols.md#vgn-omnisound) | 2.4 GHz receiver | Not reported | Unverified |  |

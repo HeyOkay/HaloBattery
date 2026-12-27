@@ -5406,8 +5406,14 @@ not its raw report bytes, so the tests replay that text. That capture is for
 `b4062f7d` records Swarm II's device list putting `223C` (white Xbox) and `2232`
 (black Xbox) on the same `STEALTH_600` plugin, which is a lead only. The same file
 reads the 600 Gen 3 transmitters with a different request (Airoha `D6 0C`), also
-unconfirmed on hardware; Halo does not send it. `223C` is Unverified; charging is
-read from `250`.
+unconfirmed on hardware; Halo does not send it. Charging is read from `250`.
+
+**Confirmed on hardware:** test build 1 (`9bac69a3`) on the #935 reporter's
+`223C` showed the level and, with the cable in, charging. The Diagnostics show
+`GSI: 6 replies` and the record `"240":"97"`, `"250":"1"` (97 %, charging)
+([comment](https://github.com/HeyOkay/HaloBattery/issues/935#issuecomment-8061860533)).
+This worked with Swarm II fully closed, including its tray icon; reading while
+Swarm II runs was not tested. `2232` stays release-held.
 
 ## Ported BatteryHub 1.1.4 mouse readers
 

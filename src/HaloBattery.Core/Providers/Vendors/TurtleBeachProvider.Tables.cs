@@ -38,7 +38,7 @@ public sealed partial class TurtleBeachProvider
         // an owner captured from Swarm II reading the 2232 (krisgfx9/Wireless-Device-Battery-Monitor issue #243,
         // driver src/drivers/turtlebeach.cpp @c46ba832, GPL-3.0, facts only): no SInf, no RACE 0x9942 enable.
         // battery-hub/battery-hub src/main/hid/drivers/audeze.js @b4062f7d records Swarm II's device list putting
-        // 223C and 2232 on the same STEALTH_600 plugin (a lead only). Unverified on this transmitter.
+        // 223C and 2232 on the same STEALTH_600 plugin (a lead only). Level and charging confirmed on a 223C in #935.
         [0x223c] = "Turtle Beach Stealth 600X Gen 3",
     };
     public static IReadOnlySet<ushort> EnabledPids { get; } = new HashSet<ushort> { 0x229b, 0x229e, 0x2285, 0x2250, 0x2251, 0x2253, 0x2262, 0x225e, 0x223c };
