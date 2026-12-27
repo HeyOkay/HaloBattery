@@ -343,8 +343,9 @@ public sealed partial class PulsarProvider
         // plugged in or the one plugged in is a Revenger too (review on #809).
         [RevengerCable] = RevengerReceiver,
         // #544: the mouse behind the 11FE NANO dongle switches to its cable as 373B:12FF ("ATK X1 ULTRA MAX 2.0",
-        // an ATK HUB catalog id) and the dongle goes quiet (observed by the owner). CableReceiver() applies this only
-        // while an 11FE dongle is plugged in; a 12FF cable without one keeps its own icon. The cable is read like
+        // an ATK HUB catalog id) and the dongle goes quiet after a few seconds (observed by the owner). The cable is
+        // asked after the dongle and shows on its icon only on that observed handoff (NanoCableStep, review on #933),
+        // display only, with no alias; otherwise it keeps its own icon. The cable is read like
         // every ATK HUB catalog id (one 17-byte FF02:0002, normal interrupt write; OpenMouse measured that write on
         // the 1017 and 1115 cables) and is not in SetReportFallbackPids: only the #571 dongle family and the
         // LEVIATAN+ pair were measured needing or taking SET_REPORT, and its own 11FE dongle answers the normal write.
@@ -361,6 +362,9 @@ public sealed partial class PulsarProvider
     private const string NanoCable = "pulsar:373b12ff";
     private const string NanoDongle = "pulsar:373b11fe";
     private const ushort NanoDonglePid = 0x11fe;
+    /// <summary>#544 review: how long after the 12FF cable's first poll the NANO dongle may still answer and the cable
+    /// still count as that mouse. The owner saw the dongle answer for a few seconds after the cable went in.</summary>
+    private const double NanoOverlapSeconds = 20;
     /// <summary>#544: the 11FE dongle's icon name, also used while its 12FF cable reads on that icon.</summary>
     private const string NanoDongleName = "ATK mouse (8K NANO dongle)";
     /// <summary>Ids read only on their ff02:0002 control collection, with no fallback to another
