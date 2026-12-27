@@ -3565,8 +3565,11 @@ charging" in the tray tooltip and "80 %, Charging" in the flyout: charge byte 1
 with the raw level 80, so charge byte 1 = charging is confirmed on the MadMouse
 ([comment](https://github.com/HeyOkay/HaloBattery/issues/929#issuecomment-8116748331)).
 The full state (charge byte 2, shown as 100 % on the X23 Pro) has not been seen on
-a MadMouse, so for a receiver named Remotto MadMouse Halo keeps the raw level for
-charge byte 2 and leaves charging unknown; the X23 Pro keeps its 100 % mapping.
+a MadMouse, so for every receiver with the 136-byte feature collection Halo keeps
+the raw level for charge byte 2 and leaves charging unknown. This follows the
+report contract, not the product string: a 136-byte receiver with an empty, mixed
+or other product string is named EWEADN X23 Pro but is still decoded this way. The
+X23 Pro's 32-byte contract keeps its 100 % mapping.
 [DillanCidral/Joule#355](https://github.com/DillanCidral/Joule/issues/355) also
 groups the Ryunix Kojin MX10, Remotto MadMouse and SM809 Pro on this receiver.
 

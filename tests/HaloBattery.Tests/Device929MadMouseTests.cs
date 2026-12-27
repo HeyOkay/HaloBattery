@@ -38,8 +38,9 @@ public sealed class Device929MadMouseTests
 
     private static EweadnYdxProvider Provider(ReceiverPushTransport t) => new(t, t.Clock, monotonicSeconds: () => t.Clock.Milliseconds / 1000d);
 
-    // Charge byte 2 is not here: on the MadMouse it keeps the raw level with charging unknown
-    // (MadMouseChargeTwoKeepsTheRawLevelWithChargingUnknown).
+    // Charge byte 2 is not here: on a 136-byte receiver it keeps the raw level with charging
+    // unknown (MadMouseChargeTwoKeepsTheRawLevelWithChargingUnknown and
+    // Wide136ReceiverWithoutTheMadMouseNameKeepsTheRawLevelForChargeTwo).
     [Theory]
     [InlineData(0, 80, false)]
     [InlineData(1, 80, true)]
@@ -59,9 +60,15 @@ public sealed class Device929MadMouseTests
         t.Complete();
     }
 
-    private static async Task<(DeviceStatus Status, EweadnYdxProvider Provider)> PollMadMouse(byte[] status)
+    private static Task<(DeviceStatus Status, EweadnYdxProvider Provider)> PollMadMouse(byte[] status)
     {
         var (feature, input, all) = Reporter();
+        return PollWide(status, feature, input, all);
+    }
+
+    // The 136-byte trace (feature collection first) with any product strings.
+    private static async Task<(DeviceStatus Status, EweadnYdxProvider Provider)> PollWide(byte[] status, HidDeviceInfo feature, HidDeviceInfo input, HidDeviceInfo[] all)
+    {
         var s = new List<HidReplayStep> { Enum(0x04f3, all) };
         MadSetup(s, feature, input);
         s.Add(Read(32, 100, status, "i"));
@@ -111,6 +118,28 @@ public sealed class Device929MadMouseTests
         Assert.Equal(85, Assert.Single(p.SnapshotState().Last).Value.Level);
     }
 
+    // HeyOkay's review on PR #950 (inline 5067694174): the 136-byte contract is accepted
+    // whatever the product string says, so a receiver whose name falls back to EWEADN X23 Pro
+    // (empty, missing, other or mixed product string) must not turn raw 85 % + charge byte 2
+    // into 100 % either. Decoding follows the report contract; only the name falls back.
+    [Theory]
+    [InlineData("", "", 2, false, false)]
+    [InlineData(null, null, 2, false, false)]
+    [InlineData("Wireless Receiver", "Wireless Receiver", 2, false, false)]
+    [InlineData("MadMouse", "", 2, false, false)]
+    [InlineData("", "", 1, true, true)]
+    [InlineData("", "", 0, false, true)]
+    public async Task Wide136ReceiverWithoutTheMadMouseNameKeepsTheRawLevelForChargeTwo(string? featureProduct, string? inputProduct, byte charge, bool charging, bool known)
+    {
+        var feature = Mad(Ydx(collection: 4), featureProduct); var input = Mad(Ydx(collection: 6), inputProduct);
+        var (r, p) = await PollWide(YdxStatus(0x55, charge), feature, input, [feature, input]);
+        Assert.Equal(("EWEADN X23 Pro", (int?)85, charging, known, true), (r.Name, r.Level, r.Charging, r.ChargingKnown, r.Online));
+        Assert.Equal(85, Assert.Single(p.SnapshotState().Last).Value.Level);
+        Assert.Equal(Key(feature), r.Key);
+        Assert.Contains("[EWEADN YDX] X23 Pro 04f3:026f (2 collections)", p.Diagnostics);
+        Assert.Contains("  collection 1: in/out/feature 0/0/136 -> feature", p.Diagnostics);
+    }
+
     // The X23 Pro keeps its own meaning of charge byte 2: full, shown as 100 %.
     [Fact]
     public async Task X23ProChargeTwoStillReadsFull()
@@ -126,9 +155,9 @@ public sealed class Device929MadMouseTests
     [InlineData(true, 3, 85, false, false)]
     [InlineData(false, 2, 100, false, true)]
     [InlineData(false, 3, 85, false, false)]
-    public void ParseStatusChargeByteMeaningsPerModel(bool madMouse, byte charge, int level, bool charging, bool known)
+    public void ParseStatusChargeByteMeaningsPerModel(bool fullStateUnknown, byte charge, int level, bool charging, bool known)
     {
-        Assert.Equal(((int?)level, charging, true, known), EweadnYdxProvider.ParseStatus(YdxStatus(0x55, charge), madMouse));
+        Assert.Equal(((int?)level, charging, true, known), EweadnYdxProvider.ParseStatus(YdxStatus(0x55, charge), fullStateUnknown));
     }
 
     [Fact]

@@ -20,6 +20,8 @@ public sealed class EweadnYdxProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x04f3, ProductId = 0x026f;
     public const int ReportLength = 32, DrainLimit = 32, MaxReceivers = 256;
+    // The MadMouse's feature collection size; the X23 Pro's is ReportLength (32).
+    private const int WideFeatureLength = 136;
     private const string DefaultName = "EWEADN X23 Pro", MadMouseName = "Remotto MadMouse";
     public const double TimeoutSeconds = 1.5;
     private readonly IHidTransport transport;
@@ -41,17 +43,19 @@ public sealed class EweadnYdxProvider : IDeviceProvider
     private static DeviceStatus Copy(DeviceStatus value) => value with { UiParams = new Dictionary<string, object?>(value.UiParams, StringComparer.Ordinal) };
     public EweadnYdxSnapshot SnapshotState() => new(cursor, last.ToDictionary(x => x.Key, x => Copy(x.Value), StringComparer.Ordinal));
     public void RestoreState(EweadnYdxSnapshot snapshot) { cursor = snapshot.Cursor; last = snapshot.Last.ToDictionary(x => x.Key, x => Copy(x.Value), StringComparer.Ordinal); }
-    // madMouse: the receiver is named Remotto MadMouse (DisplayName). On the MadMouse only
-    // charge byte 1 is confirmed (80 %, charging with the cable plugged in:
-    // https://github.com/HeyOkay/HaloBattery/issues/929#issuecomment-8116748331); byte 2, the
-    // X23 Pro's "full" (shown as 100), has never been seen there, so it keeps the raw level
-    // and leaves charging unknown instead of risking a false 100 % in history and alerts.
-    public static (int? Level, bool Charging, bool Online, bool ChargingKnown)? ParseStatus(ReadOnlySpan<byte> data, bool madMouse = false)
+    // fullStateUnknown: set for every receiver whose feature collection is 136 bytes (the
+    // MadMouse's contract, new in this reader), whatever its product string says; the display
+    // name never changes decoding. There only charge byte 1 is confirmed (80 %, charging with
+    // the cable plugged in: https://github.com/HeyOkay/HaloBattery/issues/929#issuecomment-8116748331);
+    // byte 2, the X23 Pro's "full" (shown as 100), has never been seen, so it keeps the raw
+    // level and leaves charging unknown instead of risking a false 100 % in history and alerts.
+    // The 32-byte X23 Pro contract keeps 2 = full.
+    public static (int? Level, bool Charging, bool Online, bool ChargingKnown)? ParseStatus(ReadOnlySpan<byte> data, bool fullStateUnknown = false)
     {
         if (data.Length != ReportLength || data[0] != 4 || data[1] > 1) return null;
         if (data[1] == 0) return (null, false, false, false);
         if (data[4] > 100) return null;
-        if (madMouse) return (data[4], data[5] == 1, true, data[5] <= 1);
+        if (fullStateUnknown) return (data[4], data[5] == 1, true, data[5] <= 1);
         return (data[5] == 2 ? 100 : data[4], data[5] == 1, true, data[5] <= 2);
     }
     public static string? DescriptorRole(ReadOnlySpan<byte> data)
@@ -93,7 +97,7 @@ public sealed class EweadnYdxProvider : IDeviceProvider
         return null;
     }
     public static string? RoleFromLengths(HidReportLengths? lengths) => lengths switch
-    { { Input: 32, Output: 0, Feature: 0 } => "input", { Input: 0, Output: 0, Feature: 32 or 136 } => "feature", _ => null };
+    { { Input: 32, Output: 0, Feature: 0 } => "input", { Input: 0, Output: 0, Feature: ReportLength or WideFeatureLength } => "feature", _ => null };
     // Allowlist, not a range: unknown feature sizes stay fail-closed.
     private static string LengthsText(HidReportLengths? lengths) => lengths is { } l ? $"{l.Input}/{l.Output}/{l.Feature}" : "unknown";
     // The receiver's product string names the mouse; the key never depends on it.
@@ -119,7 +123,7 @@ public sealed class EweadnYdxProvider : IDeviceProvider
             var roles = new Dictionary<string, IHidDevice>(StringComparer.Ordinal);
             // GET feature 5 uses the feature collection's own length, carried from the
             // classification (the legacy descriptor role only accepts 31 bytes + report id).
-            int featureLength = ReportLength, collection = 0; bool madMouse = DisplayName(entries) == MadMouseName;
+            int featureLength = ReportLength, collection = 0;
             foreach (var entry in entries)
             {
                 collection++;
@@ -142,6 +146,9 @@ public sealed class EweadnYdxProvider : IDeviceProvider
                 roles[role] = device;
             }
             if (!roles.TryGetValue("input", out var reader) || !roles.TryGetValue("feature", out var feature)) return new();
+            // Decoding follows the accepted report contract, not DisplayName: a 136-byte receiver
+            // with an empty, mixed or other product string still keeps the raw level for byte 2.
+            bool fullStateUnknown = featureLength == WideFeatureLength;
             token.ThrowIfCancellationRequested(); reader.SetNonBlocking(true); token.ThrowIfCancellationRequested(); bool drained = false;
             for (int i = 0; i < DrainLimit; i++)
             {
@@ -163,7 +170,7 @@ public sealed class EweadnYdxProvider : IDeviceProvider
                 int timeout = Math.Max(1, Math.Min(100, (int)(remaining * 1000)));
                 token.ThrowIfCancellationRequested(); var data = reader.Read(ReportLength, timeout); token.ThrowIfCancellationRequested();
                 if (data.Length != 0 && Now(token) >= responseDeadline) { diagnostics.Add("  status arrived after response budget; deferred"); return new(true); }
-                if (ParseStatus(data, madMouse) is { } result) { diagnostics.Add("  input 04: " + VendorHid.Hex(data, 10)); return new(false, result); }
+                if (ParseStatus(data, fullStateUnknown) is { } result) { diagnostics.Add("  input 04: " + VendorHid.Hex(data, 10)); return new(false, result); }
             }
             diagnostics.Add("  no fresh status (mouse asleep/off, or receiver busy)");
         }
