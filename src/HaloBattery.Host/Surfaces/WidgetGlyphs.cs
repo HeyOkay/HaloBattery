@@ -80,9 +80,9 @@ internal sealed class WidgetGlyphs : IDisposable
         float cy = grid.Height / 2f;
         int size = grid.CaptionSize;
         // #943: a row whose polling is paused (a keyboard asked only after typing, e.g. the Lofree Hyzen, ATK or
-        // MCHOSE K99) keeps its held level with Online=false. The tray draws it as active (TrayPreferences: Online
-        // or PollingPaused), so the caption follows the same rule; a truly offline row keeps no caption.
-        if (size > 0 && icon is { ShowCaption: true } && device is { Level: >= 0 and <= 100 } && (device.Online || device.PollingPaused) &&
+        // MCHOSE K99) keeps its held level with Online=false. The caption uses the widget's one live-row rule
+        // (DeviceLiveRow, also One Ring's selection); a truly offline row keeps no caption.
+        if (size > 0 && icon is { ShowCaption: true } && device is { Level: >= 0 and <= 100 } && DeviceLiveRow.ShownAsLive(device) &&
             icon.Options is not { Percentage: true, RingOnly: false })
         {
             // Reserve the ink band only. The transparent square shares the ring's
@@ -113,7 +113,7 @@ internal sealed class WidgetGlyphs : IDisposable
         float opacity = Opacity(reveal, pressed, light);
         var options = icon?.Options ?? new IconRenderOptions(
             device is { Level: >= 0 and <= 100 } ? device.Level : null,
-            device is { Online: true, ChargingKnown: true, Charging: true }, device?.Online ?? true,
+            device is { Online: true, ChargingKnown: true, Charging: true }, device is null || DeviceLiveRow.ShownAsLive(device),
             pixels, device is null ? "" : DevicePresentationKind.Automatic(device), light, low);
         // Standard keeps its original weight even when DPI makes it as
         // large in pixels as a Medium or Large glyph on another display.

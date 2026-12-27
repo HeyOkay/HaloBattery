@@ -2,6 +2,7 @@ using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Providers.Vendors;
 using HaloBattery.Core.Scheduling;
 using HaloBattery.Core.Transport;
+using HaloBattery.Host.Surfaces;
 using HaloBattery.Tests.Golden;
 using HaloBattery.Tray.Shell;
 using Xunit;
@@ -83,6 +84,55 @@ public sealed class LofreeHyzenLifecycleTests
         Assert.Contains(Key, third.FreshKeys);
         Assert.True(TrayApplication.IsNewSample(third, again));
         t.Complete();
+    }
+
+    [Fact]
+    public async Task OneRingKeepsTheLowestChargeKeyboardThroughIdleAndWakeNextToAnOnlineMouse()
+    {
+        // #952 review: real Hyzen rows from the real PollingCoordinator, plus an online mouse at 60 %, fed to the
+        // widget's selection the way TaskbarWidget.Update gets them (TrayApplication.WidgetDevices = the tray's raw
+        // statuses). Typed: read 15 % -> idle: held 15 % with Online=false, PollingPaused=true -> typing inside the
+        // 5-minute wait: held, Online=true -> typing after 300 s: read 14 %. One Ring picks the keyboard every time,
+        // All mode keeps both saved slots, and no wake replays the arrival.
+        var s = new List<HidReplayStep>();
+        Poll(s); LofreeRemainingEnums(s);               // before any typing: paused, no level
+        Poll(s); Ask(s, 15); LofreeRemainingEnums(s);
+        Poll(s); LofreeRemainingEnums(s);
+        Poll(s); LofreeRemainingEnums(s);
+        Poll(s); Ask(s, 14); LofreeRemainingEnums(s);
+        using var rig = new Rig(s);
+        var mouse = new DeviceStatus("mouse", "Mouse", 60, Kind: "mouse");
+        string[] saved = ["mouse", Key];
+        var motion = new WidgetMotion();
+        DeviceStatus[]? shown = null;
+        async Task<DeviceStatus> Step(int? level, bool online, bool paused)
+        {
+            var row = (await rig.PollAsync())!;
+            Assert.Equal((level, online, paused), (row.Level, row.Online, row.PollingPaused));
+            DeviceStatus[] widget = [mouse, row];
+            var ring = WidgetLayout.Order(widget, null);
+            Assert.Equal([Key, "mouse"], ring.Select(d => d.Key));
+            Assert.Equal(level, ring[0].Level);
+            Assert.Equal(saved, WidgetLayout.Order(widget, saved).Select(d => d.Key));
+            if (shown is not null) Assert.False(motion.ObserveDevices(rig.T.Clock.Milliseconds, shown, ring, 2, false, true));
+            shown = ring;
+            return row;
+        }
+
+        var first = (await rig.PollAsync())!;
+        Assert.Equal(((int?)null, false, true), (first.Level, first.Online, first.PollingPaused));
+        Assert.Equal(["mouse"], WidgetLayout.Order([mouse, first], null).Select(d => d.Key));   // no level yet: not picked
+        rig.Type();
+        await Step(15, true, false);
+        rig.T.Clock.Milliseconds += 20_000;
+        await Step(15, false, true);                    // asleep: held, paused, still the One Ring device
+        rig.T.Clock.Milliseconds += 10_000; rig.Type();
+        await Step(15, true, true);                     // typing again inside the wait: held, not asked
+        rig.T.Clock.Milliseconds += 300_000; rig.Type();
+        await Step(14, true, false);                    // fresh answer after the wait
+        Assert.False(motion.Arriving);
+        Assert.Null(motion.PreviewOrder);
+        rig.T.Complete();
     }
 
     [Fact]
