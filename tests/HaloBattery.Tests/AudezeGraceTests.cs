@@ -13,6 +13,9 @@ namespace HaloBattery.Tests;
 // it) and build 2 greyed the icon on the first miss; and no row for the first ~70 s, until the first answer. Now a
 // miss keeps the last level live for 90 s (greyed after that, until 300 s), and with nothing to show yet the reader
 // asks the coordinator for a re-check 5 s later, at most 3 times per serial until a reading or a relink.
+// PR #928 review: the live row within the grace is a held reading (Online, PollingPaused), so the coordinator leaves
+// it out of FreshKeys and the tray never records it as a new battery sample; its charging state is the reading's own
+// only while the same cable/receiver endpoints are present.
 // Frames: the owner's capture with the Overlay running (probe_overlay.txt), first 24 bytes, zero-padded to 62.
 public sealed class AudezeGraceTests
 {
@@ -32,10 +35,18 @@ public sealed class AudezeGraceTests
     // A poll whose three battery queries each see 8 of the Overlay's replies and none of ours.
     private static void Missed(List<TurtleBeachTestStep> s, HidDeviceInfo a)
     { s.Add(Enum(a)); s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(Frame(OverlayReply))); } s.Add(Close()); }
-    private static void AssertLive(DeviceStatus row, int level)
+    // A real answer: a new measurement.
+    private static void AssertLive(DeviceStatus row, int level, bool charging = false)
     {
         Assert.Equal("audeze:SN", row.Key); Assert.Equal("Audeze Maxwell", row.Name); Assert.Equal(level, row.Level); Assert.True(row.Online); Assert.False(row.Asleep);
-        Assert.False(row.Charging); Assert.True(row.ChargingKnown); Assert.Equal("", row.UiMessage); Assert.Equal("", row.Approx);
+        Assert.False(row.PollingPaused); Assert.Equal(charging, row.Charging); Assert.True(row.ChargingKnown); Assert.Equal("", row.UiMessage); Assert.Equal("", row.Approx);
+    }
+    // The last reading within the grace: drawn live (Online), held (PollingPaused), never a measurement.
+    private static void AssertHeldLive(DeviceStatus row, int level, bool charging = false, bool chargingKnown = true)
+    {
+        Assert.Equal("audeze:SN", row.Key); Assert.Equal("Audeze Maxwell", row.Name); Assert.Equal(level, row.Level); Assert.True(row.Online); Assert.False(row.Asleep);
+        Assert.True(row.PollingPaused); Assert.False(row.PollingStale); Assert.Equal(charging, row.Charging); Assert.Equal(chargingKnown, row.ChargingKnown);
+        Assert.Equal("", row.UiMessage); Assert.Equal("", row.Approx);
     }
     private static void AssertGreyed(DeviceStatus row, int level)
     { Assert.Equal("audeze:SN", row.Key); Assert.Equal(level, row.Level); Assert.False(row.Online); Assert.True(row.Asleep); Assert.False(row.ChargingKnown); }
@@ -48,7 +59,7 @@ public sealed class AudezeGraceTests
         var a = Audeze(); var s = new List<TurtleBeachTestStep>(); Live(s, a); Missed(s, a); Missed(s, a); Missed(s, a); Missed(s, a);
         var (f, p) = Rig(s);
         AssertLive(Assert.Single(await p.PollAsync()), 100);
-        f.Clock.Milliseconds = 89_000; AssertLive(Assert.Single(await p.PollAsync()), 100);
+        f.Clock.Milliseconds = 89_000; AssertHeldLive(Assert.Single(await p.PollAsync()), 100);
         Assert.Contains("    no answer, showing the last level (89 s old, greyed after 90 s)", p.Diagnostics);
         // Something is shown, so no quick re-check.
         Assert.Null(p.RefreshInterval); Assert.False(p.Pending);
@@ -69,7 +80,7 @@ public sealed class AudezeGraceTests
         var a = Audeze(); var s = new List<TurtleBeachTestStep>(); Live(s, a); for (int i = 0; i < 6; i++) Missed(s, a);
         var (f, p) = Rig(s);
         AssertLive(Assert.Single(await p.PollAsync()), 100);
-        for (int miss = 1; miss <= 5; miss++) { f.Clock.Milliseconds = miss * 17_000; AssertLive(Assert.Single(await p.PollAsync()), 100); }
+        for (int miss = 1; miss <= 5; miss++) { f.Clock.Milliseconds = miss * 17_000; AssertHeldLive(Assert.Single(await p.PollAsync()), 100); }
         f.Clock.Milliseconds = 102_000; AssertGreyed(Assert.Single(await p.PollAsync()), 100); f.Complete();
     }
 
@@ -79,10 +90,10 @@ public sealed class AudezeGraceTests
         var a = Audeze(); var s = new List<TurtleBeachTestStep>(); Live(s, a); Missed(s, a); Live(s, a); Missed(s, a); Missed(s, a);
         var (f, p) = Rig(s);
         AssertLive(Assert.Single(await p.PollAsync()), 100);
-        f.Clock.Milliseconds = 60_000; AssertLive(Assert.Single(await p.PollAsync()), 100);
+        f.Clock.Milliseconds = 60_000; AssertHeldLive(Assert.Single(await p.PollAsync()), 100);
         f.Clock.Milliseconds = 80_000; AssertLive(Assert.Single(await p.PollAsync()), 100);
         // 160 s after the first reading, 80 s after the second: still live.
-        f.Clock.Milliseconds = 160_000; AssertLive(Assert.Single(await p.PollAsync()), 100);
+        f.Clock.Milliseconds = 160_000; AssertHeldLive(Assert.Single(await p.PollAsync()), 100);
         Assert.Contains("    no answer, showing the last level (80 s old, greyed after 90 s)", p.Diagnostics);
         f.Clock.Milliseconds = 171_000; AssertGreyed(Assert.Single(await p.PollAsync()), 100); f.Complete();
     }
@@ -132,6 +143,108 @@ public sealed class AudezeGraceTests
         // 20 s and 29.9 s: no poll (the script's one remaining poll answers 100, so a poll here would show it).
         Assert.Empty((await runtime.PollOnceAsync()).Statuses); time.Milliseconds += 9_900; Assert.Empty((await runtime.PollOnceAsync()).Statuses);
         time.Milliseconds += 100; Assert.Equal(100, Assert.Single((await runtime.PollOnceAsync()).Statuses).Level);
+        f.Complete();
+    }
+
+    // One endpoint's part of a poll: the battery query answered with `level` (a real-shaped 5D result, then two len 0
+    // reports), or three queries that each see 8 of the Overlay's replies and none of ours.
+    private static void Answers(List<TurtleBeachTestStep> s, HidDeviceInfo a, byte level)
+    { s.Add(Open(a)); s.Add(Write(AudezeBatteryPacket())); s.Add(Input(AudezeBattery(level))); s.Add(Input(Frame(Answer[1]))); s.Add(Input(Frame(Answer[2]))); s.Add(Close()); }
+    private static void Misses(List<TurtleBeachTestStep> s, HidDeviceInfo a)
+    { s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(Frame(OverlayReply))); } s.Add(Close()); }
+
+    [Fact]
+    public async Task TheCoordinatorPublishesOnlyRealAnswersAsFreshWhileTheGraceKeepsTheRowVisible()
+    {
+        // The review's scenario through the real scheduler (15 s interval, fake time): a real 64 % answer, five missed
+        // polls 17 s apart, then a real 61 %. Only the two answers are fresh; the misses show 64 % live but held.
+        var a = Audeze(); var s = new List<TurtleBeachTestStep> { Enum(a) }; Answers(s, a, 64);
+        for (int i = 0; i < 5; i++) { s.Add(Enum(a)); Misses(s, a); }
+        s.Add(Enum(a)); Answers(s, a, 61);
+        var f = new AudezeTestTransport(s); f.Clock.AdvanceDelays = false; var provider = new AudezeProvider(f, f.Clock, f); var time = new Time();
+        using var runtime = new PollingCoordinator([new PollRegistration(provider, TimeSpan.FromSeconds(15))], time);
+        var first = await runtime.PollOnceAsync();
+        AssertLive(Assert.Single(first.Statuses), 64); Assert.Equal("audeze:SN", Assert.Single(first.FreshKeys));
+        for (int miss = 1; miss <= 5; miss++)
+        {
+            time.Milliseconds += 17_000; f.Clock.Milliseconds += 17_000;
+            var held = await runtime.PollOnceAsync();
+            AssertHeldLive(Assert.Single(held.Statuses), 64); Assert.Empty(held.FreshKeys);
+            Assert.Contains($"    no answer, showing the last level ({miss * 17} s old, greyed after 90 s)", provider.Diagnostics);
+        }
+        time.Milliseconds += 17_000; f.Clock.Milliseconds += 17_000;
+        var next = await runtime.PollOnceAsync();
+        AssertLive(Assert.Single(next.Statuses), 61); Assert.Equal("audeze:SN", Assert.Single(next.FreshKeys));
+        f.Complete();
+    }
+
+    [Fact]
+    public async Task ACablePluggedInDuringTheGraceMakesChargingUnknownUntilTheCableAnswers()
+    {
+        // A receiver reading (on battery), then the cable appears and both endpoints miss: the held 64 % is shown with
+        // charging unknown, not as charging because the cable that missed is present. The cable's answer is charging.
+        var dongle = Audeze(); var cable = Audeze("c", 0x4b1a);
+        var s = new List<TurtleBeachTestStep> { Enum(dongle) }; Answers(s, dongle, 64);
+        s.Add(Enum(dongle, cable)); Misses(s, cable); Misses(s, dongle);
+        s.Add(Enum(dongle, cable)); Answers(s, cable, 66);
+        var (f, p) = Rig(s);
+        AssertLive(Assert.Single(await p.PollAsync()), 64);
+        f.Clock.Milliseconds = 17_000; AssertHeldLive(Assert.Single(await p.PollAsync()), 64, charging: false, chargingKnown: false);
+        Assert.Contains("    no answer, showing the last level (17 s old, greyed after 90 s); charging unknown, the cable or receiver changed since that reading", p.Diagnostics);
+        f.Clock.Milliseconds = 34_000; AssertLive(Assert.Single(await p.PollAsync()), 66, charging: true);
+        f.Complete();
+    }
+
+    [Fact]
+    public async Task ACableUnpluggedDuringTheGraceMakesChargingUnknownNotOnBattery()
+    {
+        var dongle = Audeze(); var cable = Audeze("c", 0x4b1a);
+        var s = new List<TurtleBeachTestStep> { Enum(dongle, cable) }; Answers(s, cable, 85);
+        s.Add(Enum(dongle)); Misses(s, dongle);
+        var (f, p) = Rig(s);
+        AssertLive(Assert.Single(await p.PollAsync()), 85, charging: true);
+        f.Clock.Milliseconds = 17_000; AssertHeldLive(Assert.Single(await p.PollAsync()), 85, charging: false, chargingKnown: false);
+        f.Complete();
+    }
+
+    [Fact]
+    public async Task TheSameCableAndReceiverDuringTheGraceKeepTheReadingsCharging()
+    {
+        var dongle = Audeze(); var cable = Audeze("c", 0x4b1a);
+        var s = new List<TurtleBeachTestStep> { Enum(dongle, cable) }; Answers(s, cable, 85);
+        s.Add(Enum(dongle, cable)); Misses(s, cable); Misses(s, dongle);
+        var (f, p) = Rig(s);
+        AssertLive(Assert.Single(await p.PollAsync()), 85, charging: true);
+        f.Clock.Milliseconds = 17_000; AssertHeldLive(Assert.Single(await p.PollAsync()), 85, charging: true, chargingKnown: true);
+        Assert.Contains("    no answer, showing the last level (17 s old, greyed after 90 s)", p.Diagnostics);
+        f.Complete();
+    }
+
+    [Fact]
+    public async Task AnotherMaxwellAppearingDuringTheGraceLeavesTheHeldChargingStateKnown()
+    {
+        // Only this headset's own endpoints (same serial) count: a second Maxwell's dongle plugged in is no handoff.
+        var dongle = Audeze(); var other = Audeze("b") with { SerialNumber = "SN2" };
+        var s = new List<TurtleBeachTestStep> { Enum(dongle) }; Answers(s, dongle, 64);
+        s.Add(Enum(dongle, other)); Misses(s, dongle); Misses(s, other);
+        var (f, p) = Rig(s);
+        AssertLive(Assert.Single(await p.PollAsync()), 64);
+        f.Clock.Milliseconds = 17_000; AssertHeldLive(Assert.Single(await p.PollAsync()), 64, charging: false, chargingKnown: true);
+        f.Complete();
+    }
+
+    [Fact]
+    public async Task ChargingDuringTheGraceComesFromTheEndpointThatAnsweredNotTheOneThatMissed()
+    {
+        // Both endpoints present throughout; the receiver gave the reading while the cable missed. In the next poll
+        // both miss and the cable is asked first: the held row stays on battery (the receiver's reading), never
+        // charging because the first endpoint that missed is the cable.
+        var dongle = Audeze(); var cable = Audeze("c", 0x4b1a);
+        var s = new List<TurtleBeachTestStep> { Enum(dongle, cable) }; Misses(s, cable); Answers(s, dongle, 64);
+        s.Add(Enum(dongle, cable)); Misses(s, cable); Misses(s, dongle);
+        var (f, p) = Rig(s);
+        AssertLive(Assert.Single(await p.PollAsync()), 64);
+        f.Clock.Milliseconds = 17_000; AssertHeldLive(Assert.Single(await p.PollAsync()), 64, charging: false, chargingKnown: true);
         f.Complete();
     }
 }

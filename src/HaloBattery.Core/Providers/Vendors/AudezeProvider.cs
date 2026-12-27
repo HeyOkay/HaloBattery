@@ -28,8 +28,9 @@ namespace HaloBattery.Core.Providers.Vendors;
 // the Overlay's `83 2C` reply, two saw nothing in 25 reads). So the query is sent again when no
 // answer arrives (BatterySends x ReadsPerSend), a battery result in any fresh report counts (it is
 // the headset's current level whoever asked), and a linked headset that gave no answer keeps its
-// last level for HoldSeconds: live for the first GraceSeconds (the Overlay takes about one answer in
-// two or three, so a single miss is no news), then greyed. With no level yet to show, the reader asks
+// last level for HoldSeconds: drawn live for the first GraceSeconds (the Overlay takes about one answer
+// in two or three, so a single miss is no news), then greyed. The live-drawn row is a held reading, not
+// a measurement (PollingPaused): history, the battery estimate and alerts take only real answers. With no level yet to show, the reader asks
 // the coordinator for a quick re-check (IRefreshIntervalProvider), a few times per serial. Only a
 // dongle that passed nothing at all (every report a truly empty echo: len 0 AND nothing but zeros from byte 3, the stuck state) gets the 20-packet sequence
 // and, after two such polls, the unplug hint. A len 0 report with leftover bytes is not that state:
@@ -39,7 +40,7 @@ public sealed record AudezeSnapshot(IReadOnlySet<string> DownLogged,
     IReadOnlyDictionary<(ushort Pid, string Serial), bool> ShortUseless,
     IReadOnlyDictionary<(ushort Pid, string Serial), int> EchoPolls,
     IReadOnlyDictionary<string, double> UpSince, bool LastEchoOnly, bool Pending,
-    IReadOnlyDictionary<string, (int Level, double When)> Held, IReadOnlyDictionary<string, int> Rechecks, double? RefreshInterval);
+    IReadOnlyDictionary<string, (int Level, double When, ushort Pid, string Endpoints)> Held, IReadOnlyDictionary<string, int> Rechecks, double? RefreshInterval);
 /// <summary>The battery part of one Maxwell input report: a level, or the status of a refused query.</summary>
 public readonly record struct AudezeBatteryAnswer(int? Level, byte? Refused);
 public sealed class AudezeProvider : IDeviceProvider, IRefreshIntervalProvider
@@ -91,8 +92,9 @@ public sealed class AudezeProvider : IDeviceProvider, IRefreshIntervalProvider
     private readonly Dictionary<(ushort Pid, string Serial), bool> shortUseless = [];
     private readonly Dictionary<(ushort Pid, string Serial), int> echoPolls = [];
     private readonly Dictionary<string, double> upSince = new(StringComparer.Ordinal);
-    // Last good level per serial and when it was read (monotonic seconds), for the greyed hold.
-    private readonly Dictionary<string, (int Level, double When)> held = new(StringComparer.Ordinal);
+    // Last good level per serial, when it was read (monotonic seconds), the endpoint that answered and the Maxwell
+    // endpoints present for that serial at the time (EndpointsOf), for the grace and the greyed hold.
+    private readonly Dictionary<string, (int Level, double When, ushort Pid, string Endpoints)> held = new(StringComparer.Ordinal);
     // Quick re-checks asked per serial since its last reading or relink (capped at QuickRechecks).
     private readonly Dictionary<string, int> rechecks = new(StringComparer.Ordinal);
     private readonly Func<double> monotonic;
@@ -105,7 +107,7 @@ public sealed class AudezeProvider : IDeviceProvider, IRefreshIntervalProvider
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public AudezeProvider(IHidTransport transport, IClock? clock = null, ITurtleBeachSessionFactory? sessions = null)
     { this.transport = transport; this.clock = clock ?? new SystemClock(); this.sessions = sessions ?? NativeTurtleBeachSessionFactory.FromTransport(transport); monotonic = ProviderMonotonic.Resolve(null, this.clock); }
-    public AudezeSnapshot SnapshotState() => new(new HashSet<string>(downLogged, StringComparer.Ordinal), new Dictionary<(ushort, string), bool>(shortUseless), new Dictionary<(ushort, string), int>(echoPolls), new Dictionary<string, double>(upSince, StringComparer.Ordinal), lastEchoOnly, Pending, new Dictionary<string, (int, double)>(held, StringComparer.Ordinal), new Dictionary<string, int>(rechecks, StringComparer.Ordinal), RefreshInterval);
+    public AudezeSnapshot SnapshotState() => new(new HashSet<string>(downLogged, StringComparer.Ordinal), new Dictionary<(ushort, string), bool>(shortUseless), new Dictionary<(ushort, string), int>(echoPolls), new Dictionary<string, double>(upSince, StringComparer.Ordinal), lastEchoOnly, Pending, new Dictionary<string, (int, double, ushort, string)>(held, StringComparer.Ordinal), new Dictionary<string, int>(rechecks, StringComparer.Ordinal), RefreshInterval);
     private void Restore(AudezeSnapshot state)
     {
         downLogged.Clear(); downLogged.UnionWith(state.DownLogged); shortUseless.Clear(); foreach (var p in state.ShortUseless) shortUseless.Add(p.Key, p.Value);
@@ -189,6 +191,11 @@ public sealed class AudezeProvider : IDeviceProvider, IRefreshIntervalProvider
     /// 20-packet sequence. Fresh reports and len 0 reports with leftovers both show it passes requests on.</summary>
     private static bool PassedNothing(IEnumerable<byte[]> frames) => frames.All(f => IsEmptyEcho(f));
     public static bool IsVendorInterface(HidDeviceInfo d) => d.UsagePage == 0xff13 && d.Usage == 1;
+    /// <summary>The Maxwell endpoints (cable, receivers) enumerated for <paramref name="serial"/>, as sorted product ids.
+    /// A held reading carries its charging state only while this is unchanged: the reader knows charging only from
+    /// which endpoint answered, so a cable that came or went since then makes it unknown.</summary>
+    private static string EndpointsOf(IEnumerable<(ushort Pid, string Serial)> keys, string serial) =>
+        string.Join(",", keys.Where(k => k.Serial == serial).Select(k => k.Pid).Order().Select(p => p.ToString("x4")));
     public static bool NoHeadsetLinked(IEnumerable<HidDeviceInfo> ifaces) => ifaces.Any(d => KeyboardReceiverIdentity.Strip(d.Product ?? "").EndsWith("dongle", StringComparison.OrdinalIgnoreCase));
     private async Task<T> Guarded<T>(Func<Task<T>> operation, CancellationToken token)
     {
@@ -297,7 +304,7 @@ public sealed class AudezeProvider : IDeviceProvider, IRefreshIntervalProvider
             var key = (d.ProductId, d.SerialNumber ?? ""); if (!groups.TryGetValue(key, out var group)) groups[key] = group = []; group.Add(d);
         }
         var order = groups.OrderBy(p => !CablePids.Contains(p.Key.Pid)).ThenBy(p => p.Key.Pid).ThenBy(p => p.Key.Serial, Comparer<string>.Create(CompareSerial)).ToArray();
-        var result = new List<DeviceStatus>(); DeviceStatus? stuck = null; (string Serial, ushort Pid, int Level, double Age)? hold = null; string? recheck = null;
+        var result = new List<DeviceStatus>(); DeviceStatus? stuck = null; (string Serial, ushort Pid, int Level, double Age, string Endpoints)? hold = null; string? recheck = null;
         foreach (var ((pid, serial), ifaces) in order)
         {
             string name = Known[pid]; diagnostics.Add($"[Audeze] {name} pid={pid:x4}, interfaces: {ifaces.Count}");
@@ -318,7 +325,7 @@ public sealed class AudezeProvider : IDeviceProvider, IRefreshIntervalProvider
                 // Linked but no answer this poll (another app took it, or a refusal): the last level for HoldSeconds after
                 // the last good reading (live for GraceSeconds, then greyed). Switched off (above) clears it.
                 if (!off && hold is null && held.TryGetValue(serial, out var last))
-                { double age = monotonic() - last.When; if (age <= HoldSeconds) hold = (serial, pid, last.Level, age); else held.Remove(serial); }
+                { double age = monotonic() - last.When; if (age <= HoldSeconds) hold = (serial, last.Pid, last.Level, age, last.Endpoints); else held.Remove(serial); }
                 // A candidate for a quick re-check, unless the dongle passed nothing (the stuck path keeps its two polls
                 // at the normal interval before the unplug hint). It is used only when the poll shows no row at all
                 // (below), so a serial whose last level is shown (live or greyed) never asks.
@@ -329,15 +336,20 @@ public sealed class AudezeProvider : IDeviceProvider, IRefreshIntervalProvider
             if (level == 0 && now - since < 90)
             { diagnostics.Add($"    0% within {now - since:F0} s of the headset coming on: not measured yet, re-checking in a few seconds"); Pending = true; result.Add(new($"audeze:{serial}", HeadsetName, Source: Name, Approx: WakingText, Kind: "headset", UiMessage: "state.pending")); break; }
             if (order.Length > 1) diagnostics.Add($"  {name} answered, the other endpoint is not read");
-            result.Add(new($"audeze:{serial}", HeadsetName, level, CablePids.Contains(pid), true, Name, Kind: "headset")); held[serial] = (level.Value, monotonic()); rechecks.Remove(serial); break;
+            result.Add(new($"audeze:{serial}", HeadsetName, level, CablePids.Contains(pid), true, Name, Kind: "headset")); held[serial] = (level.Value, monotonic(), pid, EndpointsOf(groups.Keys, serial)); rechecks.Remove(serial); break;
         }
         // The stuck hint (the dongle passed nothing for two polls) wins over the hold, live or greyed.
         if (result.Count == 0 && stuck is not null) result.Add(stuck);
         else if (result.Count == 0 && hold is { } h && h.Age < GraceSeconds)
         {
-            // Within the grace a missed answer is the shared slot, not news: the same live row as the last reading.
-            diagnostics.Add($"    no answer, showing the last level ({h.Age:F0} s old, greyed after {GraceSeconds:F0} s)");
-            result.Add(new($"audeze:{h.Serial}", HeadsetName, h.Level, CablePids.Contains(h.Pid), true, Name, Kind: "headset"));
+            // Within the grace a missed answer is the shared slot, not news: the last reading stays drawn live, but as a
+            // held reading (PollingPaused), so the coordinator leaves it out of FreshKeys and the tray records no history
+            // sample and runs no alert for it. Charging is the reading's own (cable = charging) only while the same
+            // endpoints are present; after a cable/receiver change it is unknown, never inferred from the endpoint that
+            // missed.
+            bool same = h.Endpoints == EndpointsOf(groups.Keys, h.Serial);
+            diagnostics.Add($"    no answer, showing the last level ({h.Age:F0} s old, greyed after {GraceSeconds:F0} s)" + (same ? "" : "; charging unknown, the cable or receiver changed since that reading"));
+            result.Add(new($"audeze:{h.Serial}", HeadsetName, h.Level, same && CablePids.Contains(h.Pid), true, Name, Kind: "headset", ChargingKnown: same, PollingPaused: true));
         }
         else if (result.Count == 0 && hold is { } g)
         {

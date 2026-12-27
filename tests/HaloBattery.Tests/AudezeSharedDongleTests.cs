@@ -122,9 +122,10 @@ public sealed class AudezeSharedDongleTests
     { s.Add(Enum(a)); s.Add(Open(a)); for (int send = 0; send < 3; send++) { s.Add(Write(AudezeBatteryPacket())); for (int i = 0; i < 8; i++) s.Add(Input(OverlayReply)); } s.Add(Close()); }
     private static void AssertHeld(DeviceStatus row, int level)
     { Assert.Equal("audeze:SN", row.Key); Assert.Equal("Audeze Maxwell", row.Name); Assert.Equal(level, row.Level); Assert.False(row.Online); Assert.True(row.Asleep); Assert.False(row.Charging); }
-    // Test build 3: within 90 s of the last reading a miss shows the last level live (AudezeGraceTests).
+    // Test build 3: within 90 s of the last reading a miss shows the last level live (AudezeGraceTests), as a held
+    // reading (PollingPaused), never a new measurement.
     private static void AssertGrace(DeviceStatus row, int level)
-    { Assert.Equal("audeze:SN", row.Key); Assert.Equal("Audeze Maxwell", row.Name); Assert.Equal(level, row.Level); Assert.True(row.Online); Assert.False(row.Asleep); Assert.False(row.Charging); Assert.True(row.ChargingKnown); }
+    { Assert.Equal("audeze:SN", row.Key); Assert.Equal("Audeze Maxwell", row.Name); Assert.Equal(level, row.Level); Assert.True(row.Online); Assert.True(row.PollingPaused); Assert.False(row.Asleep); Assert.False(row.Charging); Assert.True(row.ChargingKnown); }
 
     [Fact]
     public void FreshReportsAreLenAboveZeroWhateverTheirLeftovers()
