@@ -1977,8 +1977,16 @@ The transaction Lofree's own web driver (hyzen.lofree.tech) uses, on report 0x04
 off. Halo now uses the same Raw Input activity gate as the ATK and MCHOSE K99 keyboards (key
 events' device names only, never key contents): the dongle is asked at the first poll after a
 key is pressed on one of its collections (or while typing in the last 10 s), at most once every
-5 minutes after a reading, and 30 s after a question that got no answer. In between, the last level is shown greyed ("polling paused"). Before the first
-typing after Halo starts there is no level. The Flow Lite84 and the AULA V9 mice are not gated.
+5 minutes after a reading, and 30 s after a question that got no answer. In between, the last level
+stays shown like a live one ("polling paused", also under the icon in the taskbar widget,
+[#943](https://github.com/HeyOkay/HaloBattery/issues/943)); it is not a new reading, so it never
+goes into the battery history or the day graph, and only an answer to a question counts as one
+([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). Charging is unknown on every
+Hyzen record, since command `1A` carries only the level. Before the first typing after Halo starts
+there is no level. Halo listens for typing only while a Hyzen receiver is plugged in and the Lofree
+type is on: unplugging the receiver or turning the type off closes the listener and forgets the
+receiver's paths, its last typing and the last level, so plugging it back in or turning the type on
+again waits for new typing. The Flow Lite84 and the AULA V9 mice are not gated.
 
 **Confirmed on hardware:** the #884 reporter's HYZEN67 (1-minute sleep) went to sleep with
 test build 2 (`ccc16d46`) running at a 15 s poll, and Halo still showed its level (`82%`,
@@ -1986,7 +1994,9 @@ test build 2 (`ccc16d46`) running at a 15 s poll, and Halo still showed its leve
 ([comment](https://github.com/HeyOkay/HaloBattery/issues/884#issuecomment-8070195581)).
 Test build 1 slept too but left the icon at "Not reported yet" for about 30 s after waking,
 which the any-key-since-the-last-poll rule fixed. The level's accuracy against Lofree's driver
-was not compared.
+was not compared, and how quickly the level returns after one key press was not timed. Test
+build 2 predates the #952 review changes (held level not a new reading, listener closed when the
+type is turned off, the widget caption while paused).
 
 ### Lofree Flow Lite84
 
