@@ -11,7 +11,7 @@ namespace HaloBattery.Tests;
 
 /// <summary>Source-derived Corsair capture contracts, independent of production builders.
 /// Strict transcripts reject extra mode/login/configuration writes and leaked handles.</summary>
-public sealed class CorsairTests
+public sealed partial class CorsairTests
 {
     [Fact]
     public async Task AuthoritativeCfgMgrVidAbsenceAvoidsEveryHidApiAndCapsCall()
