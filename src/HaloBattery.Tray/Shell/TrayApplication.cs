@@ -504,7 +504,7 @@ public sealed partial class TrayApplication : IDisposable
             if (preferences.Hidden(status.Key)) continue;
             seen.Add(status.Key); statuses[status.Key] = status;
             notifications.Observe(status);
-            if (snapshot.FreshKeys.Contains(status.Key) && !status.PollingStale && !status.PollingPaused)
+            if (IsNewSample(snapshot, status))
             {
                 if (!status.IsLevelPending)
                     history.Record(status.Key, status.Level, status.Charging, status.Online, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d, status.IsCoarseReading);
@@ -532,6 +532,10 @@ public sealed partial class TrayApplication : IDisposable
         TrySaveHistory();
         SnapshotChanged?.Invoke();
     }
+    // Only a fresh, live-polled reading is a new battery sample for history and notifications; a row shown from a
+    // reader's held reading (PollingPaused) or after a failed poll (PollingStale) never is.
+    internal static bool IsNewSample(PollSnapshot snapshot, DeviceStatus status) =>
+        snapshot.FreshKeys.Contains(status.Key) && !status.PollingStale && !status.PollingPaused;
     private (IconRenderOptions Options, string? Asset, bool Animate) ResolveIcon(DeviceStatus status, int size)
     {
         var icon = preferences.RenderOptions(status, size, lightTaskbar, 0);

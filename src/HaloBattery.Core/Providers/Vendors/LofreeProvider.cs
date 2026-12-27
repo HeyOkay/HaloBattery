@@ -267,14 +267,24 @@ public sealed class LofreeProvider : IDeviceProvider, IDisposable
             diagnostics.Add("  not asked: waiting for typing on the keyboard, so it can sleep in between"); return Idle(true);
         }
         double now = monotonic();
-        if (held && now - last.When is >= 0 and < HyzenFreshSeconds) { Volatile.Write(ref hyzenWoke, 0); diagnostics.Add($"  asked {now - last.When:F0} s ago: next question after {HyzenFreshSeconds:F0} s"); return new(key, name, last.Level, false, true, Name, Kind: "keyboard", WakeOnInput: true); }
+        // #952 review: a reading held through the five-minute wait is shown as available (the keyboard is in use),
+        // but it is not a new measurement. PollingPaused says exactly that: the tray and the widget draw it like a
+        // live row, while PollingCoordinator leaves it out of FreshKeys, so history, the day graph and notifications
+        // record only real answers. PollingStale would mean a failed poll; Online stays true because someone is
+        // typing on the keyboard right now, so it stays a connected device for everything that reads Online.
+        if (held && now - last.When is >= 0 and < HyzenFreshSeconds)
+        {
+            Volatile.Write(ref hyzenWoke, 0); diagnostics.Add($"  asked {now - last.When:F0} s ago: next question after {HyzenFreshSeconds:F0} s");
+            return new(key, name, last.Level, false, true, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: false, PollingPaused: true);
+        }
         if (hyzenTried.TryGetValue(key, out double tried) && now - tried is >= 0 and < HyzenRetrySeconds) { diagnostics.Add("  the last question got no answer: retrying later"); return Idle(false); }
         hyzenTried[key] = now; Volatile.Write(ref hyzenWoke, 0);
         var level = Query(d.Path, token); token.ThrowIfCancellationRequested();
         if (level is not int value) return Idle(false);
         hyzenLast[key] = (value, monotonic()); hyzenTried.Remove(key); activity.Hold(HyzenFreshSeconds);
         diagnostics.Add($"  -> {value}%");
-        return new(key, name, value, false, true, Name, Kind: "keyboard", WakeOnInput: true);
+        // Command 1A carries the level only: whether the keyboard charges is unknown, never "not charging".
+        return new(key, name, value, false, true, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: false);
     }
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => Poll(cancellationToken), cancellationToken);
     private IReadOnlyList<DeviceStatus> Poll(CancellationToken token)

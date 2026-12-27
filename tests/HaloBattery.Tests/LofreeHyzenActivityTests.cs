@@ -9,7 +9,7 @@ namespace HaloBattery.Tests;
 
 // #884: every Lofree Hyzen query counts as activity for the keyboard, so a 15 s poll kept it from ever
 // sleeping. With an activity gate the Hyzen is asked only while someone types on it, at most once per
-// HyzenFreshSeconds after a reading, and its last level stays greyed while it is idle.
+// HyzenFreshSeconds after a reading, and its last level stays shown (polling paused) while it is idle.
 public sealed class LofreeHyzenActivityTests
 {
     private static readonly HidDeviceInfo Keys = Info(0x388d, 0x25, "k", page: 1, usage: 6, iface: 0, product: "HYZEN67@Lofree");
@@ -37,20 +37,21 @@ public sealed class LofreeHyzenActivityTests
     }
 
     [Fact]
-    public async Task TypingAsksOnceThenTheReadingIsKeptForFiveMinutesAndGreyedWhileIdle()
+    public async Task TypingAsksOnceThenTheReadingIsKeptForFiveMinutesAndShownWhileIdle()
     {
         var s = new List<HidReplayStep>();
         Poll(s); Ask(s, 69); LofreeRemainingEnums(s);           // typing: asked
         Poll(s); LofreeRemainingEnums(s);                       // typing again within 300 s: not asked
-        Poll(s); LofreeRemainingEnums(s);                       // idle: not asked, last level greyed
+        Poll(s); LofreeRemainingEnums(s);                       // idle: not asked, last level kept (paused)
         Poll(s); Ask(s, 68); LofreeRemainingEnums(s);           // typing after 300 s: asked again
         var activity = new MchoseFakeActivity(); var (t, p) = Rig(s, activity);
         var first = Assert.Single(await p.PollAsync());
-        Assert.Equal(((int?)69, true, false), (first.Level, first.Online, first.PollingPaused));
+        Assert.Equal(((int?)69, true, false, false), (first.Level, first.Online, first.PollingPaused, first.ChargingKnown));
         Assert.Equal([LofreeProvider.HyzenFreshSeconds], activity.Held);
         t.Clock.Milliseconds += 200_000;
         var cached = Assert.Single(await p.PollAsync());
-        Assert.Equal(((int?)69, true), (cached.Level, cached.Online));
+        // #952 review: shown as available, but polling is paused: not a new measurement (no FreshKeys, no history).
+        Assert.Equal(((int?)69, true, true, false), (cached.Level, cached.Online, cached.PollingPaused, cached.ChargingKnown));
         activity.IsActive = false;
         var idle = Assert.Single(await p.PollAsync());
         Assert.Equal(((int?)69, false, true, false), (idle.Level, idle.Online, idle.PollingPaused, idle.Charging));
