@@ -157,6 +157,44 @@ public sealed class ToastNotificationTests : IUserNotificationState
         Assert.False(manager.NeedsMaintenance);
     }
 
+    // PR #928 review: the tray passes a row that is not a new sample only to Observe. A held reading drawn live
+    // (Online, PollingPaused: the Audeze Maxwell's grace after a missed answer) between two real readings 17 s apart
+    // is no reconnect, and the charging session it interrupts still ends in a Full alert.
+    [Fact]
+    public void AHeldReadingDrawnLiveIsNoReconnectAndKeepsTheChargingSession()
+    {
+        var manager = Create();
+        var options = new NotificationOptions(Connected: true);
+        now = 20_000;
+        manager.Process(Mouse(97, true), options);
+        now += 2_000;
+        manager.FlushHeld(options);
+        manager.Observe(Mouse(97) with { PollingPaused = true, ChargingKnown = false });
+        now += 17_000;
+        manager.Process(Mouse(100, true), options);
+        now += 2_000;
+        manager.FlushHeld(options);
+        Assert.Equal(new[] { "Connected", "Full" }, delivered.Select(n => n.Toast!.EventKind));
+    }
+
+    [Fact]
+    public void AnOfflinePausedRowStillBreaksTheConnectionAndTheChargingSession()
+    {
+        // The idle keyboards' paused rows are offline (Online false, PollingPaused): unchanged, a disconnect.
+        var manager = Create();
+        var options = new NotificationOptions(Connected: true);
+        now = 20_000;
+        manager.Process(Mouse(97, true), options);
+        now += 2_000;
+        manager.FlushHeld(options);
+        manager.Observe(Mouse(97) with { Online = false, PollingPaused = true, ChargingKnown = false });
+        now += 17_000;
+        manager.Process(Mouse(100, true), options);
+        now += 2_000;
+        manager.FlushHeld(options);
+        Assert.Equal(new[] { "Connected", "Connected" }, delivered.Select(n => n.Toast!.EventKind));
+    }
+
     [Fact]
     public void MissingReceiverDoesNotDuplicateWarningsDuringDebounce()
     {

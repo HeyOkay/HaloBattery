@@ -510,7 +510,8 @@ public sealed partial class TrayApplication : IDisposable
                     history.Record(status.Key, status.Level, status.Charging, status.Online, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d, status.IsCoarseReading);
                 if (!options.TaskbarWidget) freshStatuses.Add(status);
             }
-            else if (status.PollingStale || status.PollingPaused || !status.Online) notifications.BreakChargeContinuity(status.Key);
+            // A row that is not a new sample needs nothing more: notifications.Observe above already broke charge
+            // continuity for every stale, paused-offline or offline row, and keeps it for a held reading drawn live.
         }
         foreach (string key in statuses.Keys.Where(k => !seen.Contains(k)).ToArray())
         {

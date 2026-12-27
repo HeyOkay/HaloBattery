@@ -53,6 +53,11 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
     public bool NeedsMaintenance => held.Count > 0 || pending.Count > 0 || disconnected.Count > 0;
 
     private static bool Live(DeviceStatus status) => status.Online && !status.PollingStale && !status.PollingPaused;
+    // A reader's held reading drawn live (Online and PollingPaused, e.g. the Audeze Maxwell's grace after a missed
+    // answer) is not a new sample, but not a disconnect either: it keeps the connection and charge continuity.
+    // Otherwise each missed answer followed by a real one counted as a reconnect (a Connected toast when those are on)
+    // and dropped a charging session's pending Full alert. Offline rows, paused or not, still break it.
+    private static bool HeldLive(DeviceStatus status) => status.Online && status.PollingPaused && !status.PollingStale;
     private static bool ValidLevel(DeviceStatus status) => status.Level is >= 0 and <= 100;
     private static bool IsFull(DeviceStatus status) => status.Full || (status.Level == 100 && !status.AfterUnplug);
     private static int Threshold(DeviceStatus status, NotificationOptions options) =>
@@ -63,7 +68,7 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
     public void Observe(DeviceStatus status)
     {
         latest[status.Key] = status;
-        if (!Live(status)) BreakChargeContinuity(status.Key);
+        if (!Live(status) && !HeldLive(status)) BreakChargeContinuity(status.Key);
     }
 
     public void Process(DeviceStatus status, NotificationOptions options)
