@@ -51,7 +51,7 @@ internal sealed class TaskbarWidget : IDisposable
     private int sizeDip, count, strip, hover = -1, pressed = -1;
     private WidgetHighlight[] highlights = [];
     private double nextSample;
-    private bool light, transparent, animate, visible, tracking, dirty = true;
+    private bool light, transparent, animate, visible, tracking, resting, dirty = true;
     private int? previewSlot;
     private bool? previewLight;
     private long frames;
@@ -185,9 +185,27 @@ internal sealed class TaskbarWidget : IDisposable
             dirty = true;
         }
         double now = Now;
-        var located = WidgetTaskbar.Locate(out bool revealed);
-        if (located is { } held && !WidgetTaskbar.Holds(revealed, window != controller, visible, location == held))
-            located = null;
+        var located = WidgetTaskbar.Locate(out var state);
+        var plan = located is { } held
+            ? WidgetTaskbar.Plan(state, window != controller, visible, location == held)
+            : WidgetPlan.Hide;
+        bool revealed = state == WidgetBarState.Revealed;
+        resting = plan == WidgetPlan.Rest;
+        if (resting)
+        {
+            // #955 review: the bar is parked off screen. Keep the rendered
+            // child attached, but stop the charging pulse, hover and
+            // animation timers until the bar moves again.
+            CancelPress();
+            tooltip.Clear();
+            Track(false);
+            clock.Stop();
+            reorder = null;
+            if (hover >= 0) dirty = true;
+            hover = -1;
+            return;
+        }
+        if (plan == WidgetPlan.Hide) located = null;
         if (located is not { } bar)
         {
             CancelPress();
@@ -303,7 +321,9 @@ internal sealed class TaskbarWidget : IDisposable
 
     private void Frame(double now)
     {
-        if (window == 0 || location is not { } bar || surface is null) return;
+        // Pointer and popup messages reach a resting child too; the next
+        // refresh tick that sees the bar move draws again.
+        if (window == 0 || resting || location is not { } bar || surface is null) return;
         GetCursorPos(out var cursor);
         int x = bar.Right - 1 - cursor.X, y = cursor.Y - bar.Top;
         if (previewSlot is int slot)
@@ -636,7 +656,8 @@ internal sealed class TaskbarWidget : IDisposable
         ["Reordering"] = reorder is { Moving: true },
         ["VisualSlots"] = new JsonArray(Enumerable.Range(0, count).Select(i => (JsonNode?)JsonValue.Create(VisualSlot(i))).ToArray()),
         ["ChargeFrame"] = chargeFrame,
-        ["Progress"] = motion.Progress, ["Frames"] = frames, ["Sampled"] = surface is not null && free < surface.Width && surface.Sampled,
+        ["Progress"] = motion.Progress, ["Frames"] = frames, ["Resting"] = resting,
+        ["PulseTimer"] = tracking, ["AnimationClock"] = clock.IsActive, ["Sampled"] = surface is not null && free < surface.Width && surface.Sampled,
         ["Light"] = light, ["Transparent"] = transparent, ["Animations"] = animate,
         ["Keys"] = new JsonArray(devices.Select(d => (JsonNode?)JsonValue.Create(d.Key)).ToArray())
     };
