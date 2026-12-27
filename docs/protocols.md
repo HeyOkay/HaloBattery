@@ -169,12 +169,28 @@ in UTF-16) are skipped, and a frame whose value sits outside its declared body g
 level.
 
 **Polling:** per poll, the query is sent and up to 10 reports are read 100 ms apart; with
-no battery answer it is sent once more (2 attempts). Diagnostics show
-`[epos] sent ...` and `[epos] reply ...` (the first 12 bytes of each report) and
-`[epos] read: N%`. The Gaming Suite asks the same question about once a second through
-the same dongle, so its traffic and Halo's share the dongle. With no answer (headset off,
-or the suite took the answer) the last level stays, greyed, for up to 300 s after it was
-read, then the icon goes. Closing the Gaming Suite while Halo reads avoids that.
+no battery answer it is sent once more (2 attempts). Diagnostics show only the outcome,
+`[epos] read: N%` or `[epos] no reply of the expected shape`. The sent request and the raw
+reply bytes are not written, because the reports read through the dongle also carry other
+commands' answers (test build 1 wrote the first 20 bytes of each report; they are quoted
+below). The Gaming Suite asks the same question about once a second through the same
+dongle, so its traffic and Halo's share the dongle.
+
+**No answer:** Halo can't tell whether the headset is off or the suite took the answer, so
+the last level is shown greyed as the last known value with the battery query unavailable
+(not as asleep), charging unknown, for up to 300 s after it was read. It never counts as a
+new reading, so it adds no history sample. After 300 s the reader stops reporting the
+headset. The tray then removes the icon, unless "Keep disconnected devices until restart"
+(Settings > Devices) is on, which keeps the icon greyed with that last level until Halo
+restarts. The next answer shows the level live again without restarting Halo. Closing the
+Gaming Suite while Halo reads avoids the misses.
+
+**Unplugging:** the kept level belongs to the dongle it was read from. It is dropped as
+soon as a poll no longer lists the GSA 70 or its `FFFF:0001` collection, and when the GSA 70
+that is listed sits at another HID path (another dongle, or the same dongle on another USB
+port), before anything is asked. A different GSA 70 plugged into the same USB port between
+two polls has the same path and can't be told apart: if it stays silent, the first dongle's
+level can show as the last known value until its 300 s run out.
 
 **Sources:** a USB capture of EPOS Gaming Suite reading the battery, attached to #854 by
 its reporter ([comment](https://github.com/HeyOkay/HaloBattery/issues/854#issuecomment-7957401437);
@@ -195,6 +211,11 @@ show `[epos] sent 01ebfe0100040005000400a50012000300000000`, the answer
 `01ebfe0100040004000600550012000300500001` (value `50 00` = 80 at [17..18]) and
 `[epos] read: 80%`. The level moves in 20 % steps, as it does in the Gaming Suite
 ([comment](https://github.com/HeyOkay/HaloBattery/issues/854#issuecomment-8094176664)).
+The owner ran it with the Gaming Suite closed. The review changes after that build
+(`53b95595`: outcome-only Diagnostics, the last-known presentation, dropping the kept level
+on unplug or a dongle swap) leave the query and the parsing unchanged, but have not run on
+the owner's hardware; neither has reading again after the suite is closed while Halo keeps
+running.
 
 ### HyperX Cloud Alpha 2
 
