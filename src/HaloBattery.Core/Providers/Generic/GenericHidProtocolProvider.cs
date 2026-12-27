@@ -283,7 +283,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     if (handled.Contains(candidate.Group.Key) || !CapsMatch(candidate.Binding.Filter, candidate.Info.Path)) continue;
-                    var attempt = await ReadCandidate(candidate, cancellationToken, infos, siblings).ConfigureAwait(false);
+                    var attempt = await ReadCandidate(candidate, cancellationToken).ConfigureAwait(false);
                     var reading = attempt.Reading;
                     if (reading is null) continue;
                     cancellationToken.ThrowIfCancellationRequested();
@@ -314,7 +314,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                     triedPids[candidate.Info.ProductId] = tried + 1;
                     count++;
                     cancellationToken.ThrowIfCancellationRequested();
-                    var attempt = await ReadCandidate(candidate, cancellationToken, infos, siblings).ConfigureAwait(false);
+                    var attempt = await ReadCandidate(candidate, cancellationToken).ConfigureAwait(false);
                     var reading = attempt.Reading;
                     if (reading is null) { omitMissing |= attempt.Omit; continue; }
                     cancellationToken.ThrowIfCancellationRequested();
@@ -422,11 +422,9 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
             Asleep: use && group.MarkRetainedAsleep));
     }
 
-    private async Task<CandidateResult> ReadCandidate(Candidate candidate, CancellationToken token,
-        IReadOnlyList<HidDeviceInfo>? infos = null, SiblingScope? scope = null)
+    private async Task<CandidateResult> ReadCandidate(Candidate candidate, CancellationToken token)
     {
         IHidDevice? device = null;
-        List<Listener>? listeners = null;
         try
         {
             token.ThrowIfCancellationRequested();
@@ -463,14 +461,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
             }
             if (candidate.Group.Sequence is { } sequence)
                 return await ExecuteSequence(device, sequence, candidate.Binding, token).ConfigureAwait(false);
-            string? mainLabel = null;
-            if (exchange.Listen.Length != 0)
-            {
-                listeners = OpenListeners(exchange, candidate.Info, infos ?? [candidate.Info], scope ?? new(null));
-                mainLabel = Label(candidate.Info.UsagePage, candidate.Info.Usage);
-            }
-            var main = (await ExecuteDetailed(device, exchange, candidate.Binding, token, outputLength, metadataReadLength, expectedWriteLength,
-                listeners, mainLabel).ConfigureAwait(false)).Reading;
+            var main = (await ExecuteDetailed(device, exchange, candidate.Binding, token, outputLength, metadataReadLength, expectedWriteLength).ConfigureAwait(false)).Reading;
             token.ThrowIfCancellationRequested();
             if (main is null) return new(null);
             if (candidate.Group.OptionalChargingExchange is string charger)
@@ -485,8 +476,6 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
         {
             if (device is not null)
                 try { device.Dispose(); } catch (Exception error) { Note("close: " + error.Message); }
-            foreach (var listener in listeners ?? [])
-                try { listener.Device.Dispose(); } catch (Exception error) { Note("close: " + error.Message); }
         }
     }
 
@@ -494,8 +483,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
         (await ExecuteDetailed(device, exchange, binding, token).ConfigureAwait(false)).Reading;
 
     private async Task<ExchangeResult> ExecuteDetailed(IHidDevice device, HidExchangeDefinition exchange, HidDeviceBinding binding, CancellationToken token,
-        int? outputLength = null, int? inputLength = null, int? expectedWriteLength = null,
-        IReadOnlyList<Listener>? listeners = null, string? mainLabel = null)
+        int? outputLength = null, int? inputLength = null, int? expectedWriteLength = null)
     {
         for (int drained = 0; drained < exchange.DrainMax; drained++)
         {
@@ -511,37 +499,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
             ? Now() + totalMs / 1000.0 : 0;
         int attempts = exchange.AlternativeSendLengths.Length == 0 ? exchange.Attempts : exchange.AlternativeSendLengths.Length;
         int traced = 0;
-        void Trace(string what, byte[] bytes, string suffix = "") { if (exchange.TraceReplies && traced++ < 8) Note($"[{Name}] {what} {Hex(bytes)}{suffix}"); }
-        string onMain = mainLabel is null ? "" : " on " + mainLabel;
-        var live = listeners is { Count: > 0 } ? listeners.ToList() : null;
-        int heard = 0;
-        // #866: the listen collections are only read (nonblocking, whatever the receiver queued since the last
-        // look), between the main collection's reads and once more after each attempt's last read.
-        ParsedHidStatus? Listen()
-        {
-            if (live is null) return null;
-            for (int index = 0; index < live.Count; index++)
-            for (int read = 0; read < ListenReadsPerLook; read++)
-            {
-                token.ThrowIfCancellationRequested();
-                byte[] report;
-                try { report = live[index].Device.Read(ListenReadLength, 0); }
-                catch (Exception error) when (IsIoError(error))
-                {
-                    Note($"[{Name}] {live[index].Label}: read: {error.Message}; no longer listening there");
-                    live.RemoveAt(index--); break;
-                }
-                if (report.Length == 0) break;
-                if (heard++ < 8) Note($"[{Name}] {live[index].Label} report {Hex(report)}");
-                byte? command = exchange.Command is int value ? (byte)value : null;
-                var parsed = Parse(exchange.Parser, report, binding.Cable, binding.AllowFull, command);
-                if (parsed?.Level is not int level ||
-                    exchange.AcceptMin is int low && level < low || exchange.AcceptMax is int high && level > high) continue;
-                Note($"[{Name}] read: {level}%{(parsed.Charging ? " charging" : "")} on {live[index].Label}");
-                return parsed;
-            }
-            return null;
-        }
+        void Trace(string what, byte[] bytes) { if (exchange.TraceReplies && traced++ < 8) Note($"[{Name}] {what} {Convert.ToHexString(bytes.AsSpan(0, Math.Min(bytes.Length, 12))).ToLowerInvariant()} ({bytes.Length} bytes)"); }
         for (int attempt = 0; attempt < attempts; attempt++)
         {
             token.ThrowIfCancellationRequested();
@@ -556,8 +514,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                     HidSendKind.Output => device.Write(packet),
                     _ => packet.Length
                 };
-                // #866: the write's own result too (a transport can report a refused write as a negative count).
-                Trace("sent", packet, exchange.SendKind is HidSendKind.Output or HidSendKind.SetFeature ? $" -> {sent}" : "");
+                Trace("sent", packet);
                 if (sent < 0 && exchange.NegativeSendFails || exchange.RequireExactWrite && sent != (expectedWriteLength ?? packet.Length))
                     return new(null, ExchangeFailure.Send);
             }
@@ -574,7 +531,6 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
             for (int read = 0; exchange.DeadlineMs is null ? read < (exchange.AlternativeReadLengths.Length == 0 ? exchange.ReadsPerAttempt : exchange.AlternativeReadLengths.Length) : Now() < deadline; read++)
             {
                 token.ThrowIfCancellationRequested();
-                if (Listen() is { } early) return Completed(early);
                 if (exchange.ReadDelayMs != 0) await Delay(exchange.ReadDelayMs, token).ConfigureAwait(false);
                 byte[] response;
                 try
@@ -601,9 +557,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                 {
                     if (response.Length < stop.MinLength ||
                         !HidReplyDecoder.ChecksMatch(stop.Checks, response, 0, binding.Cable, expectedCommand)) continue;
-                    var stopped = Parse(exchange.Parser, response, binding.Cable, binding.AllowFull, expectedCommand);
-                    if (exchange.TraceReplies && stopped?.Level is int stoppedLevel) Note($"[{Name}] read: {stoppedLevel}%{(stopped.Charging ? " charging" : "")}{onMain}");
-                    return Completed(stopped);
+                    return Completed(Parse(exchange.Parser, response, binding.Cable, binding.AllowFull, expectedCommand));
                 }
                 var parsed = Parse(exchange.Parser, response, binding.Cable, binding.AllowFull,
                     exchange.Command is int cmd ? checked((byte)cmd) : null);
@@ -617,53 +571,13 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                 // rejects an out-of-range value; it must not resend the query.
                 if (parsed.Level is int level &&
                     (exchange.AcceptMin is int min && level < min || exchange.AcceptMax is int max && level > max)) return new(null, ExchangeFailure.Missing);
-                if (exchange.TraceReplies) Note($"[{Name}] read: {parsed.Level}%{(parsed.Charging ? " charging" : "")}{onMain}");
+                if (exchange.TraceReplies) Note($"[{Name}] read: {parsed.Level}%{(parsed.Charging ? " charging" : "")}");
                 return Completed(parsed);
             }
-            if (Listen() is { } late) return Completed(late);
             if (exchange.DeadlineScope == HidDeadlineScope.Exchange && exchange.DeadlineMs.HasValue && Now() >= exchangeDeadline) break;
         }
-        if (exchange.TraceReplies) Note($"[{Name}] no reply of the expected shape" + (exchange.DeadlineMs is int waited
-            ? $" within {(attempts > 1 && exchange.DeadlineScope == HidDeadlineScope.Attempt ? $"{attempts} x " : "")}{waited} ms" : ""));
+        if (exchange.TraceReplies) Note($"[{Name}] no reply of the expected shape" + (exchange.DeadlineMs is int waited ? $" within {waited} ms" : ""));
         return new(null, ExchangeFailure.Missing);
-    }
-
-    private const int ListenReadLength = 256, ListenReadsPerLook = 16;
-    private sealed record Listener(string Label, IHidDevice Device);
-    private static string Label(int page, int usage) => $"{page:X4}:{usage:X4}";
-    private static string Hex(byte[] bytes) => $"{Convert.ToHexString(bytes.AsSpan(0, Math.Min(bytes.Length, 12))).ToLowerInvariant()} ({bytes.Length} bytes)";
-
-    /// <summary>#866 test build 3: opens the exchange's listen collections on the candidate's own receiver, for
-    /// reading only. A listen collection counts only when it has the candidate's vendor id, product id and product
-    /// string, the declared interface, page and usage, and the transport names the same physical USB device for
-    /// both (each interface has its own HID instance id, so the path can't pair them; the #816 requireSibling
-    /// rule). Two receivers of one id never read each other's collections. A receiver Windows can't name, a
-    /// missing collection or a failed open only writes a Diagnostics line; the main exchange runs regardless.</summary>
-    private List<Listener> OpenListeners(HidExchangeDefinition exchange, HidDeviceInfo info, IReadOnlyList<HidDeviceInfo> infos, SiblingScope scope)
-    {
-        var opened = new List<Listener>();
-        string? parent = PhysicalParent(info.Path, scope);
-        foreach (var wanted in exchange.Listen)
-        {
-            string label = Label(wanted.Page, wanted.Usage);
-            var listed = infos.Where(other => other.VendorId == info.VendorId && other.ProductId == info.ProductId &&
-                string.Equals(other.Product ?? "", info.Product ?? "", StringComparison.Ordinal) &&
-                other.InterfaceNumber == wanted.Interface && other.UsagePage == wanted.Page && other.Usage == wanted.Usage &&
-                !other.Path.AsSpan().SequenceEqual(info.Path)).DistinctBy(other => Convert.ToHexString(other.Path)).ToArray();
-            if (listed.Length == 0) { Note($"[{Name}] {label}: not listed; not listening there"); continue; }
-            if (parent is null) { Note($"[{Name}] {label}: Windows didn't say which USB receiver the {Label(info.UsagePage, info.Usage)} collection belongs to; not listening there"); continue; }
-            var own = listed.FirstOrDefault(other => PhysicalParent(other.Path, scope) == parent);
-            if (own is null)
-            {
-                Note(listed.Any(other => PhysicalParent(other.Path, scope) is null)
-                    ? $"[{Name}] {label}: Windows didn't say which USB receiver it belongs to; not listening there"
-                    : $"[{Name}] {label}: only on another USB receiver; not listening there");
-                continue;
-            }
-            try { opened.Add(new(label, transport.OpenPath(own.Path))); Note($"[{Name}] listening on {label}"); }
-            catch (Exception error) when (IsIoError(error)) { Note($"[{Name}] {label}: open: {error.Message}; not listening there"); }
-        }
-        return opened;
     }
     private static bool IsIoError(Exception error) => error is IOException or ArgumentException or Win32Exception;
     private ValueTask Delay(int milliseconds, CancellationToken token) => clock.DelayAsync(TimeSpan.FromMilliseconds(milliseconds), token);

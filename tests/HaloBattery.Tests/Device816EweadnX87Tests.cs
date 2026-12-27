@@ -179,8 +179,7 @@ public sealed class Device816EweadnX87Tests
         hid.Next.Enqueue(Device(other, Reply(64)));
         var provider = Provider(hid, clock);
         await provider.PollAsync();
-        // #866 test build 3 added the write's result to every traced sent line (was "... (33 bytes)").
-        Assert.Contains("[eweadn_x87] sent 00aa10180000000100000000 (33 bytes) -> 33", provider.Diagnostics);
+        Assert.Contains("[eweadn_x87] sent 00aa10180000000100000000 (33 bytes)", provider.Diagnostics);
         Assert.Contains("[eweadn_x87] reply 0f1000000000000000000000 (32 bytes)", provider.Diagnostics);
         Assert.Contains("[eweadn_x87] reply 551018000000000000000000 (32 bytes)", provider.Diagnostics);
         Assert.Contains("[eweadn_x87] read: 64%", provider.Diagnostics);

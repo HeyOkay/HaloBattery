@@ -85,12 +85,6 @@ public static partial class ProtocolJson
                 "Invalid retentionSeconds.");
             if (group.OptionalChargingExchange is not null)
                 Require(exchangeIds.Contains(group.OptionalChargingExchange), "Unknown charging exchange.");
-            // Listening runs only in a binding's own exchange (ReadCandidate), not in sequences or the charging add-on.
-            Require(group.OptionalChargingExchange is null || exchanges.Single(e => e.Id == group.OptionalChargingExchange).Listen.Length == 0,
-                "A charging exchange cannot listen.");
-            Require(group.Sequence is null || group.Bindings is null || group.Bindings.All(binding => !exchanges.Any(e => e.Id == binding.Exchange && e.Listen.Length != 0)) &&
-                (group.Sequence.Steps ?? []).All(step => !exchanges.Any(e => e.Id == step.Exchange && e.Listen.Length != 0)),
-                "A sequence group cannot listen.");
             if (group.StatusProvider is not null) Text(group.StatusProvider, "statusProvider");
             if (group.Ranking is { } ranking)
             {
@@ -182,16 +176,6 @@ public static partial class ProtocolJson
         Require(exchange.SendErrorPolicy is HidSendErrorPolicy.Abort or HidSendErrorPolicy.NextAttempt, "Invalid send-error policy.");
         Require(exchange.ReadErrorPolicy is HidReadErrorPolicy.Abort or HidReadErrorPolicy.Continue, "Invalid read-error policy.");
         foreach (int delay in ArrayOf(exchange.AttemptReadDelaysMs, 0, 64, "attemptReadDelaysMs")) Range(delay, 0, 60000, "attempt read delay");
-        var listen = ArrayOf(exchange.Listen, 0, 4, "listen");
-        foreach (var collection in listen)
-        {
-            Range(collection.Interface, 0, 255, "listen interface");
-            Range(collection.Page, 0, 65535, "listen page"); Range(collection.Usage, 0, 65535, "listen usage");
-        }
-        Require(listen.Select(collection => (collection.Interface, collection.Page, collection.Usage)).Distinct().Count() == listen.Length,
-            "Duplicate listen collection.");
-        Require(listen.Length == 0 || exchange.ReadKind == HidReadKind.Input && exchange.TraceReplies,
-            "Listening needs input reads and traceReplies.");
         Require(exchange.Packet is not null, "Packet cannot be null.");
         var packet = exchange.Packet;
         int prefixLength = DecodeHex(packet.Prefix).Length + (packet.LeadingZero ? 1 : 0);

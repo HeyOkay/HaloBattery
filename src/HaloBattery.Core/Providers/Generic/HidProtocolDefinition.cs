@@ -190,18 +190,6 @@ public sealed class HidExchangeDefinition
     public int? Command { get; set; }
     public int? AcceptMin { get; set; }
     public int? AcceptMax { get; set; }
-    /// <summary>#866 test build 3: other collections of the same physical receiver (same vendor id, product id
-    /// and product string, and the composite USB device the transport's PhysicalParentOf names) that are
-    /// opened and READ during the exchange, never written. Every non-empty report is traced; one that
-    /// matches the exchange's parser is the reading. Needs input reads and traceReplies.</summary>
-    public HidListenCollection[] Listen { get; set; } = [];
-}
-
-public sealed class HidListenCollection
-{
-    public required int Interface { get; set; }
-    public required int Page { get; set; }
-    public required int Usage { get; set; }
 }
 
 public sealed class HidReplyStopChecks
