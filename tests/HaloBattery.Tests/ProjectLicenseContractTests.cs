@@ -67,6 +67,16 @@ public sealed class ProjectLicenseContractTests
         Assert.Contains("GNU GENERAL PUBLIC LICENSE", File.ReadAllText(referenced, Encoding.UTF8));
     }
 
+    [Theory]
+    [InlineData("signing_pipeline.ps1")]
+    [InlineData("inno_signing.ps1")]
+    public void SigningStagesUseTheSameInstallerIconAsInnoSetup(string script)
+    {
+        string contents = File.ReadAllText(Path.Combine(Repo, "scripts", script), Encoding.UTF8);
+        Assert.Contains("Join-Path $repo 'assets/halo.ico'", contents);
+        Assert.DoesNotContain("Join-Path $repo 'halo.ico'", contents);
+    }
+
     [Fact]
     public void InstallerUsesTheCanonicalIconAvailableInACleanCheckout()
     {

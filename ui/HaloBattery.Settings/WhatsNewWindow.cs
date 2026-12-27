@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using HaloBattery.Core.Updates;
+using HaloBattery.Tray.Shell;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -49,10 +50,12 @@ internal sealed partial class WhatsNewWindow : Window, IDisposable
     internal Task Retirement => retired.Task;
     internal nint WindowHandle => closed ? 0 : hwnd;
 
-    internal sealed record WidgetOffer(string Title, string Hint, string SaveError, bool Enabled, Func<bool, Task> Save);
+    internal sealed record WidgetOffer(string Title, string Hint, string SaveError,
+        string OneLabel, string AllLabel, string OneHint, string AllHint,
+        bool Enabled, bool All, WidgetPreviewStyle Style, Func<string, string, Task> Save);
     private readonly WidgetOffer? widgetOffer;
     private ToggleSwitch? widgetToggle;
-    private bool syncingWidget, confirmedWidget, widgetPending;
+    private bool syncingWidget, confirmedWidget, confirmedAll, widgetPending;
     private long widgetRevision;
     private Task widgetWrite = Task.CompletedTask;
     internal bool HasWidgetOffer => widgetOffer is not null;
@@ -160,28 +163,52 @@ internal sealed partial class WhatsNewWindow : Window, IDisposable
         args.Cancel = true; CloseWindow();
     }
     private void GotIt(object sender, RoutedEventArgs args) => CloseWindow();
-    internal void SyncWidgetMode(bool enabled)
+    internal void SyncWidgetMode(bool enabled, bool all, WidgetPreviewStyle style)
     {
         // Keep the latest acknowledged mode for rollback. An earlier command's
         // reply must not briefly undo a second toggle while it is being saved.
         confirmedWidget = enabled;
-        if (IsClosed || widgetPending || widgetToggle is null || widgetToggle.IsOn == enabled) return;
+        confirmedAll = all;
+        if (previewStyle != style)
+        {
+            previewStyle = style;
+            if (previewDpi != 0 && !IsClosed && allTile is not null)
+            {
+                DrawPreview(allTile);
+                RenderOneRing();
+            }
+        }
+        if (IsClosed || widgetPending || widgetToggle is null || oneTile is null || allTile is null) return;
+        var target = all ? allTile : oneTile;
+        if (widgetToggle.IsOn == enabled && target.Choice.IsChecked == true) return;
         syncingWidget = true;
-        try { widgetToggle.IsOn = enabled; }
+        try
+        {
+            widgetToggle.IsOn = enabled;
+            target.Choice.IsChecked = true;
+            PaintModes();
+        }
         finally { syncingWidget = false; }
     }
 
     private void WidgetToggled(object sender, RoutedEventArgs args)
     {
         if (syncingWidget || IsClosed || widgetToggle is null || widgetOffer is null) return;
-        widgetPending = true;
-        widgetWrite = SaveWidgetModeAsync(widgetOffer, widgetToggle.IsOn, ++widgetRevision);
+        SaveWidgetChoice("display_mode", widgetToggle.IsOn ? "widget" : "tray");
     }
 
-    private async Task SaveWidgetModeAsync(WidgetOffer offer, bool enabled, long revision)
+    private void SaveWidgetChoice(string key, string value)
+    {
+        if (widgetOffer is null || IsClosed) return;
+        PaintModes();
+        widgetPending = true;
+        widgetWrite = SaveWidgetModeAsync(widgetOffer, key, value, ++widgetRevision);
+    }
+
+    private async Task SaveWidgetModeAsync(WidgetOffer offer, string key, string value, long revision)
     {
         bool failed = false;
-        try { await offer.Save(enabled); }
+        try { await offer.Save(key, value); }
         catch (Exception exception)
         {
             failed = true;
@@ -189,7 +216,7 @@ internal sealed partial class WhatsNewWindow : Window, IDisposable
         }
         if (IsClosed || revision != widgetRevision) return;
         widgetPending = false;
-        SyncWidgetMode(confirmedWidget);
+        SyncWidgetMode(confirmedWidget, confirmedAll, previewStyle);
         if (failed || error.Text == offer.SaveError)
         {
             error.Text = failed ? offer.SaveError : "";
@@ -202,7 +229,7 @@ internal sealed partial class WhatsNewWindow : Window, IDisposable
     {
         if (args.Key is not (VirtualKey.Escape or VirtualKey.Enter)) return;
         if (args.Key == VirtualKey.Enter && fullNotes.XamlRoot is { } xamlRoot &&
-            FocusManager.GetFocusedElement(xamlRoot) is HyperlinkButton or ToggleSwitch) return;
+            FocusManager.GetFocusedElement(xamlRoot) is HyperlinkButton or ToggleSwitch or RadioButton) return;
         args.Handled = true;
         if (args.Key == VirtualKey.Escape) { CloseWindow(); return; }
         if (enterPressPending || IsClosed) return;
@@ -252,6 +279,7 @@ internal sealed partial class WhatsNewWindow : Window, IDisposable
         gotItChrome?.Dispose(); closeChrome?.Dispose(); linkChrome?.Dispose();
         gotIt.Click -= GotIt; closeButton.Click -= GotIt; fullNotes.Click -= OpenNotes;
         if (widgetToggle is not null) widgetToggle.Toggled -= WidgetToggled;
+        ReleaseModePicker();
         AppWindow.Closing -= OnNativeClosing;
         backing.VisibleBoundsForInput = null;
         surface?.RetireOwnedBackdropBeforeWindowClose();
@@ -301,6 +329,7 @@ internal sealed partial class WhatsNewWindow : Window, IDisposable
                 uint dpi = GetDpiForWindow(hwnd);
                 scale = dpi > 0 ? dpi / 96d : root.XamlRoot?.RasterizationScale ?? 1;
                 surface.SetScale(scale);
+                RefreshPreviews();
                 gotItChrome?.Paint(); closeChrome?.Paint(); linkChrome?.Paint();
                 card.Width = Math.Min(WhatsNewLayout.Width, workBounds.Width / scale);
                 LayoutHeader(); scroll.MaxHeight = WhatsNewLayout.BodyMaximumHeight;
@@ -478,6 +507,9 @@ internal sealed partial class WhatsNewWindow : Window, IDisposable
             ["CenteredOnScreen"] = centered, ["ClampedToWorkArea"] = placement?.ClampedToWorkArea,
             ["WidgetOfferVisible"] = !IsClosed && widgetToggle is { Visibility: Visibility.Visible },
             ["WidgetEnabled"] = widgetToggle?.IsOn, ["WidgetPending"] = widgetPending,
+            ["WidgetDisplay"] = allTile?.Choice.IsChecked == true ? "all" : "one_ring",
+            ["WidgetModeEnabled"] = oneTile?.Choice.IsEnabled,
+            ["WidgetPreviewDpi"] = previewDpi,
             ["WidgetTitle"] = widgetOffer?.Title, ["WidgetHint"] = widgetOffer?.Hint,
             ["WidgetError"] = widgetOffer is not null && error.Text == widgetOffer.SaveError,
             ["BulletCount"] = bulletCount, ["BodyMaximumHeight"] = scroll.MaxHeight,

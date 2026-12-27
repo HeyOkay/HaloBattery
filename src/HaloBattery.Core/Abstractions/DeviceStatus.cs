@@ -27,6 +27,17 @@ public sealed record DeviceStatus(
         System.Collections.ObjectModel.ReadOnlyDictionary<string, object?>.Empty;
     public bool IsCoarseReading => Level is not null && Approx.StartsWith("about ", StringComparison.Ordinal);
 
+    // Monotonic scheduler time, never persisted. The power bit is live while the
+    // displayed percentage is the last trusted reading from before unplugging.
+    internal double? VerifyFullAt { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsLevelPending => VerifyFullAt.HasValue;
+
+    // A receiver can repeat 100% on battery for several polls after USB removal.
+    // That is a level, not evidence that charging completed.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool AfterUnplug { get; internal init; }
+
     /// <summary>
     /// Port of halo_battery.pyw with_power_state (#569). A charging live reading at
     /// 100 % becomes full; a provider with a real "charged" flag may set Full itself,

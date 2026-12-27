@@ -24,5 +24,6 @@ internal static class NativeDayLucide
   ["info"]=new[]{"M2.0,12.0 A10.0,10.0 0 1 0 22.0,12.0 A10.0,10.0 0 1 0 2.0,12.0","M12 16v-4","M12 8h.01"},
   ["mouse"]=new[]{"M12.0,2.0 H12.0 A7.0,7.0 0 0 1 19.0,9.0 V15.0 A7.0,7.0 0 0 1 12.0,22.0 H12.0 A7.0,7.0 0 0 1 5.0,15.0 V9.0 A7.0,7.0 0 0 1 12.0,2.0 Z","M12 6v4"},
  };
+ internal static string ToastPath(string kind) => string.Join('|', LucidePaths[NativeDayRenderer.DeviceKind(kind)]);
  internal static SKPath[] Paths(string glyph)=>LucidePaths[glyph].Select(data=>SKPath.ParseSvgPathData(data)??throw new InvalidOperationException("Invalid reviewed Day path.")).ToArray();
 }

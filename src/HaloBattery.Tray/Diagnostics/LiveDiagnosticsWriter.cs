@@ -63,7 +63,7 @@ public sealed class LiveDiagnosticsWriter : IDisposable
     {
         AppTitle = c.AppTitle, Version = c.Version, Timestamp = c.Timestamp, DotNetVersion = c.DotNetVersion,
         Platform = c.Platform, DataFolder = c.DataFolder, Portable = c.Portable, Results = results,
-        Settings = settings, DisabledProviders = disabled, HistoryLines = history, LightTaskbar = c.LightTaskbar,
+        Settings = settings, DisabledProviders = disabled, HistoryLines = history, LightTaskbar = c.LightTaskbar, WindowsAccent = c.WindowsAccent,
         FullScreenAppRunning = c.FullScreenAppRunning, HeldNotifications = c.HeldNotifications, StatusPath = c.StatusPath,
         WindowEvents = c.WindowEvents, ThemeReport = theme, Providers = providers,
         Bluetooth = c.Bluetooth is { } bluetooth ? new(bluetooth.Name, Array.AsReadOnly(bluetooth.Lines.ToArray())) : null,

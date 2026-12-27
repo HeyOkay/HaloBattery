@@ -28,6 +28,8 @@ public sealed class DiagnosticsContext
     public string StatusPath { get; init; } = "";
     public IReadOnlyList<string> HistoryLines { get; init; } = ["(no history yet)"];
     public bool LightTaskbar { get; init; }
+    /// <summary>The Windows accent colour (0xRRGGBB) the tray uses for "Ring colour", or null when not read.</summary>
+    public uint? WindowsAccent { get; init; }
     public WindowEventsContext? WindowEvents { get; init; }
     public Func<IReadOnlyList<string>> ThemeReport { get; init; } = () => [];
     public NativeDiagnosticsContext? NativeRuntime { get; init; }
@@ -106,6 +108,7 @@ public static partial class DiagnosticsReport
         lines.Add("");
         lines.Add("=== Icon colour ===");
         lines.Add($"mode: {(c.Settings.ContainsKey("icon_theme") ? PythonValue(c.Settings["icon_theme"]) : "auto")}, icons drawn for a {(c.LightTaskbar ? "light" : "dark")} bar");
+        lines.Add("ring colour: " + HaloBattery.Core.Rendering.RingColorSettings.Describe(c.Settings, c.WindowsAccent));
         lines.Add("window events: " + (c.WindowEvents is null ? "not used" : $"{(c.WindowEvents.Running ? "on" : "unavailable")}, {c.WindowEvents.Count} received"));
         try
         {

@@ -224,6 +224,13 @@ internal sealed partial class UnifiedTrayHost
                 await (whatsNewWindow ?? throw new InvalidOperationException("What's New is not open."))
                     .SetDiagnosticWidgetAsync(request["value"]?.GetValue<bool>() ?? throw new ArgumentException("A boolean value is required."));
                 break;
+            case "feature-whatsnew-hover":
+                return await (whatsNewWindow ?? throw new InvalidOperationException("What's New is not open."))
+                    .CheckDiagnosticHoverAsync();
+            case "feature-whatsnew-mode":
+                await (whatsNewWindow ?? throw new InvalidOperationException("What's New is not open."))
+                    .SelectDiagnosticModeAsync(request["all"]?.GetValue<bool>() ?? throw new ArgumentException("A boolean value is required."));
+                break;
             case "feature-whatsnew-close":
                 if (whatsNewWindow is { } closing)
                 {
@@ -292,6 +299,7 @@ internal sealed partial class UnifiedTrayHost
             ["Settings"] = settings is { IsClosingSettings: false } owner ? owner.FeatureSettingsSnapshot() : null,
             ["WhatsNew"] = whatsNewWindow?.DiagnosticSnapshot(),
             ["DisplayMode"] = config["display_mode"]?.DeepClone(),
+            ["WidgetDisplay"] = config["widget_display"]?.DeepClone(),
             ["Language"] = config["language"]?.DeepClone(), ["LastVersion"] = config["last_version"]?.DeepClone(),
             ["LastChannel"] = config["last_channel"]?.DeepClone(), ["CustomIcons"] = config["custom_icons"]?.DeepClone(),
             ["SelectedDeviceKey"] = selectedKey, ["DataDirectory"] = runtime.Paths.DataDirectory

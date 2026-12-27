@@ -4,7 +4,12 @@ using HaloBattery.Core.Providers;
 
 namespace HaloBattery.Core.Transport;
 
-public sealed record XInputReading(int Slot, bool Connected, byte BatteryType, byte BatteryLevel, bool BatteryAvailable = true);
+public sealed record XInputReading(int Slot, bool Connected, byte BatteryType, byte BatteryLevel, bool BatteryAvailable = true)
+{
+    internal ControllerId? Hardware { get; init; }
+    internal ControllerDevice? Device { get; init; }
+    internal bool Keyboard => Device?.Keyboard == true && BatteryAvailable && BatteryType == ControllerProvider.XInputWiredType;
+}
 public sealed record WgiReading(ushort VendorId, ushort ProductId, string Name, bool Wireless, string? Status, object? Remaining, object? Full, object? Rate = null)
 {
     public string StatusNormalized => Status?.ToLowerInvariant() ?? "";
@@ -35,6 +40,12 @@ public sealed class ControllerNativeSource(IClock? clock = null, Func<int, XInpu
     private readonly IClock clock = clock ?? new SystemClock();
     private readonly Func<int,XInputReading> slotReader = slotReader ?? XInputNative.Read;
     private readonly Func<CancellationToken,Task<WgiSnapshot>> reportReader = reportReader ?? WindowsGamingInputBattery.ReadAsync;
+    // Injected transports never consult this PC's device tree.
+    internal Func<CancellationToken, ControllerDevice[]>? DeviceReader { get; init; } =
+        slotReader is null && OperatingSystem.IsWindows() ? PnpCfgMgr32.ReadControllers : null;
+    private (int Slot, ControllerId? Id)[] topology = [];
+    private ControllerDevice[] devices = [];
+    private double devicesAt;
     private HashSet<int>? connected;
     private WgiSnapshot? cached;
     private double cachedAt;
@@ -57,7 +68,30 @@ public sealed class ControllerNativeSource(IClock? clock = null, Func<int, XInpu
             }
         }
 
-        var current = slots.Select(s => s.Slot).ToHashSet();
+        if (DeviceReader is not null)
+        {
+            var next = slots.Select(s => (s.Slot, s.Hardware)).ToArray();
+            double now = clock.UnixSeconds;
+            if (!next.SequenceEqual(topology) || now < devicesAt || now - devicesAt >= 8)
+            {
+                try { devices = slots.Count == 0 ? [] : DeviceReader(cancellationToken); }
+                catch (Exception ex) when (ex is IOException or DllNotFoundException or EntryPointNotFoundException or UnauthorizedAccessException)
+                {
+                    // PnP is optional metadata. An error must never make the battery snapshot stale.
+                    devices = [];
+                }
+                topology = next;
+                devicesAt = now;
+                cached = null;
+            }
+            for (int i = 0; i < slots.Count; i++)
+            {
+                var slot = slots[i];
+                if (slot.Hardware is null || slots.Count(other => other.Hardware == slot.Hardware) != 1) continue;
+                slots[i] = slot with { Device = ControllerPnp.Match(slot.Hardware, devices) };
+            }
+        }
+        var current = slots.Where(s => !s.Keyboard).Select(s => s.Slot).ToHashSet();
         if (connected is null || !connected.SetEquals(current)) cached = null;
         connected = current;
         return slots;
@@ -70,7 +104,8 @@ public sealed class ControllerNativeSource(IClock? clock = null, Func<int, XInpu
     public async Task<ControllerSnapshot> ReadAsync(CancellationToken cancellationToken)
     {
         var errors = new List<string>();
-        var slots = ReadSlots(cancellationToken, errors);
+        var all = ReadSlots(cancellationToken, errors);
+        var slots = all.Where(s => !s.Keyboard).ToList();
         if (slots.Count == 0) return new(slots, [], errors);
         double now = clock.UnixSeconds;
         if (cached is null || now - cachedAt >= 8)
@@ -79,7 +114,18 @@ public sealed class ControllerNativeSource(IClock? clock = null, Func<int, XInpu
             cachedAt = now;
         }
         errors.AddRange(cached.Errors);
-        return new(slots, cached.Reports, errors);
+        var reports = cached.Reports;
+        if (all.Count != slots.Count)
+        {
+            // Exclude the keyboard's WGI placeholder too. Never promote an unidentified report
+            // to sole controller (and thus eligible for a vendor query) by removing a slot.
+            reports = reports.Where(r => slots.Any(s => s.Device?.Physical == new ControllerId(r.VendorId, r.ProductId))).ToArray();
+        }
+        if (slots.Count == 1 && slots[0].Device is null && reports.Count == 1 &&
+            ControllerPnp.Match(new(reports[0].VendorId, reports[0].ProductId), devices) is { Keyboard: false } sole &&
+            (slots[0].Hardware is null || slots[0].Hardware == sole.Interface || slots[0].Hardware == sole.Physical))
+            slots[0] = slots[0] with { Device = sole };
+        return new(slots, reports, errors);
     }
 }
 
@@ -122,13 +168,45 @@ internal static partial class XInputNative
         {
             uint stateResult = GetState4((uint)slot, out _);
             uint batteryResult = GetBattery4((uint)slot, 0, out var batteryInfo);
-            return new(slot, stateResult == 0, batteryInfo.Type, batteryInfo.Level, batteryResult == 0);
+            return new(slot, stateResult == 0, batteryInfo.Type, batteryInfo.Level, batteryResult == 0)
+                { Hardware = stateResult == 0 ? SlotIdentity.Read(slot) : null };
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
         {
             uint stateResult = GetState3((uint)slot, out _);
             uint batteryResult = GetBattery3((uint)slot, 0, out var batteryInfo);
             return new(slot, stateResult == 0, batteryInfo.Type, batteryInfo.Level, batteryResult == 0);
+        }
+    }
+
+    // SDL src/core/windows/SDL_xinput.{c,h}, SDL_xinputjoystick.c GetXInputDeviceInfo.
+    // The optional ordinal 108 is not part of the public XInput contract. Missing/zero ids
+    // are unknown. Never infer a slot from the order of the WGI or HID lists.
+    private static unsafe partial class SlotIdentity
+    {
+        [StructLayout(LayoutKind.Explicit, Size = 32)]
+        private struct Capabilities
+        {
+            [FieldOffset(20)] public ushort Vendor;
+            [FieldOffset(22)] public ushort Product;
+        }
+
+        // Retain a single System32 library reference for the lifetime of the function pointer.
+        private static readonly nint Address =
+            NativeLibrary.TryLoad("xinput1_4.dll", typeof(XInputNative).Assembly, DllImportSearchPath.System32, out nint library)
+                ? GetProcAddress(library, 108) : 0;
+
+        [LibraryImport("kernel32.dll")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static partial nint GetProcAddress(nint library, nint ordinal);
+
+        internal static ControllerId? Read(int slot)
+        {
+            if (Address == 0) return null;
+            Capabilities value = default;
+            var query = (delegate* unmanaged[Stdcall]<uint, uint, uint, Capabilities*, uint>)Address;
+            return query(1, (uint)slot, 0, &value) == 0 && value.Vendor != 0 && value.Product != 0
+                ? new(value.Vendor, value.Product) : null;
         }
     }
 

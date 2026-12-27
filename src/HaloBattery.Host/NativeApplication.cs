@@ -116,7 +116,10 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
         if (surfaceRequest) payload["requestGeneration"] = generation;
         if (extra is not null) foreach (var pair in extra) payload[pair.Key] = pair.Value?.DeepClone();
         if (surfaceRequest) Interlocked.Increment(ref pendingOpens);
-        _ = DeliverOpenAsync(payload, generation, anchor, nativeInputIntent, surfaceRequest);
+        if (kind == "notification")
+            systemNotifications = DeliverSystemNotificationAsync(systemNotifications, payload);
+        else
+            _ = DeliverOpenAsync(payload, generation, anchor, nativeInputIntent, surfaceRequest);
     }
     private JsonObject OpenPayload(string kind, string? key, TrayAnchor? anchor) => new()
     {
@@ -167,10 +170,6 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
         memory.SurfaceOpened("native-menu");
         Menu.Show(anchor, entries, SurfaceLight);
     }
-    public void Notify(BatteryNotification notification) => Show("notification", extra: new()
-    {
-        ["notification"] = new JsonObject { ["deviceKey"] = notification.DeviceKey, ["kind"] = notification.Kind, ["title"] = notification.Title, ["text"] = notification.Text }
-    });
     private void InitializeWhatsNew()
     {
         var plan = runtime.PrepareWhatsNewStartup();
@@ -211,7 +210,7 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
     }
     private void PublishSnapshot()
     {
-        if (!disposed && !exiting) SyncWidget();
+        if (!disposed && !exiting) { SyncWidget(); capsules?.Refresh(); }
         if (!disposed && !exiting && nativeDay is { IsVisible: true } && nativeDayKey is { } key && runtime.DayCard(key, SurfaceLight) is { } data)
             nativeDay.ApplyModel(data);
         if (disposed || exiting || !child.IsConnected) return;
@@ -248,9 +247,10 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
     {
         try
         {
+            await systemNotifications;
             await child.ShutdownAsync();
             foreach (var server in qa) server.Dispose();
-            widget?.Dispose(); nativeDay?.Dispose(); nativeMenu?.Dispose(); runtime.Dispose(); memory.Dispose(); disposed = true;
+            capsules?.Dispose(); widget?.Dispose(); nativeDay?.Dispose(); nativeMenu?.Dispose(); runtime.Dispose(); memory.Dispose(); disposed = true;
             TrayTrace.Log("Native host and UI completed coordinated exit");
             dispatcher.Stop();
         }
@@ -266,7 +266,7 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
         if (disposed) return;
         foreach (var server in qa) server.Dispose();
         runtime.SnapshotChanged -= PublishSnapshot; runtime.SettingsPreviewInvalidated -= PublishSnapshot; runtime.UpdateReleaseRequested -= OpenRelease;
-        widget?.Dispose(); nativeDay?.Dispose(); nativeMenu?.Dispose(); runtime.Dispose(); memory.Dispose(); disposed = true;
+        capsules?.Dispose(); widget?.Dispose(); nativeDay?.Dispose(); nativeMenu?.Dispose(); runtime.Dispose(); memory.Dispose(); disposed = true;
         // Ordinary exit uses ExitAsync. This final path also disconnects an owned child on startup/pump failure.
         _ = child.DisposeAsync();
     }
@@ -289,6 +289,30 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
             if (!options.Demo && !command.StartsWith("feature-", StringComparison.Ordinal) && command is not ("snapshot" or "quit"))
                 throw new ArgumentException("Only feature verification commands are available.");
             if (command is "quit" or "exit" or "feature-exit") { qaExitPending = true; return new JsonObject { ["Accepted"] = true }; }
+            if(options.Demo && command=="toast-sample")
+            {
+                var item=BatteryToastEvent.FromJson(request);
+                if(item!=null)
+                {
+                    capsules??=new(this);
+                    capsules.Send(new(item.DeviceKey,item.EventKind,item.Status,item.DisplayName,item),"show",false);
+                }
+                return new(){["rendererPid"]=capsules?.RendererPid,["settingsPid"]=child.ProcessId};
+            }
+            if (options.Demo && command == "toast-history")
+            {
+                // Only synthetic device keys and silent messages are accepted by this QA route.
+                string key = "toast-qa:" + Guid.Parse(request["sample"]!.GetValue<string>()).ToString("N");
+                switch (request["action"]?.GetValue<string>())
+                {
+                    case "low" or "critical":
+                        string kind = request["action"]!.GetValue<string>();
+                        Notify(new(key, kind, "HaloBattery QA", kind, SuppressPopup: true));
+                        break;
+                    case "clear": ClearBatteryWarning(key); break;
+                }
+                await systemNotifications;
+            }
             if (IsNativeQaCommand(command)) return HandleNativeQa(request);
             if (command == "snapshot" && !child.IsConnected)
                 return new JsonObject { ["Pid"] = Environment.ProcessId, ["TrayPid"] = Environment.ProcessId,

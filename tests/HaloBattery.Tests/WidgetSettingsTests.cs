@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using HaloBattery.Core.Config;
 using HaloBattery.Core.Updates;
+using HaloBattery.Tray.Shell;
 
 namespace HaloBattery.Tests;
 
@@ -10,7 +11,7 @@ public sealed class WidgetSettingsTests
     [InlineData("display_mode", "widget", "tray")]
     [InlineData("widget_size", "medium", "large")]
     [InlineData("widget_display", "one_ring", "all")]
-    [InlineData("widget_animation", "focus", "trace")]
+    [InlineData("widget_animation", "trace", "focus")]
     public void AppearanceSettingsHaveTypedDefaults(string key, string expected, string choice)
     {
         Assert.Equal(expected, ConfigStore.CreateDefaults()[key]!.GetValue<string>());
@@ -20,6 +21,30 @@ public sealed class WidgetSettingsTests
         Assert.False(ConfigStore.IsValidSetting(key, JsonValue.Create(20)));
         Assert.False(ConfigStore.IsValidSetting(key, new JsonArray()));
         Assert.False(ConfigStore.IsValidSetting(key, null));
+    }
+
+    [Theory]
+    [InlineData("{}", "trace")]
+    [InlineData("{\"widget_animation\":false}", "trace")]
+    [InlineData("{\"widget_animation\":\"focus\"}", "focus")]
+    [InlineData("{\"widget_animation\":\"slide\"}", "slide")]
+    [InlineData("{\"widget_animation\":\"rise\"}", "rise")]
+    [InlineData("{\"widget_animation\":\"trace\"}", "trace")]
+    public void WidgetAnimationPersistsWithoutOverridingSavedChoices(string json, string expected)
+    {
+        Assert.Equal("trace", WidgetPreviewStyle.FromConfig(new()).Animation);
+        string directory = Directory.CreateTempSubdirectory("halo-widget-effect-").FullName;
+        try
+        {
+            string path = Path.Combine(directory, "config.json");
+            File.WriteAllText(path, json);
+            var store = new ConfigStore(path);
+            var settings = store.Load();
+            Assert.Equal(expected, settings["widget_animation"]!.GetValue<string>());
+            Assert.True(store.Save(settings));
+            Assert.Equal(expected, WidgetPreviewStyle.FromConfig(store.Load()).Animation);
+        }
+        finally { Directory.Delete(directory, true); }
     }
 
     [Theory]

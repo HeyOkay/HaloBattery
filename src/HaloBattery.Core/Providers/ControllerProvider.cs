@@ -20,6 +20,7 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
     private readonly Dictionary<int, (string Identity, int Level)> lastVendorLevels = new();
     private readonly Dictionary<int, double> waiting = new();
     private readonly HashSet<int> connected = [];
+    private readonly Dictionary<int, ControllerId> slotProducts = new();
     private static readonly (int Percent, string Grade)[] Grades = [(5,"empty"),(20,"low"),(55,"medium"),(100,"full")];
     public ControllerProvider(IControllerSnapshotSource? source = null, IHidTransport? hid = null, IClock? clock = null)
     {
@@ -85,6 +86,7 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
     {
         var current = slots.Where(s => s is >= 0 and < 4).ToHashSet();
         foreach (int slot in connected.Concat(lastWirelessLevels.Keys).Concat(lastVendorLevels.Keys).Concat(waiting.Keys).Distinct().Except(current).ToArray()) { lastWirelessLevels.Remove(slot); lastVendorLevels.Remove(slot); waiting.Remove(slot); }
+        foreach (var slot in slotProducts.Keys.Except(current).ToArray()) slotProducts.Remove(slot);
         connected.Clear(); connected.UnionWith(current);
     }
     public async Task<IReadOnlySet<int>> ConnectedSlotsAsync(CancellationToken cancellationToken = default)
@@ -108,6 +110,17 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
             var slots = snapshot.Slots.Where(s => s.Connected && s.Slot is >= 0 and < 4).DistinctBy(s => s.Slot).OrderBy(s => s.Slot).ToArray();
             RecordConnections(slots.Select(s => s.Slot));
             if (slots.Length == 0) { Diagnostics = diag; return []; }
+            foreach (var slot in slots)
+            {
+                if ((slot.Device?.Physical ?? slot.Hardware) is not { } id) continue;
+                if (slotProducts.TryGetValue(slot.Slot, out var previous) && previous != id)
+                {
+                    lastWirelessLevels.Remove(slot.Slot);
+                    lastVendorLevels.Remove(slot.Slot);
+                    waiting.Remove(slot.Slot);
+                }
+                slotProducts[slot.Slot] = id;
+            }
             diag.AddRange(WindowsGamingInputBattery.ReportDiagnostics(snapshot.Reports));
             var devices = new List<HidDeviceInfo>();
             if (hid is not null)
@@ -192,6 +205,10 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                 // Windows' placeholder, never a level (the 1098 one was already refused by WgiLevel).
                 if (gamesirVendor && report?.Placeholder == true) report = null;
                 if (report is {Placeholder:true,Charging:false} && (report.VendorId == FlydigiBatteryReader.Vid || (vader4 && report.VendorId == 0x045E && report.ProductId == 0x028E))) report = null;
+                // The Windows 1000/1000 placeholder must not turn a coarse XInput grade into
+                // a precise 100% reading just because we filtered a keyboard out of the list.
+                if (slot.Device is not null && report is { Placeholder: true, Charging: false } &&
+                    res is { Charging: false }) report = null;
                 string via = report is null && baseVid is int bv && btOnly.Contains(bv) ? "bluetooth" : "";
                 string name = ultimate || ultimate2c ? EightbitdoUltimate2BatteryReader.NameFor(own!.ProductId) : report?.DisplayName is {Length:>0} display ? display : baseName;
                 // #553: the identified 3C+ slot is read from its dongle; the one other pad left over
@@ -200,6 +217,7 @@ public sealed partial class ControllerProvider : IDeviceProvider, IProviderHealt
                 var slotVendor = is3c ? ultimate3cReading : vendor;
                 if (is3c) name = Eightbitdo3cBatteryReader.Name;
                 else if (slot.Slot == pairing.NamedSlot && pairing.NamedSlotName is {Length:>0} pairedName) name = pairedName;
+                if (!ultimate && !ultimate2c && !is3c && slot.Device?.Name is { } product) name = product;
                 int? level = null; bool charging = false, known = true; string approx = "", message = "";
                 Dictionary<string,object?> parameters = [];
                 // #520/#553: an 8BitDo pad whose dongle gave no answer has only Windows' 1000/1000

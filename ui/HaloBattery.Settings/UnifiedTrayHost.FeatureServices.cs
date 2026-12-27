@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using HaloBattery.Core.Iconify;
 using HaloBattery.Core.Updates;
+using HaloBattery.Tray.Shell;
 
 namespace HaloBattery.Settings;
 
@@ -59,11 +60,12 @@ internal sealed partial class UnifiedTrayHost
     private Task OnFeatureUiAsync(Action operation,CancellationToken cancel)=>uiDispatcher.InvokeAsync(operation,cancel);
     private bool widgetOfferShown;
     private bool WidgetMode => runtime.Config["display_mode"]?.GetValue<string>() == "widget";
-    private async Task SetWhatsNewWidgetAsync(bool enabled)
+    private bool WidgetAll => runtime.Config["widget_display"]?.GetValue<string>() == "all";
+    private async Task SetWhatsNewWidgetAsync(string key, string value)
     {
         if (disposed || exiting) throw new InvalidOperationException("Settings are closing.");
         using var durable = BeginDurableUiWork();
-        await runtime.SetSettingAsync("display_mode", enabled ? "widget" : "tray");
+        await runtime.SetSettingAsync(key, value);
     }
 
     private void ShowWhatsNew(string? fromVersion=null, bool? offerWidget=null)
@@ -84,7 +86,9 @@ internal sealed partial class UnifiedTrayHost
         string surfaceId="whatsnew-"+Guid.NewGuid().ToString("N");
         memory.SurfaceOpened(surfaceId);
         WhatsNewWindow.WidgetOffer? widget = offer ? new(T("whatsnew.widget_title"), T("whatsnew.widget_hint"),
-            T("whatsnew.widget_error"), enabled, SetWhatsNewWidgetAsync) : null;
+            T("whatsnew.widget_error"), T("settings.widget_one_ring"), T("settings.widget_all"),
+            T("settings.widget_one_ring_hint"), T("settings.widget_all_hint"),
+            enabled, WidgetAll, WidgetPreviewStyle.FromConfig(runtime.Config), SetWhatsNewWidgetAsync) : null;
         WhatsNewWindow? created=null;
         created=new(payload,()=>
         {

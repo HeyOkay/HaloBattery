@@ -12,7 +12,7 @@ public sealed class IconAnimationCache(IconRenderer renderer) : IDisposable
         a.Level==b.Level && a.Charging==b.Charging && a.Online==b.Online && a.Size==b.Size && a.Kind==b.Kind &&
         a.LightTaskbar==b.LightTaskbar && a.LowThreshold==b.LowThreshold && a.Filled==b.Filled && a.Percentage==b.Percentage &&
         a.RingOnly==b.RingOnly && a.ClassicRing==b.ClassicRing && a.ForceActive==b.ForceActive && a.Brand==b.Brand &&
-        a.BrandColor==b.BrandColor && a.CustomSvg==b.CustomSvg;
+        a.BrandColor==b.BrandColor && a.CustomSvg==b.CustomSvg && a.Ring==b.Ring;
     private static int FrameIndex(double phase)
     {
         if(!double.IsFinite(phase)) throw new ArgumentOutOfRangeException(nameof(phase));

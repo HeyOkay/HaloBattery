@@ -19,7 +19,7 @@ public sealed class UnsignedReleaseWorkflowContractTests
         Assert.True(text.IndexOf("$env:CONFIRM_UNSIGNED -cne", StringComparison.Ordinal) <
             text.IndexOf("uses: actions/checkout@", StringComparison.Ordinal));
         Assert.Contains("$env:RELEASE_TAG -cne \"v$version\"", text);
-        Assert.Contains("$versions[0].InnerText -cne '2.0.0'", text);
+        Assert.Contains("$versions[0].InnerText -cne '2.1.1'", text);
         Assert.Contains("$source -cne $env:GITHUB_SHA", text);
         foreach (var (input, expected) in new[] { ("draft", "true"), ("enable_attestation", "true"), ("prerelease", "false") })
         {
@@ -69,7 +69,8 @@ public sealed class UnsignedReleaseWorkflowContractTests
         Assert.Contains("./scripts/build_release.ps1 -Channel stable -PublishOnly", text);
         Assert.Contains("-PackagesDirectory $env:NUGET_PACKAGES", text);
         Assert.Contains("./scripts/verify_release_artifact.ps1 -PublishDirectory $publish -BuildRoot $intermediate", text);
-        Assert.Contains("$verified.FileCount -ne 481", text);
+        Assert.Contains("$verified.FileCount -ne 482", text);
+        Assert.Contains("$verified.ToastGlass.PE.ClrRva -ne 0", text);
         Assert.Contains("$verified.PinnedDependencyResourceFiles -ne 480", text);
         Assert.Contains("$verified.ExecutableCount -ne 1", text);
         Assert.Contains("$verified.Exe.PE.ClrRva -ne 0", text);

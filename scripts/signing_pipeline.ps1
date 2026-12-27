@@ -12,6 +12,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = Split-Path $PSScriptRoot -Parent
+$installerIcon = Join-Path $repo 'assets/halo.ico'
 $testPin = '17F9F411C424674855A077F9A120A7A434990AF1'
 $own = @('HaloBattery.exe')
 $helperName = 'inno-helper-amd64.exe'
@@ -79,7 +80,7 @@ function Read-Bundle([string]$Path) {
 }
 function Assert-Icon($Metadata, [string]$Path) {
     if ((Get-FileHash -LiteralPath (Regular (Join-Path $Path 'halo.ico') $false) -Algorithm SHA256).Hash -cne $Metadata.icon_sha256) { throw 'Installer icon changed' }
-    Copy-Item -LiteralPath (Join-Path $Path 'halo.ico') -Destination (Join-Path $repo 'halo.ico')
+    if ((Get-FileHash -LiteralPath (Regular $installerIcon $false) -Algorithm SHA256).Hash -cne $Metadata.icon_sha256) { throw 'Installer icon differs from checkout' }
 }
 function Get-PinnedCompilerHelper([string]$Compiler, [string]$Directory) {
     $compilerFile = Regular $Compiler $false
@@ -143,8 +144,8 @@ if ($Stage -eq 'StageBuild') {
     $inventory = Inventory $source
     New-Item -ItemType Directory -Path (Join-Path $output 'bundle'), (Join-Path $output 'payload') | Out-Null
     Copy-Item -LiteralPath $source -Destination (Join-Path $output 'bundle/HaloBattery') -Recurse
-    Copy-Item -LiteralPath (Join-Path $repo 'halo.ico') -Destination (Join-Path $output 'bundle/halo.ico')
-    $context.icon_sha256 = (Get-FileHash -LiteralPath (Join-Path $repo 'halo.ico') -Algorithm SHA256).Hash
+    Copy-Item -LiteralPath (Regular $installerIcon $false) -Destination (Join-Path $output 'bundle/halo.ico')
+    $context.icon_sha256 = (Get-FileHash -LiteralPath $installerIcon -Algorithm SHA256).Hash
     $context | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'bundle/signing.json') -Encoding utf8
     $inventory | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'bundle/unsigned-tree.json') -Encoding utf8
     $helper = Get-PinnedCompilerHelper $CompilerPath (Join-Path $output 'bundle/original-helper')

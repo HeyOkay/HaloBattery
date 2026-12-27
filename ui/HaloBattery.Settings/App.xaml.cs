@@ -14,7 +14,7 @@ public partial class App : Application
  private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
  public App()
  {
-  var identityResult=SetCurrentProcessExplicitAppUserModelID("HaloBattery");
+  var identityResult=SetCurrentProcessExplicitAppUserModelID(HaloBattery.Tray.Notifications.NativeNotificationState.AppUserModelId);
   if(identityResult<0)LogStartup("Setting application identity failed",Marshal.GetExceptionForHR(identityResult));
   else LogStartup("Application identity: HaloBattery");
   UnhandledException+=(_,e)=>LogStartup("Unhandled XAML exception",e.Exception);

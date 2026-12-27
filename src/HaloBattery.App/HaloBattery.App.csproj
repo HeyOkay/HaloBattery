@@ -61,4 +61,16 @@
     <!-- App restart is owned by the native updater, never AppInstance.Restart. -->
     <ItemGroup><ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'RestartAgent.exe' or '%(Extension)' == '.pdb'" /></ItemGroup>
   </Target>
+  <PropertyGroup>
+    <ToastSource>$(MSBuildThisFileDirectory)..\..\native\ToastGlass</ToastSource>
+    <ToastOutput>$(BaseIntermediateOutputPath)ToastGlass\$(Configuration)</ToastOutput>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(ToastOutput)\ToastGlass.dll" Link="ToastGlass.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildToastGlass" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'"
+          Inputs="$(ToastSource)\ToastGlass.cpp;$(ToastSource)\Artwork.h;$(ToastSource)\Blur.cpp;$(ToastSource)\build.cmd"
+          Outputs="$(ToastOutput)\ToastGlass.dll">
+    <Exec Command="call &quot;$(ToastSource)\build.cmd&quot; &quot;$(ToastOutput)&quot;" />
+  </Target>
 </Project>

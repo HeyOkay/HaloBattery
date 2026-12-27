@@ -4,8 +4,7 @@ using HaloBattery.Core.Localization;
 
 namespace HaloBattery.Tests;
 
-/// <summary>#40: Settings > Advanced > Compatibility gives each opt-in reader its own
-/// "Experimental" warning, whose text is "settings.&lt;name&gt;_hint".</summary>
+/// <summary>One experimental banner, with the localized risks on each card.</summary>
 public sealed class EarbudSettingsTests
 {
     [Fact]
@@ -23,7 +22,10 @@ public sealed class EarbudSettingsTests
     {
         string page = File.ReadAllText(Path.Combine(ProviderContractTests.FindRepository(), "ui", "HaloBattery.Settings", "MainWindow.Pages.cs"));
         Assert.Contains("foreach (var name in HaloBattery.Core.Config.ProviderPolicy.OptIn)", page);
-        Assert.Contains("Warning(T(\"settings.experimental\"), T(\"settings.\" + name + \"_hint\"))", page);
+        Assert.Single(page.Split('\n'), line => line.Contains("p.Children.Add(Warning(", StringComparison.Ordinal));
+        Assert.Contains("Warning(T(\"settings.experimental\"), \"\")", page);
+        Assert.Contains("\"preferences.playstation\", \"settings.playstation_hint\"", page);
+        Assert.Contains("Card(provider.Label, T(\"settings.\" + name + \"_hint\"), ToggleControl", page);
         Assert.Contains("if (HaloBattery.Core.Config.ProviderPolicy.IsOptIn(providerName)) continue;", page);
     }
 }

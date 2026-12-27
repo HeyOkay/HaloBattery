@@ -117,6 +117,24 @@ internal static class SettingsLicenseNotices
         return result;
     }
 
+    // Each block starts on a new line. StackLayout supplies the one line
+    // boundary between adjacent controls, including consecutive blank lines.
+    internal static string[] DisplayBlocks(string text)
+    {
+        const int target = 2048;
+        var blocks = new List<string>();
+        int start = 0;
+        while (text.Length - start > target)
+        {
+            int end = text.IndexOf('\n', start + target);
+            if (end < 0 || end == text.Length - 1) break;
+            blocks.Add(text[start..(text[end - 1] == '\r' ? end - 1 : end)]);
+            start = end + 1;
+        }
+        blocks.Add(text[start..]);
+        return blocks.ToArray();
+    }
+
     private static string ReadEmbeddedLicense(string name)
     {
         using var resource = typeof(SettingsLicenseNotices).Assembly.GetManifestResourceStream(name);

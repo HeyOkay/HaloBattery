@@ -4,7 +4,7 @@ This directory contains a minimal patch and hardware-free native regression test
 
 ## Build and verify
 
-Use existing Python 3, x64 MSVC and Windows SDK files. This workflow does not install prerequisites. Choose a new empty absolute output directory on a local drive (any drive letter; the examples use D:). All downloaded/unpacked source, temporary files, tests, logs, DLLs and symbols go there. Reparse-point output parents, UNC paths, drive roots and nonempty output directories are rejected; old evidence is never deleted. Tool/SDK input paths are read-only and the process environment is restored afterward.
+Use existing PowerShell 7.2+, x64 MSVC and Windows SDK files. This workflow does not install prerequisites. Choose a new empty absolute output directory on a local drive (any drive letter; the examples use D:). All downloaded/unpacked source, temporary files, tests, logs, DLLs and symbols go there. Reparse-point output parents, UNC paths, drive roots and nonempty output directories are rejected; old evidence is never deleted. Tool/SDK input paths are read-only and the process environment is restored afterward.
 
 ```powershell
 pwsh -File native/hidapi/build-and-test.ps1 `
@@ -16,7 +16,7 @@ pwsh -File native/hidapi/build-and-test.ps1 `
   -SourceArchive '<source-archive.zip>'
 ```
 
-Replace the tool paths with actual existing paths. `MsvcRoot` contains `bin/Hostx64/x64`, `include` and `lib/x64`; `SdkIncludeRoot` contains `ucrt/shared/um/winrt`; `SdkLibRoot` contains `um/x64` and `ucrt/x64`. `-PythonExecutable` optionally selects an existing Python executable. `-SourceArchive` is optional: without it, the script downloads only the exact pinned source archive from GitHub into the output directory. An offline archive must be the same ZIP, not the Windows binary package.
+Replace the tool paths with actual existing paths. `MsvcRoot` contains `bin/Hostx64/x64`, `include` and `lib/x64`; `SdkIncludeRoot` contains `ucrt/shared/um/winrt`; `SdkLibRoot` contains `um/x64` and `ucrt/x64`. `-SourceArchive` is optional: without it, the script downloads only the exact pinned source archive from GitHub into the output directory. An offline archive must be the same ZIP, not the Windows binary package.
 
 Pinned inputs:
 
@@ -27,15 +27,15 @@ Pinned inputs:
 | Original `windows/hid.c` | `d7f2e2302d49550aba46decd90e4f0bd21a358c21fce9a9508e0ea02025c8877` |
 | Patched `windows/hid.c` | `ff408ebb6a816a2180bddf801e719dc24ea4ac0b9267c2b0e8ca1d5bf4b3bbd9` |
 
-The archive is SHA-verified before extraction. `prepare_and_verify.py` rejects archive path traversal/symlinks, applies the patch with exact hunk context and validates the reviewed resulting source hash. It extracts the actual production struct and functions into generated test includes. No parallel test copy of those functions is maintained here.
+The archive is SHA-verified before extraction. `prepare-and-verify.ps1` rejects archive path traversal/symlinks, applies the patch with exact hunk context and validates the reviewed resulting source hash. It extracts the actual production struct and functions into generated test includes. No parallel test copy of those functions is maintained here.
 
 Success writes `preparation-receipt.json`: source provenance, repository input hashes, compiler/SDK inputs, test/control exits, artifact hashes, export ABI and dependency results. Build timestamps/PDB identities can change the binary hash on rebuild; identify the exact candidate by its receipt. Recheck existing artifacts without rebuilding:
 
 ```powershell
-python native/hidapi/prepare_and_verify.py verify `
-  --output-root (Join-Path $PWD '.build/hidapi-lifetime-candidate') `
-  --official-dll '<official-hidapi.dll>' `
-  --dumpbin '<MSVC-root>\bin\Hostx64\x64\dumpbin.exe'
+pwsh -File native/hidapi/prepare-and-verify.ps1 -Action verify `
+  -OutputRoot (Join-Path $PWD '.build/hidapi-lifetime-candidate') `
+  -OfficialDll '<official-hidapi.dll>' `
+  -Dumpbin '<MSVC-root>\bin\Hostx64\x64\dumpbin.exe'
 ```
 
 The DLL is optimized `/O2 /MT /Zi /W3 /WX /DHIDAPI_THREAD_ERROR_DLLMAIN` with matching native PDBs. Static CRT retains the official KERNEL32-only imported-DLL footprint; all 28 export names and ordinals are checked against the pinned official DLL, both images must be x64, and the original DLL must still have its pinned hash. The existing public HIDAPI signatures and opaque-handle ABI are unchanged; `DllMain` is the CRT-called entry point, not an export. No new managed dependency is required.

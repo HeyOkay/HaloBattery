@@ -142,10 +142,10 @@ The artifact contract remains compatible with 1.18.0:
 
 | Kind | File name |
 | --- | --- |
-| Stable ZIP | `HaloBattery-2.0.0.zip` |
-| Stable installer | `HaloBattery-2.0.0-setup.exe` |
-| Pre-release ZIP | `HaloBattery-2.1.0-pre-<7-hex-commit>.zip` |
-| Pre-release installer | `HaloBattery-2.1.0-pre-<7-hex-commit>-setup.exe` |
+| Stable ZIP | `HaloBattery-2.1.1.zip` |
+| Stable installer | `HaloBattery-2.1.1-setup.exe` |
+| Pre-release ZIP | `HaloBattery-2.1.1-pre-<7-hex-commit>.zip` |
+| Pre-release installer | `HaloBattery-2.1.1-pre-<7-hex-commit>-setup.exe` |
 | Checksums | `SHA256SUMS.txt`, ASCII `sha256 *filename`, ZIP then installer |
 
 The ZIP retains one `HaloBattery/` root. Entries have sorted names and fixed
@@ -246,10 +246,39 @@ changed or checked by a local build.
 
 Pushes to `pre-release` build artifacts without publishing. A maintainer can
 explicitly select `publish_prerelease=true` for that branch to publish a unique
-`pre-2.1.0-<commit>-<run>-<attempt>` tag/release. The publisher refuses existing
+`pre-2.1.1-<commit>-<run>-<attempt>` tag/release. The publisher refuses existing
 tags/releases and never rewrites old candidates. The normal stable updater
 continues to consume the latest stable release. Interrupted drafts are retained
 for inspection rather than automatically overwritten or deleted.
+
+### Upgrade from the previous stable release
+
+Before uploading the final ZIP, each release build runs
+`scripts/verify_previous_update.ps1` on Windows with read-only repository access.
+It resolves the immutable latest stable GitHub release, verifies its ZIP digest
+and compiles the updater from the matching tag. A missing baseline, unverified
+download, incompatible update or failed restart blocks publication.
+
+The published NativeAOT app cannot accept a local update feed. In a disposable
+copy of its files, a console host stands in for the previous EXE and supplies
+the candidate ZIP over an in-memory HTTP transport. It models a non-elevated
+user clicking Update, including on an elevated runner. The previous installer
+and Windows PowerShell runner perform the swap. Only the test copy's restart
+arguments add a timed demo tray and report, keeping hardware and user profiles
+out of the test. The gate checks the transaction, restarted native app, all
+installed file hashes and preservation of settings, history and unrelated data.
+
+Run from the repository root with the pinned SDK and a fresh package directory.
+
+```powershell
+./scripts/verify_previous_update.ps1 -AssetsDirectory ./release-assets
+```
+
+Stable publication requires a higher version. For previews use `-Preview`
+to simulate the eventual stable ZIP name. Equal-version previews exercise the
+existing pre-release channel's same-version rule. The public stable feed remains
+unchanged. The temporary directory printed by the check contains the journal
+and restart report for troubleshooting.
 
 ## Unsigned v2 draft preparation
 
@@ -260,7 +289,7 @@ separate unsigned v2 draft from an explicitly selected source ref:
 ```powershell
 gh workflow run unsigned-release.yml --repo HeyOkay/HaloBattery `
   --ref '<reviewed-source-ref>' `
-  -f tag=v2.0.0 -f confirm_unsigned=UNSIGNED-RELEASE `
+  -f tag=v2.1.1 -f confirm_unsigned=UNSIGNED-RELEASE `
   -f draft=true -f prerelease=false -f enable_attestation=true
 ```
 

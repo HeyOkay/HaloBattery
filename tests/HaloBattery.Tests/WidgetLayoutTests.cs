@@ -320,15 +320,18 @@ public sealed class WidgetLayoutTests
     }
 
     [Fact]
-    public void NewWidgetStartsWithFocusAndCanSwitchToRingTrace()
+    public void NewWidgetStartsWithRingTraceAndCanSwitchToFocus()
     {
         var motion = new WidgetMotion();
-        Assert.Equal(WidgetAnimation.Focus, motion.Animation);
-        motion.Animation = WidgetAnimation.Trace;
+        Assert.Equal(WidgetAnimation.Trace, motion.Animation);
+        Assert.Equal(WidgetAnimation.Trace, WidgetMotion.ParseAnimation("unsupported"));
         motion.Update(0, true, true, false, true, 4);
         motion.Update(115, true, true, false, true, 4);
         Assert.Equal(.5f, motion.Sample(1).Sweep);
         Assert.Equal(1, motion.Sample(1).Opacity);
+        motion.Animation = WidgetMotion.ParseAnimation("focus");
+        Assert.Equal(WidgetAnimation.Focus, motion.Animation);
+        Assert.Equal(2f, motion.Sample(1).Blur);
     }
 
     [Fact]

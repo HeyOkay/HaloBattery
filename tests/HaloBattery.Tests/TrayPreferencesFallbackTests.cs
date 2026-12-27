@@ -17,12 +17,13 @@ public sealed class TrayPreferencesFallbackTests
             (name, enabled) => calls.Add(name + "=" + enabled), enabled => calls.Add("autostart=" + enabled), () => calls.Add("check"));
         var menu = Build(config, language, actions);
         Assert.Equal(new[] { "language", "interval", "low", "full_alert", "time_left", "quiet_fullscreen", "low_sound", "keep_disconnected",
-            "bluetooth", "playstation_full_mode", "providers", "badges", "percent_in_icon", "filled_icons", "animation", "icon_theme", "status_file", "autostart", "update_check", "update_auto", "checkUpdate" },
+            "bluetooth", "playstation_full_mode", "providers", "badges", "percent_in_icon", "filled_icons", "animation", "icon_theme", "ring_color", "status_file", "autostart", "update_check", "update_auto", "checkUpdate" },
             menu.Select(entry => entry.Id["fallback:".Length..]));
         Assert.All(menu, entry => Assert.False(entry.Label.StartsWith("preferences.", StringComparison.Ordinal)));
         foreach (var leaf in menu.SelectMany(entry => entry.Children.Count > 0 ? entry.Children : new[] { entry }))
         { Assert.NotNull(leaf.Invoke); int before = calls.Count; leaf.Invoke(); Assert.Equal(before + 1, calls.Count); }
-        Assert.Equal(new[] { "fallback:keep_disconnected", "fallback:icon_theme" }, menu.Where(entry => entry.DividerAfter).Select(entry => entry.Id));
+        // #590: "Ring colour" follows "Icon colour" (a C#-only setting) and now ends that group.
+        Assert.Equal(new[] { "fallback:keep_disconnected", "fallback:ring_color" }, menu.Where(entry => entry.DividerAfter).Select(entry => entry.Id));
     }
     [Fact]
     public void SelectionsKeepTypedValuesAndCurrentStateWhileTogglesReadLatestConfig()

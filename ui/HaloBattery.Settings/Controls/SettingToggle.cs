@@ -19,16 +19,20 @@ internal sealed partial class SettingToggle : ToggleButton
     private SpriteVisual? shadowVisual;
     private DropShadow? thumbShadow;
 
-    public SettingToggle(MainWindow window)
+    private string? pendingFamilyLabel;
+
+    public SettingToggle(MainWindow window, string? familyLabel = null)
     {
         ui = window;
+        pendingFamilyLabel = familyLabel;
+        if (familyLabel is not null) EffectiveViewportChanged += PrepareNearViewport;
         Width = MinWidth = 40;
         Height = MinHeight = 22;
         CornerRadius = new CornerRadius(11);
         Padding = new Thickness(0);
         BorderThickness = new Thickness(0);
         UseSystemFocusVisuals = true;
-        Template = (ControlTemplate)XamlReader.Load("<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ToggleButton'><Grid Width='40' Height='22' Background='Transparent'><Border x:Name='Track' CornerRadius='11'/><Grid x:Name='ThumbHost' Width='16' Height='16' HorizontalAlignment='Left' Margin='3,3,0,3'><Border x:Name='ThumbShadowHost' Background='Transparent' IsHitTestVisible='False'/><Ellipse x:Name='Thumb' Fill='White'/></Grid></Grid></ControlTemplate>");
+        Template = ui.ToggleTemplate ??= (ControlTemplate)XamlReader.Load("<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ToggleButton'><Grid Width='40' Height='22' Background='Transparent'><Border x:Name='Track' CornerRadius='11'/><Grid x:Name='ThumbHost' Width='16' Height='16' HorizontalAlignment='Left' Margin='3,3,0,3'><Border x:Name='ThumbShadowHost' Background='Transparent' IsHitTestVisible='False'/><Ellipse x:Name='Thumb' Fill='White'/></Grid></Grid></ControlTemplate>");
         Checked += (_, _) => Paint();
         Unchecked += (_, _) => Paint();
         IsEnabledChanged += (_, _) => Opacity = IsEnabled ? 1 : .45;
@@ -56,9 +60,22 @@ internal sealed partial class SettingToggle : ToggleButton
             thumbHost.Margin = new Thickness(IsChecked == true ? 21 : 3, 3, 0, 3);
     }
 
+    // Keep every switch laid out and keyboard-accessible. Create the costly
+    // alpha mask and tooltip only as the row approaches the scroll viewport.
+    private void PrepareNearViewport(FrameworkElement sender, EffectiveViewportChangedEventArgs args)
+    {
+        if (pendingFamilyLabel is not { } label) return;
+        var viewport = args.EffectiveViewport;
+        if (viewport.IsEmpty || viewport.Bottom < -viewport.Height || viewport.Top > Height + viewport.Height) return;
+        EffectiveViewportChanged -= PrepareNearViewport;
+        pendingFamilyLabel = null;
+        ui.SetControlToolTip(this, label);
+        if (IsLoaded) AttachThumbShadow();
+    }
+
     private void AttachThumbShadow()
     {
-        if (shadowVisual is not null || shadowHost is null || thumb is null) return;
+        if (pendingFamilyLabel is not null || shadowVisual is not null || shadowHost is null || thumb is null) return;
         // A separate child visual behind the ellipse follows its XAML container;
         // never replace the XAML-owned thumb visual or its positioning.
         // https://learn.microsoft.com/windows/apps/develop/composition/using-the-visual-layer-with-xaml

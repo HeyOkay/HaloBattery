@@ -8,7 +8,7 @@ public sealed partial class PulsarProvider
     // js/protocol.js lines 48-79, 581-603 and js/mouse-api.js lines 164-185.
     // Same report-8 command 04 and checksum. WebHID filters FF04, but on Windows
     // only FF02:0002 carries report 8 (17-byte input/output); FF04 is feature-only.
-    public static IReadOnlySet<ushort> Redragon4kPids { get; } = new HashSet<ushort> { 0xf54c, 0xf54f, 0xf55f, 0xf54e };
+    public static IReadOnlySet<ushort> Redragon4kPids { get; } = new HashSet<ushort> { 0xf54c, 0xf54f, 0xf55f, 0xf54e, 0xf54d };
     public const double RedragonRefresh = 15.0;   // seconds; receiver power-cycle refresh
     private static bool IsRedragon4k(ushort vid, ushort pid) => vid == 0x3554 && Redragon4kPids.Contains(pid);
     // #607: the ME5 Pro receiver and cable (providers/pulsar.py poll: me5).

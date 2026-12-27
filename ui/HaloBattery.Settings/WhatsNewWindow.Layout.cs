@@ -169,6 +169,7 @@ internal sealed partial class WhatsNewWindow
         AutomationProperties.SetHelpText(widgetToggle, offer.Hint);
         widgetToggle.Toggled += WidgetToggled;
         Grid.SetColumn(widgetToggle, 1); panel.Children.Add(widgetToggle);
+        BuildModePicker(panel, offer);
         return panel;
     }
 
@@ -247,6 +248,8 @@ internal sealed partial class WhatsNewWindow
         buttonFace.Color = accent; buttonHover.Color = Mix(accent, Microsoft.UI.Colors.White, .12);
         buttonPressed.Color = Mix(accent, Microsoft.UI.Colors.Black, .12);
         onAccent.Color = ContrastInk(accent);
+        normalTile.Color = light ? Color.FromArgb(120, 255, 255, 255) : Color.FromArgb(9, 255, 255, 255);
+        RefreshPreviews();
         logo.Source = light ? lightLogo : darkLogo;
         backing.UpdateTheme(light); surface?.UpdateTheme(light);
         gotItChrome?.Paint(); closeChrome?.Paint(); linkChrome?.Paint();

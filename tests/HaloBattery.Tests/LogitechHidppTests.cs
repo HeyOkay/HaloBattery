@@ -189,6 +189,60 @@ public sealed class LogitechHidppTests(ITestOutputHelper output)
         model.Features[feature] = (6, new() { [0] = [0x10, 0x6a, 0x81] });
         var full = Assert.Single(await provider.PollAsync()); Assert.Equal(100, full.Level); Assert.Equal(feature == 0x1001, full.Charging);
     }
+    [Fact]
+    public async Task MxErgoChargeCompleteWithLevelZeroShowsFull()
+    {
+        // #878: an MX Ergo on a Unifying receiver (046d:c52b, slot 2) answered battery status 00 00 03,
+        // level 0 with "charge complete", and showed nothing.
+        var bus = Receiver(0xc52b, "Cordless Receiver"); var model = Battery(0x1000, [0, 0, 3]); model.Name = "MX Ergo Multi-Device Trackball";
+        model.Features[5] = (3, new() { [2] = [3] }); bus.Models["long"][2] = model;
+        var status = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync());
+        Assert.Equal(("MX Ergo Multi-Device Trackball", (int?)100, true, true), (status.Name, status.Level, status.Charging, status.Online));
+    }
+    [Fact]
+    public async Task BatteryStatusChargingWithLevelZeroUsesTheLevelBeforeOrUnknown()
+    {
+        var bus = Receiver(0xc52b); var model = Battery(0x1000, [45, 0, 0]); bus.Models["long"][2] = model;
+        var provider = new LogitechProvider(bus, bus.Clock); Assert.Equal(45, Assert.Single(await provider.PollAsync()).Level);
+        foreach (byte state in new byte[] { 1, 2, 4 })
+        {
+            model.Features[0x1000] = (6, new() { [0] = [0, 0, state] });
+            var charging = Assert.Single(await provider.PollAsync());
+            Assert.Equal((45, true, "state.charging_was"), (charging.Level, charging.Charging, charging.UiMessage));
+            var unknown = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync());
+            Assert.Equal(((int?)null, true, "state.charging_level_unknown"), (unknown.Level, unknown.Charging, unknown.UiMessage));
+        }
+        model.Features[0x1000] = (6, new() { [0] = [60, 0, 1] });
+        var withLevel = Assert.Single(await provider.PollAsync()); Assert.Equal((60, true), (withLevel.Level!.Value, withLevel.Charging));
+    }
+    [Fact]
+    public async Task BatteryStatusChargingWithoutALevelYieldsToAChargeCompleteVoltageReport()
+    {
+        // PR #879 review: 0x1000 answers 00 00 01 (charging, no level) but 0x1001 has a charge-complete
+        // voltage report. Before #878 the voltage gave 100 %; the charging-only status must not hide it.
+        var bus = Receiver(0xc52b); var model = Battery(0x1001, [0x10, 0x6a, 0x81]); model.Features[0x1000] = (4, new() { [0] = [0, 0, 1] });
+        bus.Models["long"][2] = model;
+        var status = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync());
+        Assert.Equal(((int?)100, true, ""), (status.Level, status.Charging, status.UiMessage));
+    }
+    [Fact]
+    public async Task BatteryStatusChargingWithoutALevelYieldsToTheRegisterFallback()
+    {
+        var bus = Receiver(0xc52b); var model = Battery(0x1000, [0, 0, 1]); model.Registers[0x0d] = [75, 0, 0x50];
+        bus.Models["long"][2] = model;
+        var status = Assert.Single(await new LogitechProvider(bus, bus.Clock).PollAsync());
+        Assert.Equal(((int?)75, true), (status.Level, status.Charging));
+    }
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(0, 0, 5)]
+    [InlineData(0, 0, 6)]
+    [InlineData(101, 0, 3)]
+    public void BatteryStatusWithoutALevelOnBatteryOrOnAFaultGivesNothing(byte level, byte next, byte state)
+    {
+        var (value, charging, _) = LogitechProvider.ParseBattery(0x1000, [level, next, state]);
+        Assert.Null(value); Assert.False(charging);
+    }
     [Theory]
     [InlineData(0xc52b, 7, 5, 0x21, 50, true, "Logitech device", "")]
     [InlineData(0xc525, 0x0d, 75, 0x30, 75, false, "Logitech MX Revolution", "mouse")]

@@ -38,6 +38,9 @@ jobs:
           # Include the PR merge commit's base parent for the fragment check.
           fetch-depth: 2
 
+      - name: Test comment moderation offline
+        run: node --test .github/moderation/filter.test.mjs
+
       - name: Validate changelog fragments and preview pending notes
         shell: pwsh
         run: |

@@ -62,6 +62,7 @@ try {
     $expectedEntries = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
     $manifest = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'release-artifact-files.json')) | ConvertFrom-Json
     foreach ($dependency in $manifest.files) { $expectedEntries.Add('HaloBattery/'+$dependency.path,$dependency) }
+    $expectedEntries.Add('HaloBattery/ToastGlass.dll',[pscustomobject]@{ bytes=$verified.ToastGlass.Bytes; sha256=$verified.ToastGlass.SHA256 })
     $expectedEntries.Add('HaloBattery/HaloBattery.exe',[pscustomobject]@{ bytes=$verified.Exe.Bytes; sha256=$verified.Exe.SHA256 })
     if ($zipCheck.Entries.Count -ne $expectedEntries.Count) { throw 'Portable archive entry count differs from validated payload.' }
     $readNames = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)

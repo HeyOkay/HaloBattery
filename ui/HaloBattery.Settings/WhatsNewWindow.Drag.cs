@@ -112,6 +112,7 @@ internal sealed partial class WhatsNewWindow
         workBounds = new(work.X, work.Y, work.Width, work.Height);
         scale = root.XamlRoot?.RasterizationScale ?? scale;
         surface?.SetScale(scale);
+        RefreshPreviews();
         surface?.SetWorkAreaClip(CustomMenuNative.Bounds(hwnd), work, scale, hwnd);
         UpdateDragRegion();
     }

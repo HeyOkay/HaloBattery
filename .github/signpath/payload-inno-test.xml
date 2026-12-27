@@ -4,9 +4,6 @@
     <pe-file path="HaloBattery.exe">
       <authenticode-sign hash-algorithm="sha256" />
     </pe-file>
-    <pe-file path="_internal/settings-ui/HaloBattery.Settings.exe">
-      <authenticode-sign hash-algorithm="sha256" />
-    </pe-file>
     <pe-file path="inno-helper-amd64.exe">
       <authenticode-sign hash-algorithm="sha256" />
     </pe-file>

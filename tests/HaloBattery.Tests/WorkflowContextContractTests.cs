@@ -10,7 +10,7 @@ public sealed class WorkflowContextContractTests
     public void EveryWorkflowUsesOnlyAvailableEnvIfAndPermissionContexts()
     {
         string[] files = Directory.GetFiles(WorkflowDirectory, "*.yml");
-        Assert.Equal(5, files.Length);
+        Assert.Equal(6, files.Length);
         foreach (string file in files)
             Assert.True(Problems(File.ReadAllText(file)).Count == 0,
                 $"{Path.GetFileName(file)}: {string.Join("; ", Problems(File.ReadAllText(file)))}");
@@ -68,6 +68,80 @@ public sealed class WorkflowContextContractTests
         }
         Assert.DoesNotContain("./scripts/", script);
         Assert.DoesNotContain("dotnet ", script);
+    }
+
+    [Theory]
+    [InlineData("payload", "payload-inno")]
+    [InlineData("internal", "internal")]
+    [InlineData("installer", "installer")]
+    public void ProductionApprovalHasTimeForManualReviewAndDownload(string stage, string configuration)
+    {
+        Block jobs = Parse(File.ReadAllText(Path.Combine(WorkflowDirectory, "release.yml"))).Child("jobs")!;
+        foreach (string mode in new[] { "test", "release" })
+        {
+            bool production = mode == "release";
+            Block job = jobs.Child($"{mode}_sign_{stage}")!;
+            Assert.Equal($"signpath-{mode}", job.Child("environment")?.Value);
+            Assert.Equal(production ? "75" : "30", job.Child("timeout-minutes")?.Value);
+            Block sign = job.Child("steps")!.Children.Single(step => step.Child("id")?.Value == "sign");
+            Block inputs = sign.Child("with")!;
+            Assert.Equal($"{mode}-signing", inputs.Child("signing-policy-slug")?.Value);
+            Assert.Equal($"{configuration}-{mode}", inputs.Child("artifact-configuration-slug")?.Value);
+            Assert.Equal("true", inputs.Child("wait-for-completion")?.Value);
+            Assert.Equal(production ? "3600" : null, inputs.Child("wait-for-completion-timeout-in-seconds")?.Value);
+        }
+    }
+
+    [Theory]
+    [InlineData("release.yml", "signing_verify", "release_assets", " -Preview:($env:SIGNING_MODE -ceq 'Test')")]
+    [InlineData("unsigned-release.yml", "build", "assets", "")]
+    [InlineData("prerelease.yml", "build", "publish_assets", " -Preview")]
+    public void PublicationRequiresPreviousStableUpgradeBeforeUpload(
+        string file, string jobName, string artifactStep, string mode)
+    {
+        Block jobs = Parse(File.ReadAllText(Path.Combine(WorkflowDirectory, file))).Child("jobs")!;
+        Block job = jobs.Child(jobName)!;
+        Assert.Equal("read", job.Child("permissions")!.Child("contents")!.Value);
+        Assert.Null(job.Child("continue-on-error"));
+        var steps = job.Child("steps")!.Children;
+        var gate = Assert.Single(steps, step => step.Child("run")?.Value.StartsWith(
+            "./scripts/verify_previous_update.ps1 ", StringComparison.Ordinal) == true);
+        Assert.Equal("./scripts/verify_previous_update.ps1 -AssetsDirectory release-assets" + mode,
+            gate.Child("run")!.Value);
+        Assert.Null(gate.Child("if"));
+        Assert.Null(gate.Child("continue-on-error"));
+        var upload = Assert.Single(steps, step => step.Child("id")?.Value == artifactStep);
+        Assert.True(gate.Line < upload.Line);
+        Assert.Equal("release-assets/", upload.Child("with")!.Child("path")!.Value);
+        Assert.Equal("${{ steps." + artifactStep + ".outputs.artifact-id }}",
+            job.Child("outputs")!.Child("release-artifact")!.Value);
+
+        Block publish = jobs.Child("publish")!;
+        Assert.Equal(jobName, publish.Child("needs")!.Value);
+        string condition = publish.Child("if")!.Value;
+        if (condition.Contains("always()", StringComparison.Ordinal))
+            Assert.Contains($"needs.{jobName}.result == 'success'", condition);
+        var download = publish.Child("steps")!.Children.First();
+        Assert.Equal("${{ needs." + jobName + ".outputs.release-artifact }}",
+            download.Child("with")!.Child("artifact-ids")!.Value);
+    }
+
+    [Theory]
+    [InlineData("test")]
+    [InlineData("release")]
+    public void SigningPayloadSelectsOnlyTheNativeApplicationAndInnoHelper(string mode)
+    {
+        string directory = Path.Combine(ProviderContractTests.FindRepository(), ".github", "signpath");
+        var xml = System.Xml.Linq.XDocument.Load(Path.Combine(directory, $"payload-inno-{mode}.xml"));
+        System.Xml.Linq.XNamespace ns = "http://signpath.io/artifact-configuration/v1";
+        var files = xml.Root!.Element(ns + "zip-file")!.Elements().ToArray();
+        Assert.Equal(new[] { "HaloBattery.exe", "inno-helper-amd64.exe" },
+            files.Select(file => file.Attribute("path")!.Value));
+        Assert.All(files, file =>
+        {
+            Assert.Equal(ns + "pe-file", file.Name);
+            Assert.Equal("sha256", file.Element(ns + "authenticode-sign")?.Attribute("hash-algorithm")?.Value);
+        });
     }
 
     // Parse the block-mapping/sequence structure used by these workflows, not

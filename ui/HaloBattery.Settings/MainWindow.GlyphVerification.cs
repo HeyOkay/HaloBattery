@@ -23,6 +23,7 @@ public sealed partial class MainWindow
             ("icons", "preferences.animation", "loader-circle"),
             ("icons", "settings.ring_thickness", "circle"),
             ("icons", "preferences.theme", "sun-moon"),
+            ("icons", "preferences.ring_color", "palette"),
             ("notifications", "preferences.full", "battery-full"),
             ("notifications", "preferences.quiet", "bell-off"),
             ("about", "HaloBattery", "loader-circle")

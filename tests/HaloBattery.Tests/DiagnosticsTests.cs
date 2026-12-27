@@ -10,6 +10,7 @@ public sealed class DiagnosticsTests
     [Fact]
     public void EmptyFallbackSnapshotRetainsExactSectionsAndTechnicalEnglish()
     {
+        // #590 adds the "ring colour:" line to the Icon colour section on purpose.
         var report = DiagnosticsReport.Generate(new DiagnosticsContext
         {
             Version = "2.0.0",
@@ -35,6 +36,7 @@ status file: off
 
 === Icon colour ===
 mode: auto, icons drawn for a dark bar
+ring colour: default
 window events: not used
 
 === Protocol details ===

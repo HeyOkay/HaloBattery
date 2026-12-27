@@ -144,14 +144,14 @@ public sealed class LiveDiagnosticsRegressionTests
         hid.Inventory = () => { entered.TrySetResult(); if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException(); return inventory(); };
         int opened = 0;
         using var writer = new LiveDiagnosticsWriter(files.Report, files.Log, hid, _ => Interlocked.Increment(ref opened));
-        var settings = new JsonObject { ["names"] = new JsonObject { ["one"] = "Before" }, ["icon_theme"] = "auto", ["status_file"] = true };
+        var settings = new JsonObject { ["names"] = new JsonObject { ["one"] = "Before" }, ["icon_theme"] = "auto", ["status_file"] = true, ["ring_color"] = "accent" };
         var lines = new List<string> { "[fixture] real protocol bytes" };
         var history = new List<string> { "[one] 12 samples, actual time left" };
         var statuses = new List<DeviceStatus> { new("one", "Actual mouse", 65) };
         var context = new DiagnosticsContext
         {
             Version = ApplicationVersion.Current, Timestamp = "2026-12-05 12:00:00", Settings = settings,
-            Results = statuses, HistoryLines = history, LightTaskbar = true, WindowEvents = new(true, 7),
+            Results = statuses, HistoryLines = history, LightTaskbar = true, WindowEvents = new(true, 7), WindowsAccent = 0x0078D4,
             Providers = [new("fixture", lines)], ThemeReport = () => ["actual theme report"],
             DataFolder = files.Root, StatusPath = Path.Combine(files.Root, "status.json")
         };
@@ -174,6 +174,7 @@ public sealed class LiveDiagnosticsRegressionTests
         Assert.Contains("Actual mouse: 65%", report); Assert.Contains("renamed by the user: Before", report);
         Assert.Contains("[fixture] real protocol bytes", report); Assert.Contains("[one] 12 samples", report);
         Assert.Contains("actual theme report", report); Assert.Contains("window events: on, 7 received", report);
+        Assert.Contains("ring colour: accent #0078D4 (from Windows)", report); // the frozen copy keeps the accent (#590)
         Assert.Contains("VID=046d PID=c539 if=0 usage=0001:0002 'Actual manufacturer' 'Actual receiver'", report);
         Assert.Contains("=== Recent log entries ===\nline5\n", report); Assert.EndsWith("line124", report);
         Assert.DoesNotContain("mutated", report); Assert.DoesNotContain("Phase 2", report);

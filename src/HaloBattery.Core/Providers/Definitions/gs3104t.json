@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "name": "gs3104t",
+  "sources": [
+    "GANSS GS3104T-PRO on its 2.4 GHz receiver (05AC:024F, Apple's vendor id reused by the Sonix receiver): the reporter's USB capture of GANSS's own software in ferloom/Wireless-Device-Battery-Monitor issue 968 (32-byte output AA 10 18 00.. answered 55 10 18 .. with the level 0x4D = 77 % at byte 25 and 00 at byte 26), confirmed accurate there on hardware; HaloBattery issue #784.",
+    "Same Sonix device-info exchange, framing and charge byte as the GS3075T reader (gs3075t.json, docs/protocols.md: GANSS GS3075T); only the receiver id and the product gate differ."
+  ],
+  "vendorIds": [
+    1452
+  ],
+  "groups": [
+    {
+      "key": "gs3104t:024f",
+      "name": "GS3104T-PRO",
+      "bindings": [
+        {
+          "pid": 591,
+          "exchange": "status",
+          "filter": {
+            "page": 65376,
+            "usage": 97,
+            "productContains": "GS3104T",
+            "productIgnoreCase": true,
+            "trimProduct": true
+          }
+        }
+      ],
+      "kind": "keyboard",
+      "order": "enumeration",
+      "selection": "all",
+      "emitAll": true,
+      "deduplicatePaths": true,
+      "nameFromProduct": true,
+      "trimProductName": true,
+      "productAfterDedup": true
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "status",
+      "packet": {
+        "prefix": "00 AA 10 18",
+        "length": 33
+      },
+      "readLength": 32,
+      "parser": "reply",
+      "sendKind": "output",
+      "readKind": "input",
+      "readTimeoutMs": 100,
+      "deadlineMs": 750
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 27,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                85
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                16
+              ]
+            }
+          ],
+          "offsets": [
+            0,
+            1
+          ],
+          "stopOnMatch": false,
+          "level": {
+            "offset": 25,
+            "min": 1,
+            "max": 100
+          },
+          "charging": {
+            "offset": 26,
+            "values": [
+              1,
+              2
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
