@@ -189,7 +189,12 @@ collection. Its battery query (opcode `0x0E`) only gets a link acknowledgement (
 and it notes that the Windows suite reads the percentage through a different path: that
 path is the class `0x12` / id `0x03` query above.
 
-**Unverified** in Halo: nobody has run this reader on the headset yet.
+**Confirmed on hardware:** test build 1 (`846b5fee`) on a #854 owner's GSP 670 showed
+80 %, the same as the Gaming Suite and the headset's own battery button. Diagnostics
+show `[epos] sent 01ebfe0100040005000400a50012000300000000`, the answer
+`01ebfe0100040004000600550012000300500001` (value `50 00` = 80 at [17..18]) and
+`[epos] read: 80%`. The level moves in 20 % steps, as it does in the Gaming Suite
+([comment](https://github.com/HeyOkay/HaloBattery/issues/854#issuecomment-8094176664)).
 
 ### HyperX Cloud Alpha 2
 
