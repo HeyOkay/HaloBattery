@@ -3558,9 +3558,15 @@ MadMouse Neo read the level through the 136-byte collection: Diagnostics show
 `collection 2: in/out/feature 0/0/136 -> feature` and the input report
 `04 01 01 12 64 00 01 00 08 95` (linked, level `0x64` = 100 %, charge byte 0). Over
 about two hours the icon showed 100 % and then 90 %, the same as the mouse's web
-driver at the same moments, so the mouse reports its level in 10 % steps
+driver at the same moments; only that one step (100 % to 90 %) was observed
 ([comment](https://github.com/HeyOkay/HaloBattery/issues/929#issuecomment-8052164809)).
-Charging was not tested.
+With the mouse's cable plugged in, the same build showed "Madmouse Neo: 80%,
+charging" in the tray tooltip and "80 %, Charging" in the flyout: charge byte 1
+with the raw level 80, so charge byte 1 = charging is confirmed on the MadMouse
+([comment](https://github.com/HeyOkay/HaloBattery/issues/929#issuecomment-8116748331)).
+The full state (charge byte 2, shown as 100 % on the X23 Pro) has not been seen on
+a MadMouse, so for a receiver named Remotto MadMouse Halo keeps the raw level for
+charge byte 2 and leaves charging unknown; the X23 Pro keeps its 100 % mapping.
 [DillanCidral/Joule#355](https://github.com/DillanCidral/Joule/issues/355) also
 groups the Ryunix Kojin MX10, Remotto MadMouse and SM809 Pro on this receiver.
 

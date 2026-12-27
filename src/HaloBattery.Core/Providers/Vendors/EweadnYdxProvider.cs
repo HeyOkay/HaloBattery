@@ -41,11 +41,17 @@ public sealed class EweadnYdxProvider : IDeviceProvider
     private static DeviceStatus Copy(DeviceStatus value) => value with { UiParams = new Dictionary<string, object?>(value.UiParams, StringComparer.Ordinal) };
     public EweadnYdxSnapshot SnapshotState() => new(cursor, last.ToDictionary(x => x.Key, x => Copy(x.Value), StringComparer.Ordinal));
     public void RestoreState(EweadnYdxSnapshot snapshot) { cursor = snapshot.Cursor; last = snapshot.Last.ToDictionary(x => x.Key, x => Copy(x.Value), StringComparer.Ordinal); }
-    public static (int? Level, bool Charging, bool Online, bool ChargingKnown)? ParseStatus(ReadOnlySpan<byte> data)
+    // madMouse: the receiver is named Remotto MadMouse (DisplayName). On the MadMouse only
+    // charge byte 1 is confirmed (80 %, charging with the cable plugged in:
+    // https://github.com/HeyOkay/HaloBattery/issues/929#issuecomment-8116748331); byte 2, the
+    // X23 Pro's "full" (shown as 100), has never been seen there, so it keeps the raw level
+    // and leaves charging unknown instead of risking a false 100 % in history and alerts.
+    public static (int? Level, bool Charging, bool Online, bool ChargingKnown)? ParseStatus(ReadOnlySpan<byte> data, bool madMouse = false)
     {
         if (data.Length != ReportLength || data[0] != 4 || data[1] > 1) return null;
         if (data[1] == 0) return (null, false, false, false);
         if (data[4] > 100) return null;
+        if (madMouse) return (data[4], data[5] == 1, true, data[5] <= 1);
         return (data[5] == 2 ? 100 : data[4], data[5] == 1, true, data[5] <= 2);
     }
     public static string? DescriptorRole(ReadOnlySpan<byte> data)
@@ -113,7 +119,7 @@ public sealed class EweadnYdxProvider : IDeviceProvider
             var roles = new Dictionary<string, IHidDevice>(StringComparer.Ordinal);
             // GET feature 5 uses the feature collection's own length, carried from the
             // classification (the legacy descriptor role only accepts 31 bytes + report id).
-            int featureLength = ReportLength, collection = 0;
+            int featureLength = ReportLength, collection = 0; bool madMouse = DisplayName(entries) == MadMouseName;
             foreach (var entry in entries)
             {
                 collection++;
@@ -157,7 +163,7 @@ public sealed class EweadnYdxProvider : IDeviceProvider
                 int timeout = Math.Max(1, Math.Min(100, (int)(remaining * 1000)));
                 token.ThrowIfCancellationRequested(); var data = reader.Read(ReportLength, timeout); token.ThrowIfCancellationRequested();
                 if (data.Length != 0 && Now(token) >= responseDeadline) { diagnostics.Add("  status arrived after response budget; deferred"); return new(true); }
-                if (ParseStatus(data) is { } result) { diagnostics.Add("  input 04: " + VendorHid.Hex(data, 10)); return new(false, result); }
+                if (ParseStatus(data, madMouse) is { } result) { diagnostics.Add("  input 04: " + VendorHid.Hex(data, 10)); return new(false, result); }
             }
             diagnostics.Add("  no fresh status (mouse asleep/off, or receiver busy)");
         }

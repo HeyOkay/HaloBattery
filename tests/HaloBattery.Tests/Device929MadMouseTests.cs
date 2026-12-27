@@ -38,10 +38,11 @@ public sealed class Device929MadMouseTests
 
     private static EweadnYdxProvider Provider(ReceiverPushTransport t) => new(t, t.Clock, monotonicSeconds: () => t.Clock.Milliseconds / 1000d);
 
+    // Charge byte 2 is not here: on the MadMouse it keeps the raw level with charging unknown
+    // (MadMouseChargeTwoKeepsTheRawLevelWithChargingUnknown).
     [Theory]
     [InlineData(0, 80, false)]
     [InlineData(1, 80, true)]
-    [InlineData(2, 100, false)]
     public async Task ReporterLayoutSendsOneGetFeatureFiveOf136BytesAndReadsInputFour(byte charge, int level, bool charging)
     {
         var (feature, input, all) = Reporter();
@@ -56,6 +57,78 @@ public sealed class Device929MadMouseTests
         Assert.StartsWith("eweadn_ydx:", r.Key);
         Assert.Equal(Key(input), r.Key);
         t.Complete();
+    }
+
+    private static async Task<(DeviceStatus Status, EweadnYdxProvider Provider)> PollMadMouse(byte[] status)
+    {
+        var (feature, input, all) = Reporter();
+        var s = new List<HidReplayStep> { Enum(0x04f3, all) };
+        MadSetup(s, feature, input);
+        s.Add(Read(32, 100, status, "i"));
+        s.Add(Close("f")); s.Add(Close("i"));
+        var t = new ReceiverPushTransport(s); var p = Provider(t);
+        var r = Assert.Single(await p.PollAsync());
+        t.Complete();
+        return (r, p);
+    }
+
+    private static async Task<DeviceStatus> PollX23Pro(byte[] status)
+    {
+        var i = Mad(Ydx(), "Wireless Receiver"); var f = Mad(Ydx(collection: 4), "Wireless Receiver");
+        var s = new List<HidReplayStep> { Enum(0x04f3, i, f) };
+        s.Add(Open(i, "i")); s.Add(Lengths(input: 32, id: "i")); s.Add(Open(f, "f")); s.Add(Lengths(feature: 32, id: "f"));
+        s.Add(Nonblock(true, "i")); s.Add(Read(32, 0, id: "i")); s.Add(Nonblock(false, "i"));
+        s.Add(Feature(5, 32, new byte[32], "f"));
+        s.Add(Read(32, 100, status, "i"));
+        s.Add(Close("i")); s.Add(Close("f"));
+        var t = new ReceiverPushTransport(s); var p = Provider(t);
+        var r = Assert.Single(await p.PollAsync());
+        t.Complete();
+        return r;
+    }
+
+    // The reporter's state with the cable plugged in (test build 1, tray "Madmouse Neo: 80%,
+    // charging"; #929 comment 8116748331): charge byte 1 with the raw level 80. Built like the
+    // confirmed unplugged frame 04 01 01 12 64 00 01 00 08 95, level 0x50 and charge byte 1.
+    [Fact]
+    public async Task ObservedCableFrameReads80PercentCharging()
+    {
+        var frame = new byte[32];
+        new byte[] { 0x04, 0x01, 0x01, 0x12, 0x50, 0x01, 0x01, 0x00, 0x08, 0x95 }.CopyTo(frame, 0);
+        var (r, p) = await PollMadMouse(frame);
+        Assert.Equal(("Remotto MadMouse", (int?)80, true, true, true), (r.Name, r.Level, r.Charging, r.ChargingKnown, r.Online));
+        Assert.Contains("  input 04: 04 01 01 12 50 01 01 00 08 95", p.Diagnostics);
+    }
+
+    // HeyOkay's review on PR #950: charge byte 2 (the X23 Pro's "full") has never been seen on
+    // a MadMouse, so it must not turn a raw 85 % into 100 %; charging stays unknown.
+    [Fact]
+    public async Task MadMouseChargeTwoKeepsTheRawLevelWithChargingUnknown()
+    {
+        var (r, p) = await PollMadMouse(YdxStatus(0x55, 2));
+        Assert.Equal(("Remotto MadMouse", (int?)85, false, false, true), (r.Name, r.Level, r.Charging, r.ChargingKnown, r.Online));
+        Assert.NotEqual(100, r.Level);
+        Assert.Equal(85, Assert.Single(p.SnapshotState().Last).Value.Level);
+    }
+
+    // The X23 Pro keeps its own meaning of charge byte 2: full, shown as 100 %.
+    [Fact]
+    public async Task X23ProChargeTwoStillReadsFull()
+    {
+        var r = await PollX23Pro(YdxStatus(0x55, 2));
+        Assert.Equal(("EWEADN X23 Pro", (int?)100, false, true, true), (r.Name, r.Level, r.Charging, r.ChargingKnown, r.Online));
+    }
+
+    [Theory]
+    [InlineData(true, 0, 85, false, true)]
+    [InlineData(true, 1, 85, true, true)]
+    [InlineData(true, 2, 85, false, false)]
+    [InlineData(true, 3, 85, false, false)]
+    [InlineData(false, 2, 100, false, true)]
+    [InlineData(false, 3, 85, false, false)]
+    public void ParseStatusChargeByteMeaningsPerModel(bool madMouse, byte charge, int level, bool charging, bool known)
+    {
+        Assert.Equal(((int?)level, charging, true, known), EweadnYdxProvider.ParseStatus(YdxStatus(0x55, charge), madMouse));
     }
 
     [Fact]
