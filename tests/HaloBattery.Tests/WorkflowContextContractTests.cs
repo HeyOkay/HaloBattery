@@ -10,7 +10,7 @@ public sealed class WorkflowContextContractTests
     public void EveryWorkflowUsesOnlyAvailableEnvIfAndPermissionContexts()
     {
         string[] files = Directory.GetFiles(WorkflowDirectory, "*.yml");
-        Assert.Equal(5, files.Length);
+        Assert.Equal(6, files.Length);
         foreach (string file in files)
             Assert.True(Problems(File.ReadAllText(file)).Count == 0,
                 $"{Path.GetFileName(file)}: {string.Join("; ", Problems(File.ReadAllText(file)))}");
@@ -90,6 +90,40 @@ public sealed class WorkflowContextContractTests
             Assert.Equal("true", inputs.Child("wait-for-completion")?.Value);
             Assert.Equal(production ? "3600" : null, inputs.Child("wait-for-completion-timeout-in-seconds")?.Value);
         }
+    }
+
+    [Theory]
+    [InlineData("release.yml", "signing_verify", "release_assets", " -Preview:($env:SIGNING_MODE -ceq 'Test')")]
+    [InlineData("unsigned-release.yml", "build", "assets", "")]
+    [InlineData("prerelease.yml", "build", "publish_assets", " -Preview")]
+    public void PublicationRequiresPreviousStableUpgradeBeforeUpload(
+        string file, string jobName, string artifactStep, string mode)
+    {
+        Block jobs = Parse(File.ReadAllText(Path.Combine(WorkflowDirectory, file))).Child("jobs")!;
+        Block job = jobs.Child(jobName)!;
+        Assert.Equal("read", job.Child("permissions")!.Child("contents")!.Value);
+        Assert.Null(job.Child("continue-on-error"));
+        var steps = job.Child("steps")!.Children;
+        var gate = Assert.Single(steps, step => step.Child("run")?.Value.StartsWith(
+            "./scripts/verify_previous_update.ps1 ", StringComparison.Ordinal) == true);
+        Assert.Equal("./scripts/verify_previous_update.ps1 -AssetsDirectory release-assets" + mode,
+            gate.Child("run")!.Value);
+        Assert.Null(gate.Child("if"));
+        Assert.Null(gate.Child("continue-on-error"));
+        var upload = Assert.Single(steps, step => step.Child("id")?.Value == artifactStep);
+        Assert.True(gate.Line < upload.Line);
+        Assert.Equal("release-assets/", upload.Child("with")!.Child("path")!.Value);
+        Assert.Equal("${{ steps." + artifactStep + ".outputs.artifact-id }}",
+            job.Child("outputs")!.Child("release-artifact")!.Value);
+
+        Block publish = jobs.Child("publish")!;
+        Assert.Equal(jobName, publish.Child("needs")!.Value);
+        string condition = publish.Child("if")!.Value;
+        if (condition.Contains("always()", StringComparison.Ordinal))
+            Assert.Contains($"needs.{jobName}.result == 'success'", condition);
+        var download = publish.Child("steps")!.Children.First();
+        Assert.Equal("${{ needs." + jobName + ".outputs.release-artifact }}",
+            download.Child("with")!.Child("artifact-ids")!.Value);
     }
 
     [Theory]

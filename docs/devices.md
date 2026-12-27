@@ -101,7 +101,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ATK and VXE NearLink mice (USB cable)](protocols.md#atk-and-vxe-nearlink-bitmouse-ids-openmouse) | USB cable | Reported | Unverified | Ported from OpenMouse; model list in the protocols section |
 | [ATK and VXE NearLink receivers (8K / NANO / TOWER)](protocols.md#atk-and-vxe-nearlink-bitmouse-ids-openmouse) | 8K or NANO receiver | Reported | Unverified | Ported from OpenMouse; shared by several mice, so the name stays neutral |
 | [ATK F1 V3 LEVIATAN+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Verified | Receiver and cable confirmed. Charging shown on both. |
-| [ATK F1 V3 Ultimate+ / A9 Air+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Partial | Shared receiver level confirmed; cable unverified. |
+| [ATK F1 V3 Ultimate+ / A9 Air+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receivers; USB cable | Reported | Partial | Both models use dongle-L. Battery level and charging on dongle-M are confirmed for the F1 V3 Ultimate+ only. Cable support is unverified. |
 | [ATK Fire X 8K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver | Reported | Unverified |  |
 | [ATK HUB catalog mice (CompX channel)](protocols.md#atk-hub-catalog-mice-on-the-compx-frame-openmouse) | USB cable or receiver | Reported | Unverified | Ported from OpenMouse; model list in the protocols section |
 | [ATK MAD R+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Verified |  |
@@ -186,6 +186,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [G-Wolves HTX Mini Asym / Fenrir Max Asym / VUK Mini (USB cable)](protocols.md#g-wolves-htx-mini-asym-fenrir-max-asym-and-vuk-mini-cables-batteryhub-114) | USB cable | Reported | Unverified | Ported from BatteryHub |
 | [Glorious Model D / D- Wireless](protocols.md#glorious-model-o-o--d-and-d--wireless) | 2.4 GHz receiver | Reported | Likely |  |
 | [Glorious Model D 2 PRO](protocols.md#glorious-model-o-2-wireless-and-model-d-2-pro) | 2.4 GHz receiver | Reported | Unverified |  |
+| [Glorious Model I 2 Wireless](protocols.md#glorious-model-i-2-wireless) | 2.4 GHz receiver; USB cable | Reported | Verified | The level updates when the mouse sends it, every 20-40 s while in use; on its cable the last level is shown charging. |
 | [Glorious Model O / O- Wireless](protocols.md#glorious-model-o-o--d-and-d--wireless) | 2.4 GHz receiver | Reported | Verified |  |
 | [Glorious Model O 2 PRO 4K/8KHz](protocols.md#mice-added-from-batterytray-other-brands) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Glorious Model O 2 Wireless](protocols.md#glorious-model-o-2-wireless-and-model-d-2-pro) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -377,9 +378,10 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [VXE R1 SE+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Verified |  |
 | [Waizowl OGM Pro V2](protocols.md#waizowl-ogm-pro-v2) | 8K receiver; USB cable | Varies | Partial | Charging inferred on cable; unknown on receiver. |
 | [WLmouse Beast G](protocols.md#wlmouse-beast-x-and-beast-x-mini-pro) | 8K receiver; USB cable | Reported | Unverified |  |
+| [WLmouse Beast Miao](protocols.md#wlmouse-beast-miao) | 8K receiver; USB cable | Reported | Verified | Level within 1 % of the WL MOUSE HUB web driver; charging confirmed on the cable. |
 | [WLmouse Beast X / Beast X V2 / Beast X Mini Pro](protocols.md#wlmouse-beast-x-and-beast-x-mini-pro) | 8K or 1K receiver; supported USB cable | Reported | Likely |  |
 | [WLmouse Beast X 8K / Beast X Mini](protocols.md#wlmouse-beast-x-8k-beast-x-pro-and-beast-x-mini-batteryhub-114) | 8K receiver; USB cable | Reported | Unverified | Ported from BatteryHub; also the Sword X 8K and Beast X Mini Pro cables |
-| [WLmouse Beast X Max](protocols.md#wlmouse-beast-x-max) | 8K receiver; USB cable | Reported | Verified |  |
+| [WLmouse Beast X Max](protocols.md#wlmouse-beast-x-max) | 8K receiver; USB cable | Reported | Verified | A valid wired reply takes priority over the receiver while the charging flag settles. |
 | [WLmouse Beast X Pro](protocols.md#wlmouse-beast-x-pro) | 8K receiver; USB cable | Reported | Partial | Receiver and charging confirmed; cable id unverified. |
 | [WLmouse Beast X V2 (USB cable)](protocols.md#wlmouse-huan-strider-ying-and-beast-x-v2-cable-batterytray) | USB cable | Reported | Unverified | Has its own icon, apart from the receiver's. |
 | [WLmouse Huan / Huan M / Strider / Ying](protocols.md#wlmouse-huan-strider-ying-and-beast-x-v2-cable-batterytray) | 8K receiver; USB cable | Reported | Unverified | Receiver and cable have separate icons. |
@@ -459,6 +461,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Essential75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [EWEADN X87 (2.4G Dongle)](protocols.md#eweadn-x87) | 2.4 GHz receiver | Reported | Partial | Level confirmed; charging unconfirmed. USB cable is not queried. |
 | [GANSS GS3075T](protocols.md#ganss-gs3075t) | 2.4 GHz receiver | Reported | Verified |  |
+| [GANSS GS3104T-PRO](protocols.md#ganss-gs3104t-pro) | 2.4 GHz receiver | Reported | Partial | Level confirmed; charging unconfirmed. |
 | [I-CHIP receiver keyboards (Yunzii B87, MageGee Light87)](protocols.md#i-chip-keyboard-receiver) | 2.4 GHz receiver | Not reported | Unverified | The receiver repeats the level from the last reconnect. |
 | [iLovBee B75 (shared receiver)](protocols.md#vgn-and-ilovbee-keyboard-receivers) | 2.4 GHz receiver | Reported | Unverified | Shown under a generic name; other brands use the same receiver. |
 | [IO Custom 68](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
@@ -617,7 +620,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Razer Barracuda X Chroma](protocols.md#razer-barracuda-x-chroma) | 2.4 GHz receiver | Reported | Verified | Level matches Razer Synapse; charging shows with the cable in. |
 | [Razer BlackShark V2 HyperSpeed](protocols.md#razer-blackshark-v2-hyperspeed-mediatek) | 2.4 GHz receiver or USB-C | Reported | Partial | Battery confirmed; receiver and cable not separately verified. |
 | [Razer BlackShark V2 Pro (2020)](protocols.md#razer-blackshark-v2-pro-2020) | 2.4 GHz receiver | Reported | Verified | Charging can make the percentage unreliable. |
-| [Razer BlackShark V2 Pro (2023)](protocols.md#razer-blackshark-v2-pro-2023) | 2.4 GHz receiver | Reported | Verified |  |
+| [Razer BlackShark V2 Pro (2023)](protocols.md#razer-blackshark-v2-pro-2023) | 2.4 GHz receiver | Reported | Verified | Charging changes can appear immediately when using the wireless receiver. |
 | [Razer BlackShark V2 Pro (Xbox)](protocols.md#razer-blackshark-v3-cables-v2-pro-xbox-and-nari) | 2.4 GHz receiver | Reported | Verified | Only with the receiver switched to USB mode; in Xbox mode it is not read. |
 | [Razer BlackShark V3](protocols.md#razer-blackshark-v3-blackshark-v3-pro) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Razer BlackShark V3 and V3 Pro (USB cable)](protocols.md#razer-blackshark-v3-cables-v2-pro-xbox-and-nari) | USB cable | Reported | Unverified |  |
@@ -690,7 +693,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Sony DualShock 4](protocols.md#sony-dualshock-4-ps4) | USB or Bluetooth | Reported | Verified | Bluetooth level requires full reports or the optional full-mode setting. |
 | [Steam Controller (2025), USB](protocols.md#steam-controller-2025-with-its-puck) | USB | Reported | Unverified | Recovered wired reader awaits hardware confirmation. |
 | [Steam Controller (2025), with puck](protocols.md#steam-controller-2025-with-its-puck) | 2.4 GHz puck | Reported | Partial | Puck level confirmed; recovered multi-controller behavior unconfirmed. |
-| [Xbox-compatible controllers (other models)](protocols.md#xbox-compatible-controllers-other-models) | Receiver, USB or Xbox wireless adapter | Windows-dependent | Likely | Windows percentage when unambiguous; otherwise coarse XInput level. |
+| [Xbox-compatible controllers (other models)](protocols.md#xbox-compatible-controllers-other-models) | Receiver, USB or Xbox wireless adapter | Windows-dependent | Likely | Uses the Windows product name when identifiable. Hides confirmed keyboard gamepad interfaces. Uses a coarse XInput level when the Windows percentage is ambiguous. |
 
 ## Microphones & Other
 

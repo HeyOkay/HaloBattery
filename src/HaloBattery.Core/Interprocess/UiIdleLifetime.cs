@@ -86,3 +86,29 @@ public sealed class UiIdleLifetime
         public void Dispose(){if(Interlocked.Exchange(ref released,1)==0)lock(owner.gate)--owner.leases;}
     }
 }
+
+/// <summary>What happens between "the last surface closed" and arming the idle deadline. Pure, so
+/// the outcome of a failed window-geometry write is a behaviour test and not a source contract.</summary>
+public static class UiIdlePreparation
+{
+    public const string UnsavedWindowState="Settings window state could not be saved; retiring without it";
+    /// <summary>True when the deadline may be armed. A false geometry result is reported and never
+    /// decides that: accepted settings have drained by then, and geometry is view state the window
+    /// already tried to save when it hid. Only <paramref name="stillIdle"/> can refuse.</summary>
+    public static async Task<bool> DrainAsync(Func<Task<bool>>? drainWindowWrites,Func<Task> drainRetirements,
+        Func<bool> stillIdle,Action<string> report)
+    {
+        if(drainWindowWrites is not null&&!await drainWindowWrites().ConfigureAwait(true))report(UnsavedWindowState);
+        await drainRetirements().ConfigureAwait(true);
+        return stillIdle();
+    }
+}
+
+/// <summary>One automatic retry per run of failed preparations. A preparation that throws ends
+/// without a deadline and nothing else is certain to ask again; a repeating error must not spin.</summary>
+public sealed class UiIdleRetryGate
+{
+    private bool taken;
+    public bool TryTake(){if(taken)return false;taken=true;return true;}
+    public void Reset()=>taken=false;
+}

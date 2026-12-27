@@ -219,7 +219,8 @@ public sealed class PulsarSetReportTests
         Assert.Equal("ATK F1 V3 Ultimate+ (2.4 GHz)", PulsarProvider.Pids[0x373b][0x1278]);
         Assert.Equal("ATK F1 V3 Ultimate+ (wired)", PulsarProvider.Pids[0x373b][0x12a7]);
         Assert.Equal(new[] { ((ushort)0x373b, (ushort)0x1278) }, PulsarProvider.SetReportPids.ToArray());
-        Assert.Equal(new[] { ((ushort)0x373b, (ushort)0x12a7), ((ushort)0x373b, (ushort)0x129d), ((ushort)0x373b, (ushort)0x12cc) }, PulsarProvider.SetReportFallbackPids.ToArray());
+        // 373B:1303 (dongle-M): vigil-watt @ c97adc38 writes normally, then HidD_SetOutputReport (DeviceAtkF1V3DongleMTests).
+        Assert.Equal(new[] { ((ushort)0x373b, (ushort)0x12a7), ((ushort)0x373b, (ushort)0x129d), ((ushort)0x373b, (ushort)0x12cc), ((ushort)0x373b, (ushort)0x1303) }, PulsarProvider.SetReportFallbackPids.ToArray());
         Assert.DoesNotContain("pulsar:373b12a7", PulsarProvider.ReceiverOf.Keys);
     }
 

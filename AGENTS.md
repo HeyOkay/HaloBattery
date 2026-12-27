@@ -29,6 +29,18 @@ Halo Battery is a Windows x64 tray application written in C# / .NET 10 with on-d
 - Project contributions use GPL-3.0-only with the existing Section 7 additional permission. No CLA or copyright assignment is required.
 - Keep committed package/toolchain locks intact. Do not add dependencies without need, bypass pins, or apply global RID/AOT/AssemblyName overrides to library projects.
 
+### Fast charging detection for device providers
+
+When adding or changing charging support, check both cable edges with the receiver still connected. Choose the fastest verified signal for that exact protocol and transport.
+
+- Check USB/HID arrival and removal, unsolicited HID input, existing background readers and supported BLE notifications. Compare idle traffic, ordinary query replies and both cable transitions. Record the evidence and supported identities in `docs/protocols.md`. A shared brand, VID or report ID alone does not establish compatibility.
+- For interface changes, reuse `RefreshInterfacesAsync` and its 250 ms coalescing (WLmouse). Match the affected provider or collection. A cable event alone never proves charging.
+- For a verified battery state from an existing reader, use `IChargeSignalSource` (NuPhy Halo96, Barracuda X) or the provider's background refresh path (DJI). Update only the matching live device. Avoid a second reader when the existing one can deliver the event.
+- For a hint, follow `BlacksharkChargeReader` and `PollingCoordinator.Charging.cs`. Keep decoding specific to the verified collection and validate length, report type and payload. Confirm a changed flag through the normal protocol on the same device path, even during game throttling. Reuse the scheduler's reader limits and bounded retries (+1 s, +2.5 s) when firmware lags. Stop on confirmation. Never rescan unrelated devices or mark their readings fresh.
+- Bind any additional listener to a proven path and stable device key. Use shared read-only access, avoid competing for replies, and cancel on removal, path replacement, disable, suspend and disposal. Ignore stale signals and repeats. Missing replies mean unknown. Preserve startup and resume suppression and require a known transition into charging for `ChargingStarted`.
+- Retain scheduled polling as a fallback. If no reliable signal exists (for example a power-only dock with no receiver event), document the latency limit and avoid continuous fast polling.
+- Test malformed reports, duplicate signals, delayed or missing confirmation, identical receivers, lifecycle changes and game throttling with fake transports. On hardware, time both edges from the first observed signal to confirmation and, for charging, the visible toast. Check for duplicate or false full alerts. Record untested models and scenarios explicitly.
+
 ## Workflow
 
 - Branch from `pre-release` using `feat/`, `fix/`, `device/`, `docs/` or `test/` plus a short name. PRs target `pre-release`; never push or force-push directly to `main` or `pre-release`.

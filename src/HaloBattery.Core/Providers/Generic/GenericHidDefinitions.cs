@@ -10,7 +10,7 @@ public static class GenericHidDefinitions
     {
         "am_infinity", "arbiter", "gwolves", "machenike", "ninjutso_sora_v3",
         "ninjutso_sprime", "redsquare", "royal_kludge",
-        "alienware", "astro", "attackshark_r5", "aula", "coolermaster", "gs3075t", "hyperx_alpha2", "logitech_g325",
+        "alienware", "astro", "attackshark_r5", "aula", "coolermaster", "gs3075t", "gs3104t", "hyperx_alpha2", "logitech_g325",
         "hyperx_alpha_wireless", "hyperx_alpha_kingston", "hyperx_cloud_flight", "hyperx_cloud_flight_hp", "hyperx_ngenuity", "jbl_hidv3", "jbl_quantum350", "nzxt", "urx", "vaxee",
         "zebronics",
         "pressplay",
@@ -35,6 +35,7 @@ public static class GenericHidDefinitions
             ["aula"] = new(() => Load("aula")),
             ["coolermaster"] = new(() => Load("coolermaster")),
             ["gs3075t"] = new(() => Load("gs3075t")),
+            ["gs3104t"] = new(() => Load("gs3104t")),
             ["hyperx_alpha2"] = new(() => Load("hyperx_alpha2")),
             ["logitech_g325"] = new(() => Load("logitech_g325")),
             ["hyperx_alpha_wireless"] = new(() => Load("hyperx_alpha_wireless")),

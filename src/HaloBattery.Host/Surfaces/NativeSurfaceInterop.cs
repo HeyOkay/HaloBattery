@@ -55,6 +55,23 @@ internal static class NativeSurfaceInterop
         int value = hidden ? 1 : 0;
         return DwmSetWindowAttribute(hwnd, 13, ref value, sizeof(int)) >= 0; // DWMWA_CLOAK
     }
+
+    internal static bool ConfigureTipFrame(nint hwnd, bool light, bool transparent)
+    {
+        int dark = light ? 0 : 1, corner = 3, border = light ? 0xe5e5e5 : 0x1a1a1a;
+        DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));   // DWMWA_USE_IMMERSIVE_DARK_MODE
+        DwmSetWindowAttribute(hwnd, 33, ref corner, sizeof(int)); // DWMWCP_ROUNDSMALL
+        DwmSetWindowAttribute(hwnd, 34, ref border, sizeof(int)); // DWMWA_BORDER_COLOR
+        return transparent && EnableAcrylic(hwnd, light ? 0xe6f9f9f9 : 0xd92c2c2c);
+    }
+
+    private static unsafe bool EnableAcrylic(nint hwnd, uint tint)
+    {
+        var accent = new ACCENT { State = 4, Flags = 2, Color = tint };
+        var data = new COMPOSITION { Attribute = 19, Data = (nint)(&accent), Size = sizeof(ACCENT) };
+        return SetWindowCompositionAttribute(hwnd, ref data);
+    }
+
     internal static void ConfigureChrome(nint hwnd,bool light,bool nativeShadow)
     {
         int dark=light?0:1,corner=nativeShadow?2:1;DwmSetWindowAttribute(hwnd,20,ref dark,4);DwmSetWindowAttribute(hwnd,33,ref corner,4);
@@ -83,9 +100,7 @@ internal static class NativeSurfaceInterop
         bool material;
         if(backend==NativeBackdropBackend.CanonicalTintSwca)
         {
-            var accent=new ACCENT{State=4,Flags=2,Color=NativeBackdropMaterial.TintAbgr(light)};
-            var data=new COMPOSITION{Attribute=19,Data=(nint)(&accent),Size=sizeof(ACCENT)};
-            material=SetWindowCompositionAttribute(hwnd,ref data);
+            material=EnableAcrylic(hwnd,NativeBackdropMaterial.TintAbgr(light));
         }
         else{DisableAcrylic(hwnd);material=systemResult is >=0;}
         return new(material,cornerResult,frameResult,borderResult,marginResult,systemResult);

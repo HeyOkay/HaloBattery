@@ -35,7 +35,7 @@ function Read-NativeReleasePe([string]$Path) {
 }
 [xml]$props = [IO.File]::ReadAllText((Join-Path $repository 'Directory.Build.props'))
 $version = $props.SelectSingleNode('/Project/PropertyGroup/HaloBatteryReleaseVersion').InnerText
-if ($version -notmatch '^\d+\.\d+\.\d+$' -or $version -cne '2.1.0') { throw 'Release verification requires canonical version 2.1.0.' }
+if ($version -notmatch '^\d+\.\d+\.\d+$' -or $version -cne '2.1.1') { throw 'Release verification requires canonical version 2.1.1.' }
 $whatsNew = & (Join-Path $PSScriptRoot 'verify_whats_new.ps1') -RepositoryRoot $repository -Version $version
 $PublishDirectory = [IO.Path]::GetFullPath($PublishDirectory).TrimEnd('\','/')
 Assert-NoReleaseLink $PublishDirectory
@@ -68,7 +68,11 @@ foreach ($entry in $manifest.files) {
         (Get-Item -LiteralPath $path).Length -ne $entry.bytes -or
         (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ine $entry.sha256) { throw "Release dependency/resource differs from reviewed payload: $($entry.path)" }
 }
-$actualDependencies = @($files | Where-Object { -not $_.FullName.Equals($exe,[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [IO.Path]::GetRelativePath($PublishDirectory, $_.FullName).Replace('\','/') })
+# Built from this revision, like the executable. Keep all external resources pinned.
+$toastPath = Join-Path $PublishDirectory 'ToastGlass.dll'
+$toastPe = Read-NativeReleasePe $toastPath
+$toast = [pscustomobject]@{ Name='ToastGlass.dll'; Bytes=(Get-Item -LiteralPath $toastPath).Length; SHA256=(Get-FileHash -LiteralPath $toastPath -Algorithm SHA256).Hash; PE=$toastPe }
+$actualDependencies = @($files | Where-Object { $_.FullName -ine $toastPath -and -not $_.FullName.Equals($exe,[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [IO.Path]::GetRelativePath($PublishDirectory, $_.FullName).Replace('\','/') })
 if ($actualDependencies.Count -ne $seen.Count -or @($actualDependencies | Where-Object { -not $seen.Contains($_) }).Count) { throw 'Release contains extra/missing dependencies or resource assets.' }
 $required = @('HaloBattery.exe','hidapi.dll','hidapi-LICENSE-bsd.txt','libSkiaSharp.dll','libHarfBuzzSharp.dll',
     'HaloBattery.pri','HaloBattery.UI.pri','Microsoft.UI.Xaml.Controls.pri','Microsoft.ui.xaml.dll',
@@ -98,7 +102,7 @@ foreach ($name in @('HaloBattery.Core','HaloBattery.Tray')) {
     }
     $dependencyChecks.Add([pscustomobject]@{ Project = $name; UseWinUI = $false; ForbiddenDirectReferences = 0; Transitive = $transitive })
 }
-$receipt = [pscustomobject]@{ Schema = 1; Passed = $true; Version = $version; PublishDirectory = $PublishDirectory;
+$receipt = [pscustomobject]@{ ToastGlass = $toast; Schema = 1; Passed = $true; Version = $version; PublishDirectory = $PublishDirectory;
     Exe = [pscustomobject]@{ Name = 'HaloBattery.exe'; Bytes = (Get-Item -LiteralPath $exe).Length; SHA256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash; PE = $pe };
     HidSHA256 = $hidHash; ExecutableCount = 1; FileCount = $files.Count; TotalBytes = ($files | Measure-Object Length -Sum).Sum;
     ForbiddenFiles = @(); PinnedDependencyResourceFiles = $seen.Count; DependencyChecks = $dependencyChecks.ToArray(); WhatsNew = $whatsNew; VendorRuntimeClosure = 'Pinned self-contained WindowsAppSDK payload retained; no guessed DLL pruning.' }

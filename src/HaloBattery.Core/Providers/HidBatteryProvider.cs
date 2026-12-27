@@ -32,20 +32,30 @@ public sealed class HidBatteryProvider(IHidTransport transport, IStandardHidBatt
     public string Name => ProviderName;
     public IReadOnlyList<string> Diagnostics => diagnostics.TakeLast(20).ToArray();
 
-    public async Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default)
+    internal static string Key(ushort vid, ushort pid) => $"hid:{vid:x4}:{pid:x4}";
+
+    public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) =>
+        PollInterfacesAsync(null, cancellationToken);
+
+    internal async Task<IReadOnlyList<DeviceStatus>> PollInterfacesAsync(
+        IReadOnlySet<(ushort Vid, ushort Pid)>? interfaces, CancellationToken cancellationToken)
     {
         await pollGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try { return Poll(cancellationToken); }
+        try { return Poll(cancellationToken, interfaces); }
         finally { pollGate.Release(); }
     }
 
-    private IReadOnlyList<DeviceStatus> Poll(CancellationToken token)
+    private IReadOnlyList<DeviceStatus> Poll(CancellationToken token, IReadOnlySet<(ushort Vid, ushort Pid)>? interfaces)
     {
         diagnostics = [];
         token.ThrowIfCancellationRequested();
         if (!reader.Available) return [];
         IReadOnlyList<HidDeviceInfo> devices;
-        try { devices = transport.Enumerate(0); }
+        try
+        {
+            devices = interfaces is null ? transport.Enumerate(0) :
+                interfaces.SelectMany(d => transport.Enumerate(d.Vid, d.Pid)).ToArray();
+        }
         catch (Exception error) when (error is not OperationCanceledException) { return []; }
         var found = new Dictionary<string, DeviceStatus>(StringComparer.Ordinal);
         foreach (var device in devices)
@@ -54,7 +64,8 @@ public sealed class HidBatteryProvider(IHidTransport transport, IStandardHidBatt
             if (device is null || !StandardHidBattery.IsLevelUsage(device.UsagePage, device.Usage)) continue;
             ushort vid = device.VendorId, pid = device.ProductId;
             if (vid == 0 || device.Path is not { Length: > 0 } path || VendorOwned.Contains((vid, pid))) continue;
-            string key = $"hid:{vid:x4}:{pid:x4}";
+            if (interfaces is not null && !interfaces.Contains((vid, pid))) continue;
+            string key = Key(vid, pid);
             if (found.ContainsKey(key)) continue;
             StandardBattery? reading;
             try { reading = reader.Read(path, vid); }

@@ -11,6 +11,7 @@ internal sealed partial class UnifiedTrayHost
     private CancellationTokenSource? uiIdle;
     private readonly UiIdleLifetime uiIdlePolicy=new();
     private bool preparingUiIdle;
+    private readonly UiIdleRetryGate uiIdleRetry=new();
     private int durableUiWork;
     private long lastRemoteOpen;
     private bool shutdownAcknowledgementPending;
@@ -56,7 +57,8 @@ internal sealed partial class UnifiedTrayHost
                     case "notification":
                         var notification=payload["notification"]?.AsObject()??throw new InvalidDataException("Notification required.");
                         Notify(new BatteryNotification(notification["deviceKey"]?.GetValue<string>()??"",notification["kind"]?.GetValue<string>()??"",
-                            notification["title"]?.GetValue<string>()??"",notification["text"]?.GetValue<string>()??""));
+                            notification["title"]?.GetValue<string>()??"",notification["text"]?.GetValue<string>()??"",
+                            BatteryToastEvent.FromJson(notification),notification["suppressPopup"]?.GetValue<bool>()??false));
                         break;
                     case "open-release":await LaunchSettingsUriAsync("startUpdate",new Uri(payload["uri"]!.GetValue<string>()));break;
                     case "ui-smoke":StartShellVerificationWindow();break;
@@ -67,7 +69,16 @@ internal sealed partial class UnifiedTrayHost
             case "qa":
                 if(!FeatureVerificationGuard.Allowed)throw new UnauthorizedAccessException("UI QA requires an isolated, authenticated parent.");
                 JsonNode? result;
-                if(FeatureVerificationGuard.ProfileEnabled&&!runtime.Demo)result=await HandleProfileFeatureCheck(payload);
+                if (runtime.Demo && payload["command"]?.GetValue<string>() == "toast-history")
+                {
+                    using var lease = BeginDurableUiWork();
+                    var id = BatteryWarningId.ForDevice("toast-qa:" + Guid.Parse(payload["sample"]!.GetValue<string>()).ToString("N"));
+                    var entries = await Microsoft.Windows.AppNotifications.AppNotificationManager.Default.GetAllAsync();
+                    var matches = entries.Where(n => n.Tag == id.Tag && n.Group == id.Group).ToArray();
+                    result = new JsonObject { ["Count"] = matches.Length,
+                        ["Critical"] = matches.Any(n => n.Payload.Contains(">critical<", StringComparison.Ordinal)) };
+                }
+                else if(FeatureVerificationGuard.ProfileEnabled&&!runtime.Demo)result=await HandleProfileFeatureCheck(payload);
                 else result=await HandleDemoShellRequest(payload);
                 await runtime.FlushAsync();
                 ReconsiderUiIdle();
@@ -121,6 +132,9 @@ internal sealed partial class UnifiedTrayHost
     private void ReconsiderUiIdle()
     {
         uiIdlePolicy.SetVisibleSurfaces(HasVisibleUi?1:0);
+        // A retry queued after a failure can find the UI reopened and never run its pass. The user
+        // opening something starts a new episode; this cannot spin, since it needs that action.
+        if(HasVisibleUi)uiIdleRetry.Reset();
         if(disposed||exiting||quitRequested||HasVisibleUi||durableUiWork!=0||runtime.WorkPending)
         {CancelUiIdle();return;}
         if(uiIdle is not null||preparingUiIdle)return;
@@ -132,14 +146,22 @@ internal sealed partial class UnifiedTrayHost
         {
             // A hide callback runs before its asynchronous save task is assigned.
             await Task.Yield();
-            if(settings is {IsSettingsWindowHidden:true} hidden)await hidden.DrainRemoteWindowWritesAsync();
-            await trayMenu.DrainRemoteRetirementsAsync();
-            if(disposed||exiting||quitRequested||HasVisibleUi||durableUiWork!=0||runtime.WorkPending||settings is {RemoteWorkPending:true})return;
+            Func<Task<bool>>? windowWrites=settings is {IsSettingsWindowHidden:true} hidden?hidden.DrainRemoteWindowWritesAsync:null;
+            if(!await UiIdlePreparation.DrainAsync(windowWrites,trayMenu.DrainRemoteRetirementsAsync,
+                ()=>!(disposed||exiting||quitRequested||HasVisibleUi||durableUiWork!=0||runtime.WorkPending||settings is {RemoteWorkPending:true}),
+                message=>{Log(message);ReportHost("ui-idle-window-state-unsaved");}))return;
+            uiIdleRetry.Reset();
             if(uiIdlePolicy.Refresh() is not {} ticket)return;
             var deadline=new CancellationTokenSource();uiIdle=deadline;
             _=WaitForUiIdleAsync(deadline,ticket);
         }
-        catch(Exception error){Log("UI idle preparation failed "+error);ReportHost("ui-idle-save-error",error.ToString());}
+        catch(Exception error)
+        {
+            Log("UI idle preparation failed "+error);ReportHost("ui-idle-save-error",error.ToString());
+            // The failed command was already reported to the user and has left the pending set, so
+            // staying resident recovers nothing. Ask once more after this pass has unwound.
+            if(uiIdleRetry.TryTake())TryEnqueueUi(()=>{if(!disposed&&!exiting)ReconsiderUiIdle();});
+        }
         finally {preparingUiIdle=false;}
     }
     private async Task WaitForUiIdleAsync(CancellationTokenSource deadline,UiIdleTicket ticket)

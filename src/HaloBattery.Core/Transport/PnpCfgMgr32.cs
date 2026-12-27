@@ -75,6 +75,7 @@ public static unsafe partial class PnpCfgMgr32
         7 when buffer.Length >= 4 => System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(buffer),
         0x11 when buffer.Length >= 1 => buffer[0] != 0,
         0x12 when buffer.Length % 2 == 0 => Encoding.Unicode.GetString(buffer).TrimEnd('\0'),
+        0x2012 when buffer.Length % 2 == 0 => Encoding.Unicode.GetString(buffer).Split('\0', StringSplitOptions.RemoveEmptyEntries),
         0x0D when buffer.Length == 16 => new Guid(buffer),
         _ => null
     };

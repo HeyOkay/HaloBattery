@@ -259,7 +259,7 @@ internal sealed class TaskbarWidget : IDisposable
                 surface!.Sample(bar.Right - width, bar.Top, light, transparent, previewLight.HasValue,
                     grid.Inset, !visible || motion.Progress == 0 && !motion.Expanded);
             nextSample = now + (transparent ? 1000 : 3000);
-            if (light != wasLight) tooltip.Clear();
+            tooltip.RefreshStyle(light, transparent);
             dirty |= free < width || previousFree != free || light != wasLight;
         }
         if (previous is not null)
@@ -347,7 +347,7 @@ internal sealed class TaskbarWidget : IDisposable
         }
         if (blocked || pressed >= 0 || hover >= count) tooltip.Clear();
         else tooltip.Update(now, hover, hover >= 0 && hover < devices.Length ? devices[hover] : null,
-            bar, grid.Pitch, light, animate);
+            bar, grid.Pitch, animate);
         bool fading = false;
         for (int i = 0; i < count; i++)
         {
@@ -484,6 +484,8 @@ internal sealed class TaskbarWidget : IDisposable
                             widget.visible = widget.tracking = false;
                         }
                         break;
+                    case 0x004E when hwnd == widget.controller: // WM_NOTIFY
+                        return widget.tooltip.OnNotify(lp);
                     case 0x0021: return 3; // MA_NOACTIVATE
                     case 0x0084: // Let Explorer handle the feathered margin.
                         if (widget.location is { } bar && (short)lp < bar.Right - widget.strip) return -1;

@@ -169,6 +169,12 @@ public sealed partial class PulsarProvider
             // ATK HUB 3.2.36 and Windows hardware tests (docs/protocols.md).
             [0x129d] = "ATK F1 V3 LEVIATAN+ (wired)",
             [0x12cc] = "ATK 8K Receiver (dongle-H)",
+            // evren-oct/vigil-watt @ c97adc38 (MIT, facts only) docs/hardware/brands/atk.md and
+            // src/VigilWatt.Core/Plugins/Atk/AtkPlugin.cs: "Wireless mouse 8k dongle-M", the F1 V3
+            // ULTIMATE+ 8K-M receiver, answered the same 08 04 power query on MI_01 ff02:0002 (17/17
+            // output/input, no feature report) on hardware. Its own icon: the 12A9 cable (AtkHubPids)
+            // is not folded into it, since no handoff was observed. Level and charging confirmed by its owner.
+            [0x1303] = "ATK F1 V3 Ultimate+ (8K receiver)",
             // BatteryHub 1.1.4 src/drivers/kysona.cpp @ 1f964ae1 kR1Links: the R1 Pro on its cable,
             // paired with the 3554:F58A receiver (a user's device dump, BatteryHub issue #364).
             [0x1272] = "VXE R1 Pro (wired)",
@@ -282,8 +288,10 @@ public sealed partial class PulsarProvider
         (0x3554, 0xf577), (0x373b, 0x104d), (0x1b1c, 0x2b34), (0x1b1c, 0x2b35), (0x046a, 0x0330),
     };
     public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x1278) };
-    /// <summary>providers/pulsar.py SET_REPORT_FALLBACK_PIDS (#571): try the normal write first, then SET_REPORT.</summary>
-    public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportFallbackPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x12a7), (0x373b, 0x129d), (0x373b, 0x12cc) };
+    /// <summary>providers/pulsar.py SET_REPORT_FALLBACK_PIDS (#571): try the normal write first, then SET_REPORT.
+    /// 373B:1303 (dongle-M): vigil-watt @ c97adc38 AtkPlugin.cs writes the frame normally and falls back to
+    /// HidD_SetOutputReport when that write fails.</summary>
+    public static IReadOnlySet<(ushort Vid, ushort Pid)> SetReportFallbackPids { get; } = new HashSet<(ushort, ushort)> { (0x373b, 0x12a7), (0x373b, 0x129d), (0x373b, 0x12cc), (0x373b, 0x1303) };
     /// <summary>#785: receivers that get extra 250 ms waits for the first frame of the power reply
     /// when the usual 250 ms pass silently. A G-Wolves WARG on its 8K receiver stayed greyed for
     /// minutes while in use, with no frame at all inside the first 250 ms; lavandiI/lamzu-battery
@@ -345,8 +353,10 @@ public sealed partial class PulsarProvider
     /// feature collection (OpenMouse mouse-protocol drivers/gwolves @fbb6b751).</summary>
     /// <summary>Ids read only on the CompX ff02:0002 control collection of interface 1 whose output report is
     /// 17 bytes (or of unknown length), never a fallback collection: the hardware evidence is for that control
-    /// alone (#859 review: 3554:F548, "2.4G Wireless Receiver", a generic name other variants may carry).</summary>
-    public static IReadOnlySet<(ushort Vid, ushort Pid)> Interface1ControlOnlyPids { get; } = new HashSet<(ushort, ushort)> { (0x3554, 0xf548) };
+    /// alone (#859 review: 3554:F548, "2.4G Wireless Receiver", a generic name other variants may carry). 373B:1303
+    /// (dongle-M) too: vigil-watt measured the battery channel only on MI_01 ff02:0002 with a 17-byte output, and its
+    /// interface 1 also lists ff03-ff06 vendor collections, which must never get the frame.</summary>
+    public static IReadOnlySet<(ushort Vid, ushort Pid)> Interface1ControlOnlyPids { get; } = new HashSet<(ushort, ushort)> { (0x3554, 0xf548), (0x373b, 0x1303) };
     public static IReadOnlySet<(ushort Vid, ushort Pid)> ControlOnlyPids { get; } = new HashSet<(ushort, ushort)>
     {
         (0x33e4, 0x5618), (0x33e4, 0x5619), (0x33e4, 0x5219), (0x33e4, 0x5418), (0x33e4, 0x5419), (0x33e4, 0x4718),

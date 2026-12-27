@@ -129,6 +129,43 @@ public sealed class WLmouseTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(2, radio.Sent.Count); Assert.Equal(fixture.Opens, fixture.Closes);
     }
 
+    [Theory]
+    [InlineData(0xa881, 0xa880)]
+    [InlineData(0xa861, 0xa860)]
+    [InlineData(0xa871, 0xa870)]
+    [InlineData(0xa879, 0xa878)]
+    [InlineData(0xa884, 0xa883)]
+    [InlineData(0xa869, 0xa868)]
+    [InlineData(0xa886, 0xa885)]
+    public async Task ValidWiredBatterySampleSkipsItsReceiverEvenAtFullCharge(int wired, int receiver)
+    {
+        var fixture = new Fixture();
+        var radio = fixture.Add(Entry((ushort)receiver), new() { Feature = Feature(90, 1) });
+        var cable = fixture.Add(Entry((ushort)wired), new() { Feature = Feature(100) });
+        var provider = new WLmouseProvider(fixture, fixture.Clock);
+        Reading(await provider.PollAsync(), 100, false, true);
+        Assert.Empty(radio.Sent);
+        Assert.Single(cable.Sent);
+        Assert.Equal(1, fixture.Opens);
+    }
+
+    [Fact]
+    public async Task MalformedCableStillFallsBackToRadioAndAnotherModelIsNotSuppressed()
+    {
+        var fixture = new Fixture();
+        var radio = fixture.Add(Entry(0xa880), new() { Feature = Feature(64) });
+        var cable = fixture.Add(Entry(0xa881), new() { Feature = Feature(101) });
+        var provider = new WLmouseProvider(fixture, fixture.Clock);
+        Reading(await provider.PollAsync(), 64, false, true);
+        Assert.Single(radio.Sent);
+        cable.Feature = Feature(65);
+        var other = fixture.Add(Entry(0xa870), new() { Feature = Feature(80, 1) });
+        Reading(await provider.PollAsync(), 80, true, true);
+        Assert.Single(radio.Sent);
+        Assert.Single(other.Sent);
+        Assert.Equal(fixture.Opens, fixture.Closes);
+    }
+
     [Fact]
     public async Task FeatureOnlyMetadataSleepsWithoutShortOrInputReadsAndWakeRecovers()
     {

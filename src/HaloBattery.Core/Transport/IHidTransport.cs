@@ -11,6 +11,8 @@ public interface IHidTransport
 {
     IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0);
     IHidDevice OpenPath(byte[] path);
+    // Independent, shared, read-only HID queue. No writes or feature requests.
+    Stream? OpenInputStream(byte[] path) => null;
     // providers/compx.py set_output_query (#571): HID SET_REPORT and input reads on a
     // handle opened just for that, outside hidapi. Null = this transport has no such path
     // (non-Windows, or a fake that does not script it); a failed open throws.

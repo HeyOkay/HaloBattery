@@ -45,7 +45,7 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
             return parts[0].Length<=24 && parts[0].All(c=>char.IsAsciiLetter(c)||c=='-') && name.EndsWith(".dll.mui",StringComparison.OrdinalIgnoreCase);
         }
         if(name.StartsWith("Microsoft.",StringComparison.OrdinalIgnoreCase))return name.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)||name.EndsWith(".winmd",StringComparison.OrdinalIgnoreCase)||name.EndsWith(".pri",StringComparison.OrdinalIgnoreCase);
-        return new[]{"HaloBattery.exe","HaloBattery.pri","HaloBattery.UI.pri","HaloBattery.publish.json","App.xbf","hidapi.dll","hidapi-LICENSE-bsd.txt","LICENSE-EXCEPTION.txt","libSkiaSharp.dll","libHarfBuzzSharp.dll","CoreMessagingXP.dll","dcompi.dll","dwmcorei.dll","DwmSceneI.dll","marshal.dll","MRM.dll","PushNotificationsLongRunningTask.ProxyStub.dll","WebView2Loader.dll","WinUIEdit.dll","wuceffectsi.dll"}.Contains(name,StringComparer.OrdinalIgnoreCase);
+        return new[]{"HaloBattery.exe","ToastGlass.dll","HaloBattery.pri","HaloBattery.UI.pri","HaloBattery.publish.json","App.xbf","hidapi.dll","hidapi-LICENSE-bsd.txt","LICENSE-EXCEPTION.txt","libSkiaSharp.dll","libHarfBuzzSharp.dll","CoreMessagingXP.dll","dcompi.dll","dwmcorei.dll","DwmSceneI.dll","marshal.dll","MRM.dll","PushNotificationsLongRunningTask.ProxyStub.dll","WebView2Loader.dll","WinUIEdit.dll","wuceffectsi.dll"}.Contains(name,StringComparer.OrdinalIgnoreCase);
     }
     internal static string Hash(string path) { using var file=File.OpenRead(path);return Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant(); }
     public UpdateInstallEligibility GetEligibility(UpdateRuntimeContext context)
