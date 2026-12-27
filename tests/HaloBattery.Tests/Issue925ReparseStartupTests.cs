@@ -93,10 +93,10 @@ public sealed class Issue925ReparseStartupTests : IDisposable
     private sealed class Owner
     {
         public readonly List<UpdateCommitIntent> Commits=[];public readonly List<UpdateNotice> Notices=[];public readonly List<Uri> Opened=[];
-        public int Exits;public int ReadyCalls;public Action<int>? OnReady;
+        public int Exits;public int ReadyCalls;public Action<int>? OnReady;public Action<UpdateCommitIntent>? OnCommit;
         public UpdateServiceCallbacks Callbacks=>new()
         {
-            CommitAsync=(intent,_)=>{lock(Commits)Commits.Add(intent);return Task.FromResult(true);},
+            CommitAsync=(intent,_)=>{lock(Commits)Commits.Add(intent);OnCommit?.Invoke(intent);return Task.FromResult(true);},
             Notify=notice=>{lock(Notices)Notices.Add(notice);},OpenRelease=Opened.Add,RequestExit=()=>Exits++,
             AutomaticInstallReadyAsync=(admit,_)=>{int call=Interlocked.Increment(ref ReadyCalls);OnReady?.Invoke(call);return Task.FromResult(admit());}
         };
@@ -187,6 +187,24 @@ public sealed class Issue925ReparseStartupTests : IDisposable
         Directory.Delete(temp,false);
         await service.CheckAsync(false);await service.AutomaticAttempt;
         Assert.Equal(1,http.Archives);Assert.Equal(1,installer.Launches);Assert.Equal(0,owner.Count("auto-failure"));
+    }
+
+    [Fact]
+    public async Task AManualClickThatMeetsANewStagingJunctionStillFailsVisibly()
+    {
+        // The quiet Recheck return is for automatic attempts only: a click keeps reporting the refusal as before.
+        string real=Path.Combine(root,"real-temp");Directory.CreateDirectory(real);
+        string temp=Path.Combine(root,"temp");
+        var context=Context(App("plain"),Path.Combine(temp,"HaloBattery-update"));var http=new Handler();var installer=new RealEligibility(Installer(context));
+        // A saved block makes the click clear it first; the junction appears at that save, between the two eligibility checks.
+        var owner=new Owner{OnCommit=intent=>{if(intent.Kind=="auto-failure-cleared")JunctionAsync(temp,real).GetAwaiter().GetResult();}};
+        using var service=new ApplicationUpdateService(new UpdateProcessSecurity(false,_=>true),context,owner.Callbacks,
+            new(true,false,HasAutoFailure:true,AutoFailure:AutoUpdatePolicy.CreateFailure("2.2.0",1,permanent:true)),new HttpClient(http),installer,new FixedClock());
+        await service.CheckAsync(false);
+        Assert.False(await service.StartUpdateAsync());
+        Assert.True((File.GetAttributes(temp)&FileAttributes.ReparsePoint)!=0);
+        Assert.Equal("failed",service.Snapshot.Status);Assert.Equal("Update path traverses a reparse point.",service.Snapshot.Message);
+        Assert.True(owner.FailedNotice());Assert.Equal(0,http.Archives);Assert.Equal(0,installer.Launches);
     }
 
     [Fact]
