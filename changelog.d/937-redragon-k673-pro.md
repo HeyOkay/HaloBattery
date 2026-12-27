@@ -1,7 +1,8 @@
 ### Added
 
 - Show the battery level of the Redragon Ucal Pro (K673 Pro) keyboard on its 2.4 GHz
-  receiver. Not yet confirmed on hardware.
+  receiver. Halo only asks it while you type, at most every 5 minutes, so the keyboard
+  can still go to sleep.
 
 ### Fixed
 

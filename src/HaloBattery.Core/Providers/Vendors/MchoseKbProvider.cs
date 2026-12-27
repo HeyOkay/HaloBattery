@@ -31,16 +31,25 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// owner's hardware captures) and ferloom/Wireless-Device-Battery-Monitor src/drivers/aula.rs
 /// @3b206260 (BatteryHub 3.0, GPL-3.0; confirmed on the owner's keyboard). Both ask only a
 /// "2.4G Wireless Receiver" on interface 1 FF02:0002 with 20-byte reports, and identify the keyboard
-/// by the model bytes, never by the shared id alone.</summary>
-public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null) : IDeviceProvider
+/// by the model bytes, never by the shared id alone.
+/// #937 test build 2: every identity query reaches the keyboard and keeps it awake (test build 1 asked at every poll
+/// and its owner saw the keyboard never go to sleep). So a K673 identity query, the identifying one after a silent
+/// 13 4A included, is sent only while the keyboard is in use (Raw Input activity on the receiver's keyboard
+/// collections within KeyboardActivityGate.ActiveWindow, as MchoseK99Provider and AtkKeyboardProvider ask), at most
+/// once every 5 minutes after a battery notification and 30 s after a query that brought none. The 13 4A exchange
+/// itself (G75 Pro / AULA) is never gated.</summary>
+public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null,
+    IKeyboardActivityGate? activity = null) : IDeviceProvider, IDisposable
 {
     public const ushort Vendor = 0x41e4;
     public const int ReportSize = 20;
     /// <summary>#937: the tray name of a receiver whose identity reply names a K673 Pro.</summary>
     public const string K673Name = "Redragon Ucal Pro (K673 Pro)";
-    /// <summary>#937: how long a receiver that left the identity query unanswered is not asked it again,
-    /// and how long a K673 Pro that answers its identity without a battery notification keeps its last level live.</summary>
+    /// <summary>#937: how long a receiver that left the identity query unanswered is not asked it again, and how long
+    /// after an accepted battery notification a K673 Pro keeps that level live and is not asked again.</summary>
     public const double K673RetrySeconds = 300;
+    /// <summary>#937: the earliest a K673 Pro is asked again after a query that brought no battery notification.</summary>
+    public const double K673QueryFloorSeconds = 30;
     /// <summary>#937: how long one identity exchange listens: about the sources' 0.6 s for an unknown receiver and
     /// their 1.3 s resend interval for an identified K673 Pro (set off the 100 ms read steps).</summary>
     private const double IdentifySeconds = .55, K673ReadSeconds = 1.25;
@@ -55,9 +64,21 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
     private readonly Dictionary<string, K673Identity> identities = new(StringComparer.Ordinal);
     /// <summary>#937: per FA09 collection path, the last K673 battery notification and when it came.</summary>
     private readonly Dictionary<string, (int Level, int Flags, double When)> k673Last = new(StringComparer.Ordinal);
+    /// <summary>#937: per FA09 collection path, when the last identity query went out (monotonic seconds).</summary>
+    private readonly Dictionary<string, double> k673Asked = new(StringComparer.Ordinal);
     /// <summary>K673: identified as a K673 Pro; otherwise another model answered (RetryAt infinite) or nothing
     /// answered (asked again at RetryAt, monotonic seconds).</summary>
     private sealed record K673Identity(bool K673, double RetryAt);
+    /// <summary>#937: the keyboard-activity gate, created on first use so the Apple / VGN wrappers that only call
+    /// ReadAsync never get a listener; disposed here only when this provider created it.</summary>
+    private IKeyboardActivityGate? gate = activity;
+    private readonly bool ownsGate = activity is null;
+    private readonly object lifecycle = new();
+    private bool gateStarted, consulted, held, disposed, subscribed;
+    /// <summary>#937: the gate's Wake fired (a key on the receiver's keyboard) since the last K673 query. Active() alone
+    /// sees only the 10 s before a poll, so one key between 15 s polls would otherwise be missed. Written on the Raw
+    /// Input thread, so only the flag is set there.</summary>
+    private bool woke;
     public string Name => "mchose_kb";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     /// <summary>mchose_kb.py PRODUCTS: (vendor id, product id) to tray name.</summary>
@@ -117,6 +138,32 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
     /// "2.4G Wireless Receiver".</summary>
     private static bool K673Candidate(HidDeviceInfo info) => info.VendorId == 0x3554 && info.ProductId == 0xfa09 &&
         string.Equals(info.Product?.Trim(), "2.4G Wireless Receiver", StringComparison.OrdinalIgnoreCase);
+    /// <summary>#937: the receiver's keyboard collections (0001:0006; the reporter's receiver has one on interface 0
+    /// and one on interface 1), whose Raw Input activity lets a K673 query go out.</summary>
+    private static bool K673Keyboard(HidDeviceInfo info) => info.UsagePage == 1 && info.Usage == 6 && K673Candidate(info);
+    private IKeyboardActivityGate Gate
+    {
+        get
+        {
+            lock (lifecycle)
+            {
+                ObjectDisposedException.ThrowIf(disposed, this); gate ??= new KeyboardActivityGate(monotonic);
+                if (!subscribed) { gate.Wake += OnWake; subscribed = true; }
+                return gate;
+            }
+        }
+    }
+    private void OnWake() => Volatile.Write(ref woke, true);
+    /// <summary>#937: true while the keyboard on an FA09 receiver was used within the last 10 s. The listener stays
+    /// on between polls while a K673 Pro (or a receiver that may be one) is plugged in, so typing between polls counts.</summary>
+    private bool Typing(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token)
+    {
+        var watch = Gate; consulted = true;
+        watch.Configure(infos.Where(K673Keyboard).Select(info => info.Path)); token.ThrowIfCancellationRequested();
+        bool started = watch.Start(token); gateStarted = true; token.ThrowIfCancellationRequested();
+        return started && (watch.Active() || Volatile.Read(ref woke));
+    }
+    private static string Paused => "    K673 queries paused: waiting for keyboard activity";
     public Task<(int Level, int Flags)?> ReadAsync(byte[] path, CancellationToken token = default) => Guarded(() => ReadCore(path, token), token);
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => PollCore(cancellationToken), cancellationToken);
     private async Task<T> Guarded<T>(Func<T> operation, CancellationToken token)
@@ -125,19 +172,23 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
         var snapshot = new Dictionary<string, (int Level, string Name)>(retained, StringComparer.Ordinal);
         var identitySnapshot = new Dictionary<string, K673Identity>(identities, StringComparer.Ordinal);
         var k673Snapshot = new Dictionary<string, (int Level, int Flags, double When)>(k673Last, StringComparer.Ordinal);
+        var askedSnapshot = new Dictionary<string, double>(k673Asked, StringComparer.Ordinal); held = false; bool wokeSnapshot = Volatile.Read(ref woke);
         try { token.ThrowIfCancellationRequested(); var result = operation(); token.ThrowIfCancellationRequested(); return result; }
         catch (OperationCanceledException)
         {
             retained.Clear(); foreach (var pair in snapshot) retained.Add(pair.Key, pair.Value);
             identities.Clear(); foreach (var pair in identitySnapshot) identities.Add(pair.Key, pair.Value);
             k673Last.Clear(); foreach (var pair in k673Snapshot) k673Last.Add(pair.Key, pair.Value);
+            k673Asked.Clear(); foreach (var pair in askedSnapshot) k673Asked.Add(pair.Key, pair.Value);
+            if (held) try { gate?.Hold(0); } catch (Exception error) when (error is not OperationCanceledException) { }
+            if (wokeSnapshot) Volatile.Write(ref woke, true);
             throw;
         }
         finally { pollGate.Release(); }
     }
     private IReadOnlyList<DeviceStatus> PollCore(CancellationToken token)
     {
-        diagnostics.Clear(); var infos = new List<HidDeviceInfo>();
+        diagnostics.Clear(); consulted = false; var infos = new List<HidDeviceInfo>();
         foreach (ushort vendor in Vendors)
         {
             token.ThrowIfCancellationRequested();
@@ -161,8 +212,21 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
             if (k673Candidate) k673Paths.Add(path);
             if (k673Candidate && identities.TryGetValue(path, out var identity) && identity.K673)
             {
-                // #937: a receiver whose identity reply named a K673 Pro gets the identity query only, never 13 4A.
+                // #937: a receiver whose identity reply named a K673 Pro gets the identity query only, never 13 4A, and
+                // only while the keyboard is used, at most every 5 minutes after a level and 30 s after a miss.
                 diagnostics.Add($"[MCHOSE-KB] {info.VendorId:x4}:{info.ProductId:x4} {K673Name}: identity query only (13 05)");
+                bool typing = Typing(infos, token); double now = monotonic();
+                if (k673Last.TryGetValue(path, out var last) && now - last.When is >= 0 and < K673RetrySeconds)
+                {
+                    diagnostics.Add($"    cached: next K673 query after the 5-minute interval ({last.Level}% from {now - last.When:0} s ago)");
+                    Volatile.Write(ref woke, false); seen.Add(key); result.Add(K673Status(key, last.Level, last.Flags)); continue;
+                }
+                if (!typing) { diagnostics.Add(Paused); continue; }
+                if (k673Asked.TryGetValue(path, out double at) && now - at is >= 0 and < K673QueryFloorSeconds)
+                {
+                    diagnostics.Add($"    last K673 query brought no level; asking again {K673QueryFloorSeconds:0} s after it at the earliest"); continue;
+                }
+                k673Asked[path] = now; Volatile.Write(ref woke, false);
                 if (ReadK673(info, path, key, true, token) is { } known) { seen.Add(key); result.Add(known); }
                 continue;
             }
@@ -171,7 +235,14 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
             {
                 if (k673Candidate && (!identities.TryGetValue(path, out var asked) || monotonic() >= asked.RetryAt))
                 {
+                    // #937: the 13 4A above is never gated (G75 Pro / AULA); the identity query after it waits for typing.
+                    if (!Typing(infos, token))
+                    {
+                        diagnostics.Add($"[MCHOSE-KB] {info.VendorId:x4}:{info.ProductId:x4} no reply to 13 4A; the identity query (13 05) waits for keyboard activity");
+                        diagnostics.Add(Paused); continue;
+                    }
                     diagnostics.Add($"[MCHOSE-KB] {info.VendorId:x4}:{info.ProductId:x4} no reply to 13 4A; asking the read-only identity query (13 05)");
+                    k673Asked[path] = monotonic(); Volatile.Write(ref woke, false);
                     if (ReadK673(info, path, key, false, token) is { } found) { seen.Add(key); result.Add(found); }
                 }
                 continue;
@@ -182,7 +253,10 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
             diagnostics.Add($"  -> {key}: {got.Value.Level}% (flags 0x{got.Value.Flags:x2})");
         }
         // #937: a receiver that left (unplugged, or another USB path) starts over.
-        foreach (string gone in identities.Keys.Where(path => !k673Paths.Contains(path)).ToArray()) { identities.Remove(gone); k673Last.Remove(gone); }
+        foreach (string gone in identities.Keys.Where(path => !k673Paths.Contains(path)).ToArray()) { identities.Remove(gone); k673Last.Remove(gone); k673Asked.Remove(gone); }
+        // #937: no FA09 path needed the keyboard activity this poll (unplugged, another model, or a silent receiver
+        // waiting out its 5 minutes): stop listening and forget the activity until one does.
+        if (gateStarted && !consulted && gate is { } listener) { listener.Configure([]); listener.Close(); gateStarted = false; Volatile.Write(ref woke, false); }
         // Python intentionally adds offline statuses only when NO model answered.
         // Its ASLEEP_KEEP constant is not used; the per-model level cache is indefinite.
         // Only MCHOSE's own receivers get a placeholder; the shared Compx one keeps a known level.
@@ -197,7 +271,8 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
     }
     /// <summary>#937: one identity query on an FA09 control, then its frames for up to 1.25 s (0.55 s while the model is
     /// unknown and nothing identified it yet). Identity and battery frames may come in either order; a battery
-    /// notification counts only from a receiver identified as a K673 Pro (now or on an earlier poll).</summary>
+    /// notification counts only from a receiver identified as a K673 Pro (now or on an earlier poll). The caller
+    /// decides whether a query may go out (keyboard activity, 5-minute and 30 s intervals).</summary>
     private DeviceStatus? ReadK673(HidDeviceInfo info, string path, string key, bool known, CancellationToken token)
     {
         IHidDevice? device = null; byte[]? model = null; (int Level, int Flags)? battery = null;
@@ -245,18 +320,27 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
         if (battery is { } reading)
         {
             k673Last[path] = (reading.Level, reading.Flags, now); retained[key] = (reading.Level, K673Name);
+            // Not asked again for 5 minutes; Hold keeps the activity gate's wake floor in step.
+            Gate.Hold(K673RetrySeconds); held = true;
             diagnostics.Add($"  -> {key}: {reading.Level}% (K673 battery notification, flags 0x{reading.Flags:x2})");
-            return new(key, K673Name, reading.Level, K673Cable(reading.Flags), true, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: true);
+            return K673Status(key, reading.Level, reading.Flags);
         }
-        // The keyboard pushes its battery notification after most identity requests, not all of them: one that
-        // answered its identity this poll is awake and linked, so a recent level stays live instead of greying.
-        if (model is not null && k673Last.TryGetValue(path, out var last) && now - last.When <= K673RetrySeconds)
-        {
-            diagnostics.Add($"    identity answered without a battery notification; keeping {last.Level}% from {now - last.When:0} s ago");
-            return new(key, K673Name, last.Level, K673Cable(last.Flags), true, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: true);
-        }
-        diagnostics.Add(model is null ? "    no answer (asleep, or out of range)" : "    identity answered without a battery notification; no recent level to show");
+        // The keyboard pushes its battery notification after most identity requests, not all of them. A level younger
+        // than 5 minutes is never asked for again, so a miss shows the last level greyed, like a silent keyboard.
+        diagnostics.Add(model is null ? "    no answer (asleep, or out of range)" : "    identity answered without a battery notification");
         return null;
+    }
+    private DeviceStatus K673Status(string key, int level, int flags) =>
+        new(key, K673Name, level, K673Cable(flags), true, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: true);
+    public void Dispose()
+    {
+        IKeyboardActivityGate? owned;
+        lock (lifecycle)
+        {
+            if (disposed) return; disposed = true; owned = ownsGate ? gate : null;
+            if (subscribed && gate is not null) { gate.Wake -= OnWake; subscribed = false; }
+        }
+        owned?.Dispose();
     }
     private (int Level, int Flags)? ReadCore(byte[] path, CancellationToken token)
     {

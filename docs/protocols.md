@@ -1167,16 +1167,34 @@ in.
 
 Halo keeps the MCHOSE reader's `13 4A 01` first on a 20-byte `FA09` collection, so the G75 Pro
 and AULA keyboards keep their single exchange. Only when that gets no answer, and the receiver
-calls itself `2.4G Wireless Receiver`, does it send the identity query once and listen for
-about half a second. A reply naming the K673 Pro marks that collection path, and from then on
-it gets the identity query only (never `13 4A`) and is listened to for about 1.25 s. A battery
-notification counts only from a path identified this way; the shared id alone never names the
-keyboard. A poll where the keyboard answers its identity but sends no notification keeps the
-last level live for up to 5 minutes; a keyboard that doesn't answer at all keeps its last level
-greyed, like the other keyboards on this reader. A receiver that leaves the identity query
-unanswered is not asked it again for 5 minutes, one that names another model is not asked it
-again while it stays plugged in, and an unplugged receiver starts over. The icon is named
-"Redragon Ucal Pro (K673 Pro)", under the receiver's `mchose_kb` key. Not yet confirmed in Halo.
+calls itself `2.4G Wireless Receiver`, does it send the identity query and listen for about half
+a second. A reply naming the K673 Pro marks that collection path; from then on it gets the
+identity query only (never `13 4A`), listened to for about 1.25 s. A battery notification counts
+only from a path identified this way; the shared id alone never names the keyboard.
+
+Every identity query reaches the keyboard and keeps it awake. Test build 1 asked at every 15 s
+poll, and its owner saw the keyboard never go to sleep on its own while Halo ran. So Halo sends
+the identity query (the first one after a silent `13 4A` too) only within 10 s of typing on that
+keyboard (or after a key pressed since the last query, so one key between two polls counts), and
+at most once every 5 minutes after a level (30 s after a query that brought none), so the
+keyboard can still sleep. Typing is seen the way the MCHOSE K99 and ATK readers see it: Windows
+Raw Input names the device a key came from (never the key), and Halo listens on the receiver's
+`0001:0006` keyboard collections (interfaces 0 and 1 on the owner's receiver) while a K673 Pro,
+or a receiver that may be one, is plugged in. Between queries the icon shows the last
+level: live for up to 5 minutes after the last notification, greyed after that or while the
+keyboard isn't used, like the other keyboards on this reader. A K673 Pro that was never read shows
+no icon until its first notification. The `13 4A` attempt on a collection not yet identified is
+not gated, so until the first identification after Halo starts or the receiver is plugged in,
+that question still goes out at each poll. A receiver that leaves the identity query unanswered
+is not asked it again for 5 minutes, one that names another model is not asked it again while it
+stays plugged in, and an unplugged receiver starts over. The icon is named "Redragon Ucal Pro
+(K673 Pro)", under the receiver's `mchose_kb` key.
+
+Confirmed in Halo with test build 1 (`a0fda430`) on the owner's K673 Pro
+([comment](https://github.com/HeyOkay/HaloBattery/issues/937#issuecomment-8068239999)): the level
+matched (100 %), charging showed with the cable in (`K673 battery notification, flags 0x10`), the
+keyboard no longer disconnected, and the M991 on the same PC kept its reading. That the keyboard
+goes to sleep with the typing rule above is not yet confirmed.
 
 ### MCHOSE K87 V3 (2.4 GHz receiver)
 

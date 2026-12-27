@@ -29,8 +29,19 @@ public sealed class RedragonK673Tests
     {
         public HidReportLengths? Get(byte[] path) => output is int value ? new(20, value, 0) : null;
     }
-    private static MchoseKbProvider Provider(MchoseTestTransport test) => new(test, test.Clock, new Lengths(20));
+    /// <summary>The default fake gate reports the keyboard as typed on, so a K673 query may go out (test build 2 asks
+    /// only then); the tests about an idle keyboard pass their own gate.</summary>
+    private static MchoseKbProvider Provider(MchoseTestTransport test, MchoseFakeActivity? activity = null) =>
+        new(test, test.Clock, new Lengths(20), activity ?? new MchoseFakeActivity { IsActive = true });
     private static List<HidReplayStep> Enumerated(HidDeviceInfo info, params HidDeviceInfo[] mchose) => [Enumerate(0x3554, info), Enumerate(0x41e4, mchose)];
+    /// <summary>The reporter's receiver also lists its keyboard collections: 0001:0006 on interface 0 and on interface 1.</summary>
+    private static HidDeviceInfo Keyboard(int iface, int pid = 0xfa09, int usage = 6, string product = "2.4G Wireless Receiver") =>
+        Info(0x3554, pid, 1, usage, iface, $"k673-{iface}-0001-{usage:x2}-{pid:x4}", product);
+    /// <summary>One identified K673 Pro that sent 100 % on the first poll (the activity gate reported typing).</summary>
+    private static List<HidReplayStep> IdentifiedAt100(HidDeviceInfo info)
+    {
+        var steps = Enumerated(info); steps.AddRange(SilentThenIdentity(info)); steps.AddRange([Read(20, 100, IdentityReply), Read(20, 100, Battery100), Close()]); return steps;
+    }
     /// <summary>The 13 4A query left unanswered (three tries), then the read-only identity query.</summary>
     private static List<HidReplayStep> SilentThenIdentity(HidDeviceInfo info) =>
         [Open(info), Mode(), .. KbSilent(), Close(), Open(info), Mode(), Send(IdentityRequestWire)];
@@ -86,6 +97,7 @@ public sealed class RedragonK673Tests
         Assert.Equal(("mchose_kb:3554fa09", "Redragon Ucal Pro (K673 Pro)", (int?)100, false, true, true, "keyboard"),
             (first.Key, first.Name, first.Level, first.Charging, first.ChargingKnown, first.Online, first.Kind));
         Assert.Contains(provider.Diagnostics, line => line.Contains("identity 0300000000BA: Redragon Ucal Pro (K673 Pro)", StringComparison.Ordinal));
+        test.Clock.Milliseconds += 300_001;   // test build 2: asked again only after 5 minutes (1 ms past: float clock)
         var second = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)98, true), (second.Level, second.Online));
         Assert.Contains(provider.Diagnostics, line => line.Contains("identity query only", StringComparison.Ordinal)); test.Complete();
     }
@@ -124,19 +136,146 @@ public sealed class RedragonK673Tests
     }
 
     [Fact]
-    public async Task AnIdentityWithoutANotificationKeepsARecentLevelLiveButSilenceOrAnOldLevelGreysIt()
+    public async Task ARecentLevelStaysLiveWithoutAQueryAndAnUnansweredQueryGreysIt()
     {
+        // Test build 2 replaces build 1's "identity answered, no notification: keep the level live" rule: a level younger
+        // than 5 minutes is shown live with no query at all; after that a query that brings no level greys it.
         var info = Receiver();
         var steps = Enumerated(info); steps.AddRange(SilentThenIdentity(info)); steps.AddRange([Read(20, 100, IdentityReply), Read(20, 100, Battery99), Close()]);
+        steps.AddRange(Enumerated(info));   // 60 s later: nothing sent
         steps.AddRange(Enumerated(info)); steps.AddRange(IdentityOnly(info)); steps.Add(Read(20, 100, IdentityReply)); steps.AddRange(Empty(13)); steps.Add(Close());
         steps.AddRange(Enumerated(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange(Empty(13)); steps.Add(Close());
-        steps.AddRange(Enumerated(info)); steps.AddRange(IdentityOnly(info)); steps.Add(Read(20, 100, IdentityReply)); steps.AddRange(Empty(13)); steps.Add(Close());
         var test = new MchoseTestTransport(steps); var provider = Provider(test);
-        Assert.Equal(99, Assert.Single(await provider.PollAsync()).Level); long read = test.Clock.Milliseconds;
-        var kept = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)99, true), (kept.Level, kept.Online));
+        var first = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)99, true), (first.Level, first.Online)); long read = test.Clock.Milliseconds;
+        test.Clock.Milliseconds = read + 60_000;
+        var kept = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)99, true, true), (kept.Level, kept.Online, kept.ChargingKnown));
+        test.Clock.Milliseconds = read + 300_001;
         var asleep = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)99, false), (asleep.Level, asleep.Online));
-        test.Clock.Milliseconds = read + 301_000;
+        Assert.Contains(provider.Diagnostics, line => line.Contains("identity answered without a battery notification", StringComparison.Ordinal));
+        test.Clock.Milliseconds = read + 330_002;
         var stale = Assert.Single(await provider.PollAsync()); Assert.Equal(("Redragon Ucal Pro (K673 Pro)", (int?)99, false), (stale.Name, stale.Level, stale.Online)); test.Complete();
+    }
+
+    [Fact]
+    public async Task AnIdleIdentifiedK673GetsNoQueryAndKeepsItsLevelGreyedAfterFiveMinutes()
+    {
+        var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = true };
+        var steps = IdentifiedAt100(info);
+        steps.AddRange(Enumerated(info)); steps.AddRange(Enumerated(info)); steps.AddRange(Enumerated(info));   // idle: nothing sent at all
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
+        Assert.Equal(100, Assert.Single(await provider.PollAsync()).Level); long read = test.Clock.Milliseconds; activity.IsActive = false;
+        test.Clock.Milliseconds = read + 60_000;
+        var live = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)100, true), (live.Level, live.Online));
+        test.Clock.Milliseconds = read + 301_000;
+        var greyed = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("mchose_kb:3554fa09", "Redragon Ucal Pro (K673 Pro)", (int?)100, false), (greyed.Key, greyed.Name, greyed.Level, greyed.Online));
+        Assert.Contains("    K673 queries paused: waiting for keyboard activity", provider.Diagnostics);
+        Assert.Contains(provider.Diagnostics, line => line.Contains("identity query only (13 05)", StringComparison.Ordinal));
+        test.Clock.Milliseconds = read + 3_600_000;
+        var later = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)100, false), (later.Level, later.Online));
+        Assert.Equal(4, activity.Starts); Assert.Equal(0, activity.Closes); test.Complete();
+    }
+
+    [Fact]
+    public async Task ATypingK673IsAskedAtMostOnceEveryFiveMinutesAfterALevel()
+    {
+        var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = true };
+        var steps = IdentifiedAt100(info);
+        steps.AddRange(Enumerated(info)); steps.AddRange(Enumerated(info));   // 15 s and 299 s later, typing: nothing sent
+        steps.AddRange(Enumerated(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange([Read(20, 100, IdentityReply), Read(20, 100, Battery99), Close()]);
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
+        Assert.Equal(100, Assert.Single(await provider.PollAsync()).Level); long read = test.Clock.Milliseconds;
+        Assert.Equal(new double[] { 300 }, activity.Held);
+        test.Clock.Milliseconds = read + 15_000;
+        var cached = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)100, true), (cached.Level, cached.Online));
+        Assert.Contains(provider.Diagnostics, line => line.StartsWith("    cached: next K673 query after the 5-minute interval", StringComparison.Ordinal));
+        test.Clock.Milliseconds = read + 299_000; Assert.Equal(100, Assert.Single(await provider.PollAsync()).Level);
+        test.Clock.Milliseconds = read + 300_001;
+        var next = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)99, true), (next.Level, next.Online));
+        Assert.Equal(new double[] { 300, 300 }, activity.Held); test.Complete();
+    }
+
+    [Fact]
+    public async Task ASilentIdentityQueryIsRetriedAfterThirtySecondsOnlyWhileTyping()
+    {
+        var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = true };
+        var steps = IdentifiedAt100(info);
+        steps.AddRange(Enumerated(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange(Empty(13)); steps.Add(Close());   // 300 s: no answer
+        steps.AddRange(Enumerated(info));   // 15 s after that query, typing: nothing sent
+        steps.AddRange(Enumerated(info));   // 30 s after it, idle: nothing sent
+        steps.AddRange(Enumerated(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange([Read(20, 100, IdentityReply), Read(20, 100, Battery98), Close()]);
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
+        Assert.Equal(100, Assert.Single(await provider.PollAsync()).Level); long asked = test.Clock.Milliseconds + 300_001;
+        test.Clock.Milliseconds = asked;
+        var missed = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)100, false), (missed.Level, missed.Online));
+        test.Clock.Milliseconds = asked + 15_000;
+        Assert.False(Assert.Single(await provider.PollAsync()).Online);
+        Assert.Contains(provider.Diagnostics, line => line.Contains("asking again 30 s after it at the earliest", StringComparison.Ordinal));
+        test.Clock.Milliseconds = asked + 30_001; activity.IsActive = false;
+        Assert.False(Assert.Single(await provider.PollAsync()).Online); Assert.Contains("    K673 queries paused: waiting for keyboard activity", provider.Diagnostics);
+        activity.IsActive = true;
+        var back = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)98, true), (back.Level, back.Online)); test.Complete();
+    }
+
+    [Fact]
+    public async Task TheFirstIdentityQueryAfterASilent4AWaitsForKeyboardActivity()
+    {
+        // The receiver's mouse collection and another receiver's keyboard come first: only FA09 0001:0006 collections count.
+        var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = false };
+        HidDeviceInfo[] listed = [Keyboard(1, usage: 2), Keyboard(0, pid: 0xf5d5), Keyboard(0, product: "USB Receiver"), Keyboard(0), info, Keyboard(1)];
+        var steps = new List<HidReplayStep>();
+        for (int poll = 0; poll < 2; poll++) { steps.AddRange([Enumerate(0x3554, listed), Enumerate(0x41e4)]); steps.AddRange(SilentOnly(info)); }   // 13 4A still goes out
+        steps.AddRange([Enumerate(0x3554, listed), Enumerate(0x41e4)]); steps.AddRange(SilentThenIdentity(info)); steps.AddRange([Read(20, 100, IdentityReply), Read(20, 100, Battery100), Close()]);
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Contains("    K673 queries paused: waiting for keyboard activity", provider.Diagnostics);
+        Assert.Equal(new[] { "k673-0-0001-06-fa09", "k673-1-0001-06-fa09" }, activity.Configured.Select(path => System.Text.Encoding.ASCII.GetString(path)));
+        test.Clock.Milliseconds += 15_000; Assert.Empty(await provider.PollAsync());
+        test.Clock.Milliseconds += 15_000; activity.IsActive = true;
+        var status = Assert.Single(await provider.PollAsync()); Assert.Equal(("Redragon Ucal Pro (K673 Pro)", (int?)100, true), (status.Name, status.Level, status.Online));
+        test.Complete();
+    }
+
+    [Fact]
+    public async Task OneKeyBetweenPollsIsAskedOnceAndThenUsedUp()
+    {
+        // Active() sees only the 10 s before a poll; the gate's Wake (a key since its last floor) counts once.
+        var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = true };
+        var steps = IdentifiedAt100(info);
+        steps.AddRange(Enumerated(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange(Empty(13)); steps.Add(Close());   // woken: asked
+        steps.AddRange(Enumerated(info));   // 31 s later, no key since: nothing sent
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
+        Assert.Equal(100, Assert.Single(await provider.PollAsync()).Level); long read = test.Clock.Milliseconds; activity.IsActive = false;
+        test.Clock.Milliseconds = read + 301_000; activity.Signal();
+        Assert.False(Assert.Single(await provider.PollAsync()).Online);
+        test.Clock.Milliseconds = read + 332_000;
+        Assert.False(Assert.Single(await provider.PollAsync()).Online); Assert.Contains("    K673 queries paused: waiting for keyboard activity", provider.Diagnostics);
+        provider.Dispose(); Assert.Equal(0, activity.Subscribers); test.Complete();
+    }
+
+    [Fact]
+    public async Task AWakeDuringTheThirtySecondWaitIsKeptForTheNextQuery()
+    {
+        var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = true };
+        var steps = IdentifiedAt100(info);
+        steps.AddRange(Enumerated(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange(Empty(13)); steps.Add(Close());   // 300 s: no answer
+        steps.AddRange(Enumerated(info));   // a key 15 s later: still inside the 30 s wait
+        steps.AddRange(Enumerated(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange([Read(20, 100, IdentityReply), Read(20, 100, Battery98), Close()]);
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
+        Assert.Equal(100, Assert.Single(await provider.PollAsync()).Level); long asked = test.Clock.Milliseconds + 300_001;
+        test.Clock.Milliseconds = asked; Assert.False(Assert.Single(await provider.PollAsync()).Online);
+        activity.IsActive = false; activity.Signal(); test.Clock.Milliseconds = asked + 15_000;
+        Assert.False(Assert.Single(await provider.PollAsync()).Online);
+        test.Clock.Milliseconds = asked + 31_000;
+        var back = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)98, true), (back.Level, back.Online)); test.Complete();
+    }
+
+    [Fact]
+    public async Task AFailedListenerKeepsTheK673QueriesPaused()
+    {
+        var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = true, StartResult = false };
+        var test = new MchoseTestTransport([.. Enumerated(info), .. SilentOnly(info)]);
+        Assert.Empty(await Provider(test, activity).PollAsync()); Assert.Equal(1, activity.Starts); test.Complete();
     }
 
     [Theory]
@@ -157,15 +296,39 @@ public sealed class RedragonK673Tests
     }
 
     [Fact]
+    public async Task AG75AnswersWithoutTheKeyboardActivityListener()
+    {
+        var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = false };
+        var steps = Enumerated(info); steps.AddRange([Open(info), Mode(), Send(KbRequest()), Read(20, 100, KbReply(0x2f)), Close()]);
+        var test = new MchoseTestTransport(steps); Assert.Equal(47, Assert.Single(await Provider(test, activity).PollAsync()).Level);
+        Assert.Equal((0, 0, 0), (activity.Starts, activity.Closes, activity.Configured.Length)); Assert.Equal(0, activity.Subscribers); test.Complete();
+    }
+
+    [Fact]
+    public async Task TheProviderDisposesOnlyAGateItCreated()
+    {
+        var passed = new MchoseFakeActivity(); var test = new MchoseTestTransport([]);
+        new MchoseKbProvider(test, test.Clock, new Lengths(20), passed).Dispose(); Assert.Equal(0, passed.Disposals);
+        using var own = new MchoseKbProvider(test, test.Clock, new Lengths(20)); own.Dispose(); own.Dispose();
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () =>
+        {
+            var info = Receiver(); var replay = new MchoseTestTransport([.. Enumerated(info), .. SilentOnly(info)]);
+            using var disposed = new MchoseKbProvider(replay, replay.Clock, new Lengths(20)); disposed.Dispose(); await disposed.PollAsync();
+        });
+    }
+
+    [Fact]
     public async Task AnUnpluggedReceiverStartsOverWith13_4A()
     {
         var info = Receiver();
         var steps = Enumerated(info); steps.AddRange(SilentThenIdentity(info)); steps.AddRange([Read(20, 100, IdentityReply), Read(20, 100, Battery100), Close()]);
         steps.AddRange([Enumerate(0x3554), Enumerate(0x41e4)]);
         steps.AddRange(Enumerated(info)); steps.AddRange(SilentThenIdentity(info)); steps.AddRange([Read(20, 100, IdentityReply), Read(20, 100, Battery98), Close()]);
-        var test = new MchoseTestTransport(steps); var provider = Provider(test);
+        var activity = new MchoseFakeActivity { IsActive = true }; var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
         Assert.Equal(100, Assert.Single(await provider.PollAsync()).Level); Assert.Empty(await provider.PollAsync());
-        Assert.Equal(98, Assert.Single(await provider.PollAsync()).Level); test.Complete();
+        // Unplugged: the activity listener stops and forgets its paths until a receiver needs it again.
+        Assert.Equal(1, activity.Closes); Assert.Empty(activity.Configured);
+        Assert.Equal(98, Assert.Single(await provider.PollAsync()).Level); Assert.Equal(2, activity.Starts); test.Complete();
     }
 
     [Fact]
