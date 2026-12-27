@@ -1980,6 +1980,14 @@ key is pressed on one of its collections (or while typing in the last 10 s), at 
 5 minutes after a reading, and 30 s after a question that got no answer. In between, the last level is shown greyed ("polling paused"). Before the first
 typing after Halo starts there is no level. The Flow Lite84 and the AULA V9 mice are not gated.
 
+**Confirmed on hardware:** the #884 reporter's HYZEN67 (1-minute sleep) went to sleep with
+test build 2 (`ccc16d46`) running at a 15 s poll, and Halo still showed its level (`82%`,
+`cmd 1a` reply `00 00 1A 00 00 00 00 52`)
+([comment](https://github.com/HeyOkay/HaloBattery/issues/884#issuecomment-8070195581)).
+Test build 1 slept too but left the icon at "Not reported yet" for about 30 s after waking,
+which the any-key-since-the-last-poll rule fixed. The level's accuracy against Lofree's driver
+was not compared.
+
 ### Lofree Flow Lite84
 
 **Target:** `05ac:024f` (Apple's id, copied by Compx) and `3554:fa0a` (Compx's own
