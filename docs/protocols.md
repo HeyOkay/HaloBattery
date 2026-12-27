@@ -3551,8 +3551,16 @@ and sizes its one GET feature 5 to that collection's own length (136 here, 32 fo
 the X23 Pro); nothing else is sent and the input 4 decoding is unchanged. A
 receiver whose product string is `MadMouse` is named Remotto MadMouse, under the
 same icon key. Diagnostics print each collection's lengths and role
-(`collection 1: in/out/feature 0/0/136 -> feature`). Unverified in Halo: the
-battery exchange is assumed to match the X23 Pro's.
+(`collection 1: in/out/feature 0/0/136 -> feature`).
+
+**Confirmed on hardware:** test build 1 (`750f492c`) on the #929 reporter's
+MadMouse Neo read the level through the 136-byte collection: Diagnostics show
+`collection 2: in/out/feature 0/0/136 -> feature` and the input report
+`04 01 01 12 64 00 01 00 08 95` (linked, level `0x64` = 100 %, charge byte 0). Over
+about two hours the icon showed 100 % and then 90 %, the same as the mouse's web
+driver at the same moments, so the mouse reports its level in 10 % steps
+([comment](https://github.com/HeyOkay/HaloBattery/issues/929#issuecomment-8052164809)).
+Charging was not tested.
 [DillanCidral/Joule#355](https://github.com/DillanCidral/Joule/issues/355) also
 groups the Ryunix Kojin MX10, Remotto MadMouse and SM809 Pro on this receiver.
 
