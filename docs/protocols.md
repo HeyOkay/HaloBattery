@@ -1978,7 +1978,8 @@ off. Halo now uses the same Raw Input activity gate as the ATK and MCHOSE K99 ke
 events' device names only, never key contents): the dongle is asked at the first poll after a
 key is pressed on one of its collections (or while typing in the last 10 s), at most once every
 5 minutes after a reading, and 30 s after a question that got no answer. In between, the last level
-stays shown like a live one ("polling paused", also under the icon in the taskbar widget,
+stays shown like a live one ("polling paused"; in the taskbar widget too, with the percentage under
+the icon, and in One Ring mode it can still be the lowest-charge device,
 [#943](https://github.com/HeyOkay/HaloBattery/issues/943)); it is not a new reading, so it never
 goes into the battery history or the day graph, and only an answer to a question counts as one
 ([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). Charging is unknown on every
@@ -1996,7 +1997,7 @@ Test build 1 slept too but left the icon at "Not reported yet" for about 30 s af
 which the any-key-since-the-last-poll rule fixed. The level's accuracy against Lofree's driver
 was not compared, and how quickly the level returns after one key press was not timed. Test
 build 2 predates the #952 review changes (held level not a new reading, listener closed when the
-type is turned off, the widget caption while paused).
+type is turned off, the widget caption while paused, One Ring keeping the paused keyboard).
 
 ### Lofree Flow Lite84
 
