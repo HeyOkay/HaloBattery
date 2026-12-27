@@ -573,6 +573,15 @@ public sealed class Device866PerixxTests : IDisposable
         Assert.Null(Assert.Single(ProviderRegistry.Create(hid: hid).OfType<PerixxProvider>()).SavedPath);
     }
 
+    [Fact]
+    public void TheUpdaterNeverTreatsTheSavedFileAsProgramFiles()
+    {
+        // An in-app update replaces only its own payload names and leaves unknown top-level files alone, so the
+        // saved level in a portable folder survives an update.
+        Assert.False(HaloBattery.Core.Updates.WindowsUpdateInstaller.IsProgramPayloadPath("perixx-last-level.json"));
+        Assert.False(HaloBattery.Core.Updates.WindowsUpdateInstaller.IsProgramPayloadPath("perixx-last-level.json.tmp"));
+    }
+
     // --- fakes ---
 
     /// <summary>A device whose reads block until a report is pushed or the read times out, as hidapi's do.</summary>

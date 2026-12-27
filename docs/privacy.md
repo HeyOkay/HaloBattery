@@ -33,6 +33,9 @@ Configuration, device customizations, battery history, logs, optional `status.js
 requested diagnostics and selected icon artwork/licenses are kept in
 `%APPDATA%\HaloBattery`, or the writable application folder in portable mode.
 The settings companion also stores window position and view state locally.
+The Perixx PERIBOARD keyboard reader keeps the keyboard's last reported battery level
+and the time it was heard (no device identifiers) in `perixx-last-level.json` there,
+so it can be shown after a restart.
 Temporary icon-gallery caches are cleared when Settings closes.
 
 Device identifiers can contain Bluetooth addresses, Windows device container IDs,

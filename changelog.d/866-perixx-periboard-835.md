@@ -1,4 +1,6 @@
 ### Added
 
-- Perixx PERIBOARD-835 II on its 2.4 GHz receiver `04F2:2219`: the battery level, read
-  the way Perixx Console reads it. Not tested on hardware yet (#866).
+- Show the battery level of the Perixx PERIBOARD-835 II keyboard on its 2.4 GHz
+  receiver. The keyboard reports its level by itself when it is switched on and when
+  the level changes; Halo listens for that, sends nothing, and keeps the last level
+  across restarts. Not yet confirmed on hardware.

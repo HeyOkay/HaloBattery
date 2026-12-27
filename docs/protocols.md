@@ -5780,36 +5780,44 @@ hardware-tested the battery reading on the cable.
 ### Perixx PERIBOARD-835 II
 
 **Connection:** 2.4 GHz receiver `04F2:2219` (Chicony, product string `Perixx PB-735`: the
-receiver is shared with the PERIBOARD-735), vendor collection `FF05:0001` on interface 2 with
-64-byte input and output reports on report id 0 (Windows lists them as 65 bytes, counting the
-report id byte; the reader requires exactly that, or an unknown length). Over Bluetooth the keyboard is `04F2:2217` ("PB-835") and
-Windows reports its level, which Halo already shows; that id is never opened.
+receiver is shared with the PERIBOARD-735). Over Bluetooth the keyboard is `04F2:2217` ("PB-835")
+and Windows reports its level, which Halo already shows; that id is never opened.
 
-Added for [#866](https://github.com/HeyOkay/HaloBattery/issues/866), whose Diagnostics list the
-receiver's collections. The [declarative reader](../src/HaloBattery.Core/Providers/Definitions/perixx.json)
-sends Perixx Console's battery read: one 64-byte output report on report id 0, `0A 89 93` and
-zeros (byte 2 is byte 0 + byte 1). The reply is an input report starting `09 89`, with the level
-in byte 6; 1-100 % is shown, anything else is not a reading. The reply has no charging flag, so
-charging stays unknown. The collection is asked only when the product string contains `Perixx`,
-and nothing else is sent. A receiver that stops answering keeps the last level greyed as asleep
-for up to 5 minutes. The exchange writes the request, the first bytes of each reply and the
-outcome to Diagnostics (`[perixx]` lines).
+The keyboard sends its level by itself: input report `07` with one data byte, the percentage,
+on the receiver's interface 1 vendor collection `FF01:0001` (IN endpoint `0x82`). It is sent when
+the keyboard is switched on and when the level changes, with no regular interval. The
+[reader](../src/HaloBattery.Core/Providers/Vendors/PerixxProvider.cs) keeps one read-only handle on
+that collection for as long as the receiver is plugged in and the type is on, and reads it
+continuously on a background thread, so no report is missed between polls. It sends nothing to
+the receiver: no output report and no feature report on any of its collections. A report `07`
+with at least one data byte of 0-100 is the level; other reports are ignored, and the first few
+distinct ones are written to Diagnostics. There is no charging flag, so charging stays unknown.
+Only a receiver whose product string contains `Perixx` is opened.
 
-Sources (facts only): Perixx Console (`configure.perixx.com`, read 2026-12-18), whose
-PERIBOARD-835 II and PERIBOARD-735 entries match `04F2` with usage page `FF05` and read the battery
-with that request; the Console itself only offers the USB cable (`04F2:2218`). The PB-835's
-report layout (report id 0, `0A <command> <0A + command>`) and the fact that the same vendor
-commands reach the keyboard through the `2219` receiver are from Gamedirection/perixx-rgb-control
-@ `9ff300c1` (README, `src/protocol.rs`; no licence). **Unverified:** whether the receiver passes
-the battery read on is what the #866 test build checks; the cable is not read. Test build 1 never
-asked: its definition required 64-byte report lengths where Windows lists 65, so the receiver was
-skipped without a Diagnostics line ([reporter's second report](https://github.com/HeyOkay/HaloBattery/issues/866#issuecomment-7854271233)
-has no `[perixx]` lines). Test build 2 accepts 65.
-Test build 2 then sent the request twice, and no input report at all came back on `FF05:0001`
-within 2 x 500 ms (reporter's Diagnostics, 2026-12-22). Test build 3 logs each write's result
-(`-> 65`), listens 2 s per attempt, and during the same window also reads (never writes)
-interface 1's vendor collections `FF00:0001` and `FF01:0001` of the same receiver, tracing every
-report they send; a `09 89` reply on any of the three collections is used, naming where it came from.
+The last report is the current level for as long as the receiver stays plugged in. Before the
+first report after Halo starts, the last level from an earlier run is shown greyed; with none,
+there is no icon until the keyboard reports (switching it off and on makes it report). The level
+and the UTC time it was heard (nothing else) are kept in `perixx-last-level.json` in Halo's data
+folder (the portable folder in portable mode), written through a temporary file and only when
+the level changes, and read once per start. Unplugging the receiver removes the icon and closes
+the handle; the file stays. Turning the type off, sleep and exit close the handle too; a read or
+open error closes it and it is reopened after a pause that grows from 5 s to 60 s. The `[perixx]`
+Diagnostics lines show the listener (opened, reopened, closed), each report taken
+(`push 07 37 -> 55%`), ignored reports, and the saved level loaded and written.
+
+Added for [#866](https://github.com/HeyOkay/HaloBattery/issues/866). The report, its collection
+and when it is sent are from the reporter's USB capture of the receiver
+([comment](https://github.com/HeyOkay/HaloBattery/issues/866#issuecomment-8095078927)): after
+switching the keyboard off and on, `07 37` (55 %) four times within about 20 ms, and Windows then
+showed 55 % over Bluetooth too; later, in normal use, `07 36` (54 %) once, the only battery report
+in a 30-minute capture; nothing was sent when typing resumed after about 14 minutes idle. The
+same capture shows that `FF00:0001` has no input reports (only feature report 3, which times out)
+and that `FF05:0001` (interface 2) never answers.
+
+Perixx Console (`configure.perixx.com`, read 2026-12-18; facts only) reads the battery with an
+output report `0A 89 93` on `FF05:0001`, answered `09 89 ..` with the level in byte 6, but it only
+offers the USB cable (`04F2:2218`). Halo's test builds 1-3 sent that request to the receiver and
+it never answered, so this reader sends nothing. **Unverified** in Halo; the cable is not read.
 
 ## Ported BatteryHub 2.4 GHz OEM headsets
 
