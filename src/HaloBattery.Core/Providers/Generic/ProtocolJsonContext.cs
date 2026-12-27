@@ -83,6 +83,7 @@ public static partial class ProtocolJson
                 Require(policy is HidMissingPolicy.Omit or HidMissingPolicy.Retain or HidMissingPolicy.Offline, "Invalid missing policy.");
             Require(group.RetentionSeconds is null || double.IsFinite(group.RetentionSeconds.Value) && group.RetentionSeconds.Value is > 0 and <= 86400,
                 "Invalid retentionSeconds.");
+            Require(!(group.MarkRetainedAsleep && group.MarkRetainedStale), "A kept reading is either asleep or stale, not both.");
             if (group.OptionalChargingExchange is not null)
                 Require(exchangeIds.Contains(group.OptionalChargingExchange), "Unknown charging exchange.");
             if (group.StatusProvider is not null) Text(group.StatusProvider, "statusProvider");
@@ -165,7 +166,6 @@ public static partial class ProtocolJson
         }
         Range(exchange.Attempts, 1, 64, "attempts");
         Range(exchange.ReadsPerAttempt, 1, 1024, "readsPerAttempt");
-        Range(exchange.TraceBytes, 1, 64, "traceBytes");
         Range(exchange.RetryDelayMs, 0, 60000, "retryDelayMs");
         Range(exchange.ReadDelayMs, 0, 60000, "readDelayMs");
         if (exchange.DeadlineMs is int deadline) Range(deadline, 1, 60000, "deadlineMs");

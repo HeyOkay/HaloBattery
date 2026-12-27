@@ -42,8 +42,11 @@
       "onNoIdentity": "omit",
       "onNoCollection": "omit",
       "onNoEligible": "omit",
+      "clearOnNoIdentity": true,
+      "clearOnNoCollection": true,
+      "clearOnPathChange": true,
       "retentionSeconds": 300,
-      "markRetainedAsleep": true,
+      "markRetainedStale": true,
       "preserveOfflineCharging": false,
       "preserveOfflineChargingKnown": false,
       "offlineChargingKnown": false,
@@ -65,8 +68,7 @@
       "attempts": 2,
       "sendErrorPolicy": "abort",
       "readErrorPolicy": "abort",
-      "traceReplies": true,
-      "traceBytes": 20,
+      "traceOutcome": true,
       "parser": "reply"
     }
   ],

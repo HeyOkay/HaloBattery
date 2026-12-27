@@ -1,8 +1,10 @@
 using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Config;
+using HaloBattery.Core.Localization;
 using HaloBattery.Core.Presentation;
 using HaloBattery.Core.Providers;
 using HaloBattery.Core.Providers.Generic;
+using HaloBattery.Core.Scheduling;
 using HaloBattery.Core.Transport;
 
 namespace HaloBattery.Tests;
@@ -103,12 +105,27 @@ public sealed class Device854EposGsp670Tests
         Assert.Equal(("epos:0300", "EPOS GSP 670", "headset"), (status.Key, status.Name, status.Kind));
         Assert.Equal((60, false, false, true, false), (status.Level, status.Charging, status.ChargingKnown, status.Online, status.Asleep));
         Assert.Equal(1, device.Closed);
-        Assert.Equal(
-        [
-            "[epos] sent 01ebfe0100040005000400a50012000300000000 (107 bytes)",
-            "[epos] reply 01ebfe01000400040006005c00120003003c0002 (107 bytes)",
-            "[epos] read: 60%"
-        ], provider.Diagnostics);
+        Assert.Equal(["[epos] read: 60%"], provider.Diagnostics);
+    }
+
+    /// <summary>#854 review: hardware confirmed the read, so Diagnostics carry only the outcome (the
+    /// accepted level, or that no battery answer came), never the sent request or raw reply bytes:
+    /// other commands' answers that pass through the dongle (here the name answer "GSP 670" in
+    /// UTF-16) and the bytes after the declared battery body stay out of the file.</summary>
+    [Fact]
+    public async Task DiagnosticsShowOnlyTheOutcomeNeverReportBytes()
+    {
+        var clock = new ReceiverClock();
+        var hid = new ScriptedHidTransport(ReporterLayout()) { Clock = clock };
+        hid.Next.Enqueue(new ScriptedHidDevice([.. OtherCapturedAnswers.Select(row => (byte[])row[1]), Answer]));
+        var provider = Provider(hid, clock);
+
+        Assert.Equal(60, Assert.Single(await provider.PollAsync()).Level);
+        Assert.Equal(["[epos] read: 60%"], provider.Diagnostics);
+
+        hid.Next.Enqueue(new ScriptedHidDevice([.. OtherCapturedAnswers.Select(row => (byte[])row[1])]));
+        await provider.PollAsync();
+        Assert.Equal(["[epos] no reply of the expected shape"], provider.Diagnostics);
     }
 
     [Fact]
@@ -271,9 +288,11 @@ public sealed class Device854EposGsp670Tests
     }
 
     /// <summary>No answer (headset off, or the Gaming Suite took it): the last level stays, greyed as
-    /// asleep with charging unknown, from the first miss until 300 s after it was read, then the icon goes.</summary>
+    /// the last known value with the battery query unavailable (not asleep: Halo can't tell the two
+    /// causes apart) and charging unknown, from the first miss until 300 s after it was read; then the
+    /// reader stops reporting it.</summary>
     [Fact]
-    public async Task NoAnswerKeepsTheLastLevelGreyedFor300SecondsThenOmitsIt()
+    public async Task NoAnswerKeepsTheLastLevelAsLastKnownFor300SecondsThenOmitsIt()
     {
         var clock = new ReceiverClock { Now = 1000 };
         // No clock on the transport: reads take no fake time, so the bound is exact.
@@ -288,14 +307,160 @@ public sealed class Device854EposGsp670Tests
             var silent = new ScriptedHidDevice();
             hid.Next.Enqueue(silent);
             var kept = Assert.Single(await provider.PollAsync());
-            Assert.Equal(("epos:0300", 60, false, true, false, false), (kept.Key, kept.Level, kept.Online, kept.Asleep, kept.Charging, kept.ChargingKnown));
+            Assert.Equal(("epos:0300", 60, false, false, true, false, false),
+                (kept.Key, kept.Level, kept.Online, kept.Asleep, kept.PollingStale, kept.Charging, kept.ChargingKnown));
+            Assert.Equal("60% (last known; battery query unavailable)", new Localizer().DeviceState(kept.WithPowerState()));
             Assert.Equal(2, silent.Writes.Count);
         }
 
         clock.Now = 1300;
         hid.Next.Enqueue(new ScriptedHidDevice());
         Assert.Empty(await provider.PollAsync());
-        Assert.Contains("[epos] no reply of the expected shape", provider.Diagnostics);
+        Assert.Equal(["[epos] no reply of the expected shape"], provider.Diagnostics);
+    }
+
+    private static byte[] Level(int level) => AnswerWith((17, (byte)level));
+
+    /// <summary>Another GSA 70 (same id and product string) at other HID paths, as a second dongle
+    /// or the same dongle on another USB port shows up.</summary>
+    private static HidDeviceInfo[] OtherDongle() =>
+    [
+        ScriptedHidTransport.Info("other-1395-0300-5-000c-0001", EposVid, DonglePid, 0x000C, 0x0001, 5, Product),
+        ScriptedHidTransport.Info("other-1395-0300-5-ffff-0001", EposVid, DonglePid, 0xFFFF, 0x0001, 5, Product)
+    ];
+
+    /// <summary>#854 review, the reviewer's scenario: a valid 80 % read, the dongle unplugged (a
+    /// successful enumeration without it), then a GSA 70 that doesn't answer plugged into the same port
+    /// within 300 s. The unplug drops the kept level, so the silent dongle shows nothing instead of the
+    /// earlier receiver's 80 %. It is still asked, and an answer then reads as usual.</summary>
+    [Fact]
+    public async Task AReadThenUnplugThenSilentReplugShowsNothing()
+    {
+        var clock = new ReceiverClock { Now = 1000 };
+        var hid = new ScriptedHidTransport(ReporterLayout());
+        hid.Next.Enqueue(new ScriptedHidDevice(Level(80)));
+        var provider = Provider(hid, clock);
+        Assert.Equal(80, Assert.Single(await provider.PollAsync()).Level);
+
+        clock.Now = 1015;
+        hid.Devices.Clear();
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal([VendorPath], hid.Opened);
+
+        clock.Now = 1030;
+        hid.Devices.AddRange(ReporterLayout());
+        var silent = new ScriptedHidDevice();
+        hid.Next.Enqueue(silent);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(2, silent.Writes.Count);
+
+        clock.Now = 1045;
+        hid.Next.Enqueue(new ScriptedHidDevice(Level(60)));
+        var live = Assert.Single(await provider.PollAsync());
+        Assert.Equal((60, true, false), (live.Level, live.Online, live.PollingStale));
+    }
+
+    /// <summary>#854 review: the same with the vendor collection gone while the dongle is still listed
+    /// (only its consumer collection enumerated): the kept level is dropped too.</summary>
+    [Fact]
+    public async Task TheVendorCollectionGoneThenASilentDongleShowsNothing()
+    {
+        var clock = new ReceiverClock { Now = 1000 };
+        var hid = new ScriptedHidTransport(ReporterLayout());
+        hid.Next.Enqueue(new ScriptedHidDevice(Level(80)));
+        var provider = Provider(hid, clock);
+        Assert.Equal(80, Assert.Single(await provider.PollAsync()).Level);
+
+        clock.Now = 1015;
+        hid.Devices.Clear();
+        hid.Devices.Add(Entry(5, 0x000C, 0x0001));
+        Assert.Empty(await provider.PollAsync());
+
+        clock.Now = 1030;
+        hid.Devices.Clear();
+        hid.Devices.AddRange(ReporterLayout());
+        hid.Next.Enqueue(new ScriptedHidDevice());
+        Assert.Empty(await provider.PollAsync());
+    }
+
+    /// <summary>#854 review, the direct swap: the dongle that answered is gone and another, silent GSA 70
+    /// is listed in the very next poll (no poll in between saw the group empty). The kept level belongs to
+    /// the first dongle's HID path, so it is dropped before the new dongle is asked.</summary>
+    [Fact]
+    public async Task ADongleSwappedForAnotherSilentOneBetweenTwoPollsShowsNothing()
+    {
+        var clock = new ReceiverClock { Now = 1000 };
+        var hid = new ScriptedHidTransport(ReporterLayout());
+        hid.Next.Enqueue(new ScriptedHidDevice(Level(80)));
+        var provider = Provider(hid, clock);
+        Assert.Equal(80, Assert.Single(await provider.PollAsync()).Level);
+
+        clock.Now = 1015;
+        hid.Devices.Clear();
+        hid.Devices.AddRange(OtherDongle());
+        var silent = new ScriptedHidDevice();
+        hid.Next.Enqueue(silent);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal([VendorPath, "other-1395-0300-5-ffff-0001"], hid.Opened);
+        Assert.Equal(2, silent.Writes.Count);
+
+        // Back on the first dongle, still silent: nothing is left to resurrect.
+        clock.Now = 1030;
+        hid.Devices.Clear();
+        hid.Devices.AddRange(ReporterLayout());
+        hid.Next.Enqueue(new ScriptedHidDevice());
+        Assert.Empty(await provider.PollAsync());
+    }
+
+    /// <summary>Through the real coordinator: while the Gaming Suite takes the answers the held level is
+    /// shown greyed as last known and never counts as a fresh reading (no history sample); after the hold
+    /// expires the icon's row goes; once the suite is closed the next poll reads the headset again live,
+    /// without restarting Halo. The reader reports no error at any point.</summary>
+    [Fact]
+    public async Task ThroughTheCoordinatorAHeldLevelIsNeverFreshAndTheReadRecoversAfterTheSuiteCloses()
+    {
+        var clock = new ReceiverClock { Now = 1000 };
+        var time = new Seconds();
+        var hid = new ScriptedHidTransport(ReporterLayout());
+        var provider = Provider(hid, clock);
+        using var polling = new PollingCoordinator([new(provider)], time);
+
+        async Task<PollSnapshot> At(double now, ScriptedHidDevice device)
+        {
+            clock.Now = now; time.Now = (long)now;
+            hid.Next.Enqueue(device);
+            var snapshot = await polling.PollOnceAsync(force: true).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Empty(snapshot.Errors);
+            return snapshot;
+        }
+
+        var first = await At(1000, new ScriptedHidDevice(Level(80)));
+        var live = Assert.Single(first.Statuses);
+        Assert.Equal((80, true, false), (live.Level, live.Online, live.PollingStale));
+        Assert.Contains("epos:0300", first.FreshKeys);
+
+        foreach (double now in new[] { 1015.0, 1299.0 })
+        {
+            var held = await At(now, new ScriptedHidDevice());
+            var row = Assert.Single(held.Statuses);
+            Assert.Equal((80, false, true, false), (row.Level, row.Online, row.PollingStale, row.Asleep));
+            Assert.DoesNotContain("epos:0300", held.FreshKeys);
+        }
+
+        var expired = await At(1300, new ScriptedHidDevice());
+        Assert.Empty(expired.Statuses);
+
+        var recovered = await At(1315, new ScriptedHidDevice(Level(80)));
+        var back = Assert.Single(recovered.Statuses);
+        Assert.Equal((80, true, false), (back.Level, back.Online, back.PollingStale));
+        Assert.Contains("epos:0300", recovered.FreshKeys);
+    }
+
+    private sealed class Seconds : TimeProvider
+    {
+        public long Now = 1000;
+        public override long TimestampFrequency => 1;
+        public override long GetTimestamp() => Now;
     }
 
     [Fact]

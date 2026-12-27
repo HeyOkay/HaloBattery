@@ -20,7 +20,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
     private readonly Dictionary<string, CachedReading> retained = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> rememberedNames = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Group, ushort Pid), byte[]> selectedPaths = new();
-    private sealed record CachedReading(int Level, bool Charging, double When, bool ChargingKnown = true, string? DisplayName = null);
+    private sealed record CachedReading(int Level, bool Charging, double When, bool ChargingKnown = true, string? DisplayName = null, byte[]? Path = null);
     private sealed record Candidate(HidDeviceGroupDefinition Group, HidDeviceBinding Binding, HidDeviceInfo Info, int Position, int BindingPosition);
     // #816: one poll's physical-receiver lookups for requireSibling groups (each HID path asked at
     // most once) and whether the "can't tell the receivers apart" line was already written.
@@ -300,6 +300,8 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                 if (identities.Length == 0) { if (group.ClearOnNoIdentity) ClearRetained(group); AddMissing(result, group, group.OnNoIdentity, false); continue; }
                 var collected = identities.Where(c => CollectionMatches(c.Binding.Filter, c.Info)).ToArray();
                 if (collected.Length == 0) { if (group.ClearOnNoCollection) ClearRetained(group); AddMissing(result, group, group.OnNoCollection, group.RetainOnNoCollection); continue; }
+                if (group.ClearOnPathChange && retained.TryGetValue(group.Key, out var kept) && kept.Path is { } keptPath &&
+                    !collected.Any(candidate => candidate.Info.Path.AsSpan().SequenceEqual(keptPath))) ClearRetained(group);
                 int count = 0; bool omitMissing = false;
                 var successfulPids = new HashSet<ushort>();
                 var triedPids = new Dictionary<ushort, int>();
@@ -419,7 +421,7 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
             use ? saved!.Level : null, use && group.PreserveOfflineCharging && saved!.Charging,
             false, group.StatusProvider ?? Name, Kind: group.Kind, WakeOnInput: group.WakeOnInput && (!group.WakeOnlyWithLevel || use),
             ChargingKnown: use && group.PreserveOfflineChargingKnown ? saved!.ChargingKnown : group.OfflineChargingKnown ?? true,
-            Asleep: use && group.MarkRetainedAsleep));
+            Asleep: use && group.MarkRetainedAsleep, PollingStale: use && group.MarkRetainedStale));
     }
 
     private async Task<CandidateResult> ReadCandidate(Candidate candidate, CancellationToken token)
@@ -499,7 +501,8 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
             ? Now() + totalMs / 1000.0 : 0;
         int attempts = exchange.AlternativeSendLengths.Length == 0 ? exchange.Attempts : exchange.AlternativeSendLengths.Length;
         int traced = 0;
-        void Trace(string what, byte[] bytes) { if (exchange.TraceReplies && traced++ < 8) Note($"[{Name}] {what} {Convert.ToHexString(bytes.AsSpan(0, Math.Min(bytes.Length, exchange.TraceBytes))).ToLowerInvariant()} ({bytes.Length} bytes)"); }
+        void Trace(string what, byte[] bytes) { if (exchange.TraceReplies && traced++ < 8) Note($"[{Name}] {what} {Convert.ToHexString(bytes.AsSpan(0, Math.Min(bytes.Length, 12))).ToLowerInvariant()} ({bytes.Length} bytes)"); }
+        bool outcome = exchange.TraceReplies || exchange.TraceOutcome;
         for (int attempt = 0; attempt < attempts; attempt++)
         {
             token.ThrowIfCancellationRequested();
@@ -571,12 +574,12 @@ public sealed partial class GenericHidProtocolProvider : IDeviceProvider
                 // rejects an out-of-range value; it must not resend the query.
                 if (parsed.Level is int level &&
                     (exchange.AcceptMin is int min && level < min || exchange.AcceptMax is int max && level > max)) return new(null, ExchangeFailure.Missing);
-                if (exchange.TraceReplies) Note($"[{Name}] read: {parsed.Level}%{(parsed.Charging ? " charging" : "")}");
+                if (outcome) Note($"[{Name}] read: {parsed.Level}%{(parsed.Charging ? " charging" : "")}");
                 return Completed(parsed);
             }
             if (exchange.DeadlineScope == HidDeadlineScope.Exchange && exchange.DeadlineMs.HasValue && Now() >= exchangeDeadline) break;
         }
-        if (exchange.TraceReplies) Note($"[{Name}] no reply of the expected shape" + (exchange.DeadlineMs is int waited ? $" within {waited} ms" : ""));
+        if (outcome) Note($"[{Name}] no reply of the expected shape" + (exchange.DeadlineMs is int waited ? $" within {waited} ms" : ""));
         return new(null, ExchangeFailure.Missing);
     }
     private static bool IsIoError(Exception error) => error is IOException or ArgumentException or Win32Exception;

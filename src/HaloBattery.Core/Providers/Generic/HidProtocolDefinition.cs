@@ -46,6 +46,15 @@ public sealed class HidDeviceGroupDefinition
     public bool WakeOnlyOffline { get; set; }
     // A reading kept for a device that stopped answering is marked asleep (#569).
     public bool MarkRetainedAsleep { get; set; }
+    // #854 review: a reading kept for a device that stopped answering is shown as the last known
+    // level with the battery query unavailable (PollingStale), not as asleep: for a dongle whose
+    // vendor app shares the one answer slot, a missing answer doesn't say the headset sleeps.
+    // Never together with markRetainedAsleep.
+    public bool MarkRetainedStale { get; set; }
+    // #854 review: the kept reading belongs to the HID path it was read from. When a poll lists the
+    // group's collections but none at that path (the dongle swapped for another one, or moved to
+    // another port, between two polls), the kept reading is dropped before anything is asked.
+    public bool ClearOnPathChange { get; set; }
     public int[] DonglePids { get; set; } = [];
     public HidNamePolicy? NamePolicy { get; set; }
     public string? ApproxWhenCharging { get; set; }
@@ -164,9 +173,10 @@ public sealed class HidExchangeDefinition
     // #816: write the sent request, each reply's start and the outcome to Diagnostics (a test build
     // for a reader nobody has confirmed yet; JSON readers are otherwise silent unless I/O fails).
     public bool TraceReplies { get; set; }
-    // #854: how many leading bytes of each traced report Diagnostics show (a reader whose
-    // command and value sit past byte 12 needs more to tell its answers apart).
-    public int TraceBytes { get; set; } = 12;
+    // #854 review: write only the outcome to Diagnostics (the accepted level, or that no reply of
+    // the expected shape came), never the sent request or raw reply bytes; for a reader confirmed
+    // on hardware whose replies can carry other commands' payloads.
+    public bool TraceOutcome { get; set; }
     public int DrainTimeoutMs { get; set; }
     public bool MonotonicDeadline { get; set; }
     public HidDeadlineScope DeadlineScope { get; set; } = HidDeadlineScope.Attempt;
