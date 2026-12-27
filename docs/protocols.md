@@ -1183,9 +1183,20 @@ Raw Input names the device a key came from (never the key), and Halo listens on 
 or a receiver that may be one, is plugged in. Between queries the icon shows the last
 level: live for up to 5 minutes after the last notification, greyed after that or while the
 keyboard isn't used, like the other keyboards on this reader. A K673 Pro that was never read shows
-no icon until its first notification. The `13 4A` attempt on a collection not yet identified is
-not gated, so until the first identification after Halo starts or the receiver is plugged in,
-that question still goes out at each poll. A receiver that leaves the identity query unanswered
+no icon until its first notification.
+
+The `13 4A` question costs this keyboard its link too. Test build 2 still sent it at every poll
+to a collection not yet identified, and its owner saw the keyboard disconnect and reconnect every
+15 s from the moment Halo started until he typed and it was identified, and never after that
+([comment](https://github.com/HeyOkay/HaloBattery/issues/937#issuecomment-8121375753)).
+So a collection not yet identified gets `13 4A` once. After one unanswered `13 4A` it is not sent
+`13 4A` again until the identity query names another model (then `13 4A` at every poll, as
+before), or the keyboard is typed on and the identity query goes unanswered (a keyboard without
+that query; then `13 4A` at most every 30 s), or the receiver is plugged in again or shows up on
+another path. A collection whose `13 4A` answered keeps it at every poll (G75 Pro, AULA). A K673
+Pro therefore gets at most one `13 4A` after Halo starts, then nothing until its owner types;
+Diagnostics then show `13 4A not repeated: no reply last time; waiting for keyboard activity to
+identify the keyboard`. A receiver that leaves the identity query unanswered
 is not asked it again for 5 minutes, one that names another model is not asked it again while it
 stays plugged in, and an unplugged receiver starts over. The icon is named "Redragon Ucal Pro
 (K673 Pro)", under the receiver's `mchose_kb` key.
@@ -1193,8 +1204,13 @@ stays plugged in, and an unplugged receiver starts over. The icon is named "Redr
 Confirmed in Halo with test build 1 (`a0fda430`) on the owner's K673 Pro
 ([comment](https://github.com/HeyOkay/HaloBattery/issues/937#issuecomment-8068239999)): the level
 matched (100 %), charging showed with the cable in (`K673 battery notification, flags 0x10`), the
-keyboard no longer disconnected, and the M991 on the same PC kept its reading. That the keyboard
-goes to sleep with the typing rule above is not yet confirmed.
+keyboard no longer disconnected, and the M991 on the same PC kept its reading. Test build 2
+(`97022f66`) on the same keyboard ([comment](https://github.com/HeyOkay/HaloBattery/issues/937#issuecomment-8121375753)): once
+he typed, the keyboard was identified and the icon appeared; from then on it went to sleep on its
+own (with its 30 s and 3-minute sleep settings; the icon greyed about 90 s into the 3-minute
+sleep), the level came back after typing (`next K673 query after the 5-minute interval (96% from
+106 s ago)`), and it did not disconnect again. The single startup `13 4A` above (test build 3) is
+not yet confirmed.
 
 ### MCHOSE K87 V3 (2.4 GHz receiver)
 

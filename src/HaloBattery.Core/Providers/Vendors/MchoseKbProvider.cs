@@ -36,8 +36,12 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// and its owner saw the keyboard never go to sleep). So a K673 identity query, the identifying one after a silent
 /// 13 4A included, is sent only while the keyboard is in use (Raw Input activity on the receiver's keyboard
 /// collections within KeyboardActivityGate.ActiveWindow, as MchoseK99Provider and AtkKeyboardProvider ask), at most
-/// once every 5 minutes after a battery notification and 30 s after a query that brought none. The 13 4A exchange
-/// itself (G75 Pro / AULA) is never gated.</summary>
+/// once every 5 minutes after a battery notification and 30 s after a query that brought none.
+/// #937 test build 3: the K673 Pro also drops its link on every 13 4A (its owner saw a disconnect at every 15 s poll
+/// until he typed and the keyboard was identified). So after one unanswered 13 4A an FA09 path whose model is unknown
+/// is not sent 13 4A again until the identity query names another model, or the keyboard is in use and the identity
+/// query went unanswered (then 13 4A at most every 30 s, for a keyboard without that query), or the receiver comes back
+/// after a replug or on another path. A path whose 13 4A answered (G75 Pro / AULA) keeps the ungated 13 4A.</summary>
 public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null,
     IKeyboardActivityGate? activity = null) : IDeviceProvider, IDisposable
 {
@@ -66,6 +70,11 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
     private readonly Dictionary<string, (int Level, int Flags, double When)> k673Last = new(StringComparer.Ordinal);
     /// <summary>#937: per FA09 collection path, when the last identity query went out (monotonic seconds).</summary>
     private readonly Dictionary<string, double> k673Asked = new(StringComparer.Ordinal);
+    /// <summary>#937: per FA09 candidate path whose 13 4A went unanswered while its model is unknown, when the last 13 4A
+    /// went out (monotonic seconds). A path listed here is not sent 13 4A again until it is identified or in use.</summary>
+    private readonly Dictionary<string, double> fourAHeld = new(StringComparer.Ordinal);
+    /// <summary>#937: FA09 candidate paths whose 13 4A answered: they keep the ungated 13 4A and are never held.</summary>
+    private readonly HashSet<string> fourAAnswered = new(StringComparer.Ordinal);
     /// <summary>K673: identified as a K673 Pro; otherwise another model answered (RetryAt infinite) or nothing
     /// answered (asked again at RetryAt, monotonic seconds).</summary>
     private sealed record K673Identity(bool K673, double RetryAt);
@@ -173,6 +182,7 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
         var identitySnapshot = new Dictionary<string, K673Identity>(identities, StringComparer.Ordinal);
         var k673Snapshot = new Dictionary<string, (int Level, int Flags, double When)>(k673Last, StringComparer.Ordinal);
         var askedSnapshot = new Dictionary<string, double>(k673Asked, StringComparer.Ordinal); held = false; bool wokeSnapshot = Volatile.Read(ref woke);
+        var heldSnapshot = new Dictionary<string, double>(fourAHeld, StringComparer.Ordinal); var answeredSnapshot = fourAAnswered.ToArray();
         try { token.ThrowIfCancellationRequested(); var result = operation(); token.ThrowIfCancellationRequested(); return result; }
         catch (OperationCanceledException)
         {
@@ -180,6 +190,8 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
             identities.Clear(); foreach (var pair in identitySnapshot) identities.Add(pair.Key, pair.Value);
             k673Last.Clear(); foreach (var pair in k673Snapshot) k673Last.Add(pair.Key, pair.Value);
             k673Asked.Clear(); foreach (var pair in askedSnapshot) k673Asked.Add(pair.Key, pair.Value);
+            fourAHeld.Clear(); foreach (var pair in heldSnapshot) fourAHeld.Add(pair.Key, pair.Value);
+            fourAAnswered.Clear(); fourAAnswered.UnionWith(answeredSnapshot);
             if (held) try { gate?.Hold(0); } catch (Exception error) when (error is not OperationCanceledException) { }
             if (wokeSnapshot) Volatile.Write(ref woke, true);
             throw;
@@ -230,30 +242,73 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
                 if (ReadK673(info, path, key, true, token) is { } known) { seen.Add(key); result.Add(known); }
                 continue;
             }
-            var got = ReadCore(info.Path, token);
-            if (got is null)
+            (int Level, int Flags)? got; string id = $"[MCHOSE-KB] {info.VendorId:x4}:{info.ProductId:x4}";
+            if (k673Candidate && fourAHeld.TryGetValue(path, out double lastFourA))
             {
-                if (k673Candidate && (!identities.TryGetValue(path, out var asked) || monotonic() >= asked.RetryAt))
+                // #937 test build 3: this path's 13 4A went unanswered and its model is still unknown. A K673 Pro drops its
+                // link on every 13 4A, so none goes out while the keyboard is idle; once it is in use the identity query
+                // comes first, and only when that goes unanswered (a keyboard without it) 13 4A, at most every 30 s.
+                if (!Typing(infos, token))
                 {
-                    // #937: the 13 4A above is never gated (G75 Pro / AULA); the identity query after it waits for typing.
-                    if (!Typing(infos, token))
-                    {
-                        diagnostics.Add($"[MCHOSE-KB] {info.VendorId:x4}:{info.ProductId:x4} no reply to 13 4A; the identity query (13 05) waits for keyboard activity");
-                        diagnostics.Add(Paused); continue;
-                    }
-                    diagnostics.Add($"[MCHOSE-KB] {info.VendorId:x4}:{info.ProductId:x4} no reply to 13 4A; asking the read-only identity query (13 05)");
-                    k673Asked[path] = monotonic(); Volatile.Write(ref woke, false);
-                    if (ReadK673(info, path, key, false, token) is { } found) { seen.Add(key); result.Add(found); }
+                    diagnostics.Add($"{id} 13 4A not repeated: no reply last time; waiting for keyboard activity to identify the keyboard");
+                    diagnostics.Add(Paused); continue;
                 }
-                continue;
+                double askedAt = monotonic();
+                if (!identities.TryGetValue(path, out var before) || askedAt >= before.RetryAt)
+                {
+                    diagnostics.Add($"{id} 13 4A not repeated: no reply last time; asking the read-only identity query (13 05)");
+                    k673Asked[path] = askedAt; Volatile.Write(ref woke, false);
+                    if (ReadK673(info, path, key, false, token) is { } found) { seen.Add(key); result.Add(found); continue; }
+                    // Identified (a K673 Pro, or another model whose 13 4A starts at the next poll), or the write failed.
+                    if (!identities.TryGetValue(path, out var after) || after.K673 || after.RetryAt <= askedAt || double.IsPositiveInfinity(after.RetryAt)) continue;
+                }
+                double now = monotonic();
+                if (now - lastFourA is >= 0 and < K673QueryFloorSeconds)
+                {
+                    diagnostics.Add($"{id} 13 4A not repeated: no identity reply; 13 4A again {K673QueryFloorSeconds:0} s after the last one at the earliest ({now - lastFourA:0} s ago)");
+                    continue;
+                }
+                diagnostics.Add($"{id} no identity reply while the keyboard is in use; trying 13 4A (at most every {K673QueryFloorSeconds:0} s)");
+                fourAHeld[path] = now; got = ReadCore(info.Path, token);
+                if (got is null) { diagnostics.Add("    no reply to 13 4A either; not repeated before the keyboard is in use again"); continue; }
             }
+            else
+            {
+                got = ReadCore(info.Path, token);
+                if (got is null)
+                {
+                    bool otherModel = identities.TryGetValue(path, out var asked) && double.IsPositiveInfinity(asked.RetryAt);
+                    if (k673Candidate && !otherModel && !fourAAnswered.Contains(path))
+                    {
+                        // #937 test build 3: one unanswered 13 4A holds it on this path (see the held branch above).
+                        fourAHeld[path] = monotonic();
+                        diagnostics.Add($"{id} no reply to 13 4A; 13 4A not repeated until the keyboard is identified or in use");
+                    }
+                    if (k673Candidate && (asked is null || monotonic() >= asked.RetryAt))
+                    {
+                        // #937: the identity query after a silent 13 4A waits for typing.
+                        if (!Typing(infos, token))
+                        {
+                            diagnostics.Add($"{id} no reply to 13 4A; the identity query (13 05) waits for keyboard activity");
+                            diagnostics.Add(Paused); continue;
+                        }
+                        diagnostics.Add($"{id} no reply to 13 4A; asking the read-only identity query (13 05)");
+                        k673Asked[path] = monotonic(); Volatile.Write(ref woke, false);
+                        if (ReadK673(info, path, key, false, token) is { } found) { seen.Add(key); result.Add(found); }
+                    }
+                    continue;
+                }
+            }
+            // #937: a 13 4A that answers keeps this path on the ungated 13 4A (G75 Pro / AULA).
+            if (k673Candidate) { fourAHeld.Remove(path); fourAAnswered.Add(path); }
             token.ThrowIfCancellationRequested(); bool? charging = ParseCharging(got.Value.Flags);
             seen.Add(key); retained[key] = (got.Value.Level, name);
             result.Add(new(key, name, got.Value.Level, charging ?? false, true, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: charging.HasValue));
             diagnostics.Add($"  -> {key}: {got.Value.Level}% (flags 0x{got.Value.Flags:x2})");
         }
         // #937: a receiver that left (unplugged, or another USB path) starts over.
-        foreach (string gone in identities.Keys.Where(path => !k673Paths.Contains(path)).ToArray()) { identities.Remove(gone); k673Last.Remove(gone); k673Asked.Remove(gone); }
+        foreach (string gone in identities.Keys.Concat(fourAHeld.Keys).Concat(fourAAnswered).Where(path => !k673Paths.Contains(path)).Distinct().ToArray())
+        { identities.Remove(gone); k673Last.Remove(gone); k673Asked.Remove(gone); fourAHeld.Remove(gone); fourAAnswered.Remove(gone); }
         // #937: no FA09 path needed the keyboard activity this poll (unplugged, another model, or a silent receiver
         // waiting out its 5 minutes): stop listening and forget the activity until one does.
         if (gateStarted && !consulted && gate is { } listener) { listener.Configure([]); listener.Close(); gateStarted = false; Volatile.Write(ref woke, false); }
@@ -305,7 +360,7 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
         token.ThrowIfCancellationRequested(); double now = monotonic();
         if (model is not null && !IsK673(model))
         {
-            identities[path] = new(false, double.PositiveInfinity); k673Last.Remove(path);
+            identities[path] = new(false, double.PositiveInfinity); k673Last.Remove(path); fourAHeld.Remove(path);
             diagnostics.Add($"    identity {Convert.ToHexString(model)}: not a K673 Pro; only 13 4A from now on");
             return null;
         }
@@ -315,7 +370,7 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
             diagnostics.Add($"    no identity reply; asked again in {K673RetrySeconds:0} s at the earliest");
             return null;
         }
-        identities[path] = new(true, double.PositiveInfinity);
+        identities[path] = new(true, double.PositiveInfinity); fourAHeld.Remove(path);
         if (model is not null && !known) diagnostics.Add($"    identity {Convert.ToHexString(model)}: {K673Name}");
         if (battery is { } reading)
         {

@@ -117,11 +117,15 @@ public sealed class RedragonK673Tests
         var info = Receiver();
         var steps = Enumerated(info); steps.AddRange(SilentThenIdentity(info)); steps.Add(Read(20, 100, Battery100)); steps.AddRange(Empty(6)); steps.Add(Close());
         steps.AddRange(Enumerated(info)); steps.AddRange(SilentOnly(info));   // 299.6 s later: 13 4A only
-        steps.AddRange(Enumerated(info)); steps.AddRange(SilentThenIdentity(info)); steps.AddRange(Empty(6)); steps.Add(Close());   // 300.6 s later
+        // Test build 3: 300.6 s later the identity query goes out alone; the 13 4A sent 1 s earlier is not repeated
+        // within 30 s (build 2 sent 13 4A first again here).
+        steps.AddRange(Enumerated(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange(Empty(6)); steps.Add(Close());
         var test = new MchoseTestTransport(steps); var provider = Provider(test);
         Assert.Empty(await provider.PollAsync()); long asked = test.Clock.Milliseconds;
         test.Clock.Milliseconds = asked + 299_000; Assert.Empty(await provider.PollAsync());
-        test.Clock.Milliseconds = asked + 300_000; Assert.Empty(await provider.PollAsync()); test.Complete();
+        test.Clock.Milliseconds = asked + 300_000; Assert.Empty(await provider.PollAsync());
+        Assert.Contains(provider.Diagnostics, line => line.StartsWith("[MCHOSE-KB] 3554:fa09 13 4A not repeated: no identity reply; 13 4A again 30 s after the last one at the earliest", StringComparison.Ordinal));
+        test.Complete();
     }
 
     [Fact]
@@ -224,8 +228,11 @@ public sealed class RedragonK673Tests
         var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = false };
         HidDeviceInfo[] listed = [Keyboard(1, usage: 2), Keyboard(0, pid: 0xf5d5), Keyboard(0, product: "USB Receiver"), Keyboard(0), info, Keyboard(1)];
         var steps = new List<HidReplayStep>();
-        for (int poll = 0; poll < 2; poll++) { steps.AddRange([Enumerate(0x3554, listed), Enumerate(0x41e4)]); steps.AddRange(SilentOnly(info)); }   // 13 4A still goes out
-        steps.AddRange([Enumerate(0x3554, listed), Enumerate(0x41e4)]); steps.AddRange(SilentThenIdentity(info)); steps.AddRange([Read(20, 100, IdentityReply), Read(20, 100, Battery100), Close()]);
+        // Test build 3: the first poll's 13 4A is not repeated at the second idle poll (build 2 repeated it there, and the
+        // reporter's K673 Pro disconnected at every one), and typing brings the identity query alone.
+        steps.AddRange([Enumerate(0x3554, listed), Enumerate(0x41e4)]); steps.AddRange(SilentOnly(info));
+        steps.AddRange([Enumerate(0x3554, listed), Enumerate(0x41e4)]);
+        steps.AddRange([Enumerate(0x3554, listed), Enumerate(0x41e4)]); steps.AddRange(IdentityOnly(info)); steps.AddRange([Read(20, 100, IdentityReply), Read(20, 100, Battery100), Close()]);
         var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
         Assert.Empty(await provider.PollAsync());
         Assert.Contains("    K673 queries paused: waiting for keyboard activity", provider.Diagnostics);
@@ -343,5 +350,166 @@ public sealed class RedragonK673Tests
         using var cancel = new CancellationTokenSource(); test.AfterRead = () => { if (++reads == 9) cancel.Cancel(); };
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.PollAsync(cancel.Token)); test.AfterRead = null;
         var statuses = await provider.PollAsync(); Assert.Equal(new int?[] { 98, 90 }, statuses.Select(s => s.Level)); test.Complete();
+    }
+
+    /// <summary>#937 test build 3: the reporter's receiver as his file lists it, keyboard collections on interfaces 0 and 1
+    /// around the 20-byte FF02:0002 control.</summary>
+    private static List<HidReplayStep> Layout(HidDeviceInfo control) => [Enumerate(0x3554, Keyboard(0), control, Keyboard(1)), Enumerate(0x41e4)];
+    private static List<HidReplayStep> Answering(HidDeviceInfo info, byte level) => [Open(info), Mode(), Send(KbRequest()), Read(20, 100, KbReply(level)), Close()];
+
+    [Fact]
+    public async Task AnIdleUnidentifiedReceiverGetsOne13_4AInTotalAndNothingElse()
+    {
+        // Test build 2 sent 13 4A to the unidentified receiver at every 15 s poll and the reporter's K673 Pro dropped its
+        // link at every one until he typed. Now one 13 4A at startup, then nothing at all while the keyboard is idle.
+        var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = false };
+        var steps = Layout(info); steps.AddRange(SilentOnly(info));
+        for (int poll = 1; poll < 40; poll++) steps.AddRange(Layout(info));   // ten minutes of idle polls: nothing sent
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Contains("[MCHOSE-KB] 3554:fa09 no reply to 13 4A; 13 4A not repeated until the keyboard is identified or in use", provider.Diagnostics);
+        for (int poll = 1; poll < 40; poll++) { test.Clock.Milliseconds += 15_000; Assert.Empty(await provider.PollAsync()); }
+        Assert.Contains("[MCHOSE-KB] 3554:fa09 13 4A not repeated: no reply last time; waiting for keyboard activity to identify the keyboard", provider.Diagnostics);
+        Assert.Contains("    K673 queries paused: waiting for keyboard activity", provider.Diagnostics);
+        // The listener stays on (consulted at every poll) while the held path waits for typing.
+        Assert.Equal((40, 0), (activity.Starts, activity.Closes)); Assert.Empty(activity.Held); test.Complete();
+    }
+
+    [Fact]
+    public async Task TypingAfterTheHoldIdentifiesTheK673AndTheBuild2RulesFollow()
+    {
+        var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = false };
+        var steps = Layout(info); steps.AddRange(SilentOnly(info));
+        steps.AddRange(Layout(info));   // 15 s, idle: nothing
+        steps.AddRange(Layout(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange([Read(20, 100, IdentityReply), Read(20, 100, Battery100), Close()]);   // typing: 13 05 only
+        steps.AddRange(Layout(info));   // 15 s later, typing: the level is fresh, nothing sent
+        steps.AddRange(Layout(info));   // 301 s later, idle: nothing sent
+        steps.AddRange(Layout(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange([Read(20, 100, IdentityReply), Read(20, 100, Battery98), Close()]);   // typing again
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
+        Assert.Empty(await provider.PollAsync()); test.Clock.Milliseconds += 15_000; Assert.Empty(await provider.PollAsync());
+        test.Clock.Milliseconds += 15_000; activity.IsActive = true;
+        var first = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("mchose_kb:3554fa09", "Redragon Ucal Pro (K673 Pro)", (int?)100, true), (first.Key, first.Name, first.Level, first.Online));
+        Assert.Contains("[MCHOSE-KB] 3554:fa09 13 4A not repeated: no reply last time; asking the read-only identity query (13 05)", provider.Diagnostics);
+        long read = test.Clock.Milliseconds; Assert.Equal(new double[] { 300 }, activity.Held);
+        test.Clock.Milliseconds = read + 15_000;
+        var cached = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)100, true), (cached.Level, cached.Online));
+        Assert.Contains(provider.Diagnostics, line => line.StartsWith("    cached: next K673 query after the 5-minute interval", StringComparison.Ordinal));
+        test.Clock.Milliseconds = read + 301_000; activity.IsActive = false;
+        var greyed = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)100, false), (greyed.Level, greyed.Online));
+        Assert.Contains("    K673 queries paused: waiting for keyboard activity", provider.Diagnostics);
+        test.Clock.Milliseconds = read + 316_000; activity.IsActive = true;
+        var next = Assert.Single(await provider.PollAsync()); Assert.Equal(("Redragon Ucal Pro (K673 Pro)", (int?)98, true), (next.Name, next.Level, next.Online));
+        Assert.Equal(new double[] { 300, 300 }, activity.Held); test.Complete();
+    }
+
+    [Fact]
+    public async Task AG75ThatAnswered13_4AIsReadAtEveryPollEvenAfterAMiss()
+    {
+        var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = false };
+        var steps = Layout(info); steps.AddRange(Answering(info, 0x2f));
+        steps.AddRange(Layout(info)); steps.AddRange(Answering(info, 0x2e));
+        steps.AddRange(Layout(info)); steps.AddRange(SilentOnly(info));   // asleep for one poll
+        steps.AddRange(Layout(info)); steps.AddRange(Answering(info, 0x2d));   // still asked at the next poll, no identity query
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
+        Assert.Equal(47, Assert.Single(await provider.PollAsync()).Level);
+        test.Clock.Milliseconds += 15_000; Assert.Equal(46, Assert.Single(await provider.PollAsync()).Level);
+        test.Clock.Milliseconds += 15_000; var asleep = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("Compx 2.4 GHz keyboard", (int?)46, false), (asleep.Name, asleep.Level, asleep.Online));
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("not repeated", StringComparison.Ordinal));
+        test.Clock.Milliseconds += 15_000; var back = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("mchose_kb:3554fa09", "Compx 2.4 GHz keyboard", (int?)45, true), (back.Key, back.Name, back.Level, back.Online));
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("not repeated", StringComparison.Ordinal));
+        Assert.Equal((1, 1), (activity.Starts, activity.Closes)); test.Complete();
+    }
+
+    [Fact]
+    public async Task AKeyboardWithoutTheIdentityQueryIsReadOnceTypedOnAndSent13_4AAtMostEvery30Seconds()
+    {
+        // An AULA-style keyboard: asleep at startup (no 13 4A reply), no answer to 13 05, answers 13 4A once in use.
+        var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = false };
+        var steps = Layout(info); steps.AddRange(SilentOnly(info));   // startup: the one 13 4A, unanswered
+        steps.AddRange(Layout(info));   // 15 s, idle: nothing
+        steps.AddRange(Layout(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange(Empty(6)); steps.Add(Close());   // typing 20 s after the 13 4A: 13 05 only
+        steps.AddRange(Layout(info));   // typing, 29.9 s after the 13 4A: nothing
+        steps.AddRange(Layout(info)); steps.AddRange(Answering(info, 0x40));   // typing, 30 s after it: 13 4A answers
+        steps.AddRange(Layout(info)); steps.AddRange(Answering(info, 0x3f));   // idle 15 s later: the ungated 13 4A of an answering keyboard
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
+        Assert.Empty(await provider.PollAsync()); long fourA = test.Clock.Milliseconds;
+        test.Clock.Milliseconds = fourA + 15_000; Assert.Empty(await provider.PollAsync());
+        test.Clock.Milliseconds = fourA + 20_000; activity.IsActive = true; Assert.Empty(await provider.PollAsync());
+        Assert.Contains("    no identity reply; asked again in 300 s at the earliest", provider.Diagnostics);
+        Assert.Contains("[MCHOSE-KB] 3554:fa09 13 4A not repeated: no identity reply; 13 4A again 30 s after the last one at the earliest (21 s ago)", provider.Diagnostics);
+        test.Clock.Milliseconds = fourA + 29_900; Assert.Empty(await provider.PollAsync());
+        test.Clock.Milliseconds = fourA + 30_001; var read = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("mchose_kb:3554fa09", "Compx 2.4 GHz keyboard", (int?)64, true), (read.Key, read.Name, read.Level, read.Online));
+        Assert.Contains("[MCHOSE-KB] 3554:fa09 no identity reply while the keyboard is in use; trying 13 4A (at most every 30 s)", provider.Diagnostics);
+        test.Clock.Milliseconds += 15_000; activity.IsActive = false;
+        var idle = Assert.Single(await provider.PollAsync()); Assert.Equal(((int?)63, true), (idle.Level, idle.Online)); test.Complete();
+    }
+
+    [Fact]
+    public async Task WhileTypedOnWithNoIdentityReplyAnUnanswered13_4AIsRepeatedAtMostEvery30Seconds()
+    {
+        var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = true };
+        var steps = Layout(info); steps.AddRange(SilentThenIdentity(info)); steps.AddRange(Empty(6)); steps.Add(Close());   // startup, typing: 13 4A, then 13 05, both unanswered
+        steps.AddRange(Layout(info));   // 15 s: nothing
+        steps.AddRange(Layout(info)); steps.AddRange(SilentOnly(info));   // 30 s after the 13 4A: 13 4A again (no 13 05 for 300 s)
+        steps.AddRange(Layout(info));   // 15 s after that: nothing
+        steps.AddRange(Layout(info)); steps.AddRange(SilentOnly(info));   // 30 s after it
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
+        Assert.Empty(await provider.PollAsync()); long fourA = test.Clock.Milliseconds - 600;   // the 13 4A went out before the 0.6 s identity listen
+        test.Clock.Milliseconds = fourA + 15_000; Assert.Empty(await provider.PollAsync());
+        test.Clock.Milliseconds = fourA + 30_001; Assert.Empty(await provider.PollAsync()); long second = fourA + 30_001;
+        Assert.Contains("    no reply to 13 4A either; not repeated before the keyboard is in use again", provider.Diagnostics);
+        test.Clock.Milliseconds = second + 15_000; Assert.Empty(await provider.PollAsync());
+        test.Clock.Milliseconds = second + 30_001; Assert.Empty(await provider.PollAsync()); test.Complete();
+    }
+
+    [Fact]
+    public async Task AnIdentityNamingAnotherModelPutsThePathBackOnTheUngated13_4A()
+    {
+        // Synthetic frame: the model bytes BatteryHub 3.0 lists for a Cyberlynx RX75 Pro on this id (#891 there).
+        var other = Frame(0x13, 5, 1, 0, 0x0a, 3, 0, 0, 0, 3, 0x1a); var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = false };
+        var steps = Layout(info); steps.AddRange(SilentOnly(info));
+        steps.AddRange(Layout(info));   // idle: held
+        steps.AddRange(Layout(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange([Read(20, 100, other), Close()]);   // typing: another model
+        steps.AddRange(Layout(info)); steps.AddRange(SilentOnly(info));   // idle again: 13 4A at every poll, as before build 3
+        steps.AddRange(Layout(info)); steps.AddRange(SilentOnly(info));
+        steps.AddRange(Layout(info)); steps.AddRange(Answering(info, 0x50));
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
+        Assert.Empty(await provider.PollAsync()); test.Clock.Milliseconds += 15_000; Assert.Empty(await provider.PollAsync());
+        test.Clock.Milliseconds += 15_000; activity.IsActive = true; Assert.Empty(await provider.PollAsync());
+        Assert.Contains("    identity 03000000031A: not a K673 Pro; only 13 4A from now on", provider.Diagnostics);
+        activity.IsActive = false;
+        for (int poll = 0; poll < 2; poll++)
+        {
+            test.Clock.Milliseconds += 15_000; Assert.Empty(await provider.PollAsync());
+            Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("not repeated", StringComparison.Ordinal));
+        }
+        test.Clock.Milliseconds += 15_000; var status = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("Compx 2.4 GHz keyboard", (int?)80, true), (status.Name, status.Level, status.Online)); test.Complete();
+    }
+
+    [Fact]
+    public async Task AReplugOrAnotherPathStartsWithOne13_4AAgain()
+    {
+        var info = Receiver(); var moved = Info(0x3554, 0xfa09, 0xff02, 2, 1, "k673-moved-ff02-02", "2.4G Wireless Receiver");
+        var activity = new MchoseFakeActivity { IsActive = false };
+        var steps = Layout(info); steps.AddRange(SilentOnly(info));
+        steps.AddRange(Layout(info));   // held
+        steps.AddRange([Enumerate(0x3554), Enumerate(0x41e4)]);   // unplugged
+        steps.AddRange(Layout(info)); steps.AddRange(SilentOnly(info));   // plugged back in: one 13 4A
+        steps.AddRange(Layout(info));   // held again
+        steps.AddRange(Layout(moved)); steps.AddRange(SilentOnly(moved));   // another USB path: one 13 4A there
+        steps.AddRange(Layout(moved));   // held there
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity);
+        for (int poll = 0; poll < 7; poll++)
+        {
+            Assert.Empty(await provider.PollAsync()); test.Clock.Milliseconds += 15_000;
+            if (poll == 2) { Assert.Equal(1, activity.Closes); Assert.Empty(activity.Configured); }
+        }
+        Assert.Equal(new[] { "k673-0-0001-06-fa09", "k673-1-0001-06-fa09" }, activity.Configured.Select(path => System.Text.Encoding.ASCII.GetString(path)));
+        test.Complete();
     }
 }

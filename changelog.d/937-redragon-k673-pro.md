@@ -7,6 +7,7 @@
 ### Fixed
 
 - Stop the CompX mouse reader from sending its battery query to Compx keyboard
-  receivers that can't take it. A Redragon Ucal Pro (K673 Pro) disconnected every
-  15 seconds while Halo was running. Redragon M991 and other mouse receivers keep
-  their reading.
+  receivers that can't take it, and stop repeating the MCHOSE keyboard query to a
+  Compx keyboard receiver that leaves it unanswered. A Redragon Ucal Pro (K673 Pro)
+  disconnected every 15 seconds while Halo was running. Redragon M991 and other mouse
+  receivers, and the MCHOSE G75 Pro and AULA keyboards, keep their reading.

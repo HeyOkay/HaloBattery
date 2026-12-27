@@ -98,5 +98,8 @@ A 20-byte `FA09` collection that leaves the 13 4A query unanswered and calls its
 `2.4G Wireless Receiver` gets one read-only identity query (`13 05 01 00`, checksum
 `19`), at most every 5 minutes. Only a reply naming the Redragon K673 Pro (model bytes
 `03 00 00 00 00 BA`) switches that path to the identity query alone; that keyboard never
-answers 13 4A. The CompX mouse reader (`PulsarProvider`) sends its 17-byte frame to `FA09`
+answers 13 4A and drops its link on every one. So after one unanswered 13 4A such a path
+is not sent 13 4A again until the identity query names another model, or the keyboard is
+typed on and the identity query goes unanswered (then at most every 30 s), or the receiver
+is plugged in again; a path whose 13 4A answered keeps it at every poll. The CompX mouse reader (`PulsarProvider`) sends its 17-byte frame to `FA09`
 only on an interface-1 `FF02:0002` collection that takes it, never to the 20-byte one.
