@@ -410,7 +410,10 @@ public sealed class ApplicationUpdateService : IDisposable
             }
             for(int i=directories.Count-1;i>=0;i--)Directory.Delete(directories[i],false);
         }
-        catch(Exception error) when(error is IOException or UnauthorizedAccessException) { }
+        // #925 (same class): RequireNoReparse throws InvalidDataException when the staging folder became a junction
+        // during the attempt. This runs in StartUpdateCoreAsync's finally; an escape there skipped operation.Release()
+        // and left every later check and update waiting for the rest of the session. Leave the folder instead.
+        catch(Exception error) when(error is IOException or InvalidDataException or UnauthorizedAccessException) { }
     }
     public void Dispose()
     {

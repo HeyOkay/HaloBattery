@@ -106,11 +106,11 @@ public sealed class Issue925ReparseStartupTests : IDisposable
     }
     private sealed class Handler : HttpMessageHandler
     {
-        private readonly byte[] zip=Zip();public int Archives;
+        private readonly byte[] zip=Zip();public int Archives;public Action? OnArchive;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
         {
             HttpResponseMessage response;
-            if(request.RequestUri!.AbsolutePath.EndsWith(".zip",StringComparison.Ordinal)){Interlocked.Increment(ref Archives);response=new(HttpStatusCode.OK){Content=new ByteArrayContent(zip)};}
+            if(request.RequestUri!.AbsolutePath.EndsWith(".zip",StringComparison.Ordinal)){Interlocked.Increment(ref Archives);OnArchive?.Invoke();response=new(HttpStatusCode.OK){Content=new ByteArrayContent(zip)};}
             else response=new(HttpStatusCode.OK){Content=new StringContent(new JsonObject
             {
                 ["tag_name"]="v2.2.0",["html_url"]="https://github.com/HeyOkay/HaloBattery/releases/tag/v2.2.0",["body"]="notes",["published_at"]="2026-12-28",
@@ -205,6 +205,25 @@ public sealed class Issue925ReparseStartupTests : IDisposable
         Assert.True((File.GetAttributes(temp)&FileAttributes.ReparsePoint)!=0);
         Assert.Equal("failed",service.Snapshot.Status);Assert.Equal("Update path traverses a reparse point.",service.Snapshot.Message);
         Assert.True(owner.FailedNotice());Assert.Equal(0,http.Archives);Assert.Equal(0,installer.Launches);
+    }
+
+    [Fact]
+    public async Task AStagingJunctionThatAppearsDuringTheDownloadLeavesTheAttemptAndTheUpdaterUsable()
+    {
+        // Same bug class in the attempt cleanup: the extract refuses the junction, and the cleanup in the finally
+        // threw InvalidDataException past operation.Release(), so the click threw and every later check hung.
+        string temp=Path.Combine(root,"temp"),moved=Path.Combine(root,"real-temp");
+        var context=Context(App("plain"),Path.Combine(temp,"HaloBattery-update"));var owner=new Owner();var installer=new RealEligibility(Installer(context));
+        var http=new Handler{OnArchive=()=>{Directory.Move(temp,moved);JunctionAsync(temp,moved).GetAwaiter().GetResult();}};
+        using var service=new ApplicationUpdateService(new UpdateProcessSecurity(false,_=>true),context,owner.Callbacks,new(true,false),new HttpClient(http),installer,new FixedClock());
+        await service.CheckAsync(false);
+        Assert.False(await service.StartUpdateAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True((File.GetAttributes(temp)&FileAttributes.ReparsePoint)!=0);
+        Assert.Equal("failed",service.Snapshot.Status);Assert.Equal("Update path traverses a reparse point.",service.Snapshot.Message);
+        Assert.Equal(1,http.Archives);Assert.Equal(0,installer.Launches);
+        Assert.Single(Directory.EnumerateFiles(moved,"release.zip",SearchOption.AllDirectories)); // nothing deleted through the junction
+        var next=await service.CheckAsync(false).WaitAsync(TimeSpan.FromSeconds(10)); // the updater is not stuck
+        Assert.Equal("2.2.0",next.Version);Assert.Equal("available",next.Status);
     }
 
     [Fact]
