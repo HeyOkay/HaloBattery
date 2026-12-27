@@ -11,7 +11,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 // measured V9Max+327. Flow requires its own VID/PID/product/FF02:0002, never
 // Bluetooth Flow100, Apple/AULA sibling or an unsourced alternate collection.
 public sealed record LofreeSnapshot(bool LinkDown, IReadOnlyDictionary<string, int?> Caps);
-public sealed class LofreeProvider : IDeviceProvider, IDisposable
+public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
 {
     public static IReadOnlyDictionary<ushort, string> Dongles { get; } = new Dictionary<ushort, string> { [0x0025] = "Lofree Hyzen" };
     public static IReadOnlyDictionary<ushort, ushort> WiredOf { get; } = new Dictionary<ushort, ushort> { [0x0025] = 0x0024 };
@@ -39,6 +39,8 @@ public sealed class LofreeProvider : IDeviceProvider, IDisposable
     // dongle is asked: one key pressed between two polls is enough, it needn't fall in the ten-second window
     // around the poll itself (#884: a single key to wake the keyboard otherwise left no level for ~30 s).
     private int hyzenWoke;
+    // Set by TurnedOff (any thread); the held level and retry state are dropped under the poll gate.
+    private int hyzenForget;
     public const double HyzenFreshSeconds = 300, HyzenRetrySeconds = 30;
     public string Name => "lofree";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
@@ -54,6 +56,26 @@ public sealed class LofreeProvider : IDeviceProvider, IDisposable
     }
     // Must not do I/O: the gate raises Wake from its Raw Input listener.
     private void OnHyzenWake() => Volatile.Write(ref hyzenWoke, 1);
+    // #952 review: turning the Lofree type off stops ordinary polls, but the Raw Input listener this reader keeps
+    // open between polls (so one key between two polls counts) would stay open while the type is off, and an
+    // unplug while it is off could never close it. Close it now and forget the keyboard's activity and paths; the
+    // held level and retry state go under the poll gate (ForgetHyzen), when a poll in flight ends or at the first
+    // poll after the type is turned on again. Flag first, then close: a cancelled poll that restarts the listener
+    // after this close still sees the flag when it ends.
+    public void TurnedOff()
+    {
+        if (hyzenActivity is null) return;
+        Interlocked.Exchange(ref hyzenForget, 1); Volatile.Write(ref hyzenWoke, 0);
+        StopListening(hyzenActivity);
+    }
+    // Configure([]) drops the configured paths and with them the last activity and the next-wake floor (Close alone
+    // keeps both), so a receiver plugged in again, even on the same path, starts with no recent typing.
+    private static void StopListening(IKeyboardActivityGate activity) { activity.Configure(Array.Empty<byte[]>()); activity.Close(); }
+    private void ForgetHyzen()
+    {
+        if (hyzenActivity is null || Interlocked.Exchange(ref hyzenForget, 0) == 0) return;
+        hyzenLast.Clear(); hyzenTried.Clear(); Volatile.Write(ref hyzenWoke, 0); StopListening(hyzenActivity);
+    }
     public void Dispose()
     {
         if (hyzenActivity is null) return;
@@ -77,9 +99,14 @@ public sealed class LofreeProvider : IDeviceProvider, IDisposable
     private static string Strip(string s) { int first = 0, end = s.Length; static bool Space(char c) => char.IsWhiteSpace(c) || c is >= '\u001c' and <= '\u001f'; while (first < end && Space(s[first])) first++; while (end > first && Space(s[end - 1])) end--; return s[first..end]; }
     private async Task<T> Guarded<T>(Func<T> operation, CancellationToken token)
     {
-        await gate.WaitAsync(token).ConfigureAwait(false); var before = SnapshotState(); var hyzen = HyzenState();
-        try { token.ThrowIfCancellationRequested(); var result = operation(); token.ThrowIfCancellationRequested(); return result; }
-        catch { Restore(before); RestoreHyzen(hyzen); throw; } finally { gate.Release(); }
+        await gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            ForgetHyzen(); var before = SnapshotState(); var hyzen = HyzenState();
+            try { token.ThrowIfCancellationRequested(); var result = operation(); token.ThrowIfCancellationRequested(); return result; }
+            catch { Restore(before); RestoreHyzen(hyzen); throw; }
+        }
+        finally { try { ForgetHyzen(); } finally { gate.Release(); } }
     }
     private T GuardedSync<T>(Func<T> operation, CancellationToken token)
     {
@@ -290,7 +317,7 @@ public sealed class LofreeProvider : IDeviceProvider, IDisposable
     private IReadOnlyList<DeviceStatus> Poll(CancellationToken token)
     {
         token.ThrowIfCancellationRequested(); diagnostics.Clear(); var infos = Enumerate(0x388d, token); var present = infos.Select(d => d.ProductId).ToHashSet(); var output = new List<DeviceStatus>();
-        if (hyzenActivity is not null && !infos.Any(d => Dongles.ContainsKey(d.ProductId))) { hyzenActivity.Close(); hyzenLast.Clear(); hyzenTried.Clear(); Volatile.Write(ref hyzenWoke, 0); }
+        if (hyzenActivity is not null && !infos.Any(d => Dongles.ContainsKey(d.ProductId))) { StopListening(hyzenActivity); hyzenLast.Clear(); hyzenTried.Clear(); Volatile.Write(ref hyzenWoke, 0); }
         foreach (var d in infos)
         {
             if (!Dongles.TryGetValue(d.ProductId, out string? fallback) || d.UsagePage != 0xff1c || d.Usage != 0x92) continue;

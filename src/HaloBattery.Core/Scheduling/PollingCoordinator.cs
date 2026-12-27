@@ -700,7 +700,7 @@ public sealed partial class PollingCoordinator : IDisposable
     public int SetProviderEnabled(string name, bool enabled)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        List<CancellationTokenSource> cancellations=[];List<IBackgroundDeviceProvider> forget=[];PollSnapshot? changed=null;int matched=0;
+        List<CancellationTokenSource> cancellations=[];List<IBackgroundDeviceProvider> forget=[];List<ITurnOffAwareProvider> turnedOff=[];PollSnapshot? changed=null;int matched=0;
         lock(_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed,this);
@@ -717,6 +717,8 @@ public sealed partial class PollingCoordinator : IDisposable
                 if(slot.Cancellation is { } active)cancellations.Add(active);
                 // A finished lease leaves no token to cancel; the provider forgets its readings itself.
                 if(!enabled && slot.Registration.Provider is IBackgroundDeviceProvider background)forget.Add(background);
+                // An ordinary reader can keep something open between polls (#952: the Hyzen's Raw Input listener).
+                if(!enabled && slot.Registration.Provider is ITurnOffAwareProvider off)turnedOff.Add(off);
                 if (!enabled) SyncChargeReadersLocked(slot);
                 slot.Statuses=[];slot.Aliases=System.Collections.ObjectModel.ReadOnlyDictionary<string,string>.Empty;
                 slot.Diagnostics=[];slot.DiagnosticSnapshot=new(slot.Registration.Provider.Name,Array.Empty<string>());
@@ -731,6 +733,7 @@ public sealed partial class PollingCoordinator : IDisposable
         // Callbacks may enter provider/native code. Never invoke them under admission lock.
         foreach(var active in cancellations)_=CancelSafelyAsync(active);
         foreach(var background in forget)ForgetSafely(background);
+        foreach(var off in turnedOff)TurnOffSafely(off);
         if(changed is not null)Publish(changed);
         return matched;
     }
@@ -798,6 +801,8 @@ public sealed partial class PollingCoordinator : IDisposable
     }
     private static void ForgetSafely(IBackgroundDeviceProvider provider)
     { try { provider.ForgetReadings(); } catch (Exception) { /* the next lease still starts its own session */ } }
+    private static void TurnOffSafely(ITurnOffAwareProvider provider)
+    { try { provider.TurnedOff(); } catch (Exception) { /* the next poll after turning it on starts its own session */ } }
     private static bool ForgetsSafely(IBackgroundDeviceProvider provider)
     { try { return provider.ForgetsReadings; } catch (Exception) { return false; } }
     public void Resume()

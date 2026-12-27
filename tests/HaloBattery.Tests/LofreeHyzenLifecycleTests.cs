@@ -9,14 +9,45 @@ using static HaloBattery.Tests.KeyboardTransactionsWire;
 
 namespace HaloBattery.Tests;
 
-// #952 review: a Hyzen reading held through the five-minute wait is shown but is not a new battery sample.
+// #952 review: a Hyzen reading held through the five-minute wait is shown but is not a new battery sample, and the
+// Raw Input listener plus the held level and activity follow the Lofree type's on/off state and the receiver's presence.
 public sealed class LofreeHyzenLifecycleTests
 {
     private const string Key = "lofree:0025";
     private static readonly HidDeviceInfo Keys = Info(0x388d, 0x25, "k", page: 1, usage: 6, iface: 0, product: "HYZEN67@Lofree");
     private static readonly HidDeviceInfo Vendor = Info(0x388d, 0x25, "a", page: 0xff1c, usage: 0x92, iface: 1, product: "HYZEN67@Lofree");
     private static void Poll(List<HidReplayStep> s) => s.Add(Enum(0x388d, Keys, Vendor));
+    private static void Unplugged(List<HidReplayStep> s) { s.Add(Enum(0x388d)); LofreeRemainingEnums(s); }
     private static void Ask(List<HidReplayStep> s, byte level) { s.Add(Open(Vendor)); Transaction(s, 0xaa, 7); Transaction(s, 0x1a, level); s.Add(Close()); }
+
+    private sealed class Listener : IKeyboardActivityListener
+    {
+        public int Starts;
+        public bool Running;
+        public bool Start(Action<int, string> observe, CancellationToken token = default) { token.ThrowIfCancellationRequested(); Starts++; Running = true; return true; }
+        public void Close() => Running = false;
+        public void Dispose() => Running = false;
+    }
+
+    private sealed class Rig : IDisposable
+    {
+        public readonly KeyboardTransactionsTransport T;
+        public readonly Listener Listener = new();
+        public readonly KeyboardActivityGate Gate;
+        public readonly LofreeProvider P;
+        public readonly PollingCoordinator C;
+        public Rig(List<HidReplayStep> s)
+        {
+            T = new KeyboardTransactionsTransport(s);
+            double Now() => T.Clock.Milliseconds / 1000d;
+            Gate = new KeyboardActivityGate(Now, Listener);
+            P = new LofreeProvider(T, T.Clock, T.Caps, hyzenActivity: Gate, monotonicSeconds: Now);
+            C = new PollingCoordinator([new(P)]);
+        }
+        public void Type() => Gate.Observe(1, "k");
+        public async Task<DeviceStatus?> PollAsync() => (await C.PollOnceAsync(force: true)).Statuses.SingleOrDefault(status => status.Key == Key);
+        public void Dispose() { C.Dispose(); P.Dispose(); Gate.Dispose(); }
+    }
 
     [Fact]
     public async Task AHeldReadingIsShownButOnlyRealAnswersAreFreshSamples()
@@ -51,6 +82,129 @@ public sealed class LofreeHyzenLifecycleTests
         Assert.Equal(((int?)82, true, false, false, false), (again.Level, again.Online, again.PollingPaused, again.Charging, again.ChargingKnown));
         Assert.Contains(Key, third.FreshKeys);
         Assert.True(TrayApplication.IsNewSample(third, again));
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task TurningTheTypeOffAfterAPollClosesTheListenerAndTurningItOnStartsWithNoActivityOrLevel()
+    {
+        var s = new List<HidReplayStep>();
+        Poll(s); LofreeRemainingEnums(s);               // idle: not asked
+        Poll(s); Ask(s, 83); LofreeRemainingEnums(s);   // typed: asked
+        Poll(s); LofreeRemainingEnums(s);               // turned off and on again: not asked, no level
+        using var rig = new Rig(s);
+        Assert.Null((await rig.PollAsync())!.Level);
+        Assert.True(rig.Listener.Running);
+        rig.Type();
+        Assert.Equal(83, (await rig.PollAsync())!.Level);
+        rig.Type();                                     // still typing when the type is turned off
+
+        Assert.Equal(1, rig.C.SetProviderEnabled("lofree", false));
+        Assert.False(rig.Listener.Running);             // closed between polls, not only at the next poll
+        Assert.Empty(rig.Gate.Paths);
+        Assert.Null(rig.Gate.LastActivity);
+        Assert.Null(rig.Gate.NextWake);
+
+        rig.C.SetProviderEnabled("lofree", true);
+        var back = await rig.PollAsync();               // inside the old 10 s typing window and 300 s hold
+        Assert.Equal(((int?)null, false, true), (back!.Level, back.Online, back.PollingPaused));
+        Assert.True(rig.Listener.Running);              // the receiver is present again: listening again
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task UnpluggingWhileTheTypeIsOffLeavesNothingBehind()
+    {
+        var s = new List<HidReplayStep>();
+        Poll(s); LofreeRemainingEnums(s);
+        Poll(s); Ask(s, 83); LofreeRemainingEnums(s);
+        Unplugged(s);                                   // turned on again with the receiver gone
+        Poll(s); LofreeRemainingEnums(s);               // plugged back in: not asked, no level
+        using var rig = new Rig(s);
+        await rig.PollAsync(); rig.Type();
+        Assert.Equal(83, (await rig.PollAsync())!.Level);
+        rig.Type();
+        rig.C.SetProviderEnabled("lofree", false);
+        Assert.False(rig.Listener.Running);
+        int starts = rig.Listener.Starts;
+
+        rig.C.SetProviderEnabled("lofree", true);
+        Assert.Null(await rig.PollAsync());
+        Assert.Equal((starts, false), (rig.Listener.Starts, rig.Listener.Running));   // never listened while it was gone
+        Assert.Empty(rig.Gate.Paths);
+
+        var replugged = await rig.PollAsync();
+        Assert.Equal(((int?)null, false, true), (replugged!.Level, replugged.Online, replugged.PollingPaused));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task ARemovedReceiverForgetsItsPathsAndActivitySoTheSamePathPluggedBackInIsNotAsked()
+    {
+        var s = new List<HidReplayStep>();
+        Poll(s); LofreeRemainingEnums(s);
+        Poll(s); Ask(s, 83); LofreeRemainingEnums(s);
+        Unplugged(s);
+        Poll(s); LofreeRemainingEnums(s);               // same paths, seconds after the last key: not asked
+        using var rig = new Rig(s);
+        await rig.PollAsync(); rig.Type();
+        Assert.Equal(83, (await rig.PollAsync())!.Level);
+        Assert.NotNull(rig.Gate.NextWake);
+        rig.Type();
+
+        Assert.Null(await rig.PollAsync());
+        Assert.False(rig.Listener.Running);
+        Assert.Empty(rig.Gate.Paths);
+        Assert.Null(rig.Gate.LastActivity);
+        Assert.Null(rig.Gate.NextWake);
+
+        var replugged = await rig.PollAsync();
+        Assert.Equal(((int?)null, false, true), (replugged!.Level, replugged.Online, replugged.PollingPaused));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task ATurnOffBeforeAPollInFlightStartsTheListenerStillLeavesItClosed()
+    {
+        // TurnedOff closes the listener, then the poll already in flight configures and starts it again; the
+        // poll's own end must close it, or it stays open while the type is off.
+        var s = new List<HidReplayStep>();
+        Poll(s); LofreeRemainingEnums(s);
+        var t = new KeyboardTransactionsTransport(s);
+        double Now() => t.Clock.Milliseconds / 1000d;
+        var listener = new Listener();
+        using var gate = new KeyboardActivityGate(Now, listener);
+        using var p = new LofreeProvider(t, t.Clock, t.Caps, hyzenActivity: gate, monotonicSeconds: Now);
+        bool once = true;
+        t.AfterEnumerate = vid => { if (vid == 0x388d && once) { once = false; p.TurnedOff(); } };
+        var status = Assert.Single(await p.PollAsync());
+        Assert.Equal(((int?)null, true), (status.Level, status.PollingPaused));
+        Assert.Equal(1, listener.Starts);               // the poll did start it after the turn-off ...
+        Assert.False(listener.Running);                 // ... and closed it again when it ended
+        Assert.Empty(gate.Paths);
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task AnAnswerThatRacesATurnOffIsNotKept()
+    {
+        var s = new List<HidReplayStep>();
+        Poll(s); Ask(s, 83); LofreeRemainingEnums(s);
+        Poll(s); LofreeRemainingEnums(s);
+        var t = new KeyboardTransactionsTransport(s);
+        double Now() => t.Clock.Milliseconds / 1000d;
+        var listener = new Listener();
+        using var gate = new KeyboardActivityGate(Now, listener);
+        using var p = new LofreeProvider(t, t.Clock, t.Caps, hyzenActivity: gate, monotonicSeconds: Now);
+        bool once = true;
+        t.AfterOpen = () => { if (once) { once = false; p.TurnedOff(); } };
+        gate.Configure(new[] { "k", "a" }); gate.Observe(1, "k");
+        await p.PollAsync();                            // asked; the type is turned off mid-question
+        Assert.False(listener.Running);
+        Assert.Null(gate.LastActivity);
+        t.AfterOpen = null;
+        var next = Assert.Single(await p.PollAsync());  // turned on again: the 83 % that raced the turn-off is gone
+        Assert.Equal(((int?)null, false, true), (next.Level, next.Online, next.PollingPaused));
         t.Complete();
     }
 }
