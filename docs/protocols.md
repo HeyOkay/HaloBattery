@@ -5062,8 +5062,15 @@ A firmware analysis of the receiver (version 4.0.5.6) in gig3m/nuphykit
 the keyboard; unknown commands get status `FF` with the payload echoed, and
 command `EF` restarts the receiver into its bootloader, so Halo sends it no
 guessed commands. NuPhy's own NuPhyIO web app shows a battery level only for
-the WH80 (cable and dongle). The keyboards' level is available over Bluetooth
-only.
+the WH80 (cable and dongle).
+
+So the receiver has no supported battery read. Bluetooth is an alternative
+where Windows reports a level for the keyboard: Halo then shows that Windows
+level, nothing of its own. The Node 100 owner in
+[#940](https://github.com/HeyOkay/HaloBattery/issues/940#issuecomment-8063718841)
+confirmed this, and also saw the Windows level stay at 100 % for hours, so how
+often it updates is not known. The Air75 V3 owner in #909 has not confirmed
+Bluetooth, and no other keyboard on this receiver has been checked.
 
 ### PMO Hub keyboards (PMO Wave 75, Aurora 80, PMO P75, PMO 80)
 
