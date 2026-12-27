@@ -25,9 +25,8 @@ internal sealed class ScriptedHidDevice : IHidDevice, IHyperXInputReportDevice
     public ReceiverClock? Clock;
     public string Path = "";
     public int Closed;
-    public int? WriteResult;   // what Write returns (null = the report's length)
     public ScriptedHidDevice(params byte[][] reads) { foreach (var r in reads) Reads.Enqueue(r); }
-    public int Write(ReadOnlySpan<byte> report) { Writes.Add(report.ToArray()); return WriteResult ?? report.Length; }
+    public int Write(ReadOnlySpan<byte> report) { Writes.Add(report.ToArray()); return report.Length; }
     public int SendFeatureReport(ReadOnlySpan<byte> report) { Features.Add(report.ToArray()); return report.Length; }
     public byte[] GetFeatureReport(byte reportId, int length) => [];
     public byte[] GetInputReport(byte reportId, int length)
@@ -70,11 +69,9 @@ internal sealed class ScriptedHidTransport : IHidTransport
         string text = System.Text.Encoding.ASCII.GetString(path); ParentQueries.Add(text);
         return Parents.GetValueOrDefault(text);
     }
-    public readonly Dictionary<string, Exception> OpenErrors = new(StringComparer.Ordinal);   // thrown by OpenPath for that path
     public IHidDevice OpenPath(byte[] path)
     {
         string text = System.Text.Encoding.ASCII.GetString(path); Opened.Add(text);
-        if (OpenErrors.TryGetValue(text, out var error)) throw error;
         var device = ByPath.TryGetValue(text, out var routed) ? routed : Next.Count > 0 ? Next.Dequeue() : new ScriptedHidDevice();
         device.Path = text; device.Clock ??= Clock; return device;
     }

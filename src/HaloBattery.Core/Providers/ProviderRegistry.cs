@@ -12,6 +12,10 @@ public sealed record ProviderRegistryOptions
     public bool BluetoothEnabled { get; init; } = true;
     public bool PlayStationFullMode { get; init; }
     public IReadOnlySet<string> DisabledProviders { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    /// <summary>Halo's data folder (ProfileResolver's, so portable mode and profiles apply). Readers that keep a
+    /// small state file across restarts (the Perixx PERIBOARD's last level, #866) write it there; null keeps that
+    /// state in memory only. Construction never touches it.</summary>
+    public string? DataDirectory { get; init; }
 }
 
 /// <summary>Explicit admitted providers, in the relative order of providers/__init__.py.
@@ -60,7 +64,8 @@ public static class ProviderRegistry
         Admit(new HuaweiBudsProvider(connectedBluetooth, monotonicSeconds: monotonic));
         Admit(new GenericHidProtocolProvider("pressplay", sharedHid, clock));
         Admit(new GenericHidProtocolProvider("lenovo_m410", sharedHid, clock));
-        Admit(new GenericHidProtocolProvider("perixx", sharedHid, clock));
+        // #866: listens for the PERIBOARD-835 II's own level reports on its receiver; sends nothing.
+        Admit(new PerixxProvider(sharedHid, clock, options.DataDirectory));
         Admit(new GenericHidProtocolProvider("ninjutso_sprime", sharedHid, clock));
         Admit(new GenericHidProtocolProvider("ninjutso_ten", sharedHid, clock));
         Admit(new MoondropProvider(sharedHid, clock));

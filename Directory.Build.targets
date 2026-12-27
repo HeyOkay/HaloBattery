@@ -67,7 +67,6 @@
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/zebronics.json" LogicalName="HaloBattery.ProtocolDefinitions.zebronics.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/pressplay.json" LogicalName="HaloBattery.ProtocolDefinitions.pressplay.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/lenovo_m410.json" LogicalName="HaloBattery.ProtocolDefinitions.lenovo_m410.json" />
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/perixx.json" LogicalName="HaloBattery.ProtocolDefinitions.perixx.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/ninjutso_ten.json" LogicalName="HaloBattery.ProtocolDefinitions.ninjutso_ten.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/roccat_kone.json" LogicalName="HaloBattery.ProtocolDefinitions.roccat_kone.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)src/HaloBattery.Core/Providers/Definitions/eweadn_x87.json" LogicalName="HaloBattery.ProtocolDefinitions.eweadn_x87.json" />
