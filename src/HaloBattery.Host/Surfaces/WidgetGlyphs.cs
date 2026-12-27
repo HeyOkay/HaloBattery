@@ -79,7 +79,10 @@ internal sealed class WidgetGlyphs : IDisposable
         int pixels = grid.Glyph;
         float cy = grid.Height / 2f;
         int size = grid.CaptionSize;
-        if (size > 0 && icon is { ShowCaption: true } && device is { Online: true, Level: >= 0 and <= 100 } &&
+        // #943: a row whose polling is paused (a keyboard asked only after typing, e.g. the Lofree Hyzen, ATK or
+        // MCHOSE K99) keeps its held level with Online=false. The tray draws it as active (TrayPreferences: Online
+        // or PollingPaused), so the caption follows the same rule; a truly offline row keeps no caption.
+        if (size > 0 && icon is { ShowCaption: true } && device is { Level: >= 0 and <= 100 } && (device.Online || device.PollingPaused) &&
             icon.Options is not { Percentage: true, RingOnly: false })
         {
             // Reserve the ink band only. The transparent square shares the ring's
