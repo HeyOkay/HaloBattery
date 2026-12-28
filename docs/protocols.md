@@ -4337,9 +4337,11 @@ LADM v2.0.1.1 UI side-by-side at 83% charging).
   (`02 96 24 4f` = 79 %). The charging byte comes from MoFeng2223/BrimDeck
   `src/BrimDeck.Core/Brands/AtkOfficial.cs` @5b2deaef (Apache-2.0, facts only)
   and was checked on hardware here: it was set with the cable connected and 0
-  again without it. The level is read on hardware too (`02 96 24 5f 00` = 95 %). The `373B:1151` id of the
+  again without it. The level is read on hardware too (`02 96 24 5f 00` = 95 %). These hardware checks
+  cover `373B:1152` only. The `373B:1151` id of the
   [SONiX table](#sonix-keyboard-dongles) is a different USB id with its own
-  request and is unchanged.
+  request and is unchanged: it reads the level only (no charging) and is not
+  confirmed on hardware.
 
 ### Keychron additions
 
