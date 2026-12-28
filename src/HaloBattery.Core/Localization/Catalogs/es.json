@@ -121,6 +121,7 @@
       "one": "No se muestran dispositivos ({count} oculto)",
       "other": "No se muestran dispositivos ({count} ocultos)"
     },
+    "menu.nothing_to_show": "No hay dispositivos que mostrar ahora",
     "menu.preferences": "Preferencias",
     "menu.refresh": "Actualizar ahora",
     "menu.rename": "Cambiar nombre\u2026",

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Config;
 using HaloBattery.Core.Diagnostics;
+using HaloBattery.Core.Localization;
 using HaloBattery.Core.Presentation;
 using HaloBattery.Settings;
 using HaloBattery.Tray.Shell;
@@ -117,10 +118,10 @@ public sealed class LowBatteryVisibilityTests
         var preferences = new TrayPreferences(config);
         DeviceStatus above = new("d", "Keyboard", 21), at = new("d", "Keyboard", 20), mouse = new("m", "Mouse", 80),
             placeholder = new("app", "No devices found", Online: false);
-        Assert.Equal([placeholder], TrayApplication.DrawnRows(preferences, new(), [above], () => placeholder));
+        Assert.Equal([placeholder], TrayApplication.DrawnRows(preferences, new(), [above], _ => placeholder));
         Assert.Empty(TrayApplication.DrawnRows(preferences, new(), [above], placeholder: null));
-        Assert.Equal([mouse], TrayApplication.DrawnRows(preferences, new(), [above, mouse], () => placeholder));
-        Assert.Equal([at], TrayApplication.DrawnRows(preferences, new(), [at], () => placeholder));
+        Assert.Equal([mouse], TrayApplication.DrawnRows(preferences, new(), [above, mouse], _ => placeholder));
+        Assert.Equal([at], TrayApplication.DrawnRows(preferences, new(), [at], _ => placeholder));
         Assert.Equal([at, mouse], TrayApplication.DrawnRows(preferences, new(), [at, mouse], placeholder: null));
         // A kept disconnected device that ran out: the low-only rule keeps it, "Hide disconnected" still drops it.
         DeviceStatus ranOut = new("d", "Keyboard", 3, Online: false);
@@ -138,7 +139,7 @@ public sealed class LowBatteryVisibilityTests
         var preferences = new TrayPreferences(config);
         var showing = new LowBatteryIcons();
         DeviceStatus placeholder = new("app", "No devices found", Online: false);
-        DeviceStatus[] Drawn(int level) => TrayApplication.DrawnRows(preferences, showing, [new("d", "Keyboard", level)], () => placeholder);
+        DeviceStatus[] Drawn(int level) => TrayApplication.DrawnRows(preferences, showing, [new("d", "Keyboard", level)], _ => placeholder);
         bool Shown(int level) => Drawn(level) is [{ Key: "d" }];
         Assert.Equal([true, true, true, true, false, false, false, true], new[] { 20, 21, 20, 25, 26, 21, 21, 20 }.Select(Shown));
         // The alert-off level (10%) gets the same margin.
@@ -176,6 +177,30 @@ public sealed class LowBatteryVisibilityTests
         Assert.Equal([mouse], TrayApplication.DrawnRows(preferences, showing, [new("d", "Keyboard", 23, Online: false), mouse], placeholder: null));
         config["hide_disconnected"] = false;
         Assert.True(Shown(23));
+    }
+
+    // #903 review: with devices monitored but none drawn, the placeholder icon and the widget's idle text don't say
+    // "No devices found", which people quote when they report a device Halo can't find.
+    [Fact]
+    public void ThePlaceholderSaysNoDeviceIsShownWhileDevicesAreMonitored()
+    {
+        var config = LowOnly();
+        config["low"] = 20;
+        config["hide_disconnected"] = true;
+        var preferences = new TrayPreferences(config);
+        static DeviceStatus Placeholder(string message) => new("app", message, Online: false);
+        DeviceStatus above = new("d", "Keyboard", 80), off = new("m", "Mouse", 60, Online: false);
+        Assert.Equal("menu.nothing_to_show", Assert.Single(TrayApplication.DrawnRows(preferences, new(), [above], Placeholder)).Name);
+        Assert.Equal("menu.nothing_to_show", Assert.Single(TrayApplication.DrawnRows(preferences, new(), [off], Placeholder)).Name);
+        Assert.Equal("menu.nothing_to_show", Assert.Single(TrayApplication.DrawnRows(preferences, new(), [above, off], Placeholder)).Name);
+        Assert.Equal("menu.no_devices", Assert.Single(TrayApplication.DrawnRows(preferences, new(), [], Placeholder)).Name);
+        // The widget's idle text (TooltipFor(null)) uses the same choice over the tray's rows.
+        Assert.Equal("menu.nothing_to_show", TrayApplication.EmptyMessage([above]));
+        Assert.Equal("menu.no_devices", TrayApplication.EmptyMessage([]));
+        var text = new Localizer();
+        Assert.Equal("No devices to show right now", text.Translate("menu.nothing_to_show", "en"));
+        foreach (string language in text.Languages.Keys)
+            Assert.NotEqual(text.Translate("menu.no_devices", language), text.Translate("menu.nothing_to_show", language));
     }
 
     [Theory]

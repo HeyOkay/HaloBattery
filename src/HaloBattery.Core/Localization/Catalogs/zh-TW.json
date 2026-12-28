@@ -118,6 +118,7 @@
     "menu.none_shown": {
       "other": "\u6c92\u6709\u986f\u793a\u7684\u88dd\u7f6e\uff08\u5df2\u96b1\u85cf {count} \u500b\uff09"
     },
+    "menu.nothing_to_show": "\u76ee\u524d\u6c92\u6709\u8981\u986f\u793a\u7684\u88dd\u7f6e",
     "menu.preferences": "\u504f\u597d\u8a2d\u5b9a",
     "menu.refresh": "\u7acb\u5373\u66f4\u65b0",
     "menu.rename": "\u91cd\u65b0\u547d\u540d\u2026",

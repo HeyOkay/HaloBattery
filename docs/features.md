@@ -152,7 +152,9 @@ back, while the ring fades, slides and scales through native Composition animati
   level, charging state or reason. That is not always a confirmed disconnect, so a
   connected device can be hidden too. A device stays visible when its reader gives
   a reason for the missing level, such as a PlayStation controller in basic
-  Bluetooth mode. Hidden devices are still monitored and listed here.
+  Bluetooth mode. Hidden devices are still monitored and listed here. When these
+  two options leave no device to draw, the tray's app icon and the taskbar widget
+  say "No devices to show right now" instead of "No devices found".
   Controller logos include generic, Xbox, PlayStation and Nintendo Switch,
   with optional brand colors. These choices do not change the device type in
   the status file. The device summary always uses a basic outline glyph for the

@@ -121,6 +121,7 @@
       "one": "Nenhum dispositivo exibido ({count} oculto)",
       "other": "Nenhum dispositivo exibido ({count} ocultos)"
     },
+    "menu.nothing_to_show": "Nenhum dispositivo para mostrar no momento",
     "menu.preferences": "Prefer\u00eancias",
     "menu.refresh": "Atualizar agora",
     "menu.rename": "Renomear\u2026",

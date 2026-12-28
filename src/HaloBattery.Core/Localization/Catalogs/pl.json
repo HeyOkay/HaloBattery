@@ -127,6 +127,7 @@
       "one": "Nie pokazano \u017cadnego urz\u0105dzenia ({count} ukryte)",
       "other": "Nie pokazano \u017cadnych urz\u0105dze\u0144 ({count} ukrytych)"
     },
+    "menu.nothing_to_show": "Brak urz\u0105dze\u0144 do pokazania w tej chwili",
     "menu.preferences": "Preferencje",
     "menu.refresh": "Od\u015bwie\u017c teraz",
     "menu.rename": "Zmie\u0144 nazw\u0119\u2026",

@@ -118,6 +118,7 @@
     "menu.none_shown": {
       "other": "\u8868\u793a\u4e2d\u306e\u30c7\u30d0\u30a4\u30b9\u306a\u3057\uff08{count} \u53f0\u3092\u975e\u8868\u793a\uff09"
     },
+    "menu.nothing_to_show": "\u73fe\u5728\u8868\u793a\u3059\u308b\u30c7\u30d0\u30a4\u30b9\u306f\u3042\u308a\u307e\u305b\u3093",
     "menu.preferences": "\u8a2d\u5b9a",
     "menu.refresh": "\u4eca\u3059\u3050\u53d6\u5f97",
     "menu.rename": "\u540d\u524d\u3092\u5909\u66f4\u2026",

@@ -121,6 +121,7 @@
       "one": "No devices shown ({count} hidden)",
       "other": "No devices shown ({count} hidden)"
     },
+    "menu.nothing_to_show": "No devices to show right now",
     "menu.preferences": "Preferences",
     "menu.refresh": "Refresh now",
     "menu.rename": "Rename\u2026",

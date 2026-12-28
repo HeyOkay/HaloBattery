@@ -121,6 +121,7 @@
       "one": "Aucun p\u00e9riph\u00e9rique affich\u00e9 ({count} masqu\u00e9)",
       "other": "Aucun p\u00e9riph\u00e9rique affich\u00e9 ({count} masqu\u00e9s)"
     },
+    "menu.nothing_to_show": "Aucun appareil \u00e0 afficher pour le moment",
     "menu.preferences": "Pr\u00e9f\u00e9rences",
     "menu.refresh": "Actualiser maintenant",
     "menu.rename": "Renommer\u2026",

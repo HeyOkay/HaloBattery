@@ -121,6 +121,7 @@
       "one": "Keine Ger\u00e4te angezeigt ({count} ausgeblendet)",
       "other": "Keine Ger\u00e4te angezeigt ({count} ausgeblendet)"
     },
+    "menu.nothing_to_show": "Zurzeit keine Ger\u00e4te anzuzeigen",
     "menu.preferences": "Einstellungen",
     "menu.refresh": "Jetzt aktualisieren",
     "menu.rename": "Umbenennen\u2026",

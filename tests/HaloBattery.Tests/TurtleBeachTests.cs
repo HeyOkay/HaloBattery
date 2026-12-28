@@ -245,8 +245,8 @@ public sealed class TurtleBeachTests
         f.Clock.Milliseconds = stored + 301000 - 1860; var expired = Assert.Single(await p.PollAsync());
         Assert.Equal((TurtleBeachProvider.FamilyKey, (int?)null, true, false, false), (expired.Key, expired.Level, expired.Online, expired.Charging, expired.ChargingKnown));
         Assert.Empty(HaloBattery.Tray.Shell.TrayApplication.DrawnRows(hide, new(), [expired], placeholder: null));
-        Assert.Equal([placeholder], HaloBattery.Tray.Shell.TrayApplication.DrawnRows(hide, new(), [expired], () => placeholder));
-        var drawn = Assert.Single(HaloBattery.Tray.Shell.TrayApplication.DrawnRows(show, new(), [expired], () => placeholder)); Assert.Same(expired, drawn);
+        Assert.Equal([placeholder], HaloBattery.Tray.Shell.TrayApplication.DrawnRows(hide, new(), [expired], _ => placeholder));
+        var drawn = Assert.Single(HaloBattery.Tray.Shell.TrayApplication.DrawnRows(show, new(), [expired], _ => placeholder)); Assert.Same(expired, drawn);
         var icon = show.RenderOptions(drawn, 32, false, 0.5); Assert.Equal((false, 0d), (icon.Charging, icon.AnimationPhase));
         Assert.Equal("no link (off or asleep)", new HaloBattery.Core.Localization.Localizer().DeviceState(drawn)); f.Complete();
     }
