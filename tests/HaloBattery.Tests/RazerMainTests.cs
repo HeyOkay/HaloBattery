@@ -44,6 +44,20 @@ public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Empty(fixture.Writes);
         Assert.Equal(1, fixture.Opens);
     }
+    [Fact]
+    public async Task BarracudaEstimateIsTranslatedInOtherLanguages()
+    {
+        var fixture = new Fixture { Features = new([OldFrame("ff 0f 05 fe 12 04 1f 08 05 03 05 01 0e 40 32")]),
+            Entries = [Entry(0x0536, "link", "Hid Interface", 3, 0xffc0, 1), Entry(0x0536, "rx", "Hid Interface", 3, 0xff00, 1)] };
+        using var provider = new RazerProvider(fixture, fixture.Clock);
+        var battery = Assert.Single(await provider.PollAsync());
+        Assert.Equal("state.approx", battery.UiMessage);
+        Assert.Equal(27, Assert.Contains("level", battery.UiParams));
+        var text = new HaloBattery.Core.Localization.Localizer();
+        Assert.Equal("about 27%", text.DeviceState(battery));
+        Assert.Equal("etwa 27%", text.DeviceState(battery, language: "de"));
+        Assert.Equal("environ 27 %", text.DeviceState(battery, language: "fr"));
+    }
     // The 0536 receiver is read only with the observed pair on interface 3: FFC0:0001 next to exactly one
     // FF00:0001 (#882 review). A valid reply is queued, so an open would succeed and read a level, and the
     // OpenPath steps also count an attempt that fails.
