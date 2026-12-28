@@ -172,6 +172,17 @@ internal sealed class WidgetMotion
         EndPreview();
     }
 
+    // #955 review: the widget stops drawing while its auto-hide bar is parked,
+    // so it can't follow a device list that changes meanwhile. End the One
+    // Ring preview and collapse the strip at once (All keeps its full strip);
+    // the non-animated update also drops every arrival fade. The first frame
+    // after a reveal then draws the applied list.
+    internal void Rest(double now, int count, bool showAll)
+    {
+        EndPreview();
+        Update(now, false, false, false, false, count, showAll);
+    }
+
     private static bool Online(DeviceStatus[] devices, string key)
     {
         foreach (var device in devices)

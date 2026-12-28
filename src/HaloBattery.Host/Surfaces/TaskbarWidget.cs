@@ -19,11 +19,9 @@ internal sealed class TaskbarWidget : IDisposable
     private static readonly EventProc OnForeground = (_, _, _, _, _, _, _) => instance?.OnFocusChange();
     private static TaskbarWidget? instance;
     private readonly nint foregroundHook;
-    private readonly NativeAnimationClock stacking;
-    private double checkUntil;
     private readonly nint controller;
     private nint window, parent;
-    private readonly NativeAnimationClock clock;
+    private readonly WidgetClocks clocks;
     private readonly Action<Action> post;
     private bool measuring, measured;
     private double nextMeasure;
@@ -51,7 +49,7 @@ internal sealed class TaskbarWidget : IDisposable
     private int sizeDip, count, strip, hover = -1, pressed = -1;
     private WidgetHighlight[] highlights = [];
     private double nextSample;
-    private bool light, transparent, animate, visible, tracking, resting, dirty = true;
+    private bool light, transparent, animate, visible, tracking, dirty = true;
     private int? previewSlot;
     private bool? previewLight;
     private long frames;
@@ -68,8 +66,7 @@ internal sealed class TaskbarWidget : IDisposable
         this.iconFor = iconFor;
         this.click = click;
         this.saveOrder = saveOrder;
-        clock = new(post, () => Frame(Now));
-        stacking = new(post, CheckStack);
+        clocks = new(post, () => Frame(Now), StackChild, () => GetForegroundWindow() == parent, () => Now);
         var cls = NativeSurfaceCursor.WindowClass(ClassName, Procedure, 0);
         if (RegisterClassW(ref cls) == 0 && Marshal.GetLastWin32Error() != 1410) throw new Win32Exception();
         // A hidden controller keeps the refresh timer alive across Explorer restarts.
@@ -139,21 +136,16 @@ internal sealed class TaskbarWidget : IDisposable
         post(() =>
         {
             if (instance != this || !visible || window == controller || location is not { } bar) return;
-            checkUntil = Now + 200;
-            CheckStack();
-            if (stacking.IsActive) return;
-            stacking.Begin(NativeAnimationClock.RefreshRateAt(bar.Right, bar.Top).UsedHz);
-            stacking.ScheduleNext();
+            clocks.Focus(() => NativeAnimationClock.RefreshRateAt(bar.Right, bar.Top).UsedHz);
         });
     }
 
     // Follow Explorer during focus transitions without repainting the rings.
-    private void CheckStack()
+    private bool StackChild()
     {
         if (visible && window != controller && location is { } bar)
             bar.StackChild(window);
-        if (!visible || Now >= checkUntil && GetForegroundWindow() != parent)
-            stacking.Stop();
+        return visible;
     }
 
     private void Attach(WidgetTaskbar bar)
@@ -190,21 +182,25 @@ internal sealed class TaskbarWidget : IDisposable
             ? WidgetTaskbar.Plan(state, window != controller, visible, location == held)
             : WidgetPlan.Hide;
         bool revealed = state == WidgetBarState.Revealed;
-        resting = plan == WidgetPlan.Rest;
-        if (resting)
+        if (plan == WidgetPlan.Rest)
         {
             // #955 review: the bar is parked off screen. Keep the rendered
-            // child attached, but stop the charging pulse, hover and
-            // animation timers until the bar moves again.
+            // child attached, but stop the charging pulse, hover, the
+            // animation and stacking clocks until the bar moves again. A
+            // list applied above is never observed here, so end the arrival
+            // preview too: the first frame after the reveal draws `ordered`.
             CancelPress();
             tooltip.Clear();
             Track(false);
-            clock.Stop();
+            clocks.Rest();
+            motion.Rest(now, count, showAll);
+            devices = ordered;
             reorder = null;
-            if (hover >= 0) dirty = true;
             hover = -1;
+            dirty = true;
             return;
         }
+        bool restack = clocks.Wake();
         if (plan == WidgetPlan.Hide) located = null;
         if (located is not { } bar)
         {
@@ -215,7 +211,7 @@ internal sealed class TaskbarWidget : IDisposable
             Track(false);
             location = null;
             reorder = null;
-            clock.Stop();
+            clocks.Animation.Stop();
             motion.ResetArrivals();
             devices = ordered;
             motion.Update(now, false, false, false, false, count);
@@ -239,7 +235,11 @@ internal sealed class TaskbarWidget : IDisposable
             CancelPress();
             tooltip.Clear();
             Track(false);
-            clock.Stop();
+            clocks.Animation.Stop();
+            // #955 review: like a parked bar, this skips ObserveDevices for a
+            // list applied above; don't let an old preview outlive it.
+            motion.Rest(now, count, showAll);
+            devices = ordered;
             location = null;
             ShowWindow(window, 0);
             visible = false;
@@ -303,6 +303,9 @@ internal sealed class TaskbarWidget : IDisposable
             SetWindowPos(window, 0, 0, 0, 0, 0, 0x0057); // SHOWWINDOW, NOACTIVATE, preserve Z and bounds
             visible = true;
         }
+        // Resume the Explorer follow a parked bar cut short or skipped.
+        if (restack)
+            clocks.Focus(() => NativeAnimationClock.RefreshRateAt(bar.Right, bar.Top).UsedHz);
     }
 
     internal void SetPopup(WidgetPopup next)
@@ -323,7 +326,7 @@ internal sealed class TaskbarWidget : IDisposable
     {
         // Pointer and popup messages reach a resting child too; the next
         // refresh tick that sees the bar move draws again.
-        if (window == 0 || resting || location is not { } bar || surface is null) return;
+        if (window == 0 || clocks.Resting || location is not { } bar || surface is null) return;
         GetCursorPos(out var cursor);
         int x = bar.Right - 1 - cursor.X, y = cursor.Y - bar.Top;
         if (previewSlot is int slot)
@@ -395,13 +398,13 @@ internal sealed class TaskbarWidget : IDisposable
         }
         if (motion.Moving || fading || tooltip.Moving || reorder is { Moving: true })
         {
-            if (!clock.IsActive)
+            if (!clocks.Animation.IsActive)
             {
-                clock.Begin(NativeAnimationClock.RefreshRateAt(bar.Right, bar.Top).UsedHz);
-                clock.ScheduleNext();
+                clocks.Animation.Begin(NativeAnimationClock.RefreshRateAt(bar.Right, bar.Top).UsedHz);
+                clocks.Animation.ScheduleNext();
             }
         }
-        else clock.Stop();
+        else clocks.Animation.Stop();
         Track(pulse || !showAll && motion.Expanded || hover >= 0);
     }
 
@@ -656,8 +659,9 @@ internal sealed class TaskbarWidget : IDisposable
         ["Reordering"] = reorder is { Moving: true },
         ["VisualSlots"] = new JsonArray(Enumerable.Range(0, count).Select(i => (JsonNode?)JsonValue.Create(VisualSlot(i))).ToArray()),
         ["ChargeFrame"] = chargeFrame,
-        ["Progress"] = motion.Progress, ["Frames"] = frames, ["Resting"] = resting,
-        ["PulseTimer"] = tracking, ["AnimationClock"] = clock.IsActive, ["Sampled"] = surface is not null && free < surface.Width && surface.Sampled,
+        ["Progress"] = motion.Progress, ["Frames"] = frames, ["Resting"] = clocks.Resting,
+        ["PulseTimer"] = tracking, ["AnimationClock"] = clocks.Animation.IsActive,
+        ["StackingClock"] = clocks.Stacking, ["Sampled"] = surface is not null && free < surface.Width && surface.Sampled,
         ["Light"] = light, ["Transparent"] = transparent, ["Animations"] = animate,
         ["Keys"] = new JsonArray(devices.Select(d => (JsonNode?)JsonValue.Create(d.Key)).ToArray())
     };
@@ -668,8 +672,7 @@ internal sealed class TaskbarWidget : IDisposable
         CancelPress();
         if (foregroundHook != 0) UnhookWinEvent(foregroundHook);
         tooltip.Dispose();
-        stacking.Dispose();
-        clock.Dispose();
+        clocks.Dispose();
         if (window != 0 && window != controller) DestroyWindow(window);
         DestroyWindow(controller);
         surface?.Dispose();
