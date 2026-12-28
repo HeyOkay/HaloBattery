@@ -87,6 +87,41 @@ internal sealed class WidgetDrag(int source, int startX)
     }
 }
 
+// #955 review: `count` is the slot count of the last laid-out frame. While
+// the bar is parked or the widget is hidden, a poll still replaces the device
+// list, and `count` only follows on the next layout (the reveal). Slot reads
+// that can run in between (the QA snapshot, a click released into such a
+// refresh) go through here: a slot past a shorter list reads as empty, like
+// the idle slot of an empty list, instead of indexing past it.
+internal static class WidgetSlots
+{
+    internal static DeviceStatus? At(DeviceStatus[] devices, int slot, WidgetDrag? drag = null)
+    {
+        int source = drag?.SourceAt(slot) ?? slot;
+        return source >= 0 && source < devices.Length ? devices[source] : null;
+    }
+
+    // Per-slot opacity as Render samples it, for every laid-out slot.
+    internal static float[] Opacities(WidgetMotion motion, DeviceStatus[] devices, int count, WidgetDrag? drag = null)
+    {
+        var opacities = new float[count];
+        for (int slot = 0; slot < count; slot++)
+            opacities[slot] = motion.Sample(slot, At(devices, slot, drag)?.Key).Opacity;
+        return opacities;
+    }
+
+    // Where a slot's glyph is drawn while neighbours slide or a drag holds it.
+    internal static float Visual(int slot, DeviceStatus[] devices, int count, int pitch,
+        WidgetReorderMotion? reorder, WidgetDrag? drag)
+    {
+        if (reorder is not null && At(devices, slot, drag) is { } device)
+            return reorder.Position(device.Key);
+        if (drag is { Active: true } && slot == drag.Target)
+            return Math.Clamp(drag.Source + (float)drag.Offset / pitch, 0, count - 1);
+        return slot;
+    }
+}
+
 // A device may move when a poll changes charge order. The open card
 // follows its key, independently of the pointer's transient highlight.
 internal readonly record struct WidgetPopup(string? DayKey, bool MenuOpen)

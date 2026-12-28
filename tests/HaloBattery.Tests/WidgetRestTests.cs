@@ -96,6 +96,82 @@ public sealed class WidgetRestTests
         Assert.Equal(2, motion.VisibleSlots(2));
     }
 
+    // #955 review (QA snapshot): two devices laid out, the bar parks, one is
+    // removed. The parked branch applies the one-device list at once, but
+    // `count` stays 2 until the reveal lays the strip out again. The
+    // snapshot's per-slot opacities must report the two laid-out slots, the
+    // second one empty, instead of indexing past the shorter list.
+    [Fact]
+    public void ASnapshotWhileParkedAfterATwoToOneRemovalReportsTheLaidOutSlots()
+    {
+        DeviceStatus[] both = [Keys, Mouse], left = [Mouse];
+        var motion = new WidgetMotion();
+        motion.Update(0, true, true, false, false, 2); // hovered open
+        Assert.Equal([1f, 1f], WidgetSlots.Opacities(motion, both, 2));
+
+        motion.Rest(100, 2, false); // TaskbarWidget.Refresh, parked: count is still 2
+        Assert.Equal([1f, 0f], WidgetSlots.Opacities(motion, left, 2));
+        Assert.Same(Mouse, WidgetSlots.At(left, 0));
+        Assert.Null(WidgetSlots.At(left, 1));
+
+        // The reveal lays out one slot for the one device left.
+        motion.Update(200, false, false, false, true, 1);
+        Assert.Equal([1f], WidgetSlots.Opacities(motion, left, 1));
+    }
+
+    // All keeps its full strip through the rest, so the stale second slot is
+    // still reported drawn (the parked frame on screen); the list is not read
+    // past its end. An empty list keeps its one idle slot.
+    [Fact]
+    public void ASnapshotOfAParkedAllStripAfterARemovalOrOfAnEmptyListReadsNoMissingDevice()
+    {
+        var motion = new WidgetMotion();
+        motion.Update(0, false, false, false, true, 2, true);
+        motion.Rest(100, 2, true);
+        Assert.Equal([1f, 1f], WidgetSlots.Opacities(motion, [Keys], 2));
+        Assert.Equal([1f], WidgetSlots.Opacities(motion, [], 1));
+        Assert.Null(WidgetSlots.At([], 0));
+    }
+
+    // The intended path: each slot is sampled with the key of the device drawn
+    // there, so an arrival fade still shows, also at the slot a drag moved it to.
+    [Fact]
+    public void TheSnapshotStillReportsAnArrivalFadeAtTheSlotTheDeviceIsDrawnIn()
+    {
+        var motion = new WidgetMotion();
+        Assert.True(motion.ObserveDevices(0, [Mouse], [Mouse, Keys], 2, true, true));
+        motion.Update(30, false, false, false, true, 2, true);
+        var fading = WidgetSlots.Opacities(motion, [Mouse, Keys], 2);
+        Assert.Equal(1f, fading[0]);
+        Assert.InRange(fading[1], .01f, .99f);
+
+        var drag = new WidgetDrag(1, 0);
+        Assert.True(drag.Move(-40, 0, 4));
+        var dragged = WidgetSlots.Opacities(motion, [Mouse, Keys], 2, drag);
+        Assert.InRange(dragged[0], .01f, .99f);
+        Assert.Equal(1f, dragged[1]);
+    }
+
+    // The snapshot's VisualSlots read the same way: a reorder that saw two
+    // keys, then a one-device list with the old count. A drag maps a slot to
+    // its source the same way, and a source past the list reads as empty.
+    [Fact]
+    public void VisualSlotsAndDragSourcesPastAShorterListFallBackToTheSlot()
+    {
+        var reorder = new WidgetReorderMotion();
+        reorder.Update(0, [Keys, Mouse], 2, 40, null);
+        Assert.Equal(1f, WidgetSlots.Visual(1, [Keys, Mouse], 2, 40, reorder, null));
+        Assert.Equal(0f, WidgetSlots.Visual(0, [Keys], 2, 40, reorder, null));
+        Assert.Equal(1f, WidgetSlots.Visual(1, [Keys], 2, 40, reorder, null));
+
+        var drag = new WidgetDrag(0, 0);
+        Assert.True(drag.Move(20, 1, 4));
+        Assert.Same(Keys, WidgetSlots.At([Keys, Mouse], 1, drag));
+        Assert.Same(Mouse, WidgetSlots.At([Keys, Mouse], 0, drag));
+        Assert.Null(WidgetSlots.At([Keys], 0, drag));
+        Assert.Equal(.5f, WidgetSlots.Visual(1, [Keys, Mouse], 2, 40, null, drag));
+    }
+
     private sealed class OneShot(Action callback) : NativeAnimationClock.IOneShot
     {
         internal bool Disposed;
@@ -260,6 +336,24 @@ public sealed class WidgetRestTests
         Assert.Contains("[\"Resting\"] = clocks.Resting", source);
         Assert.Contains("[\"AnimationClock\"] = clocks.Animation.IsActive", source);
         Assert.Contains("[\"StackingClock\"] = clocks.Stacking", source);
+    }
+
+    // The slot reads that can run between a parked (or hidden) refresh and the
+    // next layout use the bounds-safe helpers tested above.
+    [Fact]
+    public void TheWidgetReadsSlotsThroughTheBoundsSafeHelpers()
+    {
+        string source = File.ReadAllText(Path.Combine(FindRoot(), "src", "HaloBattery.Host", "Surfaces", "TaskbarWidget.cs"))
+            .Replace("\r\n", "\n");
+        Assert.Contains("[\"Opacities\"] = new JsonArray(WidgetSlots.Opacities(motion, devices, count, drag)", source);
+        Assert.Contains("private DeviceStatus? DeviceAt(int slot) => WidgetSlots.At(devices, slot, drag);", source);
+        Assert.Contains("private float VisualSlot(int slot) => WidgetSlots.Visual(slot, devices, count, grid.Pitch, reorder, drag);", source);
+        Assert.Contains("DeviceAt(hover)?.Key != key", source);
+        Assert.DoesNotContain("devices[hover].Key", source);
+        Assert.DoesNotContain("devices[drag", source);
+        int narrow = source.IndexOf("if (bar.Right < layout.Pitch)", StringComparison.Ordinal);
+        Assert.True(narrow >= 0);
+        Assert.Contains("reorder = null;", source[narrow..source.IndexOf("return;", narrow, StringComparison.Ordinal)]);
     }
 
     private static string FindRoot()

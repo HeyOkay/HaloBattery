@@ -237,9 +237,11 @@ internal sealed class TaskbarWidget : IDisposable
             Track(false);
             clocks.Animation.Stop();
             // #955 review: like a parked bar, this skips ObserveDevices for a
-            // list applied above; don't let an old preview outlive it.
+            // list applied above; don't let an old preview outlive it, nor a
+            // reorder that never saw the new keys.
             motion.Rest(now, count, showAll);
             devices = ordered;
+            reorder = null;
             location = null;
             ShowWindow(window, 0);
             visible = false;
@@ -468,17 +470,9 @@ internal sealed class TaskbarWidget : IDisposable
         frames++;
     }
 
-    private DeviceStatus? DeviceAt(int slot) =>
-        devices.Length == 0 ? null : devices[drag?.SourceAt(slot) ?? slot];
+    private DeviceStatus? DeviceAt(int slot) => WidgetSlots.At(devices, slot, drag);
 
-    private float VisualSlot(int slot)
-    {
-        if (reorder is not null && devices.Length != 0)
-            return reorder.Position(devices[drag?.SourceAt(slot) ?? slot].Key);
-        if (drag is { Active: true } && slot == drag.Target)
-            return Math.Clamp(drag.Source + (float)drag.Offset / grid.Pitch, 0, count - 1);
-        return slot;
-    }
+    private float VisualSlot(int slot) => WidgetSlots.Visual(slot, devices, count, grid.Pitch, reorder, drag);
 
     // The popup thread only reads the published HWND and active strip width.
     // The transparent sampling margin belongs to Explorer.
@@ -606,7 +600,7 @@ internal sealed class TaskbarWidget : IDisposable
         if (instance != this) return;
         Refresh();
         if (!activate || hover < 0 || hover >= count ||
-            (devices.Length == 0 ? key is not null : devices[hover].Key != key))
+            (devices.Length == 0 ? key is not null : DeviceAt(hover)?.Key != key))
         {
             clicks.Reset();
             return;
@@ -654,7 +648,9 @@ internal sealed class TaskbarWidget : IDisposable
         ["Tooltip"] = tooltip.Text, ["TooltipHwnd"] = tooltip.Handle.ToInt64(), ["TooltipAlpha"] = tooltip.Opacity,
         ["Animation"] = motion.Animation.ToString(), ["ShowAll"] = showAll,
         ["Dragging"] = drag is { Active: true }, ["DragTarget"] = drag?.Target ?? -1,
-        ["Opacities"] = new JsonArray(Enumerable.Range(0, count).Select(i => (JsonNode?)JsonValue.Create(motion.Sample(i, DeviceAt(i)?.Key).Opacity)).ToArray()),
+        // #955 review: Count and the per-slot arrays describe the last laid-out
+        // frame; while the bar is parked the list can already be shorter.
+        ["Opacities"] = new JsonArray(WidgetSlots.Opacities(motion, devices, count, drag).Select(o => (JsonNode?)JsonValue.Create(o)).ToArray()),
         ["HighlightFills"] = new JsonArray(highlights.Select(h => (JsonNode?)JsonValue.Create(h.Fill)).ToArray()),
         ["Reordering"] = reorder is { Moving: true },
         ["VisualSlots"] = new JsonArray(Enumerable.Range(0, count).Select(i => (JsonNode?)JsonValue.Create(VisualSlot(i))).ToArray()),
