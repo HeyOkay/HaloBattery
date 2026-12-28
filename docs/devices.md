@@ -467,6 +467,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [I-CHIP receiver keyboards (Yunzii B87, MageGee Light87)](protocols.md#i-chip-keyboard-receiver) | 2.4 GHz receiver | Not reported | Unverified | The receiver repeats the level from the last reconnect. |
 | [iLovBee B75 (shared receiver)](protocols.md#vgn-and-ilovbee-keyboard-receivers) | 2.4 GHz receiver | Reported | Unverified | Shown under a generic name; other brands use the same receiver. |
 | [IO Custom 68](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [iRocks K107R](protocols.md#vgn-and-ilovbee-keyboard-receivers) | 2.4 GHz receiver; Bluetooth | Reported | Verified | Shown under a generic name on its receiver; Bluetooth charging depends on Windows. |
 | [JZM5](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Keychron K5 Max](protocols.md#keychron-additions) | Receiver or USB | Reported | Unverified |  |
 | [Keychron Q6 Ultra 8K](protocols.md#keychron-additions) | Receiver or USB | Reported | Unverified |  |
