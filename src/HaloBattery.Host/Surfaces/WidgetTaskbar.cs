@@ -3,10 +3,21 @@ using static HaloBattery.Host.Surfaces.NativeSurfaceInterop;
 
 namespace HaloBattery.Host.Surfaces;
 
+// Where an auto-hide taskbar stands: fully in view, moving, or parked past
+// the screen edge with only its activation strip showing.
+internal enum WidgetBarState { Revealed, Sliding, Retracted }
+
+// Hide: no widget. Rest: keep the rendered child attached, run no frames,
+// hover or timers. Draw: the normal frame loop.
+internal enum WidgetPlan { Hide, Rest, Draw }
+
 internal readonly record struct WidgetTaskbar(nint Shell, int Right, int Top, int Height, uint Dpi)
 {
-    internal static WidgetTaskbar? Locate()
+    // While an auto-hide bar is retracted or sliding, the result still names
+    // where the bar stands when revealed.
+    internal static WidgetTaskbar? Locate(out WidgetBarState state)
     {
+        state = WidgetBarState.Retracted;
         nint shell = FindWindowW("Shell_TrayWnd", null);
         if (shell == 0 || !IsWindowVisible(shell) || ReadDwmInt(shell, 14) > 0) return null;
         nint tray = FindWindowExW(shell, 0, "TrayNotifyWnd", null);
@@ -16,27 +27,78 @@ internal readonly record struct WidgetTaskbar(nint Shell, int Right, int Top, in
         var monitor = new MONITORINFO { Size = (uint)Marshal.SizeOf<MONITORINFO>() };
         if (!GetMonitorInfoW(MonitorFromPoint(default, 1), ref monitor)) return null;
         var screen = monitor.Monitor;
-        // A retracted or sliding auto-hide bar leaves a narrow activation strip.
-        if (bar.Height is < 12 or > 512 || bar.Width <= bar.Height ||
-            bar.Top < screen.Top || bar.Bottom > screen.Bottom ||
-            notify.Left <= screen.Left || notify.Left >= screen.Right ||
-            notify.Top >= bar.Bottom || notify.Bottom <= bar.Top) return null;
+        if (Shift(bar, notify, screen) is not int shift) return null;
 
         var foreground = GetForegroundWindow();
         if (foreground != 0 && foreground != shell && IsWindowVisible(foreground))
         {
             var frame = ReadDwmRect(foreground, 9) ?? Bounds(foreground);
-            if (Covers(frame, screen) && !Desktop(foreground)) return null;
+            long style = GetWindowLongPtrW(foreground, -16); // GWL_STYLE
+            if (FullScreen(frame, screen, monitor.Work, IsZoomed(foreground), style) && !Desktop(foreground)) return null;
         }
+        state = Position(shift, bar.Height);
         // TrayNotifyWnd is Explorer's native proxy for the XAML notification
         // area. Its first button is the overflow chevron when one is present.
         // Leave one physical pixel for fractional-DPI rounding of the proxy.
-        return new(shell, notify.Left - 1, bar.Top, bar.Height, DpiAt(notify.Left, bar.Top));
+        int top = bar.Top - shift;
+        return new(shell, notify.Left - 1, top, bar.Height, DpiAt(notify.Left, top));
+    }
+
+    // #826: a retracted auto-hide bar leaves only a narrow activation strip on
+    // the screen, and it slides back in when revealed. Returns how far the bar
+    // stands past the screen edge (0 when fully in view, positive below the
+    // bottom edge, negative above the top edge), or null when it is no taskbar
+    // in reach of the primary screen.
+    internal static int? Shift(RECT bar, RECT notify, RECT screen)
+    {
+        if (bar.Height is < 12 or > 512 || bar.Width <= bar.Height || bar.Height >= screen.Height ||
+            notify.Left <= screen.Left || notify.Left >= screen.Right ||
+            notify.Top >= bar.Bottom || notify.Bottom <= bar.Top) return null;
+        int shift = bar.Bottom > screen.Bottom ? bar.Bottom - screen.Bottom
+            : bar.Top < screen.Top ? bar.Top - screen.Top : 0;
+        return Math.Abs(shift) <= bar.Height ? shift : null;
     }
 
     internal static bool Covers(RECT frame, RECT screen) =>
         frame.Left <= screen.Left && frame.Top <= screen.Top &&
         frame.Right >= screen.Right && frame.Bottom >= screen.Bottom;
+
+    // WS_CAPTION (WS_BORDER | WS_DLGFRAME).
+    internal const long WindowCaption = 0x00C00000;
+
+    // #826: with an auto-hide taskbar the work area is the whole monitor, so a
+    // maximized window's frame covers the monitor just like a full-screen one,
+    // and Windows still reveals the bar over it. Only that case is exempt: the
+    // work area is the whole monitor (no taskbar space reserved), and the window
+    // is maximized and keeps its caption. Ordinary windows keep WS_CAPTION when
+    // maximized, custom-drawn title bars included; full-screen modes and
+    // borderless games drop it, so a zoomed borderless window that covers the
+    // monitor still hides the widget. With taskbar space reserved, a maximized
+    // window stops at the work area and never covers the monitor; one that does
+    // anyway is full screen, zoomed or not.
+    internal static bool FullScreen(RECT frame, RECT screen, RECT work, bool zoomed, long style) =>
+        Covers(frame, screen) &&
+        !(zoomed && (style & WindowCaption) == WindowCaption && Covers(work, screen));
+
+    // A retracted bar leaves only its activation strip on the screen (2 px at
+    // 100 %); anything thinner than an eighth of the bar counts as parked.
+    internal static WidgetBarState Position(int shift, int height) =>
+        shift == 0 ? WidgetBarState.Revealed
+        : height - Math.Abs(shift) <= Math.Max(2, height / 8) ? WidgetBarState.Retracted
+        : WidgetBarState.Sliding;
+
+    // #826: an already shown child widget stays attached through a retract and
+    // slide: it moves with Explorer's window. The first appearance, and the
+    // top-level fallback window, which does not move with the bar, wait for a
+    // revealed bar. While the bar is parked off screen the child rests: no
+    // frames, charging pulse, hover tracking or animation timers, so a hidden
+    // bar costs no more than the old hidden widget did, and the first tick of
+    // a slide resumes drawing on the same child.
+    internal static WidgetPlan Plan(WidgetBarState state, bool child, bool shown, bool sameBar) =>
+        state == WidgetBarState.Revealed ? WidgetPlan.Draw
+        : !(child && shown && sameBar) ? WidgetPlan.Hide
+        : state == WidgetBarState.Retracted ? WidgetPlan.Rest
+        : WidgetPlan.Draw;
 
     internal bool IsTrayTip(RECT bounds)
     {
@@ -169,5 +231,6 @@ internal readonly record struct WidgetTaskbar(nint Shell, int Right, int Top, in
     [DllImport("user32", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern nint FindWindowExW(nint parent, nint after, string? cls, string? name);
     [DllImport("user32")] private static extern bool IsWindowVisible(nint hwnd);
+    [DllImport("user32")] private static extern bool IsZoomed(nint hwnd);
     [DllImport("user32", ExactSpelling = true)] private static extern unsafe int GetClassNameW(nint hwnd, char* buffer, int length);
 }

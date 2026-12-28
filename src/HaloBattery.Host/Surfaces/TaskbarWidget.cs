@@ -19,11 +19,9 @@ internal sealed class TaskbarWidget : IDisposable
     private static readonly EventProc OnForeground = (_, _, _, _, _, _, _) => instance?.OnFocusChange();
     private static TaskbarWidget? instance;
     private readonly nint foregroundHook;
-    private readonly NativeAnimationClock stacking;
-    private double checkUntil;
     private readonly nint controller;
     private nint window, parent;
-    private readonly NativeAnimationClock clock;
+    private readonly WidgetClocks clocks;
     private readonly Action<Action> post;
     private bool measuring, measured;
     private double nextMeasure;
@@ -68,8 +66,7 @@ internal sealed class TaskbarWidget : IDisposable
         this.iconFor = iconFor;
         this.click = click;
         this.saveOrder = saveOrder;
-        clock = new(post, () => Frame(Now));
-        stacking = new(post, CheckStack);
+        clocks = new(post, () => Frame(Now), StackChild, () => GetForegroundWindow() == parent, () => Now);
         var cls = NativeSurfaceCursor.WindowClass(ClassName, Procedure, 0);
         if (RegisterClassW(ref cls) == 0 && Marshal.GetLastWin32Error() != 1410) throw new Win32Exception();
         // A hidden controller keeps the refresh timer alive across Explorer restarts.
@@ -139,21 +136,16 @@ internal sealed class TaskbarWidget : IDisposable
         post(() =>
         {
             if (instance != this || !visible || window == controller || location is not { } bar) return;
-            checkUntil = Now + 200;
-            CheckStack();
-            if (stacking.IsActive) return;
-            stacking.Begin(NativeAnimationClock.RefreshRateAt(bar.Right, bar.Top).UsedHz);
-            stacking.ScheduleNext();
+            clocks.Focus(() => NativeAnimationClock.RefreshRateAt(bar.Right, bar.Top).UsedHz);
         });
     }
 
     // Follow Explorer during focus transitions without repainting the rings.
-    private void CheckStack()
+    private bool StackChild()
     {
         if (visible && window != controller && location is { } bar)
             bar.StackChild(window);
-        if (!visible || Now >= checkUntil && GetForegroundWindow() != parent)
-            stacking.Stop();
+        return visible;
     }
 
     private void Attach(WidgetTaskbar bar)
@@ -185,7 +177,32 @@ internal sealed class TaskbarWidget : IDisposable
             dirty = true;
         }
         double now = Now;
-        if (WidgetTaskbar.Locate() is not { } bar)
+        var located = WidgetTaskbar.Locate(out var state);
+        var plan = located is { } held
+            ? WidgetTaskbar.Plan(state, window != controller, visible, location == held)
+            : WidgetPlan.Hide;
+        bool revealed = state == WidgetBarState.Revealed;
+        if (plan == WidgetPlan.Rest)
+        {
+            // #955 review: the bar is parked off screen. Keep the rendered
+            // child attached, but stop the charging pulse, hover, the
+            // animation and stacking clocks until the bar moves again. A
+            // list applied above is never observed here, so end the arrival
+            // preview too: the first frame after the reveal draws `ordered`.
+            CancelPress();
+            tooltip.Clear();
+            Track(false);
+            clocks.Rest();
+            motion.Rest(now, count, showAll);
+            devices = ordered;
+            reorder = null;
+            hover = -1;
+            dirty = true;
+            return;
+        }
+        bool restack = clocks.Wake();
+        if (plan == WidgetPlan.Hide) located = null;
+        if (located is not { } bar)
         {
             CancelPress();
             tooltip.Clear();
@@ -194,7 +211,7 @@ internal sealed class TaskbarWidget : IDisposable
             Track(false);
             location = null;
             reorder = null;
-            clock.Stop();
+            clocks.Animation.Stop();
             motion.ResetArrivals();
             devices = ordered;
             motion.Update(now, false, false, false, false, count);
@@ -210,14 +227,21 @@ internal sealed class TaskbarWidget : IDisposable
             buttonsRight = null;
             nextMeasure = 0;
         }
-        MeasureButtons(bar, now);
+        // Explorer's buttons and backdrop are only read on a fully revealed bar.
+        if (revealed) MeasureButtons(bar, now);
         var layout = WidgetLayout.Measure(sizeDip, bar.Dpi, bar.Height);
         if (bar.Right < layout.Pitch)
         {
             CancelPress();
             tooltip.Clear();
             Track(false);
-            clock.Stop();
+            clocks.Animation.Stop();
+            // #955 review: like a parked bar, this skips ObserveDevices for a
+            // list applied above; don't let an old preview outlive it, nor a
+            // reorder that never saw the new keys.
+            motion.Rest(now, count, showAll);
+            devices = ordered;
+            reorder = null;
             location = null;
             ShowWindow(window, 0);
             visible = false;
@@ -243,7 +267,7 @@ internal sealed class TaskbarWidget : IDisposable
             dirty = true;
             nextSample = 0;
         }
-        if (now >= nextSample)
+        if (revealed && now >= nextSample)
         {
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
                 @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
@@ -281,6 +305,9 @@ internal sealed class TaskbarWidget : IDisposable
             SetWindowPos(window, 0, 0, 0, 0, 0, 0x0057); // SHOWWINDOW, NOACTIVATE, preserve Z and bounds
             visible = true;
         }
+        // Resume the Explorer follow a parked bar cut short or skipped.
+        if (restack)
+            clocks.Focus(() => NativeAnimationClock.RefreshRateAt(bar.Right, bar.Top).UsedHz);
     }
 
     internal void SetPopup(WidgetPopup next)
@@ -299,7 +326,9 @@ internal sealed class TaskbarWidget : IDisposable
 
     private void Frame(double now)
     {
-        if (window == 0 || location is not { } bar || surface is null) return;
+        // Pointer and popup messages reach a resting child too; the next
+        // refresh tick that sees the bar move draws again.
+        if (window == 0 || clocks.Resting || location is not { } bar || surface is null) return;
         GetCursorPos(out var cursor);
         int x = bar.Right - 1 - cursor.X, y = cursor.Y - bar.Top;
         if (previewSlot is int slot)
@@ -371,13 +400,13 @@ internal sealed class TaskbarWidget : IDisposable
         }
         if (motion.Moving || fading || tooltip.Moving || reorder is { Moving: true })
         {
-            if (!clock.IsActive)
+            if (!clocks.Animation.IsActive)
             {
-                clock.Begin(NativeAnimationClock.RefreshRateAt(bar.Right, bar.Top).UsedHz);
-                clock.ScheduleNext();
+                clocks.Animation.Begin(NativeAnimationClock.RefreshRateAt(bar.Right, bar.Top).UsedHz);
+                clocks.Animation.ScheduleNext();
             }
         }
-        else clock.Stop();
+        else clocks.Animation.Stop();
         Track(pulse || !showAll && motion.Expanded || hover >= 0);
     }
 
@@ -430,22 +459,20 @@ internal sealed class TaskbarWidget : IDisposable
                 icon, Math.Max(0, chargeFrame) / (double)IconRenderer.ChargingFrames);
         }
         var origin = new POINT(bar.Right - width, bar.Top);
-        if (window != controller) MapWindowPoints(0, bar.Shell, ref origin, 1);
+        // The child's place inside the taskbar is fixed; map from the bar's
+        // actual top, which differs from bar.Top while an auto-hide bar slides.
+        if (window != controller)
+        {
+            origin.Y = Bounds(bar.Shell).Top;
+            MapWindowPoints(0, bar.Shell, ref origin, 1);
+        }
         target.Present(window, origin.X, origin.Y, width);
         frames++;
     }
 
-    private DeviceStatus? DeviceAt(int slot) =>
-        devices.Length == 0 ? null : devices[drag?.SourceAt(slot) ?? slot];
+    private DeviceStatus? DeviceAt(int slot) => WidgetSlots.At(devices, slot, drag);
 
-    private float VisualSlot(int slot)
-    {
-        if (reorder is not null && devices.Length != 0)
-            return reorder.Position(devices[drag?.SourceAt(slot) ?? slot].Key);
-        if (drag is { Active: true } && slot == drag.Target)
-            return Math.Clamp(drag.Source + (float)drag.Offset / grid.Pitch, 0, count - 1);
-        return slot;
-    }
+    private float VisualSlot(int slot) => WidgetSlots.Visual(slot, devices, count, grid.Pitch, reorder, drag);
 
     // The popup thread only reads the published HWND and active strip width.
     // The transparent sampling margin belongs to Explorer.
@@ -573,7 +600,7 @@ internal sealed class TaskbarWidget : IDisposable
         if (instance != this) return;
         Refresh();
         if (!activate || hover < 0 || hover >= count ||
-            (devices.Length == 0 ? key is not null : devices[hover].Key != key))
+            (devices.Length == 0 ? key is not null : DeviceAt(hover)?.Key != key))
         {
             clicks.Reset();
             return;
@@ -621,12 +648,16 @@ internal sealed class TaskbarWidget : IDisposable
         ["Tooltip"] = tooltip.Text, ["TooltipHwnd"] = tooltip.Handle.ToInt64(), ["TooltipAlpha"] = tooltip.Opacity,
         ["Animation"] = motion.Animation.ToString(), ["ShowAll"] = showAll,
         ["Dragging"] = drag is { Active: true }, ["DragTarget"] = drag?.Target ?? -1,
-        ["Opacities"] = new JsonArray(Enumerable.Range(0, count).Select(i => (JsonNode?)JsonValue.Create(motion.Sample(i, DeviceAt(i)?.Key).Opacity)).ToArray()),
+        // #955 review: Count and the per-slot arrays describe the last laid-out
+        // frame; while the bar is parked the list can already be shorter.
+        ["Opacities"] = new JsonArray(WidgetSlots.Opacities(motion, devices, count, drag).Select(o => (JsonNode?)JsonValue.Create(o)).ToArray()),
         ["HighlightFills"] = new JsonArray(highlights.Select(h => (JsonNode?)JsonValue.Create(h.Fill)).ToArray()),
         ["Reordering"] = reorder is { Moving: true },
         ["VisualSlots"] = new JsonArray(Enumerable.Range(0, count).Select(i => (JsonNode?)JsonValue.Create(VisualSlot(i))).ToArray()),
         ["ChargeFrame"] = chargeFrame,
-        ["Progress"] = motion.Progress, ["Frames"] = frames, ["Sampled"] = surface is not null && free < surface.Width && surface.Sampled,
+        ["Progress"] = motion.Progress, ["Frames"] = frames, ["Resting"] = clocks.Resting,
+        ["PulseTimer"] = tracking, ["AnimationClock"] = clocks.Animation.IsActive,
+        ["StackingClock"] = clocks.Stacking, ["Sampled"] = surface is not null && free < surface.Width && surface.Sampled,
         ["Light"] = light, ["Transparent"] = transparent, ["Animations"] = animate,
         ["Keys"] = new JsonArray(devices.Select(d => (JsonNode?)JsonValue.Create(d.Key)).ToArray())
     };
@@ -637,8 +668,7 @@ internal sealed class TaskbarWidget : IDisposable
         CancelPress();
         if (foregroundHook != 0) UnhookWinEvent(foregroundHook);
         tooltip.Dispose();
-        stacking.Dispose();
-        clock.Dispose();
+        clocks.Dispose();
         if (window != 0 && window != controller) DestroyWindow(window);
         DestroyWindow(controller);
         surface?.Dispose();

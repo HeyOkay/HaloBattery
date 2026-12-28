@@ -50,6 +50,10 @@ windows are on top over any part of those strips (so another window's content is
 to downscaled screen samples when the wallpaper cannot be read. These samples
 are processed locally in memory and are not uploaded.
 
+The taskbar widget checks the foreground window's size, whether it is maximized
+and whether it has a title bar, so it can step aside for full-screen apps and
+games. Nothing about that window is stored.
+
 With **Ring colour → Windows accent colour** the tray reads the Windows accent
 colour (Personalisation → Colours), only while that choice is selected and again
 when Windows announces a settings change. It is used to draw the ring and is
