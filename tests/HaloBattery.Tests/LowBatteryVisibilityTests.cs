@@ -104,6 +104,29 @@ public sealed class LowBatteryVisibilityTests
         Assert.False(preferences.IconShown(new("d", "Keyboard", null, Online: false)));
     }
 
+    // #903 review: the rule is wired through Draw's own row choice (TrayApplication.DrawnRows), which gives the tray
+    // icons (with the placeholder) and the widget list (no placeholder), with and without #923's "Hide disconnected".
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DrawShowsALowOnlyDeviceOnlyAtItsLevel(bool hideDisconnected)
+    {
+        var config = LowOnly();
+        config["low"] = 20;
+        config["hide_disconnected"] = hideDisconnected;
+        var preferences = new TrayPreferences(config);
+        DeviceStatus above = new("d", "Keyboard", 21), at = new("d", "Keyboard", 20), mouse = new("m", "Mouse", 80),
+            placeholder = new("app", "No devices found", Online: false);
+        Assert.Equal([placeholder], TrayApplication.DrawnRows(preferences, [above], () => placeholder));
+        Assert.Empty(TrayApplication.DrawnRows(preferences, [above], placeholder: null));
+        Assert.Equal([mouse], TrayApplication.DrawnRows(preferences, [above, mouse], () => placeholder));
+        Assert.Equal([at], TrayApplication.DrawnRows(preferences, [at], () => placeholder));
+        Assert.Equal([at, mouse], TrayApplication.DrawnRows(preferences, [at, mouse], placeholder: null));
+        // A kept disconnected device that ran out: the low-only rule keeps it, "Hide disconnected" still drops it.
+        DeviceStatus ranOut = new("d", "Keyboard", 3, Online: false);
+        Assert.Equal(hideDisconnected ? [] : [ranOut], TrayApplication.DrawnRows(preferences, [ranOut], placeholder: null));
+    }
+
     [Fact]
     public void TheEditorStoresTrueAndRemovesTheEntryWhenTurnedOff()
     {
