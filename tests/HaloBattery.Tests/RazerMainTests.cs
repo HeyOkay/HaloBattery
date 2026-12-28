@@ -206,8 +206,12 @@ public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData(0x057d)]
     public async Task OtherProtocolsAndHeldPidNeverOpenAnyCollection(int pid)
     {
-        var fixture = new Fixture { Entries = [Entry((ushort)pid, product: "Razer Blackshark Wireless", page: 0xff00, usage: 1, vendor: 0x1532)] };
+        // The fixture fails OpenPath while no reply is queued, and Opens counts only opens that succeed, so the case
+        // passed even with a skip removed (#882 review: 0535). Queue a valid reply and check the OpenPath steps too.
+        var fixture = new Fixture { Features = new([OldFrame("ff 0f 05 fe 12 04 1f 08 05 03 05 01 0e 40 32")]),
+            Entries = [Entry((ushort)pid, product: "Razer Blackshark Wireless", page: 0xff00, usage: 1, vendor: 0x1532)] };
         using var provider = new RazerProvider(fixture, fixture.Clock); Assert.Empty(await provider.PollAsync()); Assert.Equal(0, fixture.Opens); Assert.Empty(fixture.Writes);
+        Assert.DoesNotContain(fixture.Steps, step => step.Operation == HidReplayOperation.OpenPath);
     }
     [Fact]
     public async Task EnumerationFailureDoesNotAccessHidAndRetainsDiagnostics()
