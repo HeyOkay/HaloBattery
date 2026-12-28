@@ -1425,14 +1425,23 @@ cable undecided: it is not shown yet, and the dongle shows its own reading. A do
 means another mouse is on the dongle, and the cable keeps its own "ATK X1 Ultra Max 2.0" icon. With two
 `12FF` cables or two `11FE` dongles plugged in, no cable takes the icon. A cable on the dongle's icon
 loses it for good when the dongle answers again, leaves or comes back at another path, or a second
-cable or dongle appears; the reading the icon kept from that cable is then dropped. A cable already
+cable or dongle appears; the reading the icon kept from that cable is then dropped. That end and the
+drop are decided before a cable's control collection is picked, so they also happen in a poll that
+reads no cable (two `12FF` cables with valid 17-byte controls, where none is asked). A cable already
 plugged in when Halo starts, or plugged in after the dongle had been quiet for two polls, keeps its own
 icon. The rule is checked every poll, over every enumerated cable and dongle path, and a decision is
 final while that cable stays plugged in. The fold is display only: Halo emits no key alias for it, so
 a `12FF` row's saved name, icon, alert levels and history are never moved to the dongle. On the
 dongle's icon the cable's reading carries the dongle's name and the cable's charging flag, and a quiet
 dongle doesn't grey it. A cable that answers nothing leaves the dongle as before. A new cable next to
-the dongle is evidence, not proof, that it is the same mouse. The cable gets no `SET_REPORT` fallback:
+the dongle is evidence, not proof, that it is the same mouse, so its reading is never recorded as the
+dongle's measurement either (second review on #933): on the dongle's icon it is a held reading, drawn
+like a live one but never counted as fresh (the same rule as the other readers' paused rows). Halo's
+battery history and day history take no sample from it, and no low, critical, full or charging alert
+fires from it under the dongle's key. If the cable turns out to be another mouse, a later split leaves
+none of its readings under the dongle. The cost: while the dongle's own mouse shows there on its
+cable, its history gets no samples, no "fully charged" alert comes, and the tooltip shows the level
+without the word "charging" (the icon still shows charging). The cable gets no `SET_REPORT` fallback:
 only the `373B:1278` dongle family (#571) and the LEVIATAN+ pair were measured needing or taking it,
 OpenMouse measured the normal write on the ATK `1017` and `1115` cables, and this mouse's dongle
 answers the normal write. **Confirmed on hardware** by the #544 owner with test build 3 (`0fd2de5b`,
@@ -1441,8 +1450,9 @@ Halo showed 50 %, the same as ATK HUB; with the PC cable in, the same icon kept 
 charging at once (70 %); after unplugging it went back to the dongle, 60 %, not charging. The 50 / 70
 / 60 % steps are the mouse's own readings (its level follows its battery voltage, which rises while it
 charges, as in the wall-charger file above). The confirmation has no raw reply bytes for the cable.
-Test build 3 still showed the cable on the dongle's icon whenever an `11FE` dongle was enumerated; the
-handoff rule above came with the review and has not been run on hardware. The owner's sequence fits
+Test build 3 still showed the cable on the dongle's icon whenever an `11FE` dongle was enumerated, as a
+normal live reading; the handoff rule and the held reading above came with the reviews and have not
+been run on hardware. The owner's sequence fits
 it (the dongle went quiet a few seconds after the cable went in), but the poll right after plugging in
 may show the dongle's own answer before the cable's reading, and if the dongle answered more than 20 s
 after the cable's first poll, or Halo was started with the mouse already on its cable, the cable shows
