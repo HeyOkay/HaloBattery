@@ -397,6 +397,68 @@ public sealed class UpdateParityTests : IDisposable
         await TestInstaller(helperAlive:(_,_)=>false).CleanupCompletedAsync(fixture.Context,CancellationToken.None);
         Assert.True(File.Exists(fixture.Journal));Assert.Equal("old",File.ReadAllText(fixture.Backup));Assert.Equal("new",File.ReadAllText(fixture.Staged));
     }
+    // #957 review: recovery's cancel request checks the exact marker path for a reparse point before writing, like the
+    // updater's other paths. A real junction stands in for a planted link (file symlinks need a privilege the
+    // test runner may not hold); writing through it would fail anyway, so the seam is checked for the guard's own refusal.
+    private async Task<string> JunctionAsync(string link,string target)
+    {
+        var start=new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"cmd.exe"))
+            {UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+        foreach(string argument in new[]{"/d","/c","mklink","/J",link,target})start.ArgumentList.Add(argument);
+        using var command=System.Diagnostics.Process.Start(start)!;
+        string output=await command.StandardOutput.ReadToEndAsync(),error=await command.StandardError.ReadToEndAsync();
+        await command.WaitForExitAsync();
+        Assert.True(command.ExitCode==0,output+error);Assert.True((File.GetAttributes(link)&FileAttributes.ReparsePoint)!=0);return link;
+    }
+    [Fact]
+    public async Task RecoveryCancelRequestRefusesAMarkerThatIsAReparsePointAndWritesAPlainOne()
+    {
+        string attempt=Path.Combine(root,"stage","attempt-x"),elsewhere=Path.Combine(root,"elsewhere");Directory.CreateDirectory(attempt);Directory.CreateDirectory(elsewhere);
+        WindowsUpdateInstaller.RequestCancel(attempt,TransactionId);
+        Assert.Equal(TransactionId,File.ReadAllText(Path.Combine(attempt,"runner.cancel")));
+        File.Delete(Path.Combine(attempt,"runner.cancel"));
+        string link=await JunctionAsync(Path.Combine(attempt,"runner.cancel"),elsewhere);
+        try
+        {
+            var refused=Assert.Throws<InvalidDataException>(()=>WindowsUpdateInstaller.RequestCancel(attempt,TransactionId));
+            Assert.Equal("Update path traverses a reparse point.",refused.Message);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(elsewhere));
+        }
+        finally { Directory.Delete(link,false); }
+    }
+    [Fact]
+    public async Task PendingTransactionWhoseCancelMarkerIsAJunctionKeepsItsJournalUntilThePathIsPlain()
+    {
+        var fixture=RecoveryFixture("pending");string attempt=Attempt(fixture.Staged),elsewhere=Path.Combine(root,"elsewhere");Directory.CreateDirectory(elsewhere);int commits=0;
+        WindowsUpdateInstaller.WriteHelperIdentity(attempt,TransactionId,4242,1); // A stopped helper: only the marker holds recovery back.
+        var installer=TestInstaller((_,_)=>{commits++;return Task.FromResult(true);},helperAlive:(_,_)=>false);
+        string link=await JunctionAsync(Path.Combine(attempt,"runner.cancel"),elsewhere);
+        try
+        {
+            await installer.CleanupCompletedAsync(fixture.Context,CancellationToken.None);
+            Assert.True(File.Exists(fixture.Journal));Assert.Equal("old",File.ReadAllText(fixture.Backup));Assert.Equal("new",File.ReadAllText(fixture.Staged));
+            Assert.Equal("old",File.ReadAllText(fixture.Target));Assert.Equal(0,commits);Assert.Empty(Directory.EnumerateFileSystemEntries(elsewhere));
+        }
+        finally { Directory.Delete(link,false); }
+        await installer.CleanupCompletedAsync(fixture.Context,CancellationToken.None); // The same journal, once the marker is a plain path.
+        Assert.False(File.Exists(fixture.Journal));Assert.False(File.Exists(fixture.Backup));Assert.Equal(1,commits);
+        Assert.Equal(TransactionId,File.ReadAllText(Path.Combine(attempt,"runner.cancel")));
+    }
+    // The case the guard exists for: a planted file link at the marker, which a plain write would follow and overwrite
+    // the file it points at. A junction can't show that (a write into one fails anyway). Creating a file link needs
+    // SeCreateSymbolicLinkPrivilege or Developer Mode; hosted CI runners are elevated. Where it can't be created the
+    // test stops at setup, and the junction tests above still pin the guard at the RequestCancel seam.
+    [Fact]
+    public async Task PendingTransactionWhoseCancelMarkerIsAFileLinkNeverWritesThroughIt()
+    {
+        var fixture=RecoveryFixture("pending");string attempt=Attempt(fixture.Staged),victim=Path.Combine(root,"victim.txt");File.WriteAllText(victim,"user data");
+        WindowsUpdateInstaller.WriteHelperIdentity(attempt,TransactionId,4242,1);
+        try { File.CreateSymbolicLink(Path.Combine(attempt,"runner.cancel"),victim); }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException) { return; }
+        await TestInstaller(helperAlive:(_,_)=>false).CleanupCompletedAsync(fixture.Context,CancellationToken.None);
+        Assert.Equal("user data",File.ReadAllText(victim));
+        Assert.True(File.Exists(fixture.Journal));Assert.Equal("old",File.ReadAllText(fixture.Backup));Assert.Equal("new",File.ReadAllText(fixture.Staged));
+    }
     [Fact]
     public void HelperRecordIsReadBackExactlyAndAnythingElseIsNoRecord()
     {

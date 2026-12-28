@@ -223,6 +223,16 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
         }
     }
     internal static long BootTicksUtc()=>DateTime.UtcNow.Ticks-TimeSpan.FromMilliseconds(Environment.TickCount64).Ticks;
+    /// <summary>Startup recovery's cancel request for an abandoned pending transaction. The attempt folder is checked
+    /// before this; the marker itself is checked here too (#957 review): a marker that is a reparse point is refused
+    /// with InvalidDataException before anything is written, and the caller then keeps the journal like any other
+    /// uncertain recovery path.</summary>
+    internal static void RequestCancel(string attempt,string identity)
+    {
+        string marker=Path.Combine(attempt,"runner.cancel");
+        UpdatePathSafety.RequireNoReparse(marker);
+        File.WriteAllText(marker,identity,new UTF8Encoding(false));
+    }
     public async Task CleanupCompletedAsync(UpdateRuntimeContext context,CancellationToken cancellationToken)
     {
         if(security.IsElevated)return; // Retain recovery evidence for the next normal launch.
@@ -263,7 +273,7 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
                 // - no record, and no runner.ready after the cancel request: the runner writes ready before
                 //   its first mutation and checks cancel again after writing it, so it cannot reach a move;
                 // - otherwise it may be mid-swap or rolling back: leave journal, backups and staging alone.
-                if(Directory.Exists(attempt))File.WriteAllText(Path.Combine(attempt,"runner.cancel"),Read("id"),new UTF8Encoding(false));
+                if(Directory.Exists(attempt))RequestCancel(attempt,Read("id"));
                 bool? stopped=HelperStopped(attempt,Read("id"),helperAlive);
                 if(stopped==false)return;
                 if(stopped is null)
