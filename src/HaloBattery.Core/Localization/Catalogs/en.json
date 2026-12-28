@@ -153,6 +153,7 @@
     "preferences.icon_style": "Icon style",
     "preferences.interval": "Poll interval",
     "preferences.keep_disconnected": "Keep disconnected devices until restart",
+    "preferences.hide_disconnected": "Hide disconnected devices",
     "preferences.language": "Language",
     "preferences.low": "Low battery alert",
     "preferences.low_sound": "Sound with the low battery alert",

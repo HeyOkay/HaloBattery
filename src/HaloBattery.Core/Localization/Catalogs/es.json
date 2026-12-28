@@ -153,6 +153,7 @@
     "preferences.icon_style": "Estilo de iconos",
     "preferences.interval": "Intervalo de sondeo",
     "preferences.keep_disconnected": "Mantener los dispositivos desconectados hasta el reinicio",
+    "preferences.hide_disconnected": "Ocultar los dispositivos desconectados",
     "preferences.language": "Idioma",
     "preferences.low": "Aviso de bater\u00eda baja",
     "preferences.low_sound": "Sonido con el aviso de bater\u00eda baja",

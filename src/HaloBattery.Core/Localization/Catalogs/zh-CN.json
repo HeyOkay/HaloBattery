@@ -150,6 +150,7 @@
     "preferences.icon_style": "\u56fe\u6807\u6837\u5f0f",
     "preferences.interval": "\u5237\u65b0\u95f4\u9694",
     "preferences.keep_disconnected": "\u4fdd\u7559\u5df2\u65ad\u5f00\u8fde\u63a5\u7684\u8bbe\u5907\u76f4\u5230\u91cd\u542f",
+    "preferences.hide_disconnected": "\u9690\u85cf\u5df2\u65ad\u5f00\u8fde\u63a5\u7684\u8bbe\u5907",
     "preferences.language": "\u8bed\u8a00",
     "preferences.low": "\u4f4e\u7535\u91cf\u63d0\u9192",
     "preferences.low_sound": "\u4f4e\u7535\u91cf\u63d0\u9192\u65f6\u64ad\u653e\u58f0\u97f3",

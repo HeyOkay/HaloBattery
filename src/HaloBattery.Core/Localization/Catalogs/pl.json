@@ -159,6 +159,7 @@
     "preferences.icon_style": "Styl ikony",
     "preferences.interval": "Cz\u0119stotliwo\u015b\u0107 odpytywania",
     "preferences.keep_disconnected": "Zachowuj od\u0142\u0105czone urz\u0105dzenia do ponownego uruchomienia",
+    "preferences.hide_disconnected": "Ukrywaj od\u0142\u0105czone urz\u0105dzenia",
     "preferences.language": "J\u0119zyk",
     "preferences.low": "Alert niskiego poziomu baterii",
     "preferences.low_sound": "D\u017awi\u0119k alertu niskiej baterii",
