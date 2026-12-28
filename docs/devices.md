@@ -652,7 +652,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Turtle Beach Atlas Air](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz receiver | Reported | Verified |  |
 | [Turtle Beach Stealth 600X Gen 3](protocols.md#turtle-beach-stealth-600x-gen-3-transmitters) | 2.4 GHz transmitter | Reported | Verified | Only one of its two transmitter revisions is read; the protocol notes name which one. Swarm II must be closed. |
 | [Turtle Beach Stealth 700 Gen 3](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Several transmitter variants; individual variants have differing evidence. |
-| [Turtle Beach Stealth Pro II](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Includes Xbox variant; not every transmitter individually verified. |
+| [Turtle Beach Stealth Pro II](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Includes the Xbox variant and the PC charging dock; not every transmitter individually verified. Close Swarm II and similar headset apps: only one program gets the replies. |
 | [VGN OMNISOUND](protocols.md#vgn-omnisound) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [XIBERIA K03S Wireless 7.1](protocols.md#xiberia-k03s-wireless-71) | 2.4 GHz receiver | Reported | Unverified | Level not shown while charging. |
 

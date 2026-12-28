@@ -6,6 +6,8 @@ namespace HaloBattery.Core.Providers.Vendors;
 // diagnostics issue173 and PR194 review (fresh token INFERRED, reporter-confirmed);
 // PaulRichez issue211 Stealth700 RACE/CoAP captures; confirmed AtlasAir issue310
 // e5a43e0 uses SInf/GSI only; Xbox ProII issue401/PR423 shares captured requests.
+// PC ProII dock 2287: id from Turt FINDINGS.md @e74a5bf (Swarm II product catalogue: "PC base, Charging Dock")
+// and the Diagnostics of a connected dock (FF13:0001 on interface 3). Turt reads GSI 240/250 from it.
 // Stealth600X2232 is release-held. Ordinary PollAsync NEVER opens it.
 public sealed partial class TurtleBeachProvider
 {
@@ -25,6 +27,7 @@ public sealed partial class TurtleBeachProvider
         [0x229b] = "Turtle Beach Stealth Pro II",
         [0x229e] = "Turtle Beach Stealth Pro II",
         [0x2285] = "Turtle Beach Stealth Pro II Xbox",
+        [0x2287] = "Turtle Beach Stealth Pro II PC",
         [0x2250] = "Turtle Beach Stealth 700 Gen 3",
         [0x2251] = "Turtle Beach Stealth 700 Gen 3",
         [0x2253] = "Turtle Beach Stealth 700 Gen 3 headset",
@@ -47,7 +50,7 @@ public sealed partial class TurtleBeachProvider
         // 223C and 2232 on the same STEALTH_600 plugin (a lead only). Level and charging confirmed on a 223C in #935.
         [0x223c] = "Turtle Beach Stealth 600X Gen 3",
     };
-    public static IReadOnlySet<ushort> EnabledPids { get; } = new HashSet<ushort> { 0x229b, 0x229e, 0x2285, 0x2250, 0x2251, 0x2253, 0x2262, 0x226b, 0x225e, 0x223c };
+    public static IReadOnlySet<ushort> EnabledPids { get; } = new HashSet<ushort> { 0x229b, 0x229e, 0x2285, 0x2287, 0x2250, 0x2251, 0x2253, 0x2262, 0x226b, 0x225e, 0x223c };
     public static IReadOnlySet<ushort> CoapPids { get; } = new HashSet<ushort> { 0x2250, 0x2251, 0x2253, 0x2262, 0x226b };
     public static IReadOnlySet<ushort> DualPids { get; } = new HashSet<ushort> { 0x225e, 0x2232, 0x223c };
     public static IReadOnlySet<ushort> CoapFallbackPids { get; } = new HashSet<ushort> { 0x2232 };
