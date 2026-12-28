@@ -5535,7 +5535,12 @@ Diagnostics list the same `FF13:0001` collection on interface 3 (next to a
 consumer `000C:0001` one), and lykosapps/Neap `FINDINGS.md` @42b514d2 (GPL-3.0,
 facts only) lists the 700's PC, PlayStation and Xbox versions in Swarm II's
 catalogue as the same Airoha chip family. It takes the same two CoAP writes as
-`2251` and `2262`. **Confirmed on hardware** by that reporter: the level matched
+`2251` and `2262`, but, like the `223C` below, it is written to only on that exact
+`FF13:0001` collection on interface 3 (or when Windows exposes no interface
+number): with it absent nothing is opened, and it never falls back to another
+`FF13` usage or another vendor page as the older ids do. The reporter's file lists
+exactly that collection, so their transmitter takes this path.
+**Confirmed on hardware** by that reporter: the level matched
 Swarm II's. Its status record (`"240":"69"`) kept `"250":"0"` while the headset
 charged, as on the 700 Gen 3 in [#211](https://github.com/HeyOkay/HaloBattery/issues/211),
 so charging is not shown for this transmitter either.
@@ -6014,9 +6019,13 @@ dongle's link state: target `00`, command `00`, op `04` and then op `05`. Halo
 asks each again while the status is `00` (busy), 50 ms apart, at most 20 times
 and for at most 3 s. An op-05 answer with status `08`, at least 9 declared data
 bytes and byte 13 = `01` means the mouse is linked; bytes 5-12 of that answer are
-the mouse's serial number. Diagnostics print `(serial hidden)` for bytes 5-12 of
-both link-check answers, so a stale op-05 answer to op `04` can't print it. An
-op-`04` answer that declares more data than came back stops the check before op
+the mouse's serial number. What Diagnostics print depends on the reply, not on
+the request: only a reply shaped as a battery answer (report id `06`, byte 2 =
+`44`) shows its data, and only inside its declared length (`(rest hidden)` after
+it, where leftovers of an earlier op-05 answer can sit). Every other reply has
+bytes 5-12 printed as `(serial hidden)`, whatever was asked, so a stale or
+unexpected op-05 answer to op `04` or to the battery read can't print the serial.
+An op-`04` answer that declares more data than came back stops the check before op
 `05`. Without the link check the dongle answered status `0c` with no data to every
 request for the mouse. A mouse that is not linked gets nothing sent.
 
