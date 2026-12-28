@@ -19,7 +19,27 @@ public class Blackshark2020Protocol(IHidTransport transport, IClock? clock = nul
     public static bool IsCandidate(HidDeviceInfo info) => info.UsagePage == 0xff00 && info.Usage == 1;
     public static (int State, int Millivolts, int RawLevel)? ParseReply(ReadOnlySpan<byte> data) =>
         data.Length == 64 && data.StartsWith(Prefix) ? (data[11], data[12] << 8 | data[13], data[14]) : null;
-    public virtual async Task<(string State, int? Level, bool? Charging)> ReadBatteryAsync(byte[] path, List<string> diagnostics, CancellationToken token = default)
+    // Battery Hub 2.1.2, drivers/table.js LI_ION and exchange.js fromVoltage.
+    private static readonly (int Mv, int Percent)[] BarracudaCurve =
+        [(3320, 0), (3500, 8), (3600, 20), (3700, 35), (3800, 55), (3900, 70), (4000, 85), (4150, 100)];
+    private static int EstimateBarracuda(int mv)
+    {
+        if (mv <= BarracudaCurve[0].Mv) return 0;
+        for (int i = 1; i < BarracudaCurve.Length; i++)
+        {
+            var (top, high) = BarracudaCurve[i];
+            if (mv > top) continue;
+            var (bottom, low) = BarracudaCurve[i - 1];
+            int span = top - bottom;
+            return low + ((mv - bottom) * (high - low) + span / 2) / span;
+        }
+        return 100;
+    }
+    public virtual Task<(string State, int? Level, bool? Charging)> ReadBatteryAsync(byte[] path, List<string> diagnostics, CancellationToken token = default)
+        => ReadFeatureAsync(path, diagnostics, token, false);
+    internal Task<(string State, int? Level, bool? Charging)> ReadBarracudaAsync(byte[] path, List<string> diagnostics, CancellationToken token)
+        => ReadFeatureAsync(path, diagnostics, token, true);
+    private async Task<(string State, int? Level, bool? Charging)> ReadFeatureAsync(byte[] path, List<string> diagnostics, CancellationToken token, bool barracuda)
     {
         IHidDevice? device = null;
         try
@@ -42,6 +62,13 @@ public class Blackshark2020Protocol(IHidTransport transport, IClock? clock = nul
                     if (voltage == 0) return ("offline", null, false);
                     bool? charging = state == 9 ? true : state is 1 or 2 or 3 or 6 ? false : null;
                     if (charging is null) diagnostics.Add($"    [2020] unknown power state: {state:x2}; keeping fresh reading, charging unknown");
+                    if (barracuda)
+                    {
+                        if (voltage is < 2500 or > 4500) return ("fail", null, null);
+                        int estimate = state == 6 ? 100 : EstimateBarracuda(voltage);
+                        diagnostics.Add($"    [0536] voltage estimate={estimate}%");
+                        return ("ok", estimate, charging);
+                    }
                     int? level = raw <= 100 ? raw : null;
                     diagnostics.Add($"    [2020] device-reported level={level?.ToString() ?? "None"}");
                     if (charging == true) { diagnostics.Add("    [2020] level hidden: unreliable during charging"); level = null; }
