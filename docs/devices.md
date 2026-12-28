@@ -37,8 +37,8 @@ uses Windows' available properties, **Varies** depends on the model/transport, a
 charging flag does not imply a confirmed charging transition.
 
 **Not enabled for normal polling:** Endgame Gear XM2w 4K / XM2w 4K v2 / OP1w 4K,
-LAMZU Tachi and Turtle Beach Stealth 600X
-Gen 3. See [release holds and enabled replacements](protocols.md#release-holds-and-enabled-replacements)
+LAMZU Tachi and one Turtle Beach Stealth 600X
+Gen 3 transmitter (the other is read). See [release holds and enabled replacements](protocols.md#release-holds-and-enabled-replacements)
 and [explicit device diagnostics](device-diagnostics.md). A diagnostic path does
 not enable normal support. Endgame XM2we and the Logitech PRO X3 SUPERSTRIKE
 **mouse** are separate, enabled devices.
@@ -647,6 +647,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [SteelSeries Arctis Nova Pro Omni](protocols.md#steelseries-arctis-nova-pro-additions) | Wireless base station | Reported | Unverified |  |
 | [SteelSeries Arctis Nova Pro Wireless / X](protocols.md#steelseries-arctis-nova-pro-wireless-103812e0-103812e5-x) | Wireless base station | Reported | Unverified |  |
 | [Turtle Beach Atlas Air](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz receiver | Reported | Verified |  |
+| [Turtle Beach Stealth 600X Gen 3](protocols.md#turtle-beach-stealth-600x-gen-3-transmitters) | 2.4 GHz transmitter | Reported | Verified | Only one of its two transmitter revisions is read; the protocol notes name which one. Swarm II must be closed. |
 | [Turtle Beach Stealth 700 Gen 3](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Several transmitter variants; individual variants have differing evidence. |
 | [Turtle Beach Stealth Pro II](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Includes Xbox variant; not every transmitter individually verified. |
 | [VGN OMNISOUND](protocols.md#vgn-omnisound) | 2.4 GHz receiver | Not reported | Unverified |  |

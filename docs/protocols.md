@@ -3354,6 +3354,10 @@ either exchange. Stealth Pro II and Stealth 700 Gen 3 remain enabled. Atlas Air
 (`10f5:225e`) also remains enabled: [Vetrices confirmed](https://github.com/HeyOkay/HaloBattery/issues/310#issuecomment-6741190943)
 the test build's level matches Swarm II, charging follows the cable, and the level
 updates after unplugging. This confirmation applies to Atlas Air, not Stealth 600X.
+A second Stealth 600X Gen 3 transmitter, `10f5:223c`
+([#935](https://github.com/HeyOkay/HaloBattery/issues/935)), is enabled with the
+GSI record ask only; see [Turtle Beach Stealth 600X Gen 3 transmitters](#turtle-beach-stealth-600x-gen-3-transmitters).
+The `2232` hold above is unchanged.
 
 Sony INZONE H9 II (`054c:0fa8`, [#294](https://github.com/HeyOkay/HaloBattery/issues/294))
 is excluded from the old serial path: compatibility with the H9 initialization
@@ -5423,7 +5427,8 @@ variants have their own guarded readers.
 [`TurtleBeachProvider.Tables.cs`](../src/HaloBattery.Core/Providers/Vendors/TurtleBeachProvider.Tables.cs)
 keeps an explicit enabled allowlist: Stealth Pro II (`229B`, `229E`, Xbox
 `2285`), Stealth 700 Gen 3 (`2250`, `2251`, headset `2253`, PC transmitter
-`2262`) and Atlas Air (`225E`), all under vendor `10F5`.
+`2262`), Atlas Air (`225E`) and one Stealth 600X Gen 3 transmitter (`223C`),
+all under vendor `10F5`.
 
 The sourced `FF13:0001` control exchange uses 62-byte reports. Stealth Pro II
 and Atlas Air use the existing SInf/GSI status reads; the Stealth 700 family
@@ -5440,6 +5445,52 @@ covered level agreement, cable charging and updates after unplugging. This
 does not verify every transmitter revision or the current C# build. Stealth
 600X Gen 3 (`2232`) remains release-held and is never opened by ordinary
 polling; enabled siblings do not establish its protocol compatibility.
+
+#### Turtle Beach Stealth 600X Gen 3 transmitters
+
+| Transmitter | Ordinary polling |
+| --- | --- |
+| `10F5:223C` ("Stealth 600X Gen 3") | Read: GSI record ask only, written only to the `FF13:0001` control collection on interface 3 |
+| `10F5:2232` | Release-held: never opened |
+
+The Stealth 600X Gen 3 transmitter `223C` (product string "Stealth 600X Gen 3")
+was added for [#935](https://github.com/HeyOkay/HaloBattery/issues/935). The
+reporter's Diagnostics list the same `FF13:0001` collection on interface 3, next
+to a consumer `000C:0001` one, that `2232` shows. Its only exchange is the GSI
+record ask (`GET /GSI` with Observe over RACE `0x9902`, then the same ask with a
+fresh token); it never gets the SInf opener or the RACE `0x9942` CoAP enable. The
+source is an owner's USBPcap capture of Swarm II reading a `2232`, posted in
+krisgfx9/Wireless-Device-Battery-Monitor
+[issue #243](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/issues/243)
+(that project's `src/drivers/turtlebeach.cpp` at `c46ba832`, GPL-3.0, facts only):
+Swarm II sends no `0x9942` frame, asks `GET /GSI` with an Observe option, and the
+JSON reply's `240` matched Swarm II's level (71 % and 72 %) while `250` was `1`
+with the charging cable in and `0` without. With the headset switched off the
+transmitter sent no fragment at all. Only the reply's JSON text was published,
+not its raw report bytes, so the tests replay that text. That capture is for
+`2232`, not `223C`: battery-hub/battery-hub `src/main/hid/drivers/audeze.js` at
+`b4062f7d` records Swarm II's device list putting `223C` (white Xbox) and `2232`
+(black Xbox) on the same `STEALTH_600` plugin, which is a lead only. The same file
+reads the 600 Gen 3 transmitters with a different request (Airoha `D6 0C`), also
+unconfirmed on hardware; Halo does not send it. Charging is read from `250`.
+
+`223C` is written to only on that exact `FF13:0001` collection on interface 3; a
+collection whose interface number Windows does not expose (hidapi reports `-1`)
+also qualifies. Unlike the older Turtle Beach ids, it never falls back to another
+`FF13` usage or to another vendor page (`>= FF00`): when the exact collection is
+missing, Halo opens nothing, lists the headset without a level, and Diagnostics
+say `no FF13:0001 control collection on interface 3`. Both of the #935 reporter's
+Diagnostics files list `FF13:0001` on interface 3, and test build 1 used that
+collection, so the confirmation below still covers this rule; the build itself
+predates it (it still had the older fallbacks, which this layout never reaches).
+
+**Confirmed on hardware:** test build 1 (`9bac69a3`) on the #935 reporter's
+`223C` showed the level and, with the cable in, charging. The Diagnostics show
+`GSI: 6 replies` and the record `"240":"97"`, `"250":"1"` (97 %, charging)
+([comment](https://github.com/HeyOkay/HaloBattery/issues/935#issuecomment-8061860533)).
+This worked with Swarm II fully closed, including its tray icon. Not tested:
+reading while Swarm II runs, and whether Halo recovers by itself when Swarm II is
+closed while Halo keeps running (no restart of Halo). `2232` stays release-held.
 
 ## Ported BatteryHub 1.1.4 mouse readers
 

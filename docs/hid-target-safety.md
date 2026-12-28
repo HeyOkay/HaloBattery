@@ -40,6 +40,11 @@ battery/charging parsers unless the named source establishes a different frame.
 - Keychron: current sourced receiver collections, Ultra-Link multi-device
   identities and conservative aliases from [#522](https://github.com/HeyOkay/HaloBattery/pull/522)
   supersede the older proposed rewrite and remain unchanged.
+- Turtle Beach Stealth 600X Gen 3: `10F5:223C`, interface 3 (or an unexposed
+  interface number), `FF13:0001` only, with the GSI record ask alone
+  ([#935](https://github.com/HeyOkay/HaloBattery/issues/935)). Unlike the older
+  Turtle Beach ids it has no fallback to another `FF13` usage or vendor page;
+  without that collection nothing is opened. `10F5:2232` stays held.
 
 ## ASUS shared SPEEDNOVA receiver
 

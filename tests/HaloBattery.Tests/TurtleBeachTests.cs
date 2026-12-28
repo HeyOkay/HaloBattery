@@ -18,14 +18,16 @@ public sealed class TurtleBeachTests
         Assert.Empty(native.ReceivedCalls()); Assert.Empty(sessions.ReceivedCalls()); Assert.Equal(0, cache.NativeEnumerations); Assert.Equal(1, cache.AbsentSkips);
     }
     [Fact]
-    public void IdentityAllowlistsRemainNineKnownEightEnabledAndOnlyFourCoapTargets()
+    public void IdentityAllowlistsRemainTenKnownNineEnabledAndOnlyFourCoapTargets()
     {
         // 86c6c7b8 added the Stealth 700 Gen 3 PC transmitter 2262 to all three lists.
-        Assert.Equal(new ushort[] { 0x229b, 0x229e, 0x2285, 0x2250, 0x2251, 0x2253, 0x2262, 0x225e, 0x2232 }, TurtleBeachProvider.Known.Keys);
-        Assert.Equal(new ushort[] { 0x2250, 0x2251, 0x2253, 0x225e, 0x2262, 0x2285, 0x229b, 0x229e }, TurtleBeachProvider.EnabledPids.Order());
+        // #935 added the second Stealth 600X Gen 3 transmitter 223C: known, enabled, GSI only, never CoAP.
+        Assert.Equal(new ushort[] { 0x229b, 0x229e, 0x2285, 0x2250, 0x2251, 0x2253, 0x2262, 0x225e, 0x2232, 0x223c }, TurtleBeachProvider.Known.Keys);
+        Assert.Equal(new ushort[] { 0x223c, 0x2250, 0x2251, 0x2253, 0x225e, 0x2262, 0x2285, 0x229b, 0x229e }, TurtleBeachProvider.EnabledPids.Order());
         Assert.Equal(new ushort[] { 0x2250, 0x2251, 0x2253, 0x2262 }, TurtleBeachProvider.CoapPids.Order());
         Assert.Equal(new ushort[] { 0x2232 }, TurtleBeachProvider.CoapFallbackPids);
-        Assert.Equal(new ushort[] { 0x2232, 0x225e }, TurtleBeachProvider.DualPids.Order());
+        Assert.Equal(new ushort[] { 0x223c }, TurtleBeachProvider.GsiOnlyPids);
+        Assert.Equal(new ushort[] { 0x2232, 0x223c, 0x225e }, TurtleBeachProvider.DualPids.Order());
     }
     [Theory]
     [InlineData(0xff13, 1)] [InlineData(0xff13, 2)] [InlineData(0xffff, 1)] [InlineData(0x000c, 1)]
