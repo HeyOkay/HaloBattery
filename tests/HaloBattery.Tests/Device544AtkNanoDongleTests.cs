@@ -6,6 +6,9 @@ using HaloBattery.Core.Providers.Vendors;
 using HaloBattery.Core.Scheduling;
 using HaloBattery.Core.Transport;
 using HaloBattery.Tests.Golden;
+using HaloBattery.Tray.Notifications;
+using HaloBattery.Tray.Shell;
+using NSubstitute;
 using Xunit;
 using static HaloBattery.Tests.PulsarTestWire;
 
@@ -19,6 +22,8 @@ namespace HaloBattery.Tests;
 // Review on #933: 12FF names a model, not a mouse (a standalone X1 Ultra Max 2.0 on its cable has the same key),
 // so the cable shows on the dongle's icon only on the observed handoff, display only, and never as an alias that
 // would move the 12FF row's settings and history to the dongle.
+// Second review on #933: the handoff is evidence, not proof, so the cable's reading on the dongle's icon is a held
+// row (Online and PollingPaused): drawn like live, never fresh, so no history sample or alert under the dongle's key.
 public sealed class Device544AtkNanoDongleTests
 {
     private const string Dongle = "pulsar:373b11fe";
@@ -212,9 +217,12 @@ public sealed class Device544AtkNanoDongleTests
         foreach (double second in new[] { 17.0, 32.0 })
         {
             var cable = Assert.Single(await At(t, p, second));
-            Assert.Equal((Dongle, DongleName, (int?)62, true, true, false),
-                (cable.Key, cable.Name, cable.Level, cable.Charging, cable.Online, cable.Asleep));
+            Assert.Equal((Dongle, DongleName, (int?)62, true, true, false, true),
+                (cable.Key, cable.Name, cable.Level, cable.Charging, cable.Online, cable.Asleep, cable.PollingPaused));
             Assert.DoesNotContain(p.Diagnostics, line => line.Contains("did not answer", StringComparison.Ordinal));
+            // Second review: still the level under the dongle's icon, drawn live and charging, as test build 3 showed it.
+            var icon = new TrayPreferences(new JsonObject()).RenderOptions(cable.WithPowerState(), 32, false, 0);
+            Assert.Equal(((int?)62, true, true), (icon.Level, icon.Charging, icon.Online));
         }
         Assert.DoesNotContain(CableKey, p.SnapshotState().Last.Keys);
         // Unplugged while the mouse is still quiet on the dongle: the cable's level, greyed, not charging.
@@ -236,8 +244,8 @@ public sealed class Device544AtkNanoDongleTests
         var t = Transport(steps); var p = t.Provider();
         await At(t, p, 0);
         var cable = Assert.Single(await At(t, p, 15)); t.Complete();
-        Assert.Equal((Dongle, DongleName, (int?)62, true, true), (cable.Key, cable.Name, cable.Level, cable.Charging, cable.Online));
-        Assert.Contains("    appeared as pulsar:373b11fe went quiet: shown on the dongle's icon (display only, no settings moved)", p.Diagnostics);
+        Assert.Equal((Dongle, DongleName, (int?)62, true, true, true), (cable.Key, cable.Name, cable.Level, cable.Charging, cable.Online, cable.PollingPaused));
+        Assert.Contains("    appeared as pulsar:373b11fe went quiet: shown on the dongle's icon as a held reading (display only: no settings moved, no history or alerts)", p.Diagnostics);
     }
 
     // Another mouse's cable plugged in next to a dongle whose own mouse keeps answering: not shown while the
@@ -308,6 +316,95 @@ public sealed class Device544AtkNanoDongleTests
         var after = await At(t, p, 45); t.Complete();
         Assert.Equal(((int?)62, true, CableName), (Row(after, CableKey).Level, Row(after, CableKey).Online, Row(after, CableKey).Name));
         Assert.DoesNotContain(after, s => s.Key == Dongle && s.Level == 62);
+    }
+
+    // Second review on #933 (the measurement key), the reviewer's false positive end to end through the real
+    // PollingCoordinator and the tray's history, day history and notification calls (TrayApplication.Apply's gates,
+    // written out below). The dongle's own mouse answers (60 %), then goes idle just as another mouse's 12FF cable
+    // (12 %, not charging) is plugged in. That matches the handoff, so the cable shows on the dongle's icon, but as a
+    // held row that is never fresh. When the dongle's mouse answers again the rows split: from then on the cable's
+    // samples and its low alert go under its own key, and nothing of the cable's was ever recorded under the dongle's.
+    [Fact]
+    public async Task FalsePositiveHandoffRecordsNoSampleOrAlertUnderTheDongle()
+    {
+        byte[] otherMouse = Power(12, 0, 3600);
+        var steps = new List<HidReplayStep>();
+        Round(steps, Unplugged, null, cableIn: false);   // 0 s: the dongle's mouse, 60 %
+        Round(steps, null, otherMouse);                   // 15 s: idle as the other mouse's cable appears
+        Round(steps, null, otherMouse);                   // 30 s
+        Round(steps, Unplugged, otherMouse);              // 45 s: the dongle's mouse answers again
+        Round(steps, null, otherMouse);                   // 60 s
+        var t = Transport(steps); var provider = t.Provider();
+        using var scheduler = new PollingCoordinator([new(provider)]);
+        var history = new BatteryHistory(); var day = new DayHistory();
+        List<BatteryNotification> delivered = [];
+        var alerts = new BatteryNotificationManager(Substitute.For<IUserNotificationState>(), delivered.Add);
+        var fresh = new List<string>(); var folded = new List<DeviceStatus>();
+        for (int poll = 0; poll < 5; poll++)
+        {
+            t.Clock.MonotonicMilliseconds = poll * 15_000L;
+            var snapshot = await scheduler.PollOnceAsync(force: true);
+            Assert.Empty(snapshot.Aliases);
+            double now = 1_000_000 + poll * 15;
+            foreach (var status in snapshot.Statuses.Select(s => s.WithPowerState()))
+            {
+                if (!status.IsLevelPending && snapshot.FreshKeys.Contains(status.Key)) day.Observe(status, now);
+                alerts.Observe(status);
+                if (snapshot.FreshKeys.Contains(status.Key) && !status.PollingStale && !status.PollingPaused)
+                {
+                    history.Record(status.Key, status.Level, status.Charging, status.Online, now, status.IsCoarseReading);
+                    alerts.Process(status, new NotificationOptions(Low: 20));
+                }
+            }
+            fresh.Add(string.Join(",", snapshot.FreshKeys.Order(StringComparer.Ordinal)));
+            if (poll is 1 or 2) folded.Add(Assert.Single(snapshot.Statuses));
+        }
+        t.Complete();
+        var devices = history.SnapshotJson()["devices"]!.AsObject();
+        int[] Levels(string key) => devices[key]!["samples"]!.AsArray().Select(s => s![1]!.GetValue<int>()).ToArray();
+        Assert.All(Levels(Dongle), level => Assert.Equal(60, level));
+        Assert.Contains(12, Levels(CableKey));
+        var dayRows = JsonNode.Parse(day.SnapshotJson())!["devices"]!.AsObject();
+        int[] DayLevels(string key) => dayRows[key]!.AsArray().Where((_, i) => i % 4 == 2).Select(v => v!.GetValue<int>()).ToArray();
+        Assert.All(DayLevels(Dongle), level => Assert.Equal(60, level));
+        Assert.Contains(12, DayLevels(CableKey));
+        var low = Assert.Single(delivered);
+        Assert.Equal((CableKey, "low"), (low.DeviceKey, low.Kind));
+        // Shown on the dongle's icon meanwhile, as a held row; a greyed (asleep) row is fresh too, but the tray
+        // records it as offline: no sample.
+        Assert.All(folded, row => Assert.Equal((Dongle, DongleName, (int?)12, true, true, false),
+            (row.Key, row.Name, row.Level, row.Online, row.PollingPaused, row.Asleep)));
+        Assert.Equal([Dongle, "", "", Dongle + "," + CableKey, Dongle + "," + CableKey], fresh);
+    }
+
+    // Second review on #933 (the folded cache): a second 12FF cable with a valid 17-byte control appears while the
+    // first one is on the dongle's icon. PickAtkHubControl then reads neither cable, but the fold still ends and the
+    // reading the silent dongle's icon kept from the first cable is dropped, not kept greyed. The decision stands
+    // once the second cable is gone again: the first cable keeps its own icon.
+    [Fact]
+    public async Task SecondValidCableEndsTheFoldAndDropsTheKeptReadingThoughNoCableIsRead()
+    {
+        var secondCable = Info(0x373b, 0x12ff, "cable2-ff02", product: "ATK X1 ULTRA MAX 2.0");
+        var steps = new List<HidReplayStep>();
+        Round(steps, Unplugged, null, cableIn: false);
+        Round(steps, null, CableReply);
+        Poll373b(steps, [.. DongleInfos, .. CableInfos, secondCable], () => Query(steps, DongleControl, null, id: "dongle"));
+        Round(steps, null, CableReply);
+        var t = Transport(steps);
+        t.Caps.Answers[Convert.ToHexString(secondCable.Path)] = 17;   // both controls valid: none is picked
+        var p = t.Provider();
+        await At(t, p, 0);
+        var fold = Assert.Single(await At(t, p, 15));
+        Assert.Equal((Dongle, (int?)62), (fold.Key, fold.Level));
+        var split = await At(t, p, 30);
+        Assert.Empty(split);
+        Assert.DoesNotContain(Dongle, p.SnapshotState().Last.Keys);
+        Assert.Contains("    2 12FF cables and 1 NANO dongles are plugged in: no cable shows on pulsar:373b11fe's icon from now on", p.Diagnostics);
+        Assert.Contains("    pulsar:373b11fe's kept reading came from a 12FF cable that is not on its icon: dropped", p.Diagnostics);
+        Assert.Contains("[Pulsar] pid=373b:12ff: no collection to read among 11", p.Diagnostics);
+        var own = await At(t, p, 45); t.Complete();
+        var cable = Assert.Single(own);
+        Assert.Equal((CableKey, CableName, (int?)62, false), (cable.Key, cable.Name, cable.Level, cable.PollingPaused));
     }
 
     // The dongle answered, then stayed quiet for one or two polls before the cable's first one. The mouse counts as

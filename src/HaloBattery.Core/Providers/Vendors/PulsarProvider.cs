@@ -379,7 +379,6 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 {
                     (nanoPath, nanoState, nanoPending) = NanoCableStep(d, nanoDongleNow, nanoCablesNow, poll);
                     if (nanoState.Handoff == true) { cableOf[key] = NanoDongle; last.Remove(key); }
-                    else if (nanoState.Handoff == false && viaCable.Remove(NanoDongle)) last.Remove(NanoDongle);   // that kept reading came from this cable
                 }
                 string name = product.Value;
                 if (vid == 0x3554 && pid == 0xf5d5 && (d.Product ?? "").ToUpperInvariant().Contains("TSG", StringComparison.Ordinal)) name = "Taidu TSG808";
@@ -475,7 +474,7 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                     }
                     bool taken = nanoState.Eligible && nanoDongleNow?.Path == nanoState.Dongle;
                     nanoCablesNow[nanoPath] = nanoState with { Handoff = taken };
-                    Note(taken ? $"    appeared as {NanoDongle} went quiet: shown on the dongle's icon (display only, no settings moved)"
+                    Note(taken ? $"    appeared as {NanoDongle} went quiet: shown on the dongle's icon as a held reading (display only: no settings moved, no history or alerts)"
                         : "    answered without a handoff from the NANO dongle: it keeps its own icon");
                     if (taken) { cableOf[key] = NanoDongle; last.Remove(key); name = NanoDongleName; }
                 }
@@ -514,12 +513,18 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 else if (mv is int volts && volts != 0) Note($"  {volts} mV");
                 if (vid == 0x3710 && ModelPids.TryGetValue(pid, out string? link)) name = await Model(key, d.Path, link, token).ConfigureAwait(false) is { Length: > 0 } modelName ? modelName : name;
                 string kind = Kinds.TryGetValue((vid, pid), out var icon) ? icon : "mouse";
+                bool held = false;
                 if (cableOf.TryGetValue(key, out string? receiver))
                 {
                     // #544 review: the NANO cable's fold is display only. 12FF names a model, not this mouse (a
                     // standalone X1 Ultra Max 2.0 has the same key), so an alias here would let DeviceKeyMigration and
                     // the history migrations move another mouse's name, icon and history to the dongle for good.
-                    if (key != NanoCable) currentAliases[key] = receiver;
+                    // Second review: the handoff is evidence, not proof, so the cable's reading on the dongle's icon is
+                    // published as a held row (Online and PollingPaused, drawn like live). PollingCoordinator leaves a
+                    // paused row out of FreshKeys, so the tray records no history sample and processes no alert for
+                    // the dongle's key from it; a later split can't leave another mouse's samples under 11FE.
+                    held = key == NanoCable;
+                    if (!held) currentAliases[key] = receiver;
                     key = receiver; output.RemoveAll(s => s.Key == key); viaCable.Add(key);
                 }
                 else if (currentAliases.ContainsValue(key)) continue;
@@ -528,9 +533,9 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
                 if (level is null)
                 {
                     // a smoothed id charging with nothing to start from (#660)
-                    output.Add(new(key, name, null, true, true, Name, CableText, Kind: kind, UiMessage: "state.cable")); continue;
+                    output.Add(new(key, name, null, true, true, Name, CableText, Kind: kind, PollingPaused: held, UiMessage: "state.cable")); continue;
                 }
-                output.Add(new(key, name, level, onCable, true, Name, Kind: kind, ChargingKnown: !(zero && pid != BitMouseProtocol.ZeroCable)));
+                output.Add(new(key, name, level, onCable, true, Name, Kind: kind, ChargingKnown: !(zero && pid != BitMouseProtocol.ZeroCable), PollingPaused: held));
             }
         }
         // A mouse that stopped answering is not necessarily a mouse that went away
@@ -629,22 +634,36 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
     /// is not shown, the dongle shows its own reading); a later answer means another mouse is on the dongle. Every
     /// enumerated cable and dongle control path counts: with two of either, none folds. A cable decided for the
     /// dongle stops for good when the dongle answers again, leaves or changes path, or a second cable or dongle
-    /// appears. A decision is final while that cable stays plugged in. Display only: no alias is ever emitted.</summary>
+    /// appears. A decision is final while that cable stays plugged in. Display only: no alias is ever emitted, and the
+    /// folded row is held (PollingPaused), so it never becomes a history sample or an alert under the dongle's key.
+    /// Second review: the end of a fold, and the drop of the reading the dongle's icon kept from a cable, are decided
+    /// here, before any control is picked: with two valid 12FF controls PickAtkHubControl reads none of them.</summary>
     private void NanoCablesSeen(HidDeviceInfo[] mine, IReadOnlyList<HidDeviceInfo> infos, (string Path, long? Answered)? dongle,
         Dictionary<string, (long Seen, double SeenAt, string? Dongle, bool Eligible, bool? Handoff)> cablesNow, long poll)
     {
         var cables = mine.Where(NanoControl).Select(x => Convert.ToHexString(x.Path)).Distinct(StringComparer.Ordinal).ToArray();
         int dongles = infos.Where(x => x.ProductId == NanoDonglePid && NanoControl(x)).Select(x => Convert.ToHexString(x.Path)).Distinct(StringComparer.Ordinal).Count();
+        bool single = cables.Length == 1 && dongles == 1, dongleAnswered = dongle is { Answered: long a } && a == poll;
         foreach (string path in cables)
         {
-            if (nano.Cables.TryGetValue(path, out var known)) { cablesNow[path] = known; continue; }
-            bool eligible = dongle is { } now && nano.DonglePath == now.Path && nano.DongleAnswered is long answered && poll - answered <= 2;
-            cablesNow[path] = (poll, monotonic(), dongle?.Path, eligible, null);
+            if (!nano.Cables.TryGetValue(path, out var state))
+            {
+                bool eligible = dongle is { } now && nano.DonglePath == now.Path && nano.DongleAnswered is long answered && poll - answered <= 2;
+                state = (poll, monotonic(), dongle?.Path, eligible, null);
+            }
+            if (state.Handoff == true && single && (dongle?.Path != state.Dongle || dongleAnswered))
+                Note($"    {NanoDongle} answered, left or changed: the cable keeps its own icon from now on");
+            else if (state.Handoff == true && !single)
+                Note($"    {cables.Length} 12FF cables and {dongles} NANO dongles are plugged in: no cable shows on {NanoDongle}'s icon from now on");
+            if (!single || (state.Handoff == true && (dongle?.Path != state.Dongle || dongleAnswered))) state = state with { Handoff = false };
+            cablesNow[path] = state;
         }
-        if (cables.Length == 1 && dongles == 1) return;
-        if (cables.Any(p => cablesNow[p].Handoff == true))
-            Note($"    {cables.Length} 12FF cables and {dongles} NANO dongles are plugged in: no cable shows on {NanoDongle}'s icon from now on");
-        foreach (string path in cables) cablesNow[path] = cablesNow[path] with { Handoff = false };
+        // A dongle that answered this poll already replaced the kept reading with its own (viaCable cleared).
+        if (cables.Any(p => cablesNow[p].Handoff == false) && viaCable.Remove(NanoDongle))
+        {
+            last.Remove(NanoDongle);
+            Note($"    {NanoDongle}'s kept reading came from a 12FF cable that is not on its icon: dropped");
+        }
     }
     private static bool NanoControl(HidDeviceInfo x) => x.UsagePage == 0xff02 && x.Usage == 2;
     private (string Path, (long Seen, double SeenAt, string? Dongle, bool Eligible, bool? Handoff) State, bool Pending) NanoCableStep(
@@ -652,14 +671,9 @@ public sealed partial class PulsarProvider : IDeviceProvider, IRefreshIntervalPr
         Dictionary<string, (long Seen, double SeenAt, string? Dongle, bool Eligible, bool? Handoff)> cablesNow, long poll)
     {
         string path = Convert.ToHexString(d.Path);
-        var state = cablesNow[path];   // NanoCablesSeen tracked every 12FF control path, and d is one of them
+        var state = cablesNow[path];   // NanoCablesSeen tracked (and ended folds for) every 12FF control path; d is one of them
         bool sameDongle = dongle is { } at && at.Path == state.Dongle, dongleAnswered = dongle is { Answered: long a } && a == poll;
-        if (state.Handoff == true && (!sameDongle || dongleAnswered))
-        {
-            state = state with { Handoff = false };
-            Note($"    {NanoDongle} answered, left or changed: the cable keeps its own icon from now on");
-        }
-        else if (state.Handoff is null && dongleAnswered && state.Eligible && sameDongle)
+        if (state.Handoff is null && dongleAnswered && state.Eligible && sameDongle)
         {
             if (monotonic() - state.SeenAt <= NanoOverlapSeconds) return (path, state, true);
             state = state with { Handoff = false };
