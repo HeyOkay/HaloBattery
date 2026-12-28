@@ -18,9 +18,11 @@ namespace HaloBattery.Tests;
 // #943 (test build 3): with no questions while idle the Hyzen sleeps again, but its held level stayed drawn as live after
 // it had fallen asleep ("Device Offline" in Lofree's web driver). After 240 s without typing (and never inside the
 // five-minute hold after a reading) Halo now sends only the online question AA: asleep -> the asleep row with the last
-// level until the next key press; online -> unchanged, next check after 8, 16, then 30 minutes; no answer -> unchanged,
-// next try after 30 s. Real KeyboardActivityGate + PollingCoordinator on one injected monotonic clock; the replay script
-// fails on any HID step it doesn't list, so a poll with only Poll + LofreeRemainingEnums proves nothing was sent.
+// level until the next key press; online -> unchanged, next check after 8, 16, then 30 minutes; no answer after accepted
+// writes -> unchanged, the same growing gaps (#952 review); nothing sent -> one retry after 30 s, then the same gaps; no
+// running activity listener -> nothing sent at all. Real KeyboardActivityGate + PollingCoordinator on one injected
+// monotonic clock; the replay script fails on any HID step it doesn't list, so a poll with only Poll +
+// LofreeRemainingEnums proves nothing was sent.
 public sealed class LofreeHyzenSleepCheckTests
 {
     private const string Key = "lofree:0025";
@@ -36,11 +38,22 @@ public sealed class LofreeHyzenSleepCheckTests
         s.Add(Write(LofreeFrame(1)) with { Failure = new IOException("injected: the receiver did not take the question") });
         s.Add(Close()); LofreeRemainingEnums(s);
     }
+    // #952 review: the receiver takes START (and acknowledges it) and AA, but the AA reply never comes: every read until
+    // the 3 s deadline is empty, END is still written, and its wait has no time left.
+    private static void Silent(List<HidReplayStep> s)
+    {
+        s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor));
+        s.Add(Write(LofreeFrame(1))); s.Add(Read(64, 100, LofreeReply(1)));
+        s.Add(Write(LofreeFrame(0xaa))); for (int i = 0; i < 29; i++) s.Add(Read(64, 100));
+        s.Add(Write(LofreeFrame(2)));
+        s.Add(Close()); LofreeRemainingEnums(s);
+    }
     private static void Unplugged(List<HidReplayStep> s) { s.Add(Enum(0x388d)); LofreeRemainingEnums(s); }
 
     private sealed class Listener : IKeyboardActivityListener
     {
-        public bool Start(Action<int, string> observe, CancellationToken token = default) => true;
+        public bool Starts = true;
+        public bool Start(Action<int, string> observe, CancellationToken token = default) => Starts;
         public void Close() { }
         public void Dispose() { }
     }
@@ -49,6 +62,7 @@ public sealed class LofreeHyzenSleepCheckTests
     {
         public readonly KeyboardTransactionsTransport T;
         public readonly KeyboardActivityGate Gate;
+        public readonly Listener L = new();
         public readonly LofreeProvider P;
         public readonly PollingCoordinator C;
         public PollSnapshot? Last;
@@ -56,7 +70,7 @@ public sealed class LofreeHyzenSleepCheckTests
         {
             T = new KeyboardTransactionsTransport(s);
             double Now() => T.Clock.Milliseconds / 1000d;
-            Gate = new KeyboardActivityGate(Now, new Listener());
+            Gate = new KeyboardActivityGate(Now, L);
             P = new LofreeProvider(T, T.Clock, T.Caps, hyzenActivity: Gate, monotonicSeconds: Now);
             C = new PollingCoordinator([new(P)]);
         }
@@ -177,20 +191,135 @@ public sealed class LofreeHyzenSleepCheckTests
     }
 
     [Fact]
-    public async Task NoAnswerChangesNothingAndTheNextCheckComesThirtySecondsLater()
+    public async Task AQuestionThatCouldNotBeSentIsRetriedOnceAfterThirtySecondsThenWaitsTheGrowingGaps()
     {
+        // #952 review: the 30 s retry is kept only for a question no write of which was accepted, and only once in a row:
+        // a second failure waits 480 s, so a receiver that refuses every write is not asked every 30 s while idle.
         var s = new List<HidReplayStep>();
         Idle(s); Ask(s, 83); Idle(s);
-        NoAnswer(s);                // 340 s
+        NoAnswer(s);                // 340 s: START refused
         Idle(s);                    // 369 s: nothing sent
-        Check(s, 0);                // 370 s
+        NoAnswer(s);                // 370 s: refused again
+        Idle(s);                    // 849 s: nothing sent
+        Check(s, 0);                // 850 s
         using var rig = new Rig(s);
         await rig.ReadAt1(83);
         rig.At(100); rig.Type(); await rig.PollAsync();
         Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(340)));
-        Assert.Contains("  idle 240 s: asked whether the keyboard is online -> no answer, next try in 30 s", rig.P.Diagnostics);
+        Assert.Contains("  idle 240 s: the online question could not be sent, next try in 30 s", rig.P.Diagnostics);
         Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(369)));
-        Assert.Equal(((int?)83, false, false, true), Shape(await rig.PollAt(370)));
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(370)));
+        Assert.Contains("  idle 270 s: the online question could not be sent again, next check in 480 s", rig.P.Diagnostics);
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(849)));
+        Assert.Equal(((int?)83, false, false, true), Shape(await rig.PollAt(850)));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task RepliesLostAfterTheQuestionWasTakenWaitEightSixteenThenThirtyMinutesAndNeverMeanAsleep()
+    {
+        // #952 review: START and AA are written and acknowledged/accepted, but the AA reply is lost, again and again. The
+        // question may still have reached the keyboard and restarted its sleep timer, so a silent check waits the same
+        // growing gaps as an online answer (never 30 s), measured from the silent check, and keeps the last reading.
+        var s = new List<HidReplayStep>();
+        Idle(s); Ask(s, 83); Idle(s);
+        Idle(s); Silent(s);         // 339 s nothing, 340 s silent
+        Idle(s); Idle(s); Silent(s); // 370 s and 819 s nothing, 820 s silent
+        Idle(s); Silent(s);         // +959 nothing, +960 silent
+        Idle(s); Silent(s);         // +1799 nothing, +1800 silent
+        Idle(s); Silent(s);         // +1799 nothing, +1800 silent (cap)
+        Idle(s); Check(s, 7);       // an answer later still counts on: +1799 nothing, +1800 online
+        using var rig = new Rig(s);
+        await rig.ReadAt1(83);
+        rig.At(100); rig.Type(); await rig.PollAsync();
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(339)));
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(340)));
+        Assert.Contains("    cmd aa: no answer", rig.P.Diagnostics);
+        Assert.Contains("  idle 240 s: asked whether the keyboard is online -> no answer, next check in 480 s", rig.P.Diagnostics);
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(370)));     // no 30 s retry
+        double at = 340;
+        foreach (double gap in new double[] { 480, 960, 1800, 1800 })
+        {
+            at += gap;
+            Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(at - 1)));
+            Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(at)));  // never asleep, level kept
+        }
+        Assert.Contains("  idle 5280 s: asked whether the keyboard is online -> no answer, next check in 1800 s", rig.P.Diagnostics);
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(at + 1799)));
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(at + 1800)));
+        Assert.Contains("  idle 7080 s: asked whether the keyboard is online -> online, next check in 1800 s", rig.P.Diagnostics);
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task AListenerThatDoesNotStartAfterAReadingSendsNothingAndIdleTimeCountsOnlyOnceItRuns()
+    {
+        // #952 review: past the idle deadline (340 s) the Raw Input listener fails to start. Typing can't be seen, so 240 s
+        // of quiet is not established: no idle check, no level question, the last level held as before. When the listener
+        // runs again (4001 s), idle time counts from then, not from the last key it saw at 100 s.
+        var s = new List<HidReplayStep>();
+        Idle(s); Ask(s, 83); Idle(s);
+        Idle(s); Idle(s);           // 400 s, 4000 s: listener down, nothing sent
+        Idle(s); Idle(s);           // 4001 s, 4240 s: listener back, nothing sent
+        Check(s, 0);                // 4241 s
+        using var rig = new Rig(s);
+        await rig.ReadAt1(83);
+        rig.At(100); rig.Type(); await rig.PollAsync();
+        rig.L.Starts = false;
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(400)));
+        Assert.Contains("  not asked: the keyboard activity listener did not start, so typing can't be seen", rig.P.Diagnostics);
+        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("idle", StringComparison.Ordinal));
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(4000)));
+        rig.L.Starts = true;
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(4001)));
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(4240)));
+        Assert.Contains("  idle 239 s: online check in 1 s", rig.P.Diagnostics);
+        Assert.Equal(((int?)83, false, false, true), Shape(await rig.PollAt(4241)));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task AListenerThatDoesNotStartWhileTheKeyboardIsAsleepHoldsTheLevelAndAsksAgainOnlyAfterItRuns()
+    {
+        // An asleep row needs a working listener to end it with a key press: while it can't start, the row goes back to the
+        // held level and nothing is sent; once it runs again, the next check waits a full 240 s from then.
+        var s = new List<HidReplayStep>();
+        Idle(s); Ask(s, 83); Idle(s);
+        Check(s, 0);                // 340 s: asleep
+        Idle(s);                    // 400 s: listener down
+        Idle(s); Idle(s);           // 500 s, 739 s: listener back, nothing sent
+        Check(s, 0);                // 740 s: asleep again
+        using var rig = new Rig(s);
+        await rig.ReadAt1(83);
+        rig.At(100); rig.Type(); await rig.PollAsync();
+        Assert.True((await rig.PollAt(340)).Asleep);
+        rig.L.Starts = false;
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(400)));
+        rig.L.Starts = true;
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(500)));
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(739)));
+        Assert.Equal(((int?)83, false, false, true), Shape(await rig.PollAt(740)));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task AChangedPathSetOnTheReceiverRestartsTheIdleTime()
+    {
+        // A new keyboard collection on the receiver changes the configured paths, and the gate forgets the last key press
+        // (here at 299 s). Idle time then counts from that poll (300 s), not from the reading at 1 s, so no check at 302 s.
+        var keys2 = Info(0x388d, 0x25, "k2", page: 1, usage: 6, iface: 2, product: "HYZEN67@Lofree");
+        void Idle2(List<HidReplayStep> list) { list.Add(Enum(0x388d, Keys, keys2, Vendor)); LofreeRemainingEnums(list); }
+        var s = new List<HidReplayStep>();
+        Idle(s); Ask(s, 83);
+        Idle2(s); Idle2(s); Idle2(s); // 300 s, 302 s, 539 s: nothing sent
+        s.Add(Enum(0x388d, Keys, keys2, Vendor)); s.Add(Open(Vendor)); Transaction(s, 0xaa, 0); s.Add(Close()); LofreeRemainingEnums(s);   // 540 s
+        using var rig = new Rig(s);
+        await rig.ReadAt1(83);
+        rig.At(299); rig.Type();
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(300)));
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(302)));
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(539)));
+        Assert.Equal(((int?)83, false, false, true), Shape(await rig.PollAt(540)));
         rig.T.Complete();
     }
 

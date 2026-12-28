@@ -37,9 +37,17 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
     private readonly Dictionary<string, (int Level, double When)> hyzenLast = new(StringComparer.Ordinal);
     private readonly Dictionary<string, double> hyzenTried = new(StringComparer.Ordinal);
     // #943: the idle sleep check (see SleepCheck). Due = when the next online question may go out, Step = how many checks
-    // found the keyboard online since the last key press, Asleep = the last check found it asleep. Any key press removes
-    // the entry; unplugging the receiver or turning the Lofree type off clears it with the held level.
-    private readonly Dictionary<string, (double Due, int Step, bool Asleep)> hyzenIdle = new(StringComparer.Ordinal);
+    // since the last key press got an online answer or no answer (the backoff step), Asleep = the last check found it
+    // asleep, NotSent = the last check could not send anything (it gets one short retry). Any key press removes the entry;
+    // unplugging the receiver or turning the Lofree type off clears it with the held level.
+    private readonly record struct HyzenIdleState(double Due, int Step, bool Asleep, bool NotSent);
+    private readonly Dictionary<string, HyzenIdleState> hyzenIdle = new(StringComparer.Ordinal);
+    // #952 review: idle time counts only while the activity listener is running on the receiver's current paths. Paths =
+    // the configured path set, Since = when the listener was first seen running on it (a failed Start, or a changed path
+    // set, which makes the gate forget its last key press, moves it). Null while the listener is not running.
+    private (string Paths, double Since)? hyzenWatch;
+    // Writes the device accepted; the idle sleep check compares it to tell "nothing sent" from "sent, no reply".
+    private int writesAccepted;
     // Set by the gate's Wake (the first keystroke after a reading's hold or a quiet spell), cleared when the
     // dongle is asked: one key pressed between two polls is enough, it needn't fall in the ten-second window
     // around the poll itself (#884: a single key to wake the keyboard otherwise left no level for ~30 s).
@@ -83,16 +91,16 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
         if (hyzenActivity is null || Interlocked.Exchange(ref hyzenForget, 0) == 0) return;
         ClearHyzen(); StopListening(hyzenActivity);
     }
-    private void ClearHyzen() { hyzenLast.Clear(); hyzenTried.Clear(); hyzenIdle.Clear(); Volatile.Write(ref hyzenWoke, 0); }
+    private void ClearHyzen() { hyzenLast.Clear(); hyzenTried.Clear(); hyzenIdle.Clear(); hyzenWatch = null; Volatile.Write(ref hyzenWoke, 0); }
     public void Dispose()
     {
         if (hyzenActivity is null) return;
         hyzenActivity.Wake -= OnHyzenWake;
         if (ownsActivity) hyzenActivity.Dispose();
     }
-    private (Dictionary<string, (int, double)> Last, Dictionary<string, double> Tried, Dictionary<string, (double, int, bool)> Idle) HyzenState() =>
+    private (Dictionary<string, (int, double)> Last, Dictionary<string, double> Tried, Dictionary<string, HyzenIdleState> Idle) HyzenState() =>
         (new(hyzenLast, StringComparer.Ordinal), new(hyzenTried, StringComparer.Ordinal), new(hyzenIdle, StringComparer.Ordinal));
-    private void RestoreHyzen((Dictionary<string, (int, double)> Last, Dictionary<string, double> Tried, Dictionary<string, (double, int, bool)> Idle) state)
+    private void RestoreHyzen((Dictionary<string, (int, double)> Last, Dictionary<string, double> Tried, Dictionary<string, HyzenIdleState> Idle) state)
     {
         hyzenLast.Clear(); foreach (var item in state.Last) hyzenLast[item.Key] = item.Value;
         hyzenTried.Clear(); foreach (var item in state.Tried) hyzenTried[item.Key] = item.Value;
@@ -151,6 +159,7 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
     {
         token.ThrowIfCancellationRequested(); int n;
         try { n = dev.Write(packet); } catch (IOException) when (nativeWriteErrorsAsNegative) { n = -1; }
+        if (n >= 0) writesAccepted++;
         token.ThrowIfCancellationRequested(); return n;
     }
     private byte[] Read(IHidDevice dev, int length, int timeout, CancellationToken token)
@@ -212,17 +221,21 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
         }
         finally { Close(dev); }
     }
-    // #943: the idle sleep check sends only the online question (start, AA, end), never 1A. True = online, false = the
-    // receiver says the keyboard is asleep (or off), null = no answer.
-    private bool? Online(byte[] path, CancellationToken token)
+    // #943: the idle sleep check sends only the online question (start, AA, end), never 1A. Asleep = the receiver says the
+    // keyboard is asleep (or off). Silent = no answer although the receiver accepted at least one write (the question may
+    // have reached the keyboard); NotSent = no write was accepted (the receiver could not be opened or took nothing).
+    private enum IdleAnswer { Online, Asleep, Silent, NotSent }
+    private IdleAnswer OnlineCheck(byte[] path, CancellationToken token)
     {
-        var dev = Open(path, token); if (dev is null) return null;
+        int before = writesAccepted;
+        var dev = Open(path, token); if (dev is null) return IdleAnswer.NotSent;
         try
         {
             byte[]? online;
             try { online = Command(dev, 0xaa, false, token); }
-            catch (Exception e) when (IsIo(e)) { diagnostics.Add("    write: " + e.Message); return null; }
-            return online is null ? null : online[7] != 0;
+            catch (Exception e) when (IsIo(e)) { diagnostics.Add("    write: " + e.Message); online = null; }
+            if (online is not null) return online[7] != 0 ? IdleAnswer.Online : IdleAnswer.Asleep;
+            return writesAccepted != before ? IdleAnswer.Silent : IdleAnswer.NotSent;
         }
         finally { Close(dev); }
     }
@@ -312,9 +325,23 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
         string key = $"lofree:{d.ProductId:x4}"; bool held = hyzenLast.TryGetValue(key, out var last);
         DeviceStatus Idle(bool paused) => new(key, name, held ? last.Level : null, false, false, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: false, PollingPaused: paused);
         // Typing on any of the receiver's keyboard collections counts (Raw Input names them by the same path).
-        activity.Configure(infos.Where(info => info.ProductId == d.ProductId).Select(info => info.Path)); token.ThrowIfCancellationRequested();
-        if (!activity.Start(token) || !(activity.Active() || Volatile.Read(ref hyzenWoke) == 1))
-            return SleepCheck(activity, d, key, name, held, last, Idle, token);
+        var paths = infos.Where(info => info.ProductId == d.ProductId).Select(info => info.Path).ToArray();
+        activity.Configure(paths); token.ThrowIfCancellationRequested();
+        if (!activity.Start(token))
+        {
+            // #952 review: without a running listener neither typing nor its absence is seen, so nothing is sent (no level
+            // question, no idle check) and the last level stays held as before the idle check existed. An asleep result is
+            // dropped (a key press could not be seen to end it); the backoff step is kept. Idle time starts again only once
+            // the listener runs (hyzenWatch).
+            hyzenWatch = null;
+            if (hyzenIdle.TryGetValue(key, out var idleState) && idleState.Asleep) hyzenIdle[key] = idleState with { Asleep = false };
+            diagnostics.Add("  not asked: the keyboard activity listener did not start, so typing can't be seen");
+            return Idle(true);
+        }
+        string watched = string.Join("\n", paths.Select(KeyboardActivityGate.Normalize).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        if (hyzenWatch is not { } watch || watch.Paths != watched) hyzenWatch = watch = (watched, monotonic());
+        if (!(activity.Active() || Volatile.Read(ref hyzenWoke) == 1))
+            return SleepCheck(activity, d, key, name, held, last, watch.Since, Idle, token);
         // Any key press ends the asleep state and the backoff; the question below then runs as before.
         hyzenIdle.Remove(key);
         double now = monotonic();
@@ -346,34 +373,45 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
     // with "last known value, device asleep", not live in the widget, no alert, no new history sample, and nothing more is
     // sent until a key is pressed. Online: the display stays as it is and the next check waits 8, 16, then 30 minutes,
     // since a question to an awake keyboard most likely restarts its own sleep timer (#884): the growing gaps let a
-    // keyboard with a long sleep timer still reach it, at the cost of keeping it awake a little longer. No answer: the
-    // display stays and the next check comes after HyzenRetrySeconds; silence never turns the row asleep.
+    // keyboard with a long sleep timer still reach it, at the cost of keeping it awake a little longer. No answer although
+    // the receiver took the question (#952 review): the reply may be lost while the question still reached the keyboard and
+    // restarted its timer, so silence takes the same growing gaps as an online answer, measured from the silent check; it
+    // never turns the row asleep and the last level stays. Nothing could be sent (the receiver didn't open or took no
+    // write): one retry after HyzenRetrySeconds, then the same growing gaps, so no idle question repeats every 30 s.
+    // Idle time is counted only while the activity listener runs on the receiver's current paths (hyzenWatch): a key
+    // press it could not see must not look like 240 s of quiet.
     private DeviceStatus SleepCheck(IKeyboardActivityGate activity, HidDeviceInfo d, string key, string name, bool held, (int Level, double When) last,
-        Func<bool, DeviceStatus> idle, CancellationToken token)
+        double watchedSince, Func<bool, DeviceStatus> idle, CancellationToken token)
     {
-        hyzenIdle.TryGetValue(key, out var state); bool known = hyzenIdle.ContainsKey(key);
+        bool known = hyzenIdle.TryGetValue(key, out var state);
         DeviceStatus Asleep() => new(key, name, held ? last.Level : null, false, false, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: false, Asleep: true);
         if (known && state.Asleep) { diagnostics.Add("  asleep: waiting for typing"); return Asleep(); }
         const string waiting = "  not asked: waiting for typing on the keyboard, so it can sleep in between";
         if (!held) { diagnostics.Add(waiting); return idle(true); }
-        double now = monotonic(), lastKey = activity.LastActivity ?? last.When;
+        double now = monotonic(), lastKey = Math.Max(activity.LastActivity ?? last.When, watchedSince);
         double due = Math.Max(lastKey + HyzenSleepCheckSeconds, known ? state.Due : last.When + HyzenFreshSeconds);
         if (now < due) { diagnostics.Add(waiting); diagnostics.Add($"  idle {now - lastKey:F0} s: online check in {due - now:F0} s"); return idle(true); }
-        var online = Online(d.Path, token); token.ThrowIfCancellationRequested();
-        string asked = $"  idle {now - lastKey:F0} s: asked whether the keyboard is online -> ";
-        if (online is null)
+        var answer = OnlineCheck(d.Path, token); token.ThrowIfCancellationRequested();
+        string idleFor = $"  idle {now - lastKey:F0} s: ", asked = idleFor + "asked whether the keyboard is online -> ";
+        if (answer == IdleAnswer.Asleep)
         {
-            hyzenIdle[key] = (now + HyzenRetrySeconds, state.Step, false);
-            diagnostics.Add(asked + $"no answer, next try in {HyzenRetrySeconds:F0} s"); return idle(true);
-        }
-        if (online == false)
-        {
-            hyzenIdle[key] = (now, state.Step, true);
+            hyzenIdle[key] = new(now, state.Step, true, false);
             diagnostics.Add(asked + "asleep, showing the last level"); return Asleep();
         }
+        if (answer == IdleAnswer.NotSent && !state.NotSent)
+        {
+            hyzenIdle[key] = state with { Due = now + HyzenRetrySeconds, NotSent = true };
+            diagnostics.Add(idleFor + $"the online question could not be sent, next try in {HyzenRetrySeconds:F0} s"); return idle(true);
+        }
         double gap = HyzenSleepCheckGaps[Math.Min(state.Step, HyzenSleepCheckGaps.Count - 1)];
-        hyzenIdle[key] = (now + gap, state.Step + 1, false);
-        diagnostics.Add(asked + $"online, next check in {gap:F0} s"); return idle(true);
+        hyzenIdle[key] = new(now + gap, state.Step + 1, false, answer == IdleAnswer.NotSent);
+        diagnostics.Add(answer switch
+        {
+            IdleAnswer.Online => asked + $"online, next check in {gap:F0} s",
+            IdleAnswer.Silent => asked + $"no answer, next check in {gap:F0} s",
+            _ => idleFor + $"the online question could not be sent again, next check in {gap:F0} s",
+        });
+        return idle(true);
     }
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => Poll(cancellationToken), cancellationToken);
     private IReadOnlyList<DeviceStatus> Poll(CancellationToken token)
