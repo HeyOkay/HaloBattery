@@ -195,6 +195,84 @@ public sealed class ToastNotificationTests : IUserNotificationState
         Assert.Equal(new[] { "Connected", "Connected" }, delivered.Select(n => n.Toast!.EventKind));
     }
 
+    // PR #928 review (deferred alerts), the true-disconnect side: a device that is offline when fullscreen ends gets no
+    // alert from a reading taken before it left (as before), but the dropped warning was never shown, so the next real
+    // reading at the same level warns once instead of being blocked by the latch the deferral set.
+    [Theory]
+    [InlineData(14, "Low")]
+    [InlineData(4, "Critical")]
+    public void AWarningDeferredInFullscreenAndDroppedWhileOfflineIsShownAtTheNextRealReading(int level, string kind)
+    {
+        game = true;
+        var manager = Create();
+        var options = new NotificationOptions();
+        now = 20_000;
+        manager.Process(Mouse(level), options);
+        Assert.Equal(1, manager.HeldCount);
+        manager.Observe(Mouse(level) with { Online = false, Asleep = true, ChargingKnown = false });
+        game = false;
+        now += 2_000;
+        manager.FlushHeld(options);
+        Assert.Empty(delivered);
+        Assert.Equal(0, manager.HeldCount);
+        Assert.False(manager.NeedsMaintenance);
+        now += 17_000;
+        manager.Process(Mouse(level), options);
+        manager.FlushHeld(options);
+        var toast = Assert.Single(delivered).Toast!;
+        Assert.Equal(kind, toast.EventKind);
+        Assert.Equal(level, toast.BatteryPercent);
+    }
+
+    [Fact]
+    public void AFullDeferredInFullscreenAndDroppedWhileOfflineEndsWithTheChargingSession()
+    {
+        // Unchanged rule for a true disconnect: it ends the charging session, so a Full confirmed before the device left
+        // is dropped when fullscreen ends while it is offline, and a 100 % reading after the reconnect is no completion.
+        game = true;
+        var manager = Create();
+        var options = new NotificationOptions();
+        now = 20_000;
+        manager.Process(Mouse(97, true), options);
+        manager.Process(Mouse(100, true) with { Full = true }, options);
+        Assert.Equal(1, manager.HeldCount);
+        manager.Observe(Mouse(100) with { Online = false, Asleep = true, ChargingKnown = false });
+        game = false;
+        manager.FlushHeld(options);
+        Assert.Equal(0, manager.HeldCount);
+        now += 17_000;
+        manager.Process(Mouse(100, true) with { Full = true }, options);
+        manager.FlushHeld(options);
+        Assert.Empty(delivered);
+        Assert.False(manager.NeedsMaintenance);
+    }
+
+    [Fact]
+    public void APendingConnectedWaitsThroughAHeldLiveRowForTheNextRealReading()
+    {
+        // The connection debounce ends while the latest row is a held reading drawn live: it is neither a disconnect nor
+        // a confirmation, so the Connected alert waits and is shown once at the next real reading.
+        var manager = Create();
+        var options = new NotificationOptions(Connected: true);
+        now = 20_000;
+        manager.Process(Mouse(50), options);
+        now += 500;
+        manager.Observe(Mouse(50) with { PollingPaused = true });
+        now += 1_500;
+        manager.FlushHeld(options);
+        Assert.Empty(delivered);
+        Assert.True(manager.NeedsMaintenance);
+        now += 15_000;
+        manager.Process(Mouse(49), options);
+        manager.FlushHeld(options);
+        var toast = Assert.Single(delivered).Toast!;
+        Assert.Equal("Connected", toast.EventKind);
+        Assert.Equal(49, toast.BatteryPercent);
+        manager.FlushHeld(options);
+        Assert.Single(delivered);
+        Assert.False(manager.NeedsMaintenance);
+    }
+
     [Fact]
     public void MissingReceiverDoesNotDuplicateWarningsDuringDebounce()
     {
