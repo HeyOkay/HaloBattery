@@ -5591,8 +5591,8 @@ variants have their own guarded readers.
 [`TurtleBeachProvider.Tables.cs`](../src/HaloBattery.Core/Providers/Vendors/TurtleBeachProvider.Tables.cs)
 keeps an explicit enabled allowlist: Stealth Pro II (`229B`, `229E`, Xbox
 `2285`), Stealth 700 Gen 3 (`2250`, `2251`, headset `2253`, PC transmitter
-`2262`), Atlas Air (`225E`) and one Stealth 600X Gen 3 transmitter (`223C`),
-all under vendor `10F5`.
+`2262`, PlayStation transmitter `226B`), Atlas Air (`225E`) and one Stealth
+600X Gen 3 transmitter (`223C`), all under vendor `10F5`.
 
 The sourced `FF13:0001` control exchange uses 62-byte reports. Stealth Pro II
 and Atlas Air use the existing SInf/GSI status reads; the Stealth 700 family
@@ -5603,6 +5603,22 @@ from [#211](https://github.com/HeyOkay/HaloBattery/issues/211), and the Xbox
 Pro II record in [#401](https://github.com/HeyOkay/HaloBattery/issues/401) /
 [PR #423](https://github.com/HeyOkay/HaloBattery/pull/423). The PC transmitter's
 same-collection evidence is recorded from BatteryHub's `turtlebeach.cpp`.
+
+The PlayStation transmitter `226B` ("Stealth 700P Gen 3") was added for
+[#856](https://github.com/HeyOkay/HaloBattery/issues/856): the reporter's
+Diagnostics list the same `FF13:0001` collection on interface 3 (next to a
+consumer `000C:0001` one), and lykosapps/Neap `FINDINGS.md` @42b514d2 (GPL-3.0,
+facts only) lists the 700's PC, PlayStation and Xbox versions in Swarm II's
+catalogue as the same Airoha chip family. It takes the same two CoAP writes as
+`2251` and `2262`, but, like the `223C` below, it is written to only on that exact
+`FF13:0001` collection on interface 3 (or when Windows exposes no interface
+number): with it absent nothing is opened, and it never falls back to another
+`FF13` usage or another vendor page as the older ids do. The reporter's file lists
+exactly that collection, so their transmitter takes this path.
+**Confirmed on hardware** by that reporter: the level matched
+Swarm II's. Its status record (`"240":"69"`) kept `"250":"0"` while the headset
+charged, as on the 700 Gen 3 in [#211](https://github.com/HeyOkay/HaloBattery/issues/211),
+so charging is not shown for this transmitter either.
 
 Atlas Air's earlier [owner confirmation](https://github.com/HeyOkay/HaloBattery/issues/310#issuecomment-6741190943)
 covered level agreement, cable charging and updates after unplugging. This
@@ -6021,8 +6037,8 @@ Source: `src/drivers/roccat.cpp` (from eruption and OpenMouse-Project's Kone Pro
 notes). [`roccat_kone.json`](../src/HaloBattery.Core/Providers/Definitions/roccat_kone.json)
 sends `00 90 0a`; `90 0a 04 00 00 <percent>` is a reading, `90 0a 03` means
 asleep. Not confirmed on hardware in BatteryHub. The
-Kone XP Air (`2cb2` / `2cb6`, feature report 06 behind a polled link check) is not
-ported. Shares the ROCCAT Settings toggle.
+Kone XP Air uses a different protocol: see [ROCCAT Kone XP Air](#roccat-kone-xp-air).
+Shares the ROCCAT Settings toggle.
 
 Exact percent and charging flag: OpenMouse-Project/mouse-protocol
 `src/roccat/index.ts` and `docs/roccat-kone-pro-air-testing.md` @fbb6b751 (AGPL-3.0,
@@ -6037,6 +6053,94 @@ as the charging flag; when byte 10 is not 1-100 it shows byte 5 instead, still w
 byte 6. A cable reply with byte 6 = `00` (`90 0a 04 00 01 64 00 ...`, full) is not
 charging. Only a reply too short to carry byte 6 still counts the cable as charging.
 Not tested on hardware in Halo.
+
+### ROCCAT Kone XP Air
+
+**Connection:** 2.4 GHz dongle `1e7d:2cb6` or the mouse's USB cable `1e7d:2cb2`,
+vendor collection `ff03:ff00` on interface 2 with a 30-byte feature report on
+both. Added for [#856](https://github.com/HeyOkay/HaloBattery/issues/856), whose
+Diagnostics list that collection on the dongle and later on the cable. **The
+dongle reading is confirmed on hardware** by that reporter: the level matched
+Swarm II's, and charging showed with the mouse on its docking station. The cable
+reader was added after their second file, which had only the cable plugged in
+and no ROCCAT lines. **The cable reading is confirmed on hardware** too, with test
+build 2 (`57821165`) in
+[this comment](https://github.com/HeyOkay/HaloBattery/issues/856#issuecomment-8040255273):
+the wired icon showed charging with a level close to Swarm II's. With the dongle
+plugged in at the same time both icons showed, both charging. Raw replies from that
+Diagnostics file: link check op `04` `06 00 00 08 00 ..` (no data) and op `05`
+`06 00 00 08 09 (serial hidden) 01 00 00`, then dongle `06 01 44 08 11 01 00 3c ..`
+and cable `06 00 44 08 11 01 00 3c ..`, each read as 60 %, charging (byte 6 `00`).
+Their declared data lengths (`00`, `09`, `11`) cover every field the reader takes,
+so the declared-length check added after review still reads them the same way (a
+test replays them). That check and the 0 % rule below came after test build 2 and
+were not run on hardware; no near-empty reading has been seen yet.
+
+[`RoccatKoneXpAirProvider`](../src/HaloBattery.Core/Providers/Vendors/RoccatKoneXpAirProvider.cs)
+uses one feature report, id `06`, both to send (SET) and to read (GET):
+
+- request (30 bytes): `06 <target> <cmd> 07 00`, where `07` is a read and `00`
+  the data length. Target `01` is the mouse behind the dongle, target `00` the
+  dongle itself;
+- reply: `06 <target> <cmd> <status> <length> <data from byte 5>`. Status `00` is
+  busy, `08` is an answer, anything else is an error. Like Swarm, Halo waits 90 ms
+  before the SET and 90 ms before the GET.
+- the frame is always 30 bytes, and the dongle leaves older bytes behind the data
+  a reply declares. Halo reads a field only when it lies inside the declared
+  length (byte 4) and that length fits in the bytes that came back.
+
+**Link check.** Before the mouse answers through the dongle, Swarm reads the
+dongle's link state: target `00`, command `00`, op `04` and then op `05`. Halo
+asks each again while the status is `00` (busy), 50 ms apart, at most 20 times
+and for at most 3 s. An op-05 answer with status `08`, at least 9 declared data
+bytes and byte 13 = `01` means the mouse is linked; bytes 5-12 of that answer are
+the mouse's serial number. What Diagnostics print depends on the reply, not on
+the request: only a reply shaped as a battery answer (report id `06`, byte 2 =
+`44`) shows its data, and only inside its declared length (`(rest hidden)` after
+it, where leftovers of an earlier op-05 answer can sit). Every other reply has
+bytes 5-12 printed as `(serial hidden)`, whatever was asked, so a stale or
+unexpected op-05 answer to op `04` or to the battery read can't print the serial.
+An op-`04` answer that declares more data than came back stops the check before op
+`05`. Without the link check the dongle answered status `0c` with no data to every
+request for the mouse. A mouse that is not linked gets nothing sent.
+
+**Battery.** Command `44`, read, target `01`. With status `08` and at least 3
+declared data bytes, byte 6 is `00` on the cable / charging and `01` over the
+2.4 GHz link, and byte 7 is the level in percent, which the firmware rounds to
+10 % steps. Byte 6 above 1, a level above 100, another command, another target or
+fewer than 3 declared data bytes (or a declared length longer than the reply) is
+not a reading. A level of 0 is shown as 0 %: konexp's reading of the mouse firmware
+(probable) maps everything under 3100 mV to 0 % before the rounding, so 0 is the
+near-empty step, not a missing value. konexp also names bytes 13-14 as a raw ADC
+value (probable); Halo does not use them.
+
+**Never sent.** After the link check Swarm also writes command `4e`
+(`01 00 00 ff`, "software active") and `00 00 00 ff` when it closes. Halo does not
+send it: it is a write, not a read, and konexp leaves open which of Swarm's steps
+the dongle needs. Halo sends only the two link-check reads and the `44` read;
+never `49` (factory reset among other system functions), `01` (pairing), `12`
+(bootloader), `31`-`34` (firmware) or any write to `4b`. The docking station
+`1e7d:2cb8` (its own protocol) and the bootloader `2cb7` are never opened.
+
+**Cable.** On `2cb2` the same `44` read goes to target `00` (the mouse itself) with
+no link check, and the reply echoes target `00`; byte 6 is `00` there, so the icon
+shows charging. It is the only request sent to the cable. The cable has its own
+icon, "ROCCAT Kone XP Air (wired)" (`roccat:kone-xp-air:cable`): the op-05 serial
+would tie a dongle to its mouse, but Halo does not read the cable's serial, so the
+two are never merged. A cable that gives no level shows no icon; nothing is held.
+
+**No fresh level** on the dongle (mouse off, asleep or not linked, status `0c`, no or a bad
+reply): the last level stays greyed (asleep) for at most 300 s, then the icon
+goes away. It is only kept for the same dongle (HID path); unplugging the dongle
+drops it at once, and a dongle that never gave a level shows nothing.
+
+Sources (protocol facts only, clean-room, no code copied):
+cakebomb999/konexp `docs/PROTOCOL-XP-AIR.md`
+@e95fbc4a08688f1eb54383448b9f2bef1d7272ab (GPL-3.0), from an analysis of Swarm's
+"Kone XP Air" plugin, with reading confirmed on hardware over the cable and the
+dongle (dongle firmware 1.07); and krisgfx9/Wireless-Device-Battery-Monitor
+`src/drivers/roccat.cpp` and `roccat_xp_air_protocol.h`
+@2c90c5c0b35dce82df7c3b0258453d1f63767e13 (GPL-3.0), not hardware-tested there.
 
 ### Motospeed X6
 

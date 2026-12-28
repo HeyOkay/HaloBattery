@@ -118,13 +118,14 @@ public sealed partial class TurtleBeachProvider : IDeviceProvider
             else { name = Known[pid].Trim(); key = FamilyKey; }
             Note($"[TurtleBeach] {name} pid={pid:x4}, interfaces: {ifaces.Count}");
             var candidates = ifaces.Where(IsVendorInterface).ToArray();
-            if (GsiOnlyPids.Contains(pid))
+            if (ExactCollectionPids.Contains(pid))
             {
-                // A GSI-only id is written to only on the documented FF13:0001 control collection, on interface 3
-                // where Windows exposes an interface number (-1 = not exposed). It never falls back to another FF13
-                // usage or another vendor page: those collections were never written to on this model, so with the
-                // exact one absent it fails closed and opens nothing. The older ids keep their fallbacks below.
-                candidates = candidates.Where(d => d.InterfaceNumber is -1 or GsiOnlyInterface).ToArray();
+                // The 223C (#935) and the 226B (#856) are written to only on the documented FF13:0001 control
+                // collection, on interface 3 where Windows exposes an interface number (-1 = not exposed). They never
+                // fall back to another FF13 usage or another vendor page: those collections were never written to on
+                // these models, so with the exact one absent they fail closed and open nothing. The older ids keep
+                // their fallbacks below.
+                candidates = candidates.Where(d => d.InterfaceNumber is -1 or ControlInterface).ToArray();
                 if (candidates.Length == 0) Note("    no FF13:0001 control collection on interface 3 (not writing to any other collection)");
             }
             else
