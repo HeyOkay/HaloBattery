@@ -60,8 +60,13 @@ public sealed partial class PollingCoordinator : IDisposable
         public List<CancellationToken>? ForceTokens;
         // RequestRefresh arrived while this slot's read was in flight. That read began before the
         // hotplug or wake it should observe, and its completion sets the next Due, which used to
-        // discard the request for a whole interval. The completion honours it once with Due = 0;
-        // the next admission clears it, because a read admitted later starts after the request.
+        // discard the request for a whole interval. Only the admission of a read of the whole
+        // provider clears it (StartLocked), because only such a read starts after the request and
+        // samples every device. Until then the slot stays due (ScheduleNextLocked keeps Due = 0),
+        // and every read of this slot that retires (a whole read already in flight, a standard-HID
+        // read of just the changed collections, a charge confirmation) asks for the re-read once
+        // its lease is free. So a targeted probe that wins the retired lease ahead of the re-read
+        // cannot consume it.
         public bool RefreshPending;
     }
     private sealed class BackgroundSession(CancellationTokenSource cancellation, long epoch, long admissionVersion)
@@ -100,6 +105,10 @@ public sealed partial class PollingCoordinator : IDisposable
     // _maxConcurrentReaders reads per second and starved the readers registered last.
     private bool _deferredForCapacity;
     private CancellationToken _pumpToken;
+    /// <summary>Tests only: runs on the retiring read's thread after its lease was released to a
+    /// waiting probe and before the re-read its pending refresh asked for is admitted, so a test
+    /// can let a waiting probe win that handoff.</summary>
+    internal Action? AfterLeaseReleased { get; set; }
     private IReadOnlyList<ProviderDiagnostics> _diagnostics = [];
     public event Action<PollSnapshot>? Updated;
     // Explicit QA snapshot: one identity per actual registry slot, including repeated family names.
@@ -298,9 +307,10 @@ public sealed partial class PollingCoordinator : IDisposable
         if (charge is null) slot.ForceTokens = null;
         // #892 meets the USB/HID event probes here: the pump and ProbeAsync both admit through
         // StartLocked. Only a read of the whole provider starts after a pending RequestRefresh and
-        // so answers it. A charge confirmation, or a standard-HID read of just the changed
-        // collections, leaves the flag set, and ObserveAsync/RetireAsync then give the slot its
-        // one full re-read.
+        // so answers it; this is the only place the flag is cleared. A charge confirmation, or a
+        // standard-HID read of just the changed collections, leaves the flag set, also when it
+        // took the lease the honouring read just retired, and ObserveAsync/RetireAsync then give
+        // the slot its one full re-read.
         if (charge is null && !(interfaces is not null && slot.Registration.Provider is HidBatteryProvider))
             slot.RefreshPending = false;
         slot.Cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -402,6 +412,10 @@ public sealed partial class PollingCoordinator : IDisposable
         if (slot.Registration.Provider is not (HidBatteryProvider or IBackgroundDeviceProvider))
             foreach (var row in slot.Statuses)
                 if (row.VerifyFullAt is double due) slot.Due = Math.Min(slot.Due, due);
+        // #892: a refresh requested during a read stays due until a whole read is admitted. A
+        // charge confirmation or a cable probe that took the lease first, a passive charge signal,
+        // or a game/interval change must not move it to the next interval.
+        if (slot.RefreshPending) slot.Due = 0;
     }
 
     public void SetGamePolling(GamePollingPolicy? policy)
@@ -497,8 +511,9 @@ public sealed partial class PollingCoordinator : IDisposable
                 {
                     // One immediate re-read for the request this read could not have seen. A
                     // failure keeps its count; only this single retry skips the backoff delay,
-                    // as RequestRefresh does for an idle slot.
-                    slot.RefreshPending = false;
+                    // as RequestRefresh does for an idle slot. The flag stays set until a whole
+                    // read is admitted: a waiting interface probe can take the freed lease first,
+                    // and its completion must ask for the re-read again.
                     slot.Due = 0;
                     refreshHonoured = true;
                 }
@@ -521,7 +536,9 @@ public sealed partial class PollingCoordinator : IDisposable
                 slot.Operation = null; slot.Cancellation = null;
                 // A request that arrived after this read was already observed (it timed out, but its
                 // native call still held the lease) set Due = 0 itself; nothing could admit the slot
-                // until now. Start that read too. Admission clears the flag, so it is one read.
+                // until now. Start that read too. The same holds for a cable probe or a charge
+                // confirmation that took this lease from the read that honoured the request.
+                // Admission of the whole read clears the flag, so it is one read.
                 refreshHonoured |= slot.RefreshPending;
             }
             // #892 + the USB/HID event probes (PollingCoordinator.Interfaces.cs): both run once the
@@ -533,6 +550,7 @@ public sealed partial class PollingCoordinator : IDisposable
             token = _pumpToken;
         }
         cancellation.Dispose();
+        AfterLeaseReleased?.Invoke();
         if (token.IsCancellationRequested) return;
         // #816: a lease just freed while due readers waited for one: admit them now. The pass is
         // not forced; a slot a forced pass deferred carries that pass's token in ForceTokens.
