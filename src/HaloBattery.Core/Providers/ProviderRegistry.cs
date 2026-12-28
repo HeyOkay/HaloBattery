@@ -129,7 +129,7 @@ public static class ProviderRegistry
         Admit(new LamzuSwProvider(sharedHid, clock));
         Admit(new AkkoS9Provider(sharedHid, clock));
         Admit(new GenericHidProtocolProvider("gwolves", sharedHid, clock));
-        Admit(new LofreeProvider(sharedHid, clock, nativeWriteErrorsAsNegative: hid is null or HidApiNative));
+        Admit(new LofreeProvider(sharedHid, clock, nativeWriteErrorsAsNegative: hid is null or HidApiNative, hyzenWaitsForTyping: true));
         Admit(new GenericHidProtocolProvider("astro", sharedHid, clock));
         // The real GUI uses the default native backend; headless ProbeRunner passes
         // HidApiNative explicitly. Preserve Python's native write -1 convention

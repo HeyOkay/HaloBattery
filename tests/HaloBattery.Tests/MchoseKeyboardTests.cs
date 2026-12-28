@@ -231,6 +231,31 @@ public sealed class MchoseKeyboardTests
     }
 
     [Fact]
+    public async Task K99ReceiverPluggedBackInOnTheSamePathDoesNotReuseTypingFromBeforeTheUnplug()
+    {
+        // #952 review (the Lofree Hyzen's gap, shared here): Close alone kept the paths and the last activity, so the
+        // same receiver plugged back in counted typing from before the unplug and showed its cached level as live.
+        var info = Info(0x3837, 0x3033, 1, 0); var steps = Start(0x3837, info); steps.Add(Send(GlwRequest())); steps.Add(Read(65, 250, GlwReply(90))); steps.Add(Close());
+        steps.Add(Enumerate(0x3837)); steps.Add(Enumerate(0x3837, info));
+        var test = new MchoseTestTransport(steps); using var gate = new KeyboardActivityGate(() => test.Clock.MonotonicSeconds, new IdleListener());
+        using var provider = new MchoseK99Provider(test, test.Clock, gate, () => test.Clock.MonotonicSeconds);
+        gate.Configure(new[] { "fixture" }); gate.Observe(1, "fixture");
+        Assert.Equal(90, Assert.Single(await provider.PollAsync()).Level);
+        gate.Observe(1, "fixture");
+        Assert.Empty(await provider.PollAsync());
+        Assert.Empty(gate.Paths); Assert.Null(gate.LastActivity); Assert.Null(gate.NextWake);
+        var replugged = Assert.Single(await provider.PollAsync());
+        Assert.Equal((false, true), (replugged.Online, replugged.PollingPaused));
+        test.Complete();
+    }
+    private sealed class IdleListener : IKeyboardActivityListener
+    {
+        public bool Start(Action<int, string> observe, CancellationToken token = default) { token.ThrowIfCancellationRequested(); return true; }
+        public void Close() { }
+        public void Dispose() { }
+    }
+
+    [Fact]
     public async Task K99FailureRetryUsesThirtySecondsAndThreeSourceRequests()
     {
         var info = Info(0x3837, 0x3033, 1, 0); var steps = Start(0x3837, info);

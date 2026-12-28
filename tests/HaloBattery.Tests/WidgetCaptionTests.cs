@@ -100,6 +100,43 @@ public sealed class WidgetCaptionTests
     }
 
     [Fact]
+    public void APausedRowWithAHeldLevelDrawsItsCaptionAndRingLikeTheTrayDoes()
+    {
+        // #943: a keyboard asked only after typing (Lofree Hyzen, ATK, MCHOSE K99) is paused with Online=false and
+        // its held level. The tray draws it as active; the widget dropped its number. Icon options come from the
+        // tray's own TrayPreferences, as in TaskbarWidgetHost.
+        var grid = WidgetLayout.Measure(20, 120, 60);
+        var preferences = new HaloBattery.Tray.Shell.TrayPreferences(new System.Text.Json.Nodes.JsonObject());
+        using var glyphs = new WidgetGlyphs();
+        byte[] Draw(DeviceStatus device)
+        {
+            using var image = new SKBitmap(100, 60);
+            using var canvas = new SKCanvas(image);
+            canvas.Clear(SKColors.Transparent);
+            var icon = new WidgetIcon(preferences.RenderOptions(device, 20, false, 0), default, false, ShowCaption: true);
+            glyphs.DrawButton(canvas, device, 25, grid, false, new(1), false, 20, icon, 0);
+            canvas.Flush();
+            return image.Bytes;
+        }
+        static int Caption(byte[] bgra)
+        {
+            int sum = 0;
+            for (int row = 44; row < 55; row++)
+            for (int col = 6; col < 44; col++) sum += bgra[(row * 100 + col) * 4 + 3];
+            return sum;
+        }
+        var keyboard = new DeviceStatus("lofree:0025", "Lofree HYZEN67", 83, Kind: "keyboard", ChargingKnown: false);
+        var live = Draw(keyboard);
+        Assert.True(Caption(live) > 0);
+        var paused = Draw(keyboard with { Online = false, PollingPaused = true });
+        Assert.True(Caption(paused) > 0);
+        Assert.Equal(live, paused);   // "83" and the ring, in the normal (not greyed) style, as the tray icon shows it
+        Assert.Equal(0, Caption(Draw(keyboard with { Online = false, PollingPaused = true, Level = null })));
+        Assert.Equal(0, Caption(Draw(keyboard with { Online = false })));   // truly offline: as before
+        Assert.Equal(0, Caption(Draw(keyboard with { Level = null })));
+    }
+
+    [Fact]
     public void RejectsInvalidCaptionValuesBeforeOpeningAFont()
     {
         using var renderer = new IconRenderer();

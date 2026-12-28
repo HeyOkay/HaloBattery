@@ -492,7 +492,7 @@ public sealed partial class TrayApplication : IDisposable
         }
         foreach (var error in snapshot.Errors.Values)
             if (reportedErrors.Add(error)) { if (reportedErrors.Count > 128) reportedErrors.Clear(); Log(error); }
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var shown = new List<DeviceStatus>();
         var freshStatuses = new List<DeviceStatus>();
         foreach (var reported in snapshot.Statuses)
         {
@@ -502,9 +502,9 @@ public sealed partial class TrayApplication : IDisposable
             if (!status.IsLevelPending && snapshot.FreshKeys.Contains(status.Key))
                 dayHistory.Observe(status, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d);
             if (preferences.Hidden(status.Key)) continue;
-            seen.Add(status.Key); statuses[status.Key] = status;
+            shown.Add(status);
             notifications.Observe(status);
-            if (snapshot.FreshKeys.Contains(status.Key) && !status.PollingStale && !status.PollingPaused)
+            if (IsNewSample(snapshot, status))
             {
                 if (!status.IsLevelPending)
                     history.Record(status.Key, status.Level, status.Charging, status.Online, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d, status.IsCoarseReading);
@@ -513,12 +513,8 @@ public sealed partial class TrayApplication : IDisposable
             // A row that is not a new sample needs nothing more: notifications.Observe above already broke charge
             // continuity for every stale, paused-offline or offline row, and keeps it for a held reading drawn live.
         }
-        foreach (string key in statuses.Keys.Where(k => !seen.Contains(k)).ToArray())
-        {
-            notifications.Forget(key); lowSounds.Forget(key);
-            if (preferences.RetainMissing(key) && StatusEnabled(statuses[key], snapshot)) statuses[key] = statuses[key] with { Online = false, Charging = false, PollingStale = false };
-            else statuses.Remove(key);
-        }
+        MergeRows(statuses, shown, (key, row) => preferences.RetainMissing(key) && StatusEnabled(row, snapshot),
+            key => { notifications.Forget(key); lowSounds.Forget(key); });
         Draw();
         animation.RetainStates(animatedStates.Values);
         foreach (var status in freshStatuses)
@@ -533,6 +529,36 @@ public sealed partial class TrayApplication : IDisposable
         TrySaveHistory();
         SnapshotChanged?.Invoke();
     }
+    // The tray's rows after one poll: each shown row replaces the row with its key. A key the poll left out (receiver
+    // unplugged, device switched off or gone) is kept as a disconnected row when retain says so (keep_disconnected, not
+    // hidden, type still on) and removed otherwise; forget runs for every key left out either way.
+    internal static void MergeRows(Dictionary<string, DeviceStatus> rows, IReadOnlyList<DeviceStatus> shown,
+        Func<string, DeviceStatus, bool> retain, Action<string> forget)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in shown) { seen.Add(row.Key); rows[row.Key] = row; }
+        foreach (string key in rows.Keys.Where(k => !seen.Contains(k)).ToArray())
+        {
+            forget(key);
+            if (retain(key, rows[key])) rows[key] = Disconnected(rows[key]);
+            else rows.Remove(key);
+        }
+    }
+    // #952 review: a row kept for a device the poll left out is a disconnected device with its last level: greyed in the
+    // tray and the widget, no percentage under it, never the One Ring device. Every flag that says "connected right now"
+    // goes, as a failed poll clears them (PollingCoordinator): online, charging and full (on power), paused (a held
+    // reading of a present keyboard waiting for typing, e.g. the Lofree Hyzen; DeviceLiveRow draws a paused row with a
+    // level as live and TrayPreferences draws it active), asleep (the receiver answered that it sleeps; nothing answers
+    // now), stale (a failed poll of a present device) and wake-on-input (a key press would wake it). ChargingKnown stays,
+    // as before: it says what the reader can report, not whether the device is there.
+    internal static DeviceStatus Disconnected(DeviceStatus row) => row with
+    {
+        Online = false, Charging = false, Full = false, PollingPaused = false, Asleep = false, PollingStale = false, WakeOnInput = false
+    };
+    // Only a fresh, live-polled reading is a new battery sample for history and notifications; a row shown from a
+    // reader's held reading (PollingPaused) or after a failed poll (PollingStale) never is.
+    internal static bool IsNewSample(PollSnapshot snapshot, DeviceStatus status) =>
+        snapshot.FreshKeys.Contains(status.Key) && !status.PollingStale && !status.PollingPaused;
     private (IconRenderOptions Options, string? Asset, bool Animate) ResolveIcon(DeviceStatus status, int size)
     {
         var icon = preferences.RenderOptions(status, size, lightTaskbar, 0);
