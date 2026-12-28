@@ -571,13 +571,16 @@ public sealed partial class TrayApplication : IDisposable
         statuses.Count > 0 ? "menu.nothing_to_show" : "menu.no_devices";
     // A device shown only when low (#898) stays in statuses for alerts and history; it just has no icon now. Once shown it
     // stays until its level is above low + 5 (#903 review), so lowIcons remembers which are shown; a key that left the
-    // rows or whose option is off is forgotten here first, before any row is judged.
+    // rows or whose option is off is forgotten here first, before any row is judged. Every row is judged before
+    // "Hide disconnected devices" drops any (#958 review): a no-link row with no level must still clear the latch, so the
+    // device is not shown again at 23% after it; a disconnected row with a known level inside the margin keeps it.
     internal static DeviceStatus[] DrawnRows(TrayPreferences preferences, LowBatteryIcons lowIcons, IEnumerable<DeviceStatus> statuses,
         Func<string, DeviceStatus>? placeholder)
     {
         var rows = statuses.ToArray();
         preferences.RetainLowIcons(lowIcons, rows.Select(row => row.Key));
-        var shown = preferences.Shown(rows).Where(row => preferences.IconShown(row, lowIcons)).ToArray();
+        var lowShown = rows.Where(row => preferences.IconShown(row, lowIcons)).Select(row => row.Key).ToHashSet(StringComparer.Ordinal);
+        var shown = preferences.Shown(rows).Where(row => lowShown.Contains(row.Key)).ToArray();
         return shown.Length == 0 && placeholder is not null ? [placeholder(EmptyMessage(rows))] : shown;
     }
     // Only a fresh, live-polled reading is a new battery sample for history and notifications; a row shown from a

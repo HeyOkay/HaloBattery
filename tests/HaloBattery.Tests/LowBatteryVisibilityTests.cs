@@ -151,6 +151,27 @@ public sealed class LowBatteryVisibilityTests
         Assert.False(Shown(15));
     }
 
+    // #958 review: with "Hide disconnected devices" on too, a row that filter drops is still judged by the low-only rule.
+    // A no-link row (online, no level, no reason) or an offline row without a level clears the latch, so the device at
+    // 23% afterwards stays hidden until it is back at its low level.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnUnknownLevelHiddenByHideDisconnectedStillClearsTheShownIcon(bool online)
+    {
+        var config = LowOnly();
+        config["low"] = 20;
+        config["hide_disconnected"] = true;
+        var preferences = new TrayPreferences(config);
+        var showing = new LowBatteryIcons();
+        DeviceStatus mouse = new("m", "Mouse", 80);
+        DeviceStatus[] Drawn(DeviceStatus keyboard) => TrayApplication.DrawnRows(preferences, showing, [keyboard, mouse], placeholder: null);
+        Assert.Equal(["d", "m"], Drawn(new("d", "Keyboard", 20)).Select(row => row.Key));
+        Assert.Equal(["m"], Drawn(new("d", "Keyboard", null, Online: online)).Select(row => row.Key));
+        Assert.Equal(["m"], Drawn(new("d", "Keyboard", 23)).Select(row => row.Key));
+        Assert.Equal(["d", "m"], Drawn(new("d", "Keyboard", 20)).Select(row => row.Key));
+    }
+
     [Fact]
     public void AShownIconIsForgottenWhenTheDeviceLeavesTheRowsOrTheOptionIsTurnedOff()
     {
