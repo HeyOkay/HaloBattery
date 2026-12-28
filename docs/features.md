@@ -188,9 +188,13 @@ Local installation or settings-save failures also stop automatic retries for
 that version until a manual retry or a newer release. If the failure state cannot
 be saved, this block lasts only for the current session; restarting may retry.
 A copy that runs through a junction (such as a Scoop install's `current` folder)
-or whose temporary folder sits behind one is never installed automatically. That
-refusal is not saved as a block: the next update check (daily or manual) or the
-next start looks again, so a copy whose junction is gone updates as usual.
+or whose temporary folder sits behind one is never installed automatically. When
+Halo sees the junction before it downloads the update, that refusal is not saved
+as a block: the next update check (daily or manual) or the next start looks
+again, so a copy whose junction is gone updates as usual. A junction that appears
+only after the update was downloaded, during the last checks before installing,
+counts as an installation failure: that version then waits for a manual retry or
+a newer release, like the failures above.
 After fixing folder permissions or repairing an installation with leftover
 update backups, use the manual update action to try again. If in-app installation
 is still unavailable, **Download** opens the release page for a setup repair.
