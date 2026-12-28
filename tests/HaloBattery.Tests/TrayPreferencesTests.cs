@@ -73,6 +73,22 @@ public sealed class TrayPreferencesTests
         string[] dragged = WidgetOrder.Merge(saved, ["middle", "high"]).Select(key => key!.GetValue<string>()).ToArray();
         Assert.Equal(["middle", "low", "high"], Keys(low, dragged));
     }
+    // #923 review: Draw's own row choice (TrayApplication.DrawnRows): the tray icons and the widget both drop the
+    // disconnected rows, and the tray keeps its placeholder icon when every device is hidden.
+    [Fact]
+    public void DrawHidesDisconnectedRowsAndKeepsThePlaceholderIconWhenEveryDeviceIsHidden()
+    {
+        DeviceStatus off = new("off", "Headset", 45, Online: false), dock = new("dock", "Headset behind its dock", ChargingKnown: false),
+            mouse = new("mouse", "Mouse", 60), placeholder = new("app", "No devices found", Online: false);
+        var hide = new TrayPreferences(new JsonObject { ["hide_disconnected"] = true });
+        var show = new TrayPreferences(new JsonObject());
+        Assert.Equal([mouse], TrayApplication.DrawnRows(hide, [off, mouse, dock], () => placeholder));
+        Assert.Equal([mouse], TrayApplication.DrawnRows(hide, [off, mouse, dock], placeholder: null));
+        Assert.Equal([placeholder], TrayApplication.DrawnRows(hide, [off, dock], () => placeholder));
+        Assert.Empty(TrayApplication.DrawnRows(hide, [off, dock], placeholder: null));
+        Assert.Equal([off, mouse, dock], TrayApplication.DrawnRows(show, [off, mouse, dock], () => placeholder));
+        Assert.Equal([placeholder], TrayApplication.DrawnRows(show, [], () => placeholder));
+    }
     [Theory]
     [InlineData("--run-for", "0")]
     [InlineData("--run-for", "86401")]

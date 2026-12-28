@@ -99,6 +99,12 @@ public static partial class DiagnosticsReport
         {
             lines.Add("device types turned off: " + string.Join(", ", c.DisabledProviders.Order(StringComparer.Ordinal)));
         }
+        // #923: a device that vanished from the tray and widget may only be hidden as disconnected. Only a real true turns
+        // it on (TrayPreferences.Flag), so the line uses the same rule; the poll result above shows each row's state.
+        if (c.Settings["hide_disconnected"] is JsonValue hide && hide.TryGetValue<bool>(out bool hiding) && hiding)
+        {
+            lines.Add("hide disconnected devices: on (off, asleep and no-link devices get no tray icon or widget row)");
+        }
 
         lines.Add($"quiet while gaming: {(Truthy(c.Settings["quiet_fullscreen"], !c.Settings.ContainsKey("quiet_fullscreen")) ? "on" : "off")}, full-screen app in front now: {c.FullScreenAppRunning}, {c.HeldNotifications} notification(s) held");
         lines.Add("status file: " + (Truthy(c.Settings["status_file"]) ? c.StatusPath : "off"));

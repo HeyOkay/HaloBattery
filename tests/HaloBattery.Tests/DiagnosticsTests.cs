@@ -109,6 +109,20 @@ PlayStation full mode over Bluetooth: off (listen only)
         Assert.Equal(["hid.enumerate: gone"], DiagnosticsReport.DumpHid(new DiagnosticsContext { HidEnumerationError = "gone" }));
     }
 
+    // #923 review: the setting is named next to "device types turned off", with the tray's own rule (only a real true).
+    [Fact]
+    public void HideDisconnectedDevicesIsNamedOnlyWhileItIsOn()
+    {
+        string Report(JsonObject settings) => DiagnosticsReport.Generate(new DiagnosticsContext
+        {
+            Settings = settings, DisabledProviders = new HashSet<string> { "a" }, Results = [new("off", "Headset", 45, Online: false)]
+        });
+        Assert.Contains("device types turned off: a\nhide disconnected devices: on (off, asleep and no-link devices get no tray icon or widget row)\nquiet while gaming:",
+            Report(new JsonObject { ["hide_disconnected"] = true }));
+        foreach (var settings in new[] { new JsonObject(), new JsonObject { ["hide_disconnected"] = false }, new JsonObject { ["hide_disconnected"] = "yes" }, new JsonObject { ["hide_disconnected"] = null } })
+            Assert.DoesNotContain("hide disconnected devices", Report(settings));
+    }
+
     [Fact]
     public void SeparateTrayIconsNameEachDevicesWindowsPreferenceUid()
     {
