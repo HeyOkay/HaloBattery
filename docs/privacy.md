@@ -64,7 +64,10 @@ is plugged in and its device type is on, Halo registers with Windows' Raw Input 
 For each event it reads only the event header (which keyboard sent it) and that keyboard's device
 name, compares the name with the collections of the receiver being watched, and keeps the time of
 the last match in memory. It never asks for the key itself: no key codes, characters, text or other
-input data are read, and nothing about typing is written to settings, history, logs or diagnostics.
+input data are read, and nothing about typing is written to settings, history or logs. The one
+exception is the Lofree Hyzen's lines in Diagnostics, which say how many whole seconds ago the last
+key was pressed on it, because about 4 minutes after that Halo asks its receiver whether the
+keyboard has gone to sleep (#943).
 
 Listening stops when the receiver is unplugged (its device names and last typing are forgotten), when
 its type is turned off in Settings (the Lofree Hyzen also forgets its last level then) and when Halo

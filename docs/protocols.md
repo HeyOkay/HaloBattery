@@ -1989,6 +1989,35 @@ type is on: unplugging the receiver or turning the type off closes the listener 
 receiver's paths, its last typing and the last level, so plugging it back in or turning the type on
 again waits for new typing. The Flow Lite84 and the AULA V9 mice are not gated.
 
+**Idle sleep check ([#943](https://github.com/HeyOkay/HaloBattery/issues/943)).** With no questions
+while idle the keyboard sleeps again, but the held level then stayed drawn as live while the keyboard
+was fully asleep. The #943 reporter's HYZEN67 is set in Lofree's driver to turn its lights off after
+1 minute and sleep after 3 minutes, and Lofree's web driver does not wake a sleeping keyboard: it
+just shows "Device Offline"
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8133316105)), so the
+receiver answers command `AA` for it. Halo now asks that online question alone (start, `AA`, end;
+never `1A`) once there was no key press for 240 s and the 5-minute hold after the last reading is
+over, whichever ends later: never sooner than 240 s after the last key (past this reporter's
+3-minute sleep) and never inside the hold. Byte 7 of the `AA` answer `00` = asleep: the row becomes
+the asleep row the other readers use (`Online=false`, `Asleep=true`, the last level): a greyed tray
+icon with "last known value, device asleep", greyed and without a percentage in the taskbar widget
+(the widget draws a percentage only for live rows), never the One Ring device, no alert, and not a new
+reading (no history sample, no level in the day graph). Nothing more is sent until the next key
+press, which runs the usual typing path (`AA` + `1A` at the next poll) and shows the new reading
+live. Online: the display stays as it is and the next check comes 8 minutes later, then 16, then
+every 30 minutes, each measured from the previous check. A question to an awake keyboard most likely
+restarts its own sleep timer (#884 showed this for the full `AA` + `1A` exchange; whether `AA` alone
+does is unknown, so Halo assumes it does), so a keyboard set to sleep later than 4 minutes is kept
+awake a little longer by these checks; the gaps grow so that such a keyboard still reaches its sleep
+once a gap is longer than its timer, while a keyboard with a short timer is seen asleep after about
+4 minutes. A sleep timer of 30 minutes or more may not be reached while idle at all, since the checks
+then come every 30 minutes. No answer: the display stays and the next check comes 30 s later; silence
+never turns the row asleep. Unplugging the receiver or turning the Lofree type off clears the asleep
+state and the backoff with the last level. Diagnostics name each step (`idle 245 s: asked whether
+the keyboard is online -> asleep, showing the last level`, `... -> online, next check in 480 s`,
+`... -> no answer, next try in 30 s`, `idle 120 s: online check in 120 s`, `asleep: waiting for
+typing`).
+
 **Confirmed on hardware:** the #884 reporter's HYZEN67 (1-minute sleep) went to sleep with
 test build 2 (`ccc16d46`) running at a 15 s poll, and Halo still showed its level (`82%`,
 `cmd 1a` reply `00 00 1A 00 00 00 00 52`)
@@ -1998,6 +2027,12 @@ which the any-key-since-the-last-poll rule fixed. The level's accuracy against L
 was not compared, and how quickly the level returns after one key press was not timed. Test
 build 2 predates the #952 review changes (held level not a new reading, listener closed when the
 type is turned off, the widget caption while paused, One Ring keeping the paused keyboard).
+With test build 3 (`c6147f95`) the #943 reporter confirmed that the taskbar widget keeps the
+percentage under the paused keyboard and that the keyboard still sleeps, but saw the icon stay
+active while the keyboard was fully asleep (`not asked: waiting for typing ...`, `Lofree HYZEN67:
+93%`), which the idle sleep check above addresses
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8132811148)). The sleep
+check itself is unverified on hardware.
 
 ### Lofree Flow Lite84
 
