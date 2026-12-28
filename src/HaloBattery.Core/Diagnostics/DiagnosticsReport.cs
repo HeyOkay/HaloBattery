@@ -79,6 +79,7 @@ public static partial class DiagnosticsReport
         foreach (var (key, prefix, suffix) in new[]
         {
             ("hidden", "hidden by the user: ", ""),
+            ("low_only", "shown only when battery is low: ", ""),
             ("names", "renamed by the user: ", ""),
             ("icons", "icon picked by the user: ", ""),
             ("lows", "low battery alert set by the user: ", "%"),

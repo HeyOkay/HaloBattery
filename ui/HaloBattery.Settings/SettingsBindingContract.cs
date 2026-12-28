@@ -8,7 +8,7 @@ namespace HaloBattery.Settings;
 // Pure binding rules shared by production Settings and offline contract tests.
 // Config ownership and native/provider work remain in TrayApplication.
 internal sealed record SettingsDevicePreferences(string Name, string Pictogram, bool Controller,
-    string Brand, bool BrandColor, int? LowOverride, bool Hidden)
+    string Brand, bool BrandColor, int? LowOverride, bool Hidden, bool LowOnly)
 {
     internal static SettingsDevicePreferences Read(JsonObject config, DeviceStatus device)
     {
@@ -28,7 +28,8 @@ internal sealed record SettingsDevicePreferences(string Name, string Pictogram, 
         string name = Text("names", device.Name);
         if (string.IsNullOrWhiteSpace(name)) name = device.Name;
         return new(name, choice, controller, brand, controller && brand != "default" && color, low,
-            (config["hidden"] as JsonObject)?.ContainsKey(device.Key) == true);
+            (config["hidden"] as JsonObject)?.ContainsKey(device.Key) == true,
+            LowBatteryVisibility.Enabled(config, device.Key));
     }
 }
 

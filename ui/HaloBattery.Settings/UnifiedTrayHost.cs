@@ -336,7 +336,7 @@ internal sealed partial class UnifiedTrayHost : ITrayPresentation,IDisposable
     CustomIconUnavailable=custom is {Available:false},Name=preferences.Name,
     Description=runtime.SettingsDescription(d),Kind=DevicePresentationKind.Automatic(d),
     Pictogram=preferences.Pictogram,Level=d.Level,Charging=d.ChargingKnown?d.Charging:null,
-    Online=d.Online,Paused=d.PollingPaused,Hidden=preferences.Hidden,LowOverride=preferences.LowOverride,
+    Online=d.Online,Paused=d.PollingPaused,Hidden=preferences.Hidden,LowOnly=preferences.LowOnly,LowOverride=preferences.LowOverride,
     Controller=preferences.Controller,Brand=preferences.Brand,BrandColor=preferences.BrandColor
    };
   }).OrderBy(d=>d.Name,StringComparer.OrdinalIgnoreCase).ToList();

@@ -566,7 +566,8 @@ public sealed partial class TrayApplication : IDisposable
     // placeholder icon, so the app stays reachable when every device is hidden; the widget passes no placeholder.
     internal static DeviceStatus[] DrawnRows(TrayPreferences preferences, IEnumerable<DeviceStatus> statuses, Func<DeviceStatus>? placeholder)
     {
-        var shown = preferences.Shown(statuses);
+        // A device shown only when low (#898) stays in statuses for alerts and history; it just has no icon now.
+        var shown = preferences.Shown(statuses).Where(preferences.IconShown).ToArray();
         return shown.Length == 0 && placeholder is not null ? [placeholder()] : shown;
     }
     // Only a fresh, live-polled reading is a new battery sample for history and notifications; a row shown from a
