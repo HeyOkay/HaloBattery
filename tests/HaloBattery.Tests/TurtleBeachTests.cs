@@ -220,8 +220,35 @@ public sealed class TurtleBeachTests
         var f = new TurtleBeachTestFixture(steps); var p = f.Provider(); Assert.True(Assert.Single(await p.PollAsync()).Online); long stored = f.Clock.Milliseconds;
         f.Clock.Milliseconds = stored + 100000; Assert.Empty(await p.PollAsync()); Assert.Single(p.SnapshotLast());
         f.Clock.Milliseconds = stored + 299000 - 1860; var grey = Assert.Single(await p.PollAsync()); Assert.Equal(78, grey.Level); Assert.False(grey.Online); Assert.True(grey.Charging);
-        f.Clock.Milliseconds = stored + 300000 - 1860; var expired = Assert.Single(await p.PollAsync()); Assert.Null(expired.Level); Assert.True(expired.Online); Assert.True(expired.Charging);
+        // #957 review: the held charging flag expires with the held level; at 300 s charging is unknown, not the old "charging".
+        f.Clock.Milliseconds = stored + 300000 - 1860; var expired = Assert.Single(await p.PollAsync()); Assert.Null(expired.Level); Assert.True(expired.Online);
+        Assert.Equal((false, false), (expired.Charging, expired.ChargingKnown));
         Assert.Equal(78, p.SnapshotLast()["turtlebeach:atlasair"].Level); f.Complete();
+    }
+    // #957 review: a 2287 dock whose headset was charging, then went silent. Within 300 s the greyed hold keeps the level
+    // and its charging flag (unchanged); past it the old flag used to come back as Online, no level, Charging, which
+    // "Hide disconnected devices" admitted, so the switched-off headset reappeared as charging with no new report.
+    // Now the row is the dock's "no link" state (charging unknown): hidden with the setting on, shown without charging off.
+    [Fact]
+    public async Task PcChargingDockChargingThenSilentPastTheHoldIsHiddenNotCharging()
+    {
+        var dock = Info(0x2287, path: "dock"); var steps = new List<TurtleBeachTestStep> { Enum(dock) }; SinfSuccess(steps, dock, 60, true);
+        steps.Add(Enum(dock)); SinfSilent(steps, dock); steps.Add(Enum(dock)); SinfSilent(steps, dock);
+        var f = new TurtleBeachTestFixture(steps); var p = f.Provider();
+        var live = Assert.Single(await p.PollAsync()); Assert.Equal((60, true, true), (live.Level!.Value, live.Charging, live.Online)); long stored = f.Clock.Milliseconds;
+        var hide = new HaloBattery.Tray.Shell.TrayPreferences(new System.Text.Json.Nodes.JsonObject { ["hide_disconnected"] = true });
+        var show = new HaloBattery.Tray.Shell.TrayPreferences(new System.Text.Json.Nodes.JsonObject());
+        var placeholder = new HaloBattery.Core.Abstractions.DeviceStatus("app", "No devices found", Online: false);
+        f.Clock.Milliseconds = stored + 299000 - 1860; var grey = Assert.Single(await p.PollAsync());
+        Assert.Equal((TurtleBeachProvider.FamilyKey, (int?)60, false, true, true), (grey.Key, grey.Level, grey.Online, grey.Charging, grey.ChargingKnown));
+        Assert.Empty(HaloBattery.Tray.Shell.TrayApplication.DrawnRows(hide, [grey], placeholder: null));
+        f.Clock.Milliseconds = stored + 301000 - 1860; var expired = Assert.Single(await p.PollAsync());
+        Assert.Equal((TurtleBeachProvider.FamilyKey, (int?)null, true, false, false), (expired.Key, expired.Level, expired.Online, expired.Charging, expired.ChargingKnown));
+        Assert.Empty(HaloBattery.Tray.Shell.TrayApplication.DrawnRows(hide, [expired], placeholder: null));
+        Assert.Equal([placeholder], HaloBattery.Tray.Shell.TrayApplication.DrawnRows(hide, [expired], () => placeholder));
+        var drawn = Assert.Single(HaloBattery.Tray.Shell.TrayApplication.DrawnRows(show, [expired], () => placeholder)); Assert.Same(expired, drawn);
+        var icon = show.RenderOptions(drawn, 32, false, 0.5); Assert.Equal((false, 0d), (icon.Charging, icon.AnimationPhase));
+        Assert.Equal("no link (off or asleep)", new HaloBattery.Core.Localization.Localizer().DeviceState(drawn)); f.Complete();
     }
     [Theory]
     [InlineData(false)] [InlineData(true)]

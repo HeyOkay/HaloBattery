@@ -69,7 +69,20 @@ public static partial class TurtleBeachAdapters
             };
             return normalized with { Failure = error };
         });
-        return Key(steps, NormalizeUnknownCharging(record.Expected.GetProperty("return")), record.Record.GetProperty("enumeration"));
+        return Key(steps, ExpiredHoldChargingUnknown(record, NormalizeUnknownCharging(record.Expected.GetProperty("return"))), record.Record.GetProperty("enumeration"));
+    }
+    private const string ExpiredHoldTest = "test_device_pr194_turtlebeach.TurtleBeachTests.test_the_kept_level_expires_with_the_sleep_window";
+    // #957 review, a deliberate difference from Python for this one test: past the 300 s sleep window the held charging
+    // flag expires with the held level, so the level-less online row reports charging unknown instead of the cached
+    // false-and-known flag. Only that test's expired record (exactly the old shape, asserted) is projected.
+    private static JsonElement ExpiredHoldChargingUnknown(GoldenObservation record, JsonElement statuses)
+    {
+        if (record.Test != ExpiredHoldTest) return statuses;
+        var rows = statuses.EnumerateArray().ToArray(); var fields = Assert.Single(rows).GetProperty("fields");
+        if (fields.GetProperty("level").ValueKind != JsonValueKind.Null) { Assert.Equal(86, fields.GetProperty("level").GetInt32()); return statuses; }
+        Assert.Equal((true, false, true), (fields.GetProperty("online").GetBoolean(), fields.GetProperty("charging").GetBoolean(), fields.GetProperty("charging_known").GetBoolean()));
+        var projected = fields.EnumerateObject().ToDictionary(field => field.Name, field => (object?)field.Value.Clone(), StringComparer.Ordinal); projected["charging_known"] = false;
+        return JsonSerializer.SerializeToElement(new[] { new { dataclass = rows[0].GetProperty("dataclass").GetString(), fields = projected } });
     }
     private static string SnapshotKey(Snapshot snapshot) => Key(snapshot.Steps, JsonSerializer.SerializeToElement(snapshot.Statuses.Select(VendorWaveOneAdapters.Status).ToArray()), snapshot.Enumerations);
     private static string Key(IEnumerable<HidReplayStep> steps, JsonElement statuses, JsonElement enumeration) => Canonical(GoldenEnumerations.Normalize(enumeration)) + "|" + Canonical(JsonSerializer.SerializeToElement(steps.Select(step => new { operation = step.Operation.ToString(), step.Request, step.Result, failure = (step.Failure as GoldenTransportException)?.PythonExceptionType }))) + "|" + Canonical(statuses);
