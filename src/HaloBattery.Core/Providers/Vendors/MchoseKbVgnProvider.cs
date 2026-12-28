@@ -8,12 +8,16 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// <summary>VGN and iLovBee keyboard receivers that take the M HUB "BY" battery frame
 /// (<see cref="MchoseKbProvider"/>: 13 4A 01 .. 5E, 20-byte reply, level byte 5, charging high nibble of
 /// byte 6) on their FF02:0002 collection: 258A:024F and 258A:027F (VGN V98 Pro V3), 258A:027B (VGN V87 V2),
-/// 391D:2A01 (VGN N75 V2), 391D:2A02 (VGN V108) and 258A:01BB (the receiver of the iLovBee B75, which other
-/// brands' keyboards come with too). Ids, names and the exact 20-byte gate from qu1ncky/BatteryTray
+/// 391D:2A01 (VGN N75 V2), 391D:2A02 (VGN V108), 258A:01BB (the receiver of the iLovBee B75, which other
+/// brands' keyboards come with too) and 258A:0233 (SinoWealth's "Gaming KB" receiver, shipped with EWEADN X98
+/// Touch, RK X98 and iRocks K107R keyboards). Ids, names and the exact 20-byte gate from qu1ncky/BatteryTray
 /// src/providers/aula_mchose.rs @0d0cb99 (MIT; facts only, own C#), whose sources are
 /// myfinder-device-battery's notes on VGN's receivers, cheshub's iLovBee B75 protocol notes and replies owners
 /// captured on 258A:024F (99 %, then the same with the cable in: flags 0x10) and on 258A:01BB (100 %). Untested
-/// on hardware there and in Halo. Unrelated devices carry these ids (258A is a SinoWealth vendor id, 391D VGN's
+/// on hardware there and in Halo. 258A:0233 is not in BatteryTray: an EWEADN X98 Touch owner read 75 % through it
+/// with this frame in myfinder-device-battery (issue #1933, matching EWEADN's web driver; AGPL, facts only), and
+/// BatteryHub's device-library/rules/258A-0233.json (GPL; facts only) asks it the same way; untested in Halo.
+/// Unrelated devices carry these ids (258A is a SinoWealth vendor id, 391D VGN's
 /// mouse id), so a receiver is asked only when its FF02:0002 collection reports exactly 20-byte input and
 /// output reports, and a level of 0 (what such a receiver answers for a keyboard that is off) is no reading.
 /// A separate class under the mchose_kb name and Settings toggle, so the MCHOSE keyboard reader's pinned
@@ -30,6 +34,7 @@ public sealed class MchoseKbVgnProvider : IDeviceProvider
         [(0x391d, 0x2a01)] = "VGN N75 V2",
         [(0x391d, 0x2a02)] = "VGN V108",
         [(0x258a, 0x01bb)] = "2.4 GHz keyboard (iLovBee receiver)",
+        [(0x258a, 0x0233)] = "2.4 GHz keyboard (SinoWealth receiver)",
     };
     public static IReadOnlyList<ushort> Vendors { get; } = Receivers.Keys.Select(id => id.Vid).Distinct().Order().ToArray();
     public static string Key(ushort vid, ushort pid) => $"mchose_kb:{vid:x4}{pid:x4}";

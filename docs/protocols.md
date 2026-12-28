@@ -5314,9 +5314,11 @@ Halo has not tested it.
 ### VGN and iLovBee keyboard receivers
 
 **Connection:** VGN V98 Pro V3 `258A:024F` / `258A:027F`, VGN V87 V2
-`258A:027B`, VGN N75 V2 `391D:2A01`, VGN V108 `391D:2A02`, and `258A:01BB`, the
+`258A:027B`, VGN N75 V2 `391D:2A01`, VGN V108 `391D:2A02`, `258A:01BB`, the
 receiver of the iLovBee B75 that other brands' keyboards use too (shown as
-"2.4 GHz keyboard (iLovBee receiver)").
+"2.4 GHz keyboard (iLovBee receiver)"), and `258A:0233`, SinoWealth's "Gaming KB"
+receiver used by EWEADN X98 Touch, RK X98 and iRocks K107R keyboards (shown as
+"2.4 GHz keyboard (SinoWealth receiver)").
 
 The same read-only M HUB battery frame as the
 [MCHOSE BY receivers](#mchose-g75-pro-or-aula-f99-pro) (`13 4A 01 00 .. 5E`;
@@ -5336,6 +5338,28 @@ the same HID path. BatteryTray also names the keyboard on `258A:01BB` by a
 `13 05` model-code read and asks these receivers every 5 minutes only; neither
 is ported. Untested on hardware
 there and in Halo.
+
+`258A:0233` (manufacturer `SINOWEALTH`, product `Gaming KB `) is not in
+BatteryTray. In myfinder-device-battery (AGPL; facts only) issue #1933, an EWEADN
+X98 Touch on this receiver (version 0116, `FF02:0002` collection with 20-byte
+input and output reports) read 75 % with this frame, and its owner confirmed the
+level matched EWEADN's web driver. BatteryHub's `device-library/rules/258A-0233.json`
+(GPL-3.0; facts only) is the second source: the same usage 2 collection, a
+`13 4A 00 .. 5D` request with `13 4A 01 .. 5E` as its alternate, a 20-byte reply
+echoing `13 4A`, level byte 5 (1-100) and charging when the high nibble of byte 6
+is 1. Halo sends only the `13 4A 01` frame, behind the same 20/20 gate, and
+writes nothing to the receiver's other vendor collections (`FF02:0001`,
+`FF00:0001`, `FF01:0001`). BatteryHub's `13 05` model read is not ported, and
+neither is its rule of showing no level while charging below 100 %. The iRocks
+K107R's Diagnostics show the same collections on this receiver; that keyboard's
+level is read over Bluetooth through Windows. Untested in Halo. As for every id
+here, only the first `258A:0233` receiver connected is read.
+
+Not read: `258A:0150`, another SinoWealth "Gaming KB" receiver (Royal Kludge,
+RedThunder and BASIKE keyboards). BatteryHub credits the same `13 4A 01` read to
+RK's keyboard software, but that software never builds a `13 .. 4A` frame, and
+a Halo test build that sent it to a keyboard on that receiver got no input report
+to any of three requests, so the id stays out of this table.
 
 ## Additional enabled device protocols
 
