@@ -116,8 +116,9 @@ public sealed class Device954Sinowealth0233Tests
         Assert.Equal(("2.4 GHz keyboard (iLovBee receiver)", (int?)100), (got["mchose_kb:258a01bb"].Name, got["mchose_kb:258a01bb"].Level));
     }
 
-    // Like every id in this table, one receiver per id is read: a second 258A:0233 receiver is not asked, so the
-    // two never share or swap one key's level.
+    // Like every id in this table, only the first eligible 258A:0233 receiver is asked in a poll; the second gets
+    // nothing sent. This does not keep two receivers apart over time: both use the one VID/PID key, so if the first
+    // is removed or enumeration order changes, the next successful read can come from the other receiver.
     [Fact]
     public async Task SecondSinowealthReceiverOnTheSameIdIsNotAsked()
     {
