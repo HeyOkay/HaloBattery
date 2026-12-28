@@ -324,6 +324,83 @@ public sealed class LofreeHyzenSleepCheckTests
     }
 
     [Fact]
+    public async Task AWakeLatchedBeforeTheListenerFailedToStartAsksNothingWhenItRunsAgainUntilTheIdleCheckIsDue()
+    {
+        // #952 review (the reviewer's timeline): read at 1 s; a key at 310 s, after the five-minute hold, raises the gate's
+        // Wake (pending until asked); the listener fails to start at 311 s and runs again at 1000 s with no further key. The
+        // wake came from the lost session, so nothing is written at 1000 s: the next question is the idle check 240 s later.
+        var s = new List<HidReplayStep>();
+        Idle(s); Ask(s, 83);
+        Idle(s);                    // 311 s: listener down, nothing sent
+        Idle(s); Idle(s);           // 1000 s, 1239 s: listener back, no key: nothing sent
+        Check(s, 0);                // 1240 s: the idle check, AA only
+        using var rig = new Rig(s);
+        await rig.ReadAt1(83);
+        rig.At(310); rig.Type();
+        Assert.Equal(340d, rig.Gate.NextWake);      // the key raised Wake (floor moved from 301.6 s to 310 + 30 s)
+        rig.L.Starts = false;
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(311)));
+        Assert.Contains("  not asked: the keyboard activity listener did not start, so typing can't be seen", rig.P.Diagnostics);
+        rig.L.Starts = true;
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(1000)));
+        Assert.Contains("  idle 0 s: online check in 240 s", rig.P.Diagnostics);
+        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("cmd", StringComparison.Ordinal));
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(1239)));
+        Assert.Equal(((int?)83, false, false, true), Shape(await rig.PollAt(1240)));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task AKeyPressedAfterTheListenerRunsAgainStillAsksAtTheNextPoll()
+    {
+        // Same lost session as above, then one key at 1005 s on the recovered listener: its wake is kept, so the poll at
+        // 1020 s (outside the ten-second typing window) asks AA + 1A and shows a fresh reading.
+        var s = new List<HidReplayStep>();
+        Idle(s); Ask(s, 83);
+        Idle(s);                    // 311 s: listener down
+        Idle(s);                    // 1000 s: listener back, no key
+        Ask(s, 82);                 // 1020 s: the key at 1005 s: asked
+        Idle(s);                    // 1021 s: the wake was used up
+        using var rig = new Rig(s);
+        await rig.ReadAt1(83);
+        rig.At(310); rig.Type();
+        rig.L.Starts = false;
+        await rig.PollAt(311);
+        rig.L.Starts = true;
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(1000)));
+        rig.At(1005); rig.Type();
+        Assert.Equal(1035d, rig.Gate.NextWake);
+        var woke = await rig.PollAt(1020);
+        Assert.Equal(((int?)82, true, false, false), Shape(woke));
+        Assert.Contains(Key, rig.Last!.FreshKeys);
+        Assert.Equal(((int?)82, false, true, false), Shape(await rig.PollAt(1021)));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task AWakeFromPathsTheReceiverNoLongerHasAsksNothingButAKeyOnItsNewPathsDoes()
+    {
+        // #952 review: a key at 310 s on collection "k" raises Wake; at 311 s the receiver's keyboard collection is "k2"
+        // instead, so the gate forgets "k" and its key press. That wake must not ask. A key on "k2" at 320 s is typing on
+        // the new paths: its wake asks at 340 s (outside the ten-second window).
+        var keys2 = Info(0x388d, 0x25, "k2", page: 1, usage: 6, iface: 0, product: "HYZEN67@Lofree");
+        var s = new List<HidReplayStep>();
+        Idle(s); Ask(s, 83);
+        s.Add(Enum(0x388d, keys2, Vendor)); LofreeRemainingEnums(s);    // 311 s: new path set, nothing sent
+        s.Add(Enum(0x388d, keys2, Vendor)); s.Add(Open(Vendor)); Transaction(s, 0xaa, 7); Transaction(s, 0x1a, 82); s.Add(Close()); LofreeRemainingEnums(s);   // 340 s
+        using var rig = new Rig(s);
+        await rig.ReadAt1(83);
+        rig.At(310); rig.Type();
+        Assert.Equal(340d, rig.Gate.NextWake);
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(311)));
+        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("cmd", StringComparison.Ordinal));
+        rig.At(320); rig.Gate.Observe(1, "k2");
+        Assert.Equal(350d, rig.Gate.NextWake);
+        Assert.Equal(((int?)82, true, false, false), Shape(await rig.PollAt(340)));
+        rig.T.Complete();
+    }
+
+    [Fact]
     public async Task AKeyPressEndsTheBackoffAndTheNextCheckCountsFromTheNewKeyAndReading()
     {
         var s = new List<HidReplayStep>();

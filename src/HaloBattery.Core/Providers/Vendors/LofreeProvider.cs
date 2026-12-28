@@ -42,15 +42,19 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
     // unplugging the receiver or turning the Lofree type off clears it with the held level.
     private readonly record struct HyzenIdleState(double Due, int Step, bool Asleep, bool NotSent);
     private readonly Dictionary<string, HyzenIdleState> hyzenIdle = new(StringComparer.Ordinal);
-    // #952 review: idle time counts only while the activity listener is running on the receiver's current paths. Paths =
-    // the configured path set, Since = when the listener was first seen running on it (a failed Start, or a changed path
-    // set, which makes the gate forget its last key press, moves it). Null while the listener is not running.
-    private (string Paths, double Since)? hyzenWatch;
+    // #952 review: a listener session = the activity listener running without a break on one path set. hyzenPaths = the
+    // path set last configured (normalized); hyzenWatchSince = when the listener was first seen running on it, null while
+    // it is not running. Idle time counts only within the session. A failed Start or a changed path set (which makes the
+    // gate forget its last key press) ends it: both reset hyzenWatchSince and drop a pending wake (hyzenWoke).
+    private string? hyzenPaths;
+    private double? hyzenWatchSince;
     // Writes the device accepted; the idle sleep check compares it to tell "nothing sent" from "sent, no reply".
     private int writesAccepted;
     // Set by the gate's Wake (the first keystroke after a reading's hold or a quiet spell), cleared when the
     // dongle is asked: one key pressed between two polls is enough, it needn't fall in the ten-second window
     // around the poll itself (#884: a single key to wake the keyboard otherwise left no level for ~30 s).
+    // It belongs to the listener session it was set in (#952 review): ending the session clears it, so a key seen
+    // before the listener stopped, or on paths the receiver no longer has, never asks after the listener recovers.
     private int hyzenWoke;
     // Set by TurnedOff (any thread); the held level and retry state are dropped under the poll gate.
     private int hyzenForget;
@@ -91,7 +95,7 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
         if (hyzenActivity is null || Interlocked.Exchange(ref hyzenForget, 0) == 0) return;
         ClearHyzen(); StopListening(hyzenActivity);
     }
-    private void ClearHyzen() { hyzenLast.Clear(); hyzenTried.Clear(); hyzenIdle.Clear(); hyzenWatch = null; Volatile.Write(ref hyzenWoke, 0); }
+    private void ClearHyzen() { hyzenLast.Clear(); hyzenTried.Clear(); hyzenIdle.Clear(); hyzenPaths = null; hyzenWatchSince = null; Volatile.Write(ref hyzenWoke, 0); }
     public void Dispose()
     {
         if (hyzenActivity is null) return;
@@ -326,22 +330,31 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
         DeviceStatus Idle(bool paused) => new(key, name, held ? last.Level : null, false, false, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: false, PollingPaused: paused);
         // Typing on any of the receiver's keyboard collections counts (Raw Input names them by the same path).
         var paths = infos.Where(info => info.ProductId == d.ProductId).Select(info => info.Path).ToArray();
+        string watched = string.Join("\n", paths.Select(KeyboardActivityGate.Normalize).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        // #952 review: a changed path set ends the session (Configure forgets the old paths' last key press). The pending
+        // wake goes before Configure: a wake raised after it comes from a key on the new paths and is kept. The first
+        // configuration ends no session (no path was configured before it, so no key could have raised a wake).
+        if (watched != hyzenPaths)
+        {
+            if (hyzenPaths is not null) Volatile.Write(ref hyzenWoke, 0);
+            hyzenPaths = watched; hyzenWatchSince = null;
+        }
         activity.Configure(paths); token.ThrowIfCancellationRequested();
         if (!activity.Start(token))
         {
             // #952 review: without a running listener neither typing nor its absence is seen, so nothing is sent (no level
             // question, no idle check) and the last level stays held as before the idle check existed. An asleep result is
-            // dropped (a key press could not be seen to end it); the backoff step is kept. Idle time starts again only once
-            // the listener runs (hyzenWatch).
-            hyzenWatch = null;
+            // dropped (a key press could not be seen to end it); the backoff step is kept. The session ends: idle time
+            // starts again only once the listener runs, and a wake from a key before this poll is dropped, so the
+            // recovered listener asks only after a new key press (or at a due idle check).
+            hyzenWatchSince = null; Volatile.Write(ref hyzenWoke, 0);
             if (hyzenIdle.TryGetValue(key, out var idleState) && idleState.Asleep) hyzenIdle[key] = idleState with { Asleep = false };
             diagnostics.Add("  not asked: the keyboard activity listener did not start, so typing can't be seen");
             return Idle(true);
         }
-        string watched = string.Join("\n", paths.Select(KeyboardActivityGate.Normalize).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
-        if (hyzenWatch is not { } watch || watch.Paths != watched) hyzenWatch = watch = (watched, monotonic());
+        double watchedSince = hyzenWatchSince ??= monotonic();
         if (!(activity.Active() || Volatile.Read(ref hyzenWoke) == 1))
-            return SleepCheck(activity, d, key, name, held, last, watch.Since, Idle, token);
+            return SleepCheck(activity, d, key, name, held, last, watchedSince, Idle, token);
         // Any key press ends the asleep state and the backoff; the question below then runs as before.
         hyzenIdle.Remove(key);
         double now = monotonic();
@@ -378,8 +391,8 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
     // restarted its timer, so silence takes the same growing gaps as an online answer, measured from the silent check; it
     // never turns the row asleep and the last level stays. Nothing could be sent (the receiver didn't open or took no
     // write): one retry after HyzenRetrySeconds, then the same growing gaps, so no idle question repeats every 30 s.
-    // Idle time is counted only while the activity listener runs on the receiver's current paths (hyzenWatch): a key
-    // press it could not see must not look like 240 s of quiet.
+    // Idle time is counted only while the activity listener runs on the receiver's current paths (hyzenWatchSince): a
+    // key press it could not see must not look like 240 s of quiet.
     private DeviceStatus SleepCheck(IKeyboardActivityGate activity, HidDeviceInfo d, string key, string name, bool held, (int Level, double When) last,
         double watchedSince, Func<bool, DeviceStatus> idle, CancellationToken token)
     {
