@@ -145,7 +145,11 @@ back, while the ring fades, slides and scales through native Composition animati
   point, but only for a device whose reader keeps reporting a level while it
   charges: one that shows "charging (level not reported while charging)" instead
   (some Logitech, Corsair, Razer and Roccat devices, among others) has no level
-  then, so its low-only icon goes away as soon as the cable goes in. Windows Bluetooth discovery and keeping disconnected devices until restart
+  then, so its low-only icon goes away as soon as the cable goes in. With **Separate
+  tray icons** on, the first time a low-only device gets low its icon may appear
+  in the hidden-icons flyout, like any device icon Windows has not seen before:
+  drag it onto the taskbar once, and Windows keeps it there each later time it
+  appears. Windows Bluetooth discovery and keeping disconnected devices until restart
   are also configured here. A kept disconnected device is drawn greyed with its last
   level, never as live, paused or asleep: in the taskbar widget it has no percentage
   and is never the One Ring device.
