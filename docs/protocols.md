@@ -5039,15 +5039,40 @@ reply layout captured by a Halo owner. Source: BatteryHub `src/drivers/mchose_g3
 
 ### NuPhy Kick75 IO 2.4 GHz dongle
 
-The Kick75 IO dongle (`19F5:2620`) exposes the same unnumbered 64-byte
-`0001:0000` collection as the [NuPhy WH80](#nuphy) cable, on interface 3, and
-answers NuPhyIO's read-only `getBatteryState` query
-`55 05 00 21 01 20 00 00` with `AA 05 00 <sum> 01 20 00 00 <value>` (bits 0..6
-percent, bit 7 charging, checksum = low byte of bytes 4..63). Halo asks only
-that interface-3 collection and shows it as "NuPhy Kick75" on its receiver.
-BatteryHub reads the dongle through its layout auto-detect pass, covered only
-by a unit test (66 %); neither BatteryHub nor Halo has tested it on hardware.
-Source: BatteryHub `src/drivers/nuphy.cpp` and `src/drivers/autodetect.cpp`.
+Not readable. The NuPhy 2.4 GHz receiver `19F5:2620` (it comes with the
+Kick75 IO, the Node 100 and the Air75/Air100 V3, among others; an Air75 V3
+owner asked in [#909](https://github.com/HeyOkay/HaloBattery/issues/909)) has
+no battery read, and Halo opens none of its collections. Halo 2.1 sent it the
+[NuPhy WH80](#nuphy)
+`getBatteryState` query on its interface-3 `0001:0000` collection, a port of
+BatteryHub's auto-detect pass that only a unit test covered. On hardware the
+receiver answers that query itself with status byte `FF` (unknown command) and
+the request echoed, `AA 05 FF 21 01 20 00 00 ..`, never with a level:
+a Node 100 owner's Diagnostics in
+[#940](https://github.com/HeyOkay/HaloBattery/issues/940), and in another
+battery monitor's tracker a second Node 100 owner (the same reply on two
+receivers,
+[krisgfx9/Wireless-Device-Battery-Monitor#5137](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/issues/5137))
+and a Kick75 IO owner (the same `FF` reply, and no input report in 90 s of
+passive listening,
+[#4433](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/issues/4433)).
+A firmware analysis of the receiver (version 4.0.5.6) in gig3m/nuphykit
+[`PROTOCOL.md` section 83](https://github.com/gig3m/nuphykit/blob/d92d8ae748705dd938363268d7328a2c67e5dd66/PROTOCOL.md)
+(MIT) finds that it handles every vendor command locally and forwards none to
+the keyboard; unknown commands get status `FF` with the payload echoed, and
+command `EF` restarts the receiver into its bootloader, so Halo sends it no
+guessed commands. NuPhy's own NuPhyIO web app shows a battery level only for
+the WH80 (cable and dongle).
+
+So the receiver has no supported battery read. Bluetooth is an alternative
+where Windows reports a level for the keyboard: Halo then shows that Windows
+level, nothing of its own. The Node 100 owner in
+[#940](https://github.com/HeyOkay/HaloBattery/issues/940#issuecomment-8063718841)
+confirmed this. The Windows level stayed at 100 % for hours at first, then
+started moving: a [later Diagnostics file](https://github.com/HeyOkay/HaloBattery/issues/940#issuecomment-8124848886)
+taken over Bluetooth shows 85 %, so the keyboard reports rarely or in steps
+rather than not at all. The Air75 V3 owner in #909 has not confirmed
+Bluetooth, and no other keyboard on this receiver has been checked.
 
 ### PMO Hub keyboards (PMO Wave 75, Aurora 80, PMO P75, PMO 80)
 
