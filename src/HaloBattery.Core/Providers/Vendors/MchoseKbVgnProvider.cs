@@ -16,7 +16,8 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// captured on 258A:024F (99 %, then the same with the cable in: flags 0x10) and on 258A:01BB (100 %). Untested
 /// on hardware there and in Halo. 258A:0233 is not in BatteryTray: an EWEADN X98 Touch owner read 75 % through it
 /// with this frame in myfinder-device-battery (issue #1933, matching EWEADN's web driver; AGPL, facts only), and
-/// BatteryHub's device-library/rules/258A-0233.json (GPL; facts only) asks it the same way; untested in Halo.
+/// BatteryHub's device-library/rules/258A-0233.json (GPL; facts only) asks it the same way. Confirmed in Halo on an
+/// iRocks K107R (#954): level, charging on the cable, and the keyboard still sleeps.
 /// Unrelated devices carry these ids (258A is a SinoWealth vendor id, 391D VGN's
 /// mouse id), so a receiver is asked only when its FF02:0002 collection reports exactly 20-byte input and
 /// output reports, and a level of 0 (what such a receiver answers for a keyboard that is off) is no reading.

@@ -5351,9 +5351,11 @@ is 1. Halo sends only the `13 4A 01` frame, behind the same 20/20 gate, and
 writes nothing to the receiver's other vendor collections (`FF02:0001`,
 `FF00:0001`, `FF01:0001`). BatteryHub's `13 05` model read is not ported, and
 neither is its rule of showing no level while charging below 100 %. The iRocks
-K107R's Diagnostics show the same collections on this receiver; that keyboard's
-level is read over Bluetooth through Windows. Untested in Halo. As for every id
-here, only the first `258A:0233` receiver connected is read.
+K107R's Diagnostics show the same collections on this receiver. Confirmed in Halo
+by a K107R owner on this receiver: an icon with a level matching the keyboard's
+Bluetooth reading and the iRocks software, charging with the USB cable in, and the
+keyboard still going to sleep on its own while Halo runs. As for every id here,
+only the first `258A:0233` receiver connected is read.
 
 Not read: `258A:0150`, another SinoWealth "Gaming KB" receiver (Royal Kludge,
 RedThunder and BASIKE keyboards). BatteryHub credits the same `13 4A 01` read to
