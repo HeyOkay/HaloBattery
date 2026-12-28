@@ -81,7 +81,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ASUS ROG Gladius III Aimpoint / Eva 2 / Wireless](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Harpe Ace Aim Lab Edition](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz or OMNI receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Harpe Ace Extreme](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI or own 2.4 GHz receiver; USB cable | Reported | Unverified | Own receiver and USB cable unverified. |
-| [ASUS ROG Harpe Ace Mini](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI or own 2.4 GHz receiver; USB cable | Reported | Verified | Own receiver and USB cable unverified. |
+| [ASUS ROG Harpe Ace Mini](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI or own 2.4 GHz receiver; USB cable | Reported | Verified | Confirmed on the OMNI receiver and on the USB cable. Own receiver unverified. |
 | [ASUS ROG Harpe II Ace](protocols.md#asus-rog-harpe-ii-ace--harpe-ii-extreme) | 8K receiver; USB cable | Reported | Partial | Receiver confirmed; cable unverified. |
 | [ASUS ROG Harpe II Extreme](protocols.md#asus-rog-harpe-ii-ace--harpe-ii-extreme) | 8K receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Keris II Ace](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI or own 2.4 GHz receiver; USB cable | Reported | Verified | Own receiver and USB cable unverified. |
