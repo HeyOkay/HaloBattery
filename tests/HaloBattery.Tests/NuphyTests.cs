@@ -52,28 +52,30 @@ public sealed class NuphyTests
         Assert.True(dev.Disposed);
     }
 
-    // Kick75 IO dongle 19f5:2620 (BatteryHub 1.1.4 nuphy.cpp/autodetect.cpp @ 1f964ae1): the WH80
-    // query on interface 3's 0001:0000 collection; BatteryHub's autodetect test answers 66 %.
+    // #940: the 2.4 GHz receiver 19f5:2620 (Kick75 IO, Node 100) answers the WH80 query itself
+    // with status 0xff (`aa 05 ff 21 01 20 00 00 ..`) and never forwards a battery level, so it is
+    // never opened or written. The collections are the reporter's Diagnostics layout; a WH80 cable
+    // next to it is still read. Even a valid-looking reply queued on interface 3 is never asked for.
     [Fact]
-    public async Task Kick75IoDongleIsAskedOnInterfaceThreeOnly()
+    public async Task Kick75IoReceiverIsNeverOpenedWhileTheWh80NextToItIsRead()
     {
+        const string dongle = "Node 100 HP Dongle";
         var t = new BhPortTransport(
-            Info(0x19f5, NuphyProvider.Kick75IoProductId, "kick-kbd", 0x0001, 0x0006, 0),
-            Info(0x19f5, NuphyProvider.Kick75IoProductId, "kick-if1", 0x0001, 0x0000, 1),
-            Info(0x19f5, NuphyProvider.Kick75IoProductId, "kick-col03", 0x0001, 0x0000, 3));
-        var dev = t.Device("kick-col03", [Wh80Reply(66)]);
-        var found = Assert.Single(await new NuphyProvider(t, t.Clock, t.Clock.Monotonic, nativeWriteErrorsAsNegative: false).PollAsync());
-        Assert.Equal(("nuphy:kick75io", "NuPhy Kick75", 66, false, "keyboard", "2.4 GHz receiver"), (found.Key, found.Name, found.Level!.Value, found.Charging, found.Kind, found.Via));
-        Assert.Equal(DocumentedFrame, dev.Writes[0][1..9]);
-        Assert.Equal(["kick-col03"], t.Opened);
-    }
-
-    [Fact]
-    public async Task Kick75IoWithoutInterfaceThreeIsNotOpened()
-    {
-        var t = new BhPortTransport(Info(0x19f5, NuphyProvider.Kick75IoProductId, "kick-if1", 0x0001, 0x0000, 1));
-        Assert.Empty(await new NuphyProvider(t, t.Clock, t.Clock.Monotonic, nativeWriteErrorsAsNegative: false).PollAsync());
-        Assert.Empty(t.Opened);
+            Info(0x19f5, 0x2620, "u1-if0", 0x0001, 0x0006, 0, dongle),
+            Info(0x19f5, 0x2620, "u1-if1", 0x0001, 0x0006, 1, dongle),
+            Info(0x19f5, 0x2620, "u1-if2-cc", 0x000c, 0x0001, 2, dongle),
+            Info(0x19f5, 0x2620, "u1-if2-mouse", 0x0001, 0x0002, 2, dongle),
+            Info(0x19f5, 0x2620, "u1-if2-sys", 0x0001, 0x0080, 2, dongle),
+            Info(0x19f5, 0x2620, "u1-if3", 0x0001, 0x0000, 3, dongle),
+            Info(0x19f5, NuphyProvider.Wh80ProductId, "wh80", 0x0001, 0x0000, 1));
+        var u1 = t.Device("u1-if3", [Wh80Reply(66)]);
+        t.Device("wh80", [Wh80Reply(55)]);
+        var provider = new NuphyProvider(t, t.Clock, t.Clock.Monotonic, nativeWriteErrorsAsNegative: false);
+        var found = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("nuphy:wh80", "NuPhy WH80", 55), (found.Key, found.Name, found.Level!.Value));
+        Assert.Equal(["wh80"], t.Opened);
+        Assert.Empty(u1.Writes);
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("Kick75") || line.Contains("2620"));
     }
 
     private static (int Level, bool Charging)? Feed(int[] usages, double start = 0.0)
