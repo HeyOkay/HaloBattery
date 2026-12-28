@@ -1464,27 +1464,94 @@ project marks none of these as tested on hardware). Halo has not tested any of t
   PRO V2 was seen behind F52D; both keep the neutral name "Compx 2.4 GHz mouse"), Red Square Kiro
   `3554:FB5A`, GravaStar `3554:F575` / `F577`, VXE MAD R 1K dongle `373B:104D`, Corsair Sabre v2
   Pro MG `1B1C:2B34` and CF `1B1C:2B35`, CHERRY XTRFY `046A:0330` (CHERRY's own vendor id, now
-  enumerated by this reader too; the CHERRY keyboard reader keeps its own ids), and the ATK A9
-  Ultra Max 2.0's 8K NANO dongle `373B:11FE`.
+  enumerated by this reader too; the CHERRY keyboard reader keeps its own ids), and the 8K NANO
+  dongle `373B:11FE` (listed there for the ATK A9 Ultra Max 2.0; icon "ATK mouse (8K NANO
+  dongle)", see below).
 - Cables: Kysona M600 `3554:F57D`, the Kiro's cable `3554:F511` (also seen on other makers' mice,
   so it keeps the neutral name "Compx mouse (wired)"), VXE MAD R `373B:103F`, ATK X1 Pro Max
   `373B:1017`, A9 Plus `1115`, F1 Ultimate 2.0 `11E4`, A9 Mini+ `128E`, and the Corsair Sabre v2
   Pro Ultralight `1B1C:2B28`, MG `2B29` and CF `2B25`.
 
-Every id has its own icon (`pulsar:<vid><pid>`). No cable joins a receiver's icon: no handoff
-has been observed for any of them, so the receiver is always asked and both show while both are
-plugged in.
+Every id has its own icon (`pulsar:<vid><pid>`). No cable listed here joins a receiver's icon: no
+handoff has been observed for any of them, so the receiver is always asked and both show while both
+are plugged in. The one exception is the 8K NANO dongle's own cable `373B:12FF`, and only on the observed
+handoff (below).
 
 **Link check (command 03), these receivers only.** BatteryTray asks its newer receivers whether
 the mouse is linked before the level, because some receivers repeat the last level of a mouse
 that is off. The same frame with command `03` (`08 03 00 .. 00 4a`) is answered
 `08 03 00 00 00 <len> <linked> ..`: `<linked>` 1 means the mouse is there, 0 that it is off or on
 its cable. Halo asks it, on the same handle and before `08 04`, only for the receivers in
-`PulsarProvider.LinkCheckPids` (every receiver in the list above except the A9 Ultra Max 2.0's
-NANO dongle, which BatteryTray asks for the level alone). "Not linked" ends the exchange without
+`PulsarProvider.LinkCheckPids` (every receiver in the list above except the 8K NANO dongle
+`373B:11FE`, which BatteryTray asks for the level alone). "Not linked" ends the exchange without
 the level request, so the last reading stays greyed as asleep instead of showing a repeated
 level. A refused or missing answer asks the level as before. Cables and every id Halo already
 shipped keep their exchange unchanged (no `03` frame).
+
+**8K NANO dongle `373B:11FE` and its cable `373B:12FF`.** The dongle ("Compx" / "Wireless mouse 8k
+NANO dongle-L") ships with more than one ATK mouse: BatteryTray lists it for the A9 Ultra Max 2.0,
+and the [#544](https://github.com/HeyOkay/HaloBattery/issues/544) owner uses it with an ATK V1 X2.
+Its icon is therefore called "ATK mouse (8K NANO dongle)"; the key stays `pulsar:373b11fe`, so
+history, a custom name and icon settings carry over from the old "ATK A9 Ultra Max 2.0 (8K NANO
+dongle)" name. **Confirmed on hardware** on the dongle by the #544 owner with test build 2
+(`f9eaf881`, where it was still named "ATK V1 X2 (8K dongle)"): Halo showed 55 %, the same as ATK
+HUB; after unplugging the cable both apps showed 60 % and then 55 % again (the mouse's own jump).
+The owner's five Diagnostics files hold four dongle replies on the interface-1 `ff02:0002`
+collection (output report 17 bytes): `08 04 00 00 00 02 37 01 0f 5b .. a5` (55 %, flag 1, 3931 mV,
+right after plugging in the PC cable), `08 04 00 00 00 02 3c 00 0f 6d .. 8f` (60 %, flag 0,
+3949 mV, also with the cable just plugged in), `08 04 00 00 00 02 3c 00 0f 72 .. 8a` (60 %, 3954 mV,
+unplugged) and `08 04 00 00 00 02 41 00 0f ad .. 4a` (65 %, 4013 mV, on a wall charger). On the PC
+cable the mouse enumerates as `373B:12FF` ("Compx" / "ATK X1 ULTRA MAX 2.0", with an `ff02:0002`
+collection on interface 1; the file has no report lengths), and the dongle answers for a few seconds
+more, then goes quiet, so test build 2 greyed the icon as asleep. On a wall charger the dongle keeps
+answering with the level and voltage rising (60 to 65 %, 3949 to 4013 mV) and byte 7 stays `00`:
+the mouse does not report that charge, and Halo does not infer charging from a rising voltage or
+level. The dongle's own charging flag is read as before (it was `01` once).
+
+Since that handoff was seen, the `12FF` cable is read with the ATK HUB catalog read below (only on
+its one `FF02:0002` collection with a 17-byte output report, normal interrupt write). `12FF` names a
+model, not a mouse: a standalone X1 Ultra Max 2.0 on its cable has the same id and the same key. So the
+cable shows on the dongle's icon only on the observed handoff (review on
+[#933](https://github.com/HeyOkay/HaloBattery/pull/933)). The cable is asked after the dongle. Its
+first poll must come while the mouse was on the dongle (the dongle answered, on the same path, in one
+of the two polls before), and the dongle must then go quiet. Because this dongle answers for a few
+seconds after the cable goes in, a dongle answer up to 20 s after the cable's first poll leaves the
+cable undecided: it is not shown yet, and the dongle shows its own reading. A dongle answer after that
+means another mouse is on the dongle, and the cable keeps its own "ATK X1 Ultra Max 2.0" icon. With two
+`12FF` cables or two `11FE` dongles plugged in, no cable takes the icon. A cable on the dongle's icon
+loses it for good when the dongle answers again, leaves or comes back at another path, or a second
+cable or dongle appears; the reading the icon kept from that cable is then dropped. That end and the
+drop are decided before a cable's control collection is picked, so they also happen in a poll that
+reads no cable (two `12FF` cables with valid 17-byte controls, where none is asked). A cable already
+plugged in when Halo starts, or plugged in after the dongle had been quiet for two polls, keeps its own
+icon. The rule is checked every poll, over every enumerated cable and dongle path, and a decision is
+final while that cable stays plugged in. The fold is display only: Halo emits no key alias for it, so
+a `12FF` row's saved name, icon, alert levels and history are never moved to the dongle. On the
+dongle's icon the cable's reading carries the dongle's name and the cable's charging flag, and a quiet
+dongle doesn't grey it. A cable that answers nothing leaves the dongle as before. A new cable next to
+the dongle is evidence, not proof, that it is the same mouse, so its reading is never recorded as the
+dongle's measurement either (second review on #933): on the dongle's icon it is a held reading, drawn
+like a live one but never counted as fresh (the same rule as the other readers' paused rows). Halo's
+battery history and day history take no sample from it, and no low, critical, full or charging alert
+fires from it under the dongle's key. If the cable turns out to be another mouse, a later split leaves
+none of its readings under the dongle. The cost: while the dongle's own mouse shows there on its
+cable, its history gets no samples, no "fully charged" alert comes, and the tooltip shows the level
+without the word "charging" (the icon still shows charging). The cable gets no `SET_REPORT` fallback:
+only the `373B:1278` dongle family (#571) and the LEVIATAN+ pair were measured needing or taking it,
+OpenMouse measured the normal write on the ATK `1017` and `1115` cables, and this mouse's dongle
+answers the normal write. **Confirmed on hardware** by the #544 owner with test build 3 (`0fd2de5b`,
+[comment](https://github.com/HeyOkay/HaloBattery/issues/544#issuecomment-7976934161)): on the dongle
+Halo showed 50 %, the same as ATK HUB; with the PC cable in, the same icon kept a level and showed
+charging at once (70 %); after unplugging it went back to the dongle, 60 %, not charging. The 50 / 70
+/ 60 % steps are the mouse's own readings (its level follows its battery voltage, which rises while it
+charges, as in the wall-charger file above). The confirmation has no raw reply bytes for the cable.
+Test build 3 still showed the cable on the dongle's icon whenever an `11FE` dongle was enumerated, as a
+normal live reading; the handoff rule and the held reading above came with the reviews and have not
+been run on hardware. The owner's sequence fits
+it (the dongle went quiet a few seconds after the cable went in), but the poll right after plugging in
+may show the dongle's own answer before the cable's reading, and if the dongle answered more than 20 s
+after the cable's first poll, or Halo was started with the mouse already on its cable, the cable shows
+on its own icon. A new test build checks this.
 
 Left out: the VGN Dragonfly F2 cable `3554:FB57` (VGN's own notes, see the
 [BatteryHub CompX section](#compx-layout-receivers-and-cables-batteryhub-114), say these mice
@@ -4396,7 +4463,9 @@ Halo reads the 126 ids below (`PulsarProvider.AtkHubPids`, the HUB catalog's nam
 on `FF04:0002` like the two tested cables. None is tested: each is asked only on the one `FF02:0002`
 collection whose output report is exactly 17 bytes; with none, two, or an unknown length nothing is
 sent, and there is no fallback to another collection. The catalog does not say which id is a cable and
-which a receiver, so every id keeps its own icon and none is folded into another.
+which a receiver, so every id keeps its own icon and none is folded into another, except `12FF`, which
+shows on the 8K NANO dongle's icon only on the observed handoff from an `11FE` dongle, display only (see
+[CompX mice from BatteryTray](#compx-mice-from-batterytray)).
 
 | Id | Name |
 | --- | --- |
