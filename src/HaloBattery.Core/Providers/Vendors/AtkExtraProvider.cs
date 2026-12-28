@@ -243,10 +243,14 @@ public sealed class AtkExtraProvider : IDeviceProvider
     }
 
     // A silent receiver keeps the last level greyed as asleep, but only for the receiver it was read from.
+    // Diagnostics name both outcomes (#918 review), like the Cherry MX-LP and Aula Hero readers.
     private DeviceStatus? A98Pro(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token)
     {
         var d = infos.FirstOrDefault(x => x.ProductId == A98ProProductId && x.InterfaceNumber == 3 && x.UsagePage == 0xff60 && x.Usage == 0x0061);
-        if (d is null || a98ProLast is { } held && !held.Path.AsSpan().SequenceEqual(d.Path)) a98ProLast = null;
+        if (a98ProLast is { } held && (d is null || !held.Path.AsSpan().SequenceEqual(d.Path)))
+        {
+            a98ProLast = null; diagnostics.Add("[ATK A98 Pro] the receiver of the held level is gone or moved: dropped");
+        }
         if (d is null) return null;
         const string key = "atk:a98pro:1152", name = "ATK A98 Pro", via = "2.4 GHz receiver";
         if (ReadA98Pro(d.Path, token) is { } fresh)
@@ -254,8 +258,16 @@ public sealed class AtkExtraProvider : IDeviceProvider
             a98ProLast = (fresh.Level, monotonic(), d.Path.ToArray());
             return new(key, name, fresh.Level, fresh.Charging, true, Name, Kind: "keyboard", Via: via);
         }
-        if (a98ProLast is { } last && monotonic() - last.When <= A98ProAsleepKeepSeconds)
-            return new(key, name, last.Level, false, false, Name, Kind: "keyboard", Via: via, WakeOnInput: true, ChargingKnown: false, Asleep: true);
+        if (a98ProLast is { } last)
+        {
+            double age = monotonic() - last.When;
+            if (age <= A98ProAsleepKeepSeconds)
+            {
+                diagnostics.Add($"[ATK A98 Pro] held {last.Level}% greyed as asleep (read {(long)Math.Round(age)} s ago)");
+                return new(key, name, last.Level, false, false, Name, Kind: "keyboard", Via: via, WakeOnInput: true, ChargingKnown: false, Asleep: true);
+            }
+            diagnostics.Add($"[ATK A98 Pro] held {last.Level}% is {(long)Math.Round(age)} s old, over the 30-minute hold: dropped");
+        }
         a98ProLast = null;
         return null;
     }

@@ -248,6 +248,60 @@ public sealed class AtkExtraTests
         Assert.Empty(await provider.PollAsync());      // the first one again: nothing was held
     }
 
+    // #918 review: a near-miss collection listed BEFORE the right one, with a valid reply of its own. Readers take the
+    // first match, so each case fails if its half of the collection gate (usage page, usage) is removed.
+    [Theory]
+    [InlineData(0xff59, 0x0061)]   // interface 3, the right usage, another page
+    [InlineData(0xff60, 0x0062)]   // interface 3, the right page, another usage
+    public async Task A98ProSkipsANearMissCollectionListedBeforeItsOwn(int page, int usage)
+    {
+        var t = new BhPortTransport(Info(0x373b, AtkExtraProvider.A98ProProductId, "near-miss", (ushort)page, (ushort)usage, 3, "ATK A98 Pro"), A98ProInfo());
+        t.Device("near-miss", [A98ProReply(33, 1)]); t.Device("a98", [A98ProReply(0x5f)]);
+        var s = Assert.Single(await new AtkExtraProvider(t, t.Clock, t.Clock.Monotonic, nativeWriteErrorsAsNegative: false).PollAsync());
+        Assert.Equal((95, false), (s.Level!.Value, s.Charging));
+        Assert.Equal(new[] { "a98" }, t.Opened);
+    }
+
+    // #918 review: literal times, and a wall clock that jumps (a time sync or a manual change) while the monotonic
+    // one runs on. A 60 s hold, or a hold timed on IClock.UnixSeconds, fails this.
+    [Fact]
+    public async Task A98ProHoldsThirtyMinutesOnTheMonotonicClockAndSaysSo()
+    {
+        var t = new BhPortTransport(A98ProInfo()); var wall = new BhPortClock();
+        t.Device("a98", [A98ProReply(40, 1)]);
+        var provider = new AtkExtraProvider(t, wall, t.Clock.Monotonic);
+        Assert.True(Assert.Single(await provider.PollAsync()).Online);   // read at monotonic 0
+        t.Clock.Now = 100; wall.Now = 86_400;                            // a day ahead on the wall clock
+        var held = Assert.Single(await provider.PollAsync());
+        Assert.Equal((40, false, true, false), (held.Level!.Value, held.Online, held.Asleep, held.ChargingKnown));
+        Assert.Contains("[ATK A98 Pro] held 40% greyed as asleep (read 102 s ago)", provider.Diagnostics);
+        t.Clock.Now = 1790; wall.Now = -86_400;                          // a day behind
+        Assert.Equal(40, Assert.Single(await provider.PollAsync()).Level);
+        Assert.Contains("[ATK A98 Pro] held 40% greyed as asleep (read 1792 s ago)", provider.Diagnostics);
+        t.Clock.Now = 1805;
+        Assert.Empty(await provider.PollAsync());
+        Assert.Contains("[ATK A98 Pro] held 40% is 1807 s old, over the 30-minute hold: dropped", provider.Diagnostics);
+        Assert.Empty(await provider.PollAsync());                        // nothing is held any more
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("held", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A98ProSaysWhenItDropsTheLevelOfAMovedOrRemovedReceiver()
+    {
+        var t = new BhPortTransport(A98ProInfo());
+        t.Device("a98", [A98ProReply(40)]); t.Device("second");
+        var provider = new AtkExtraProvider(t, t.Clock, t.Clock.Monotonic);
+        Assert.Single(await provider.PollAsync());
+        t.Infos.Clear(); t.Infos.Add(A98ProInfo("second"));
+        Assert.Empty(await provider.PollAsync());
+        Assert.Contains("[ATK A98 Pro] the receiver of the held level is gone or moved: dropped", provider.Diagnostics);
+        t.Infos.Clear(); t.Infos.Add(A98ProInfo()); t.Device("a98", [A98ProReply(41)]);
+        Assert.Single(await provider.PollAsync());
+        t.Infos.Clear();
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(new[] { "[ATK A98 Pro] the receiver of the held level is gone or moved: dropped" }, provider.Diagnostics);
+    }
+
     [Fact]
     public async Task A98ProOpenFailureGivesNoStatus()
     {
