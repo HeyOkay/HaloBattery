@@ -32,7 +32,8 @@ public sealed class TurtleBeachTests
         Assert.Equal(new ushort[] { 0x2232 }, TurtleBeachProvider.CoapFallbackPids);
         Assert.Equal(new ushort[] { 0x223c }, TurtleBeachProvider.GsiOnlyPids);
         // #939 review: the 226B gets #935's exact-collection gate too (no fallback), but keeps the CoAP read.
-        Assert.Equal(new ushort[] { 0x223c, 0x226b }, TurtleBeachProvider.ExactCollectionPids.Order());
+        // #919 review: so does the 2287 dock, which keeps the Stealth Pro II SInf/GSI reads.
+        Assert.Equal(new ushort[] { 0x223c, 0x226b, 0x2287 }, TurtleBeachProvider.ExactCollectionPids.Order());
         Assert.Equal(new ushort[] { 0x2232, 0x223c, 0x225e }, TurtleBeachProvider.DualPids.Order());
     }
     [Theory]
@@ -175,6 +176,35 @@ public sealed class TurtleBeachTests
         var dock = Info(0x2287, path: "dock"); var steps = new List<TurtleBeachTestStep> { Enum(dock) }; SinfSuccess(steps, dock, 45, false); steps.Add(Enum(dock)); SinfSilent(steps, dock);
         var f = new TurtleBeachTestFixture(steps); var p = f.Provider(); Assert.True(Assert.Single(await p.PollAsync()).Online);
         var off = Assert.Single(await p.PollAsync()); Assert.Equal((45, false), (off.Level!.Value, off.Online)); f.Complete();
+    }
+    // #919 review: the dock gets the exact-collection gate the 223C (#935) and 226B (#939) have. A valid SInf reply is
+    // queued for the near-miss collection, so a dock that fell back to it would read 77 % and consume those steps.
+    private static HidDeviceInfo DockCollection(string path, int page, int usage = 1, int iface = 3) =>
+        new(Encoding.UTF8.GetBytes(path), 0x10f5, 0x2287, "SN", 0, "Turtle Beach Corp", "USB fixture", (ushort)page, (ushort)usage, iface);
+    [Theory]
+    [InlineData(0xffc0, 1, 3)]   // another vendor page (the older ids' second fallback)
+    [InlineData(0xff13, 2, 3)]   // same page, other usage (the older ids' first fallback)
+    [InlineData(0xff13, 1, 2)]   // the right usage on the wrong interface
+    public async Task PcChargingDockNearMissCollectionGetsNoOpenAndNoSinf(int page, int usage, int iface)
+    {
+        var nearMiss = DockCollection("dock-near-miss", page, usage, iface); var unused = new List<TurtleBeachTestStep>();
+        SinfSuccess(unused, nearMiss, 77, true);
+        var f = new TurtleBeachTestFixture([Enum(DockCollection("dock-consumer", 0x000c), nearMiss), .. unused]);
+        var p = f.Provider(); var r = Assert.Single(await p.PollAsync());
+        Assert.Equal((TurtleBeachProvider.FamilyKey, (int?)null, false), (r.Key, r.Level, r.ChargingKnown));
+        Assert.Contains("    no FF13:0001 control collection on interface 3 (not writing to any other collection)", p.Diagnostics);
+        f.CompleteLeaving(unused);
+    }
+    [Fact]
+    public async Task PcChargingDockIsReadOnItsControlCollectionPastNearMissesListedBeforeIt()
+    {
+        // Every near miss comes first: a pick that ignored the interface would open the FF13:0001 one on interface 2.
+        var vendor = DockCollection("dock-vendor", 0xff13);
+        var steps = new List<TurtleBeachTestStep> { Enum(DockCollection("dock-consumer", 0x000c), DockCollection("dock-if2", 0xff13, iface: 2),
+            DockCollection("dock-usage2", 0xff13, usage: 2), DockCollection("dock-ffc0", 0xffc0), vendor) };
+        SinfSuccess(steps, vendor, 52, false);
+        var f = new TurtleBeachTestFixture(steps); var r = Assert.Single(await f.Provider().PollAsync());
+        Assert.Equal((TurtleBeachProvider.FamilyKey, (int?)52, false, true), (r.Key, r.Level, r.Charging, r.ChargingKnown)); f.Complete();
     }
     [Fact]
     public async Task PcChargingDockWithoutARecordHasNoLevel()

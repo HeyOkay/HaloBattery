@@ -120,7 +120,7 @@ public sealed partial class TurtleBeachProvider : IDeviceProvider
             var candidates = ifaces.Where(IsVendorInterface).ToArray();
             if (ExactCollectionPids.Contains(pid))
             {
-                // The 223C (#935) and the 226B (#856) are written to only on the documented FF13:0001 control
+                // The 223C (#935), the 226B (#856) and the 2287 dock (#919) are written to only on the documented FF13:0001 control
                 // collection, on interface 3 where Windows exposes an interface number (-1 = not exposed). They never
                 // fall back to another FF13 usage or another vendor page: those collections were never written to on
                 // these models, so with the exact one absent they fail closed and open nothing. The older ids keep

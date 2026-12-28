@@ -45,6 +45,11 @@ battery/charging parsers unless the named source establishes a different frame.
   ([#935](https://github.com/HeyOkay/HaloBattery/issues/935)). Unlike the older
   Turtle Beach ids it has no fallback to another `FF13` usage or vendor page;
   without that collection nothing is opened. `10F5:2232` stays held.
+- Turtle Beach Stealth Pro II PC charging dock: `10F5:2287`, interface 3 (or an
+  unexposed interface number), `FF13:0001` only, with the Stealth Pro II SInf/GSI
+  reads ([#919](https://github.com/HeyOkay/HaloBattery/pull/919)). Like `223C`, it
+  has no fallback to another `FF13` usage or vendor page; without that collection
+  nothing is opened.
 
 ## ASUS shared SPEEDNOVA receiver
 

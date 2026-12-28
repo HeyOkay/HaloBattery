@@ -5757,6 +5757,10 @@ Dock" of Swarm II's product catalogue, listed in
 [Turt's FINDINGS.md](https://github.com/shteeeb/Turt/blob/e74a5bf/FINDINGS.md)
 (GPL-3.0, facts only). Turt reads the same `GSI` keys 240 (level) and 250
 (charging) from it with the same report 6 / report 7 exchange on `FF13:0001`.
+Like the `226B` above and the `223C` below, the dock is written to only on that
+exact `FF13:0001` collection on interface 3 (or when Windows exposes no interface
+number): with it absent nothing is opened, and it never falls back to another
+`FF13` usage or another vendor page as the older ids do.
 On hardware this provider read 45 % and saw charging start and stop; with the
 headset off the dock sends only empty reports.
 Replies go to whichever program reads them first, so with Swarm II or Turt
