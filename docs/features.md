@@ -141,7 +141,11 @@ back, while the ring fades, slides and scales through native Composition animati
   (10% if the alert is off for that device). Once shown, the icon stays until the
   level is more than 5 points above the threshold, where the low-battery alert
   also re-arms, so a reading that wavers around the threshold doesn't make it
-  blink. Windows Bluetooth discovery and keeping disconnected devices until restart
+  blink. Plugged in while low, the icon stays until the charge is above that
+  point, but only for a device whose reader keeps reporting a level while it
+  charges: one that shows "charging (level not reported while charging)" instead
+  (some Logitech, Corsair, Razer and Roccat devices, among others) has no level
+  then, so its low-only icon goes away as soon as the cable goes in. Windows Bluetooth discovery and keeping disconnected devices until restart
   are also configured here. A kept disconnected device is drawn greyed with its last
   level, never as live, paused or asleep: in the taskbar widget it has no percentage
   and is never the One Ring device.
