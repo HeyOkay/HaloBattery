@@ -85,6 +85,12 @@ public sealed class DareuKeyboardProvider : IDeviceProvider
     public static bool IsTogranReply(ReadOnlySpan<byte> r, int cls, int cmd, byte reportId = 0x0a) =>
         r.Length >= 11 && r[0] == reportId && (r[1] & 0x0f) == 2 && r[3] == cls && r[4] == cmd;
 
+    /// <summary>A reply to <paramref name="request"/>: its report ID, class and cmd, and its slot (the high nibble of
+    /// byte 1, which replies echo: the Nomadic's captured battery reply carries 12 for slot 1). A late reply for
+    /// another slot of the same receiver is not this slot's answer.</summary>
+    public static bool IsTogranReplyTo(ReadOnlySpan<byte> r, ReadOnlySpan<byte> request) =>
+        IsTogranReply(r, request[3], request[4], request[0]) && (r[1] & 0xf0) == (request[1] & 0xf0);
+
     /// <summary>Percent and charging (status 1 or 2) from a class 07 / 80 reply, or null when the level is above its maximum.</summary>
     public static (int Level, bool Charging)? ParseTogranBattery(ReadOnlySpan<byte> r, byte reportId = 0x0a)
     {
@@ -141,7 +147,7 @@ public sealed class DareuKeyboardProvider : IDeviceProvider
             await clock.DelayAsync(TimeSpan.FromMilliseconds(30), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested(); var r = device.GetFeatureReport(request[0], FeatureLength); token.ThrowIfCancellationRequested();
             if (r.Length < 11) return null;
-            if (IsTogranReply(r, cls, cmd, request[0])) return r;
+            if (IsTogranReplyTo(r, request)) return r;     // anything else (another slot's late reply) is skipped
         }
         return null;
     }
@@ -203,7 +209,10 @@ public sealed class DareuKeyboardProvider : IDeviceProvider
             foreach (var (slot, pid) in slots)
             {
                 if (!wanted.Contains(pid) || !asked.Add(pid)) continue;
-                var battery = await Togran(device, form.BatteryRequest(slot), 0x07, 0x80, token).ConfigureAwait(false);
+                byte[]? battery;
+                // One slot's I/O failure loses only that slot: the receiver may still answer for the other keyboard.
+                try { battery = await Togran(device, form.BatteryRequest(slot), 0x07, 0x80, token).ConfigureAwait(false); }
+                catch (Exception e) when (BatteryHubHid.IsIo(e)) { diagnostics.Add($"  slot {slot}: {e.Message}"); continue; }
                 if (battery is null || ParseTogranBattery(battery, form.ReportId) is not { } reading) { diagnostics.Add($"  slot {slot}: no battery reply"); continue; }
                 diagnostics.Add($"  slot {slot} {pid:x4} -> {reading.Level}% charging={reading.Charging} (" + VendorHid.Hex(battery, 11) + ")");
                 readings.Add((pid, reading));

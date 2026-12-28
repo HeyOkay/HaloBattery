@@ -5303,7 +5303,7 @@ Source: BatteryHub `src/drivers/eightbitdo.cpp`, `docs/8bitdo_retro87.md`.
   read only when exactly one such collection exists for the id.
 
       request  0A <slot << 4> <len> <class> <cmd> 00 ..   then GET_FEATURE 0A, up to 15 times 30 ms apart,
-      reply    0A <x2> .. <class> <cmd> ..                until (byte 1 & 0F) = 2 and class/cmd echo
+      reply    0A <slot << 4 | 2> .. <class> <cmd> ..     until (byte 1 & 0F) = 2, the slot (byte 1 & F0) and class/cmd echo
       slot list   slot 0, len 6, class 00, cmd A0   reply [7] = count, then per slot from [8]: present, pid hi, pid lo
       battery     slot n, len 4, class 07, cmd 80   reply [7] status (1 or 2 = charging), [8] level, [9] maximum (0 = 100)
 
@@ -5333,7 +5333,11 @@ Source: BatteryHub `src/drivers/eightbitdo.cpp`, `docs/8bitdo_retro87.md`.
   The form that answered is used first on later polls while that receiver
   collection stays plugged in, and forgotten when it disappears. The receiver
   lists `000C:0001` on interfaces 2 and 3; when both pass the report-length
-  check, interface 3 is asked.
+  check, interface 3 is asked. Replies echo the slot in the high nibble of
+  byte 1 (the Nomadic's captured battery reply starts `12` for slot 1); a reply
+  for another slot is skipped and the read goes on, so a late answer for one
+  keyboard is never taken as the other's. One slot's I/O failure loses only
+  that slot's reading for the poll.
 
   Confirmed on hardware by a Nomadic owner with a test build of this exchange
   (report-0 form only, interface 3): an icon with a level, and charging on the

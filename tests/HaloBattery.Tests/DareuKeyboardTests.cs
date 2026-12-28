@@ -284,6 +284,37 @@ public sealed class DareuKeyboardTests
         Assert.Single(rx.FeaturesSent);
     }
 
+    // #960 review: replies echo their slot in the high nibble of byte 1. A late slot-1 battery reply read after the
+    // slot-2 request is skipped and the exchange keeps reading until slot 2's own reply, in both report forms.
+    private static byte[] As(byte reportId, byte[] reply) { var r = (byte[])reply.Clone(); r[0] = reportId; return r; }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task ALateReplyForAnotherSlotIsNotTakenAsTheAskedSlotsReading(bool report0)
+    {
+        var clock = new BhFakeClock(); byte id = report0 ? (byte)0x00 : (byte)0x0a;
+        var list = As(id, SlotList((1, 0x0101), (1, 0x0046)));
+        byte[][][] batches = [[list], [As(id, Battery(1, 0, 55))], [As(id, Battery(1, 0, 55)), As(id, Battery(2, 2, 77))]];
+        var rx = new BhScriptHid(clock, report0 ? [[], .. batches] : batches);   // report 0: 0A gets no reply first
+        var hid = new BhPathTransport(Layout(0x0042, "rx"), new Dictionary<string, IHidDevice> { ["rx"] = rx });
+        var s = await new DareuKeyboardProvider(hid, clock).PollAsync();
+        Assert.Equal(new[] { ("dareu:260d:0042:0101", 55, false), ("dareu:260d:0042:0046", 77, true) },
+            s.Select(x => (x.Key, x.Level ?? -1, x.Charging)).ToArray());
+        Assert.False(DareuKeyboardProvider.IsTogranReplyTo(As(id, Battery(1, 0, 55)), DareuKeyboardProvider.TogranRequest(id, 2, 4, 0x07, 0x80)));
+        Assert.True(DareuKeyboardProvider.IsTogranReplyTo(ReporterBattery, DareuKeyboardProvider.TogranForm.Report0.BatteryRequest(1)));
+    }
+
+    [Fact]
+    public async Task AFailingSlotOnlyLosesThatSlotsKeyboard()
+    {
+        var clock = new BhFakeClock();
+        var inner = new BhScriptHid(clock, [SlotList((1, 0x0101), (1, 0x0046))], [Battery(1, 0, 55)], [Battery(2, 1, 77)]);
+        var hid = new BhPathTransport(Layout(0x0042, "rx"), new Dictionary<string, IHidDevice> { ["rx"] = new FailsSlot(inner, 1) });
+        var s = Assert.Single(await new DareuKeyboardProvider(hid, clock).PollAsync());
+        Assert.Equal(("dareu:260d:0042:0046", 77, true), (s.Key, s.Level, s.Charging));
+        Assert.Equal(3, inner.FeaturesSent.Count);
+    }
+
     [Fact]
     public async Task ReceiverWithTwoConsumerCollectionsAndNoneOnInterface3IsNotOpened()
     {
@@ -292,6 +323,20 @@ public sealed class DareuKeyboardTests
         var hid = new BhPathTransport(twice, new Dictionary<string, IHidDevice>());
         Assert.Empty(await new DareuKeyboardProvider(hid, clock).PollAsync());
         Assert.Empty(hid.Opened);
+    }
+
+    // A receiver whose read fails after one slot's battery request (that slot's exchange only).
+    private sealed class FailsSlot(IHidDevice inner, int slot) : IHidDevice
+    {
+        private bool failing;
+        public int Write(ReadOnlySpan<byte> report) => inner.Write(report);
+        public int SendFeatureReport(ReadOnlySpan<byte> report) { failing = report[3] == 0x07 && report[1] >> 4 == slot; return inner.SendFeatureReport(report); }
+        public byte[] GetFeatureReport(byte reportId, int length) => failing ? throw new IOException("slot read failed") : inner.GetFeatureReport(reportId, length);
+        public byte[] Read(int length, int timeoutMilliseconds) => inner.Read(length, timeoutMilliseconds);
+        public void SetNonBlocking(bool nonBlocking) => inner.SetNonBlocking(nonBlocking);
+        public byte[]? GetReportDescriptor(int maximumLength = 4096) => inner.GetReportDescriptor(maximumLength);
+        public HidReportLengths? GetReportLengths() => inner.GetReportLengths();
+        public void Dispose() => inner.Dispose();
     }
 
     // Windows refusing a report ID the collection does not declare: the send fails.
