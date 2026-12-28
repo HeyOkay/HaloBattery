@@ -52,10 +52,13 @@ public sealed partial class TurtleBeachProvider
     public static IReadOnlySet<ushort> DualPids { get; } = new HashSet<ushort> { 0x225e, 0x2232, 0x223c };
     public static IReadOnlySet<ushort> CoapFallbackPids { get; } = new HashSet<ushort> { 0x2232 };
     // Ids that get only the GSI record ask (and its fresh-token retry), never the SInf opener or the CoAP tunnel.
-    // They are only written to on FF13:0001 at GsiOnlyInterface (or an unexposed interface number), with no fallback
-    // to another collection: the #935 reporter's 223C lists FF13:0001 on interface 3 next to a consumer 000C:0001.
     public static IReadOnlySet<ushort> GsiOnlyPids { get; } = new HashSet<ushort> { 0x223c };
-    public const int GsiOnlyInterface = 3;
+    // Ids that are only written to on FF13:0001 at ControlInterface (or an unexposed interface number), with no
+    // fallback to another FF13 usage or another vendor page. Both reporters' files list FF13:0001 on interface 3
+    // next to a consumer 000C:0001 one: the 223C in #935 and the PlayStation transmitter 226B in #856. The older
+    // ids keep their fallbacks.
+    public static IReadOnlySet<ushort> ExactCollectionPids { get; } = new HashSet<ushort> { 0x223c, 0x226b };
+    public const int ControlInterface = 3;
     public static IReadOnlyDictionary<ushort, string> DualKeys { get; } = new Dictionary<ushort, string> { [0x225e] = AtlasKey, [0x2232] = "turtlebeach:stealth600x", [0x223c] = "turtlebeach:stealth600x" };
     public static byte[] AskSinf() => Convert.FromHexString("061800055a140002994801c04a0100000000000000610053496e660000000000000000000000000000000000000000000000000000000000000000000000");
     public static byte[] AskGsi() => Convert.FromHexString("061800055a140002994801441404000000000000006100534753490000000000000000000000000000000000000000000000000000000000000000000000");

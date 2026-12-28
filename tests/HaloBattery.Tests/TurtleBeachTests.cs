@@ -30,6 +30,8 @@ public sealed class TurtleBeachTests
         Assert.Equal("Turtle Beach Stealth 700 Gen 3 (PlayStation)", TurtleBeachProvider.Known[0x226b]);
         Assert.Equal(new ushort[] { 0x2232 }, TurtleBeachProvider.CoapFallbackPids);
         Assert.Equal(new ushort[] { 0x223c }, TurtleBeachProvider.GsiOnlyPids);
+        // #939 review: the 226B gets #935's exact-collection gate too (no fallback), but keeps the CoAP read.
+        Assert.Equal(new ushort[] { 0x223c, 0x226b }, TurtleBeachProvider.ExactCollectionPids.Order());
         Assert.Equal(new ushort[] { 0x2232, 0x223c, 0x225e }, TurtleBeachProvider.DualPids.Order());
     }
     [Theory]
