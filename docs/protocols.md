@@ -2015,12 +2015,31 @@ does is unknown, so Halo assumes it does), so a keyboard set to sleep later than
 awake a little longer by these checks; the gaps grow so that such a keyboard still reaches its sleep
 once a gap is longer than its timer, while a keyboard with a short timer is seen asleep after about
 4 minutes. A sleep timer of 30 minutes or more may not be reached while idle at all, since the checks
-then come every 30 minutes. No answer: the display stays and the next check comes 30 s later; silence
-never turns the row asleep. Unplugging the receiver or turning the Lofree type off clears the asleep
-state and the backoff with the last level. Diagnostics name each step (`idle 245 s: asked whether
-the keyboard is online -> asleep, showing the last level`, `... -> online, next check in 480 s`,
-`... -> no answer, next try in 30 s`, `idle 120 s: online check in 120 s`, `asleep: waiting for
-typing`).
+then come every 30 minutes. No answer although the receiver took the question (start and `AA`
+written, the reply lost): the question may still have reached the keyboard and restarted its sleep
+timer, so a silent check waits the same growing gaps as an online answer (8, 16, then every 30
+minutes, measured from the silent check), never a short retry that would ask an idle keyboard every
+30 s ([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). Nothing sent at all (the
+receiver didn't open or took no write): one retry 30 s later, then the same growing gaps. Silence
+never turns the row asleep, and the last level stays. Idle time counts only while Halo's keyboard
+activity listener runs on the receiver's current collections: if the listener can't start, Halo
+can't see typing, so it sends nothing (no level question, no sleep check), keeps the last level held
+as before the sleep check existed and drops an asleep result; once the listener runs again (or the
+receiver's collections change, which makes it forget the last key press), the 240 s count starts
+from then. Unplugging the receiver or turning the Lofree type off clears the asleep state and the
+backoff with the last level. Diagnostics name each step (`idle 245 s: asked whether the keyboard is
+online -> asleep, showing the last level`, `... -> online, next check in 480 s`, `... -> no answer,
+next check in 480 s`, `idle 240 s: the online question could not be sent, next try in 30 s`,
+`idle 120 s: online check in 120 s`, `asleep: waiting for typing`, `not asked: the keyboard activity
+listener did not start, so typing can't be seen`).
+
+**Open question:** whether `AA` alone restarts an awake keyboard's sleep timer is not known. The #943
+reporter's keyboard sleeps after 3 minutes, before the first check at 240 s, so test build 4 only
+asks it while it is already asleep and its normal use can't answer this. One way to find out with
+the same build: set the keyboard to sleep after 5 minutes, press one key, then touch nothing; Halo's
+check at 4 minutes should log `-> online`, and at about 6 to 7 minutes Lofree's web driver shows
+"Device Offline" if `AA` did not restart the timer, or the keyboard still online if it did. Until
+then Halo assumes it does.
 
 **Confirmed on hardware:** the #884 reporter's HYZEN67 (1-minute sleep) went to sleep with
 test build 2 (`ccc16d46`) running at a 15 s poll, and Halo still showed its level (`82%`,
@@ -2036,7 +2055,10 @@ percentage under the paused keyboard and that the keyboard still sleeps, but saw
 active while the keyboard was fully asleep (`not asked: waiting for typing ...`, `Lofree HYZEN67:
 93%`), which the idle sleep check above addresses
 ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8132811148)). The sleep
-check itself is unverified on hardware.
+check itself is unverified on hardware: test build 4 (`f07ed802`) is with the #943 reporter. The
+#952 review changes after it (a silent check waits the growing gaps, no check without a running
+listener) change only what happens when a reply is lost, nothing can be sent or the listener fails;
+they are covered by tests, not by that build.
 
 ### Lofree Flow Lite84
 
