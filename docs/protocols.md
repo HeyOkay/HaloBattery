@@ -1977,7 +1977,11 @@ The transaction Lofree's own web driver (hyzen.lofree.tech) uses, on report 0x04
 off. Halo now uses the same Raw Input activity gate as the ATK and MCHOSE K99 keyboards (key
 events' device names only, never key contents): the dongle is asked at the first poll after a
 key is pressed on one of its collections (or while typing in the last 10 s), at most once every
-5 minutes after a reading, and 30 s after a question that got no answer. In between, the last level
+5 minutes after a reading, and 30 s after a question that got no answer. A key press between two
+polls counts only while the listener keeps running on the same collections: if the listener fails
+to start, or the receiver's collections change, a key pressed before that is dropped, so the dongle
+is asked again only after a new key press or at the idle sleep check below
+([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). In between, the last level
 stays shown like a live one ("polling paused"; in the taskbar widget too, with the percentage under
 the icon, and in One Ring mode it can still be the lowest-charge device,
 [#943](https://github.com/HeyOkay/HaloBattery/issues/943)); it is not a new reading, so it never
@@ -2057,8 +2061,9 @@ active while the keyboard was fully asleep (`not asked: waiting for typing ...`,
 ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8132811148)). The sleep
 check itself is unverified on hardware: test build 4 (`f07ed802`) is with the #943 reporter. The
 #952 review changes after it (a silent check waits the growing gaps, no check without a running
-listener) change only what happens when a reply is lost, nothing can be sent or the listener fails;
-they are covered by tests, not by that build.
+listener, a key press from before a listener failure or a change of collections no longer asks)
+change only what happens when a reply is lost, nothing can be sent, the listener fails or the
+collections change; they are covered by tests, not by that build.
 
 ### Lofree Flow Lite84
 
