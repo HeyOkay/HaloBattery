@@ -104,6 +104,27 @@ public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(0, fixture.Opens);
         Assert.Empty(fixture.Writes);
     }
+    // Each 0536 gate miss and the 0535 cable skip say why in Diagnostics, like the other skips (#882 review).
+    [Theory]
+    [InlineData("companion missing", "  skipped: no FFC0:0001 collection on interface 3")]
+    [InlineData("companion on another interface", "  skipped: no FFC0:0001 collection on interface 3")]
+    [InlineData("two candidates", "  skipped: 2 FF00:0001 collections on interface 3, expected 1")]
+    [InlineData("candidate on another interface", "  skipped: 0 FF00:0001 collections on interface 3, expected 1")]
+    public async Task BarracudaReceiverGateMissSaysWhyInDiagnostics(string layout, string line)
+    {
+        var fixture = new Fixture { Entries = BarracudaGateMiss(layout) };
+        using var provider = new RazerProvider(fixture, fixture.Clock);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(["[Razer] Hid Interface pid=0536, interfaces: " + fixture.Entries.Length, line], provider.Diagnostics);
+    }
+    [Fact]
+    public async Task BarracudaCableSkipSaysWhyInDiagnostics()
+    {
+        var fixture = new Fixture { Entries = [Entry(0x0535, "usb", "Razer Barracuda X", 3, 0xff00, 1)] };
+        using var provider = new RazerProvider(fixture, fixture.Clock);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(["[Razer] Razer Barracuda X pid=0535, interfaces: 1", "  skipped: USB charging cable; battery is read from receiver 0536"], provider.Diagnostics);
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
