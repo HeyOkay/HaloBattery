@@ -14,12 +14,19 @@ namespace HaloBattery.Core.Providers.Vendors;
 //    two 32-bit reads (0100fe94 pointer must be 0100fe5c, then 0100fe78 capacity). No charging.
 //  * Z87 (373b:1012, FF1C:0092, product "ATK Z87 Dongle"): 04 seqLE 1a; reply byte 8 =
 //    percent, byte 9 = 0/1/2 (1 or 2 = charging).
-// Protocol and evidence: BatteryHub 1.1.1 src/drivers/atk_bitmouse.cpp, atk_mercury.cpp and
+//  * A98 Pro receiver (373b:1152, interface 3 FF60:0061): 33-byte report 00 02 96 24, reply
+//    02 96 24 <percent> <0 = on battery>. An echoed request reads as level 0 and is refused.
+//    An idle keyboard answered after up to 0.96 s on hardware, so the read waits longer than its sources do.
+//    Sources: the ATK HUB USB capture and replay by an A98 Pro owner in
+//    ferloom/Wireless-Device-Battery-Monitor issue #581 (request, reply, level), and
+//    MoFeng2223/BrimDeck src/BrimDeck.Core/Brands/AtkOfficial.cs @5b2deaef (HfdRequest /
+//    HfdBattery, Apache-2.0, facts only), which adds the charging byte. No code is copied.
+// Protocol and evidence of the first three: BatteryHub 1.1.1 src/drivers/atk_bitmouse.cpp, atk_mercury.cpp and
 // atk_keyboard.cpp (GPL-3.0-or-later; protocol reference only); Mercury from Joule PR #79.
 public sealed class AtkExtraProvider : IDeviceProvider
 {
-    public const ushort VendorId = 0x373b, NanoProductId = 0x1178, MercuryProductId = 0x107c, Z87ProductId = 0x1012;
-    public const double NanoDeadlineSeconds = 0.7, MercurySettleSeconds = 0.3, Z87DeadlineSeconds = 1.0;
+    public const ushort VendorId = 0x373b, NanoProductId = 0x1178, MercuryProductId = 0x107c, Z87ProductId = 0x1012, A98ProProductId = 0x1152;
+    public const double NanoDeadlineSeconds = 0.7, MercurySettleSeconds = 0.3, Z87DeadlineSeconds = 1.0, A98ProDeadlineSeconds = 2.0, A98ProAsleepKeepSeconds = 1800;
     public const uint MercuryPointer = 0x0100fe94, MercuryExpected = 0x0100fe5c, MercuryCapacity = 0x0100fe78;
     private readonly IHidTransport transport;
     private readonly IClock clock;
@@ -28,6 +35,7 @@ public sealed class AtkExtraProvider : IDeviceProvider
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
     private int z87Sequence;
+    private (int Level, double When, byte[] Path)? a98ProLast;
     public string Name => "atk_extra";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     public AtkExtraProvider(IHidTransport transport, IClock? clock = null, Func<double>? monotonicSeconds = null, bool? nativeWriteErrorsAsNegative = null)
@@ -60,6 +68,15 @@ public sealed class AtkExtraProvider : IDeviceProvider
         if (report[9] > 2) return null;
         return (report[8], report[9] is 1 or 2);
     }
+
+    public static (int Level, bool Charging)? ParseA98Pro(ReadOnlySpan<byte> report)
+    {
+        report = Payload(report);
+        if (report.Length < 5 || report[0] != 0x02 || report[1] != 0x96 || report[2] != 0x24) return null;
+        return report[3] is >= 1 and <= 100 ? (report[3], report[4] != 0) : null;
+    }
+
+    public static byte[] MakeA98ProRequest() { var r = new byte[33]; r[1] = 0x02; r[2] = 0x96; r[3] = 0x24; return r; }
 
     /// <summary>A Mercury firmware hello, used only to prove the mailbox answered.</summary>
     public static bool ParseMercury(ReadOnlySpan<byte> reply)
@@ -203,6 +220,46 @@ public sealed class AtkExtraProvider : IDeviceProvider
         finally { if (dev is not null) try { dev.Dispose(); } catch { } }
     }
 
+    private (int Level, bool Charging)? ReadA98Pro(byte[] path, CancellationToken token)
+    {
+        IHidDevice? dev = null;
+        try
+        {
+            token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
+            try { dev.Write(MakeA98ProRequest()); } catch (IOException) when (nativeWriteErrorsAsNegative) { }
+            double deadline = monotonic() + A98ProDeadlineSeconds;
+            while (monotonic() < deadline)
+            {
+                token.ThrowIfCancellationRequested(); var reply = dev.Read(33, 100); token.ThrowIfCancellationRequested();
+                if (reply.Length == 0) continue;
+                diagnostics.Add("[ATK A98 Pro] reply: " + VendorHid.Hex(reply, 8));
+                if (ParseA98Pro(reply) is { } parsed) return parsed;
+            }
+            diagnostics.Add("[ATK A98 Pro] no battery reply");
+        }
+        catch (Exception e) when (IsIo(e)) { diagnostics.Add("[ATK A98 Pro] query: " + e.Message); }
+        finally { if (dev is not null) try { dev.Dispose(); } catch { } }
+        return null;
+    }
+
+    // A silent receiver keeps the last level greyed as asleep, but only for the receiver it was read from.
+    private DeviceStatus? A98Pro(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token)
+    {
+        var d = infos.FirstOrDefault(x => x.ProductId == A98ProProductId && x.InterfaceNumber == 3 && x.UsagePage == 0xff60 && x.Usage == 0x0061);
+        if (d is null || a98ProLast is { } held && !held.Path.AsSpan().SequenceEqual(d.Path)) a98ProLast = null;
+        if (d is null) return null;
+        const string key = "atk:a98pro:1152", name = "ATK A98 Pro", via = "2.4 GHz receiver";
+        if (ReadA98Pro(d.Path, token) is { } fresh)
+        {
+            a98ProLast = (fresh.Level, monotonic(), d.Path.ToArray());
+            return new(key, name, fresh.Level, fresh.Charging, true, Name, Kind: "keyboard", Via: via);
+        }
+        if (a98ProLast is { } last && monotonic() - last.When <= A98ProAsleepKeepSeconds)
+            return new(key, name, last.Level, false, false, Name, Kind: "keyboard", Via: via, WakeOnInput: true, ChargingKnown: false, Asleep: true);
+        a98ProLast = null;
+        return null;
+    }
+
     public async Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -215,6 +272,7 @@ public sealed class AtkExtraProvider : IDeviceProvider
             if (Nano(infos, cancellationToken) is { } nano) output.Add(nano);
             if (await Mercury(infos, cancellationToken).ConfigureAwait(false) is { } mercury) output.Add(mercury);
             if (Z87(infos, cancellationToken) is { } z87) output.Add(z87);
+            if (A98Pro(infos, cancellationToken) is { } a98Pro) output.Add(a98Pro);
             cancellationToken.ThrowIfCancellationRequested();
             return output;
         }
