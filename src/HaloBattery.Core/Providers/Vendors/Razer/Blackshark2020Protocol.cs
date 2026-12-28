@@ -65,6 +65,9 @@ public class Blackshark2020Protocol(IHidTransport transport, IClock? clock = nul
                     if (barracuda)
                     {
                         if (voltage is < 2500 or > 4500) return ("fail", null, null);
+                        // The cell voltage reads higher on the charger, so, like the 0528 path below, no
+                        // estimate is shown while charging (#882 review).
+                        if (charging == true) { diagnostics.Add("    [0536] level hidden: voltage reads high while charging"); return ("ok", null, true); }
                         int estimate = state == 6 ? 100 : EstimateBarracuda(voltage);
                         diagnostics.Add($"    [0536] voltage estimate={estimate}%");
                         return ("ok", estimate, charging);

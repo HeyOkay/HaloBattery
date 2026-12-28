@@ -30,7 +30,6 @@ public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData("01 0e 10", 20)]
     [InlineData("01 0c f8", 0)]
     [InlineData("06 0f f0", 100)]
-    [InlineData("09 0f 3c", 70)]
     public async Task BarracudaReceiverReadsOnlyTheVerifiedFeatureCollection(string sample, int expected)
     {
         var fixture = new Fixture { Features = new([OldFrame($"ff 0f 05 fe 12 04 1f 08 05 03 05 {sample} 32")]),
@@ -39,10 +38,28 @@ public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
         var battery = Assert.Single(await provider.PollAsync());
         Assert.Equal(expected, battery.Level);
         Assert.True(battery.IsCoarseReading);
-        Assert.Equal(sample.StartsWith("09", StringComparison.Ordinal), battery.Charging);
+        Assert.False(battery.Charging);
         Assert.Equal("headset", battery.Kind);
         Assert.Empty(fixture.Writes);
         Assert.Equal(1, fixture.Opens);
+    }
+    // State 09 is charging. The cell voltage reads higher on the charger (3900 mV would be 70%), so the reader
+    // shows charging with no level, like the 0528 path (#882 review). This replaced the PR's "09 0f 3c" = 70 case.
+    [Theory]
+    [InlineData("09 0f 3c")]
+    [InlineData("09 0e 40")]
+    public async Task BarracudaChargingShowsNoVoltageEstimate(string sample)
+    {
+        var fixture = new Fixture { Features = new([OldFrame($"ff 0f 05 fe 12 04 1f 08 05 03 05 {sample} 32")]),
+            Entries = [Entry(0x0536, "link", "Hid Interface", 3, 0xffc0, 1), Entry(0x0536, "rx", "Hid Interface", 3, 0xff00, 1)] };
+        using var provider = new RazerProvider(fixture, fixture.Clock);
+        var battery = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("razer:0536:000000000000", (int?)null, true, true, true), (battery.Key, battery.Level, battery.Charging, battery.ChargingKnown, battery.Online));
+        Assert.False(battery.IsCoarseReading);
+        Assert.Equal("state.charging_level_unknown", battery.UiMessage);
+        Assert.Equal("headset", battery.Kind);
+        Assert.Contains(provider.Diagnostics, line => line.Contains("[0536] level hidden: voltage reads high while charging", StringComparison.Ordinal));
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("voltage estimate=", StringComparison.Ordinal));
     }
     [Fact]
     public async Task BarracudaEstimateIsTranslatedInOtherLanguages()

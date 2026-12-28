@@ -357,11 +357,18 @@ public class RazerProvider : IDeviceProvider, IDisposable
                 if (!ifaces.Any(i => i.InterfaceNumber == 3 && i.UsagePage == 0xffc0 && i.Usage == 1)) continue;
                 var receiver = ifaces.Where(i => i.InterfaceNumber == 3 && Blackshark2020Protocol.IsCandidate(i)).ToArray();
                 if (receiver.Length != 1) continue;
-                if (await old.ReadBarracudaAsync(receiver[0].Path, diagnostics, token).ConfigureAwait(false) is { State: "ok" } battery)
-                    // Like the Nari branch: UiMessage/UiParams let other languages translate the estimate.
-                    output.Add(new(key, "Razer Barracuda X", battery.Level, battery.Charging == true, true, "razer", Approx: $"about {battery.Level}%",
-                        Kind: "headset", ChargingKnown: battery.Charging is not null,
-                        UiMessage: "state.approx", UiParams: new Dictionary<string, object?> { ["level"] = battery.Level }));
+                if (await old.ReadBarracudaAsync(receiver[0].Path, diagnostics, token).ConfigureAwait(false) is not { State: "ok" } battery) continue;
+                if (battery.Level is null)
+                {
+                    // Charging (state 09): the voltage estimate would read high, so show charging with no level.
+                    output.Add(new(key, "Razer Barracuda X", null, true, true, "razer", "charging (level not reported while charging)", "headset",
+                        UiMessage: "state.charging_level_unknown"));
+                    continue;
+                }
+                // Like the Nari branch: UiMessage/UiParams let other languages translate the estimate.
+                output.Add(new(key, "Razer Barracuda X", battery.Level, battery.Charging == true, true, "razer", Approx: $"about {battery.Level}%",
+                    Kind: "headset", ChargingKnown: battery.Charging is not null,
+                    UiMessage: "state.approx", UiParams: new Dictionary<string, object?> { ["level"] = battery.Level }));
                 continue;
             }
             if (pid == 0x0550) { diagnostics.Add("  held: read by the barracuda_x provider (YS-Tech receiver)"); paCache.Remove(group); continue; }

@@ -3405,8 +3405,10 @@ and `exchange.js` (fromVoltage), verified against local Windows HID replies.
 The reply prefix was `ff 0f 05 fe 12 04 1f 08 05 03 05 01 0e 40 32`.
 Byte 14 stayed at 50 while bytes 12-13 fell from 3648 to 3608 mV.
 Interpolate the voltage curve and mark the result approximate (27% to 21%).
-Zero voltage means offline. Charging (09) and full (06) follow the reference
-and have only been tested with simulated frames.
+Zero voltage means offline. Full (06) shows 100%. While charging (09) the
+cell voltage reads higher on the charger, so Halo shows charging with no
+level, like the BlackShark V2 Pro (2020) reader. Both states have only been
+tested with simulated frames.
 
 ### Razer Barracuda X (2022) (2.4 GHz)
 
