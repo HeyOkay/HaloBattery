@@ -184,6 +184,7 @@ public sealed partial class TrayApplication : IDisposable
     private bool suspended;
     private bool? requestedNativeSuspended,requestedNativeMaintenance;
     private readonly TrayTooltipCache tooltipCache=new();
+    private readonly LowBatteryIcons lowIcons = new();
     private readonly TrayThemeDetector themeDetector=new();
     private readonly TrayThemeMonitor themeMonitor;
     private readonly PollingCoordinator polling;
@@ -244,7 +245,7 @@ public sealed partial class TrayApplication : IDisposable
 
     public string TooltipFor(DeviceStatus? status)
     {
-        if (status is null || status.Key == PlaceholderKey) return Tr("menu.no_devices");
+        if (status is null || status.Key == PlaceholderKey) return Tr(EmptyMessage(statuses.Values));
         string left = Flag("time_left", true) && TrayTooltipCache.UsesEta(status) ? EstimatedTime(status) : "";
         return tooltipCache.Get(localizer, status, DisplayName(status), left, Language);
     }
@@ -564,10 +565,23 @@ public sealed partial class TrayApplication : IDisposable
     // #923: the rows Draw shows, as a testable seam (#923 review). "Hide disconnected devices" (preferences.Shown) drops
     // the disconnected rows from the widget and the tray icons alike. With no row left the tray still shows its one
     // placeholder icon, so the app stays reachable when every device is hidden; the widget passes no placeholder.
-    internal static DeviceStatus[] DrawnRows(TrayPreferences preferences, IEnumerable<DeviceStatus> statuses, Func<DeviceStatus>? placeholder)
+    // #903 review: the tray placeholder and the widget's idle text. "No devices found" only when there is no device; with
+    // devices monitored but none drawn (shown only when low, "Hide disconnected devices") it would not be true.
+    internal static string EmptyMessage(IReadOnlyCollection<DeviceStatus> statuses) =>
+        statuses.Count > 0 ? "menu.nothing_to_show" : "menu.no_devices";
+    // A device shown only when low (#898) stays in statuses for alerts and history; it just has no icon now. Once shown it
+    // stays until its level is above low + 5 (#903 review), so lowIcons remembers which are shown; a key that left the
+    // rows or whose option is off is forgotten here first, before any row is judged. Every row is judged before
+    // "Hide disconnected devices" drops any (#958 review): a no-link row with no level must still clear the latch, so the
+    // device is not shown again at 23% after it; a disconnected row with a known level inside the margin keeps it.
+    internal static DeviceStatus[] DrawnRows(TrayPreferences preferences, LowBatteryIcons lowIcons, IEnumerable<DeviceStatus> statuses,
+        Func<string, DeviceStatus>? placeholder)
     {
-        var shown = preferences.Shown(statuses);
-        return shown.Length == 0 && placeholder is not null ? [placeholder()] : shown;
+        var rows = statuses.ToArray();
+        preferences.RetainLowIcons(lowIcons, rows.Select(row => row.Key));
+        var lowShown = rows.Where(row => preferences.IconShown(row, lowIcons)).Select(row => row.Key).ToHashSet(StringComparer.Ordinal);
+        var shown = preferences.Shown(rows).Where(row => lowShown.Contains(row.Key)).ToArray();
+        return shown.Length == 0 && placeholder is not null ? [placeholder(EmptyMessage(rows))] : shown;
     }
     // Only a fresh, live-polled reading is a new battery sample for history and notifications; a row shown from a
     // reader's held reading (PollingPaused) or after a failed poll (PollingStale) never is.
@@ -599,7 +613,7 @@ public sealed partial class TrayApplication : IDisposable
         if (showingWidget)
         {
             // The widget owns device visuals. Explorer receives only a static application entry.
-            WidgetDevices = DrawnRows(preferences, statuses.Values, placeholder: null);
+            WidgetDevices = DrawnRows(preferences, lowIcons, statuses.Values, placeholder: null);
             if (force || icons.RegisteredCount == 0)
             {
                 try { icons.UpdateApplicationIcon(PlaceholderKey); }
@@ -607,7 +621,7 @@ public sealed partial class TrayApplication : IDisposable
             }
             return;
         }
-        var wanted = DrawnRows(preferences, statuses.Values, () => new DeviceStatus(PlaceholderKey, Tr("menu.no_devices"), Online: false));
+        var wanted = DrawnRows(preferences, lowIcons, statuses.Values, message => new DeviceStatus(PlaceholderKey, Tr(message), Online: false));
         foreach (var entry in icons.Entries.Where(e => !wanted.Any(s => s.Key == e.Key)).ToArray())
         { icons.Remove(entry.Key); tooltipCache.Remove(entry.Key); rendered.Remove(entry.Key); renderedSelections.Remove(entry.Key); animatedStates.Remove(entry.Key); }
         var activeCustom = new List<(string Id,IconRenderOptions Options)>();
@@ -676,7 +690,7 @@ public sealed partial class TrayApplication : IDisposable
     private void DispatchSingleClick(string key)
     {
         if(disposed||icons.Entries.FirstOrDefault(e=>e.Key==key) is not {} entry)return;
-        var status=statuses.GetValueOrDefault(key)??new(key,Tr("menu.no_devices"),Online:false);
+        var status=statuses.GetValueOrDefault(key)??new(key,Tr(EmptyMessage(statuses.Values)),Online:false);
         var view=new TrayDeviceView(key,DisplayName(status),localizer.DeviceState(status,language:Language),status.Level,status.Charging,status.Online,DevicePresentationKind.Automatic(status));
         if(IconRectangle(entry) is {} anchor)presentation.ShowFlyout(view,anchor);
     }
@@ -711,7 +725,7 @@ public sealed partial class TrayApplication : IDisposable
             uint action = (uint)lParam & 0xFFFF;
             if(action is 0x201 or 0x202 or 0x203 or 0x204 or 0x205 or 0x206 or 0x7b or 0x400 or 0x401) Diagnostics.TrayTrace.Log($"tray click action=0x{action:x} id={id} point=({(short)((ulong)wParam&65535)},{(short)(((ulong)wParam>>16)&65535)})");
             if (icons.Find(id) is not { } entry) { Diagnostics.TrayTrace.Log("unknown tray callback identity");return; }
-            var status = statuses.GetValueOrDefault(entry.Key) ?? new(entry.Key, Tr("menu.no_devices"), Online:false);
+            var status = statuses.GetValueOrDefault(entry.Key) ?? new(entry.Key, Tr(EmptyMessage(statuses.Values)), Online:false);
             var view = new TrayDeviceView(entry.Key, DisplayName(status), localizer.DeviceState(status, language:Language), status.Level, status.Charging, status.Online, DevicePresentationKind.Automatic(status));
             var click=clicks.Handle(entry.Key,action,receivedAt,GetDoubleClickTime());
             if (action is 0x007b || WidgetEnabled && click == TrayClickAction.Flyout)

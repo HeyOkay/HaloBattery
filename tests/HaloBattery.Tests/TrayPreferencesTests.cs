@@ -82,12 +82,12 @@ public sealed class TrayPreferencesTests
             mouse = new("mouse", "Mouse", 60), placeholder = new("app", "No devices found", Online: false);
         var hide = new TrayPreferences(new JsonObject { ["hide_disconnected"] = true });
         var show = new TrayPreferences(new JsonObject());
-        Assert.Equal([mouse], TrayApplication.DrawnRows(hide, [off, mouse, dock], () => placeholder));
-        Assert.Equal([mouse], TrayApplication.DrawnRows(hide, [off, mouse, dock], placeholder: null));
-        Assert.Equal([placeholder], TrayApplication.DrawnRows(hide, [off, dock], () => placeholder));
-        Assert.Empty(TrayApplication.DrawnRows(hide, [off, dock], placeholder: null));
-        Assert.Equal([off, mouse, dock], TrayApplication.DrawnRows(show, [off, mouse, dock], () => placeholder));
-        Assert.Equal([placeholder], TrayApplication.DrawnRows(show, [], () => placeholder));
+        Assert.Equal([mouse], TrayApplication.DrawnRows(hide, new(), [off, mouse, dock], _ => placeholder));
+        Assert.Equal([mouse], TrayApplication.DrawnRows(hide, new(), [off, mouse, dock], placeholder: null));
+        Assert.Equal([placeholder], TrayApplication.DrawnRows(hide, new(), [off, dock], _ => placeholder));
+        Assert.Empty(TrayApplication.DrawnRows(hide, new(), [off, dock], placeholder: null));
+        Assert.Equal([off, mouse, dock], TrayApplication.DrawnRows(show, new(), [off, mouse, dock], _ => placeholder));
+        Assert.Equal([placeholder], TrayApplication.DrawnRows(show, new(), [], _ => placeholder));
     }
     [Theory]
     [InlineData("--run-for", "0")]

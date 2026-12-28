@@ -40,6 +40,11 @@ internal sealed class TrayPreferences(JsonObject config)
     private static bool RetainedPhone(DeviceStatus status) =>
         status.Source == "phone_link" && status.UiMessage == "state.phone_link_last_reported" && status.Level is >= 0 and <= 100;
     public bool Hidden(string key) => (config["hidden"] as JsonObject)?.ContainsKey(key) == true;
+    /// <summary>"Show only when battery is low" (#898): the device stays monitored and has an icon only while low.</summary>
+    public bool IconShown(DeviceStatus status) => LowBatteryVisibility.Shown(config, status, Low(status));
+    /// <summary>The same rule with the hysteresis (#903 review): an icon already shown stays until the level is above low + 5.</summary>
+    public bool IconShown(DeviceStatus status, LowBatteryIcons showing) => showing.Shown(config, status, Low(status));
+    public void RetainLowIcons(LowBatteryIcons showing, IEnumerable<string> keys) => showing.Retain(config, keys);
     /// <summary>Windows accent colour (0xRRGGBB); the tray reads it only while "Ring colour" is the accent (#590).</summary>
     public uint? WindowsAccent { get; set; }
     public RingColor Ring => RingColorSettings.Resolve(config, WindowsAccent);

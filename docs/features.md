@@ -135,7 +135,21 @@ back, while the ring fades, slides and scales through native Composition animati
 - **Devices**: select a device, rename it or reset its name, show or hide its
   tray icon, choose its pictogram and controller logo, and set its own low-battery
   threshold (off, 5–30%, or the app default). Hidden devices can be shown again
-  here. Windows Bluetooth discovery and keeping disconnected devices until restart
+  here. **Show only when battery is low** keeps a device monitored, with its
+  alerts, history and status file entry unchanged, but shows its tray icon or
+  widget entry only while its level is at or below its low-battery threshold
+  (10% if the alert is off for that device). Once shown, the icon stays until the
+  level is more than 5 points above the threshold, where the low-battery alert
+  also re-arms, so a reading that wavers around the threshold doesn't make it
+  blink. Plugged in while low, the icon stays until the charge is above that
+  point, but only for a device whose reader keeps reporting a level while it
+  charges: one that shows "charging (level not reported while charging)" instead
+  (some Logitech, Corsair, Razer and Roccat devices, among others) has no level
+  then, so its low-only icon goes away as soon as the cable goes in. With **Separate
+  tray icons** on, the first time a low-only device gets low its icon may appear
+  in the hidden-icons flyout, like any device icon Windows has not seen before:
+  drag it onto the taskbar once, and Windows keeps it there each later time it
+  appears. Windows Bluetooth discovery and keeping disconnected devices until restart
   are also configured here. A kept disconnected device is drawn greyed with its last
   level, never as live, paused or asleep: in the taskbar widget it has no percentage
   and is never the One Ring device.
@@ -146,7 +160,9 @@ back, while the ring fades, slides and scales through native Composition animati
   level, charging state or reason. That is not always a confirmed disconnect, so a
   connected device can be hidden too. A device stays visible when its reader gives
   a reason for the missing level, such as a PlayStation controller in basic
-  Bluetooth mode. Hidden devices are still monitored and listed here.
+  Bluetooth mode. Hidden devices are still monitored and listed here. When these
+  two options leave no device to draw, the tray's app icon and the taskbar widget
+  say "No devices to show right now" instead of "No devices found".
   Controller logos include generic, Xbox, PlayStation and Nintendo Switch,
   with optional brand colors. These choices do not change the device type in
   the status file. The device summary always uses a basic outline glyph for the
