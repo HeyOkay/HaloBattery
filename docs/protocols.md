@@ -51,6 +51,12 @@ Bootloader mode mutes USB audio for about 0.8 s, so the provider reads at most o
 
 The vendor collection (usage page 0xFF13): the sequence HeadsetControl uses, whose answer carries the battery as attribute 0x0CD6 (`05 5D <len> 00 D6 0C <percent>`). One packet is enough — the query for that attribute is answered with the marker on its own (0.19 s against 1.48 s for the whole sequence) — with the full sequence as the fallback. Dongle and cable are one headset and share one icon; charging is inferred from the cable answering, so the icon breathes while it sits on USB-C. With the headset switched off the dongle keeps answering with the last value it held, so the provider goes by the dongle's own product string — `"Audeze Maxwell Dongle"` with no headset linked, `"Audeze Maxwell HID"` with one — and reports nothing: the icon leaves the tray the way any switched-off device does
 
+**Reply length and leftovers.** Input report 07 is `07 <len> <route> <fragment>`, and only the first `<len>` bytes of the fragment (at most 59) are new: everything after them is padding or a leftover copy of an older reply, and a report with `len` 0 means "nothing new yet", whatever its other bytes look like ([HeadsetControl `audeze_maxwell_device.hpp` @ `580e62d43a1f`](https://github.com/Sapd/HeadsetControl/blob/580e62d43a1f/lib/devices/audeze_maxwell_device.hpp)). The fragment holds messages `05 <type> <body length, 2 bytes LE> <body>`; the battery query `D6 0C 00` is answered `05 5B 03 00 D6 0C <status>` (`00` ok, anything else a refusal with no result to follow) and then `05 5D 05 00 D6 0C 00 00 <percent>`. Halo takes a level only from that `5D` result inside the valid fragment (clamped to 100), shows no live level for a poll whose query was refused (Diagnostics: `battery query refused, status xx`), and reads up to 8 times, 60 ms apart, after each battery query (see the next paragraph for the resend); a reply with `len` 0 counts as an empty echo for the stuck-dongle hint only when everything from byte 3 is zero as well (the 2.1.0 signature; see the next paragraph). Diagnostics print the reply the level came from, or the last reply seen, as `len=<n> <first 24 bytes>`. Until 2.1.0 Halo searched the whole report for the battery marker and so kept reading the leftover of the last result: a Maxwell on the Xbox dongle `3329:4B18` stayed at 64 % for a day ([PR #15 comment](https://github.com/HeyOkay/HaloBattery/pull/15)). Two captures on the owner's own PC dongle `3329:4B19` show the leftovers: with the headset on, the battery query was answered once by `07 10 80 05 5b 03 00 d6 0c 00 05 5d 05 00 d6 0c 00 00 64 ...` (100 %), arriving at the second or fourth read, and every other read returned the same bytes with `len` 0; with the headset switched off (the dongle then re-enumerates without the `MI_00` interface suffix, named "Audeze Maxwell Dongle"), every read before and after two battery queries returned `len` 0 with that old 100 % result (`07 00 00 05 5b ...` before any write, `07 00 80 05 5b ...` after) and no report with `len` above 0 ever came.
+
+**One input slot, shared with Audeze's software.** The dongle has a single input report slot for every app that talks to it: a fresh report is handed out once (`len` above 0) and reads as `len` 0 after that. Audeze's own tray app (Audeze Overlay, `Audeze Overlay.exe`) polls the same dongle, so it often takes Halo's answer, and Halo sees the Overlay's replies instead. Captured on the owner's PC dongle `3329:4B19` with the Overlay running (headset on, Audeze app showing 100 %), four battery queries with 25 reads each, 60 ms apart: the first and fourth saw only `len` 0 reports; the second saw 19 `len` 0 reports, then `07 0a 80 05 5b 06 00 83 2c 00 0b 00 0a ...` (the Overlay's own `83 2C` parameter reply, not ours), then `len` 0 again; the third got its answer at the first read (`07 10 80 05 5b 03 00 d6 0c 00 05 5d 05 00 d6 0c 00 00 64 ...`, 100 %). The same queries without Audeze software running were answered within 1-4 reads. Test build 1 dropped the Maxwell icon after one unanswered poll and, after one miss, switched for good to the 20-packet sequence, which never caught a battery result again with the Overlay open. Since test build 2 Halo sends the battery query again when neither a result nor a refusal arrives within 8 reads (about 0.5 s), up to 3 sends per poll (at most 24 reads, about 1.5 s), and takes a `5D D6 0C` result from any fresh report, whichever app asked for it: it is the headset's current level. The 20-packet sequence, and after two such polls the unplug hint, are used only when the dongle passed nothing at all: every report a truly empty echo, `len` 0 AND nothing but zeros from byte 3, the stuck state of 2.1.0. A `len` 0 report with leftover bytes is not that state: in the first and fourth rounds above every read was `len` 0 with leftovers the Overlay kept refreshing while the headset worked, so such a poll keeps the battery query, shows the held level and never the hint (Diagnostics: `only len 0 replies with leftovers (another app may have read the answer first)`); any fresh report or leftover brings the battery query back on the next poll. A linked headset (dongle product string not `... Dongle`) that gives no answer keeps its last level for 300 s after its last good reading, live for the first 90 s (next paragraph) and greyed (offline, asleep, same `audeze:<serial>` key) after that; switching the headset off ends that at once. Diagnostics: `battery: <n> sends, <n> reads`, `other replies seen (another app may be using the headset)` when fresh reports came without the battery result, and `no answer, keeping the last level greyed (<n> s old)`.
+
+**Grace before greying, quick first reading.** Test build 2 in the tray on the owner's `3329:4B19`, with Audeze HQ and Audeze Overlay open for the whole 10-minute run (status file every 5 s): no row for the first ~70 s (the first polls got no answer and there was no earlier level to show), then always 99 %, but flipping live, greyed, live: greyed five times for 15-45 s and again for the last 35 s, because about one poll in two or three got no answer (the Overlay took it) and build 2 greyed the icon on the first miss. The tray polls each reader every `interval` seconds (15 by default) from the end of its last poll, on a 1 s tick, so a Maxwell poll comes about every 16-18 s; the longest gap between answers in that run was about 54 s (three misses in a row). Since test build 3 a miss keeps the last level drawn live (online, same key and name) while that reading is younger than 90 s, five missed polls at that cadence; only then is it greyed, until 300 s, and after 300 s there is no row. That live row is a held reading, not a measurement: it is returned with `PollingPaused`, so the coordinator leaves it out of `FreshKeys` and the tray adds no history sample, battery-estimate time or alert for it, while the tray icon, taskbar widget and tooltip draw it like a live row (the tooltip without the time-left estimate), and an alert capsule already on screen stays open (without the time-left estimate) instead of closing as for a disconnect; only a real answer is a new reading. Nor is it a disconnect: the connection and charging continuity of the alerts carry over it, so the next real answer is no "Connected" event and a charging session still ends in its "Full" alert. An alert held back during a full-screen game (alerts "In full-screen games" set to "After game": "Full", low, critical, "Charging", or a "Connected" still in its 1.5 s debounce) is kept while the row is a held reading and decided at the next real answer: the original confirmed "Full" is shown then, a warning or "Charging" only if that answer still qualifies (a charging answer cancels a low warning), so a game that ends during a miss neither loses the alert nor raises one from the held reading. When the row is already greyed (or gone) as the game ends, that counts as a disconnect, as for any device: the held-back alert is dropped and no alert comes from a reading taken before the headset went quiet. The disconnect has also ended the charging session, so that "Full" is not shown later; a dropped low or critical warning was never shown, so the next real answer at or below its threshold shows it once. With reduced polling in full-screen games, a charging headset is polled only every 300 s, so a miss there comes at the end of the 300 s hold or after it (row greyed or gone): a held-back "Full" is dropped in that case; near the low (60 s) and critical (30 s) levels polls stay inside the 90 s grace. Its charging state is the last reading's own (charging when the cable gave it) only while the same Maxwell endpoints (cable, receiver) are present for that serial as at that reading; after the cable is plugged in or pulled out it is unknown, never inferred from the endpoint that missed (Diagnostics: `; charging unknown, the cable or receiver changed since that reading`). Switching the headset off still clears it at once, and the stuck-dongle hint still wins. Diagnostics: `no answer, showing the last level (<n> s old, greyed after 90 s)`. When a linked headset gives no level and there is nothing to show yet (first polls after start or a relink, or after the 300 s hold ran out), the reader asks the coordinator for a re-check 5 s later through its refresh interval (`IRefreshIntervalProvider`: honoured only after a successful poll, between 2.5 and 60 s, and not during a full-screen game), at most 3 times per serial until a reading or a relink resets the count, and not when the dongle passed nothing at all (the stuck path keeps its two polls at the normal interval before the hint). Diagnostics: `no reading yet, re-checking in 5 s (<n> of 3)`, then `no reading yet, 3 quick re-checks used: back to the normal interval`. The reader's older `Pending` flag (0 % right after power-on, "re-checking in a few seconds") is not read by the C# coordinator, so it schedules nothing by itself.
+
 ### Cooler Master MM712 / MM731
 
 **Connection:** 2.4 GHz receiver (`2516:01B7`) or USB cable (MM712 `2516:0169`, MM731 `2516:0167`).
@@ -127,6 +133,95 @@ anchor does not cover another application writing the same feature report betwee
 BatteryTray marks the reader as not yet verified on hardware, and nothing shows that the `0F` probe clears
 a persistent status `08`. Normal polling therefore stays held. The OP1w 4K identities (`1972`, `1984`) are
 not added to the diagnostic table either: the golden corpus records `1972` as one it refuses.
+
+### EPOS GSP 670 (GSA 70 dongle)
+
+**Connection:** the EPOS | Sennheiser GSA 70 USB dongle `1395:0300` (product string
+"EPOS GSA 70"), interface 5, vendor collection `FFFF:0001` with 107-byte input and
+output reports on report id 1 (Windows counts the report id byte). The same interface
+also lists the consumer collection `000C:0001`, which Halo never opens. Over Bluetooth
+the headset already shows with Windows' own battery level; this reader is for the
+dongle. Two owners' Diagnostics in [#854](https://github.com/HeyOkay/HaloBattery/issues/854)
+show the same layout.
+
+**Query:** Halo sends exactly the one battery question EPOS Gaming Suite sends, byte for
+byte, and writes nothing else (no identity query, no settings): the output report
+`01 EB FE 01 00 04 00 05 00 04 00 A5 00 12 00 03 00`, zero padded to 107 bytes. Read as
+u16 little-endian words after the report id: the `EB FE` magic, `01 00`, `04 00`, the
+route at [7..8] (`05 00` for the headset, `01 00` for the dongle itself; answers carry
+`04 00` from the headset and `00 00` from the dongle), the length of the body after the
+next word at [9..10] (`04 00`: `12 00 03 00`), a checksum-like word at [11..12] (`A5 00`;
+the query is a constant, so Halo never computes it), then command class `12 00` and
+command id `03 00`.
+
+**Answer:** a 107-byte input report
+`01 EB FE 01 00 04 00 04 00 06 00 5C 00 12 00 03 00 3C 00 02 00 06 00 16 00 01 ...`:
+route `04 00`, body length 6 (`12 00 03 00 3C 00`), the command echoed, and the value at
+[17..18] as u16 LE: `3C 00` = 60, the level the Gaming Suite showed. Halo accepts only
+that shape (report id 1, `EB FE`, route `04 00`, body length `06 00`, command
+`12 00 03 00`, `00` at [18]) and reads [17] as the level, 0-100. 0 is shown as 0 %, as
+the Astro, HyperX and JBL headset definitions do (the Gaming Suite shows 0 only when the
+battery is empty). The capture has no charging state, so charging stays unknown, and
+with it the low-battery alert, which needs a known charging state.
+
+**Leftovers:** the bytes after the declared body are left over from earlier, longer
+answers in the dongle's buffer. The tail `02 00 06 00 16 00 01 ...` after the battery
+answer also follows other commands' answers in the same capture (the answer to
+`01 00 14 00` is `01 EB FE 01 00 04 00 04 00 06 00 8D 00 01 00 14 00 8A 00 02 00 06 00
+16 00 01 ...`). So Halo reads only inside the declared length and never scans the frame,
+as for the Audeze Maxwell. Answers to other commands in the capture (the dongle route
+`00 00`, classes `01`, `0A` and `09`, including the `09 00 01 00` name answer "GSP 670"
+in UTF-16) are skipped, and a frame whose value sits outside its declared body gives no
+level.
+
+**Polling:** per poll, the query is sent and up to 10 reports are read 100 ms apart; with
+no battery answer it is sent once more (2 attempts). Diagnostics show only the outcome,
+`[epos] read: N%` or `[epos] no reply of the expected shape`. The sent request and the raw
+reply bytes are not written, because the reports read through the dongle also carry other
+commands' answers (test build 1 wrote the first 20 bytes of each report; they are quoted
+below). The Gaming Suite asks the same question about once a second through the same
+dongle, so its traffic and Halo's share the dongle.
+
+**No answer:** Halo can't tell whether the headset is off or the suite took the answer, so
+the last level is shown greyed as the last known value with the battery query unavailable
+(not as asleep), charging unknown, for up to 300 s after it was read. It never counts as a
+new reading, so it adds no history sample. After 300 s the reader stops reporting the
+headset. The tray then removes the icon, unless "Keep disconnected devices until restart"
+(Settings > Devices) is on, which keeps the icon greyed with that last level until Halo
+restarts. The next answer shows the level live again without restarting Halo. Closing the
+Gaming Suite while Halo reads avoids the misses.
+
+**Unplugging:** the kept level belongs to the dongle it was read from. It is dropped as
+soon as a poll no longer lists the GSA 70 or its `FFFF:0001` collection, and when the GSA 70
+that is listed sits at another HID path (another dongle, or the same dongle on another USB
+port), before anything is asked. A different GSA 70 plugged into the same USB port between
+two polls has the same path and can't be told apart: if it stays silent, the first dongle's
+level can show as the last known value until its 300 s run out.
+
+**Sources:** a USB capture of EPOS Gaming Suite reading the battery, attached to #854 by
+its reporter ([comment](https://github.com/HeyOkay/HaloBattery/issues/854#issuecomment-7957401437);
+the suite showed 60 %), decoded from the pcapng: the suite writes output report id 1
+(SET_REPORT, `wValue 0x0201`, `wIndex 5`, 107 bytes) about once a second, and each answer
+arrives 40-70 ms later as a 107-byte input report on interrupt endpoint `0x81`; the battery
+query went out four times and was answered identically each time. The transport is also
+described by [mrcanofcatfood/gsp670-linux](https://github.com/mrcanofcatfood/gsp670-linux)
+at `fc83a7bdd0f3` (`docs/current-status.md` section 3, `docs/limitations.md` section 2;
+licence NOASSERTION, facts only): SECOM-style `EB FE` frames on the GSA 70's `FFFF`
+collection. Its battery query (opcode `0x0E`) only gets a link acknowledgement (`05 30`),
+and it notes that the Windows suite reads the percentage through a different path: that
+path is the class `0x12` / id `0x03` query above.
+
+**Confirmed on hardware:** test build 1 (`846b5fee`) on a #854 owner's GSP 670 showed
+80 %, the same as the Gaming Suite and the headset's own battery button. Diagnostics
+show `[epos] sent 01ebfe0100040005000400a50012000300000000`, the answer
+`01ebfe0100040004000600550012000300500001` (value `50 00` = 80 at [17..18]) and
+`[epos] read: 80%`. The level moves in 20 % steps, as it does in the Gaming Suite
+([comment](https://github.com/HeyOkay/HaloBattery/issues/854#issuecomment-8094176664)).
+The owner ran it with the Gaming Suite closed. The review changes after that build
+(`53b95595`: outcome-only Diagnostics, the last-known presentation, dropping the kept level
+on unplug or a dongle swap) leave the query and the parsing unchanged, but have not run on
+the owner's hardware; neither has reading again after the suite is closed while Halo keeps
+running.
 
 ### HyperX Cloud Alpha 2
 
@@ -1369,27 +1464,94 @@ project marks none of these as tested on hardware). Halo has not tested any of t
   PRO V2 was seen behind F52D; both keep the neutral name "Compx 2.4 GHz mouse"), Red Square Kiro
   `3554:FB5A`, GravaStar `3554:F575` / `F577`, VXE MAD R 1K dongle `373B:104D`, Corsair Sabre v2
   Pro MG `1B1C:2B34` and CF `1B1C:2B35`, CHERRY XTRFY `046A:0330` (CHERRY's own vendor id, now
-  enumerated by this reader too; the CHERRY keyboard reader keeps its own ids), and the ATK A9
-  Ultra Max 2.0's 8K NANO dongle `373B:11FE`.
+  enumerated by this reader too; the CHERRY keyboard reader keeps its own ids), and the 8K NANO
+  dongle `373B:11FE` (listed there for the ATK A9 Ultra Max 2.0; icon "ATK mouse (8K NANO
+  dongle)", see below).
 - Cables: Kysona M600 `3554:F57D`, the Kiro's cable `3554:F511` (also seen on other makers' mice,
   so it keeps the neutral name "Compx mouse (wired)"), VXE MAD R `373B:103F`, ATK X1 Pro Max
   `373B:1017`, A9 Plus `1115`, F1 Ultimate 2.0 `11E4`, A9 Mini+ `128E`, and the Corsair Sabre v2
   Pro Ultralight `1B1C:2B28`, MG `2B29` and CF `2B25`.
 
-Every id has its own icon (`pulsar:<vid><pid>`). No cable joins a receiver's icon: no handoff
-has been observed for any of them, so the receiver is always asked and both show while both are
-plugged in.
+Every id has its own icon (`pulsar:<vid><pid>`). No cable listed here joins a receiver's icon: no
+handoff has been observed for any of them, so the receiver is always asked and both show while both
+are plugged in. The one exception is the 8K NANO dongle's own cable `373B:12FF`, and only on the observed
+handoff (below).
 
 **Link check (command 03), these receivers only.** BatteryTray asks its newer receivers whether
 the mouse is linked before the level, because some receivers repeat the last level of a mouse
 that is off. The same frame with command `03` (`08 03 00 .. 00 4a`) is answered
 `08 03 00 00 00 <len> <linked> ..`: `<linked>` 1 means the mouse is there, 0 that it is off or on
 its cable. Halo asks it, on the same handle and before `08 04`, only for the receivers in
-`PulsarProvider.LinkCheckPids` (every receiver in the list above except the A9 Ultra Max 2.0's
-NANO dongle, which BatteryTray asks for the level alone). "Not linked" ends the exchange without
+`PulsarProvider.LinkCheckPids` (every receiver in the list above except the 8K NANO dongle
+`373B:11FE`, which BatteryTray asks for the level alone). "Not linked" ends the exchange without
 the level request, so the last reading stays greyed as asleep instead of showing a repeated
 level. A refused or missing answer asks the level as before. Cables and every id Halo already
 shipped keep their exchange unchanged (no `03` frame).
+
+**8K NANO dongle `373B:11FE` and its cable `373B:12FF`.** The dongle ("Compx" / "Wireless mouse 8k
+NANO dongle-L") ships with more than one ATK mouse: BatteryTray lists it for the A9 Ultra Max 2.0,
+and the [#544](https://github.com/HeyOkay/HaloBattery/issues/544) owner uses it with an ATK V1 X2.
+Its icon is therefore called "ATK mouse (8K NANO dongle)"; the key stays `pulsar:373b11fe`, so
+history, a custom name and icon settings carry over from the old "ATK A9 Ultra Max 2.0 (8K NANO
+dongle)" name. **Confirmed on hardware** on the dongle by the #544 owner with test build 2
+(`f9eaf881`, where it was still named "ATK V1 X2 (8K dongle)"): Halo showed 55 %, the same as ATK
+HUB; after unplugging the cable both apps showed 60 % and then 55 % again (the mouse's own jump).
+The owner's five Diagnostics files hold four dongle replies on the interface-1 `ff02:0002`
+collection (output report 17 bytes): `08 04 00 00 00 02 37 01 0f 5b .. a5` (55 %, flag 1, 3931 mV,
+right after plugging in the PC cable), `08 04 00 00 00 02 3c 00 0f 6d .. 8f` (60 %, flag 0,
+3949 mV, also with the cable just plugged in), `08 04 00 00 00 02 3c 00 0f 72 .. 8a` (60 %, 3954 mV,
+unplugged) and `08 04 00 00 00 02 41 00 0f ad .. 4a` (65 %, 4013 mV, on a wall charger). On the PC
+cable the mouse enumerates as `373B:12FF` ("Compx" / "ATK X1 ULTRA MAX 2.0", with an `ff02:0002`
+collection on interface 1; the file has no report lengths), and the dongle answers for a few seconds
+more, then goes quiet, so test build 2 greyed the icon as asleep. On a wall charger the dongle keeps
+answering with the level and voltage rising (60 to 65 %, 3949 to 4013 mV) and byte 7 stays `00`:
+the mouse does not report that charge, and Halo does not infer charging from a rising voltage or
+level. The dongle's own charging flag is read as before (it was `01` once).
+
+Since that handoff was seen, the `12FF` cable is read with the ATK HUB catalog read below (only on
+its one `FF02:0002` collection with a 17-byte output report, normal interrupt write). `12FF` names a
+model, not a mouse: a standalone X1 Ultra Max 2.0 on its cable has the same id and the same key. So the
+cable shows on the dongle's icon only on the observed handoff (review on
+[#933](https://github.com/HeyOkay/HaloBattery/pull/933)). The cable is asked after the dongle. Its
+first poll must come while the mouse was on the dongle (the dongle answered, on the same path, in one
+of the two polls before), and the dongle must then go quiet. Because this dongle answers for a few
+seconds after the cable goes in, a dongle answer up to 20 s after the cable's first poll leaves the
+cable undecided: it is not shown yet, and the dongle shows its own reading. A dongle answer after that
+means another mouse is on the dongle, and the cable keeps its own "ATK X1 Ultra Max 2.0" icon. With two
+`12FF` cables or two `11FE` dongles plugged in, no cable takes the icon. A cable on the dongle's icon
+loses it for good when the dongle answers again, leaves or comes back at another path, or a second
+cable or dongle appears; the reading the icon kept from that cable is then dropped. That end and the
+drop are decided before a cable's control collection is picked, so they also happen in a poll that
+reads no cable (two `12FF` cables with valid 17-byte controls, where none is asked). A cable already
+plugged in when Halo starts, or plugged in after the dongle had been quiet for two polls, keeps its own
+icon. The rule is checked every poll, over every enumerated cable and dongle path, and a decision is
+final while that cable stays plugged in. The fold is display only: Halo emits no key alias for it, so
+a `12FF` row's saved name, icon, alert levels and history are never moved to the dongle. On the
+dongle's icon the cable's reading carries the dongle's name and the cable's charging flag, and a quiet
+dongle doesn't grey it. A cable that answers nothing leaves the dongle as before. A new cable next to
+the dongle is evidence, not proof, that it is the same mouse, so its reading is never recorded as the
+dongle's measurement either (second review on #933): on the dongle's icon it is a held reading, drawn
+like a live one but never counted as fresh (the same rule as the other readers' paused rows). Halo's
+battery history and day history take no sample from it, and no low, critical, full or charging alert
+fires from it under the dongle's key. If the cable turns out to be another mouse, a later split leaves
+none of its readings under the dongle. The cost: while the dongle's own mouse shows there on its
+cable, its history gets no samples, no "fully charged" alert comes, and the tooltip shows the level
+without the word "charging" (the icon still shows charging). The cable gets no `SET_REPORT` fallback:
+only the `373B:1278` dongle family (#571) and the LEVIATAN+ pair were measured needing or taking it,
+OpenMouse measured the normal write on the ATK `1017` and `1115` cables, and this mouse's dongle
+answers the normal write. **Confirmed on hardware** by the #544 owner with test build 3 (`0fd2de5b`,
+[comment](https://github.com/HeyOkay/HaloBattery/issues/544#issuecomment-7976934161)): on the dongle
+Halo showed 50 %, the same as ATK HUB; with the PC cable in, the same icon kept a level and showed
+charging at once (70 %); after unplugging it went back to the dongle, 60 %, not charging. The 50 / 70
+/ 60 % steps are the mouse's own readings (its level follows its battery voltage, which rises while it
+charges, as in the wall-charger file above). The confirmation has no raw reply bytes for the cable.
+Test build 3 still showed the cable on the dongle's icon whenever an `11FE` dongle was enumerated, as a
+normal live reading; the handoff rule and the held reading above came with the reviews and have not
+been run on hardware. The owner's sequence fits
+it (the dongle went quiet a few seconds after the cable went in), but the poll right after plugging in
+may show the dongle's own answer before the cable's reading, and if the dongle answered more than 20 s
+after the cable's first poll, or Halo was started with the mouse already on its cable, the cable shows
+on its own icon. A new test build checks this.
 
 Left out: the VGN Dragonfly F2 cable `3554:FB57` (VGN's own notes, see the
 [BatteryHub CompX section](#compx-layout-receivers-and-cables-batteryhub-114), say these mice
@@ -1971,6 +2133,100 @@ Keychron's vendor protocol on interface 4: `b3 06` (status), normally a 64-byte 
 
 The transaction Lofree's own web driver (hyzen.lofree.tech) uses, on report 0x04 of the vendor collection 0xFF1C:0x92: start (`00 00 01`), the command, end (`00 00 02`), each acknowledged in byte 2. Command `AA` asks if the keyboard is online, command `1A` returns the level in byte 7. As in the web driver, only the dongle is read, and not while the same keyboard is on its cable; no charging state. **Unverified** - no Lofree keyboard was on hand
 
+**Asked only while typing ([#884](https://github.com/HeyOkay/HaloBattery/issues/884)).** Each question
+(start, command, end, twice) counts as activity for the keyboard: a HYZEN67 set to sleep after
+1 minute never slept while Halo asked every 15 s, and slept as soon as the Lofree type was turned
+off. Halo now uses the same Raw Input activity gate as the ATK and MCHOSE K99 keyboards (key
+events' device names only, never key contents): the dongle is asked at the first poll after a
+key is pressed on one of its collections (or while typing in the last 10 s), at most once every
+5 minutes after a reading, and 30 s after a question that got no answer. A key press between two
+polls counts only while the listener keeps running on the same collections: if the listener fails
+to start, or the receiver's collections change, a key pressed before that is dropped, so the dongle
+is asked again only after a new key press or at the idle sleep check below
+([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). In between, the last level
+stays shown like a live one ("polling paused"; in the taskbar widget too, with the percentage under
+the icon, and in One Ring mode it can still be the lowest-charge device,
+[#943](https://github.com/HeyOkay/HaloBattery/issues/943)); it is not a new reading, so it never
+goes into the battery history or the day graph, and only an answer to a question counts as one
+([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). Charging is unknown on every
+Hyzen record, since command `1A` carries only the level. Before the first typing after Halo starts
+there is no level. Halo listens for typing only while a Hyzen receiver is plugged in and the Lofree
+type is on: unplugging the receiver or turning the type off closes the listener and forgets the
+receiver's paths, its last typing and the last level, so plugging it back in or turning the type on
+again waits for new typing. With **Keep disconnected devices until restart** on, the tray keeps an
+unplugged receiver's keyboard as a disconnected row: greyed with its last level, no percentage in the
+taskbar widget and never the One Ring device. It is never kept as paused (drawn live) or asleep
+([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). The Flow Lite84 and the AULA V9 mice
+are not gated.
+
+**Idle sleep check ([#943](https://github.com/HeyOkay/HaloBattery/issues/943)).** With no questions
+while idle the keyboard sleeps again, but the held level then stayed drawn as live while the keyboard
+was fully asleep. The #943 reporter's HYZEN67 is set in Lofree's driver to turn its lights off after
+1 minute and sleep after 3 minutes, and Lofree's web driver does not wake a sleeping keyboard: it
+just shows "Device Offline"
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8133316105)), so the
+receiver answers command `AA` for it. Halo now asks that online question alone (start, `AA`, end;
+never `1A`) once there was no key press for 240 s and the 5-minute hold after the last reading is
+over, whichever ends later: never sooner than 240 s after the last key (past this reporter's
+3-minute sleep) and never inside the hold. Byte 7 of the `AA` answer `00` = asleep: the row becomes
+the asleep row the other readers use (`Online=false`, `Asleep=true`, the last level): a greyed tray
+icon with "last known value, device asleep", greyed and without a percentage in the taskbar widget
+(the widget draws a percentage only for live rows), never the One Ring device, no alert, and not a new
+reading (no history sample, no level in the day graph). Nothing more is sent until the next key
+press, which runs the usual typing path (`AA` + `1A` at the next poll) and shows the new reading
+live. Online: the display stays as it is and the next check comes 8 minutes later, then 16, then
+every 30 minutes, each measured from the previous check. A question to an awake keyboard most likely
+restarts its own sleep timer (#884 showed this for the full `AA` + `1A` exchange; whether `AA` alone
+does is unknown, so Halo assumes it does), so a keyboard set to sleep later than 4 minutes is kept
+awake a little longer by these checks; the gaps grow so that such a keyboard still reaches its sleep
+once a gap is longer than its timer, while a keyboard with a short timer is seen asleep after about
+4 minutes. A sleep timer of 30 minutes or more may not be reached while idle at all, since the checks
+then come every 30 minutes. No answer although the receiver took the question (start and `AA`
+written, the reply lost): the question may still have reached the keyboard and restarted its sleep
+timer, so a silent check waits the same growing gaps as an online answer (8, 16, then every 30
+minutes, measured from the silent check), never a short retry that would ask an idle keyboard every
+30 s ([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). Nothing sent at all (the
+receiver didn't open or took no write): one retry 30 s later, then the same growing gaps. Silence
+never turns the row asleep, and the last level stays. Idle time counts only while Halo's keyboard
+activity listener runs on the receiver's current collections: if the listener can't start, Halo
+can't see typing, so it sends nothing (no level question, no sleep check), keeps the last level held
+as before the sleep check existed and drops an asleep result; once the listener runs again (or the
+receiver's collections change, which makes it forget the last key press), the 240 s count starts
+from then. Unplugging the receiver or turning the Lofree type off clears the asleep state and the
+backoff with the last level. Diagnostics name each step (`idle 245 s: asked whether the keyboard is
+online -> asleep, showing the last level`, `... -> online, next check in 480 s`, `... -> no answer,
+next check in 480 s`, `idle 240 s: the online question could not be sent, next try in 30 s`,
+`idle 120 s: online check in 120 s`, `asleep: waiting for typing`, `not asked: the keyboard activity
+listener did not start, so typing can't be seen`).
+
+**Open question:** whether `AA` alone restarts an awake keyboard's sleep timer is not known. The #943
+reporter's keyboard sleeps after 3 minutes, before the first check at 240 s, so test build 4 only
+asks it while it is already asleep and its normal use can't answer this. One way to find out with
+the same build: set the keyboard to sleep after 5 minutes, press one key, then touch nothing; Halo's
+check at 4 minutes should log `-> online`, and at about 6 to 7 minutes Lofree's web driver shows
+"Device Offline" if `AA` did not restart the timer, or the keyboard still online if it did. Until
+then Halo assumes it does.
+
+**Confirmed on hardware:** the #884 reporter's HYZEN67 (1-minute sleep) went to sleep with
+test build 2 (`ccc16d46`) running at a 15 s poll, and Halo still showed its level (`82%`,
+`cmd 1a` reply `00 00 1A 00 00 00 00 52`)
+([comment](https://github.com/HeyOkay/HaloBattery/issues/884#issuecomment-8070195581)).
+Test build 1 slept too but left the icon at "Not reported yet" for about 30 s after waking,
+which the any-key-since-the-last-poll rule fixed. The level's accuracy against Lofree's driver
+was not compared, and how quickly the level returns after one key press was not timed. Test
+build 2 predates the #952 review changes (held level not a new reading, listener closed when the
+type is turned off, the widget caption while paused, One Ring keeping the paused keyboard).
+With test build 3 (`c6147f95`) the #943 reporter confirmed that the taskbar widget keeps the
+percentage under the paused keyboard and that the keyboard still sleeps, but saw the icon stay
+active while the keyboard was fully asleep (`not asked: waiting for typing ...`, `Lofree HYZEN67:
+93%`), which the idle sleep check above addresses
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8132811148)). The sleep
+check itself is unverified on hardware: test build 4 (`f07ed802`) is with the #943 reporter. The
+#952 review changes after it (a silent check waits the growing gaps, no check without a running
+listener, a key press from before a listener failure or a change of collections no longer asks)
+change only what happens when a reply is lost, nothing can be sent, the listener fails or the
+collections change; they are covered by tests, not by that build.
+
 ### Lofree Flow Lite84
 
 **Target:** `05ac:024f` (Apple's id, copied by Compx) and `3554:fa0a` (Compx's own
@@ -2256,11 +2512,15 @@ reporter's captures in #543.
 
 **Connection:** `CORSAIR SLIPSTREAM v2 WIRELESS USB Receiver` `1B1C:2B1B`, collection `FF42:0001` on interface 1. OpenLinkHub (`slipstreamV2`) handles it as the generic Slipstream v2 receiver and lists the VANGUARD 96 WIRELESS (`2B0F`), VANGUARD 99 AIR (`2B21`) and NIGHTSWORD V2 (`2B1C`) behind it.
 
-It speaks the same routed frames as the SABRE v3 PRO's receiver above: 65-byte writes `00 01 01 01 02 <property>` to endpoint 1, answered by `01 .. .. 02 <status> <value lo> <value hi>`. Halo asks the battery (`0F`, per mille) first, then the charge state (`10`: 1 charging, 2/3 not) and the product id of the paired device (`12`, `BRAGI_PID` in ckb-next's `bragi_proto.h`), which names the icon; an unknown id gets the neutral name **Corsair wireless device (Slipstream)**. Nothing else is asked unless the battery answer has status 0 and a level of 1-100 %. No login or software-mode command is sent (OpenLinkHub sends both; the SABRE v3 PRO reads without them).
+It speaks the same routed frames as the SABRE v3 PRO's receiver above: 65-byte writes `00 01 01 01 02 <property>` to endpoint 1, answered by `01 .. .. 02 <status> <value lo> <value hi>`. Halo asks the battery (`0F`, per mille) first, then the charge state (`10`: 1 charging, 2/3 not) and the product id of the paired device (`12`, `BRAGI_PID` in ckb-next's `bragi_proto.h`), which names the icon; an unknown id gets the neutral name **Corsair wireless device (Slipstream)**. Nothing else is asked unless the battery answer has status 0 and a level of 1-100 % (one exception, the zero answer below, only for Diagnostics). No login or software-mode command is sent (OpenLinkHub sends both; the SABRE v3 PRO reads without them).
 
 **On its own cable.** With its cable plugged in, the VANGUARD 96 shows up as its own USB device `1B1C:2B0F` (`FF42:0001` on interface 2, `FF42:0002` on interface 3) and the receiver stops answering the battery question ([#729](https://github.com/HeyOkay/HaloBattery/issues/729), the reporter's charging Diagnostics: `battery: no reply`). Halo then asks the keyboard itself on `FF42:0001`, endpoint 0, the way OpenLinkHub's `vanguard96WU` driver does: one output report the size Windows gives for that collection (1024 bytes plus the report id when the size is unknown), `00 00 01 00 02 0F` for the battery and `00 00 01 00 02 10` for the charge state, answered by `00 .. .. 02 <status> <value lo> <value hi>` (same values as through the receiver; 3 = full). The cable is always asked, because the product id the receiver names is the model, not the keyboard: a second VANGUARD 96 on its cable next to an answering receiver is a separate device with its own icon `corsair:2b0f`, and the receiver's keyboard is not called charging because of it. The cable takes the receiver's icon only on the handoff seen in #729, decided once per cable path at its first answer: the 2B1B receiver at the same HID path named this model in an earlier poll, at most 2 polls before the cable appeared, gives no battery reply now, and no other cable of that model is plugged in. The claim remembers the receiver's HID path and ends for good when that receiver answers, goes away or is replaced by another one (even a silent one) while the cable stays. Otherwise (no receiver, a receiver that never answered or answered long before, a receiver at another path, two cables) the cable reading keeps its own icon. Several cables of one model plugged in at once each keep their own key while they stay plugged in: the first `corsair:2b0f`, the next `corsair:2b0f:2` (named with "(2)"), and so on. The same applies to the VANGUARD 99 AIR (`2B21`) and NIGHTSWORD V2 (`2B1C`) ids, untested.
 
 **Reporter's hardware** (#729, test build 1): through the receiver `01 00 01 02 00 b4 00 00` = 18 %, charge `02` (on battery), product id `0f 2b` = VANGUARD 96; the reporter judged the level plausible against iCUE's red indicator (iCUE shows no percentage). Test build 2, with the cable in: the receiver stayed silent and the keyboard answered on its cable, battery `00 00 00 02 00 e8 03 00` = 100 % and charge `01`, shown on the receiver's icon as fully charged; after unplugging, the receiver's icon came straight back at 100 %. Later, with the cable plugged in below 100 %, the icon showed charging ([#729 comment](https://github.com/HeyOkay/HaloBattery/issues/729#issuecomment-7819806591)). **Verified:** the level, charging and the cable handoff are confirmed.
+
+**Zero answer after a long idle** ([#729 comment](https://github.com/HeyOkay/HaloBattery/issues/729#issuecomment-8106657961)). After the keyboard had been idle for maybe 20 minutes or more (iCUE not running), its icon was gone although the keyboard still typed normally. The receiver still answered the battery question at once, but with `01 0f 01 02 00 00 00 00`: status 0, value 0, and byte 1 `0f` where every level answer has `00`. Restarting the keyboard cleared it: `01 00 01 02 00 76 02 00` = 63 %, charge `02`, product id `0f 2b` again. The cause is unknown. OpenLinkHub also ignores a battery value of 0, and keeps the device awake with a heartbeat and software mode, which Halo does not send (nothing new is written for this). When the 2B1B receiver at the same HID path answered a level earlier in the session and gives no level now (this zero answer, another status, a too-short answer or no reply), Halo keeps that last level on the receiver's icon `corsair:2b1b`, greyed as asleep (last known value), with the name it was shown with and charging not claimed, for as long as that receiver stays plugged in; the next level answer makes it live again. There is no time limit, because the state lasted until the keyboard was restarted and a limit would drop the icon again. A receiver that is unplugged (even one back at the same path) or replaced by one at another path forgets the level. The cable rules above still see the receiver as silent, so the hold never changes which icon a cable takes. Only a cable that took the receiver's icon through the handoff above replaces the held level: its reading is newer, the held level is forgotten, and no greyed copy is shown next to it. A cable of the same model on its own icon (one already known to be separate, a late cable, or one whose first answer hasn't come yet) does not: the product id names the model, not the keyboard, so it can be a second keyboard, and the receiver keeps its greyed last level next to the cable's live icon, also after that cable is unplugged, until the receiver gives a level again or is unplugged or replaced. The cost is that one keyboard moved to its cable without the recognised handoff (for example plugged in long after the receiver last answered) shows the receiver's greyed copy next to its own live cable row; the Diagnostics line then ends with `a cable of that model is on its own icon, not taken as this keyboard`. For the zero answer with byte 1 not 0, Halo asks the same read-only charge (`10`) and product id (`12`) once more, only so the Diagnostics show whether the receiver still reaches the keyboard; their answers decide nothing. The Diagnostics show the first 12 bytes of each receiver reply and a line such as `battery: answered 0 (byte 1 = 0f), not a level; keeping 63% greyed (last answered 21 min ago)`.
+
+**The same state on test build 3** ([#729 comment](https://github.com/HeyOkay/HaloBattery/issues/729#issuecomment-8134372651)). The icon stayed, greyed at 60 % (`last answered 9 min ago`). In that state the charge (`10`) and product id (`12`) reads got the very same frame as the battery read, `01 0f 01 02 00 00 00 00 00 00 00 00`, so byte 1 `0f` marks the receiver's whole answer, not a battery level of 0, and the product id no longer came back as `0f 2b`. It did not clear by itself while the reporter watched, and Halo's Refresh did not clear it either (Halo already opens the receiver afresh for every poll). Unplugging the receiver, plugging it back in and waking the keyboard did: `01 00 01 02 00 58 02 00` = 60 %, charge `02`, product id `0f 2b`. For comparison, OpenLinkHub's `slipstreamV2` driver sends a heartbeat (`02 E1`) to the receiver and to each connected device every 10 s, and listens for the receiver's own status frames (byte 3 `01`, byte 4 `36`, the state at byte 6 and the device's product id at bytes 10-11), setting a device up again about 10 s after the receiver reports it back. Halo sends neither and does not act on those frames, so it can only keep the last level greyed until the receiver gives a level again.
 
 ### 8BitDo Ultimate 2 Wireless (DInput)
 
@@ -3354,6 +3614,10 @@ either exchange. Stealth Pro II and Stealth 700 Gen 3 remain enabled. Atlas Air
 (`10f5:225e`) also remains enabled: [Vetrices confirmed](https://github.com/HeyOkay/HaloBattery/issues/310#issuecomment-6741190943)
 the test build's level matches Swarm II, charging follows the cable, and the level
 updates after unplugging. This confirmation applies to Atlas Air, not Stealth 600X.
+A second Stealth 600X Gen 3 transmitter, `10f5:223c`
+([#935](https://github.com/HeyOkay/HaloBattery/issues/935)), is enabled with the
+GSI record ask only; see [Turtle Beach Stealth 600X Gen 3 transmitters](#turtle-beach-stealth-600x-gen-3-transmitters).
+The `2232` hold above is unchanged.
 
 Sony INZONE H9 II (`054c:0fa8`, [#294](https://github.com/HeyOkay/HaloBattery/issues/294))
 is excluded from the old serial path: compatibility with the H9 initialization
@@ -3538,6 +3802,40 @@ use a bounded, unplug-pruned cache marked offline/stale, without fresh history o
 alerts. No output/SET feature/configuration query or wired `026e` path is enabled.
 Link, byte types, complete length and range are checked before treating a full
 flag as 100%; unknown charging remains unknown.
+
+The Remotto MadMouse (also sold as MadMouse Neo) uses the same receiver id with
+the product string `MadMouse`. Its feature collection is 136 bytes instead of 32
+(`if1 000A:0000 0/0/136` next to the usual `32/0/0` input collection, in Windows
+in/out/feature lengths) in two independent owners' dumps in
+[krisgfx9/Wireless-Device-Battery-Monitor#1453](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/issues/1453),
+and its receiver was skipped as "ambiguous or unsupported report contracts" in
+[#929](https://github.com/HeyOkay/HaloBattery/issues/929). The reader now also
+accepts exactly 136 for the feature collection (other sizes still fail closed)
+and sizes its one GET feature 5 to that collection's own length (136 here, 32 for
+the X23 Pro); nothing else is sent and the input 4 decoding is unchanged. A
+receiver whose product string is `MadMouse` is named Remotto MadMouse, under the
+same icon key. Diagnostics print each collection's lengths and role
+(`collection 1: in/out/feature 0/0/136 -> feature`).
+
+**Confirmed on hardware:** test build 1 (`750f492c`) on the #929 reporter's
+MadMouse Neo read the level through the 136-byte collection: Diagnostics show
+`collection 2: in/out/feature 0/0/136 -> feature` and the input report
+`04 01 01 12 64 00 01 00 08 95` (linked, level `0x64` = 100 %, charge byte 0). Over
+about two hours the icon showed 100 % and then 90 %, the same as the mouse's web
+driver at the same moments; only that one step (100 % to 90 %) was observed
+([comment](https://github.com/HeyOkay/HaloBattery/issues/929#issuecomment-8052164809)).
+With the mouse's cable plugged in, the same build showed "Madmouse Neo: 80%,
+charging" in the tray tooltip and "80 %, Charging" in the flyout: charge byte 1
+with the raw level 80, so charge byte 1 = charging is confirmed on the MadMouse
+([comment](https://github.com/HeyOkay/HaloBattery/issues/929#issuecomment-8116748331)).
+The full state (charge byte 2, shown as 100 % on the X23 Pro) has not been seen on
+a MadMouse, so for every receiver with the 136-byte feature collection Halo keeps
+the raw level for charge byte 2 and leaves charging unknown. This follows the
+report contract, not the product string: a 136-byte receiver with an empty, mixed
+or other product string is named EWEADN X23 Pro but is still decoded this way. The
+X23 Pro's 32-byte contract keeps its 100 % mapping.
+[DillanCidral/Joule#355](https://github.com/DillanCidral/Joule/issues/355) also
+groups the Ryunix Kojin MX10, Remotto MadMouse and SM809 Pro on this receiver.
 
 ### Delux M900 Pro and VGN N75 PRO
 
@@ -4263,7 +4561,9 @@ Halo reads the 126 ids below (`PulsarProvider.AtkHubPids`, the HUB catalog's nam
 on `FF04:0002` like the two tested cables. None is tested: each is asked only on the one `FF02:0002`
 collection whose output report is exactly 17 bytes; with none, two, or an unknown length nothing is
 sent, and there is no fallback to another collection. The catalog does not say which id is a cable and
-which a receiver, so every id keeps its own icon and none is folded into another.
+which a receiver, so every id keeps its own icon and none is folded into another, except `12FF`, which
+shows on the 8K NANO dongle's icon only on the observed handoff from an `11FE` dongle, display only (see
+[CompX mice from BatteryTray](#compx-mice-from-batterytray)).
 
 | Id | Name |
 | --- | --- |
@@ -5039,15 +5339,40 @@ reply layout captured by a Halo owner. Source: BatteryHub `src/drivers/mchose_g3
 
 ### NuPhy Kick75 IO 2.4 GHz dongle
 
-The Kick75 IO dongle (`19F5:2620`) exposes the same unnumbered 64-byte
-`0001:0000` collection as the [NuPhy WH80](#nuphy) cable, on interface 3, and
-answers NuPhyIO's read-only `getBatteryState` query
-`55 05 00 21 01 20 00 00` with `AA 05 00 <sum> 01 20 00 00 <value>` (bits 0..6
-percent, bit 7 charging, checksum = low byte of bytes 4..63). Halo asks only
-that interface-3 collection and shows it as "NuPhy Kick75" on its receiver.
-BatteryHub reads the dongle through its layout auto-detect pass, covered only
-by a unit test (66 %); neither BatteryHub nor Halo has tested it on hardware.
-Source: BatteryHub `src/drivers/nuphy.cpp` and `src/drivers/autodetect.cpp`.
+Not readable. The NuPhy 2.4 GHz receiver `19F5:2620` (it comes with the
+Kick75 IO, the Node 100 and the Air75/Air100 V3, among others; an Air75 V3
+owner asked in [#909](https://github.com/HeyOkay/HaloBattery/issues/909)) has
+no battery read, and Halo opens none of its collections. Halo 2.1 sent it the
+[NuPhy WH80](#nuphy)
+`getBatteryState` query on its interface-3 `0001:0000` collection, a port of
+BatteryHub's auto-detect pass that only a unit test covered. On hardware the
+receiver answers that query itself with status byte `FF` (unknown command) and
+the request echoed, `AA 05 FF 21 01 20 00 00 ..`, never with a level:
+a Node 100 owner's Diagnostics in
+[#940](https://github.com/HeyOkay/HaloBattery/issues/940), and in another
+battery monitor's tracker a second Node 100 owner (the same reply on two
+receivers,
+[krisgfx9/Wireless-Device-Battery-Monitor#5137](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/issues/5137))
+and a Kick75 IO owner (the same `FF` reply, and no input report in 90 s of
+passive listening,
+[#4433](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/issues/4433)).
+A firmware analysis of the receiver (version 4.0.5.6) in gig3m/nuphykit
+[`PROTOCOL.md` section 83](https://github.com/gig3m/nuphykit/blob/d92d8ae748705dd938363268d7328a2c67e5dd66/PROTOCOL.md)
+(MIT) finds that it handles every vendor command locally and forwards none to
+the keyboard; unknown commands get status `FF` with the payload echoed, and
+command `EF` restarts the receiver into its bootloader, so Halo sends it no
+guessed commands. NuPhy's own NuPhyIO web app shows a battery level only for
+the WH80 (cable and dongle).
+
+So the receiver has no supported battery read. Bluetooth is an alternative
+where Windows reports a level for the keyboard: Halo then shows that Windows
+level, nothing of its own. The Node 100 owner in
+[#940](https://github.com/HeyOkay/HaloBattery/issues/940#issuecomment-8063718841)
+confirmed this. The Windows level stayed at 100 % for hours at first, then
+started moving: a [later Diagnostics file](https://github.com/HeyOkay/HaloBattery/issues/940#issuecomment-8124848886)
+taken over Bluetooth shows 85 %, so the keyboard reports rarely or in steps
+rather than not at all. The Air75 V3 owner in #909 has not confirmed
+Bluetooth, and no other keyboard on this receiver has been checked.
 
 ### PMO Hub keyboards (PMO Wave 75, Aurora 80, PMO P75, PMO 80)
 
@@ -5364,7 +5689,8 @@ variants have their own guarded readers.
 [`TurtleBeachProvider.Tables.cs`](../src/HaloBattery.Core/Providers/Vendors/TurtleBeachProvider.Tables.cs)
 keeps an explicit enabled allowlist: Stealth Pro II (`229B`, `229E`, Xbox
 `2285`), Stealth 700 Gen 3 (`2250`, `2251`, headset `2253`, PC transmitter
-`2262`) and Atlas Air (`225E`), all under vendor `10F5`.
+`2262`, PlayStation transmitter `226B`), Atlas Air (`225E`) and one Stealth
+600X Gen 3 transmitter (`223C`), all under vendor `10F5`.
 
 The sourced `FF13:0001` control exchange uses 62-byte reports. Stealth Pro II
 and Atlas Air use the existing SInf/GSI status reads; the Stealth 700 family
@@ -5376,11 +5702,73 @@ Pro II record in [#401](https://github.com/HeyOkay/HaloBattery/issues/401) /
 [PR #423](https://github.com/HeyOkay/HaloBattery/pull/423). The PC transmitter's
 same-collection evidence is recorded from BatteryHub's `turtlebeach.cpp`.
 
+The PlayStation transmitter `226B` ("Stealth 700P Gen 3") was added for
+[#856](https://github.com/HeyOkay/HaloBattery/issues/856): the reporter's
+Diagnostics list the same `FF13:0001` collection on interface 3 (next to a
+consumer `000C:0001` one), and lykosapps/Neap `FINDINGS.md` @42b514d2 (GPL-3.0,
+facts only) lists the 700's PC, PlayStation and Xbox versions in Swarm II's
+catalogue as the same Airoha chip family. It takes the same two CoAP writes as
+`2251` and `2262`, but, like the `223C` below, it is written to only on that exact
+`FF13:0001` collection on interface 3 (or when Windows exposes no interface
+number): with it absent nothing is opened, and it never falls back to another
+`FF13` usage or another vendor page as the older ids do. The reporter's file lists
+exactly that collection, so their transmitter takes this path.
+**Confirmed on hardware** by that reporter: the level matched
+Swarm II's. Its status record (`"240":"69"`) kept `"250":"0"` while the headset
+charged, as on the 700 Gen 3 in [#211](https://github.com/HeyOkay/HaloBattery/issues/211),
+so charging is not shown for this transmitter either.
+
 Atlas Air's earlier [owner confirmation](https://github.com/HeyOkay/HaloBattery/issues/310#issuecomment-6741190943)
 covered level agreement, cable charging and updates after unplugging. This
 does not verify every transmitter revision or the current C# build. Stealth
 600X Gen 3 (`2232`) remains release-held and is never opened by ordinary
 polling; enabled siblings do not establish its protocol compatibility.
+
+#### Turtle Beach Stealth 600X Gen 3 transmitters
+
+| Transmitter | Ordinary polling |
+| --- | --- |
+| `10F5:223C` ("Stealth 600X Gen 3") | Read: GSI record ask only, written only to the `FF13:0001` control collection on interface 3 |
+| `10F5:2232` | Release-held: never opened |
+
+The Stealth 600X Gen 3 transmitter `223C` (product string "Stealth 600X Gen 3")
+was added for [#935](https://github.com/HeyOkay/HaloBattery/issues/935). The
+reporter's Diagnostics list the same `FF13:0001` collection on interface 3, next
+to a consumer `000C:0001` one, that `2232` shows. Its only exchange is the GSI
+record ask (`GET /GSI` with Observe over RACE `0x9902`, then the same ask with a
+fresh token); it never gets the SInf opener or the RACE `0x9942` CoAP enable. The
+source is an owner's USBPcap capture of Swarm II reading a `2232`, posted in
+krisgfx9/Wireless-Device-Battery-Monitor
+[issue #243](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/issues/243)
+(that project's `src/drivers/turtlebeach.cpp` at `c46ba832`, GPL-3.0, facts only):
+Swarm II sends no `0x9942` frame, asks `GET /GSI` with an Observe option, and the
+JSON reply's `240` matched Swarm II's level (71 % and 72 %) while `250` was `1`
+with the charging cable in and `0` without. With the headset switched off the
+transmitter sent no fragment at all. Only the reply's JSON text was published,
+not its raw report bytes, so the tests replay that text. That capture is for
+`2232`, not `223C`: battery-hub/battery-hub `src/main/hid/drivers/audeze.js` at
+`b4062f7d` records Swarm II's device list putting `223C` (white Xbox) and `2232`
+(black Xbox) on the same `STEALTH_600` plugin, which is a lead only. The same file
+reads the 600 Gen 3 transmitters with a different request (Airoha `D6 0C`), also
+unconfirmed on hardware; Halo does not send it. Charging is read from `250`.
+
+`223C` is written to only on that exact `FF13:0001` collection on interface 3; a
+collection whose interface number Windows does not expose (hidapi reports `-1`)
+also qualifies. Unlike the older Turtle Beach ids, it never falls back to another
+`FF13` usage or to another vendor page (`>= FF00`): when the exact collection is
+missing, Halo opens nothing, lists the headset without a level, and Diagnostics
+say `no FF13:0001 control collection on interface 3`. Both of the #935 reporter's
+Diagnostics files list `FF13:0001` on interface 3, and test build 1 used that
+collection, so the confirmation below still covers this rule; the build itself
+predates it (it still had the older fallbacks, which this layout never reaches).
+
+**Confirmed on hardware:** test build 1 (`9bac69a3`) on the #935 reporter's
+`223C` showed the level and, with the cable in, charging. The Diagnostics show
+`GSI: 6 replies` and the record `"240":"97"`, `"250":"1"` (97 %, charging)
+([comment](https://github.com/HeyOkay/HaloBattery/issues/935#issuecomment-8061860533)).
+This worked with Swarm II fully closed, including its tray icon. Not tested:
+reading while Swarm II runs, and whether Halo recovers by itself when Swarm II is
+closed while Halo keeps running (no restart of Halo). `2232` stays release-held.
 
 ## Ported BatteryHub 1.1.4 mouse readers
 
@@ -5470,7 +5858,15 @@ and G-Helper). These are the receiver/cable ids of mice Halo already reads throu
 the OMNI receiver; they join the
 [AsusProvider](../src/HaloBattery.Core/Providers/Vendors/AsusProvider.Protocol.cs)
 `Known` table with a percentage level (scale 1) and keep the OMNI name, so the
-mouse has one icon on either receiver. Untested in BatteryHub and Halo.
+mouse has one icon on either receiver. Untested in BatteryHub; in Halo only the Harpe
+Ace Mini on its USB cable has been confirmed (below), the other ids and receivers are untested.
+
+**Harpe Ace Mini on its USB cable confirmed on hardware** (#915): `0b05:1b63` is the id the mouse
+shows on its cable (product 'ROG HARPE ACE MINI', interface 0, `ff01:0001`). The reply
+`12 07 00 00 60 01 14 80 10 01 00 01` was read as 96 %, charging, the same level as ASUS Gear
+Link. While charging the level rose from 79 % to 96 % in 1 % steps, the icon went away after
+the cable was unplugged and came back charging when it was plugged in again. The mouse's own
+2.4 GHz receiver and the other ids above are still untested in Halo.
 
 Four more mice take the same `00 12 07` query on the vendor collection of
 another interface, from qu1ncky/BatteryTray src/providers/devices/asus.rs @0d0cb99 (MIT)
@@ -5739,8 +6135,8 @@ Source: `src/drivers/roccat.cpp` (from eruption and OpenMouse-Project's Kone Pro
 notes). [`roccat_kone.json`](../src/HaloBattery.Core/Providers/Definitions/roccat_kone.json)
 sends `00 90 0a`; `90 0a 04 00 00 <percent>` is a reading, `90 0a 03` means
 asleep. Not confirmed on hardware in BatteryHub. The
-Kone XP Air (`2cb2` / `2cb6`, feature report 06 behind a polled link check) is not
-ported. Shares the ROCCAT Settings toggle.
+Kone XP Air uses a different protocol: see [ROCCAT Kone XP Air](#roccat-kone-xp-air).
+Shares the ROCCAT Settings toggle.
 
 Exact percent and charging flag: OpenMouse-Project/mouse-protocol
 `src/roccat/index.ts` and `docs/roccat-kone-pro-air-testing.md` @fbb6b751 (AGPL-3.0,
@@ -5755,6 +6151,94 @@ as the charging flag; when byte 10 is not 1-100 it shows byte 5 instead, still w
 byte 6. A cable reply with byte 6 = `00` (`90 0a 04 00 01 64 00 ...`, full) is not
 charging. Only a reply too short to carry byte 6 still counts the cable as charging.
 Not tested on hardware in Halo.
+
+### ROCCAT Kone XP Air
+
+**Connection:** 2.4 GHz dongle `1e7d:2cb6` or the mouse's USB cable `1e7d:2cb2`,
+vendor collection `ff03:ff00` on interface 2 with a 30-byte feature report on
+both. Added for [#856](https://github.com/HeyOkay/HaloBattery/issues/856), whose
+Diagnostics list that collection on the dongle and later on the cable. **The
+dongle reading is confirmed on hardware** by that reporter: the level matched
+Swarm II's, and charging showed with the mouse on its docking station. The cable
+reader was added after their second file, which had only the cable plugged in
+and no ROCCAT lines. **The cable reading is confirmed on hardware** too, with test
+build 2 (`57821165`) in
+[this comment](https://github.com/HeyOkay/HaloBattery/issues/856#issuecomment-8040255273):
+the wired icon showed charging with a level close to Swarm II's. With the dongle
+plugged in at the same time both icons showed, both charging. Raw replies from that
+Diagnostics file: link check op `04` `06 00 00 08 00 ..` (no data) and op `05`
+`06 00 00 08 09 (serial hidden) 01 00 00`, then dongle `06 01 44 08 11 01 00 3c ..`
+and cable `06 00 44 08 11 01 00 3c ..`, each read as 60 %, charging (byte 6 `00`).
+Their declared data lengths (`00`, `09`, `11`) cover every field the reader takes,
+so the declared-length check added after review still reads them the same way (a
+test replays them). That check and the 0 % rule below came after test build 2 and
+were not run on hardware; no near-empty reading has been seen yet.
+
+[`RoccatKoneXpAirProvider`](../src/HaloBattery.Core/Providers/Vendors/RoccatKoneXpAirProvider.cs)
+uses one feature report, id `06`, both to send (SET) and to read (GET):
+
+- request (30 bytes): `06 <target> <cmd> 07 00`, where `07` is a read and `00`
+  the data length. Target `01` is the mouse behind the dongle, target `00` the
+  dongle itself;
+- reply: `06 <target> <cmd> <status> <length> <data from byte 5>`. Status `00` is
+  busy, `08` is an answer, anything else is an error. Like Swarm, Halo waits 90 ms
+  before the SET and 90 ms before the GET.
+- the frame is always 30 bytes, and the dongle leaves older bytes behind the data
+  a reply declares. Halo reads a field only when it lies inside the declared
+  length (byte 4) and that length fits in the bytes that came back.
+
+**Link check.** Before the mouse answers through the dongle, Swarm reads the
+dongle's link state: target `00`, command `00`, op `04` and then op `05`. Halo
+asks each again while the status is `00` (busy), 50 ms apart, at most 20 times
+and for at most 3 s. An op-05 answer with status `08`, at least 9 declared data
+bytes and byte 13 = `01` means the mouse is linked; bytes 5-12 of that answer are
+the mouse's serial number. What Diagnostics print depends on the reply, not on
+the request: only a reply shaped as a battery answer (report id `06`, byte 2 =
+`44`) shows its data, and only inside its declared length (`(rest hidden)` after
+it, where leftovers of an earlier op-05 answer can sit). Every other reply has
+bytes 5-12 printed as `(serial hidden)`, whatever was asked, so a stale or
+unexpected op-05 answer to op `04` or to the battery read can't print the serial.
+An op-`04` answer that declares more data than came back stops the check before op
+`05`. Without the link check the dongle answered status `0c` with no data to every
+request for the mouse. A mouse that is not linked gets nothing sent.
+
+**Battery.** Command `44`, read, target `01`. With status `08` and at least 3
+declared data bytes, byte 6 is `00` on the cable / charging and `01` over the
+2.4 GHz link, and byte 7 is the level in percent, which the firmware rounds to
+10 % steps. Byte 6 above 1, a level above 100, another command, another target or
+fewer than 3 declared data bytes (or a declared length longer than the reply) is
+not a reading. A level of 0 is shown as 0 %: konexp's reading of the mouse firmware
+(probable) maps everything under 3100 mV to 0 % before the rounding, so 0 is the
+near-empty step, not a missing value. konexp also names bytes 13-14 as a raw ADC
+value (probable); Halo does not use them.
+
+**Never sent.** After the link check Swarm also writes command `4e`
+(`01 00 00 ff`, "software active") and `00 00 00 ff` when it closes. Halo does not
+send it: it is a write, not a read, and konexp leaves open which of Swarm's steps
+the dongle needs. Halo sends only the two link-check reads and the `44` read;
+never `49` (factory reset among other system functions), `01` (pairing), `12`
+(bootloader), `31`-`34` (firmware) or any write to `4b`. The docking station
+`1e7d:2cb8` (its own protocol) and the bootloader `2cb7` are never opened.
+
+**Cable.** On `2cb2` the same `44` read goes to target `00` (the mouse itself) with
+no link check, and the reply echoes target `00`; byte 6 is `00` there, so the icon
+shows charging. It is the only request sent to the cable. The cable has its own
+icon, "ROCCAT Kone XP Air (wired)" (`roccat:kone-xp-air:cable`): the op-05 serial
+would tie a dongle to its mouse, but Halo does not read the cable's serial, so the
+two are never merged. A cable that gives no level shows no icon; nothing is held.
+
+**No fresh level** on the dongle (mouse off, asleep or not linked, status `0c`, no or a bad
+reply): the last level stays greyed (asleep) for at most 300 s, then the icon
+goes away. It is only kept for the same dongle (HID path); unplugging the dongle
+drops it at once, and a dongle that never gave a level shows nothing.
+
+Sources (protocol facts only, clean-room, no code copied):
+cakebomb999/konexp `docs/PROTOCOL-XP-AIR.md`
+@e95fbc4a08688f1eb54383448b9f2bef1d7272ab (GPL-3.0), from an analysis of Swarm's
+"Kone XP Air" plugin, with reading confirmed on hardware over the cable and the
+dongle (dongle firmware 1.07); and krisgfx9/Wireless-Device-Battery-Monitor
+`src/drivers/roccat.cpp` and `roccat_xp_air_protocol.h`
+@2c90c5c0b35dce82df7c3b0258453d1f63767e13 (GPL-3.0), not hardware-tested there.
 
 ### Motospeed X6
 

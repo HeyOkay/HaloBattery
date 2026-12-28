@@ -76,6 +76,11 @@ public sealed partial class TurtleBeachProvider : IDeviceProvider
     private async Task<(int? Level, string? Name, bool? Charging)> ReadStatus(byte[] path, ushort pid, CancellationToken token)
     {
         if (CoapPids.Contains(pid)) return await InvokeRead(reads?.Coap, path, ReadCoap, token).ConfigureAwait(false);
+        if (GsiOnlyPids.Contains(pid))
+        {
+            Note("    (asking GSI only, the request Swarm II sends this model)");
+            return await ReadGsiOnly(path, token).ConfigureAwait(false);
+        }
         var sinf = await InvokeRead(reads?.Sinf, path, ReadSinf, token).ConfigureAwait(false);
         if (sinf.Level is null && CoapFallbackPids.Contains(pid))
         {
@@ -113,10 +118,23 @@ public sealed partial class TurtleBeachProvider : IDeviceProvider
             else { name = Known[pid].Trim(); key = FamilyKey; }
             Note($"[TurtleBeach] {name} pid={pid:x4}, interfaces: {ifaces.Count}");
             var candidates = ifaces.Where(IsVendorInterface).ToArray();
-            if (candidates.Length == 0) candidates = ifaces.Where(d => d.UsagePage == VendorUsagePage).ToArray();
-            if (candidates.Length == 0) candidates = ifaces.Where(d => d.UsagePage >= 0xff00).ToArray();
+            if (ExactCollectionPids.Contains(pid))
+            {
+                // The 223C (#935) and the 226B (#856) are written to only on the documented FF13:0001 control
+                // collection, on interface 3 where Windows exposes an interface number (-1 = not exposed). They never
+                // fall back to another FF13 usage or another vendor page: those collections were never written to on
+                // these models, so with the exact one absent they fail closed and open nothing. The older ids keep
+                // their fallbacks below.
+                candidates = candidates.Where(d => d.InterfaceNumber is -1 or ControlInterface).ToArray();
+                if (candidates.Length == 0) Note("    no FF13:0001 control collection on interface 3 (not writing to any other collection)");
+            }
+            else
+            {
+                if (candidates.Length == 0) candidates = ifaces.Where(d => d.UsagePage == VendorUsagePage).ToArray();
+                if (candidates.Length == 0) candidates = ifaces.Where(d => d.UsagePage >= 0xff00).ToArray();
+                if (candidates.Length == 0) Note("    no vendor collection on this device (not writing to the standard collections)");
+            }
             int? level = null; bool? charging = null;
-            if (candidates.Length == 0) Note("    no vendor collection on this device (not writing to the standard collections)");
             foreach (var candidate in candidates)
             {
                 if (candidates.Length > 1) Note($"  iface={candidate.InterfaceNumber} usage={candidate.UsagePage:x4}:{candidate.Usage:x4}");

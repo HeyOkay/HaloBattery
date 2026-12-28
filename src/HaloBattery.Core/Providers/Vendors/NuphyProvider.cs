@@ -16,10 +16,6 @@ namespace HaloBattery.Core.Providers.Vendors;
 // after 35 s. Protocol and hardware evidence: BatteryHub 1.1.1 docs/nuphy.md and
 // docs/nuphy-halo96-v2.md (GPL-3.0-or-later; protocol reference only), based on NuPhyIO's
 // SDK and a Halo96 V2 capture.
-// Kick75 IO 2.4 GHz dongle (19f5:2620): the same WH80 query on its interface 3 0001:0000
-// collection. Clean-room port (protocol reference only, no code copied) of BatteryHub 1.1.4
-// src/drivers/nuphy.cpp + autodetect.cpp at 1f964ae1 (GPL-3.0), where only an autodetect test
-// covers it (66 %); neither BatteryHub nor Halo has tested it on hardware.
 public sealed class NuphyHalo96Frame
 {
     public const int Start = 0, ChargingPrefix = 1, High = 2, Low = 3, Release = 4;
@@ -130,7 +126,12 @@ public sealed class NuphyHalo96Reader : INuphyHalo96Reader
 
 public sealed class NuphyProvider : IDeviceProvider, IChargeSignalSource, IDisposable
 {
-    public const ushort VendorId = 0x19f5, Wh80ProductId = 0xa011, Halo96ProductId = 0x3247, Kick75IoProductId = 0x2620;
+    public const ushort VendorId = 0x19f5, Wh80ProductId = 0xa011, Halo96ProductId = 0x3247;
+    // Not read on purpose: the 2.4 GHz receiver 19f5:2620 (Kick75 IO, Node 100, ...). It answers
+    // the WH80 query itself with status 0xff (unknown command, payload echoed) and forwards no
+    // battery level from the keyboard (#940, #909; krisgfx9/Wireless-Device-Battery-Monitor #5137
+    // and #4433; gig3m/nuphykit PROTOCOL.md section 83 @ d92d8ae7; NuPhyIO shows a level only for
+    // WH80). Its opcode 0xef enters the bootloader, so send it nothing. Don't re-add it.
     public static ReadOnlySpan<byte> Wh80Request => [0x55, 0x05, 0x00, 0x00, 0x01, 0x20, 0x00, 0x00];
     public const int Wh80ReportLength = 64;
     public const double Wh80DeadlineSeconds = 0.4;
@@ -200,9 +201,6 @@ public sealed class NuphyProvider : IDeviceProvider, IChargeSignalSource, IDispo
     private DeviceStatus? Wh80(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token) =>
         NuphyIo(infos, Wh80ProductId, 1, "WH80", "nuphy:wh80", "NuPhy WH80", token);
 
-    private DeviceStatus? Kick75Io(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token) =>
-        NuphyIo(infos, Kick75IoProductId, 3, "Kick75 IO", "nuphy:kick75io", "NuPhy Kick75", token);
-
     private DeviceStatus? NuphyIo(IReadOnlyList<HidDeviceInfo> infos, ushort productId, int iface, string label, string key, string displayName, CancellationToken token)
     {
         var mine = infos.Where(d => d.ProductId == productId).ToArray();
@@ -231,7 +229,7 @@ public sealed class NuphyProvider : IDeviceProvider, IChargeSignalSource, IDispo
                 if (r.Length == 0) continue;
                 diagnostics.Add($"[NuPhy] {label} reply: " + VendorHid.Hex(r, 12));
                 if (ParseWh80(r) is not { } parsed) continue;
-                return new(key, displayName, parsed.Level, parsed.Charging, true, Name, Kind: "keyboard", Via: productId == Kick75IoProductId ? "2.4 GHz receiver" : "");
+                return new(key, displayName, parsed.Level, parsed.Charging, true, Name, Kind: "keyboard");
             }
             diagnostics.Add($"[NuPhy] {label}: no battery reply");
             return null;
@@ -301,7 +299,6 @@ public sealed class NuphyProvider : IDeviceProvider, IChargeSignalSource, IDispo
             cancellationToken.ThrowIfCancellationRequested();
             var output = new List<DeviceStatus>();
             if (Wh80(infos, cancellationToken) is { } wh80) output.Add(wh80);
-            if (Kick75Io(infos, cancellationToken) is { } kick75) output.Add(kick75);
             cancellationToken.ThrowIfCancellationRequested();
             if (Halo96(infos) is { } halo) output.Add(halo);
             return output;

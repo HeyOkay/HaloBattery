@@ -1,4 +1,5 @@
 using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Presentation;
 
 namespace HaloBattery.Host.Surfaces;
 
@@ -30,11 +31,12 @@ internal readonly record struct WidgetLayout(int Glyph, int Pitch, int Inset, in
 
     // Slot zero sits beside the tray. Only One Ring follows charge changes.
     // In All mode the tray has already filtered out unwanted offline devices.
+    // One Ring picks among rows drawn as live, including a paused row with a held level (#952 review).
     internal static DeviceStatus[] Order(IEnumerable<DeviceStatus> devices, IReadOnlyList<string>? order = null)
     {
         var valid = devices.Where(d => d.Level is null or >= 0 and <= 100);
         if (order is null)
-            return valid.Where(d => d.Online).OrderBy(d => d.Level ?? 101)
+            return valid.Where(DeviceLiveRow.ShownAsLive).OrderBy(d => d.Level ?? 101)
                 .ThenBy(d => d.Key, StringComparer.Ordinal).ToArray();
 
         var positions = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -218,10 +220,12 @@ internal sealed class WidgetMotion
         Update(now, false, false, false, false, count, showAll);
     }
 
-    private static bool Online(DeviceStatus[] devices, string key)
+    // A paused row with a held level is already shown (DeviceLiveRow), so a keyboard waking from it
+    // to a fresh reading is not a new arrival (#952 review).
+    private static bool Live(DeviceStatus[] devices, string key)
     {
         foreach (var device in devices)
-            if (device.Online && device.Key == key) return true;
+            if (DeviceLiveRow.ShownAsLive(device) && device.Key == key) return true;
         return false;
     }
 
@@ -234,14 +238,14 @@ internal sealed class WidgetMotion
         if (Arriving)
         {
             foreach (string key in arrivals.Keys)
-                if (!Online(next, key)) arrivals.Remove(key);
+                if (!Live(next, key)) arrivals.Remove(key);
         }
         DeviceStatus? newcomer = null;
         int added = 0;
         for (int i = 0; i < count && i < next.Length; i++)
         {
             var device = next[i];
-            if (!device.Online || Online(previous, device.Key)) continue;
+            if (!DeviceLiveRow.ShownAsLive(device) || Live(previous, device.Key)) continue;
             newcomer ??= device;
             if (animate) arrivals[device.Key] = now + added * StaggerMs;
             added++;
@@ -253,7 +257,7 @@ internal sealed class WidgetMotion
             var anchor = previous.Length == 0 ? next[0] : next.FirstOrDefault(d => d.Key == previous[0].Key);
             var candidate = previous.Length == 0 ? next[1]
                 : moreSince.HasValue ? PreviewOrder?[1] : newcomer ?? PreviewOrder?[1];
-            var other = next.FirstOrDefault(d => d.Key == candidate?.Key && d.Online);
+            var other = next.FirstOrDefault(d => d.Key == candidate?.Key && DeviceLiveRow.ShownAsLive(d));
             if (anchor is null || other is null || anchor.Key == other.Key)
             {
                 if (PairOnly)

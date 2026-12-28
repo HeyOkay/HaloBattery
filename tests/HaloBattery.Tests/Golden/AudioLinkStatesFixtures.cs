@@ -25,15 +25,22 @@ public static partial class AudioLinkStatesAdapters
         }
         if (module == "audeze")
         {
-            f.Entries = AudezeEntries();
+            f.Entries = AudezeEntries(); f.Test = test;
             switch (test)
             {
                 // The original non-fake-clock stuck tests lose their first outage
                 // and successful real-time calls to exporter hazards. Execute ALL
                 // source cycles anyway, accepting only literal source ordinals.
                 case "test_second_stuck_poll_shows_the_hint": await Poll(false, 21); await Poll(true, 20); Assert.Equal("state.audeze_stuck", Assert.Single(snapshots[^1].Statuses).UiMessage); break;
+                // Deliberate difference: C# keeps a linked headset's last level for 300 s after its last answer (live
+                // for the first 90 s, then greyed), so the dongle sharing its one input slot with Audeze's own app
+                // doesn't drop or flicker the icon; Python showed nothing. Only the last poll changes (stuck once more
+                // right after the level 80): it now returns that 80, live as it is within the 90 s grace (test build 2:
+                // greyed), instead of no row. It has no golden oracle (exporter-lost cycle), so the recorded traces and
+                // statuses are unchanged.
                 case "test_replug_brings_the_level_back_under_the_same_key":
-                    await Poll(false, 21); await Poll(true, 20); f.Stuck = false; await Poll(false, 20); Assert.Equal(80, Assert.Single(snapshots[^1].Statuses).Level); f.Stuck = true; await Poll(false, 21); Assert.Empty(snapshots[^1].Statuses); break;
+                    await Poll(false, 21); await Poll(true, 20); f.Stuck = false; await Poll(false, 20); Assert.Equal(80, Assert.Single(snapshots[^1].Statuses).Level); f.Stuck = true; await Poll(false, 21);
+                    var kept = Assert.Single(snapshots[^1].Statuses); Assert.Equal(80, kept.Level); Assert.True(kept.Online); Assert.False(kept.Asleep); break;
                 case "test_switched_off_headset_is_not_called_stuck": f.Entries = AudezeEntries("Audeze Maxwell Dongle", 0x4b19); await Poll(false); await Poll(); break;
                 case "test_the_xbox_dongle_string_counts_as_switched_off": f.Entries = AudezeEntries("Audeze Maxwell XBOX Dongle"); await Poll(false); await Poll(); break;
                 case "test_zero_right_after_power_on_is_not_a_reading":

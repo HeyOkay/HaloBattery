@@ -26,6 +26,7 @@ public static partial class AudioLinkStatesAdapters
         public Queue<byte[]> Replies = new(), Noise = new();
         public readonly List<byte[]> Written = [];
         public bool Stuck = true;
+        public string Test = "";
         public int Level = 80, Opens, Closes, ControlReads;
         public Queue<byte[]> ExpectedAudezeWrites = new();
         public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
@@ -67,7 +68,13 @@ public static partial class AudioLinkStatesAdapters
                 // request once; extra control reads are empty. These GET calls
                 // are validated here even though frozen exporter omits them.
                 if (owner.Stuck) { var echo = new byte[62]; echo[0] = 7; echo[2] = sent[2]; return echo; }
-                var battery = new byte[62]; new byte[] {7, 5, 0x5d, 7, 0, 0xd6, 0x0c, 0, 0, (byte)owner.Level}.CopyTo(battery, 0); return battery;
+                // Deliberate difference: C# honours the fragment length; Python read leftovers. Python's
+                // FakeDongle answered `07 05 5d 07 00 d6 0c 00 00 <level>`, whose len 5 covers only
+                // `07 00 d6 0c 00`, so C# finds no level in it. The named tests get the real framing of the
+                // same level (`07 09 80 05 5d 05 00 d6 0c 00 00 <level>`); the recorded writes and
+                // statuses stay as they are.
+                var battery = new byte[62];
+                (FramedLevelTests.Contains(owner.Test) ? new byte[] {7, 9, 0x80, 5, 0x5d, 5, 0, 0xd6, 0x0c, 0, 0, (byte)owner.Level} : new byte[] {7, 5, 0x5d, 7, 0, 0xd6, 0x0c, 0, 0, (byte)owner.Level}).CopyTo(battery, 0); return battery;
             }
             public void Dispose() { Assert.False(disposed); disposed = true; owner.Closes++; owner.Steps.Add(new("close", null, null, null, null, null)); }
         }
@@ -95,6 +102,11 @@ public static partial class AudioLinkStatesAdapters
             public HidReportLengths? GetReportLengths() => throw new InvalidOperationException("Use supplied source metadata");
         }
     }
+    private static readonly HashSet<string> FramedLevelTests = new(StringComparer.Ordinal)
+    {
+        "test_replug_brings_the_level_back_under_the_same_key", "test_zero_right_after_power_on_is_not_a_reading",
+        "test_zero_after_the_grace_period_is_believed", "test_switching_off_and_on_starts_a_new_grace_period", "test_a_real_level_is_shown_at_once"
+    };
     private static readonly HashSet<string> IdentityFields = new(StringComparer.Ordinal) { "vendor_id", "product_id", "usage_page", "usage", "interface_number", "path", "serial_number", "manufacturer_string", "product_string" };
     private static Dictionary<string, object?> Entry(int pid, string path, int page, int usage, int? iface = null, string? product = null, string? serial = null, int? vid = null)
     {

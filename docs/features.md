@@ -124,7 +124,9 @@ back, while the ring fades, slides and scales through native Composition animati
   tray icon, choose its pictogram and controller logo, and set its own low-battery
   threshold (off, 5–30%, or the app default). Hidden devices can be shown again
   here. Windows Bluetooth discovery and keeping disconnected devices until restart
-  are also configured here. Controller logos include generic, Xbox, PlayStation and Nintendo Switch,
+  are also configured here. A kept disconnected device is drawn greyed with its last
+  level, never as live, paused or asleep: in the taskbar widget it has no percentage
+  and is never the One Ring device. Controller logos include generic, Xbox, PlayStation and Nintendo Switch,
   with optional brand colors. These choices do not change the device type in
   the status file. The device summary always uses a basic outline glyph for the
   detected device type, without a battery ring or tray artwork customizations.
@@ -187,6 +189,14 @@ retry rather than repeatedly restarting. A later release can update normally.
 Local installation or settings-save failures also stop automatic retries for
 that version until a manual retry or a newer release. If the failure state cannot
 be saved, this block lasts only for the current session; restarting may retry.
+A copy that runs through a junction (such as a Scoop install's `current` folder)
+or whose temporary folder sits behind one is never installed automatically. When
+Halo sees the junction before it downloads the update, that refusal is not saved
+as a block: the next update check (daily or manual) or the next start looks
+again, so a copy whose junction is gone updates as usual. A junction that appears
+only after the update was downloaded, during the last checks before installing,
+counts as an installation failure: that version then waits for a manual retry or
+a newer release, like the failures above.
 After fixing folder permissions or repairing an installation with leftover
 update backups, use the manual update action to try again. If in-app installation
 is still unavailable, **Download** opens the release page for a setup repair.

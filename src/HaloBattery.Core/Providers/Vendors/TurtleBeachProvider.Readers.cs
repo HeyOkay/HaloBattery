@@ -6,7 +6,9 @@ public sealed partial class TurtleBeachProvider
 {
     private void RecordDiagnostic(IEnumerable<byte[]> frames)
     { if (StatusRecord(frames) is { } record) Note("    status record: " + record.Value.GetRawText()); }
-    private async Task<(int? Level, string? Name, bool? Charging)> ReadSinf(byte[] path, CancellationToken token)
+    private Task<(int? Level, string? Name, bool? Charging)> ReadSinf(byte[] path, CancellationToken token) => ReadSwarm(path, true, token);
+    private Task<(int? Level, string? Name, bool? Charging)> ReadGsiOnly(byte[] path, CancellationToken token) => ReadSwarm(path, false, token);
+    private async Task<(int? Level, string? Name, bool? Charging)> ReadSwarm(byte[] path, bool sinfFirst, CancellationToken token)
     {
         ITurtleBeachSession? dev = null;
         try
@@ -16,6 +18,7 @@ public sealed partial class TurtleBeachProvider
             var frames = new List<byte[]>(); int? level = null; string? name = null; bool payloadSeen = false; int budget = TotalReads;
             foreach (var item in new[] { (Tag: "SInf", Request: AskSinf(), Reads: SinfReads), (Tag: "GSI", Request: AskGsi(), Reads: MaxReads), (Tag: "GSI fresh token", Request: AskGsiFresh(), Reads: MaxReads) })
             {
+                if (!sinfFirst && item.Tag == "SInf") continue;
                 if (level is not null) break; int count = item.Reads;
                 if (item.Tag == "GSI fresh token" && !payloadSeen)
                 { count = Math.Min(count, FreshShortReads); Note("    (opener and record ask were silent; the fallback goes out short)"); }

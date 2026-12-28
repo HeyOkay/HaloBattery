@@ -93,7 +93,9 @@ public sealed class MchoseK99Provider : IBackgroundDeviceProvider, IDisposable
             try { infos = transport.Enumerate(0x3837); }
             catch (Exception error) when (error is not OperationCanceledException) { diagnostics.Add("enumerate: " + error.Message); return []; }
             token.ThrowIfCancellationRequested(); var info = Pick(infos);
-            if (info is null) { activity.Close(); return []; }
+            // #952 review (same gap as the Lofree Hyzen): Close alone keeps the paths, the last activity and the
+            // next-wake floor, so a receiver plugged back in on the same path reused typing from before the unplug.
+            if (info is null) { activity.Configure([]); activity.Close(); return []; }
             activity.Configure(infos.Where(candidate => candidate.ProductId == 0x3033).Select(candidate => candidate.Path)); token.ThrowIfCancellationRequested();
             if (!activity.Start(token) || !activity.Active())
             {
