@@ -288,6 +288,7 @@ public sealed partial class MainWindow
         Section(p, T("settings.compatibility"));
         GlobalToggle(p, "bluetooth", icon: "bluetooth");
         GlobalToggle(p, "keep_disconnected", icon: "eye");
+        GlobalToggle(p, "hide_disconnected", icon: "eye-closed");
     }
 
     // The flyout closes before the tray can acknowledge a write. Keep the
@@ -330,6 +331,8 @@ public sealed partial class MainWindow
         var widget = new StackPanel { Spacing = p.Spacing };
         BuildWidgetOptions(widget);
         p.Children.Add(widget);
+        var separate = GlobalToggle(p, "separate_tray_icons", hint: "settings.separate_tray_icons_hint", icon: "eye");
+        pageBindings.Add(() => separate.Visibility = WidgetSelected ? Visibility.Collapsed : Visibility.Visible);
         BuildIconOptions(p);
         GlobalToggle(p, "time_left", hint: "settings.estimate_hint", icon: "info");
         pageBindings.Add(() =>

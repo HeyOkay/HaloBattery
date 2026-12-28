@@ -10,7 +10,7 @@ public sealed class DiagnosticsTests
     [Fact]
     public void EmptyFallbackSnapshotRetainsExactSectionsAndTechnicalEnglish()
     {
-        // #590 adds the "ring colour:" line to the Icon colour section on purpose.
+        // #590 adds the "ring colour:" line to the Icon colour section on purpose; #447 the "tray icons:" line.
         var report = DiagnosticsReport.Generate(new DiagnosticsContext
         {
             Version = "2.0.0",
@@ -37,6 +37,7 @@ status file: off
 === Icon colour ===
 mode: auto, icons drawn for a dark bar
 ring colour: default
+tray icons: shared Windows preference (UID 0x4D10)
 window events: not used
 
 === Protocol details ===
@@ -106,6 +107,43 @@ PlayStation full mode over Bluetooth: off (listen only)
             HidBackendError = "unavailable"
         }));
         Assert.Equal(["hid.enumerate: gone"], DiagnosticsReport.DumpHid(new DiagnosticsContext { HidEnumerationError = "gone" }));
+    }
+
+    // #923 review: the setting is named next to "device types turned off", with the tray's own rule (only a real true).
+    [Fact]
+    public void HideDisconnectedDevicesIsNamedOnlyWhileItIsOn()
+    {
+        string Report(JsonObject settings) => DiagnosticsReport.Generate(new DiagnosticsContext
+        {
+            Settings = settings, DisabledProviders = new HashSet<string> { "a" }, Results = [new("off", "Headset", 45, Online: false)]
+        });
+        Assert.Contains("device types turned off: a\nhide disconnected devices: on (off, asleep and no-link devices get no tray icon or widget row)\nquiet while gaming:",
+            Report(new JsonObject { ["hide_disconnected"] = true }));
+        foreach (var settings in new[] { new JsonObject(), new JsonObject { ["hide_disconnected"] = false }, new JsonObject { ["hide_disconnected"] = "yes" }, new JsonObject { ["hide_disconnected"] = null } })
+            Assert.DoesNotContain("hide disconnected devices", Report(settings));
+    }
+
+    [Fact]
+    public void SeparateTrayIconsNameEachDevicesWindowsPreferenceUid()
+    {
+        string Report(JsonObject settings) => DiagnosticsReport.Generate(new DiagnosticsContext
+        {
+            Settings = settings,
+            Results = [new("demo:mouse", "Demo mouse", 72), new("demo:keyboard", "Demo keyboard", 46)]
+        });
+        string separate = Report(new JsonObject { ["separate_tray_icons"] = true });
+        Assert.Contains("ring colour: default\ntray icons: separate Windows preference per device\n  [demo:mouse] UID 0xBBBA\n  [demo:keyboard] UID 0xBE97\nwindow events:", separate);
+        Assert.Contains("tray icons: separate Windows preference per device\n  [demo:mouse] UID 0xBBBA", Report(new JsonObject { ["separate_tray_icons"] = true, ["display_mode"] = "tray" }));
+        // Widget mode registers only the application icon: say so, and list no UID that no icon uses.
+        string widget = Report(new JsonObject { ["separate_tray_icons"] = true, ["display_mode"] = "widget" });
+        Assert.Contains("tray icons: separate Windows preference per device (not used in widget mode)\nwindow events:", widget);
+        Assert.DoesNotContain("] UID 0x", widget);
+        foreach (var settings in new[] { new JsonObject(), new JsonObject { ["separate_tray_icons"] = false }, new JsonObject { ["separate_tray_icons"] = null } })
+        {
+            string shared = Report(settings);
+            Assert.Contains("tray icons: shared Windows preference (UID 0x4D10)\nwindow events:", shared);
+            Assert.DoesNotContain("] UID 0x", shared);
+        }
     }
 
     [Fact]

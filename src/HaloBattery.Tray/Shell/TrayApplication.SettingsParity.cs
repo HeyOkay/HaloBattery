@@ -129,6 +129,8 @@ public sealed partial class TrayApplication
         // Only a committed change from Settings should trigger a sample. Startup,
         // snapshot refreshes and a failed save must leave the desktop alone.
         if (previewPosition) presentation.PreviewCapsule(Tr("toast.preview"));
+        // quiet_fullscreen needs no line here any more: CommitSettings reconfigures polling for every key.
+        if (key == "separate_tray_icons") icons.SetSeparateIdentities(Flag("separate_tray_icons"));
         if (key == "playstation_full_mode" && playStationProvider is not null) playStationProvider.SwitchBluetooth = Flag("playstation_full_mode");
         if (key == "interval") polling.SetInterval(TimeSpan.FromSeconds(Integer("interval", ConfigStore.DefaultPollIntervalSeconds)));
         if (key == "bluetooth")

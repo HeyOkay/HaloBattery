@@ -3391,6 +3391,25 @@ distinguish a changed link bit from missing replies. The existing Synapse-based
 on-battery interpretation for connected readings is retained; no charging flag
 or charging-case battery reading is inferred from this observation.
 
+### Razer Barracuda X (2021)
+
+Unplugging the charging cable removed `1532:0535` while `1532:0536` continued
+playing wireless audio. On interface 3 the FFC0:0001 collection sent
+`64 03` on power-off and `64 01` on reconnect. Require this collection
+and exactly one FF00:0001 collection on that interface. Only the latter
+receives the existing BlackShark 2020 Avnera feature request (report FF).
+
+Source: [Battery Hub #326](https://github.com/battery-hub/battery-hub/issues/326),
+Battery Hub 2.1.2 `src/main/hid/drivers/table.js` (0536 entry and LI_ION)
+and `exchange.js` (fromVoltage), verified against local Windows HID replies.
+The reply prefix was `ff 0f 05 fe 12 04 1f 08 05 03 05 01 0e 40 32`.
+Byte 14 stayed at 50 while bytes 12-13 fell from 3648 to 3608 mV.
+Interpolate the voltage curve and mark the result approximate (27% to 21%).
+Zero voltage means offline. Full (06) shows 100%. While charging (09) the
+cell voltage reads higher on the charger, so Halo shows charging with no
+level, like the BlackShark V2 Pro (2020) reader. Both states have only been
+tested with simulated frames.
+
 ### Razer Barracuda X (2022) (2.4 GHz)
 
 **Connection:** 2.4 GHz dongle (1532:0552, "Razer Barracuda X 2.4", Macronix bridge)
@@ -4307,6 +4326,22 @@ LADM v2.0.1.1 UI side-by-side at 83% charging).
   byte 9 = 1 or 2 for charging. A `ff` command byte means the keyboard sleeps.
   Source: BatteryHub `src/drivers/atk_bitmouse.cpp`, `atk_mercury.cpp`,
   `atk_keyboard.cpp`.
+- **A98 Pro receiver, `373b:1152`.** Interface 3, usage `ff60:0061`, 33-byte
+  output report `00 02 96 24 00 ..`; the reply is `02 96 24 <percent> <state>`,
+  where state 0 = on battery. A level of 0 (an echoed request) or above 100 is
+  refused. An idle keyboard answered after up to 0.96 s here, so the read waits
+  2 s. A silent receiver keeps the last level greyed as asleep for up to
+  30 minutes. Request, reply and level come from an owner's USB capture of ATK
+  HUB and its replay on the same receiver id, in
+  [ferloom/Wireless-Device-Battery-Monitor #581](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/581)
+  (`02 96 24 4f` = 79 %). The charging byte comes from MoFeng2223/BrimDeck
+  `src/BrimDeck.Core/Brands/AtkOfficial.cs` @5b2deaef (Apache-2.0, facts only)
+  and was checked on hardware here: it was set with the cable connected and 0
+  again without it. The level is read on hardware too (`02 96 24 5f 00` = 95 %). These hardware checks
+  cover `373B:1152` only. The `373B:1151` id of the
+  [SONiX table](#sonix-keyboard-dongles) is a different USB id with its own
+  request and is unchanged: it reads the level only (no charging) and is not
+  confirmed on hardware.
 
 ### Keychron additions
 
@@ -5688,9 +5723,10 @@ variants have their own guarded readers.
 
 [`TurtleBeachProvider.Tables.cs`](../src/HaloBattery.Core/Providers/Vendors/TurtleBeachProvider.Tables.cs)
 keeps an explicit enabled allowlist: Stealth Pro II (`229B`, `229E`, Xbox
-`2285`), Stealth 700 Gen 3 (`2250`, `2251`, headset `2253`, PC transmitter
-`2262`, PlayStation transmitter `226B`), Atlas Air (`225E`) and one Stealth
-600X Gen 3 transmitter (`223C`), all under vendor `10F5`.
+`2285`, PC charging dock `2287`), Stealth 700 Gen 3 (`2250`, `2251`, headset
+`2253`, PC transmitter `2262`, PlayStation transmitter `226B`), Atlas Air
+(`225E`) and one Stealth 600X Gen 3 transmitter (`223C`), all under vendor
+`10F5`.
 
 The sourced `FF13:0001` control exchange uses 62-byte reports. Stealth Pro II
 and Atlas Air use the existing SInf/GSI status reads; the Stealth 700 family
@@ -5717,6 +5753,20 @@ exactly that collection, so their transmitter takes this path.
 Swarm II's. Its status record (`"240":"69"`) kept `"250":"0"` while the headset
 charged, as on the 700 Gen 3 in [#211](https://github.com/HeyOkay/HaloBattery/issues/211),
 so charging is not shown for this transmitter either.
+
+The PC charging dock `2287` ("Stealth Pro II PC") is the "PC base, Charging
+Dock" of Swarm II's product catalogue, listed in
+[Turt's FINDINGS.md](https://github.com/shteeeb/Turt/blob/e74a5bf/FINDINGS.md)
+(GPL-3.0, facts only). Turt reads the same `GSI` keys 240 (level) and 250
+(charging) from it with the same report 6 / report 7 exchange on `FF13:0001`.
+Like the `226B` above and the `223C` below, the dock is written to only on that
+exact `FF13:0001` collection on interface 3 (or when Windows exposes no interface
+number): with it absent nothing is opened, and it never falls back to another
+`FF13` usage or another vendor page as the older ids do.
+On hardware this provider read 45 % and saw charging start and stop; with the
+headset off the dock sends only empty reports.
+Replies go to whichever program reads them first, so with Swarm II or Turt
+running Halo can see only empty reports, and Halo's reads can take theirs.
 
 Atlas Air's earlier [owner confirmation](https://github.com/HeyOkay/HaloBattery/issues/310#issuecomment-6741190943)
 covered level agreement, cable charging and updates after unplugging. This

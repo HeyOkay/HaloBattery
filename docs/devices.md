@@ -420,7 +420,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ASUS ROG Strix Scope II 96 / RX Wireless (USB cable)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | USB cable | Reported | Unverified | Shares the OMNI receiver's entry. |
 | [ASUS ROG Strix Scope RX TKL Wireless / Deluxe](protocols.md#asus-rog-keyboards-on-their-own-dongle) | 2.4 GHz receiver | Reported | Partial | Deluxe confirmed; cable is not a battery connection. |
 | [ATK A87 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
-| [ATK A98 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [ATK A98 Pro](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 2.4 GHz receiver | Reported | Partial | Level and charging read on hardware on one of its two receiver ids. The other receiver id reads the level only (no charging) and is unconfirmed. |
 | [ATK V75X](protocols.md#atk-v75x) | 2.4 GHz receiver or USB | Reported | Verified | One active ATK or VGN keyboard is read at a time. |
 | [ATK YOGO 75 PRO](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [ATK Z87](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -617,6 +617,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [PULSE Elite](protocols.md#pulse-elite) | PlayStation Link adapter | Not reported | Verified |  |
 | [PULSE Explore](protocols.md#pulse-explore) | PlayStation Link adapter | Not reported | Unverified | Shows the lower earbud level. |
 | [Razer Barracuda Pro](protocols.md#razer-barracuda-pro-24-ghz) | 2.4 GHz receiver | Reported | Verified |  |
+| [Razer Barracuda X (2021)](protocols.md#razer-barracuda-x-2021) | 2.4 GHz receiver | Reported | Partial | Estimated battery level. Charging transitions unverified. |
 | [Razer Barracuda X (2022)](protocols.md#razer-barracuda-x-2022-24-ghz) | 2.4 GHz receiver | Varies | Verified | Approximate voltage-derived level and charging estimate until the headset reports its own; that report is unconfirmed. |
 | [Razer Barracuda X (2022) (earlier receiver revisions)](protocols.md#razer-barracuda-x-2022-24-ghz) | 2.4 GHz receiver | Reported | Partial | Level confirmed on the `054E` receiver; charging isn't shown yet. Read at most once a minute; see protocol notes to identify your receiver. |
 | [Razer Barracuda X Chroma](protocols.md#razer-barracuda-x-chroma) | 2.4 GHz receiver | Reported | Verified | Level matches Razer Synapse; charging shows with the cable in. |
@@ -651,7 +652,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Turtle Beach Atlas Air](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz receiver | Reported | Verified |  |
 | [Turtle Beach Stealth 600X Gen 3](protocols.md#turtle-beach-stealth-600x-gen-3-transmitters) | 2.4 GHz transmitter | Reported | Verified | Only one of its two transmitter revisions is read; the protocol notes name which one. Swarm II must be closed. |
 | [Turtle Beach Stealth 700 Gen 3](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Several transmitter variants; individual variants have differing evidence. |
-| [Turtle Beach Stealth Pro II](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Includes Xbox variant; not every transmitter individually verified. |
+| [Turtle Beach Stealth Pro II](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Includes the Xbox variant and the PC charging dock; not every transmitter individually verified. Close Swarm II and similar headset apps: only one program gets the replies. |
 | [VGN OMNISOUND](protocols.md#vgn-omnisound) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [XIBERIA K03S Wireless 7.1](protocols.md#xiberia-k03s-wireless-71) | 2.4 GHz receiver | Reported | Unverified | Level not shown while charging. |
 

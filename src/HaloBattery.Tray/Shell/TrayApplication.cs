@@ -164,7 +164,7 @@ public sealed partial class TrayApplication : IDisposable
         public IHidDevice OpenPath(byte[] path) => throw new NotSupportedException();
     }
 
-    private const string PlaceholderKey = "halobattery:idle";
+    private const string PlaceholderKey = TrayShellIdentity.ApplicationKey;
     private readonly TrayOptions options;
     private readonly AppPaths paths;
     private readonly ConfigStore configStore;
@@ -304,9 +304,12 @@ public sealed partial class TrayApplication : IDisposable
             paths = paths with { DataDirectory = options.ProfileDirectory ?? Path.Combine(Path.GetTempPath(), "HaloBattery-Demo", Environment.ProcessId.ToString(CultureInfo.InvariantCulture)) };
         diagnosticsWriter = new(paths.DiagnosticsPath, paths.LogPath,
             options.TaskbarWidget && options.Demo ? new DemoInventory() : null);
-        profileConfigExisted = File.Exists(paths.ConfigPath);
         if (!options.Demo) Directory.CreateDirectory(paths.DataDirectory);
         configStore = new(paths.ConfigPath, () => !options.Demo && !disposed);
+        // halo_battery.pyw main(): the app used to be called "Battery Tray"; pick up its settings
+        // before the first Load writes defaults, which would block the copy for good.
+        if (TrayStartupRepair.MigrateSettings(paths, options.Demo, configStore) is { } migrated) LogInfo("startup " + migrated);
+        profileConfigExisted = File.Exists(paths.ConfigPath);
         config = options.Demo ? ConfigStore.CreateDefaults() : configStore.Load(initializeLanguage: true);
         // --demo-tray exercises individual notification icons even though
         // new user profiles now start with the taskbar widget.
@@ -336,13 +339,16 @@ public sealed partial class TrayApplication : IDisposable
         if (demoProvider is null) dayHistory.Load(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d);
         else demoProvider.SeedDayHistory(dayHistory, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d);
         autostart = new(new RegistryAutostartStore(), Environment.ProcessPath!, profileDirectory: options.ProfileDirectory);
+        // Retire the BatteryTray entry, else repoint an enabled entry whose program is gone (a moved
+        // portable folder). Written to halo_battery.log so Diagnostics can show why sign-in changed.
+        if (TrayStartupRepair.RepairAutostart(paths, options.Demo, autostart) is { } repaired) LogInfo("startup " + repaired);
         pixels = SupportedPixels(NativeTrayShell.TrayPixels());
         themeMonitor = new(mode => themeDetector.Detect(mode, NativeTrayShell.LightTaskbar()),
             mode => themeDetector.NeedsMonitoring(mode), () => Volatile.Read(ref lightTaskbar),
             presentation.Dispatch, ApplyMonitoredTheme, error => presentation.Dispatch(() => { if (!disposed) Log(error); }));
         lightTaskbar = DetectTheme();
         icons = new(options.Verbose);
-        try { presentation.BindDispatchOwner(icons.TryInvokeUiEnqueue); }
+        try { icons.SetSeparateIdentities(Flag("separate_tray_icons")); presentation.BindDispatchOwner(icons.TryInvokeUiEnqueue); }
         catch { icons.Dispose(); throw; }
         lifecyclePolicy = new(window.TaskbarCreated);
         shellRecovery = new(ReadTaskbarMetrics, RestoreShell, Log);
@@ -555,6 +561,14 @@ public sealed partial class TrayApplication : IDisposable
     {
         Online = false, Charging = false, Full = false, PollingPaused = false, Asleep = false, PollingStale = false, WakeOnInput = false
     };
+    // #923: the rows Draw shows, as a testable seam (#923 review). "Hide disconnected devices" (preferences.Shown) drops
+    // the disconnected rows from the widget and the tray icons alike. With no row left the tray still shows its one
+    // placeholder icon, so the app stays reachable when every device is hidden; the widget passes no placeholder.
+    internal static DeviceStatus[] DrawnRows(TrayPreferences preferences, IEnumerable<DeviceStatus> statuses, Func<DeviceStatus>? placeholder)
+    {
+        var shown = preferences.Shown(statuses);
+        return shown.Length == 0 && placeholder is not null ? [placeholder()] : shown;
+    }
     // Only a fresh, live-polled reading is a new battery sample for history and notifications; a row shown from a
     // reader's held reading (PollingPaused) or after a failed poll (PollingStale) never is.
     internal static bool IsNewSample(PollSnapshot snapshot, DeviceStatus status) =>
@@ -585,7 +599,7 @@ public sealed partial class TrayApplication : IDisposable
         if (showingWidget)
         {
             // The widget owns device visuals. Explorer receives only a static application entry.
-            WidgetDevices = statuses.Values.ToArray();
+            WidgetDevices = DrawnRows(preferences, statuses.Values, placeholder: null);
             if (force || icons.RegisteredCount == 0)
             {
                 try { icons.UpdateApplicationIcon(PlaceholderKey); }
@@ -593,7 +607,7 @@ public sealed partial class TrayApplication : IDisposable
             }
             return;
         }
-        var wanted = statuses.Count == 0 ? new[] { new DeviceStatus(PlaceholderKey, Tr("menu.no_devices"), Online: false) } : statuses.Values.ToArray();
+        var wanted = DrawnRows(preferences, statuses.Values, () => new DeviceStatus(PlaceholderKey, Tr("menu.no_devices"), Online: false));
         foreach (var entry in icons.Entries.Where(e => !wanted.Any(s => s.Key == e.Key)).ToArray())
         { icons.Remove(entry.Key); tooltipCache.Remove(entry.Key); rendered.Remove(entry.Key); renderedSelections.Remove(entry.Key); animatedStates.Remove(entry.Key); }
         var activeCustom = new List<(string Id,IconRenderOptions Options)>();
@@ -613,7 +627,7 @@ public sealed partial class TrayApplication : IDisposable
                     animatedStates[status.Key] = state;
                     var frames = selectedAsset is not null ? selectedIcons.Frames(state,selectedAsset) : new SafeHIcon[IconRenderer.ChargingFrames];
                     if(selectedAsset is null)for (int i = 0; i < frames.Length; i++) frames[i] = animation.GetHIconAt(state, i);
-                    if (icons.UpdateAnimated(status.Key, tooltip, frames)) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
+                    if (icons.UpdateAnimated(status.Key, tooltip, frames, DisplayName(status))) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
                     else rendered.Remove(status.Key);
                 }
                 else
@@ -621,7 +635,7 @@ public sealed partial class TrayApplication : IDisposable
                     animatedStates.Remove(status.Key);
                     Interlocked.Increment(ref Diagnostics.TrayRuntimeMetrics.StaticIconRenders);
                     using var icon = selectedAsset is null ? renderer.RenderHIcon(renderOptions) : selectedIcons.Render(renderOptions,selectedAsset);
-                    if (icons.UpdateStatic(status.Key, tooltip, icon)) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
+                    if (icons.UpdateStatic(status.Key, tooltip, icon, DisplayName(status))) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
                     else rendered.Remove(status.Key);
                 }
             }
@@ -789,7 +803,9 @@ public sealed partial class TrayApplication : IDisposable
     private static extern bool NativePostMessage(nint hwnd,uint message,nuint wparam,nint lparam);
     private unsafe TrayAnchor? IconRectangle(TrayEntry entry)
     {
-        var identity=new Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER {cbSize=(uint)sizeof(Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER),hWnd=icons.GetIconOwner(entry.Key),uID=TrayShellIdentity.SharedUid};
+        // One read: hWnd and uID must describe the same registration.
+        var (owner,uid)=icons.GetIconIdentity(entry.Key);
+        var identity=new Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER {cbSize=(uint)sizeof(Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER),hWnd=owner,uID=uid};
         int hr=PInvoke.Shell_NotifyIconGetRect(in identity,out var rectangle).Value;
         string source="hwnd+uid";
         if(hr>=0&&rectangle.right>rectangle.left&&rectangle.bottom>rectangle.top) {

@@ -172,4 +172,142 @@ public sealed class AtkExtraTests
         Assert.Empty(await provider.PollAsync());
         Assert.Equal(new[] { "[ATK Nano] query: gone", "[ATK Mercury] mailbox did not answer", "[ATK Z87] query: gone" }, provider.Diagnostics);
     }
+
+    // ATK A98 Pro receiver 373B:1152. Real replies: 4F = 79 % (ferloom/Wireless-Device-Battery-Monitor
+    // #581) and 5F = 95 % (read on hardware for this change).
+    private static byte[] A98ProReply(int level, int charging = 0) { var r = new byte[32]; r[0] = 0x02; r[1] = 0x96; r[2] = 0x24; r[3] = (byte)level; r[4] = (byte)charging; return r; }
+    private static HaloBattery.Core.Transport.HidDeviceInfo A98ProInfo(string path = "a98", int iface = 3, ushort page = 0xff60, ushort pid = AtkExtraProvider.A98ProProductId) =>
+        Info(0x373b, pid, path, page, 0x0061, iface, "ATK A98 Pro");
+
+    [Fact]
+    public void A98ProLevelAndCharging()
+    {
+        Assert.Equal((79, false), AtkExtraProvider.ParseA98Pro(A98ProReply(0x4f)));
+        Assert.Equal((95, false), AtkExtraProvider.ParseA98Pro(A98ProReply(0x5f)));
+        Assert.Equal((95, true), AtkExtraProvider.ParseA98Pro([0x00, .. A98ProReply(0x5f, 1)]));
+        Assert.Equal((1, false), AtkExtraProvider.ParseA98Pro(A98ProReply(1)));
+        Assert.Equal((100, true), AtkExtraProvider.ParseA98Pro(A98ProReply(100, 2)));
+    }
+
+    [Fact]
+    public void A98ProRefusesEchoOutOfRangeShortAndForeignReports()
+    {
+        Assert.Null(AtkExtraProvider.ParseA98Pro(AtkExtraProvider.MakeA98ProRequest()));   // an echo has level 0
+        Assert.Null(AtkExtraProvider.ParseA98Pro(A98ProReply(101)));
+        Assert.Null(AtkExtraProvider.ParseA98Pro(A98ProReply(0xff)));
+        Assert.Null(AtkExtraProvider.ParseA98Pro([0x02, 0x96, 0x24, 50]));
+        Assert.Null(AtkExtraProvider.ParseA98Pro([0x02, 0x96, 0x25, 50, 0]));
+        Assert.Null(AtkExtraProvider.ParseA98Pro([]));
+    }
+
+    [Fact]
+    public async Task A98ProReadsItsRawCollectionOnly()
+    {
+        var t = new BhPortTransport(A98ProInfo("tail", 4, 0xff59), A98ProInfo("other", 1), A98ProInfo("cable", pid: 0x1151), A98ProInfo());
+        var dev = t.Device("a98", [[0x02, 0x01, 0, 0, 0], A98ProReply(0x5f)]);
+        var s = Assert.Single(await new AtkExtraProvider(t, t.Clock, t.Clock.Monotonic, nativeWriteErrorsAsNegative: false).PollAsync());
+        Assert.Equal(("atk:a98pro:1152", "ATK A98 Pro", 95, false, true, true, "keyboard"), (s.Key, s.Name, s.Level!.Value, s.Charging, s.ChargingKnown, s.Online, s.Kind));
+        Assert.Equal(new[] { "a98" }, t.Opened);
+        Assert.Equal(new byte[] { 0x00, 0x02, 0x96, 0x24 }.Concat(new byte[29]), Assert.Single(dev.Writes));
+        Assert.True(dev.Disposed);
+    }
+
+    [Fact]
+    public async Task A98ProWaitsForTheSlowReplyOfAnIdleKeyboard()
+    {
+        var t = new BhPortTransport(A98ProInfo());
+        t.Device("a98", [.. Enumerable.Repeat(Array.Empty<byte>(), 10), [0x02, 0x96, 0x46, 0, 0], A98ProReply(0x5f)]);
+        // Each read takes 0.1 s, so the reply arrives after about 1 s, as measured.
+        var s = Assert.Single(await new AtkExtraProvider(t, t.Clock, () => t.Clock.Now += 0.1).PollAsync());
+        Assert.Equal((95, true, false), (s.Level!.Value, s.Online, s.Asleep));
+    }
+
+    [Fact]
+    public async Task A98ProSilenceKeepsTheLevelGreyedForThirtyMinutes()
+    {
+        var t = new BhPortTransport(A98ProInfo());
+        t.Device("a98", [A98ProReply(40, 1)]);
+        var provider = new AtkExtraProvider(t, t.Clock, t.Clock.Monotonic);
+        Assert.True(Assert.Single(await provider.PollAsync()).Charging);
+        var asleep = Assert.Single(await provider.PollAsync());
+        Assert.Equal((40, false, false, false, true), (asleep.Level!.Value, asleep.Online, asleep.Charging, asleep.ChargingKnown, asleep.Asleep));
+        t.Clock.Now += AtkExtraProvider.A98ProAsleepKeepSeconds;
+        Assert.Empty(await provider.PollAsync());
+    }
+
+    [Fact]
+    public async Task A98ProHeldLevelIsDroppedWithItsReceiver()
+    {
+        var t = new BhPortTransport(A98ProInfo());
+        t.Device("a98", [A98ProReply(40)]); t.Device("second");
+        var provider = new AtkExtraProvider(t, t.Clock, t.Clock.Monotonic);
+        Assert.Single(await provider.PollAsync());
+        t.Infos.Clear(); t.Infos.Add(A98ProInfo("second"));
+        Assert.Empty(await provider.PollAsync());      // another receiver, silent
+        t.Infos.Clear(); t.Infos.Add(A98ProInfo());
+        Assert.Empty(await provider.PollAsync());      // the first one again: nothing was held
+    }
+
+    // #918 review: a near-miss collection listed BEFORE the right one, with a valid reply of its own. Readers take the
+    // first match, so each case fails if its half of the collection gate (usage page, usage) is removed.
+    [Theory]
+    [InlineData(0xff59, 0x0061)]   // interface 3, the right usage, another page
+    [InlineData(0xff60, 0x0062)]   // interface 3, the right page, another usage
+    public async Task A98ProSkipsANearMissCollectionListedBeforeItsOwn(int page, int usage)
+    {
+        var t = new BhPortTransport(Info(0x373b, AtkExtraProvider.A98ProProductId, "near-miss", (ushort)page, (ushort)usage, 3, "ATK A98 Pro"), A98ProInfo());
+        t.Device("near-miss", [A98ProReply(33, 1)]); t.Device("a98", [A98ProReply(0x5f)]);
+        var s = Assert.Single(await new AtkExtraProvider(t, t.Clock, t.Clock.Monotonic, nativeWriteErrorsAsNegative: false).PollAsync());
+        Assert.Equal((95, false), (s.Level!.Value, s.Charging));
+        Assert.Equal(new[] { "a98" }, t.Opened);
+    }
+
+    // #918 review: literal times, and a wall clock that jumps (a time sync or a manual change) while the monotonic
+    // one runs on. A 60 s hold, or a hold timed on IClock.UnixSeconds, fails this.
+    [Fact]
+    public async Task A98ProHoldsThirtyMinutesOnTheMonotonicClockAndSaysSo()
+    {
+        var t = new BhPortTransport(A98ProInfo()); var wall = new BhPortClock();
+        t.Device("a98", [A98ProReply(40, 1)]);
+        var provider = new AtkExtraProvider(t, wall, t.Clock.Monotonic);
+        Assert.True(Assert.Single(await provider.PollAsync()).Online);   // read at monotonic 0
+        t.Clock.Now = 100; wall.Now = 86_400;                            // a day ahead on the wall clock
+        var held = Assert.Single(await provider.PollAsync());
+        Assert.Equal((40, false, true, false), (held.Level!.Value, held.Online, held.Asleep, held.ChargingKnown));
+        Assert.Contains("[ATK A98 Pro] held 40% greyed as asleep (read 102 s ago)", provider.Diagnostics);
+        t.Clock.Now = 1790; wall.Now = -86_400;                          // a day behind
+        Assert.Equal(40, Assert.Single(await provider.PollAsync()).Level);
+        Assert.Contains("[ATK A98 Pro] held 40% greyed as asleep (read 1792 s ago)", provider.Diagnostics);
+        t.Clock.Now = 1805;
+        Assert.Empty(await provider.PollAsync());
+        Assert.Contains("[ATK A98 Pro] held 40% is 1807 s old, over the 30-minute hold: dropped", provider.Diagnostics);
+        Assert.Empty(await provider.PollAsync());                        // nothing is held any more
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("held", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A98ProSaysWhenItDropsTheLevelOfAMovedOrRemovedReceiver()
+    {
+        var t = new BhPortTransport(A98ProInfo());
+        t.Device("a98", [A98ProReply(40)]); t.Device("second");
+        var provider = new AtkExtraProvider(t, t.Clock, t.Clock.Monotonic);
+        Assert.Single(await provider.PollAsync());
+        t.Infos.Clear(); t.Infos.Add(A98ProInfo("second"));
+        Assert.Empty(await provider.PollAsync());
+        Assert.Contains("[ATK A98 Pro] the receiver of the held level is gone or moved: dropped", provider.Diagnostics);
+        t.Infos.Clear(); t.Infos.Add(A98ProInfo()); t.Device("a98", [A98ProReply(41)]);
+        Assert.Single(await provider.PollAsync());
+        t.Infos.Clear();
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(new[] { "[ATK A98 Pro] the receiver of the held level is gone or moved: dropped" }, provider.Diagnostics);
+    }
+
+    [Fact]
+    public async Task A98ProOpenFailureGivesNoStatus()
+    {
+        var t = new BhPortTransport(A98ProInfo()) { OpenFailure = new IOException("gone") };
+        var provider = new AtkExtraProvider(t, t.Clock, t.Clock.Monotonic);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(new[] { "[ATK A98 Pro] query: gone" }, provider.Diagnostics);
+    }
 }

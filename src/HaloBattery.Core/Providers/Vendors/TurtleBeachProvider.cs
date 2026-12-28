@@ -120,7 +120,7 @@ public sealed partial class TurtleBeachProvider : IDeviceProvider
             var candidates = ifaces.Where(IsVendorInterface).ToArray();
             if (ExactCollectionPids.Contains(pid))
             {
-                // The 223C (#935) and the 226B (#856) are written to only on the documented FF13:0001 control
+                // The 223C (#935), the 226B (#856) and the 2287 dock (#919) are written to only on the documented FF13:0001 control
                 // collection, on interface 3 where Windows exposes an interface number (-1 = not exposed). They never
                 // fall back to another FF13 usage or another vendor page: those collections were never written to on
                 // these models, so with the exact one absent they fail closed and open nothing. The older ids keep
@@ -151,14 +151,14 @@ public sealed partial class TurtleBeachProvider : IDeviceProvider
             token.ThrowIfCancellationRequested(); string key = group.Key, name = group.First().Name;
             var answer = group.FirstOrDefault(r => r.Level is not null); int? shown = answer.Level; bool? chg = answer.Charging;
             if (shown is int fresh) { token.ThrowIfCancellationRequested(); last[key] = (fresh, chg, clock.UnixSeconds); }
-            else if (last.TryGetValue(key, out var cached))
+            else if (last.TryGetValue(key, out var cached) && clock.UnixSeconds - cached.When < AsleepKeep)
             {
-                chg = cached.Charging;
-                if (clock.UnixSeconds - cached.When < AsleepKeep)
-                {
-                    Note($"  -> {key}: no fresh record; keeping {cached.Level}% greyed out");
-                    output.Add(Status(key, name, cached.Level, chg, false)); continue;
-                }
+                // The held charging flag belongs to the held level: it is shown with that greyed sample and expires with
+                // it. Past AsleepKeep nothing current says the headset charges (#957 review), so the row below reports
+                // charging unknown with no level, the dock's "no link" state, rather than the last sample's old flag
+                // as a live connection. Same for every key (2287 dock, Stealth Pro II, the dual ids, the CoAP 700 Gen 3).
+                Note($"  -> {key}: no fresh record; keeping {cached.Level}% greyed out");
+                output.Add(Status(key, name, cached.Level, cached.Charging, false)); continue;
             }
             Note("  -> " + key + (shown is not null ? $": {shown}%" : ": no level from any source") + (answer.Charging == true ? ", charging" : ""));
             output.Add(Status(key, name, shown, chg, true));
