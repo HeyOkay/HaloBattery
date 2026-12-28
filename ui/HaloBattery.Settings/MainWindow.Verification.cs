@@ -338,6 +338,13 @@ public sealed partial class MainWindow
         ApplyState(response);
         await Task.Delay(50);
         root.UpdateLayout();
+        // #903 review: "Show only when battery is low", checked before the visibility flip below (hiding collapses its card).
+        var lowOnly = Find<SettingToggle>(T("settings.show_when_low"));
+        ToggleSize("device low only", lowOnly);
+        var lowOnlyValue = lowOnly.IsChecked != true;
+        before = Bridge.FixtureCommands.Count;
+        lowOnly.IsChecked = lowOnlyValue;
+        Command("setDevice", before, new { deviceKey = otherDevice.Key, field = "low_only", value = lowOnlyValue });
         var show = Find<SettingToggle>(T("settings.show_device"));
         ToggleSize("device visibility", show);
         var showValue = show.IsChecked != true;
