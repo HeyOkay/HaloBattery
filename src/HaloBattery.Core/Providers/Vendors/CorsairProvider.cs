@@ -17,6 +17,9 @@ public sealed partial class CorsairProvider : IDeviceProvider
     // cable can keep the receiver's icon while the receiver is silent. Dropped when the receiver is gone.
     // #729: the device the Slipstream v2 receiver at a path last named, and in which poll.
     private readonly Dictionary<string, (ushort Pid, long Poll)> slipstreamPaired = new(StringComparer.Ordinal);
+    // #729 follow-up: the last level the Slipstream v2 receiver at Path answered (with the name, kind and product id
+    // it was shown with, and when, in monotonic seconds), kept greyed while that receiver gives no level.
+    private (string Path, int Level, ushort? Pid, string Name, string Kind, double At)? slipstreamHeld;
     // #860 review: per cable path, the poll it was first seen, whether it took the receiver's icon (null until
     // its first answer decides it) and the receiver path it took it from.
     private readonly Dictionary<string, (long Seen, bool? Fold, string? Receiver)> slipstreamCables = new(StringComparer.Ordinal);
@@ -151,11 +154,14 @@ public sealed partial class CorsairProvider : IDeviceProvider
         var slip = infos.FirstOrDefault(i => i.ProductId == SlipstreamV2Receiver && !Seen(i) && i.UsagePage == 0xff42 && i.Usage == 1);
         string? slipPath = slip is null ? null : Convert.ToHexString(slip.Path);
         foreach (var gone in slipstreamPaired.Keys.Where(k => k != slipPath).ToArray()) slipstreamPaired.Remove(gone);
+        // #729 follow-up: a held level belongs to the receiver path it was read from; unplugged or replaced, it is gone.
+        if (slipstreamHeld is { } heldBefore && heldBefore.Path != slipPath) slipstreamHeld = null;
         ushort? slipAnswered = null; bool slipSilent = false; long slipPoll = ++slipstreamPoll;
+        int holdNoteAt = -1; string holdNote = "";
         if (slip is not null)
         {
             token.ThrowIfCancellationRequested(); Mark(slip); Note($"[Corsair Slipstream v2] pid=2b1b iface={slip.InterfaceNumber}");
-            if (QuerySlipstreamV2(slip.Path, token) is { } got)
+            if (QuerySlipstreamV2(slip.Path, token, out var notALevel) is { } got)
             {
                 var (name, kind) = got.Pid is ushort p && SlipstreamV2Devices.TryGetValue(p, out var known) ? known : (SlipstreamV2Unknown, "");
                 Note("  paired product id: " + (got.Pid is ushort id ? id.ToString("x4") : "not answered"));
@@ -164,8 +170,14 @@ public sealed partial class CorsairProvider : IDeviceProvider
                 // a second keyboard), so the receiver's own charge answer is all that counts.
                 bool? charging = got.Charging;
                 result.Add(new("corsair:2b1b", name, got.Level, charging ?? false, true, Name, Kind: kind, Via: "2.4 GHz receiver", ChargingKnown: charging.HasValue));
+                slipstreamHeld = (slipPath!, got.Level, got.Pid, name, kind, Now());
             }
-            else slipSilent = true;
+            else
+            {
+                // The hold below never makes the receiver count as answering: the cable rules see it silent, as before.
+                slipSilent = true; holdNoteAt = diagnostics.Count;
+                holdNote = notALevel is { } zero ? $"  battery: answered {zero.Value} (byte 1 = {zero.Byte1:x2}), not a level" : "  battery: no level from the receiver";
+            }
         }
         // #729: the device itself on its USB cable, always read and shown on its own icon (#860 review: the
         // product id names the model, not the keyboard, so a cable next to an answering receiver can be a second
@@ -180,6 +192,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
         var cablePaths = wires.Select(w => Convert.ToHexString(w.Path)).ToHashSet(StringComparer.Ordinal);
         foreach (var gone in slipstreamCables.Keys.Where(p => !cablePaths.Contains(p)).ToArray()) slipstreamCables.Remove(gone);
         foreach (var gone in slipstreamCableKeys.Keys.Where(p => !cablePaths.Contains(p)).ToArray()) slipstreamCableKeys.Remove(gone);
+        var cableModelsRead = new HashSet<ushort>(); bool receiverIconTaken = false;
         foreach (var wire in wires)
         {
             token.ThrowIfCancellationRequested(); Mark(wire);
@@ -192,6 +205,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
             slipstreamCables[cablePath] = held;
             Note($"[Corsair Slipstream v2 cable] pid={wire.ProductId:x4} iface={wire.InterfaceNumber}");
             if (QuerySlipstreamCable(wire.Path, token) is not { } wired) continue;
+            cableModelsRead.Add(wire.ProductId);
             if (held.Fold is null)
             {
                 bool handoff = alone && slipSilent && slipstreamPaired.TryGetValue(slipPath!, out var named) && named.Pid == wire.ProductId
@@ -200,10 +214,34 @@ public sealed partial class CorsairProvider : IDeviceProvider
             }
             var (name, kind) = SlipstreamV2Devices[wire.ProductId];
             bool folded = held.Fold == true;
-            if (folded) Note("  shown on the receiver's icon: the receiver went silent as this cable appeared, and it last named this device");
+            if (folded) { receiverIconTaken = true; Note("  shown on the receiver's icon: the receiver went silent as this cable appeared, and it last named this device"); }
             int slot = slipstreamCableKeys[cablePath].Slot;
             result.Add(new(folded ? "corsair:2b1b" : ownKey, folded || slot == 1 ? name : $"{name} ({slot})", wired.Level, wired.Charging ?? false, true, Name,
                 Kind: kind, Via: "USB cable", ChargingKnown: wired.Charging.HasValue));
+        }
+        // #729 follow-up: the receiver at the same path answered a level earlier and gives none now (the reporter's idle
+        // VANGUARD 96: status 0, value 0), while the keyboard still types. Its last level stays on the receiver's icon,
+        // greyed as asleep (last known value), not charging, for as long as that receiver stays plugged in; a level
+        // answer makes it live again. Only a cable that took the receiver's icon through the handoff above replaces it
+        // (its reading is newer, and the held level is forgotten). #956 review: a cable of the same model that keeps its
+        // own icon (known separate, a late cable, or one whose identity its first answer hasn't decided yet) can be a
+        // second keyboard, so the product id alone never erases the receiver's level: the greyed row stays next to it,
+        // also after that cable is unplugged. The cost: one keyboard moved to its cable without the recognised handoff
+        // shows the receiver's greyed copy next to its live cable row.
+        if (holdNoteAt >= 0)
+        {
+            string why;
+            if (slipstreamHeld is not { } held) why = "; no earlier level from this receiver to keep";
+            else if (receiverIconTaken)
+            { slipstreamHeld = null; why = "; not kept: the cable took the receiver's icon, and its reading is newer"; }
+            else
+            {
+                result.Add(new("corsair:2b1b", held.Name, held.Level, false, false, Name, Kind: held.Kind, Via: "2.4 GHz receiver",
+                    WakeOnInput: true, ChargingKnown: false, Asleep: true));
+                why = $"; keeping {held.Level}% greyed (last answered {(int)((Now() - held.At) / 60)} min ago)";
+                if (held.Pid is ushort model && cableModelsRead.Contains(model)) why += "; a cable of that model is on its own icon, not taken as this keyboard";
+            }
+            diagnostics.Insert(holdNoteAt, holdNote + why);
         }
         var found = new Dictionary<string, (int Level, bool Charging, bool Known, string Name, string Kind)>(StringComparer.Ordinal);
         var slots = new List<DeviceStatus>();
