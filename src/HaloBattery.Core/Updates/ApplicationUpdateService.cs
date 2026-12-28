@@ -32,6 +32,9 @@ public sealed class ApplicationUpdateService : IDisposable
     private bool automaticRunning;
     private bool handoff;
     private bool disposed;
+    // #925: the offer an automatic attempt left alone after a Recheck refusal (junction on the app or staging path).
+    // Memory only, never saved: the scheduler's 30 s passes skip it, and the next completed update check clears it.
+    private string? recheckVersion;
     public event Action<ApplicationUpdateSnapshot>? SnapshotChanged;
     public ApplicationUpdateSnapshot Snapshot { get { lock(gate) return snapshot; } }
     /// <summary>Python App._update_handoff: the intent is being saved or the runner started; Settings must not open.</summary>
@@ -150,7 +153,7 @@ public sealed class ApplicationUpdateService : IDisposable
             var values=new JsonObject { ["update_last"]=now,["update_latest"]=release.Version,["update_url"]=release.ReleaseUri.AbsoluteUri,["update_repo"]=UpdatePackageClient.Repository };
             if(notify) values["update_notified"]=release.Version;
             if(!await callbacks.CommitAsync(new("check",values,Array.Empty<string>()),token).ConfigureAwait(false)) throw new IOException("Update check result was not saved.");
-            lock(gate) { preferences=preferences with {LastCheckUnixSeconds=now,CachedVersion=release.Version,CachedUrl=release.ReleaseUri.AbsoluteUri,CachedRepo=UpdatePackageClient.Repository,NotifiedVersion=notify?release.Version:preferences.NotifiedVersion}; }
+            lock(gate) { preferences=preferences with {LastCheckUnixSeconds=now,CachedVersion=release.Version,CachedUrl=release.ReleaseUri.AbsoluteUri,CachedRepo=UpdatePackageClient.Repository,NotifiedVersion=notify?release.Version:preferences.NotifiedVersion};recheckVersion=null; }
             var eligible=installer.GetEligibility(context);
             Publish(new(available?release.Version:"",null,eligible.Allowed,available?"available":"current","",available?release:null,eligible.Reason));
             if(notify) Notice(new("update",release.Version));
@@ -173,12 +176,15 @@ public sealed class ApplicationUpdateService : IDisposable
         StartAutomaticAttempt();
         return Snapshot;
     }
-    /// <summary>Python maybe_auto_update: start the background attempt only while the opt-in policy admits this offer.</summary>
-    private void StartAutomaticAttempt()
+    /// <summary>
+    /// Python maybe_auto_update: start the background attempt only while the opt-in policy admits this offer.
+    /// The scheduler calls it every 30 s while an offer is pending; tests call it directly for such a pass.
+    /// </summary>
+    internal void StartAutomaticAttempt()
     {
         lock(gate)
         {
-            if(disposed || automaticRunning || snapshot.Release is not {} offer || !AutoDueLocked(offer.Version))return;
+            if(disposed || automaticRunning || snapshot.Release is not {} offer || !AutoDueLocked(offer.Version) || offer.Version==recheckVersion)return;
             automaticRunning=true;
             AutomaticAttempt=Task.Run(RunAutomaticAsync);
         }
@@ -229,6 +235,9 @@ public sealed class ApplicationUpdateService : IDisposable
                     // Running from source, a foreign executable or a launch without installation rights is not
                     // an installation failure: skip without recording anything, like Python's unfrozen check.
                     if(!eligible.InstalledBuild)return false;
+                    // #925: a junction on the app or staging path can go away without a newer release, so it saves
+                    // no per-version block; the next update check asks again (30 s passes until then skip it).
+                    if(eligible.Recheck){lock(gate)recheckVersion=snapshot.Release?.Version;return false;}
                     // #634: an installed build that cannot install locally blocks this target until a manual retry or newer release.
                     await RecordAutomaticFailureAsync(Snapshot.Release?.Version,true).ConfigureAwait(false);
                     return false;
@@ -249,7 +258,12 @@ public sealed class ApplicationUpdateService : IDisposable
             if(automatic && !await WaitAutomaticAsync(release.Version,token).ConfigureAwait(false))return false;
             // #634: a folder that became unwritable or a pending recovery is a local, permanent failure.
             eligible=installer.GetEligibility(context);
-            if(!eligible.Allowed){permanent=eligible.InstalledBuild;throw new IOException(eligible.Reason);}
+            if(!eligible.Allowed)
+            {
+                // #925: same Recheck rule when the junction appeared while this attempt waited; back to the offer quietly.
+                if(automatic && eligible.Recheck){lock(gate)recheckVersion=release.Version;Publish(Snapshot with {InstallOk=false,InstallReason=eligible.Reason});return false;}
+                permanent=eligible.InstalledBuild;throw new IOException(eligible.Reason);
+            }
             Publish(new(release.Version,0,true,"downloading","",release,""));Notice(new("notification.update_downloading",release.Version));
             UpdatePathSafety.RequireNoReparse(context.StagingDirectory);
             string application=Path.GetFullPath(context.ApplicationDirectory).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
@@ -396,7 +410,10 @@ public sealed class ApplicationUpdateService : IDisposable
             }
             for(int i=directories.Count-1;i>=0;i--)Directory.Delete(directories[i],false);
         }
-        catch(Exception error) when(error is IOException or UnauthorizedAccessException) { }
+        // #925 (same class): RequireNoReparse throws InvalidDataException when the staging folder became a junction
+        // during the attempt. This runs in StartUpdateCoreAsync's finally; an escape there skipped operation.Release()
+        // and left every later check and update waiting for the rest of the session. Leave the folder instead.
+        catch(Exception error) when(error is IOException or InvalidDataException or UnauthorizedAccessException) { }
     }
     public void Dispose()
     {

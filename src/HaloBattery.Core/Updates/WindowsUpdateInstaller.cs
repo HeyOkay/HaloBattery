@@ -56,9 +56,15 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
             if(!context.AllowInstall)return new(false,"Automatic installation is unavailable for this launch.",InstalledBuild:false);
             if(!OperatingSystem.IsWindows())return new(false,"Installation requires Windows.",InstalledBuild:false);
             string app=Canonical(context.ApplicationDirectory),exe=Canonical(context.ExecutablePath);
-            if(!exe.Equals(Path.Combine(app,"HaloBattery.exe"),StringComparison.OrdinalIgnoreCase)||!File.Exists(exe)||!exe.Equals(Environment.ProcessPath,StringComparison.OrdinalIgnoreCase))return new(false,"Running from source or a non-application executable.",InstalledBuild:false);
+            if(!exe.Equals(Path.Combine(app,"HaloBattery.exe"),StringComparison.OrdinalIgnoreCase)||!File.Exists(exe)||!exe.Equals(runningExecutable(),StringComparison.OrdinalIgnoreCase))return new(false,"Running from source or a non-application executable.",InstalledBuild:false);
             if(Directory.Exists(Path.Combine(app,".git"))||File.Exists(Path.Combine(app,"halo_battery.pyw")))return new(false,"An updater cannot replace a source checkout.",InstalledBuild:false);
-            UpdatePathSafety.RequireNoReparse(app);UpdatePathSafety.RequireNoReparse(exe);UpdatePathSafety.RequireNoReparse(context.StagingDirectory);
+            // #925: RequireNoReparse throws InvalidDataException (not an IOException) for a junction. A Scoop install
+            // runs through the apps\<name>\current junction and this probe runs while the tray starts, so an escaped
+            // exception stopped every non-elevated start. Such a path only means "no automatic install"; it is a
+            // Recheck refusal because the junction can go away (a temp folder moved back) without a newer release.
+            // Other failures of the same calls (IOException, UnauthorizedAccessException) keep the outer catch.
+            try { UpdatePathSafety.RequireNoReparse(app);UpdatePathSafety.RequireNoReparse(exe);UpdatePathSafety.RequireNoReparse(context.StagingDirectory); }
+            catch(InvalidDataException error) { return new(false,error.Message,Recheck:true); }
             if(File.Exists(Path.Combine(app,JournalName)))return new(false,"Previous update cleanup or recovery is pending.");
             if(File.Exists(exe+".old")||Directory.Exists(Path.Combine(app,"_internal.old")))return new(false,"A previous update backup requires recovery.");
             // Source can_install verifies the directory with one exclusive, delete-on-close temporary file.
@@ -66,6 +72,7 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
             using(var writable=new FileStream(probe,FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose)) { }
             return new(true,"");
         }
+        // The reparse-point InvalidDataException is handled at its call above; nothing else in this block throws it.
         catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return new(false,error.Message); }
     }
     public async Task<bool> PrepareAndLaunchAsync(UpdateInstallRequest request,CancellationToken cancellationToken)

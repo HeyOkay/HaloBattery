@@ -37,7 +37,7 @@ internal static class InstalledUpdateVersion
             entry.SetDisplayVersion(context.CurrentVersion);
             return true;
         }
-        catch(Exception error)when(error is IOException or UnauthorizedAccessException or SecurityException or ArgumentException or NotSupportedException)
+        catch(Exception error)when(error is IOException or InvalidDataException or UnauthorizedAccessException or SecurityException or ArgumentException or NotSupportedException)
         {return false;} // Display metadata is best effort; never turn a verified update into failure.
     }
     private static bool Matches(string? location,string app)=>location is not null&&Path.IsPathFullyQualified(location)&&
