@@ -1987,7 +1987,11 @@ Hyzen record, since command `1A` carries only the level. Before the first typing
 there is no level. Halo listens for typing only while a Hyzen receiver is plugged in and the Lofree
 type is on: unplugging the receiver or turning the type off closes the listener and forgets the
 receiver's paths, its last typing and the last level, so plugging it back in or turning the type on
-again waits for new typing. The Flow Lite84 and the AULA V9 mice are not gated.
+again waits for new typing. With **Keep disconnected devices until restart** on, the tray keeps an
+unplugged receiver's keyboard as a disconnected row: greyed with its last level, no percentage in the
+taskbar widget and never the One Ring device. It is never kept as paused (drawn live) or asleep
+([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). The Flow Lite84 and the AULA V9 mice
+are not gated.
 
 **Idle sleep check ([#943](https://github.com/HeyOkay/HaloBattery/issues/943)).** With no questions
 while idle the keyboard sleeps again, but the held level then stayed drawn as live while the keyboard
