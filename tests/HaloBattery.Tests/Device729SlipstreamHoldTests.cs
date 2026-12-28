@@ -131,9 +131,9 @@ public sealed partial class CorsairTests
     }
 
     // The cable rules are unchanged by a hold. The VANGUARD 96's cable appearing as the receiver gives the zero answer
-    // right after a level is the handoff: the cable takes the receiver's icon, live, exactly as without the hold, and the
-    // held level is not shown beside it. The cable's reading is newer, so the held level is forgotten: after unplugging,
-    // a zero answer shows nothing.
+    // right after a level is the handoff (the reporter's single keyboard): the cable takes the receiver's icon, live,
+    // exactly as without the hold, and the held level is not shown beside it. Only this replaces the held level: the
+    // cable's reading is newer, so the held level is forgotten, and after unplugging a zero answer shows nothing.
     [Fact]
     public async Task Slipstream729HeldReceiverDoesNotChangeTheCableHandoff()
     {
@@ -143,23 +143,48 @@ public sealed partial class CorsairTests
         await provider.PollAsync();
         var folded = Assert.Single(await provider.PollAsync());
         Assert.Equal(("corsair:2b1b", Vanguard, "keyboard", (int?)52, true, false, true, true, "USB cable"), Shape(folded));
-        Assert.Contains("  battery: answered 0 (byte 1 = 0f), not a level; not kept: a cable of that model answered, and its reading is newer", provider.Diagnostics);
+        Assert.Contains("  battery: answered 0 (byte 1 = 0f), not a level; not kept: the cable took the receiver's icon, and its reading is newer", provider.Diagnostics);
         Assert.Empty(await provider.PollAsync());
         test.Complete();
     }
 
-    // A cable that appears polls after the receiver's last level (the receiver greyed meanwhile) keeps its own icon, as
-    // today, and the greyed receiver icon goes: one icon, the live one. Unplugged again, the receiver shows nothing.
+    // #956 review: a cable that appears polls after the receiver's last level (the receiver greyed meanwhile) keeps its
+    // own icon, as before, but nothing says it is the receiver's keyboard: the product id names the model, so it can be
+    // a second one. The receiver's greyed 63 % stays next to it, and stays after the cable is unplugged.
     [Fact]
-    public async Task Slipstream729LateCableKeepsItsOwnIconAndReplacesTheHeldLevel()
+    public async Task Slipstream729LateCableKeepsItsOwnIconAndTheHeldLevelStays()
     {
         var d = Slipstream2(); var cable = Vanguard96Cable(); var steps = new List<HidReplayStep>();
         AddGood729(steps, d); AddZero729(steps, d); AddZero729(steps, d); AddZero729(steps, d, cable); AddCable729(steps, cable, 520); AddZero729(steps, d);
         var test = new Replay(steps); var provider = test.Provider();
         await provider.PollAsync();
         Assert.Equal((int?)63, Assert.Single(await provider.PollAsync()).Level); Assert.Equal((int?)63, Assert.Single(await provider.PollAsync()).Level);
-        var wired = Assert.Single(await provider.PollAsync());
-        Assert.Equal(("corsair:2b0f", Vanguard, "keyboard", (int?)52, true, false, true, true, "USB cable"), Shape(wired));
+        var both = (await provider.PollAsync()).OrderBy(s => s.Key, StringComparer.Ordinal).ToArray();
+        Assert.Equal([("corsair:2b0f", Vanguard, "keyboard", (int?)52, true, false, true, true, "USB cable"),
+            ("corsair:2b1b", Vanguard, "keyboard", (int?)63, false, true, false, false, "2.4 GHz receiver")], both.Select(Shape));
+        var held = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("corsair:2b1b", Vanguard, "keyboard", (int?)63, false, true, false, false, "2.4 GHz receiver"), Shape(held));
+        test.Complete();
+    }
+
+    // #956 review: a cable whose first answer hasn't come yet has no decided identity, so it doesn't touch the held level
+    // (greyed 63 %, no cable row). When it does answer in the next poll and that answer completes the handoff (the
+    // receiver named this model one poll before the cable appeared, is still silent, no other cable), the cable takes
+    // the receiver's icon and only then replaces the held level, which is forgotten: unplugged, nothing is shown.
+    [Fact]
+    public async Task Slipstream729CableNotAnsweringYetLeavesTheHeldLevelUntilItsHandoff()
+    {
+        var d = Slipstream2(); var cable = Vanguard96Cable(); var steps = new List<HidReplayStep>();
+        AddGood729(steps, d);
+        AddZero729(steps, d, cable); steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, []); steps.Add(Close("cable"));
+        AddZero729(steps, d, cable); AddCable729(steps, cable, 520);
+        AddZero729(steps, d);
+        var test = new Replay(steps); var provider = test.Provider();
+        await provider.PollAsync();
+        var held = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("corsair:2b1b", Vanguard, "keyboard", (int?)63, false, true, false, false, "2.4 GHz receiver"), Shape(held));
+        var folded = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("corsair:2b1b", Vanguard, "keyboard", (int?)52, true, false, true, true, "USB cable"), Shape(folded));
         Assert.Empty(await provider.PollAsync());
         test.Complete();
     }

@@ -192,7 +192,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
         var cablePaths = wires.Select(w => Convert.ToHexString(w.Path)).ToHashSet(StringComparer.Ordinal);
         foreach (var gone in slipstreamCables.Keys.Where(p => !cablePaths.Contains(p)).ToArray()) slipstreamCables.Remove(gone);
         foreach (var gone in slipstreamCableKeys.Keys.Where(p => !cablePaths.Contains(p)).ToArray()) slipstreamCableKeys.Remove(gone);
-        var cableModelsRead = new HashSet<ushort>();
+        var cableModelsRead = new HashSet<ushort>(); bool receiverIconTaken = false;
         foreach (var wire in wires)
         {
             token.ThrowIfCancellationRequested(); Mark(wire);
@@ -214,7 +214,7 @@ public sealed partial class CorsairProvider : IDeviceProvider
             }
             var (name, kind) = SlipstreamV2Devices[wire.ProductId];
             bool folded = held.Fold == true;
-            if (folded) Note("  shown on the receiver's icon: the receiver went silent as this cable appeared, and it last named this device");
+            if (folded) { receiverIconTaken = true; Note("  shown on the receiver's icon: the receiver went silent as this cable appeared, and it last named this device"); }
             int slot = slipstreamCableKeys[cablePath].Slot;
             result.Add(new(folded ? "corsair:2b1b" : ownKey, folded || slot == 1 ? name : $"{name} ({slot})", wired.Level, wired.Charging ?? false, true, Name,
                 Kind: kind, Via: "USB cable", ChargingKnown: wired.Charging.HasValue));
@@ -222,20 +222,24 @@ public sealed partial class CorsairProvider : IDeviceProvider
         // #729 follow-up: the receiver at the same path answered a level earlier and gives none now (the reporter's idle
         // VANGUARD 96: status 0, value 0), while the keyboard still types. Its last level stays on the receiver's icon,
         // greyed as asleep (last known value), not charging, for as long as that receiver stays plugged in; a level
-        // answer makes it live again. A cable of that model answering in the same poll (on the receiver's icon after
-        // the handoff, or on its own) is newer than the held level: it is shown instead and the held level is
-        // forgotten, so a greyed copy never sits next to a live cable reading of the same keyboard.
+        // answer makes it live again. Only a cable that took the receiver's icon through the handoff above replaces it
+        // (its reading is newer, and the held level is forgotten). #956 review: a cable of the same model that keeps its
+        // own icon (known separate, a late cable, or one whose identity its first answer hasn't decided yet) can be a
+        // second keyboard, so the product id alone never erases the receiver's level: the greyed row stays next to it,
+        // also after that cable is unplugged. The cost: one keyboard moved to its cable without the recognised handoff
+        // shows the receiver's greyed copy next to its live cable row.
         if (holdNoteAt >= 0)
         {
             string why;
             if (slipstreamHeld is not { } held) why = "; no earlier level from this receiver to keep";
-            else if (result.Any(s => s.Key == "corsair:2b1b") || held.Pid is ushort model && cableModelsRead.Contains(model))
-            { slipstreamHeld = null; why = "; not kept: a cable of that model answered, and its reading is newer"; }
+            else if (receiverIconTaken)
+            { slipstreamHeld = null; why = "; not kept: the cable took the receiver's icon, and its reading is newer"; }
             else
             {
                 result.Add(new("corsair:2b1b", held.Name, held.Level, false, false, Name, Kind: held.Kind, Via: "2.4 GHz receiver",
                     WakeOnInput: true, ChargingKnown: false, Asleep: true));
                 why = $"; keeping {held.Level}% greyed (last answered {(int)((Now() - held.At) / 60)} min ago)";
+                if (held.Pid is ushort model && cableModelsRead.Contains(model)) why += "; a cable of that model is on its own icon, not taken as this keyboard";
             }
             diagnostics.Insert(holdNoteAt, holdNote + why);
         }
