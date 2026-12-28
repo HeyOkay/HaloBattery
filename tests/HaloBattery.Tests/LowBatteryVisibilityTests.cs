@@ -213,6 +213,17 @@ public sealed class LowBatteryVisibilityTests
     public void AShownIconKeepsTheAlertsReArmMargin(int level, int low, bool wasShown, bool expected) =>
         Assert.Equal(expected, LowBatteryVisibility.IsLow(level, low, wasShown));
 
+    // #903 review: the card sits next to the alert card, so its hint names the level used when the alert is off.
+    [Fact]
+    public void TheHintNamesTheLevelUsedWhenTheAlertIsOff()
+    {
+        var text = new Localizer();
+        Assert.Equal("The device stays monitored. Its icon appears at or below its low battery alert level (10% if the alert is off).",
+            text.Translate("settings.show_when_low_hint", "en"));
+        foreach (string language in text.Languages.Keys)
+            Assert.Matches(@"\(.*10\s?%.*\)|\uFF08.*10\s?%.*\uFF09", text.Translate("settings.show_when_low_hint", language));
+    }
+
     [Fact]
     public void TheEditorStoresTrueAndRemovesTheEntryWhenTurnedOff()
     {
