@@ -169,10 +169,11 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), localizer.Translate("toast." + kind, options.Language));
     }
 
-    // Refresh only an already visible capsule. This path never admits a new alert.
+    // Refresh only an already visible capsule. This path never admits a new alert. A held reading drawn live keeps the
+    // capsule like every other surface that draws the row (null closes it, as for a disconnect).
     public BatteryToastEvent? VisibleState(string key, NotificationOptions options)
     {
-        if (!options.Notify || !latest.TryGetValue(key, out var current) || !Live(current)) return null;
+        if (!options.Notify || !latest.TryGetValue(key, out var current) || !(Live(current) || HeldLive(current))) return null;
         int low = Threshold(current, options);
         string kind = IsFull(current) ? "full" :
             current.IsLevelPending || !current.ChargingKnown || !ValidLevel(current) ? "connected" :

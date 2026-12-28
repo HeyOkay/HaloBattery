@@ -274,6 +274,24 @@ public sealed class ToastNotificationTests : IUserNotificationState
     }
 
     [Fact]
+    public void AVisibleCapsuleStaysOpenThroughAHeldLiveRowAndClosesWhenTheDeviceGoesOffline()
+    {
+        // The capsule refresh closes a capsule when VisibleState returns null. A held reading drawn live is no disconnect,
+        // so a missed answer must not close a visible Low capsule; an offline row still does.
+        var manager = Create();
+        var options = new NotificationOptions();
+        manager.Process(Mouse(14), options);
+        Assert.Equal("Low", Assert.Single(delivered).Toast!.EventKind);
+        manager.Observe(Mouse(14) with { PollingPaused = true });
+        var held = manager.VisibleState("key", options)!;
+        Assert.Equal("Low", held.EventKind);
+        Assert.Equal(14, held.BatteryPercent);
+        manager.Observe(Mouse(14) with { Online = false, Asleep = true, ChargingKnown = false });
+        Assert.Null(manager.VisibleState("key", options));
+        Assert.Single(delivered);
+    }
+
+    [Fact]
     public void MissingReceiverDoesNotDuplicateWarningsDuringDebounce()
     {
         var manager = Create();
