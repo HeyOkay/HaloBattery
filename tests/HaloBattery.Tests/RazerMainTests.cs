@@ -44,6 +44,35 @@ public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Empty(fixture.Writes);
         Assert.Equal(1, fixture.Opens);
     }
+    // The 0536 receiver is read only with the observed pair on interface 3: FFC0:0001 next to exactly one
+    // FF00:0001 (#882 review). A valid reply is queued, so an open would succeed and read a level, and the
+    // OpenPath steps also count an attempt that fails.
+    internal static HidDeviceInfo[] BarracudaGateMiss(string layout)
+    {
+        HidDeviceInfo link = Entry(0x0536, "link", "Hid Interface", 3, 0xffc0, 1), rx = Entry(0x0536, "rx", "Hid Interface", 3, 0xff00, 1);
+        return layout switch
+        {
+            "companion missing" => [rx],
+            "companion on another interface" => [Entry(0x0536, "link", "Hid Interface", 2, 0xffc0, 1), rx],
+            "two candidates" => [link, rx, Entry(0x0536, "rx2", "Hid Interface", 3, 0xff00, 1)],
+            "candidate on another interface" => [link, Entry(0x0536, "rx", "Hid Interface", 2, 0xff00, 1)],
+            _ => throw new ArgumentOutOfRangeException(nameof(layout), layout, null),
+        };
+    }
+    [Theory]
+    [InlineData("companion missing")]
+    [InlineData("companion on another interface")]
+    [InlineData("two candidates")]
+    [InlineData("candidate on another interface")]
+    public async Task BarracudaReceiverGateMissOpensNoCollection(string layout)
+    {
+        var fixture = new Fixture { Features = new([OldFrame("ff 0f 05 fe 12 04 1f 08 05 03 05 01 0e 40 32")]), Entries = BarracudaGateMiss(layout) };
+        using var provider = new RazerProvider(fixture, fixture.Clock);
+        Assert.Empty(await provider.PollAsync());
+        Assert.DoesNotContain(fixture.Steps, step => step.Operation == HidReplayOperation.OpenPath);
+        Assert.Equal(0, fixture.Opens);
+        Assert.Empty(fixture.Writes);
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
