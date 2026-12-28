@@ -138,8 +138,10 @@ back, while the ring fades, slides and scales through native Composition animati
   here. **Show only when battery is low** keeps a device monitored, with its
   alerts, history and status file entry unchanged, but shows its tray icon or
   widget entry only while its level is at or below its low-battery threshold
-  (10% if the alert is off for that device). The icon goes away again once the
-  level is above the threshold. Windows Bluetooth discovery and keeping disconnected devices until restart
+  (10% if the alert is off for that device). Once shown, the icon stays until the
+  level is more than 5 points above the threshold, where the low-battery alert
+  also re-arms, so a reading that wavers around the threshold doesn't make it
+  blink. Windows Bluetooth discovery and keeping disconnected devices until restart
   are also configured here. A kept disconnected device is drawn greyed with its last
   level, never as live, paused or asleep: in the taskbar widget it has no percentage
   and is never the One Ring device.

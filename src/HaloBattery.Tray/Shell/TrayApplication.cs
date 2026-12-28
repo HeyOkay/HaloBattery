@@ -184,6 +184,7 @@ public sealed partial class TrayApplication : IDisposable
     private bool suspended;
     private bool? requestedNativeSuspended,requestedNativeMaintenance;
     private readonly TrayTooltipCache tooltipCache=new();
+    private readonly LowBatteryIcons lowIcons = new();
     private readonly TrayThemeDetector themeDetector=new();
     private readonly TrayThemeMonitor themeMonitor;
     private readonly PollingCoordinator polling;
@@ -564,10 +565,15 @@ public sealed partial class TrayApplication : IDisposable
     // #923: the rows Draw shows, as a testable seam (#923 review). "Hide disconnected devices" (preferences.Shown) drops
     // the disconnected rows from the widget and the tray icons alike. With no row left the tray still shows its one
     // placeholder icon, so the app stays reachable when every device is hidden; the widget passes no placeholder.
-    internal static DeviceStatus[] DrawnRows(TrayPreferences preferences, IEnumerable<DeviceStatus> statuses, Func<DeviceStatus>? placeholder)
+    // A device shown only when low (#898) stays in statuses for alerts and history; it just has no icon now. Once shown it
+    // stays until its level is above low + 5 (#903 review), so lowIcons remembers which are shown; a key that left the
+    // rows or whose option is off is forgotten here first, before any row is judged.
+    internal static DeviceStatus[] DrawnRows(TrayPreferences preferences, LowBatteryIcons lowIcons, IEnumerable<DeviceStatus> statuses,
+        Func<DeviceStatus>? placeholder)
     {
-        // A device shown only when low (#898) stays in statuses for alerts and history; it just has no icon now.
-        var shown = preferences.Shown(statuses).Where(preferences.IconShown).ToArray();
+        var rows = statuses.ToArray();
+        preferences.RetainLowIcons(lowIcons, rows.Select(row => row.Key));
+        var shown = preferences.Shown(rows).Where(row => preferences.IconShown(row, lowIcons)).ToArray();
         return shown.Length == 0 && placeholder is not null ? [placeholder()] : shown;
     }
     // Only a fresh, live-polled reading is a new battery sample for history and notifications; a row shown from a
@@ -600,7 +606,7 @@ public sealed partial class TrayApplication : IDisposable
         if (showingWidget)
         {
             // The widget owns device visuals. Explorer receives only a static application entry.
-            WidgetDevices = DrawnRows(preferences, statuses.Values, placeholder: null);
+            WidgetDevices = DrawnRows(preferences, lowIcons, statuses.Values, placeholder: null);
             if (force || icons.RegisteredCount == 0)
             {
                 try { icons.UpdateApplicationIcon(PlaceholderKey); }
@@ -608,7 +614,7 @@ public sealed partial class TrayApplication : IDisposable
             }
             return;
         }
-        var wanted = DrawnRows(preferences, statuses.Values, () => new DeviceStatus(PlaceholderKey, Tr("menu.no_devices"), Online: false));
+        var wanted = DrawnRows(preferences, lowIcons, statuses.Values, () => new DeviceStatus(PlaceholderKey, Tr("menu.no_devices"), Online: false));
         foreach (var entry in icons.Entries.Where(e => !wanted.Any(s => s.Key == e.Key)).ToArray())
         { icons.Remove(entry.Key); tooltipCache.Remove(entry.Key); rendered.Remove(entry.Key); renderedSelections.Remove(entry.Key); animatedStates.Remove(entry.Key); }
         var activeCustom = new List<(string Id,IconRenderOptions Options)>();

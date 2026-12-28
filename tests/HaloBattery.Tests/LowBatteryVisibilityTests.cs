@@ -117,15 +117,76 @@ public sealed class LowBatteryVisibilityTests
         var preferences = new TrayPreferences(config);
         DeviceStatus above = new("d", "Keyboard", 21), at = new("d", "Keyboard", 20), mouse = new("m", "Mouse", 80),
             placeholder = new("app", "No devices found", Online: false);
-        Assert.Equal([placeholder], TrayApplication.DrawnRows(preferences, [above], () => placeholder));
-        Assert.Empty(TrayApplication.DrawnRows(preferences, [above], placeholder: null));
-        Assert.Equal([mouse], TrayApplication.DrawnRows(preferences, [above, mouse], () => placeholder));
-        Assert.Equal([at], TrayApplication.DrawnRows(preferences, [at], () => placeholder));
-        Assert.Equal([at, mouse], TrayApplication.DrawnRows(preferences, [at, mouse], placeholder: null));
+        Assert.Equal([placeholder], TrayApplication.DrawnRows(preferences, new(), [above], () => placeholder));
+        Assert.Empty(TrayApplication.DrawnRows(preferences, new(), [above], placeholder: null));
+        Assert.Equal([mouse], TrayApplication.DrawnRows(preferences, new(), [above, mouse], () => placeholder));
+        Assert.Equal([at], TrayApplication.DrawnRows(preferences, new(), [at], () => placeholder));
+        Assert.Equal([at, mouse], TrayApplication.DrawnRows(preferences, new(), [at, mouse], placeholder: null));
         // A kept disconnected device that ran out: the low-only rule keeps it, "Hide disconnected" still drops it.
         DeviceStatus ranOut = new("d", "Keyboard", 3, Online: false);
-        Assert.Equal(hideDisconnected ? [] : [ranOut], TrayApplication.DrawnRows(preferences, [ranOut], placeholder: null));
+        Assert.Equal(hideDisconnected ? [] : [ranOut], TrayApplication.DrawnRows(preferences, new(), [ranOut], placeholder: null));
     }
+
+    // #903 review: a reading that hovers on the threshold doesn't make the icon blink. Once shown it stays until the
+    // level is above low + 5 (the low alert's re-arm margin); once hidden it comes back only at the low level.
+    [Fact]
+    public void OnceShownTheIconStaysUntilTheLevelIsFiveAboveLow()
+    {
+        var config = LowOnly();
+        config["low"] = 20;
+        config["hide_disconnected"] = true;
+        var preferences = new TrayPreferences(config);
+        var showing = new LowBatteryIcons();
+        DeviceStatus placeholder = new("app", "No devices found", Online: false);
+        DeviceStatus[] Drawn(int level) => TrayApplication.DrawnRows(preferences, showing, [new("d", "Keyboard", level)], () => placeholder);
+        bool Shown(int level) => Drawn(level) is [{ Key: "d" }];
+        Assert.Equal([true, true, true, true, false, false, false, true], new[] { 20, 21, 20, 25, 26, 21, 21, 20 }.Select(Shown));
+        // The alert-off level (10%) gets the same margin.
+        config["lows"] = new JsonObject { ["d"] = 0 };
+        Assert.Equal([false, false, true, true, false], new[] { 16, 11, 10, 15, 16 }.Select(Shown));
+        // An unknown level (charging with no level) hides it at once and forgets it.
+        Assert.True(Shown(10));
+        Assert.Empty(TrayApplication.DrawnRows(preferences, showing, [new("d", "Keyboard", null, Charging: true, UiMessage: "state.charging_level_unknown")], placeholder: null));
+        Assert.False(Shown(15));
+    }
+
+    [Fact]
+    public void AShownIconIsForgottenWhenTheDeviceLeavesTheRowsOrTheOptionIsTurnedOff()
+    {
+        var config = LowOnly();
+        config["low"] = 20;
+        var preferences = new TrayPreferences(config);
+        var showing = new LowBatteryIcons();
+        DeviceStatus mouse = new("m", "Mouse", 80);
+        bool Shown(int level) => TrayApplication.DrawnRows(preferences, showing, [new("d", "Keyboard", level), mouse], placeholder: null) is [{ Key: "d" }, _];
+        Assert.True(Shown(20));
+        Assert.True(Shown(23));
+        // Removed from the tray's rows (forgotten, hidden, type turned off): back at 23 it starts from the plain threshold.
+        Assert.Equal([mouse], TrayApplication.DrawnRows(preferences, showing, [mouse], placeholder: null));
+        Assert.False(Shown(23));
+        Assert.True(Shown(20));
+        // The option turned off and on again: the same.
+        config[LowBatteryVisibility.MapKey] = new JsonObject();
+        Assert.True(Shown(23));
+        config[LowBatteryVisibility.MapKey] = new JsonObject { ["d"] = true };
+        Assert.False(Shown(23));
+        // A row #923's "Hide disconnected" leaves out is still one of the tray's rows: the device keeps its place.
+        Assert.True(Shown(20));
+        config["hide_disconnected"] = true;
+        Assert.Equal([mouse], TrayApplication.DrawnRows(preferences, showing, [new("d", "Keyboard", 23, Online: false), mouse], placeholder: null));
+        config["hide_disconnected"] = false;
+        Assert.True(Shown(23));
+    }
+
+    [Theory]
+    [InlineData(25, 20, true, true)]
+    [InlineData(26, 20, true, false)]
+    [InlineData(21, 20, false, false)]
+    [InlineData(15, 0, true, true)]
+    [InlineData(16, 0, true, false)]
+    [InlineData(100, 99, true, true)]
+    public void AShownIconKeepsTheAlertsReArmMargin(int level, int low, bool wasShown, bool expected) =>
+        Assert.Equal(expected, LowBatteryVisibility.IsLow(level, low, wasShown));
 
     [Fact]
     public void TheEditorStoresTrueAndRemovesTheEntryWhenTurnedOff()
