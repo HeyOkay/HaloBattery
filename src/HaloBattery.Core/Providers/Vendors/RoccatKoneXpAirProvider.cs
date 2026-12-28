@@ -20,8 +20,10 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// that declared length and the declared length fits in the bytes that came back. Before the mouse
 /// answers through the dongle, the dongle's link check is read: target 0, command 00, op 04 and then
 /// op 05; an op-05 answer with status 08, at least 9 data bytes and byte 13 = 01 means the mouse is
-/// linked (bytes 5-12 are the mouse's serial number; Diagnostics never print bytes 5-12 of either
-/// link-check answer). The owner's op-04 answer carried no data (length 00), the op-05 one 9 bytes.
+/// linked (bytes 5-12 are the mouse's serial number). Diagnostics decide what to print from the reply
+/// itself, never from the request: only a reply shaped as a battery answer (byte 2 = 44) shows its data,
+/// and only inside its declared length; any other reply has bytes 5-12 hidden, whatever was asked.
+/// The owner's op-04 answer carried no data (length 00), the op-05 one 9 bytes.
 /// Without that check the dongle answered status 0C with no data to every request for the mouse.
 /// The battery is command 44 to target 1, at least 3 data bytes: byte 6 is 0 on the cable / charging
 /// and 1 over the 2.4 GHz link, byte 7 the level in percent, which the firmware rounds to 10 % steps.
@@ -122,13 +124,22 @@ public sealed class RoccatKoneXpAirProvider : IDeviceProvider
         return (level, link == 0);
     }
 
-    // The reply bytes for Diagnostics, at most 16; on both link-check answers bytes 5-12 (where op 05
-    // carries the mouse's serial number) are hidden, so a stale op-05 answer to op 04 can't print it.
-    private static string Shown(byte[] reply, bool hideSerial)
+    /// <summary>The reply bytes for Diagnostics, at most 16. What is printed follows the reply itself, never the
+    /// request (#939 review): a reply shaped as a battery answer (report id 06, byte 2 = 44, no serial in it)
+    /// shows its header and the data inside its declared length, and hides the bytes after it, which can be
+    /// leftovers of an earlier op-05 answer. Every other reply (a link-check answer, where op 05 carries the
+    /// mouse's serial number in bytes 5-12, or a stale or unexpected frame answering any request, including the
+    /// battery read) has bytes 5-12 hidden.</summary>
+    internal static string Shown(byte[] reply)
     {
         if (reply.Length == 0) return "(empty)";
         var head = reply.Take(16).Select(b => b.ToString("x2")).ToArray();
-        if (!hideSerial || head.Length <= 5) return string.Join(" ", head);
+        if (head.Length <= 5) return string.Join(" ", head);
+        if (reply[0] == ReportId && reply[2] == CmdBattery)
+        {
+            int shown = Math.Min(head.Length, 5 + reply[4]);
+            return string.Join(" ", head.Take(shown)) + (shown < head.Length ? " (rest hidden)" : "");
+        }
         return string.Join(" ", head.Take(5)) + " (serial hidden)" + (head.Length > 13 ? " " + string.Join(" ", head.Skip(13)) : "");
     }
 
@@ -225,7 +236,7 @@ public sealed class RoccatKoneXpAirProvider : IDeviceProvider
         try
         {
             if (linkCheck && !await LinkCheck(device, token).ConfigureAwait(false)) return null;
-            var reply = await Ask(device, target, CmdBattery, OpRead, "battery", false, token).ConfigureAwait(false);
+            var reply = await Ask(device, target, CmdBattery, OpRead, "battery", token).ConfigureAwait(false);
             if (reply is null) return null;
             if (!IsReplyTo(reply, target, CmdBattery)) { diagnostics.Add("  battery: not an answer to the battery read"); return null; }
             if (reply[3] == StatusRefused) { diagnostics.Add(linkCheck ? "  battery: status 0c: the dongle refused (not linked yet)" : "  battery: status 0c: refused"); return null; }
@@ -242,12 +253,12 @@ public sealed class RoccatKoneXpAirProvider : IDeviceProvider
     // The read-only half of Swarm's open sequence on the dongle: op 04, then op 05.
     private async Task<bool> LinkCheck(IHidDevice device, CancellationToken token)
     {
-        var start = await Ask(device, TargetDongle, CmdLink, OpLinkStart, "link op 04", true, token).ConfigureAwait(false);
+        var start = await Ask(device, TargetDongle, CmdLink, OpLinkStart, "link op 04", token).ConfigureAwait(false);
         if (start is null || !IsReplyTo(start, TargetDongle, CmdLink)) { diagnostics.Add("  link check: no answer from the dongle"); return false; }
         // Op 04 carries no data the reader uses (the owner's answer declared 00), but a declared length
         // longer than the bytes that came back is a malformed frame: stop before op 05 and the mouse.
         if (!Declares(start, 0)) { diagnostics.Add($"  link check: op 04 declares {start[4]} data bytes, {start.Length - 5} came back: malformed"); return false; }
-        var state = await Ask(device, TargetDongle, CmdLink, OpLinkState, "link op 05", true, token).ConfigureAwait(false);
+        var state = await Ask(device, TargetDongle, CmdLink, OpLinkState, "link op 05", token).ConfigureAwait(false);
         if (state is null || !IsReplyTo(state, TargetDongle, CmdLink)) { diagnostics.Add("  link check: no answer from the dongle"); return false; }
         if (state[3] == StatusRefused) { diagnostics.Add("  link check: status 0c: the dongle refused (not linked yet)"); return false; }
         if (!IsLinked(state))
@@ -262,7 +273,7 @@ public sealed class RoccatKoneXpAirProvider : IDeviceProvider
 
     // One read, sent again while the answer says busy (status 00): at most MaxTries times and until
     // the monotonic deadline. Returns the first reply that is not busy (null: none, or the SET was refused).
-    private async Task<byte[]?> Ask(IHidDevice device, byte target, byte cmd, byte op, string label, bool hideSerial, CancellationToken token)
+    private async Task<byte[]?> Ask(IHidDevice device, byte target, byte cmd, byte op, string label, CancellationToken token)
     {
         double deadline = monotonic() + AnswerDeadlineSeconds;
         var request = MakeRequest(target, cmd, op);
@@ -276,7 +287,7 @@ public sealed class RoccatKoneXpAirProvider : IDeviceProvider
             var reply = device.GetFeatureReport(ReportId, ReportLength);
             token.ThrowIfCancellationRequested();
             bool busy = IsReplyTo(reply, target, cmd) && reply[3] == StatusBusy;
-            diagnostics.Add($"  {label} #{attempt}: {Shown(reply, hideSerial)}{(busy ? " (busy)" : "")}");
+            diagnostics.Add($"  {label} #{attempt}: {Shown(reply)}{(busy ? " (busy)" : "")}");
             if (!busy) return reply;
             if (monotonic() >= deadline) { diagnostics.Add($"  {label}: still busy after {AnswerDeadlineSeconds:0} s"); return null; }
         }

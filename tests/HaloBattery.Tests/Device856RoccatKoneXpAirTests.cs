@@ -328,6 +328,62 @@ public sealed class Device856RoccatKoneXpAirTests
         Assert.DoesNotContain(p.Diagnostics, l => l.Contains("53 45 52", StringComparison.Ordinal) || l.Contains("SERIAL", StringComparison.Ordinal));
     }
 
+    // #939 review: masking followed the request, so while the battery read was asked an op-05-shaped answer
+    // (serial in bytes 5-12) was printed in full before Query rejected the wrong command/target. Now it follows the
+    // reply: link check succeeds, the battery read is answered with a link-state frame, and no serial byte is logged.
+    [Fact]
+    public async Task ALinkStateAnswerToTheBatteryReadIsRejectedAndNeverPrintsTheSerial()
+    {
+        var device = new Device().On(0, 0, 4, LinkStart()).On(0, 0, 5, LinkState()).On(1, 0x44, 7, LinkState());
+        var (_, _, p) = Setup(device);
+        Assert.Empty(await p.PollAsync());
+        Assert.Equal(new[] { AskLinkStart, AskLinkState, AskBattery }.Select(b => Convert.ToHexString(b)), device.Sent.Select(b => Convert.ToHexString(b)));
+        Assert.Contains("  battery #1: 06 00 00 08 09 (serial hidden) 01 00 00", p.Diagnostics);
+        Assert.Contains("  battery: not an answer to the battery read", p.Diagnostics);
+        Assert.DoesNotContain(p.Diagnostics, l => l.Contains("53 45 52", StringComparison.Ordinal) || l.Contains("SERIAL", StringComparison.Ordinal));
+    }
+
+    // The same frame answering the cable's battery read (target 0, no link check before it).
+    [Fact]
+    public async Task ALinkStateAnswerToTheCablesBatteryReadNeverPrintsTheSerial()
+    {
+        var hid = new Hid(); hid.Infos.AddRange(CableLayout());
+        hid.Devices[CableVendor] = new Device().On(0, 0x44, 7, LinkState());
+        var p = new RoccatKoneXpAirProvider(hid, new Clock());
+        Assert.Empty(await p.PollAsync());
+        Assert.Contains("  battery #1: 06 00 00 08 09 (serial hidden) 01 00 00", p.Diagnostics);
+        Assert.DoesNotContain(p.Diagnostics, l => l.Contains("53 45 52", StringComparison.Ordinal) || l.Contains("SERIAL", StringComparison.Ordinal));
+    }
+
+    // A real battery answer that declares only its 3 data bytes, with an earlier op-05 answer's serial still in the
+    // buffer behind them (bytes 8-15): the reading counts, Diagnostics print only the declared bytes.
+    [Fact]
+    public async Task ABatteryAnswerPrintsOnlyItsDeclaredBytesAndHidesLeftoversBehindThem()
+    {
+        var device = Linked(Frame([0x06, 0x01, 0x44, 0x08, 0x03, 0x01, 0x01, 0x50, .. Serial]));
+        var (_, _, p) = Setup(device);
+        Assert.Equal(80, Assert.Single(await p.PollAsync()).Level);
+        Assert.Contains("  battery #1: 06 01 44 08 03 01 01 50 (rest hidden)", p.Diagnostics);
+        Assert.DoesNotContain(p.Diagnostics, l => l.Contains("53 45 52", StringComparison.Ordinal) || l.Contains("SERIAL", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DiagnosticsMaskingFollowsTheReplyShape()
+    {
+        // battery-shaped: header + the declared data (here all 16 printed bytes), nothing hidden
+        Assert.Equal("06 01 44 08 0f 01 01 50 00 00 00 00 00 00 00 00", RoccatKoneXpAirProvider.Shown(Battery(0x01, 80)));
+        // battery-shaped, declares nothing: only the header
+        Assert.Equal("06 01 44 08 00 (rest hidden)", RoccatKoneXpAirProvider.Shown(Frame(0x06, 0x01, 0x44, 0x08, 0x00, 0x53, 0x45, 0x52)));
+        // link-state shaped (whatever was asked): bytes 5-12 hidden, byte 13 on shown
+        Assert.Equal("06 00 00 08 09 (serial hidden) 01 00 00", RoccatKoneXpAirProvider.Shown(LinkState()));
+        // another command with data: hidden too
+        Assert.Equal("06 01 45 08 0f (serial hidden) 00 00 00", RoccatKoneXpAirProvider.Shown(Frame([0x06, 0x01, 0x45, 0x08, 0x0f, .. Serial])));
+        // another report id with 44 at byte 2: not battery-shaped
+        Assert.Equal("07 01 44 08 0f (serial hidden) 00 00 00", RoccatKoneXpAirProvider.Shown(Frame([0x07, 0x01, 0x44, 0x08, 0x0f, .. Serial])));
+        Assert.Equal("06 00 00 08 09", RoccatKoneXpAirProvider.Shown([0x06, 0x00, 0x00, 0x08, 0x09]));
+        Assert.Equal("(empty)", RoccatKoneXpAirProvider.Shown([]));
+    }
+
     [Fact]
     public async Task AnOpFourAnswerThatDeclaresMoreDataThanCameBackStopsBeforeOpFive()
     {
