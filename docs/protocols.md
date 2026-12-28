@@ -128,6 +128,95 @@ BatteryTray marks the reader as not yet verified on hardware, and nothing shows 
 a persistent status `08`. Normal polling therefore stays held. The OP1w 4K identities (`1972`, `1984`) are
 not added to the diagnostic table either: the golden corpus records `1972` as one it refuses.
 
+### EPOS GSP 670 (GSA 70 dongle)
+
+**Connection:** the EPOS | Sennheiser GSA 70 USB dongle `1395:0300` (product string
+"EPOS GSA 70"), interface 5, vendor collection `FFFF:0001` with 107-byte input and
+output reports on report id 1 (Windows counts the report id byte). The same interface
+also lists the consumer collection `000C:0001`, which Halo never opens. Over Bluetooth
+the headset already shows with Windows' own battery level; this reader is for the
+dongle. Two owners' Diagnostics in [#854](https://github.com/HeyOkay/HaloBattery/issues/854)
+show the same layout.
+
+**Query:** Halo sends exactly the one battery question EPOS Gaming Suite sends, byte for
+byte, and writes nothing else (no identity query, no settings): the output report
+`01 EB FE 01 00 04 00 05 00 04 00 A5 00 12 00 03 00`, zero padded to 107 bytes. Read as
+u16 little-endian words after the report id: the `EB FE` magic, `01 00`, `04 00`, the
+route at [7..8] (`05 00` for the headset, `01 00` for the dongle itself; answers carry
+`04 00` from the headset and `00 00` from the dongle), the length of the body after the
+next word at [9..10] (`04 00`: `12 00 03 00`), a checksum-like word at [11..12] (`A5 00`;
+the query is a constant, so Halo never computes it), then command class `12 00` and
+command id `03 00`.
+
+**Answer:** a 107-byte input report
+`01 EB FE 01 00 04 00 04 00 06 00 5C 00 12 00 03 00 3C 00 02 00 06 00 16 00 01 ...`:
+route `04 00`, body length 6 (`12 00 03 00 3C 00`), the command echoed, and the value at
+[17..18] as u16 LE: `3C 00` = 60, the level the Gaming Suite showed. Halo accepts only
+that shape (report id 1, `EB FE`, route `04 00`, body length `06 00`, command
+`12 00 03 00`, `00` at [18]) and reads [17] as the level, 0-100. 0 is shown as 0 %, as
+the Astro, HyperX and JBL headset definitions do (the Gaming Suite shows 0 only when the
+battery is empty). The capture has no charging state, so charging stays unknown, and
+with it the low-battery alert, which needs a known charging state.
+
+**Leftovers:** the bytes after the declared body are left over from earlier, longer
+answers in the dongle's buffer. The tail `02 00 06 00 16 00 01 ...` after the battery
+answer also follows other commands' answers in the same capture (the answer to
+`01 00 14 00` is `01 EB FE 01 00 04 00 04 00 06 00 8D 00 01 00 14 00 8A 00 02 00 06 00
+16 00 01 ...`). So Halo reads only inside the declared length and never scans the frame,
+as for the Audeze Maxwell. Answers to other commands in the capture (the dongle route
+`00 00`, classes `01`, `0A` and `09`, including the `09 00 01 00` name answer "GSP 670"
+in UTF-16) are skipped, and a frame whose value sits outside its declared body gives no
+level.
+
+**Polling:** per poll, the query is sent and up to 10 reports are read 100 ms apart; with
+no battery answer it is sent once more (2 attempts). Diagnostics show only the outcome,
+`[epos] read: N%` or `[epos] no reply of the expected shape`. The sent request and the raw
+reply bytes are not written, because the reports read through the dongle also carry other
+commands' answers (test build 1 wrote the first 20 bytes of each report; they are quoted
+below). The Gaming Suite asks the same question about once a second through the same
+dongle, so its traffic and Halo's share the dongle.
+
+**No answer:** Halo can't tell whether the headset is off or the suite took the answer, so
+the last level is shown greyed as the last known value with the battery query unavailable
+(not as asleep), charging unknown, for up to 300 s after it was read. It never counts as a
+new reading, so it adds no history sample. After 300 s the reader stops reporting the
+headset. The tray then removes the icon, unless "Keep disconnected devices until restart"
+(Settings > Devices) is on, which keeps the icon greyed with that last level until Halo
+restarts. The next answer shows the level live again without restarting Halo. Closing the
+Gaming Suite while Halo reads avoids the misses.
+
+**Unplugging:** the kept level belongs to the dongle it was read from. It is dropped as
+soon as a poll no longer lists the GSA 70 or its `FFFF:0001` collection, and when the GSA 70
+that is listed sits at another HID path (another dongle, or the same dongle on another USB
+port), before anything is asked. A different GSA 70 plugged into the same USB port between
+two polls has the same path and can't be told apart: if it stays silent, the first dongle's
+level can show as the last known value until its 300 s run out.
+
+**Sources:** a USB capture of EPOS Gaming Suite reading the battery, attached to #854 by
+its reporter ([comment](https://github.com/HeyOkay/HaloBattery/issues/854#issuecomment-7957401437);
+the suite showed 60 %), decoded from the pcapng: the suite writes output report id 1
+(SET_REPORT, `wValue 0x0201`, `wIndex 5`, 107 bytes) about once a second, and each answer
+arrives 40-70 ms later as a 107-byte input report on interrupt endpoint `0x81`; the battery
+query went out four times and was answered identically each time. The transport is also
+described by [mrcanofcatfood/gsp670-linux](https://github.com/mrcanofcatfood/gsp670-linux)
+at `fc83a7bdd0f3` (`docs/current-status.md` section 3, `docs/limitations.md` section 2;
+licence NOASSERTION, facts only): SECOM-style `EB FE` frames on the GSA 70's `FFFF`
+collection. Its battery query (opcode `0x0E`) only gets a link acknowledgement (`05 30`),
+and it notes that the Windows suite reads the percentage through a different path: that
+path is the class `0x12` / id `0x03` query above.
+
+**Confirmed on hardware:** test build 1 (`846b5fee`) on a #854 owner's GSP 670 showed
+80 %, the same as the Gaming Suite and the headset's own battery button. Diagnostics
+show `[epos] sent 01ebfe0100040005000400a50012000300000000`, the answer
+`01ebfe0100040004000600550012000300500001` (value `50 00` = 80 at [17..18]) and
+`[epos] read: 80%`. The level moves in 20 % steps, as it does in the Gaming Suite
+([comment](https://github.com/HeyOkay/HaloBattery/issues/854#issuecomment-8094176664)).
+The owner ran it with the Gaming Suite closed. The review changes after that build
+(`53b95595`: outcome-only Diagnostics, the last-known presentation, dropping the kept level
+on unplug or a dongle swap) leave the query and the parsing unchanged, but have not run on
+the owner's hardware; neither has reading again after the suite is closed while Halo keeps
+running.
+
 ### HyperX Cloud Alpha 2
 
 **Connection:** 2.4 GHz station (03F0:08BE - the station's other function, 03F0:0ABE, is the audio-only "Chat" half and has nothing to read)
