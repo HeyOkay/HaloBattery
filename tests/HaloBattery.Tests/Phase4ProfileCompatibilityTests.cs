@@ -81,8 +81,10 @@ public sealed class Phase4ProfileCompatibilityTests : IDisposable
         expected["notification_monitor"] = "primary";
         expected["notification_focus_assist"] = true;
         expected["notification_history"] = true;
+        expected["separate_tray_icons"] = false; // #447: opt-in; a 1.18 profile keeps one shared preference.
         var loaded = Load118();
-        Assert.Equal(41, ConfigStore.CreateDefaults().Count);
+        // The notification settings already on pre-release plus #897's separate_tray_icons.
+        Assert.Equal(42, ConfigStore.CreateDefaults().Count);
         Assert.False(ConfigStore.CreateDefaults()["update_auto"]!.GetValue<bool>());
         foreach (var key in ConfigStore.CreateDefaults().Select(p => p.Key))
             Assert.True(JsonNode.DeepEquals(expected[key], loaded[key]), key);
