@@ -280,6 +280,172 @@ public sealed class UiChildManagerTests
     }
 
     [Fact]
+    public async Task QuitEndsAChildThatIgnoredShutdownForItsWholeAllowanceSoExitCompletes()
+    {
+        // UiShutdownSequence reports an exhausted exit allowance as cancellation and leaves the
+        // child alive. Exit must still finish: the manager is already stopped at that point.
+        var connection = new Companion { ShutdownFailure = new OperationCanceledException("exit allowance elapsed") };
+        await using var manager = Manager(_ => Task.FromResult<IUiChildConnection>(connection));
+        await manager.CallAsync("open", new());
+        await manager.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(1, connection.ShutdownCount);
+        Assert.Equal(1, connection.TerminateCount);
+        Assert.Equal(1, connection.DisposeCount);
+        Assert.Null(manager.ProcessId);
+        Assert.False(manager.IsConnected);
+    }
+
+    [Fact]
+    public async Task FailedExitOverAPipeErrorNeverEndsAHealthyChildAndLeavesAUsableManager()
+    {
+        var connection = new Companion { ShutdownFailure = new IOException("pipe fault") };
+        int starts = 0;
+        await using var manager = Manager(_ => { starts++; return Task.FromResult<IUiChildConnection>(connection); });
+        await manager.CallAsync("open", new());
+        await Assert.ThrowsAsync<IOException>(() => manager.ShutdownAsync());
+        Assert.Equal(0, connection.TerminateCount);
+        Assert.Equal(0, connection.DisposeCount);
+        // The tray restores itself after a failed Exit: Settings must still open, on the same child.
+        await manager.CallAsync("open", new() { ["key"] = "after failed exit" }).WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(1, starts);
+        Assert.Equal(2, connection.Calls.Count);
+        Assert.True(manager.IsConnected);
+        // And a later Exit can still complete.
+        connection.ShutdownFailure = null;
+        await manager.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(2, connection.ShutdownCount);
+        Assert.Equal(1, connection.DisposeCount);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => manager.CallAsync("open", new()));
+    }
+
+    [Fact]
+    public async Task PipeErrorFromAChildThatAlreadyExitedDoesNotFailExit()
+    {
+        var connection = new Companion { ShutdownFailure = new IOException("pipe closed"), ExitsBeforeShutdownFails = true };
+        await using var manager = Manager(_ => Task.FromResult<IUiChildConnection>(connection));
+        await manager.CallAsync("open", new());
+        await manager.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(0, connection.TerminateCount);
+        Assert.Equal(1, connection.DisposeCount);
+        Assert.Null(manager.ProcessId);
+        Assert.Equal(0, manager.LastExitCode);
+    }
+
+    [Fact]
+    public async Task ExitCompletesWhenATerminatedChildIsStillEndingAfterTheDisposalWait()
+    {
+        // A thread stuck in a driver call can outlast the 5 s wait after the job is closed.
+        var connection = new Companion
+        {
+            ShutdownFailure = new OperationCanceledException("exit allowance elapsed"),
+            Disposal = Task.FromException(new TimeoutException("still ending"))
+        };
+        await using var manager = Manager(_ => Task.FromResult<IUiChildConnection>(connection));
+        await manager.CallAsync("open", new());
+        await manager.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(1, connection.TerminateCount);
+        Assert.Null(manager.ProcessId);
+        Assert.False(manager.IsConnected);
+    }
+
+    [Fact]
+    public async Task DisposalTimeoutOfAChildThatWasNeverTerminatedStillFailsExit()
+    {
+        var connection = new Companion { Disposal = Task.FromException(new TimeoutException("unresponsive")) };
+        var manager = Manager(_ => Task.FromResult<IUiChildConnection>(connection));
+        await manager.CallAsync("open", new());
+        connection.KeepAliveAfterShutdown = true;
+        await Assert.ThrowsAsync<TimeoutException>(() => manager.ShutdownAsync());
+        Assert.Equal(0, connection.TerminateCount);
+    }
+
+    [Fact]
+    public async Task FailedConnectEndsTheStuckChildAtOnceAndTheNextOpenLaunchesAFreshOne()
+    {
+        var stuck = new StartingChild();
+        var replacement = new Companion();
+        int starts = 0, exits = 0;
+        UiChildManager manager = null!;
+        manager = Manager(_ =>
+        {
+            if (++starts > 1) return Task.FromResult<IUiChildConnection>(replacement);
+            manager.AdoptStartingChild(stuck); // Launched, then the handshake wait gave up.
+            throw new IOException("The UI did not connect.");
+        });
+        manager.ProcessExited += _ => exits++;
+        await using var owned = manager;
+        // "At once": without the Terminate in the failure path the child would only end after the
+        // retirement helper's five-second wait.
+        await Assert.ThrowsAsync<IOException>(() => manager.CallAsync("open", new()).WaitAsync(TimeSpan.FromSeconds(2)));
+        // Ended in the failure path itself: it no longer counts as a running UI (BusyForUpdate).
+        Assert.Equal(1, stuck.TerminateCount);
+        Assert.Equal(1, stuck.DisposeCount);
+        Assert.Null(manager.ProcessId);
+        Assert.Equal(StartingChild.Code, manager.LastExitCode);
+        Assert.Equal(1, exits);
+        await manager.CallAsync("open", new()).WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(2, starts);
+        Assert.Single(replacement.Calls);
+        Assert.Equal(1, stuck.TerminateCount); // Ended once, never touched again.
+        Assert.Equal(1, stuck.ExitWaits); // One wait for the exit, not the helper's wait-terminate-wait.
+    }
+
+    private sealed class StartingChild : IUiStartingChild
+    {
+        internal const int Code = 1067;
+        private readonly TaskCompletionSource exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int TerminateCount, DisposeCount, ExitWaits;
+        public int? RunningProcessId => exited.Task.IsCompleted ? null : 4242;
+        public int ExitCode => exited.Task.IsCompleted ? Code : throw new InvalidOperationException("Still running.");
+        public Task WaitForExitAsync(CancellationToken cancel) { ExitWaits++; return exited.Task.WaitAsync(cancel); }
+        public void Terminate() { TerminateCount++; exited.TrySetResult(); }
+        public void Dispose() => DisposeCount++;
+    }
+
+    [Fact]
+    public async Task UnconnectedChildThatExitsInTimeIsNeverTerminated()
+    {
+        int terminated = 0;
+        await UiStartingChildRetirement.RunAsync(_ => Task.CompletedTask, () => terminated++, TimeSpan.FromSeconds(2));
+        Assert.Equal(0, terminated);
+    }
+
+    [Fact]
+    public async Task UnconnectedChildThatStaysAliveIsEndedOnceAndItsExitObserved()
+    {
+        var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int terminated = 0, waits = 0;
+        await UiStartingChildRetirement.RunAsync(
+            cancel => { waits++; return exited.Task.WaitAsync(cancel); },
+            () => { terminated++; exited.SetResult(); },
+            TimeSpan.FromMilliseconds(20)).WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(1, terminated);
+        Assert.Equal(2, waits); // The exit is awaited again after the job closes, never assumed.
+    }
+
+    [Fact]
+    public async Task UnconnectedChildRetirementHonoursCancellationWithoutTerminating()
+    {
+        int terminated = 0;
+        using var cancel = new CancellationTokenSource();
+        Task retiring = UiStartingChildRetirement.RunAsync(token => Task.Delay(Timeout.InfiniteTimeSpan, token), () => terminated++,
+            TimeSpan.FromSeconds(30), cancel.Token);
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => retiring);
+        Assert.Equal(0, terminated);
+    }
+
+    [Fact]
+    public async Task UnconnectedChildThatSurvivesTerminationIsReportedNotAssumedGone()
+    {
+        int terminated = 0;
+        await Assert.ThrowsAsync<TimeoutException>(() => UiStartingChildRetirement.RunAsync(
+            token => Task.Delay(Timeout.InfiniteTimeSpan, token), () => terminated++,
+            TimeSpan.FromMilliseconds(20), terminationTimeout: TimeSpan.FromMilliseconds(20)));
+        Assert.Equal(1, terminated);
+    }
+
+    [Fact]
     public async Task RealNativeOpenTransfersPermissionAfterColdStartAndBeforeEveryWarmOpen()
     {
         var connection = new Companion();
@@ -344,7 +510,18 @@ public sealed class UiChildManagerTests
         }
         internal void Exit(int code) { ExitCode = code; IsConnected = false; Exited?.Invoke(code); }
         internal void ReplyFlushed(string operation) => ResponseWritten?.Invoke(operation);
-        public async Task ShutdownAsync() { ShutdownCount++; await Cleanup; Exit(0); }
+        internal Exception? ShutdownFailure;
+        internal bool ExitsBeforeShutdownFails, KeepAliveAfterShutdown;
+        internal int TerminateCount;
+        public async Task ShutdownAsync()
+        {
+            ShutdownCount++;
+            if (ExitsBeforeShutdownFails) Exit(0);
+            if (ShutdownFailure is { } failure) throw failure;
+            await Cleanup;
+            if (!KeepAliveAfterShutdown) Exit(0);
+        }
+        public void Terminate() { TerminateCount++; Exit(1); }
         public async ValueTask DisposeAsync()
         {
             Interlocked.Increment(ref DisposeAttempts);
