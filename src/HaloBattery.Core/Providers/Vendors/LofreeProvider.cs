@@ -11,7 +11,7 @@ namespace HaloBattery.Core.Providers.Vendors;
 // measured V9Max+327. Flow requires its own VID/PID/product/FF02:0002, never
 // Bluetooth Flow100, Apple/AULA sibling or an unsourced alternate collection.
 public sealed record LofreeSnapshot(bool LinkDown, IReadOnlyDictionary<string, int?> Caps);
-public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
+public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProvider, IDisposable
 {
     public static IReadOnlyDictionary<ushort, string> Dongles { get; } = new Dictionary<ushort, string> { [0x0025] = "Lofree Hyzen" };
     public static IReadOnlyDictionary<ushort, ushort> WiredOf { get; } = new Dictionary<ushort, ushort> { [0x0025] = 0x0024 };
@@ -42,6 +42,11 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
     // unplugging the receiver or turning the Lofree type off clears it with the held level.
     private readonly record struct HyzenIdleState(double Due, int Step, bool Asleep, bool NotSent);
     private readonly Dictionary<string, HyzenIdleState> hyzenIdle = new(StringComparer.Ordinal);
+    // #943 (test build 5): the level question a key press triggers can go unanswered while the keyboard is still
+    // reconnecting to its receiver right after the wake key, and the next question then needed 30 s AND more typing, so
+    // one key press never brought the number back. A pending wake retry: Attempt = which retry is next (1..n), Due = when
+    // it may go out. See GatedHyzen.
+    private readonly Dictionary<string, (int Attempt, double Due)> hyzenWakeRetry = new(StringComparer.Ordinal);
     // #952 review: a listener session = the activity listener running without a break on one path set. hyzenPaths = the
     // path set last configured (normalized); hyzenWatchSince = when the listener was first seen running on it, null while
     // it is not running. Idle time counts only within the session. A failed Start or a changed path set (which makes the
@@ -59,6 +64,13 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
     // Set by TurnedOff (any thread); the held level and retry state are dropped under the poll gate.
     private int hyzenForget;
     public const double HyzenFreshSeconds = 300, HyzenRetrySeconds = 30, HyzenSleepCheckSeconds = 240;
+    // Wake retries: the gaps after each unanswered question (3, 5, 7 s, so about 3, 8 and 15 s after the first one), and how
+    // late a retry may still go out (a poll that comes later than that, e.g. in a full-screen game where the early re-poll
+    // is off, drops the retries instead of asking long after the key press).
+    public static IReadOnlyList<double> HyzenWakeRetryGaps { get; } = [3, 5, 7];
+    public const double HyzenWakeRetryLateSeconds = 15;
+    // IRefreshIntervalProvider: the early re-poll that reaches the next wake retry; null otherwise (reset at each poll).
+    public double? RefreshInterval { get; private set; }
     // Gaps between idle sleep checks that found the keyboard online: 8, 16, then every 30 minutes.
     public static IReadOnlyList<double> HyzenSleepCheckGaps { get; } = [480, 960, 1800];
     public string Name => "lofree";
@@ -95,20 +107,21 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
         if (hyzenActivity is null || Interlocked.Exchange(ref hyzenForget, 0) == 0) return;
         ClearHyzen(); StopListening(hyzenActivity);
     }
-    private void ClearHyzen() { hyzenLast.Clear(); hyzenTried.Clear(); hyzenIdle.Clear(); hyzenPaths = null; hyzenWatchSince = null; Volatile.Write(ref hyzenWoke, 0); }
+    private void ClearHyzen() { hyzenLast.Clear(); hyzenTried.Clear(); hyzenIdle.Clear(); hyzenWakeRetry.Clear(); hyzenPaths = null; hyzenWatchSince = null; Volatile.Write(ref hyzenWoke, 0); }
     public void Dispose()
     {
         if (hyzenActivity is null) return;
         hyzenActivity.Wake -= OnHyzenWake;
         if (ownsActivity) hyzenActivity.Dispose();
     }
-    private (Dictionary<string, (int, double)> Last, Dictionary<string, double> Tried, Dictionary<string, HyzenIdleState> Idle) HyzenState() =>
-        (new(hyzenLast, StringComparer.Ordinal), new(hyzenTried, StringComparer.Ordinal), new(hyzenIdle, StringComparer.Ordinal));
-    private void RestoreHyzen((Dictionary<string, (int, double)> Last, Dictionary<string, double> Tried, Dictionary<string, HyzenIdleState> Idle) state)
+    private (Dictionary<string, (int, double)> Last, Dictionary<string, double> Tried, Dictionary<string, HyzenIdleState> Idle, Dictionary<string, (int, double)> WakeRetry) HyzenState() =>
+        (new(hyzenLast, StringComparer.Ordinal), new(hyzenTried, StringComparer.Ordinal), new(hyzenIdle, StringComparer.Ordinal), new(hyzenWakeRetry, StringComparer.Ordinal));
+    private void RestoreHyzen((Dictionary<string, (int, double)> Last, Dictionary<string, double> Tried, Dictionary<string, HyzenIdleState> Idle, Dictionary<string, (int, double)> WakeRetry) state)
     {
         hyzenLast.Clear(); foreach (var item in state.Last) hyzenLast[item.Key] = item.Value;
         hyzenTried.Clear(); foreach (var item in state.Tried) hyzenTried[item.Key] = item.Value;
         hyzenIdle.Clear(); foreach (var item in state.Idle) hyzenIdle[item.Key] = item.Value;
+        hyzenWakeRetry.Clear(); foreach (var item in state.WakeRetry) hyzenWakeRetry[item.Key] = item.Value;
     }
     public LofreeSnapshot SnapshotState() => new(linkDown, new Dictionary<string, int?>(outputCaps, StringComparer.Ordinal));
     private void Restore(LofreeSnapshot before) { linkDown = before.LinkDown; outputCaps.Clear(); foreach (var item in before.Caps) outputCaps[item.Key] = item.Value; }
@@ -353,7 +366,7 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
         // configuration ends no session (no path was configured before it, so no key could have raised a wake).
         if (watched != hyzenPaths)
         {
-            if (hyzenPaths is not null) Volatile.Write(ref hyzenWoke, 0);
+            if (hyzenPaths is not null) { Volatile.Write(ref hyzenWoke, 0); hyzenWakeRetry.Remove(key); }
             hyzenPaths = watched; hyzenWatchSince = null;
         }
         activity.Configure(paths); token.ThrowIfCancellationRequested();
@@ -364,13 +377,20 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
             // dropped (a key press could not be seen to end it); the backoff step is kept. The session ends: idle time
             // starts again only once the listener runs, and a wake from a key before this poll is dropped, so the
             // recovered listener asks only after a new key press (or at a due idle check).
-            hyzenWatchSince = null; Volatile.Write(ref hyzenWoke, 0);
+            hyzenWatchSince = null; Volatile.Write(ref hyzenWoke, 0); hyzenWakeRetry.Remove(key);
             if (hyzenIdle.TryGetValue(key, out var idleState) && idleState.Asleep) hyzenIdle[key] = idleState with { Asleep = false };
             diagnostics.Add("  not asked: the keyboard activity listener did not start, so typing can't be seen");
             return Idle(true);
         }
         double watchedSince = hyzenWatchSince ??= monotonic();
-        if (!(activity.Active() || Volatile.Read(ref hyzenWoke) == 1))
+        // A wake retry (see below) still counts as the key press that started it, but only until shortly after it was due.
+        bool retry = hyzenWakeRetry.TryGetValue(key, out var wake);
+        if (retry && monotonic() - wake.Due > HyzenWakeRetryLateSeconds)
+        {
+            hyzenWakeRetry.Remove(key); retry = false;
+            diagnostics.Add("  woken by a key press: the retry came too late, back to waiting for typing");
+        }
+        if (!(retry || activity.Active() || Volatile.Read(ref hyzenWoke) == 1))
             return SleepCheck(activity, d, key, name, held, last, watchedSince, Idle, token);
         // Any key press ends the asleep state and the backoff; the question below then runs as before.
         hyzenIdle.Remove(key);
@@ -385,11 +405,43 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
             Volatile.Write(ref hyzenWoke, 0); diagnostics.Add($"  asked {now - last.When:F0} s ago: next question after {HyzenFreshSeconds:F0} s");
             return new(key, name, last.Level, false, true, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: false, PollingPaused: true);
         }
-        if (hyzenTried.TryGetValue(key, out double tried) && now - tried is >= 0 and < HyzenRetrySeconds) { diagnostics.Add("  the last question got no answer: retrying later"); return Idle(false); }
+        int retries = HyzenWakeRetryGaps.Count;
+        if (retry)
+        {
+            // A wake retry goes out only once it is due: a poll that comes sooner (typing, a forced refresh) asks nothing
+            // and asks the coordinator for the early re-poll again.
+            if (now < wake.Due)
+            {
+                RefreshInterval = Math.Max(2.5, wake.Due - now);
+                diagnostics.Add($"  woken by a key press: no answer yet, asking again in {wake.Due - now:F0} s (attempt {wake.Attempt} of {retries})"); return Idle(false);
+            }
+        }
+        else if (hyzenTried.TryGetValue(key, out double tried) && now - tried is >= 0 and < HyzenRetrySeconds) { diagnostics.Add("  the last question got no answer: retrying later"); return Idle(false); }
         hyzenTried[key] = now; Volatile.Write(ref hyzenWoke, 0);
         var level = Query(d.Path, token); token.ThrowIfCancellationRequested();
-        if (level is not int value) return Idle(false);
-        hyzenLast[key] = (value, monotonic()); hyzenTried.Remove(key); activity.Hold(HyzenFreshSeconds);
+        if (level is not int value)
+        {
+            // #943 (test build 5): right after the wake key the keyboard is still reconnecting to its receiver, so this
+            // question can go unanswered, and the next one used to need 30 s AND more typing: one key press never brought
+            // the number back. An unanswered question a key press started is asked again by itself, HyzenWakeRetryGaps
+            // after each unanswered one, with the same frames (start, AA, end, then 1A) and nothing else; the early re-poll
+            // (IRefreshIntervalProvider) makes the tray poll reach it. After the last retry the rule above applies again
+            // (30 s since the last question, and typing).
+            int next = retry ? wake.Attempt + 1 : 1;
+            if (next <= retries)
+            {
+                double gap = HyzenWakeRetryGaps[next - 1];
+                hyzenWakeRetry[key] = (next, monotonic() + gap); RefreshInterval = gap;
+                diagnostics.Add($"  woken by a key press: no answer yet, asking again in {gap:F0} s (attempt {next} of {retries})");
+            }
+            else
+            {
+                hyzenWakeRetry.Remove(key);
+                diagnostics.Add($"  woken by a key press: no answer after {retries} more tries, back to waiting for typing");
+            }
+            return Idle(false);
+        }
+        hyzenLast[key] = (value, monotonic()); hyzenTried.Remove(key); hyzenWakeRetry.Remove(key); activity.Hold(HyzenFreshSeconds);
         diagnostics.Add($"  -> {value}%");
         // Command 1A carries the level only: whether the keyboard charges is unknown, never "not charging".
         return new(key, name, value, false, true, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: false);
@@ -450,14 +502,14 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
     public Task<IReadOnlyList<DeviceStatus>> PollAsync(CancellationToken cancellationToken = default) => Guarded(() => Poll(cancellationToken), cancellationToken);
     private IReadOnlyList<DeviceStatus> Poll(CancellationToken token)
     {
-        token.ThrowIfCancellationRequested(); diagnostics.Clear(); var infos = Enumerate(0x388d, token); var present = infos.Select(d => d.ProductId).ToHashSet(); var output = new List<DeviceStatus>();
+        token.ThrowIfCancellationRequested(); diagnostics.Clear(); RefreshInterval = null; var infos = Enumerate(0x388d, token); var present = infos.Select(d => d.ProductId).ToHashSet(); var output = new List<DeviceStatus>();
         if (hyzenActivity is not null && !infos.Any(d => Dongles.ContainsKey(d.ProductId))) { StopListening(hyzenActivity); ClearHyzen(); }
         foreach (var d in infos)
         {
             if (!Dongles.TryGetValue(d.ProductId, out string? fallback) || d.UsagePage != 0xff1c || d.Usage != 0x92) continue;
             string product = Strip((d.Product ?? "").Split('@')[0]), name = product.Length != 0 ? "Lofree " + product : fallback;
             diagnostics.Add($"[Lofree] {name} pid={d.ProductId:x4}");
-            if (WiredOf.TryGetValue(d.ProductId, out ushort wired) && present.Contains(wired)) { diagnostics.Add("  the keyboard is on its cable: the dongle is not read"); continue; }
+            if (WiredOf.TryGetValue(d.ProductId, out ushort wired) && present.Contains(wired)) { hyzenWakeRetry.Remove($"lofree:{d.ProductId:x4}"); diagnostics.Add("  the keyboard is on its cable: the dongle is not read"); continue; }
             if (hyzenActivity is { } activity) { output.Add(GatedHyzen(activity, d, infos, name, token)); continue; }
             var level = Query(d.Path, token); token.ThrowIfCancellationRequested(); if (level is null) continue;
             diagnostics.Add($"  -> {level}%");

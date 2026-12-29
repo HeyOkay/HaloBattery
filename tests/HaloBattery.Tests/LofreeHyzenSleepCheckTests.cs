@@ -83,6 +83,24 @@ public sealed class LofreeHyzenSleepCheckTests
         s.Add(Close()); LofreeRemainingEnums(s);
     }
     private static void Unplugged(List<HidReplayStep> s) { s.Add(Enum(0x388d)); LofreeRemainingEnums(s); }
+    // #943 test build 5: the level question right after a wake key goes unanswered (the keyboard is still reconnecting to
+    // its receiver): START taken, every read empty until the 3 s deadline, so AA and 1A are never written.
+    private static void WakeUnanswered(List<HidReplayStep> s)
+    {
+        s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor));
+        s.Add(Write(LofreeFrame(1))); for (int i = 0; i < 30; i++) s.Add(Read(64, 100));
+        s.Add(Close()); LofreeRemainingEnums(s);
+    }
+    // The same question answered "keyboard offline" (AA online byte 0): 1A is not asked.
+    private static void WakeOffline(List<HidReplayStep> s) { s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor)); Transaction(s, 0xaa, 0); s.Add(Close()); LofreeRemainingEnums(s); }
+    // Read at 1 s, typing at 100 s, asleep at 340 s (the build 5 starting point: grey, waiting for a key press).
+    private static void AsleepAt340(List<HidReplayStep> s) { Idle(s); Ask(s, 83); Idle(s); Check(s, 0); }
+    private static async Task SleepAt340(Rig rig)
+    {
+        await rig.ReadAt1(83);
+        rig.At(100); rig.Type(); await rig.PollAsync();
+        Assert.Equal(((int?)83, false, false, true), Shape(await rig.PollAt(340)));
+    }
 
     private sealed class Listener : IKeyboardActivityListener
     {
@@ -90,6 +108,13 @@ public sealed class LofreeHyzenSleepCheckTests
         public bool Start(Action<int, string> observe, CancellationToken token = default) => Starts;
         public void Close() { }
         public void Dispose() { }
+    }
+
+    // The coordinator's own clock, on the same fake milliseconds as the provider (for the early re-poll of a wake retry).
+    private sealed class ClockTime(KeyboardTransactionsClock clock) : TimeProvider
+    {
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => clock.Milliseconds;
     }
 
     private sealed class Rig : IDisposable
@@ -106,8 +131,10 @@ public sealed class LofreeHyzenSleepCheckTests
             double Now() => T.Clock.Milliseconds / 1000d;
             Gate = new KeyboardActivityGate(Now, L);
             P = new LofreeProvider(T, T.Clock, T.Caps, nativeWriteErrorsAsNegative, hyzenActivity: Gate, monotonicSeconds: Now);
-            C = new PollingCoordinator([new(P)]);
+            // The tray's default 15 s interval on the same clock; PollAsync forces, PollDueAsync polls only what is due.
+            C = new PollingCoordinator([new(P, TimeSpan.FromSeconds(15))], new ClockTime(T.Clock));
         }
+        public async Task<DeviceStatus?> PollDueAsync(double seconds) { At(seconds); Last = await C.PollOnceAsync(); return Last.Statuses.SingleOrDefault(status => status.Key == Key); }
         public void At(double seconds) { long ms = (long)(seconds * 1000); Assert.True(ms >= T.Clock.Milliseconds); T.Clock.Milliseconds = ms; }
         public void Type() => Gate.Observe(1, "k");
         public async Task<DeviceStatus?> PollAsync() { Last = await C.PollOnceAsync(force: true); return Last.Statuses.SingleOrDefault(status => status.Key == Key); }
@@ -552,6 +579,173 @@ public sealed class LofreeHyzenSleepCheckTests
         rig.At(320); rig.Gate.Observe(1, "k2");
         Assert.Equal(350d, rig.Gate.NextWake);
         Assert.Equal(((int?)82, true, false, false), Shape(await rig.PollAt(340)));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task OneKeyPressOnASleepingKeyboardBringsTheNumberBackFromAWakeRetryWithNoFurtherTyping()
+    {
+        // #943 test build 5: "A single key press DID NOT bring back the number within 15 seconds." The key at 4001 s wakes
+        // the keyboard; the tray's next poll (4005 s) asks at once, but the keyboard is still reconnecting and the question
+        // goes unanswered (ends 4008 s). Build 5 then needed 30 s AND more typing. Now the question is asked again 3 s later
+        // by itself: the early re-poll makes the real coordinator poll at 4011 s (not at 4010.9 s), when the ten-second
+        // typing window is over and no other key was pressed, and the level comes back 10 s after the key. The retry sends
+        // exactly the level question's frames (start/AA/end, start/1A/end): the strict replay lists nothing else.
+        var s = new List<HidReplayStep>();
+        AsleepAt340(s);
+        WakeUnanswered(s);          // 4005 s: unanswered
+        Ask(s, 82);                 // 4011 s: the wake retry, answered
+        Idle(s);                    // 4030 s: held, nothing sent
+        using var rig = new Rig(s);
+        await SleepAt340(rig);
+        rig.At(4001); rig.Type();
+        var first = (await rig.PollDueAsync(4005))!;
+        Assert.Equal(((int?)83, false, false, false), Shape(first));     // greyed while it reconnects, no longer asleep
+        Assert.Contains("    cmd aa: no start acknowledgement", rig.P.Diagnostics);
+        Assert.Contains("  woken by a key press: no answer yet, asking again in 3 s (attempt 1 of 3)", rig.P.Diagnostics);
+        Assert.Equal(3d, rig.P.RefreshInterval);
+        Assert.Equal(((int?)83, false, false, false), Shape((await rig.PollDueAsync(4010.9))!));   // not polled yet
+        rig.At(4011);
+        Assert.False(rig.Gate.Active());                                // the ten-second typing window is over
+        var back = (await rig.PollDueAsync(4011))!;
+        Assert.Equal(((int?)82, true, false, false), Shape(back));
+        Assert.Contains(Key, rig.Last!.FreshKeys);
+        Assert.Contains("  -> 82%", rig.P.Diagnostics);
+        Assert.Null(rig.P.RefreshInterval);
+        Assert.Equal(((int?)82, false, true, false), Shape(await rig.PollAt(4030)));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task WakeRetriesStopAfterThreeAndThenTheOldRuleNeedsThirtySecondsAndAKeyPress()
+    {
+        // Every question after the key at 4001 s goes unanswered: the first at 4005 s, the retries 3, 5 and 7 s after each
+        // unanswered one ended (4011, 4019, 4026.3 s). Then no more retries: nothing is sent without typing (4040 s), a key
+        // press inside 30 s of the last question waits (4050 s), and that key's wake asks once 30 s have passed (4060 s).
+        var s = new List<HidReplayStep>();
+        AsleepAt340(s);
+        WakeUnanswered(s);          // 4005 s, ends 4008 s
+        WakeUnanswered(s);          // 4011 s, ends 4014 s
+        WakeOffline(s);             // 4019 s: "offline", ends 4019.3 s
+        WakeUnanswered(s);          // 4026.3 s, ends 4029.3 s
+        Idle(s);                    // 4040 s: no typing: nothing sent
+        Idle(s);                    // 4050 s: a key, but 23.7 s after the last question: nothing sent
+        Ask(s, 81);                 // 4060 s: the old rule asks
+        using var rig = new Rig(s);
+        await SleepAt340(rig);
+        rig.At(4001); rig.Type();
+        await rig.PollAt(4005);
+        Assert.Contains("  woken by a key press: no answer yet, asking again in 3 s (attempt 1 of 3)", rig.P.Diagnostics);
+        await rig.PollAt(4011);
+        Assert.Contains("  woken by a key press: no answer yet, asking again in 5 s (attempt 2 of 3)", rig.P.Diagnostics);
+        Assert.Equal(5d, rig.P.RefreshInterval);
+        await rig.PollAt(4019);
+        Assert.Contains("    keyboard offline (off or asleep)", rig.P.Diagnostics);
+        Assert.Contains("  woken by a key press: no answer yet, asking again in 7 s (attempt 3 of 3)", rig.P.Diagnostics);
+        var last = await rig.PollAt(4026.3);
+        Assert.Equal(((int?)83, false, false, false), Shape(last));
+        Assert.Contains("  woken by a key press: no answer after 3 more tries, back to waiting for typing", rig.P.Diagnostics);
+        Assert.Null(rig.P.RefreshInterval);
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(4040)));
+        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("cmd", StringComparison.Ordinal));
+        Assert.Null(rig.P.RefreshInterval);
+        rig.At(4050); rig.Type();
+        Assert.Equal(((int?)83, false, false, false), Shape((await rig.PollAsync())!));
+        Assert.Contains("  the last question got no answer: retrying later", rig.P.Diagnostics);
+        Assert.Equal(((int?)81, true, false, false), Shape(await rig.PollAt(4060)));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task AWakeQuestionAnsweredAtOnceNeedsNoRetry()
+    {
+        var s = new List<HidReplayStep>();
+        AsleepAt340(s);
+        Ask(s, 82);                 // 4005 s: answered
+        Idle(s); Idle(s);           // 4008 s, 4020 s: held, nothing sent
+        using var rig = new Rig(s);
+        await SleepAt340(rig);
+        rig.At(4001); rig.Type();
+        Assert.Equal(((int?)82, true, false, false), Shape(await rig.PollAt(4005)));
+        Assert.Null(rig.P.RefreshInterval);
+        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("woken by a key press", StringComparison.Ordinal));
+        Assert.Equal(((int?)82, true, true, false), Shape(await rig.PollAt(4008)));
+        Assert.Equal(((int?)82, false, true, false), Shape(await rig.PollAt(4020)));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task AWakeRetryIsSentOnlyOnceDueAndNeverMuchLaterThanThat()
+    {
+        // A poll before the retry is due (4010 s: typing again, or a forced refresh) asks nothing and requests the early
+        // re-poll again (at least 2.5 s, the coordinator's minimum). A retry whose poll comes more than 15 s late (here the
+        // second one, due 4019 s, polled at 4035 s, e.g. in a full-screen game where early re-polls are off) is dropped:
+        // nothing is sent so long after the key press.
+        var s = new List<HidReplayStep>();
+        AsleepAt340(s);
+        WakeUnanswered(s);          // 4005 s, ends 4008 s
+        Idle(s);                    // 4010 s: not due yet
+        WakeUnanswered(s);          // 4011 s, ends 4014 s: retry 2 due 4019 s
+        Idle(s);                    // 4035 s: too late, nothing sent
+        using var rig = new Rig(s);
+        await SleepAt340(rig);
+        rig.At(4001); rig.Type();
+        await rig.PollAt(4005);
+        Assert.Equal(((int?)83, false, false, false), Shape(await rig.PollAt(4010)));
+        Assert.Contains("  woken by a key press: no answer yet, asking again in 1 s (attempt 1 of 3)", rig.P.Diagnostics);
+        Assert.Equal(2.5, rig.P.RefreshInterval);
+        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("cmd", StringComparison.Ordinal));
+        await rig.PollAt(4011);
+        Assert.Contains("  woken by a key press: no answer yet, asking again in 5 s (attempt 2 of 3)", rig.P.Diagnostics);
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(4035)));
+        Assert.Contains("  woken by a key press: the retry came too late, back to waiting for typing", rig.P.Diagnostics);
+        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("cmd", StringComparison.Ordinal));
+        Assert.Null(rig.P.RefreshInterval);
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task NoWakeRetryWhileTheKeyboardSleepsWithoutAKeyPress()
+    {
+        // The asleep answers (AA "asleep" and an unacknowledged START) are not unanswered level questions: no retry, no
+        // early re-poll, nothing sent at 3, 8 or 15 s after them, nor later, until a key is pressed.
+        var s = new List<HidReplayStep>();
+        Idle(s); Ask(s, 83); Idle(s);
+        NoStartAck(s);              // 340 s: START unacknowledged (asleep), ends 343 s
+        Idle(s); Idle(s); Idle(s); Idle(s);     // 346, 351, 358, 400 s: nothing sent
+        using var rig = new Rig(s);
+        await rig.ReadAt1(83);
+        rig.At(100); rig.Type(); await rig.PollAsync();
+        Assert.True((await rig.PollAt(340)).Asleep);
+        Assert.Null(rig.P.RefreshInterval);
+        foreach (double at in new double[] { 346, 351, 358, 400 })
+        {
+            Assert.Equal(((int?)83, false, false, true), Shape(await rig.PollAt(at)));
+            Assert.Null(rig.P.RefreshInterval);
+            Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("cmd", StringComparison.Ordinal) || line.Contains("woken", StringComparison.Ordinal));
+        }
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task AListenerThatFailsDuringTheWakeRetriesDropsThem()
+    {
+        // The retries belong to the listener session of the key press that started them: a listener that fails to start
+        // ends the session, and once it runs again nothing is sent until a new key press (or a due idle check).
+        var s = new List<HidReplayStep>();
+        AsleepAt340(s);
+        WakeUnanswered(s);          // 4005 s, ends 4008 s
+        Idle(s);                    // 4011 s: listener down
+        Idle(s);                    // 4012 s: listener back: nothing sent
+        using var rig = new Rig(s);
+        await SleepAt340(rig);
+        rig.At(4001); rig.Type();
+        await rig.PollAt(4005);
+        rig.L.Starts = false;
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(4011)));
+        rig.L.Starts = true;
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(4012)));
+        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("cmd", StringComparison.Ordinal) || line.Contains("woken", StringComparison.Ordinal));
         rig.T.Complete();
     }
 

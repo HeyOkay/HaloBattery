@@ -85,16 +85,33 @@ public sealed class LofreeHyzenActivityTests
         Assert.Equal(0, activity.Disposals);
     }
 
+    // #943 test build 5: an unanswered question a key press started is first asked again by itself 3, 5 and 7 s after each
+    // unanswered one (the wake retries); only after those does the 30 s rule below apply. These two tests pinned the 30 s
+    // rule right after the first unanswered question, which is what left one key press without a number; they now run
+    // through the three retries first. Each unanswered question here is the receiver's "keyboard offline" (0.3 s).
+    private static void Offline(List<HidReplayStep> s) { Poll(s); s.Add(Open(Vendor)); Transaction(s, 0xaa, 0); s.Add(Close()); LofreeRemainingEnums(s); }
+    private static async Task UnansweredWakeRetries(KeyboardTransactionsTransport t, LofreeProvider p)
+    {
+        foreach (long gap in new long[] { 3_000, 5_000, 7_000 })
+        {
+            t.Clock.Milliseconds += gap;
+            Assert.Null(Assert.Single(await p.PollAsync()).Level);
+        }
+        Assert.Contains("  woken by a key press: no answer after 3 more tries, back to waiting for typing", p.Diagnostics);
+    }
+
     [Fact]
     public async Task AWakeDuringTheRetryWaitIsKeptForTheNextQuestion()
     {
         var s = new List<HidReplayStep>();
-        Poll(s); s.Add(Open(Vendor)); Transaction(s, 0xaa, 0); s.Add(Close()); LofreeRemainingEnums(s);   // woke, but no answer
+        Offline(s);                                                                                    // woke, but no answer
+        Offline(s); Offline(s); Offline(s);                                                            // the three wake retries
         Poll(s); LofreeRemainingEnums(s);                                                              // 10 s later: retry wait
         Poll(s); Ask(s, 88); LofreeRemainingEnums(s);                                                  // 31 s: asked on the kept wake
         var activity = new MchoseFakeActivity { IsActive = false }; var (t, p) = Rig(s, activity);
         activity.Signal();
         Assert.Null(Assert.Single(await p.PollAsync()).Level);
+        await UnansweredWakeRetries(t, p);
         activity.Signal();
         t.Clock.Milliseconds += 10_000;
         Assert.Null(Assert.Single(await p.PollAsync()).Level);
@@ -104,15 +121,18 @@ public sealed class LofreeHyzenActivityTests
     }
 
     [Fact]
-    public async Task AnUnansweredQuestionIsRetriedOnlyAfterThirtySeconds()
+    public async Task AnUnansweredQuestionIsAskedAgainByTheWakeRetriesThenOnlyAfterThirtySeconds()
     {
         var s = new List<HidReplayStep>();
-        Poll(s); s.Add(Open(Vendor)); Transaction(s, 0xaa, 0); s.Add(Close()); LofreeRemainingEnums(s);   // keyboard says offline
+        Offline(s);                                                                                    // keyboard says offline
+        Offline(s); Offline(s); Offline(s);                                                            // the three wake retries
         Poll(s); LofreeRemainingEnums(s);                                                              // 10 s later: not asked
         Poll(s); Ask(s, 55); LofreeRemainingEnums(s);                                                  // 31 s later: asked
         var activity = new MchoseFakeActivity(); var (t, p) = Rig(s, activity);
         var offline = Assert.Single(await p.PollAsync());
         Assert.Equal(((int?)null, false, false), (offline.Level, offline.Online, offline.PollingPaused));
+        Assert.Equal(3d, p.RefreshInterval);
+        await UnansweredWakeRetries(t, p);
         Assert.Empty(activity.Held);
         t.Clock.Milliseconds += 10_000;
         Assert.Null(Assert.Single(await p.PollAsync()).Level);
