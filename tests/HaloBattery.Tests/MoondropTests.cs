@@ -62,9 +62,14 @@ public sealed class MoondropTests
     {var a=Moon();var c=Moon("cable-no-col");var s=new List<HidReplayStep>{Enum(0x35d8,a)};MoonRead(s,a,MoonBattery(75));s.Add(Enum(0x35d8,c));var t=new VendorMouseQueryTransport(s);t.Caps.Set(a,input:64,output:64);t.Caps.Set(c,input:0,output:0);var p=new MoondropProvider(t,t.Clock,t.Caps);Assert.Equal(75,Assert.Single(await p.PollAsync()).Level);var r=Assert.Single(await p.PollAsync());Assert.Null(r.Level);Assert.True(r.Charging);t.Complete();}
 
     [Theory]
-    [InlineData(0)] [InlineData(1)] [InlineData(2)]
+    [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)]
     public async Task ForeignPidInterfaceAndPageNeverOpenOrInspectCaps(int kind)
-    {var a=Moon();a=kind switch{0=>a with{ProductId=0x0134},1=>a with{InterfaceNumber=2},_=>a with{UsagePage=1}};var t=new VendorMouseQueryTransport([Enum(0x35d8,a)]);Assert.Empty(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());Assert.Empty(t.Caps.Calls);t.Complete();}
+    {var a=Moon();a=kind switch{0=>a with{ProductId=0x0134},1=>a with{InterfaceNumber=2},2=>a with{UsagePage=1},_=>a with{InterfaceNumber=5}};var t=new VendorMouseQueryTransport([Enum(0x35d8,a)]);Assert.Empty(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());Assert.Empty(t.Caps.Calls);t.Complete();}
+
+    [Theory]
+    [InlineData(3)] [InlineData(4)]
+    public async Task ConsumerCollectionIsReadOnInterface3Or4(int iface)
+    {var a=Moon(iface:iface);var s=new List<HidReplayStep>{Enum(0x35d8,a)};MoonRead(s,a,MoonBattery());var t=new VendorMouseQueryTransport(s);t.Caps.Set(a,input:64,output:64);var r=Assert.Single(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());Assert.Equal(50,r.Level);Assert.Equal("2.4 GHz receiver",r.Via);t.Complete();}
 
     [Theory]
     [InlineData(false)] [InlineData(true)]
