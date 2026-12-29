@@ -166,18 +166,49 @@ internal readonly record struct WidgetTaskbar(nint Shell, int Right, int Top, in
         return new ReadOnlySpan<char>(buffer, length) is "Progman" or "WorkerW";
     }
 
+    // The Windows 11 taskbar draws everything in this XAML surface. Without
+    // it, Explorer runs the classic (Windows 10 style) taskbar, as StartAllBack
+    // and ExplorerPatcher restore it.
+    internal const string ContentBridge = "Windows.UI.Composition.DesktopWindowContentBridge";
+    // #962: the classic taskbar's task band, which holds the task buttons and
+    // spans from the Start button up to the notification area.
+    internal const string TaskBand = "ReBarWindow32";
+
     // Explorer can place its XAML surface over existing child windows on
     // activation. Leave other independent taskbar widgets above our slot.
     internal void StackChild(nint window)
     {
-        nint content = FindWindowExW(Shell, 0, "Windows.UI.Composition.DesktopWindowContentBridge", null);
-        if (content == 0) return;
+        nint content = FindWindowExW(Shell, 0, ContentBridge, null);
+        // #962: on a classic taskbar the task band sits where the widget
+        // draws, and while it is above the widget it hides the rings. The
+        // band is only looked up and read, never moved or reordered.
+        nint band = content == 0 ? FindWindowExW(Shell, 0, TaskBand, null) : 0;
         // While Quick Settings is open, GetWindow(GW_HWNDPREV) can return
         // NULL for every sibling. Walking from the taskbar's first child
         // still gives the actual order without fighting other widgets.
-        EnsureAboveContent(Shell, window, content,
+        StackAmongChildren(Shell, window, content, band,
+            band != 0 && IsWindowVisible(band) ? Bounds(band) : null, band != 0 ? Bounds(window) : default,
             static (shell, after) => FindWindowExW(shell, after, null, null), PlaceChild);
     }
+
+    // #962: the sibling the widget child stays directly above. On the Windows
+    // 11 taskbar that is Explorer's XAML surface, exactly as before. On a
+    // classic taskbar (no XAML surface) it is the task band, but only while
+    // the band is visible and overlaps the widget, so a band that ends left of
+    // the widget never changes our place. Anything else Explorer or other
+    // programs put above that sibling keeps its place above us.
+    internal static void StackAmongChildren(nint shell, nint window, nint content, nint band, RECT? bandBounds,
+        RECT widget, Func<nint, nint, nint> next, Action<nint, nint> place)
+    {
+        nint anchor = content != 0 ? content
+            : band != 0 && bandBounds is { } covered && Overlaps(covered, widget) ? band : 0;
+        if (anchor == 0) return;
+        EnsureAboveContent(shell, window, anchor, next, place);
+    }
+
+    internal static bool Overlaps(RECT a, RECT b) =>
+        a.Width > 0 && a.Height > 0 && b.Width > 0 && b.Height > 0 &&
+        a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom;
 
     private static void PlaceChild(nint window, nint after) =>
         SetWindowPos(window, after, 0, 0, 0, 0, 0x0013); // NOMOVE | NOSIZE | NOACTIVATE
