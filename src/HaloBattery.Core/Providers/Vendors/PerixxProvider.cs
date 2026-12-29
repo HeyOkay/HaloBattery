@@ -21,8 +21,23 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// dispose; a read or open error closes it and it is reopened after a growing pause (5 s up to 60 s).</para>
 /// <para>The last report is the current level for as long as the receiver stays plugged in (the keyboard only
 /// reports changes). The last level is also kept in <see cref="SavedFileName"/> in Halo's data folder (level and
-/// UTC time only), written when it changes and read once per start, so a restart shows it greyed until the
-/// keyboard reports again. Unverified on hardware in Halo.</para></summary>
+/// UTC time only), written when it changes and read once per start. After a restart it is shown as a held
+/// reading (<c>Online=true, PollingPaused=true</c>: drawn like a live one, never a new reading, so no history
+/// sample and no alert) until the keyboard reports again. Test build 4 returned it as a plain offline row, which
+/// Halo treats as a disconnected device: the taskbar widget's One Ring mode (WidgetLayout.Order, the default
+/// display) never draws such a row and "Hide disconnected devices" drops it, so the #866 reporter saw no icon at
+/// all after a restart. A held reading of a receiver that is plugged in is how the Lofree Hyzen's waiting level
+/// is shown too.</para>
+/// <para>Charging on the keyboard's own USB cable (the #866 reporter's capture, issue comment 8187175924): with
+/// the cable from the PC the keyboard is its own USB device 04F2:2218 and the receiver sends nothing; when the
+/// cable is unplugged the receiver sends 07 &lt;level&gt; four times. While a Perixx 2218 device is listed next to
+/// the receiver, the receiver's row shows charging (one key, one icon: the observed handoff), and Perixx Console's
+/// battery request 00 0A 89 93 (report id 0, 65 bytes, the same frame test builds 1-3 sent) goes to the cable's
+/// interface 2 FF05 collection at most once per <see cref="CableQueryInterval"/>; an answer 09 89 .. with byte 6
+/// &lt;= 100 is the level, shown and saved like a push. Byte 5 (always c0 in the capture) is not read. Nothing is
+/// ever written to the receiver. A charger that isn't the PC gives no signal at all, so that charging isn't
+/// shown (Halo does not guess it from a rising level). The receiver's live level is confirmed on hardware (test build 4);
+/// the held level after a restart and everything on the cable are not yet.</para></summary>
 public sealed class PerixxProvider : IBackgroundDeviceProvider, IDisposable
 {
     public const ushort VendorId = 0x04f2, ReceiverId = 0x2219, PushPage = 0xff01, PushUsage = 0x0001;
@@ -30,6 +45,15 @@ public sealed class PerixxProvider : IBackgroundDeviceProvider, IDisposable
     public const byte LevelReport = 0x07;
     public const string Key = "perixx:2219", DeviceName = "Perixx PERIBOARD keyboard", ReceiverVia = "2.4 GHz receiver";
     public const string SavedFileName = "perixx-last-level.json";
+    /// <summary>The keyboard itself on its USB cable from the PC, and the collection Perixx Console asks.</summary>
+    public const ushort CableId = 0x2218, CablePage = 0xff05;
+    public const int CableInterface = 2;
+    public const string CableVia = "USB cable";
+    /// <summary>How often the cable is asked while it stays plugged in; the first ask comes as soon as it is seen.</summary>
+    public static readonly TimeSpan CableQueryInterval = TimeSpan.FromSeconds(60);
+    /// <summary>Reads after the request: 10 x 100 ms, about one second.</summary>
+    public const int CableReads = 10, CableReadTimeoutMilliseconds = 100;
+    private const int CableNoteLines = 6, CableCollectionLines = 16;
     /// <summary>How many distinct ignored frames (first 8 bytes) go to Diagnostics per run.</summary>
     public const int IgnoredFrameNotes = 4;
     private const int EventLines = 40;
@@ -53,12 +77,16 @@ public sealed class PerixxProvider : IBackgroundDeviceProvider, IDisposable
     private int failures;
     private double retryAt;
     private long takenReports;
+    private bool cablePresent;
+    private double cableAskedAt = double.NegativeInfinity;
+    private long cableEpoch, cableExchanges, cableAnswers;
+    private readonly List<string> cableNotes = [];
     // Guarded by notesGate: written by the listener thread.
     private int? heardLevel;
     private long heardReports;
 
     public string Name => "perixx";
-    public IReadOnlyList<string> Diagnostics { get { lock (notesGate) return [.. events, .. state]; } }
+    public IReadOnlyList<string> Diagnostics { get { lock (notesGate) return [.. events, .. cableNotes, .. state]; } }
     public TimeSpan BackgroundStallTimeout => TimeSpan.FromMinutes(3);
     public bool ForgetsReadings => true;
     /// <summary>Where the last level is kept; null when it is kept in memory only.</summary>
@@ -83,6 +111,39 @@ public sealed class PerixxProvider : IBackgroundDeviceProvider, IDisposable
         d.VendorId == VendorId && d.ProductId == ReceiverId && d.InterfaceNumber == PushInterface
         && d.UsagePage == PushPage && d.Usage == PushUsage
         && (d.Product ?? "").Contains("Perixx", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The keyboard on its USB cable: 04F2:2218 whose product string, when it has one, names Perixx or the
+    /// PB-835 (the keyboard's own Bluetooth id 04F2:2217 calls itself "PB-835"). Chicony makes keyboards for other
+    /// brands too, so a 2218 device that names something else is not this keyboard.</summary>
+    public static bool IsCableDevice(HidDeviceInfo d) =>
+        d.VendorId == VendorId && d.ProductId == CableId
+        && (string.IsNullOrWhiteSpace(d.Product) || d.Product.Contains("Perixx", StringComparison.OrdinalIgnoreCase)
+            || d.Product.Contains("PB-835", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The cable's collection that gets the battery request: interface 2 (where the reporter's capture saw
+    /// it answered) on vendor page FF05 (the page Perixx Console matches for this keyboard).</summary>
+    public static bool IsCableQueryCollection(HidDeviceInfo d) =>
+        IsCableDevice(d) && d.InterfaceNumber == CableInterface && d.UsagePage == CablePage;
+
+    /// <summary>Perixx Console's battery request as test builds 1-3 sent it: report id 0, then 0A 89 93 (byte 2 =
+    /// byte 0 + byte 1), zero-padded to 65 bytes.</summary>
+    public static byte[] CableRequest()
+    {
+        var packet = new byte[65];
+        packet[1] = 0x0A; packet[2] = 0x89; packet[3] = 0x93;
+        return packet;
+    }
+
+    /// <summary>The cable's answer 09 89 .. with the level in byte 6, 0-100 (bytes counted without the report id, as
+    /// in the reporter's capture: 09 89 00 00 3f c0 3f = 63 %). A leading report id 00 is skipped. Byte 5 is not
+    /// read: it was c0 in every captured answer and its meaning is unknown.</summary>
+    public static int? ParseCableLevel(ReadOnlySpan<byte> report)
+    {
+        if (report.Length >= 2 && report[0] == 0x00 && report[1] == 0x09) report = report[1..];
+        if (report.Length < 7 || report[0] != 0x09 || report[1] != 0x89) return null;
+        int level = report[6];
+        return level <= 100 ? level : null;
+    }
 
     /// <summary>Report 07 with at least one data byte: the level, 0-100. Anything else is not a reading.</summary>
     public static int? ParseLevel(ReadOnlySpan<byte> report)
@@ -110,7 +171,8 @@ public sealed class PerixxProvider : IBackgroundDeviceProvider, IDisposable
                 linked.Token.ThrowIfCancellationRequested();
                 var values = Refresh();
                 linked.Token.ThrowIfCancellationRequested();
-                publish(new(values, values.Where(d => d.Online && d.Level is not null).Select(d => d.Key).ToHashSet(StringComparer.Ordinal)));
+                // A held (saved) level is drawn like a live one but is never a new reading.
+                publish(new(values, values.Where(d => d.Online && !d.PollingPaused && d.Level is not null).Select(d => d.Key).ToHashSet(StringComparer.Ordinal)));
                 await wake.WaitAsync(NextWait(), linked.Token).ConfigureAwait(false);
             }
         }
@@ -126,10 +188,10 @@ public sealed class PerixxProvider : IBackgroundDeviceProvider, IDisposable
     public void RequestBackgroundRefresh() => Wake();
 
     /// <summary>Turned off or going to sleep: closes the handle (its thread does the closing, so no I/O here) and
-    /// forgets the level heard in this session. The saved level stays, on disk and for the next greyed row.</summary>
+    /// forgets the level heard in this session. The saved level stays, on disk and for the next held row.</summary>
     public void ForgetReadings()
     {
-        lock (sync) { Detach("the reader was turned off or the PC is going to sleep"); live = null; failures = 0; retryAt = 0; }
+        lock (sync) { Detach("the reader was turned off or the PC is going to sleep"); live = null; failures = 0; retryAt = 0; CableGone(null); }
     }
 
     public void Dispose()
@@ -154,41 +216,149 @@ public sealed class PerixxProvider : IBackgroundDeviceProvider, IDisposable
 
     private IReadOnlyList<DeviceStatus> Refresh()
     {
+        HidDeviceInfo? ask;
+        long epoch;
+        lock (sync)
+        {
+            var rows = Survey(out ask);
+            if (ask is null) return rows;
+            // Asked outside the lock (about a second of reads); turning the reader off meanwhile is not held up.
+            cableAskedAt = monotonic(); cableExchanges++; epoch = cableEpoch;
+        }
+        var (level, line) = AskCable(ask);
         lock (sync)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            lock (notesGate) state.Clear();
-            LoadOnce();
-            IReadOnlyList<HidDeviceInfo> infos;
-            try { infos = transport.Enumerate(VendorId); }
-            catch (Exception error) when (error is not OperationCanceledException)
+            CableNote(line);
+            // A reply that comes back after the cable went, or after the reader was turned off, is dropped.
+            if (level is int value && epoch == cableEpoch && cablePresent)
             {
-                State("enumerate: " + error.Message);
-                return present ? Rows() : [];
+                cableAnswers++; live = value;
+                SaveIfChanged(value);
             }
-            var candidate = infos.FirstOrDefault(IsPushCollection);
-            if (candidate is null)
-            {
-                if (infos.Any(d => d.ProductId == ReceiverId))
-                    State("receiver 04F2:2219 found, but no Perixx interface 1 FF01:0001 collection; nothing opened");
-                Detach("receiver unplugged");
-                present = false; live = null; failures = 0; retryAt = 0;
-                return [];
-            }
-            present = true;
-            if (listener is { } current && !current.Path.AsSpan().SequenceEqual(candidate.Path))
-            {
-                Detach("the receiver moved to another port"); live = null;
-            }
-            TakeHeard();
-            if (listener is { Running: false })
-            {
-                listener = null; failures++; retryAt = monotonic() + Backoff(failures);
-                Event($"listener stopped; reopening in {Backoff(failures):0} s");
-            }
-            else if (listener is not null) failures = 0;
-            if (listener is null && monotonic() >= retryAt) Open(candidate);
             return Rows();
+        }
+    }
+
+    // Under sync: enumerate, keep the listener, follow the cable; ask = the cable collection to ask now, if any.
+    private IReadOnlyList<DeviceStatus> Survey(out HidDeviceInfo? ask)
+    {
+        ask = null;
+        ObjectDisposedException.ThrowIf(disposed, this);
+        lock (notesGate) state.Clear();
+        LoadOnce();
+        IReadOnlyList<HidDeviceInfo> infos;
+        try { infos = transport.Enumerate(VendorId); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            State("enumerate: " + error.Message);
+            return present ? Rows() : [];
+        }
+        var cable = Cable(infos);
+        var candidate = infos.FirstOrDefault(IsPushCollection);
+        if (candidate is null)
+        {
+            if (infos.Any(d => d.ProductId == ReceiverId))
+                State("receiver 04F2:2219 found, but no Perixx interface 1 FF01:0001 collection; nothing opened");
+            if (cable.Present) State("cable 04F2:2218 is plugged in but no Perixx receiver is: nothing shown, nothing sent");
+            Detach("receiver unplugged");
+            present = false; live = null; failures = 0; retryAt = 0; CableGone(null);
+            return [];
+        }
+        present = true;
+        if (listener is { } current && !current.Path.AsSpan().SequenceEqual(candidate.Path))
+        {
+            Detach("the receiver moved to another port"); live = null;
+        }
+        TakeHeard();
+        if (listener is { Running: false })
+        {
+            listener = null; failures++; retryAt = monotonic() + Backoff(failures);
+            Event($"listener stopped; reopening in {Backoff(failures):0} s");
+        }
+        else if (listener is not null) failures = 0;
+        if (listener is null && monotonic() >= retryAt) Open(candidate);
+        if (!cable.Present) CableGone("cable 04F2:2218 unplugged: charging off");
+        else
+        {
+            if (!cablePresent) Event("cable 04F2:2218 plugged in: showing charging");
+            cablePresent = true;
+            if (cable.Query is null) State("cable 04F2:2218 has no interface 2 FF05 collection: charging shown, level not asked");
+            else if (monotonic() - cableAskedAt >= CableQueryInterval.TotalSeconds) ask = cable.Query;
+        }
+        return Rows();
+    }
+
+    // Lists every 2218 collection in Diagnostics (its HID layout isn't known yet) and picks the one to ask.
+    private (bool Present, HidDeviceInfo? Query) Cable(IReadOnlyList<HidDeviceInfo> infos)
+    {
+        bool found = false;
+        HidDeviceInfo? query = null;
+        int listed = 0;
+        foreach (var d in infos)
+        {
+            if (d.ProductId != CableId) continue;
+            bool ours = IsCableDevice(d);
+            if (listed++ < CableCollectionLines)
+                State($"cable 04F2:2218 collection: interface {d.InterfaceNumber} {d.UsagePage:X4}:{d.Usage:X4} '{d.Product}'{(ours ? "" : " (not a Perixx product string: ignored)")}");
+            if (!ours) continue;
+            found = true;
+            if (query is null && IsCableQueryCollection(d)) query = d;
+        }
+        return (found, query);
+    }
+
+    // The cable went (or the reader is off): charging ends at once and the next cable is asked as soon as it is seen.
+    private void CableGone(string? note)
+    {
+        if (cablePresent && note is not null) Event(note);
+        cablePresent = false; cableAskedAt = double.NegativeInfinity; cableEpoch++;
+    }
+
+    // Outside sync. Opens the cable collection, sends the request once, reads about a second, closes it.
+    private (int? Level, string Line) AskCable(HidDeviceInfo info)
+    {
+        string where = $"cable 04F2:2218 interface {info.InterfaceNumber} {info.UsagePage:X4}:{info.Usage:X4}";
+        IHidDevice device;
+        try { device = transport.OpenPath(info.Path); }
+        catch (Exception error) when (error is not OperationCanceledException) { return (null, $"{where}: open: {error.Message}"); }
+        try
+        {
+            try
+            {
+                if (device.GetReportLengths() is { } lengths) where += $" (input {lengths.Input}, output {lengths.Output}, feature {lengths.Feature} bytes)";
+            }
+            catch (Exception error) when (error is not OperationCanceledException) { }
+            var request = CableRequest();
+            int written;
+            try { written = device.Write(request); }
+            catch (Exception error) when (error is not OperationCanceledException) { return (null, $"{where}: send 00 0a 89 93: {error.Message}"); }
+            string sent = $"{where}: sent 00 0a 89 93 ({request.Length} bytes) -> {written}";
+            string? other = null;
+            for (int read = 0; read < CableReads; read++)
+            {
+                byte[] data;
+                try { data = device.Read(64, CableReadTimeoutMilliseconds); }
+                catch (Exception error) when (error is not OperationCanceledException) { return (null, $"{sent}; read: {error.Message}"); }
+                if (data.Length == 0) continue;
+                if (ParseCableLevel(data) is int level) return (level, $"{sent}; reply {Hex(data, 8)} -> {level}%");
+                other ??= Hex(data, 8);
+            }
+            return (null, $"{sent}; no 09 89 reply with a level 0-100 within {CableReads * CableReadTimeoutMilliseconds / 1000.0:0.#} s"
+                + (other is null ? "" : $" (other report: {other})"));
+        }
+        finally
+        {
+            try { device.Dispose(); } catch (Exception) { }
+        }
+    }
+
+    private void CableNote(string line)
+    {
+        lock (notesGate)
+        {
+            cableNotes.Add("[perixx] " + line);
+            if (cableNotes.Count > CableNoteLines) cableNotes.RemoveAt(0);
         }
     }
 
@@ -274,22 +444,26 @@ public sealed class PerixxProvider : IBackgroundDeviceProvider, IDisposable
 
     private IReadOnlyList<DeviceStatus> Rows()
     {
+        if (cableExchanges > 0) State($"cable 04F2:2218: {cableExchanges} request(s), {cableAnswers} answered with a level");
+        string charging = cablePresent ? ", charging on its USB cable" : "";
         if (live is int level)
         {
-            State($"showing {level}% (reported by the keyboard since Halo started)");
-            return [Status(level, true)];
+            State($"showing {level}%{charging} (reported by the keyboard since Halo started)");
+            return [Status(level, held: false)];
         }
         if (saved is { } kept)
         {
-            State($"no report yet; showing the saved {kept.Level}% greyed until the keyboard reports (switch it off and on)");
-            return [Status(kept.Level, false)];
+            State($"no report yet; showing the saved {kept.Level}%{charging} as held (not a new reading) until the keyboard reports (switch it off and on)");
+            return [Status(kept.Level, held: true)];
         }
-        State("no report yet and no saved level: no icon until the keyboard reports (switch it off and on)");
+        State($"no report yet and no saved level{(cablePresent ? " (cable plugged in, no level from it yet)" : "")}: no icon until the keyboard reports (switch it off and on)");
         return [];
     }
 
-    private DeviceStatus Status(int level, bool online) =>
-        new(Key, DeviceName, level, false, online, Name, Kind: "keyboard", Via: ReceiverVia, ChargingKnown: false);
+    // held: the saved level from an earlier run, drawn like a live one (PollingPaused) but never a new reading.
+    private DeviceStatus Status(int level, bool held) =>
+        new(Key, DeviceName, level, cablePresent, true, Name, Kind: "keyboard", Via: cablePresent ? CableVia : ReceiverVia,
+            ChargingKnown: cablePresent, PollingPaused: held);
 
     private void Event(string line)
     {

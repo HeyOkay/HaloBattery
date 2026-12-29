@@ -1,9 +1,12 @@
 using System.Collections.Concurrent;
+using System.Text.Json.Nodes;
 using HaloBattery.Core.Abstractions;
 using HaloBattery.Core.Providers;
 using HaloBattery.Core.Providers.Vendors;
 using HaloBattery.Core.Scheduling;
 using HaloBattery.Core.Transport;
+using HaloBattery.Host.Surfaces;
+using HaloBattery.Tray.Shell;
 
 namespace HaloBattery.Tests;
 
@@ -13,10 +16,16 @@ namespace HaloBattery.Tests;
 // (issue comment 8095078927): 07 37 (55 %) four times within ~20 ms after switching the keyboard on, later 07 36
 // (54 %) once, on interface 1 FF01:0001. The reader only listens; these tests drive a real background read thread
 // through a fake device whose reads block until a report is pushed or the read times out.
+// Test build 5: the build 4 reporter's result (comment 8187175924: no icon after a restart although the saved level
+// was loaded) and their capture on the keyboard's own USB cable 04F2:2218: interface 2 answers 0A 89 93 with
+// 09 89 00 00 3f c0 3f 00 .. (63 %, report id 0 omitted), the receiver is silent while the cable is in and sends
+// 07 3f four times when it is unplugged. The cable's HID list isn't known yet; CableLayout() is an assumed one with
+// near-miss collections (another interface, another page) listed before the interface 2 FF05 collection.
 public sealed class Device866PerixxTests : IDisposable
 {
     private const ushort Chicony = 0x04F2, Receiver = 0x2219, Bluetooth = 0x2217, Cable = 0x2218;
     private const string Push = "2219-if1-ff01-0001";
+    private const string CableQuery = "2218-if2-ff05-0001";
     private const double Start = 1798365600;   // 2026-12-27T10:00:00Z
     private readonly string folder = Path.Combine(Path.GetTempPath(), "halo-866-" + Guid.NewGuid().ToString("N"));
     private readonly ReceiverClock clock = new() { Now = Start };
@@ -49,6 +58,26 @@ public sealed class Device866PerixxTests : IDisposable
         Entry("2219-if2-ff05-0001", Receiver, 0xFF05, 0x0001, 2),
     ];
 
+    private static HidDeviceInfo[] CableLayout(string? product = "Perixx PB-835") =>
+    [
+        Entry("2218-if0-0001-0006", Cable, 0x0001, 0x0006, 0, product),
+        Entry("2218-if1-ff05-0001", Cable, 0xFF05, 0x0001, 1, product),   // near miss: another interface
+        Entry("2218-if2-ff00-0001", Cable, 0xFF00, 0x0001, 2, product),   // near miss: another page
+        Entry(CableQuery, Cable, 0xFF05, 0x0001, 2, product),
+    ];
+
+    private static HidDeviceInfo[] WithCable(string? product = "Perixx PB-835") => [.. ReporterLayout(), .. CableLayout(product)];
+
+    /// <summary>The cable's answer as the reporter captured it (09 89 00 00 3f c0 3f 00 ..), with byte 6 = level and
+    /// byte 4 kept at 3f, so a parser reading the wrong byte shows up.</summary>
+    private static byte[] CableReply(int level, bool reportId = false, byte first = 0x09, byte command = 0x89)
+    {
+        var r = new byte[64]; r[0] = first; r[1] = command; r[4] = 0x3f; r[5] = 0xc0; r[6] = (byte)level;
+        return reportId ? [0x00, .. r] : r;
+    }
+
+    private static readonly byte[] Request = [0x00, 0x0A, 0x89, 0x93, .. new byte[61]];
+
     private PerixxProvider Create(LiveTransport hid, bool persist = true, TimeSpan? watchInterval = null)
     {
         var provider = new PerixxProvider(hid, clock, persist ? folder : null, () => mono, watchInterval);
@@ -75,6 +104,11 @@ public sealed class Device866PerixxTests : IDisposable
         (s.Key, s.Name, s.Level, s.Online, s.ChargingKnown, s.Kind, s.Via, s.Approx);
 
     private static (int? Level, bool Online) Live(DeviceStatus s) => (s.Level, s.Online);
+
+    private static (int? Level, bool Online, bool Paused) Held(DeviceStatus s) => (s.Level, s.Online, s.PollingPaused);
+
+    private static (int? Level, bool Charging, bool ChargingKnown, bool Online, bool Paused, string Via) Power(DeviceStatus s) =>
+        (s.Level, s.Charging, s.ChargingKnown, s.Online, s.PollingPaused, s.Via);
 
     // --- the report and the collection ---
 
@@ -257,20 +291,23 @@ public sealed class Device866PerixxTests : IDisposable
         Assert.False(File.Exists(Saved));
     }
 
+    // Test build 5 (#866 build 4 result): the saved level is a held reading (drawn like a live one, PollingPaused, never
+    // a new reading), no longer an offline row, which the taskbar widget's One Ring never draws.
     [Fact]
-    public async Task ASavedLevelIsShownGreyedUntilAPushMakesItLive()
+    public async Task ASavedLevelIsShownHeldUntilAPushMakesItLive()
     {
         File.WriteAllText(Saved, "{\"level\":48,\"utc\":\"2026-12-26T14:15:03Z\"}");
         var hid = new LiveTransport(ReporterLayout());
         var provider = Create(hid);
-        var greyed = Assert.Single(await provider.PollAsync());
-        Assert.Equal(("perixx:2219", "Perixx PERIBOARD keyboard", (int?)48, false, false, "keyboard", "2.4 GHz receiver", ""), Shape(greyed));
+        var held = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("perixx:2219", "Perixx PERIBOARD keyboard", (int?)48, true, false, "keyboard", "2.4 GHz receiver", ""), Shape(held));
+        Assert.True(held.PollingPaused);
+        Assert.False(held.Charging);
         Assert.Contains("[perixx] saved level 48% from 2026-12-26T14:15:03Z", provider.Diagnostics);
-        Assert.Contains("[perixx] no report yet; showing the saved 48% greyed until the keyboard reports (switch it off and on)", provider.Diagnostics);
+        Assert.Contains("[perixx] no report yet; showing the saved 48% as held (not a new reading) until the keyboard reports (switch it off and on)", provider.Diagnostics);
 
         await PushAndWait(provider, hid.Handle(Push), [0x07, 0x37], "[perixx] push 07 37 -> 55%");
-        var live = Assert.Single(await provider.PollAsync());
-        Assert.Equal(((int?)55, true), (live.Level, live.Online));
+        Assert.Equal(((int?)55, true, false), Held(Assert.Single(await provider.PollAsync())));
     }
 
     [Fact]
@@ -313,7 +350,7 @@ public sealed class Device866PerixxTests : IDisposable
     }
 
     [Fact]
-    public async Task ARestartShowsTheLastLevelGreyedFromTheSameFolder()
+    public async Task ARestartShowsTheLastLevelHeldFromTheSameFolder()
     {
         var hid = new LiveTransport(ReporterLayout());
         var first = Create(hid);
@@ -325,8 +362,9 @@ public sealed class Device866PerixxTests : IDisposable
         clock.Now += 3600;
         var restarted = new LiveTransport(ReporterLayout());
         var second = Create(restarted);
-        var greyed = Assert.Single(await second.PollAsync());
-        Assert.Equal(("perixx:2219", "Perixx PERIBOARD keyboard", (int?)54, false, false, "keyboard", "2.4 GHz receiver", ""), Shape(greyed));
+        var held = Assert.Single(await second.PollAsync());
+        Assert.Equal(("perixx:2219", "Perixx PERIBOARD keyboard", (int?)54, true, false, "keyboard", "2.4 GHz receiver", ""), Shape(held));
+        Assert.True(held.PollingPaused);
         Assert.Contains("[perixx] saved level 54% from 2026-12-27T10:00:00Z", second.Diagnostics);
     }
 
@@ -419,8 +457,7 @@ public sealed class Device866PerixxTests : IDisposable
         Assert.Equal("{\"level\":55,\"utc\":\"2026-12-27T10:00:00Z\"}", File.ReadAllText(Saved));
 
         hid.SetDevices(ReporterLayout());
-        var back = Assert.Single(await provider.PollAsync());
-        Assert.Equal(((int?)55, false), (back.Level, back.Online));
+        Assert.Equal(((int?)55, true, true), Held(Assert.Single(await provider.PollAsync())));
         Assert.Equal(new[] { Push, Push }, hid.Opened.ToArray());
         Assert.Contains("[perixx] listening again on interface 1 FF01:0001 (read only, nothing is sent)", provider.Diagnostics);
         var second = hid.Handle(Push);
@@ -493,9 +530,8 @@ public sealed class Device866PerixxTests : IDisposable
         await Until(() => device.Closed);
         Assert.True(device.Closed);
         Assert.Contains("[perixx] listener closed (the reader was turned off or the PC is going to sleep)", provider.Diagnostics);
-        // Back on: the saved level, greyed, until the keyboard reports again.
-        var greyed = Assert.Single(await provider.PollAsync());
-        Assert.Equal(((int?)55, false), (greyed.Level, greyed.Online));
+        // Back on: the saved level, held (not a new reading), until the keyboard reports again.
+        Assert.Equal(((int?)55, true, true), Held(Assert.Single(await provider.PollAsync())));
         Assert.Equal(2, hid.Opened.Count);
     }
 
@@ -552,6 +588,284 @@ public sealed class Device866PerixxTests : IDisposable
         Assert.True(device.Closed);
     }
 
+    // --- after a restart, through the coordinator, the tray and the taskbar widget (test build 5) ---
+
+    [Fact]
+    public async Task AfterARestartTheSavedLevelReachesTheTrayAndTheWidgetsOneRingUntilTheKeyboardReports()
+    {
+        // #866 build 4 (comment 8187175924): saved file present, receiver plugged in, keyboard on but silent. Build 4
+        // returned the saved level as an offline row (Online=false): the real PollingCoordinator kept it, but the
+        // taskbar widget's One Ring (WidgetLayout.Order, the default display) leaves every such row out, and "Hide
+        // disconnected devices" drops it from the tray too, so no icon appeared until a push. Through the same path the
+        // tray takes: coordinator snapshot -> with_power_state -> TrayApplication.DrawnRows / IsNewSample and the
+        // widget's WidgetLayout.Order next to a live mouse at 50 %, as in the reporter's Diagnostics.
+        File.WriteAllText(Saved, "{\"level\":63,\"utc\":\"2026-12-29T11:27:18Z\"}");
+        var hid = new LiveTransport(ReporterLayout());
+        var provider = Create(hid, watchInterval: TimeSpan.FromMinutes(1));
+        using var polling = new PollingCoordinator([new PollRegistration(provider, TimeSpan.FromSeconds(15))]);
+        var snapshot = await polling.PollOnceAsync();
+        var row = Assert.Single(snapshot.Statuses, d => d.Key == "perixx:2219").WithPowerState();
+        Assert.Equal(((int?)63, false, false, true, true, "2.4 GHz receiver"), Power(row));
+        Assert.DoesNotContain("perixx:2219", snapshot.FreshKeys);
+        Assert.False(TrayApplication.IsNewSample(snapshot, row));
+
+        foreach (bool hide in new[] { false, true })
+        {
+            var preferences = new TrayPreferences(new JsonObject { ["hide_disconnected"] = hide });
+            Assert.Equal([row], TrayApplication.DrawnRows(preferences, new(), [row], placeholder: null));
+            Assert.False(TrayPreferences.Disconnected(row));
+            var icon = preferences.RenderOptions(row, 16, false, 0);
+            Assert.Equal(((int?)63, true), (icon.Level, icon.Online));
+        }
+        var mouse = new DeviceStatus("logitech:mouse", "MX Vertical", 50, Kind: "mouse");
+        Assert.Equal(["logitech:mouse", "perixx:2219"], WidgetLayout.Order([mouse, row], null).Select(d => d.Key));
+        Assert.Equal(["perixx:2219", "logitech:mouse"], WidgetLayout.Order([mouse, row], ["perixx:2219", "logitech:mouse"]).Select(d => d.Key));
+
+        // The keyboard reports: live, and a new reading.
+        await PushAndWait(provider, hid.Handle(Push), [0x07, 0x3e], "[perixx] push 07 3e -> 62%");
+        await Until(() => polling.Snapshot.FreshKeys.Contains("perixx:2219"));
+        var after = polling.Snapshot;
+        var live = Assert.Single(after.Statuses, d => d.Key == "perixx:2219");
+        Assert.Equal(((int?)62, true, false), Held(live));
+        Assert.True(TrayApplication.IsNewSample(after, live));
+    }
+
+    // --- the keyboard on its USB cable from the PC (04F2:2218) ---
+
+    [Fact]
+    public void TheCableRequestIsTheFrameTestBuilds1To3SentOnReportIdZero()
+    {
+        var packet = PerixxProvider.CableRequest();
+        Assert.Equal(65, packet.Length);
+        Assert.Equal(Request, packet);
+    }
+
+    [Fact]
+    public void TheCableReplyIs0989WithTheLevelInByte6CountedWithoutTheReportId()
+    {
+        Assert.Equal(63, PerixxProvider.ParseCableLevel([0x09, 0x89, 0x00, 0x00, 0x3f, 0xc0, 0x3f, 0x00]));
+        Assert.Equal(63, PerixxProvider.ParseCableLevel([0x00, 0x09, 0x89, 0x00, 0x00, 0x3f, 0xc0, 0x3f, 0x00]));
+        Assert.Equal(63, PerixxProvider.ParseCableLevel(CableReply(63)));
+        Assert.Equal(63, PerixxProvider.ParseCableLevel(CableReply(63, reportId: true)));
+        Assert.Equal(62, PerixxProvider.ParseCableLevel(CableReply(62)));
+        Assert.Equal(100, PerixxProvider.ParseCableLevel(CableReply(100)));
+        Assert.Equal(0, PerixxProvider.ParseCableLevel(CableReply(0)));
+        Assert.Null(PerixxProvider.ParseCableLevel(CableReply(101)));
+        Assert.Null(PerixxProvider.ParseCableLevel(CableReply(101, reportId: true)));
+        Assert.Null(PerixxProvider.ParseCableLevel(CableReply(0xff)));
+        Assert.Null(PerixxProvider.ParseCableLevel(CableReply(63, command: 0x86)));
+        Assert.Null(PerixxProvider.ParseCableLevel(CableReply(63, first: 0x0A)));
+        Assert.Null(PerixxProvider.ParseCableLevel(CableReply(63, reportId: true, first: 0x0A)));
+        Assert.Null(PerixxProvider.ParseCableLevel([0x09, 0x89, 0x00, 0x00, 0x3f, 0xc0]));
+        Assert.Null(PerixxProvider.ParseCableLevel([0x00, 0x09, 0x89, 0x00, 0x00, 0x3f, 0xc0]));
+        Assert.Null(PerixxProvider.ParseCableLevel([0x07, 0x3f]));
+        Assert.Null(PerixxProvider.ParseCableLevel([]));
+    }
+
+    [Fact]
+    public void OnlyAPerixxCablesInterface2Ff05CollectionIsAsked()
+    {
+        var right = Entry(CableQuery, Cable, 0xFF05, 0x0001, 2, "Perixx PB-835");
+        Assert.True(PerixxProvider.IsCableQueryCollection(right));
+        Assert.True(PerixxProvider.IsCableQueryCollection(right with { Product = "PERIXX PERIBOARD-835" }));
+        Assert.True(PerixxProvider.IsCableQueryCollection(right with { Product = "PB-835" }));
+        Assert.True(PerixxProvider.IsCableQueryCollection(right with { Product = null }));
+        Assert.True(PerixxProvider.IsCableQueryCollection(right with { Usage = 0x0002 }));
+        Assert.False(PerixxProvider.IsCableQueryCollection(right with { Product = "Chicony USB Keyboard" }));
+        Assert.False(PerixxProvider.IsCableQueryCollection(right with { ProductId = Receiver }));
+        Assert.False(PerixxProvider.IsCableQueryCollection(right with { VendorId = 0x1234 }));
+        Assert.False(PerixxProvider.IsCableQueryCollection(right with { InterfaceNumber = 1 }));
+        Assert.False(PerixxProvider.IsCableQueryCollection(right with { UsagePage = 0xFF00 }));
+        Assert.True(PerixxProvider.IsCableDevice(right with { InterfaceNumber = 0, UsagePage = 0x0001 }));
+        Assert.False(PerixxProvider.IsCableDevice(right with { Product = "Chicony USB Keyboard" }));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithTheCablePluggedInTheSameRowShowsChargingWithTheLevelReadOverTheCable(bool reportId)
+    {
+        var hid = new LiveTransport(ReporterLayout());
+        hid.Replies[CableQuery] = _ => [CableReply(63, reportId)];
+        var provider = Create(hid);
+        await provider.PollAsync();
+        await PushAndWait(provider, hid.Handle(Push), [0x07, 0x37], "[perixx] push 07 37 -> 55%");
+        Assert.Equal(((int?)55, false, false, true, false, "2.4 GHz receiver"), Power(Assert.Single(await provider.PollAsync())));
+
+        hid.SetDevices(WithCable());
+        var charging = Assert.Single(await provider.PollAsync());
+        Assert.Equal("perixx:2219", charging.Key);
+        Assert.Equal(((int?)63, true, true, true, false, "USB cable"), Power(charging));
+        Assert.Equal(new[] { Push, CableQuery }, hid.Opened.ToArray());
+        Assert.Equal(Request, Assert.Single(hid.Written(CableQuery)));
+        Assert.Equal("{\"level\":63,\"utc\":\"2026-12-27T10:00:00Z\"}", File.ReadAllText(Saved));
+        string reply = reportId ? "00 09 89 00 00 3f c0 3f" : "09 89 00 00 3f c0 3f 00";
+        Assert.Contains($"[perixx] cable 04F2:2218 interface 2 FF05:0001: sent 00 0a 89 93 (65 bytes) -> 65; reply {reply} -> 63%", provider.Diagnostics);
+        Assert.Contains("[perixx] cable 04F2:2218 plugged in: showing charging", provider.Diagnostics);
+        Assert.Contains("[perixx] cable 04F2:2218 collection: interface 2 FF05:0001 'Perixx PB-835'", provider.Diagnostics);
+        Assert.Contains("[perixx] cable 04F2:2218 collection: interface 0 0001:0006 'Perixx PB-835'", provider.Diagnostics);
+        Assert.Contains("[perixx] cable 04F2:2218: 1 request(s), 1 answered with a level", provider.Diagnostics);
+        Assert.True(hid.Handle(CableQuery).Closed);
+    }
+
+    [Fact]
+    public async Task ACharging100OnTheCableIsFull()
+    {
+        var hid = new LiveTransport(WithCable());
+        hid.Replies[CableQuery] = _ => [CableReply(100)];
+        var row = Assert.Single(await Create(hid).PollAsync()).WithPowerState();
+        Assert.Equal(((int?)100, true, true, true), (row.Level, row.Charging, row.ChargingKnown, row.Full));
+    }
+
+    [Theory]
+    [InlineData("level over 100", 0x09, 0x89, 0x65)]
+    [InlineData("level ff", 0x09, 0x89, 0xff)]
+    [InlineData("another command", 0x09, 0x86, 0x3f)]
+    [InlineData("another report", 0x0A, 0x89, 0x3f)]
+    public async Task ACableReplyThatIsNotALevelIsIgnoredAndChargingStillShows(string why, int first, int command, int level)
+    {
+        File.WriteAllText(Saved, "{\"level\":48,\"utc\":\"2026-12-26T14:15:03Z\"}");
+        var hid = new LiveTransport(WithCable());
+        byte[] wrong = CableReply(level, first: (byte)first, command: (byte)command);
+        hid.Replies[CableQuery] = _ => [wrong, wrong];
+        var provider = Create(hid);
+        var row = Assert.Single(await provider.PollAsync());
+        Assert.True((((int?)48, true, true, true, true, "USB cable")).Equals(Power(row)), why);
+        Assert.Equal("{\"level\":48,\"utc\":\"2026-12-26T14:15:03Z\"}", File.ReadAllText(Saved));
+        Assert.Contains(provider.Diagnostics, line => line.StartsWith("[perixx] cable 04F2:2218 interface 2 FF05:0001: sent 00 0a 89 93 (65 bytes) -> 65; no 09 89 reply with a level 0-100 within 1 s (other report: ", StringComparison.Ordinal));
+        Assert.Contains("[perixx] cable 04F2:2218: 1 request(s), 0 answered with a level", provider.Diagnostics);
+    }
+
+    [Fact]
+    public async Task UnpluggingTheCableEndsChargingAtOnceAndTheReceiversNextPushWins()
+    {
+        var hid = new LiveTransport(WithCable());
+        hid.Replies[CableQuery] = _ => [CableReply(63)];
+        var provider = Create(hid);
+        Assert.Equal(((int?)63, true, true, true, false, "USB cable"), Power(Assert.Single(await provider.PollAsync())));
+
+        hid.SetDevices(ReporterLayout());
+        Assert.Equal(((int?)63, false, false, true, false, "2.4 GHz receiver"), Power(Assert.Single(await provider.PollAsync())));
+        Assert.Contains("[perixx] cable 04F2:2218 unplugged: charging off", provider.Diagnostics);
+
+        var device = hid.Handle(Push);
+        for (int i = 0; i < 4; i++) device.Push([0x07, 0x40]);
+        await Until(() => Lines(provider, "[perixx] push 07 40 -> 64%") == 4);
+        Assert.Equal(((int?)64, false, false, true, false, "2.4 GHz receiver"), Power(Assert.Single(await provider.PollAsync())));
+    }
+
+    [Fact]
+    public async Task NothingIsEverWrittenToTheReceiver()
+    {
+        var hid = new LiveTransport(ReporterLayout());
+        hid.Replies[CableQuery] = _ => [CableReply(63)];
+        var provider = Create(hid);
+        for (int round = 0; round < 3; round++)
+        {
+            await provider.PollAsync();
+            await PushAndWait(provider, hid.Handle(Push), [0x07, (byte)(0x30 + round)], $"[perixx] push 07 {0x30 + round:x2} -> {0x30 + round}%");
+            hid.SetDevices(WithCable());
+            for (int poll = 0; poll < 4; poll++) { mono += 61; await provider.PollAsync(); }
+            hid.SetDevices(ReporterLayout());
+            await provider.PollAsync();
+        }
+        Assert.Equal(12, hid.Written(CableQuery).Length);
+        Assert.All(hid.All.Where(h => h.Path.StartsWith("2219", StringComparison.Ordinal)),
+            h => Assert.Equal((0, 0, 0), (h.Device.Writes, h.Device.FeatureSends, h.Device.FeatureGets)));
+        Assert.DoesNotContain(hid.Opened, path => path.StartsWith("2219-if2", StringComparison.Ordinal));
+        Assert.All(hid.Opened, path => Assert.True(path is Push or CableQuery, path));
+    }
+
+    [Fact]
+    public async Task TheCableIsAskedOnceAMinuteAtMost()
+    {
+        var hid = new LiveTransport(WithCable());
+        int asked = 0;
+        hid.Replies[CableQuery] = _ => [CableReply(63 - asked++)];
+        var provider = Create(hid);
+        Assert.Equal(63, Assert.Single(await provider.PollAsync()).Level);
+        Assert.Equal(1, asked);
+        for (int poll = 0; poll < 11; poll++) { mono += 5; await provider.PollAsync(); }   // 55 s
+        mono += 4.5;
+        Assert.Equal(63, Assert.Single(await provider.PollAsync()).Level);                // 59.5 s
+        Assert.Equal(1, asked);
+        mono += 0.5;
+        Assert.Equal(62, Assert.Single(await provider.PollAsync()).Level);                // 60 s
+        Assert.Equal(2, asked);
+        await provider.PollAsync();
+        Assert.Equal(2, asked);
+        Assert.Equal(2, hid.Written(CableQuery).Length);
+
+        // Unplugged and plugged in again: asked again at once.
+        hid.SetDevices(ReporterLayout());
+        await provider.PollAsync();
+        hid.SetDevices(WithCable());
+        Assert.Equal(61, Assert.Single(await provider.PollAsync()).Level);
+        Assert.Equal(3, asked);
+    }
+
+    [Fact]
+    public async Task A2218DeviceThatNamesAnotherProductIsIgnored()
+    {
+        File.WriteAllText(Saved, "{\"level\":48,\"utc\":\"2026-12-26T14:15:03Z\"}");
+        var hid = new LiveTransport(WithCable("Chicony USB Keyboard"));
+        hid.Replies[CableQuery] = _ => [CableReply(63)];
+        var provider = Create(hid);
+        Assert.Equal(((int?)48, false, false, true, true, "2.4 GHz receiver"), Power(Assert.Single(await provider.PollAsync())));
+        Assert.Equal(new[] { Push }, hid.Opened.ToArray());
+        Assert.Contains("[perixx] cable 04F2:2218 collection: interface 2 FF05:0001 'Chicony USB Keyboard' (not a Perixx product string: ignored)", provider.Diagnostics);
+    }
+
+    [Fact]
+    public async Task ACableWithoutThePerixxReceiverShowsNothingAndIsNotAsked()
+    {
+        var hid = new LiveTransport(CableLayout());
+        hid.Replies[CableQuery] = _ => [CableReply(63)];
+        var provider = Create(hid);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Empty(hid.Opened);
+        Assert.Contains("[perixx] cable 04F2:2218 is plugged in but no Perixx receiver is: nothing shown, nothing sent", provider.Diagnostics);
+    }
+
+    [Fact]
+    public async Task ACableWithoutTheInterface2Ff05CollectionShowsChargingButIsNotAsked()
+    {
+        File.WriteAllText(Saved, "{\"level\":48,\"utc\":\"2026-12-26T14:15:03Z\"}");
+        var hid = new LiveTransport([.. ReporterLayout(), .. CableLayout().Where(d => System.Text.Encoding.ASCII.GetString(d.Path) != CableQuery)]);
+        var provider = Create(hid);
+        Assert.Equal(((int?)48, true, true, true, true, "USB cable"), Power(Assert.Single(await provider.PollAsync())));
+        Assert.Equal(new[] { Push }, hid.Opened.ToArray());
+        Assert.Contains("[perixx] cable 04F2:2218 has no interface 2 FF05 collection: charging shown, level not asked", provider.Diagnostics);
+    }
+
+    [Fact]
+    public async Task ASilentCableKeepsTheLastLevelChargingAndIsAskedAgainAMinuteLater()
+    {
+        var hid = new LiveTransport(ReporterLayout());
+        var replies = new Queue<byte[][]>([[], [CableReply(66)]]);
+        hid.Replies[CableQuery] = _ => replies.Dequeue();
+        var provider = Create(hid);
+        await provider.PollAsync();
+        await PushAndWait(provider, hid.Handle(Push), [0x07, 0x37], "[perixx] push 07 37 -> 55%");
+        hid.SetDevices(WithCable());
+        Assert.Equal(((int?)55, true, true, true, false, "USB cable"), Power(Assert.Single(await provider.PollAsync())));
+        Assert.Contains("[perixx] cable 04F2:2218 interface 2 FF05:0001: sent 00 0a 89 93 (65 bytes) -> 65; no 09 89 reply with a level 0-100 within 1 s", provider.Diagnostics);
+        mono += 60;
+        Assert.Equal(66, Assert.Single(await provider.PollAsync()).Level);
+    }
+
+    [Fact]
+    public async Task TurningTheReaderOffEndsChargingAndForgetsTheCableTimer()
+    {
+        var hid = new LiveTransport(WithCable());
+        hid.Replies[CableQuery] = _ => [CableReply(63)];
+        var provider = Create(hid);
+        await provider.PollAsync();
+        provider.ForgetReadings();
+        Assert.Single(await provider.PollAsync());
+        Assert.Equal(2, hid.Written(CableQuery).Length);   // asked again at once, not a minute later
+    }
+
     // --- production wiring ---
 
     [Fact]
@@ -589,6 +903,9 @@ public sealed class Device866PerixxTests : IDisposable
     {
         private readonly BlockingCollection<object> queue = new();
         private int writes, featureSends, featureGets, reads, closed;
+        /// <summary>Replies queued as input reports after each write (the cable's answer).</summary>
+        public Func<byte[], byte[][]>? OnWrite;
+        public readonly ConcurrentQueue<byte[]> Written = new();
         public int Writes => Volatile.Read(ref writes);
         public int FeatureSends => Volatile.Read(ref featureSends);
         public int FeatureGets => Volatile.Read(ref featureGets);
@@ -596,7 +913,14 @@ public sealed class Device866PerixxTests : IDisposable
         public bool Closed => Volatile.Read(ref closed) != 0;
         public void Push(byte[] report) => queue.Add(report);
         public void Fail(string message) => queue.Add(new IOException(message));
-        public int Write(ReadOnlySpan<byte> report) { Interlocked.Increment(ref writes); return report.Length; }
+        public int Write(ReadOnlySpan<byte> report)
+        {
+            Interlocked.Increment(ref writes);
+            var copy = report.ToArray();
+            Written.Enqueue(copy);
+            foreach (var reply in OnWrite?.Invoke(copy) ?? []) queue.Add(reply);
+            return report.Length;
+        }
         public int SendFeatureReport(ReadOnlySpan<byte> report) { Interlocked.Increment(ref featureSends); return report.Length; }
         public byte[] GetFeatureReport(byte reportId, int length) { Interlocked.Increment(ref featureGets); return []; }
         public byte[] Read(int length, int timeoutMilliseconds)
@@ -619,6 +943,9 @@ public sealed class Device866PerixxTests : IDisposable
         private readonly Dictionary<string, LiveDevice> last = new(StringComparer.Ordinal);
         public readonly ConcurrentQueue<string> Opened = new();
         public readonly HashSet<string> FailOpen = new(StringComparer.Ordinal);
+        public readonly Dictionary<string, Func<byte[], byte[][]>> Replies = new(StringComparer.Ordinal);
+        public readonly ConcurrentQueue<(string Path, LiveDevice Device)> All = new();
+        public byte[][] Written(string path) => All.Where(h => h.Path == path).SelectMany(h => h.Device.Written).ToArray();
         public void SetDevices(HidDeviceInfo[] value) { lock (gate) devices = value; }
         public LiveDevice Handle(string path) { lock (gate) return last[path]; }
         public IReadOnlyList<HidDeviceInfo> Enumerate(ushort vendorId = 0, ushort productId = 0)
@@ -632,7 +959,9 @@ public sealed class Device866PerixxTests : IDisposable
             lock (gate)
             {
                 if (FailOpen.Contains(text)) throw new IOException("access denied");
-                return last[text] = new LiveDevice();
+                var device = new LiveDevice { OnWrite = Replies.GetValueOrDefault(text) };
+                All.Enqueue((text, device));
+                return last[text] = device;
             }
         }
     }
