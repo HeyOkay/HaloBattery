@@ -2303,11 +2303,17 @@ The Diagnostics attached to that comment still show the asleep state (`asleep: w
 `Lofree HYZEN67: 90%, charging status unknown (last known value, device asleep)`) and no wake question
 or wake retry line. A key press that Halo's keyboard activity listener sees ends the asleep state at the
 next poll, so unless the file was saved in the seconds between the key press and that poll, the listener
-never saw that key press: no wake question was sent, and build 6's wake retries never started. A likely
-explanation is that the keyboard uses the first key press only to wake up and does not send it to the
-PC; that is not confirmed (the reporter was asked whether the first letter appears when typing into
-Notepad on the sleeping keyboard). Halo still sends nothing while the keyboard is asleep without a key
-press; a periodic check while asleep would be a separate decision. The two #966 review changes after
+never saw that key press: no wake question was sent, and build 6's wake retries never started. The
+reporter then confirmed the cause with Notepad: on a sleeping HYZEN67 the first key press only wakes the
+keyboard and is not sent to the PC
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8201150436)). Halo can't see
+that key (nor can any other program), so the earliest point Halo can react to is the next key typed
+after it; that key starts the wake question and its retries. That the level then comes back within
+seconds is covered by tests, not yet by a build on hardware. Lofree's web driver shows the keyboard as
+active right after the wake key; every input-report listener in that page is attached for one command
+it sent and removed on the answer or a timeout, so it most likely notices by asking, not from a report
+the receiver sends by itself (not confirmed). Halo still sends nothing while the keyboard is asleep
+without typing; a periodic check while asleep would be a separate decision. The two #966 review changes after
 build 6 (the idle check's 3 s window counted from the start frame's write, the row kept greyed after
 unanswered wake retries) are covered by tests, not by that build.
 
