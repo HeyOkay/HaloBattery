@@ -176,30 +176,37 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
         finally { if (acquired is not null) Close(acquired); }
     }
     private static void Close(IHidDevice dev) { try { dev.Dispose(); } catch { } }
-    private byte[]? Wait(IHidDevice dev, Func<byte[], bool> want, double deadline, bool watchLink, CancellationToken token)
+    // How a wait ended (#966 review): Matched = the wanted report came; Empty = the deadline passed and every read returned
+    // no data; Other = the deadline passed and some read returned data, but not the wanted report; ReadFailed = a read
+    // threw (the wait stops at once, so the deadline did not pass). Only the idle sleep check tells them apart.
+    private enum WaitEnd { Matched, Empty, Other, ReadFailed }
+    private byte[]? Wait(IHidDevice dev, Func<byte[], bool> want, double deadline, bool watchLink, CancellationToken token) => Wait(dev, want, deadline, watchLink, token, out _);
+    private byte[]? Wait(IHidDevice dev, Func<byte[], bool> want, double deadline, bool watchLink, CancellationToken token, out WaitEnd end)
     {
+        bool data = false;
         while (clock.UnixSeconds < deadline)
         {
             byte[] r;
-            try { r = Read(dev, 64, 100, token); } catch (Exception e) when (IsIo(e)) { diagnostics.Add("    read: " + e.Message); return null; }
+            try { r = Read(dev, 64, 100, token); } catch (Exception e) when (IsIo(e)) { diagnostics.Add("    read: " + e.Message); end = WaitEnd.ReadFailed; return null; }
+            if (r.Length != 0) data = true;
             var p = Payload(r); if (p is null) continue;
             if (watchLink && p.Length > 7 && p[0] == 0xaa && p[2] == 0xaa)
             { if (p[7] != 255) linkDown = true; continue; }
-            if (want(p)) return p;
+            if (want(p)) { end = WaitEnd.Matched; return p; }
         }
-        token.ThrowIfCancellationRequested(); return null;
+        token.ThrowIfCancellationRequested(); end = data ? WaitEnd.Other : WaitEnd.Empty; return null;
     }
     public Task<byte[]?> WaitAsync(IHidDevice dev, Func<byte[], bool> want, double deadline, bool watchLink = false, CancellationToken cancellationToken = default) => Guarded(() => Wait(dev, want, deadline, watchLink, cancellationToken), cancellationToken);
     private byte[]? Command(IHidDevice dev, int cmd, bool watchLink, CancellationToken token) => Command(dev, cmd, watchLink, token, out _);
-    // started = the receiver acknowledged START, so the command itself was written. Only the idle sleep check reads it (#943).
-    private byte[]? Command(IHidDevice dev, int cmd, bool watchLink, CancellationToken token, out bool started)
+    // start = how the wait for the START acknowledgement ended; Matched means the command itself was written. Only the idle
+    // sleep check reads it (#943, #966 review). It stays ReadFailed (the conservative reading) until that wait has ended.
+    private byte[]? Command(IHidDevice dev, int cmd, bool watchLink, CancellationToken token, out WaitEnd start)
     {
-        started = false;
+        start = WaitEnd.ReadFailed;
         token.ThrowIfCancellationRequested(); double deadline = clock.UnixSeconds + 3;
         Write(dev, Frame(1), token);
-        if (Wait(dev, p => p.Length >= 3 && p[2] == 1, deadline, watchLink, token) is null)
-        { diagnostics.Add($"    cmd {cmd:x2}: no start acknowledgement"); return null; }
-        started = true;
+        if (Wait(dev, p => p.Length >= 3 && p[2] == 1, deadline, watchLink, token, out start) is null)
+        { diagnostics.Add($"    cmd {cmd:x2}: no start acknowledgement" + (start == WaitEnd.ReadFailed ? " (the read failed)" : "")); return null; }
         // Both START/command/END have32-byte frame, report id included.
         Write(dev, Frame(cmd), token);
         var answer = Wait(dev, p => p.Length > 7 && (p[2] == cmd || p[2] == 0) && p[4] == 0 && p[5] == 0, deadline, watchLink, token);
@@ -230,24 +237,26 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
         finally { Close(dev); }
     }
     // #943: the idle sleep check sends only the online question (start, AA, end), never 1A. Asleep = the receiver says the
-    // keyboard is asleep (or off). StartUnanswered = the receiver took START but never acknowledged it, so AA was never
-    // written: the #943 reporter's receiver does exactly that while the HYZEN67 sleeps (Lofree's web driver showed "Device
-    // Offline" at the same time), so it counts as asleep. Silent = START acknowledged and AA written, but no answer (the
-    // question may have reached the keyboard); NotSent = no write was accepted (the receiver could not be opened or took
-    // nothing).
-    private enum IdleAnswer { Online, Asleep, StartUnanswered, Silent, NotSent }
+    // keyboard is asleep (or off). StartUnanswered = the receiver took START and the whole 3 s acknowledgement wait ran out
+    // with every read empty, so AA was never written: the #943 reporter's receiver does exactly that while the HYZEN67
+    // sleeps (Lofree's web driver showed "Device Offline" at the same time), so it counts as asleep. Silent = START
+    // acknowledged and AA written but no answer (the question may have reached the keyboard), or the acknowledgement wait
+    // ran out while the receiver sent other reports. ReadFailed = a write was accepted but a read then threw (#966 review):
+    // a transport error, not an answer, so it never means asleep; it takes Silent's growing gaps, which is what such an
+    // error got before #966. NotSent = no write was accepted (the receiver could not be opened or took nothing).
+    private enum IdleAnswer { Online, Asleep, StartUnanswered, Silent, ReadFailed, NotSent }
     private IdleAnswer OnlineCheck(byte[] path, CancellationToken token)
     {
         int before = writesAccepted;
         var dev = Open(path, token); if (dev is null) return IdleAnswer.NotSent;
         try
         {
-            byte[]? online; bool started = false;
-            try { online = Command(dev, 0xaa, false, token, out started); }
+            byte[]? online; WaitEnd start = WaitEnd.ReadFailed;
+            try { online = Command(dev, 0xaa, false, token, out start); }
             catch (Exception e) when (IsIo(e)) { diagnostics.Add("    write: " + e.Message); online = null; }
             if (online is not null) return online[7] != 0 ? IdleAnswer.Online : IdleAnswer.Asleep;
             if (writesAccepted == before) return IdleAnswer.NotSent;
-            return started ? IdleAnswer.Silent : IdleAnswer.StartUnanswered;
+            return start switch { WaitEnd.Empty => IdleAnswer.StartUnanswered, WaitEnd.ReadFailed => IdleAnswer.ReadFailed, _ => IdleAnswer.Silent };
         }
         finally { Close(dev); }
     }
@@ -397,8 +406,10 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
     // keyboard with a long sleep timer still reach it, at the cost of keeping it awake a little longer. No answer although
     // the receiver took the question (#952 review): the reply may be lost while the question still reached the keyboard and
     // restarted its timer, so silence takes the same growing gaps as an online answer, measured from the silent check; it
-    // never turns the row asleep and the last level stays. START taken but never acknowledged (AA never written): the
-    // #943 reporter's receiver does this for a sleeping HYZEN67, so it is the asleep path above. Nothing could be sent (the receiver didn't open or took no
+    // never turns the row asleep and the last level stays. START taken but never acknowledged (AA never written, every read
+    // until the deadline empty): the #943 reporter's receiver does this for a sleeping HYZEN67, so it is the asleep path
+    // above. A read that throws after an accepted write is a transport error (#966 review): like silence, growing gaps,
+    // never asleep. Nothing could be sent (the receiver didn't open or took no
     // write): one retry after HyzenRetrySeconds, then the same growing gaps, so no idle question repeats every 30 s.
     // Idle time is counted only while the activity listener runs on the receiver's current paths (hyzenWatchSince): a
     // key press it could not see must not look like 240 s of quiet.
@@ -431,6 +442,7 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
         {
             IdleAnswer.Online => asked + $"online, next check in {gap:F0} s",
             IdleAnswer.Silent => asked + $"no answer, next check in {gap:F0} s",
+            IdleAnswer.ReadFailed => asked + $"the reply could not be read, next check in {gap:F0} s",
             _ => idleFor + $"the online question could not be sent again, next check in {gap:F0} s",
         });
         return idle(true);

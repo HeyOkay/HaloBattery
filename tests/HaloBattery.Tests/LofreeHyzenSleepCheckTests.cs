@@ -66,6 +66,22 @@ public sealed class LofreeHyzenSleepCheckTests
         for (int i = 0; i < 30; i++) s.Add(Read(64, 100));
         s.Add(Close()); LofreeRemainingEnums(s);
     }
+    // #966 review: the receiver takes START, but the first read of the acknowledgement wait throws (hidapi turns a negative
+    // read result into an IOException). The wait stops at once: AA and END are never written.
+    private static void StartReadFails(List<HidReplayStep> s)
+    {
+        s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor));
+        s.Add(Write(LofreeFrame(1))); s.Add(Read(64, 100) with { Failure = new IOException("injected: hid_read returned -1") });
+        s.Add(Close()); LofreeRemainingEnums(s);
+    }
+    // The receiver takes START and sends a report during the 3 s wait, but never the acknowledgement: it is talking, so this
+    // is not the all-empty wait of a sleeping HYZEN67.
+    private static void StartOtherReport(List<HidReplayStep> s)
+    {
+        s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor));
+        s.Add(Write(LofreeFrame(1))); s.Add(Read(64, 100, Beat(0xff))); for (int i = 0; i < 29; i++) s.Add(Read(64, 100));
+        s.Add(Close()); LofreeRemainingEnums(s);
+    }
     private static void Unplugged(List<HidReplayStep> s) { s.Add(Enum(0x388d)); LofreeRemainingEnums(s); }
 
     private sealed class Listener : IKeyboardActivityListener
@@ -309,6 +325,62 @@ public sealed class LofreeHyzenSleepCheckTests
         Assert.Equal(((int?)82, true, false, false), Shape(woke));
         Assert.Contains(Key, rig.Last!.FreshKeys);
         Assert.Equal(((int?)82, false, true, false), Shape(await rig.PollAt(4020)));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task AReadErrorAfterAnAcceptedStartIsATransportErrorThatKeepsTheRowHeldAndNeverMeansAsleep()
+    {
+        // #966 review (HeyOkay): START accepted, then the first read throws an IOException. Wait returns at once, so this is
+        // not the reporter's three seconds of empty reads. It must not latch the asleep state: the row stays held and paused,
+        // and the next check waits the growing gaps a silent check got before #966 (480 s, then 960 s), not until typing.
+        var s = new List<HidReplayStep>();
+        Idle(s); Ask(s, 83); Idle(s);
+        StartReadFails(s);          // 340 s: START accepted, the read throws
+        Idle(s); Idle(s);           // 400 s, 819 s: nothing sent
+        StartReadFails(s);          // 820 s: the same again
+        Idle(s);                    // 1779 s: nothing sent
+        Check(s, 7);                // 1780 s: online
+        using var rig = new Rig(s, nativeWriteErrorsAsNegative: true);
+        await rig.ReadAt1(83);
+        rig.At(100); rig.Type(); await rig.PollAsync();
+        var row = await rig.PollAt(340);
+        Assert.Equal(((int?)83, false, true, false), Shape(row));
+        Assert.Contains("    read: injected: hid_read returned -1", rig.P.Diagnostics);
+        Assert.Contains("    cmd aa: no start acknowledgement (the read failed)", rig.P.Diagnostics);
+        Assert.Contains("  idle 240 s: asked whether the keyboard is online -> the reply could not be read, next check in 480 s", rig.P.Diagnostics);
+        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("asleep", StringComparison.Ordinal));
+        var icon = new TrayPreferences(new JsonObject()).RenderOptions(row, 32, false, 0);
+        Assert.Equal(((int?)83, true, true), (icon.Level, icon.Online, icon.ForceActive));
+        Assert.True(DeviceLiveRow.ShownAsLive(row));
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(400)));
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(819)));
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(820)));
+        Assert.Contains("  idle 720 s: asked whether the keyboard is online -> the reply could not be read, next check in 960 s", rig.P.Diagnostics);
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(1779)));
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(1780)));
+        Assert.Contains("  idle 1680 s: asked whether the keyboard is online -> online, next check in 1800 s", rig.P.Diagnostics);
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task AStartWaitThatRanOutWhileTheReceiverSentOtherReportsIsNoAnswerNotAsleep()
+    {
+        // Only a wait in which every read came back empty is the sleeping keyboard's unacknowledged START. A receiver that
+        // sent anything else in those 3 s is talking: no answer, growing gaps, never asleep.
+        var s = new List<HidReplayStep>();
+        Idle(s); Ask(s, 83); Idle(s);
+        StartOtherReport(s);        // 340 s
+        Idle(s);                    // 819 s: nothing sent
+        Check(s, 0);                // 820 s: asleep
+        using var rig = new Rig(s);
+        await rig.ReadAt1(83);
+        rig.At(100); rig.Type(); await rig.PollAsync();
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(340)));
+        Assert.Contains("    cmd aa: no start acknowledgement", rig.P.Diagnostics);
+        Assert.Contains("  idle 240 s: asked whether the keyboard is online -> no answer, next check in 480 s", rig.P.Diagnostics);
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(819)));
+        Assert.Equal(((int?)83, false, false, true), Shape(await rig.PollAt(820)));
         rig.T.Complete();
     }
 
