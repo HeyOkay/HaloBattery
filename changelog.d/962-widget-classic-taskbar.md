@@ -2,8 +2,8 @@
 
 - With a classic (Windows 10 style) taskbar from StartAllBack, ExplorerPatcher or a similar
   tool, the taskbar widget now keeps itself above the taskbar's task button area, which could
-  cover the rings so that they never appeared next to the tray. Not yet confirmed on such a
-  taskbar; the Windows 11 taskbar works as before.
+  cover the rings so that they never appeared next to the tray (confirmed with StartAllBack).
+  The Windows 11 taskbar works as before.
 
 ### Added
 
