@@ -41,9 +41,13 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// until he typed and the keyboard was identified). So after one unanswered 13 4A an FA09 path whose model is unknown
 /// is not sent 13 4A again until the identity query names another model, or the keyboard is in use and the identity
 /// query went unanswered (then 13 4A at most every 30 s, for a keyboard without that query), or the receiver comes back
-/// after a replug or on another path. A path whose 13 4A answered (G75 Pro / AULA) keeps the ungated 13 4A.</summary>
+/// after a replug or on another path. A path whose 13 4A answered (G75 Pro / AULA) keeps the ungated 13 4A.
+/// #967 review: a K673 level held through the 5-minute wait is drawn live but marked PollingPaused (not a new sample);
+/// a pending key wake belongs to the listener session it was seen in (a failed Start, a changed keyboard path set or
+/// turning the type off ends it); a cancelled poll rolls back only the published levels, never the record that a 13 4A
+/// or identity query went out or what an identity reply said.</summary>
 public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null,
-    IKeyboardActivityGate? activity = null) : IDeviceProvider, IDisposable
+    IKeyboardActivityGate? activity = null) : ITurnOffAwareProvider, IDisposable
 {
     public const ushort Vendor = 0x41e4;
     public const int ReportSize = 20;
@@ -88,6 +92,18 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
     /// sees only the 10 s before a poll, so one key between 15 s polls would otherwise be missed. Written on the Raw
     /// Input thread, so only the flag is set there.</summary>
     private bool woke;
+    /// <summary>#967 review: a listener session is the activity listener running without a break on one keyboard path
+    /// set. gatePaths is the normalized set last configured (null before the first one and after the listener was stopped
+    /// and its paths forgotten). A failed Start, a changed path set or turning the type off ends the session, and a
+    /// pending wake ends with it (EndSession), as in the Lofree Hyzen reader (#952): a key seen before the listener
+    /// failed, or on paths the receiver no longer has, never authorizes a query after it recovers.</summary>
+    private string? gatePaths;
+    /// <summary>#967 review: counts ended sessions, so a cancelled poll gives a wake back only within its own session.</summary>
+    private int session;
+    /// <summary>#967 review: an identity query was written during this poll, so its wake is spent even if the poll is cancelled.</summary>
+    private bool identitySent;
+    /// <summary>#967 review: set by TurnedOff (any thread); the held levels go under the poll gate (Forget).</summary>
+    private int forget;
     public string Name => "mchose_kb";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
     /// <summary>mchose_kb.py PRODUCTS: (vendor id, product id) to tray name.</summary>
@@ -163,14 +179,47 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
         }
     }
     private void OnWake() => Volatile.Write(ref woke, true);
+    private void EndSession() { session++; Volatile.Write(ref woke, false); }
     /// <summary>#937: true while the keyboard on an FA09 receiver was used within the last 10 s. The listener stays
     /// on between polls while a K673 Pro (or a receiver that may be one) is plugged in, so typing between polls counts.</summary>
     private bool Typing(IReadOnlyList<HidDeviceInfo> infos, CancellationToken token)
     {
         var watch = Gate; consulted = true;
-        watch.Configure(infos.Where(K673Keyboard).Select(info => info.Path)); token.ThrowIfCancellationRequested();
-        bool started = watch.Start(token); gateStarted = true; token.ThrowIfCancellationRequested();
+        var paths = infos.Where(K673Keyboard).Select(info => info.Path).ToArray();
+        string watched = string.Join("\n", paths.Select(KeyboardActivityGate.Normalize).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        // #967 review: a changed path set ends the session (Configure forgets the old paths' activity, but not this
+        // provider's pending wake). The wake goes before Configure: one raised after it comes from a key on the new paths.
+        // The first configuration ends nothing (no path was configured before it, so no key could have raised a wake).
+        if (watched != gatePaths) { if (gatePaths is not null) EndSession(); gatePaths = watched; }
+        watch.Configure(paths); token.ThrowIfCancellationRequested();
+        bool started = watch.Start(token); gateStarted = true;
+        // #967 review: without a running listener no key can be seen, so the session ends and a wake from before it
+        // goes too: the recovered listener lets a query out only after a new key.
+        if (!started) EndSession();
+        token.ThrowIfCancellationRequested();
         return started && (watch.Active() || Volatile.Read(ref woke));
+    }
+    /// <summary>#967 review: turning the type off stops ordinary polls, but the Raw Input listener this reader keeps open
+    /// between polls would keep listening. Close it now and forget the keyboard's paths, activity and wake floor
+    /// (Configure([]) before Close, which alone keeps them); the held K673 levels go under the poll gate (Forget), when a
+    /// poll in flight ends or at the first poll after the type is turned on again. Flag first, then close: a cancelled
+    /// poll that restarts the listener after this close still sees the flag when it ends. The per-path wire-safety
+    /// state (a verified K673 Pro identity, an unanswered 13 4A, a 13 4A that answered) is kept: turning the type on
+    /// again must not cost a K673 Pro another 13 4A and its link; a receiver that left meanwhile is dropped at the first
+    /// poll that no longer lists its path, as before.</summary>
+    public void TurnedOff()
+    {
+        Interlocked.Exchange(ref forget, 1); Volatile.Write(ref woke, false);
+        IKeyboardActivityGate? listener; lock (lifecycle) listener = disposed ? null : gate;
+        if (listener is not null) StopListening(listener);
+    }
+    private static void StopListening(IKeyboardActivityGate listener) { listener.Configure([]); listener.Close(); }
+    private void Forget()
+    {
+        if (Interlocked.Exchange(ref forget, 0) == 0) return;
+        k673Last.Clear(); EndSession(); gatePaths = null; gateStarted = false;
+        IKeyboardActivityGate? listener; lock (lifecycle) listener = disposed ? null : gate;
+        if (listener is not null) StopListening(listener);
     }
     private static string Paused => "    K673 queries paused: waiting for keyboard activity";
     public Task<(int Level, int Flags)?> ReadAsync(byte[] path, CancellationToken token = default) => Guarded(() => ReadCore(path, token), token);
@@ -178,25 +227,29 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
     private async Task<T> Guarded<T>(Func<T> operation, CancellationToken token)
     {
         await pollGate.WaitAsync(token).ConfigureAwait(false);
-        var snapshot = new Dictionary<string, (int Level, string Name)>(retained, StringComparer.Ordinal);
-        var identitySnapshot = new Dictionary<string, K673Identity>(identities, StringComparer.Ordinal);
-        var k673Snapshot = new Dictionary<string, (int Level, int Flags, double When)>(k673Last, StringComparer.Ordinal);
-        var askedSnapshot = new Dictionary<string, double>(k673Asked, StringComparer.Ordinal); held = false; bool wokeSnapshot = Volatile.Read(ref woke);
-        var heldSnapshot = new Dictionary<string, double>(fourAHeld, StringComparer.Ordinal); var answeredSnapshot = fourAAnswered.ToArray();
-        try { token.ThrowIfCancellationRequested(); var result = operation(); token.ThrowIfCancellationRequested(); return result; }
-        catch (OperationCanceledException)
+        try
         {
-            retained.Clear(); foreach (var pair in snapshot) retained.Add(pair.Key, pair.Value);
-            identities.Clear(); foreach (var pair in identitySnapshot) identities.Add(pair.Key, pair.Value);
-            k673Last.Clear(); foreach (var pair in k673Snapshot) k673Last.Add(pair.Key, pair.Value);
-            k673Asked.Clear(); foreach (var pair in askedSnapshot) k673Asked.Add(pair.Key, pair.Value);
-            fourAHeld.Clear(); foreach (var pair in heldSnapshot) fourAHeld.Add(pair.Key, pair.Value);
-            fourAAnswered.Clear(); fourAAnswered.UnionWith(answeredSnapshot);
-            if (held) try { gate?.Hold(0); } catch (Exception error) when (error is not OperationCanceledException) { }
-            if (wokeSnapshot) Volatile.Write(ref woke, true);
-            throw;
+            Forget();
+            var snapshot = new Dictionary<string, (int Level, string Name)>(retained, StringComparer.Ordinal);
+            var k673Snapshot = new Dictionary<string, (int Level, int Flags, double When)>(k673Last, StringComparer.Ordinal);
+            held = false; identitySent = false; bool wokeSnapshot = Volatile.Read(ref woke); int sessionSnapshot = session;
+            try { token.ThrowIfCancellationRequested(); var result = operation(); token.ThrowIfCancellationRequested(); return result; }
+            catch (OperationCanceledException)
+            {
+                // #967 review: only the published levels (and the wake floor a level set) are rolled back. What went out on
+                // the wire can't be undone, so the per-path safety state stays as the cancelled poll left it: a 13 4A that
+                // got no reply keeps the path held (or the next idle poll would send it again and drop a K673's link), a
+                // verified K673 identity stays verified (never sent 13 4A again), a 13 4A that answered keeps its path
+                // ungated, and the identity query's 30 s / 5-minute timers keep counting from the query that went out.
+                retained.Clear(); foreach (var pair in snapshot) retained.Add(pair.Key, pair.Value);
+                k673Last.Clear(); foreach (var pair in k673Snapshot) k673Last.Add(pair.Key, pair.Value);
+                if (held) try { gate?.Hold(0); } catch (Exception error) when (error is not OperationCanceledException) { }
+                // A wake comes back only if no identity query used it and its listener session is still the same one.
+                if (wokeSnapshot && !identitySent && session == sessionSnapshot) Volatile.Write(ref woke, true);
+                throw;
+            }
         }
-        finally { pollGate.Release(); }
+        finally { try { Forget(); } finally { pollGate.Release(); } }
     }
     private IReadOnlyList<DeviceStatus> PollCore(CancellationToken token)
     {
@@ -231,7 +284,10 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
                 if (k673Last.TryGetValue(path, out var last) && now - last.When is >= 0 and < K673RetrySeconds)
                 {
                     diagnostics.Add($"    cached: next K673 query after the 5-minute interval ({last.Level}% from {now - last.When:0} s ago)");
-                    Volatile.Write(ref woke, false); seen.Add(key); result.Add(K673Status(key, last.Level, last.Flags)); continue;
+                    // #967 review: drawn like the live reading (Online), but not a new measurement: PollingPaused keeps it out of
+                    // PollingCoordinator's FreshKeys, so history and notifications see only real notifications (the Lofree
+                    // Hyzen's held reading does the same).
+                    Volatile.Write(ref woke, false); seen.Add(key); result.Add(K673Status(key, last.Level, last.Flags) with { PollingPaused = true }); continue;
                 }
                 if (!typing) { diagnostics.Add(Paused); continue; }
                 if (k673Asked.TryGetValue(path, out double at) && now - at is >= 0 and < K673QueryFloorSeconds)
@@ -274,7 +330,11 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
             }
             else
             {
-                got = ReadCore(info.Path, token);
+                // #967 review: an FA09 candidate whose 13 4A never answered and whose model is unknown is held from the moment
+                // its 13 4A goes out, so a poll cancelled after that write (a later device, the poll deadline) still leaves it
+                // held: the next idle poll sends no 13 4A. A reply below lifts it again.
+                bool mayHold = k673Candidate && !fourAAnswered.Contains(path) && !(identities.TryGetValue(path, out var prior) && double.IsPositiveInfinity(prior.RetryAt));
+                got = ReadCore(info.Path, token, mayHold ? () => fourAHeld[path] = monotonic() : null);
                 if (got is null)
                 {
                     bool otherModel = identities.TryGetValue(path, out var asked) && double.IsPositiveInfinity(asked.RetryAt);
@@ -311,7 +371,7 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
         { identities.Remove(gone); k673Last.Remove(gone); k673Asked.Remove(gone); fourAHeld.Remove(gone); fourAAnswered.Remove(gone); }
         // #937: no FA09 path needed the keyboard activity this poll (unplugged, another model, or a silent receiver
         // waiting out its 5 minutes): stop listening and forget the activity until one does.
-        if (gateStarted && !consulted && gate is { } listener) { listener.Configure([]); listener.Close(); gateStarted = false; Volatile.Write(ref woke, false); }
+        if (gateStarted && !consulted && gate is { } listener) { StopListening(listener); gateStarted = false; gatePaths = null; EndSession(); }
         // Python intentionally adds offline statuses only when NO model answered.
         // Its ASLEEP_KEEP constant is not used; the per-model level cache is indefinite.
         // Only MCHOSE's own receivers get a placeholder; the shared Compx one keeps a known level.
@@ -337,7 +397,7 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
             try { device.SetNonBlocking(true); } catch (Exception error) when (error is not OperationCanceledException) { }
             try
             {
-                int sent = device.Write(IdentityRequest()); token.ThrowIfCancellationRequested();
+                identitySent = true; int sent = device.Write(IdentityRequest()); token.ThrowIfCancellationRequested();
                 if (sent != 20) { diagnostics.Add($"    identity write refused/short ({sent})"); return null; }
             }
             catch (Exception error) when (IsIo(error)) { diagnostics.Add("    identity write: " + error.Message); return null; }
@@ -397,7 +457,8 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
         }
         owned?.Dispose();
     }
-    private (int Level, int Flags)? ReadCore(byte[] path, CancellationToken token)
+    /// <summary>writing (#967 review) runs just before each 13 4A goes out, so a cancelled poll can't forget that one did.</summary>
+    private (int Level, int Flags)? ReadCore(byte[] path, CancellationToken token, Action? writing = null)
     {
         IHidDevice? device = null;
         try
@@ -409,7 +470,7 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
                 token.ThrowIfCancellationRequested();
                 try
                 {
-                    int sent = device.Write(Request()); token.ThrowIfCancellationRequested();
+                    writing?.Invoke(); int sent = device.Write(Request()); token.ThrowIfCancellationRequested();
                     if (sent != 20) { diagnostics.Add($"    write refused/short ({sent})"); return null; }
                 }
                 catch (Exception error) when (IsIo(error)) { diagnostics.Add("    write: " + error.Message); return null; }
