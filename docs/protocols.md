@@ -2308,11 +2308,13 @@ reporter then confirmed the cause with Notepad: on a sleeping HYZEN67 the first 
 keyboard and is not sent to the PC
 ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8201150436)). Halo can't see
 that key (nor can any other program), so the earliest point Halo can react to is the next key typed
-after it; that key starts the wake question and its retries. That the level then comes back within
-seconds is covered by tests, not yet by a build on hardware. Lofree's web driver shows the keyboard as
-active right after the wake key; every input-report listener in that page is attached for one command
-it sent and removed on the answer or a timeout, so it most likely notices by asking, not from a report
-the receiver sends by itself (not confirmed). Halo still sends nothing while the keyboard is asleep
+after it; that key starts the wake question and its retries. On build 6 the reporter confirmed this:
+after the wake key, one more key brought the number back without further typing
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8201561911)). Lofree's web
+driver shows the keyboard as active right after the wake key because it keeps asking while the page is
+open: its connection page says "The HUB keeps checking which link responds", and every input-report
+listener in that page is attached for one command it sent and removed on the answer or a timeout, so
+it does not rely on a report the receiver sends by itself. Halo still sends nothing while the keyboard is asleep
 without typing; a periodic check while asleep would be a separate decision. The two #966 review changes after
 build 6 (the idle check's 3 s window counted from the start frame's write, the row kept greyed after
 unanswered wake retries) are covered by tests, not by that build.
