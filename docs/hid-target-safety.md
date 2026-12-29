@@ -40,6 +40,16 @@ battery/charging parsers unless the named source establishes a different frame.
 - Keychron: current sourced receiver collections, Ultra-Link multi-device
   identities and conservative aliases from [#522](https://github.com/HeyOkay/HaloBattery/pull/522)
   supersede the older proposed rewrite and remain unchanged.
+- Turtle Beach Stealth 600X Gen 3: `10F5:223C`, interface 3 (or an unexposed
+  interface number), `FF13:0001` only, with the GSI record ask alone
+  ([#935](https://github.com/HeyOkay/HaloBattery/issues/935)). Unlike the older
+  Turtle Beach ids it has no fallback to another `FF13` usage or vendor page;
+  without that collection nothing is opened. `10F5:2232` stays held.
+- Turtle Beach Stealth Pro II PC charging dock: `10F5:2287`, interface 3 (or an
+  unexposed interface number), `FF13:0001` only, with the Stealth Pro II SInf/GSI
+  reads ([#919](https://github.com/HeyOkay/HaloBattery/pull/919)). Like `223C`, it
+  has no fallback to another `FF13` usage or vendor page; without that collection
+  nothing is opened.
 
 ## ASUS shared SPEEDNOVA receiver
 
@@ -58,8 +68,8 @@ not authorize a keyboard query and retain the legacy captured Harpe route.
 
 ## Razer compatibility limits
 
-`1532:0536` is the Barracuda X cable with no output endpoint ([#256](https://github.com/HeyOkay/HaloBattery/issues/256));
-its `0552` receiver has a separate provider. That provider restores local mode
+The Barracuda X receiver `1532:0536` requires both MI_03 collections described in protocols.md.
+The charging cable `0535` is excluded. The `0552` receiver has a separate provider. That provider restores local mode
 when a remote-mode ACK is missing or an exception occurs. BlackShark PA is
 restricted to explicit known IDs and vendor candidates, not headset names.
 BlackShark V3 / V3 Pro retain their separate readers.

@@ -7,11 +7,13 @@ namespace HaloBattery.Tests;
 
 public sealed class AudezeTests
 {
+    // C# honours the fragment length and clamps like HeadsetControl (Python skipped a value above 100 and
+    // searched the bare marker anywhere in the report; AudezeStaleLevelTests pins why).
     [Theory]
-    [InlineData(0)] [InlineData(100)] [InlineData(101)]
-    public void MarkerSearchSkipsInvalidHistoricalValuesAndNewestFrameWins(byte level)
+    [InlineData(0, 0)] [InlineData(100, 100)] [InlineData(101, 100)]
+    public void ResultIsReadFromTheValidFragmentAndNewestFrameWins(byte level, int expected)
     {
-        var r = AudezeBattery(level); Assert.Equal(level <= 100 ? (int?)level : null, AudezeProvider.FindLevel(r)); Assert.Equal(80, AudezeProvider.FindLevel([0xd6, 12, 0, 0, 255, 0xd6, 12, 0, 0, 80])); Assert.Null(AudezeProvider.FindLevel([0xd6, 12, 0, 0])); Assert.Equal(79, AudezeProvider.NewestLevel([AudezeBattery(80), AudezeBattery(79), [7, 0]]));
+        Assert.Equal(expected, AudezeProvider.FindLevel(AudezeBattery(level))); Assert.Null(AudezeProvider.FindLevel([0xd6, 12, 0, 0, 80])); Assert.Null(AudezeProvider.FindLevel([7, 0])); Assert.Equal(79, AudezeProvider.NewestLevel([AudezeBattery(80), AudezeBattery(79), [7, 0]]));
     }
     [Fact]
     public void FullSourceSequenceIncludingSeventhZeroByteAndAllPaddingMatchesIndependentLiteralTable()
@@ -62,6 +64,6 @@ public sealed class AudezeTests
     [InlineData(false)] [InlineData(true)]
     public async Task CancelAfterControlReadOrCloseRejectsLateResultAndRestoresAllProviderState(bool close)
     {
-        var a = Audeze(); var s = new List<TurtleBeachTestStep> { Enum(a) }; AudezeShort(s, a, 85); s.Add(Enum(a)); using var c = new CancellationTokenSource(); var next = new List<TurtleBeachTestStep>(); AudezeShort(next, a, 0); if (close) next[^1] = next[^1] with { After = c.Cancel }; else { next[2] = next[2] with { After = c.Cancel }; next.RemoveRange(3, 2); } s.AddRange(next); var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f); await p.PollAsync(); var old = p.SnapshotState(); await Assert.ThrowsAnyAsync<OperationCanceledException>(() => p.PollAsync(c.Token)); var current = p.SnapshotState(); Assert.Equal(old.ShortUseless, current.ShortUseless); Assert.Equal(old.EchoPolls, current.EchoPolls); Assert.Equal(old.UpSince, current.UpSince); Assert.Equal(old.LastEchoOnly, current.LastEchoOnly); Assert.Equal(old.Pending, current.Pending); Assert.Equal(old.DownLogged.Order(), current.DownLogged.Order()); f.Complete();
+        var a = Audeze(); var s = new List<TurtleBeachTestStep> { Enum(a) }; AudezeShort(s, a, 85); s.Add(Enum(a)); using var c = new CancellationTokenSource(); var next = new List<TurtleBeachTestStep>(); AudezeShort(next, a, 0); if (close) next[^1] = next[^1] with { After = c.Cancel }; else { next[2] = next[2] with { After = c.Cancel }; next.RemoveRange(3, 2); } s.AddRange(next); var f = new AudezeTestTransport(s); var p = new AudezeProvider(f, f.Clock, f); await p.PollAsync(); var old = p.SnapshotState(); await Assert.ThrowsAnyAsync<OperationCanceledException>(() => p.PollAsync(c.Token)); var current = p.SnapshotState(); Assert.Equal(old.ShortUseless, current.ShortUseless); Assert.Equal(old.EchoPolls, current.EchoPolls); Assert.Equal(old.UpSince, current.UpSince); Assert.Equal(old.LastEchoOnly, current.LastEchoOnly); Assert.Equal(old.Pending, current.Pending); Assert.Equal(old.DownLogged.Order(), current.DownLogged.Order()); Assert.Equal(old.Held, current.Held); Assert.Single(current.Held); f.Complete();
     }
 }

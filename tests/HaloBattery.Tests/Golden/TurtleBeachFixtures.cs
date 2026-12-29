@@ -71,7 +71,9 @@ public static partial class TurtleBeachAdapters
             case "test_the_kept_level_expires_with_the_sleep_window":
                 fixture.Queues[(1, 1)] = SinfDump; fixture.Queues[(1, 2)] = GsiReply; fixture.Clock.Now = 1000;
                 Assert.Equal(86, Assert.Single(await Poll()).Level); fixture.Queues.Clear(); fixture.Clock.Now = 1301;
-                var expired = Assert.Single(await Poll()); Assert.Null(expired.Level); Assert.True(expired.Online); Assert.True(expired.ChargingKnown); Assert.False(expired.Charging); break;
+                // #957 review (deliberate difference): the held charging flag expires with the held level, so past the
+                // sleep window charging is unknown; Python carried the old flag on. RecordedPollKey projects that one record.
+                var expired = Assert.Single(await Poll()); Assert.Null(expired.Level); Assert.True(expired.Online); Assert.False(expired.ChargingKnown); Assert.False(expired.Charging); break;
             case "test_silent_atlas_polls_never_enable_the_coap_client":
                 fixture.Entries = Ifaces(0x225e, product: "Atlas Air"); reads = new() { Coap = (_, _) => throw new InvalidOperationException("Silent Atlas must not enable CoAP") };
                 for (int i = 0; i < 3; i++) { var atlas = Assert.Single(await Poll()); Assert.Equal("turtlebeach:atlasair", atlas.Key); Assert.Null(atlas.Level); }

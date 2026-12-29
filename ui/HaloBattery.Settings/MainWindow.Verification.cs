@@ -338,6 +338,13 @@ public sealed partial class MainWindow
         ApplyState(response);
         await Task.Delay(50);
         root.UpdateLayout();
+        // #903 review: "Show only when battery is low", checked before the visibility flip below (hiding collapses its card).
+        var lowOnly = Find<SettingToggle>(T("settings.show_when_low"));
+        ToggleSize("device low only", lowOnly);
+        var lowOnlyValue = lowOnly.IsChecked != true;
+        before = Bridge.FixtureCommands.Count;
+        lowOnly.IsChecked = lowOnlyValue;
+        Command("setDevice", before, new { deviceKey = otherDevice.Key, field = "low_only", value = lowOnlyValue });
         var show = Find<SettingToggle>(T("settings.show_device"));
         ToggleSize("device visibility", show);
         var showValue = show.IsChecked != true;
@@ -383,6 +390,8 @@ public sealed partial class MainWindow
                 IsParityControlVisible(fallback), ContentMode == "percent");
         }
         CheckSharedAppearance("widget");
+        var separateInWidget = Find<SettingToggle>(T("preferences.separate_tray_icons"));
+        Check("widget hides separate tray icons", !IsParityControlVisible(separateInWidget), IsParityControlVisible(separateInWidget), false);
         Check("widget shows layout controls", IsParityControlVisible(widgetSize) && IsParityControlVisible(widgetDisplay) &&
             IsParityControlVisible(widgetAnimation), IsParityControlVisible(widgetSize), true);
         Check("default widget size", Selected(widgetSize) == "medium", Selected(widgetSize), "medium");
@@ -406,6 +415,13 @@ public sealed partial class MainWindow
         saved.Settings["display_mode"] = SettingsJson.Element("tray");
         ApplyState(saved);
         CheckSharedAppearance("tray");
+        var separateIcons = Find<SettingToggle>(T("preferences.separate_tray_icons"));
+        Check("tray shows separate tray icons", IsParityControlVisible(separateIcons), IsParityControlVisible(separateIcons), true);
+        ToggleSize("separate tray icons", separateIcons);
+        var separateValue = separateIcons.IsChecked != true;
+        before = Bridge.FixtureCommands.Count;
+        separateIcons.IsChecked = separateValue;
+        Command("setGlobal", before, new { key = "separate_tray_icons", value = separateValue });
         Check("tray hides widget layout controls", !IsParityControlVisible(widgetSize) && !IsParityControlVisible(widgetDisplay) &&
             !IsParityControlVisible(widgetAnimation), IsParityControlVisible(widgetSize), false);
 

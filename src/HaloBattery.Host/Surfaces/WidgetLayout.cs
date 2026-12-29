@@ -1,4 +1,5 @@
 using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Presentation;
 
 namespace HaloBattery.Host.Surfaces;
 
@@ -30,11 +31,12 @@ internal readonly record struct WidgetLayout(int Glyph, int Pitch, int Inset, in
 
     // Slot zero sits beside the tray. Only One Ring follows charge changes.
     // In All mode the tray has already filtered out unwanted offline devices.
+    // One Ring picks among rows drawn as live, including a paused row with a held level (#952 review).
     internal static DeviceStatus[] Order(IEnumerable<DeviceStatus> devices, IReadOnlyList<string>? order = null)
     {
         var valid = devices.Where(d => d.Level is null or >= 0 and <= 100);
         if (order is null)
-            return valid.Where(d => d.Online).OrderBy(d => d.Level ?? 101)
+            return valid.Where(DeviceLiveRow.ShownAsLive).OrderBy(d => d.Level ?? 101)
                 .ThenBy(d => d.Key, StringComparer.Ordinal).ToArray();
 
         var positions = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -84,6 +86,41 @@ internal sealed class WidgetDrag(int source, int startX)
         var keys = new string[count];
         for (int i = 0; i < count; i++) keys[i] = devices[SourceAt(i)].Key;
         return keys;
+    }
+}
+
+// #955 review: `count` is the slot count of the last laid-out frame. While
+// the bar is parked or the widget is hidden, a poll still replaces the device
+// list, and `count` only follows on the next layout (the reveal). Slot reads
+// that can run in between (the QA snapshot, a click released into such a
+// refresh) go through here: a slot past a shorter list reads as empty, like
+// the idle slot of an empty list, instead of indexing past it.
+internal static class WidgetSlots
+{
+    internal static DeviceStatus? At(DeviceStatus[] devices, int slot, WidgetDrag? drag = null)
+    {
+        int source = drag?.SourceAt(slot) ?? slot;
+        return source >= 0 && source < devices.Length ? devices[source] : null;
+    }
+
+    // Per-slot opacity as Render samples it, for every laid-out slot.
+    internal static float[] Opacities(WidgetMotion motion, DeviceStatus[] devices, int count, WidgetDrag? drag = null)
+    {
+        var opacities = new float[count];
+        for (int slot = 0; slot < count; slot++)
+            opacities[slot] = motion.Sample(slot, At(devices, slot, drag)?.Key).Opacity;
+        return opacities;
+    }
+
+    // Where a slot's glyph is drawn while neighbours slide or a drag holds it.
+    internal static float Visual(int slot, DeviceStatus[] devices, int count, int pitch,
+        WidgetReorderMotion? reorder, WidgetDrag? drag)
+    {
+        if (reorder is not null && At(devices, slot, drag) is { } device)
+            return reorder.Position(device.Key);
+        if (drag is { Active: true } && slot == drag.Target)
+            return Math.Clamp(drag.Source + (float)drag.Offset / pitch, 0, count - 1);
+        return slot;
     }
 }
 
@@ -172,10 +209,23 @@ internal sealed class WidgetMotion
         EndPreview();
     }
 
-    private static bool Online(DeviceStatus[] devices, string key)
+    // #955 review: the widget stops drawing while its auto-hide bar is parked,
+    // so it can't follow a device list that changes meanwhile. End the One
+    // Ring preview and collapse the strip at once (All keeps its full strip);
+    // the non-animated update also drops every arrival fade. The first frame
+    // after a reveal then draws the applied list.
+    internal void Rest(double now, int count, bool showAll)
+    {
+        EndPreview();
+        Update(now, false, false, false, false, count, showAll);
+    }
+
+    // A paused row with a held level is already shown (DeviceLiveRow), so a keyboard waking from it
+    // to a fresh reading is not a new arrival (#952 review).
+    private static bool Live(DeviceStatus[] devices, string key)
     {
         foreach (var device in devices)
-            if (device.Online && device.Key == key) return true;
+            if (DeviceLiveRow.ShownAsLive(device) && device.Key == key) return true;
         return false;
     }
 
@@ -188,14 +238,14 @@ internal sealed class WidgetMotion
         if (Arriving)
         {
             foreach (string key in arrivals.Keys)
-                if (!Online(next, key)) arrivals.Remove(key);
+                if (!Live(next, key)) arrivals.Remove(key);
         }
         DeviceStatus? newcomer = null;
         int added = 0;
         for (int i = 0; i < count && i < next.Length; i++)
         {
             var device = next[i];
-            if (!device.Online || Online(previous, device.Key)) continue;
+            if (!DeviceLiveRow.ShownAsLive(device) || Live(previous, device.Key)) continue;
             newcomer ??= device;
             if (animate) arrivals[device.Key] = now + added * StaggerMs;
             added++;
@@ -207,7 +257,7 @@ internal sealed class WidgetMotion
             var anchor = previous.Length == 0 ? next[0] : next.FirstOrDefault(d => d.Key == previous[0].Key);
             var candidate = previous.Length == 0 ? next[1]
                 : moreSince.HasValue ? PreviewOrder?[1] : newcomer ?? PreviewOrder?[1];
-            var other = next.FirstOrDefault(d => d.Key == candidate?.Key && d.Online);
+            var other = next.FirstOrDefault(d => d.Key == candidate?.Key && DeviceLiveRow.ShownAsLive(d));
             if (anchor is null || other is null || anchor.Key == other.Key)
             {
                 if (PairOnly)

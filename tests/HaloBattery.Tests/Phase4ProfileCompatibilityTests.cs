@@ -70,6 +70,7 @@ public sealed class Phase4ProfileCompatibilityTests : IDisposable
         expected["widget_caption"] = false;
         expected["widget_animation"] = "trace";
         expected["widget_order"] = new JsonArray();
+        expected["hide_disconnected"] = false; // Added after 2.1.0: a 1.18 profile keeps showing disconnected devices.
         expected["notify_connected"] = false;
         expected["notify_charging"] = true;
         expected["notify_critical"] = true;
@@ -81,8 +82,10 @@ public sealed class Phase4ProfileCompatibilityTests : IDisposable
         expected["notification_monitor"] = "primary";
         expected["notification_focus_assist"] = true;
         expected["notification_history"] = true;
+        expected["separate_tray_icons"] = false; // #447: opt-in; a 1.18 profile keeps one shared preference.
         var loaded = Load118();
-        Assert.Equal(41, ConfigStore.CreateDefaults().Count);
+        // The notification settings already on pre-release plus #897's separate_tray_icons and #923's hide_disconnected.
+        Assert.Equal(43, ConfigStore.CreateDefaults().Count);
         Assert.False(ConfigStore.CreateDefaults()["update_auto"]!.GetValue<bool>());
         foreach (var key in ConfigStore.CreateDefaults().Select(p => p.Key))
             Assert.True(JsonNode.DeepEquals(expected[key], loaded[key]), key);

@@ -164,7 +164,7 @@ public sealed partial class TrayApplication : IDisposable
         public IHidDevice OpenPath(byte[] path) => throw new NotSupportedException();
     }
 
-    private const string PlaceholderKey = "halobattery:idle";
+    private const string PlaceholderKey = TrayShellIdentity.ApplicationKey;
     private readonly TrayOptions options;
     private readonly AppPaths paths;
     private readonly ConfigStore configStore;
@@ -184,6 +184,7 @@ public sealed partial class TrayApplication : IDisposable
     private bool suspended;
     private bool? requestedNativeSuspended,requestedNativeMaintenance;
     private readonly TrayTooltipCache tooltipCache=new();
+    private readonly LowBatteryIcons lowIcons = new();
     private readonly TrayThemeDetector themeDetector=new();
     private readonly TrayThemeMonitor themeMonitor;
     private readonly PollingCoordinator polling;
@@ -244,7 +245,7 @@ public sealed partial class TrayApplication : IDisposable
 
     public string TooltipFor(DeviceStatus? status)
     {
-        if (status is null || status.Key == PlaceholderKey) return Tr("menu.no_devices");
+        if (status is null || status.Key == PlaceholderKey) return Tr(EmptyMessage(statuses.Values));
         string left = Flag("time_left", true) && TrayTooltipCache.UsesEta(status) ? EstimatedTime(status) : "";
         return tooltipCache.Get(localizer, status, DisplayName(status), left, Language);
     }
@@ -304,9 +305,12 @@ public sealed partial class TrayApplication : IDisposable
             paths = paths with { DataDirectory = options.ProfileDirectory ?? Path.Combine(Path.GetTempPath(), "HaloBattery-Demo", Environment.ProcessId.ToString(CultureInfo.InvariantCulture)) };
         diagnosticsWriter = new(paths.DiagnosticsPath, paths.LogPath,
             options.TaskbarWidget && options.Demo ? new DemoInventory() : null);
-        profileConfigExisted = File.Exists(paths.ConfigPath);
         if (!options.Demo) Directory.CreateDirectory(paths.DataDirectory);
         configStore = new(paths.ConfigPath, () => !options.Demo && !disposed);
+        // halo_battery.pyw main(): the app used to be called "Battery Tray"; pick up its settings
+        // before the first Load writes defaults, which would block the copy for good.
+        if (TrayStartupRepair.MigrateSettings(paths, options.Demo, configStore) is { } migrated) LogInfo("startup " + migrated);
+        profileConfigExisted = File.Exists(paths.ConfigPath);
         config = options.Demo ? ConfigStore.CreateDefaults() : configStore.Load(initializeLanguage: true);
         // --demo-tray exercises individual notification icons even though
         // new user profiles now start with the taskbar widget.
@@ -336,13 +340,16 @@ public sealed partial class TrayApplication : IDisposable
         if (demoProvider is null) dayHistory.Load(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d);
         else demoProvider.SeedDayHistory(dayHistory, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d);
         autostart = new(new RegistryAutostartStore(), Environment.ProcessPath!, profileDirectory: options.ProfileDirectory);
+        // Retire the BatteryTray entry, else repoint an enabled entry whose program is gone (a moved
+        // portable folder). Written to halo_battery.log so Diagnostics can show why sign-in changed.
+        if (TrayStartupRepair.RepairAutostart(paths, options.Demo, autostart) is { } repaired) LogInfo("startup " + repaired);
         pixels = SupportedPixels(NativeTrayShell.TrayPixels());
         themeMonitor = new(mode => themeDetector.Detect(mode, NativeTrayShell.LightTaskbar()),
             mode => themeDetector.NeedsMonitoring(mode), () => Volatile.Read(ref lightTaskbar),
             presentation.Dispatch, ApplyMonitoredTheme, error => presentation.Dispatch(() => { if (!disposed) Log(error); }));
         lightTaskbar = DetectTheme();
         icons = new(options.Verbose);
-        try { presentation.BindDispatchOwner(icons.TryInvokeUiEnqueue); }
+        try { icons.SetSeparateIdentities(Flag("separate_tray_icons")); presentation.BindDispatchOwner(icons.TryInvokeUiEnqueue); }
         catch { icons.Dispose(); throw; }
         lifecyclePolicy = new(window.TaskbarCreated);
         shellRecovery = new(ReadTaskbarMetrics, RestoreShell, Log);
@@ -493,7 +500,7 @@ public sealed partial class TrayApplication : IDisposable
         }
         foreach (var error in snapshot.Errors.Values)
             if (reportedErrors.Add(error)) { if (reportedErrors.Count > 128) reportedErrors.Clear(); Log(error); }
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var shown = new List<DeviceStatus>();
         var freshStatuses = new List<DeviceStatus>();
         foreach (var reported in snapshot.Statuses)
         {
@@ -503,22 +510,19 @@ public sealed partial class TrayApplication : IDisposable
             if (!status.IsLevelPending && snapshot.FreshKeys.Contains(status.Key))
                 dayHistory.Observe(status, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d);
             if (preferences.Hidden(status.Key)) continue;
-            seen.Add(status.Key); statuses[status.Key] = status;
+            shown.Add(status);
             notifications.Observe(status);
-            if (snapshot.FreshKeys.Contains(status.Key) && !status.PollingStale && !status.PollingPaused)
+            if (IsNewSample(snapshot, status))
             {
                 if (!status.IsLevelPending)
                     history.Record(status.Key, status.Level, status.Charging, status.Online, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d, status.IsCoarseReading);
                 if (!options.TaskbarWidget) freshStatuses.Add(status);
             }
-            else if (status.PollingStale || status.PollingPaused || !status.Online) notifications.BreakChargeContinuity(status.Key);
+            // A row that is not a new sample needs nothing more: notifications.Observe above already broke charge
+            // continuity for every stale, paused-offline or offline row, and keeps it for a held reading drawn live.
         }
-        foreach (string key in statuses.Keys.Where(k => !seen.Contains(k)).ToArray())
-        {
-            notifications.Forget(key); lowSounds.Forget(key);
-            if (preferences.RetainMissing(key) && StatusEnabled(statuses[key], snapshot)) statuses[key] = statuses[key] with { Online = false, Charging = false, PollingStale = false };
-            else statuses.Remove(key);
-        }
+        MergeRows(statuses, shown, (key, row) => preferences.RetainMissing(key) && StatusEnabled(row, snapshot),
+            key => { notifications.Forget(key); lowSounds.Forget(key); });
         Draw();
         animation.RetainStates(animatedStates.Values);
         foreach (var status in freshStatuses)
@@ -533,6 +537,57 @@ public sealed partial class TrayApplication : IDisposable
         TrySaveHistory();
         SnapshotChanged?.Invoke();
     }
+    // The tray's rows after one poll: each shown row replaces the row with its key. A key the poll left out (receiver
+    // unplugged, device switched off or gone) is kept as a disconnected row when retain says so (keep_disconnected, not
+    // hidden, type still on) and removed otherwise; forget runs for every key left out either way.
+    internal static void MergeRows(Dictionary<string, DeviceStatus> rows, IReadOnlyList<DeviceStatus> shown,
+        Func<string, DeviceStatus, bool> retain, Action<string> forget)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in shown) { seen.Add(row.Key); rows[row.Key] = row; }
+        foreach (string key in rows.Keys.Where(k => !seen.Contains(k)).ToArray())
+        {
+            forget(key);
+            if (retain(key, rows[key])) rows[key] = Disconnected(rows[key]);
+            else rows.Remove(key);
+        }
+    }
+    // #952 review: a row kept for a device the poll left out is a disconnected device with its last level: greyed in the
+    // tray and the widget, no percentage under it, never the One Ring device. Every flag that says "connected right now"
+    // goes, as a failed poll clears them (PollingCoordinator): online, charging and full (on power), paused (a held
+    // reading of a present keyboard waiting for typing, e.g. the Lofree Hyzen; DeviceLiveRow draws a paused row with a
+    // level as live and TrayPreferences draws it active), asleep (the receiver answered that it sleeps; nothing answers
+    // now), stale (a failed poll of a present device) and wake-on-input (a key press would wake it). ChargingKnown stays,
+    // as before: it says what the reader can report, not whether the device is there.
+    internal static DeviceStatus Disconnected(DeviceStatus row) => row with
+    {
+        Online = false, Charging = false, Full = false, PollingPaused = false, Asleep = false, PollingStale = false, WakeOnInput = false
+    };
+    // #923: the rows Draw shows, as a testable seam (#923 review). "Hide disconnected devices" (preferences.Shown) drops
+    // the disconnected rows from the widget and the tray icons alike. With no row left the tray still shows its one
+    // placeholder icon, so the app stays reachable when every device is hidden; the widget passes no placeholder.
+    // #903 review: the tray placeholder and the widget's idle text. "No devices found" only when there is no device; with
+    // devices monitored but none drawn (shown only when low, "Hide disconnected devices") it would not be true.
+    internal static string EmptyMessage(IReadOnlyCollection<DeviceStatus> statuses) =>
+        statuses.Count > 0 ? "menu.nothing_to_show" : "menu.no_devices";
+    // A device shown only when low (#898) stays in statuses for alerts and history; it just has no icon now. Once shown it
+    // stays until its level is above low + 5 (#903 review), so lowIcons remembers which are shown; a key that left the
+    // rows or whose option is off is forgotten here first, before any row is judged. Every row is judged before
+    // "Hide disconnected devices" drops any (#958 review): a no-link row with no level must still clear the latch, so the
+    // device is not shown again at 23% after it; a disconnected row with a known level inside the margin keeps it.
+    internal static DeviceStatus[] DrawnRows(TrayPreferences preferences, LowBatteryIcons lowIcons, IEnumerable<DeviceStatus> statuses,
+        Func<string, DeviceStatus>? placeholder)
+    {
+        var rows = statuses.ToArray();
+        preferences.RetainLowIcons(lowIcons, rows.Select(row => row.Key));
+        var lowShown = rows.Where(row => preferences.IconShown(row, lowIcons)).Select(row => row.Key).ToHashSet(StringComparer.Ordinal);
+        var shown = preferences.Shown(rows).Where(row => lowShown.Contains(row.Key)).ToArray();
+        return shown.Length == 0 && placeholder is not null ? [placeholder(EmptyMessage(rows))] : shown;
+    }
+    // Only a fresh, live-polled reading is a new battery sample for history and notifications; a row shown from a
+    // reader's held reading (PollingPaused) or after a failed poll (PollingStale) never is.
+    internal static bool IsNewSample(PollSnapshot snapshot, DeviceStatus status) =>
+        snapshot.FreshKeys.Contains(status.Key) && !status.PollingStale && !status.PollingPaused;
     private (IconRenderOptions Options, string? Asset, bool Animate) ResolveIcon(DeviceStatus status, int size)
     {
         var icon = preferences.RenderOptions(status, size, lightTaskbar, 0);
@@ -559,7 +614,7 @@ public sealed partial class TrayApplication : IDisposable
         if (showingWidget)
         {
             // The widget owns device visuals. Explorer receives only a static application entry.
-            WidgetDevices = statuses.Values.ToArray();
+            WidgetDevices = DrawnRows(preferences, lowIcons, statuses.Values, placeholder: null);
             if (force || icons.RegisteredCount == 0)
             {
                 try { icons.UpdateApplicationIcon(PlaceholderKey); }
@@ -567,7 +622,7 @@ public sealed partial class TrayApplication : IDisposable
             }
             return;
         }
-        var wanted = statuses.Count == 0 ? new[] { new DeviceStatus(PlaceholderKey, Tr("menu.no_devices"), Online: false) } : statuses.Values.ToArray();
+        var wanted = DrawnRows(preferences, lowIcons, statuses.Values, message => new DeviceStatus(PlaceholderKey, Tr(message), Online: false));
         foreach (var entry in icons.Entries.Where(e => !wanted.Any(s => s.Key == e.Key)).ToArray())
         { icons.Remove(entry.Key); tooltipCache.Remove(entry.Key); rendered.Remove(entry.Key); renderedSelections.Remove(entry.Key); animatedStates.Remove(entry.Key); }
         var activeCustom = new List<(string Id,IconRenderOptions Options)>();
@@ -587,7 +642,7 @@ public sealed partial class TrayApplication : IDisposable
                     animatedStates[status.Key] = state;
                     var frames = selectedAsset is not null ? selectedIcons.Frames(state,selectedAsset) : new SafeHIcon[IconRenderer.ChargingFrames];
                     if(selectedAsset is null)for (int i = 0; i < frames.Length; i++) frames[i] = animation.GetHIconAt(state, i);
-                    if (icons.UpdateAnimated(status.Key, tooltip, frames)) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
+                    if (icons.UpdateAnimated(status.Key, tooltip, frames, DisplayName(status))) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
                     else rendered.Remove(status.Key);
                 }
                 else
@@ -595,7 +650,7 @@ public sealed partial class TrayApplication : IDisposable
                     animatedStates.Remove(status.Key);
                     Interlocked.Increment(ref Diagnostics.TrayRuntimeMetrics.StaticIconRenders);
                     using var icon = selectedAsset is null ? renderer.RenderHIcon(renderOptions) : selectedIcons.Render(renderOptions,selectedAsset);
-                    if (icons.UpdateStatic(status.Key, tooltip, icon)) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
+                    if (icons.UpdateStatic(status.Key, tooltip, icon, DisplayName(status))) {rendered[status.Key] = desired;renderedSelections[status.Key]=selectedAsset??"";}
                     else rendered.Remove(status.Key);
                 }
             }
@@ -636,7 +691,7 @@ public sealed partial class TrayApplication : IDisposable
     private void DispatchSingleClick(string key)
     {
         if(disposed||icons.Entries.FirstOrDefault(e=>e.Key==key) is not {} entry)return;
-        var status=statuses.GetValueOrDefault(key)??new(key,Tr("menu.no_devices"),Online:false);
+        var status=statuses.GetValueOrDefault(key)??new(key,Tr(EmptyMessage(statuses.Values)),Online:false);
         var view=new TrayDeviceView(key,DisplayName(status),localizer.DeviceState(status,language:Language),status.Level,status.Charging,status.Online,DevicePresentationKind.Automatic(status));
         if(IconRectangle(entry) is {} anchor)presentation.ShowFlyout(view,anchor);
     }
@@ -671,7 +726,7 @@ public sealed partial class TrayApplication : IDisposable
             uint action = (uint)lParam & 0xFFFF;
             if(action is 0x201 or 0x202 or 0x203 or 0x204 or 0x205 or 0x206 or 0x7b or 0x400 or 0x401) Diagnostics.TrayTrace.Log($"tray click action=0x{action:x} id={id} point=({(short)((ulong)wParam&65535)},{(short)(((ulong)wParam>>16)&65535)})");
             if (icons.Find(id) is not { } entry) { Diagnostics.TrayTrace.Log("unknown tray callback identity");return; }
-            var status = statuses.GetValueOrDefault(entry.Key) ?? new(entry.Key, Tr("menu.no_devices"), Online:false);
+            var status = statuses.GetValueOrDefault(entry.Key) ?? new(entry.Key, Tr(EmptyMessage(statuses.Values)), Online:false);
             var view = new TrayDeviceView(entry.Key, DisplayName(status), localizer.DeviceState(status, language:Language), status.Level, status.Charging, status.Online, DevicePresentationKind.Automatic(status));
             var click=clicks.Handle(entry.Key,action,receivedAt,GetDoubleClickTime());
             if (action is 0x007b || WidgetEnabled && click == TrayClickAction.Flyout)
@@ -763,7 +818,9 @@ public sealed partial class TrayApplication : IDisposable
     private static extern bool NativePostMessage(nint hwnd,uint message,nuint wparam,nint lparam);
     private unsafe TrayAnchor? IconRectangle(TrayEntry entry)
     {
-        var identity=new Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER {cbSize=(uint)sizeof(Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER),hWnd=icons.GetIconOwner(entry.Key),uID=TrayShellIdentity.SharedUid};
+        // One read: hWnd and uID must describe the same registration.
+        var (owner,uid)=icons.GetIconIdentity(entry.Key);
+        var identity=new Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER {cbSize=(uint)sizeof(Windows.Win32.UI.Shell.NOTIFYICONIDENTIFIER),hWnd=owner,uID=uid};
         int hr=PInvoke.Shell_NotifyIconGetRect(in identity,out var rectangle).Value;
         string source="hwnd+uid";
         if(hr>=0&&rectangle.right>rectangle.left&&rectangle.bottom>rectangle.top) {

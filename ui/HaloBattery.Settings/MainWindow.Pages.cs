@@ -265,7 +265,15 @@ public sealed partial class MainWindow
             visibilityCard = Card(showLabel, "", ToggleControl(showLabel,
                 () => SelectedDevice?.Hidden != true, show => { SetVisibilityGlyph(!show); ChangeDevice("hidden", !show); }), visibilityGlyph);
             p.Children.Add(visibilityCard);
-            pageBindings.Add(() => SetVisibilityGlyph(SelectedDevice?.Hidden == true));
+            // #898: the device stays monitored; hiding it wins, so the choice is offered only while it is shown.
+            var lowOnly = Card(T("settings.show_when_low"), T("settings.show_when_low_hint"), ToggleControl(T("settings.show_when_low"),
+                () => SelectedDevice?.LowOnly == true, v => ChangeDevice("low_only", v)), "battery-medium");
+            p.Children.Add(lowOnly);
+            pageBindings.Add(() =>
+            {
+                SetVisibilityGlyph(SelectedDevice?.Hidden == true);
+                lowOnly.Visibility = SelectedDevice?.Hidden == true ? Visibility.Collapsed : Visibility.Visible;
+            });
             p.Children.Add(Card(T("settings.pictogram"), "", ChoiceBox(T("settings.pictogram"), () => Picks(State.Options.Pictograms), () => SelectedDevice?.Pictogram ?? "", v => ChangeDevice("pictogram", v)), "palette"));
             var brand = Card(T("menu.controller_logo"), "", ChoiceBox(T("menu.controller_logo"), () => Picks(State.Options.Brands), () => SelectedDevice?.Brand ?? "default", v => ChangeDevice("brand", v)), "palette");
             var color = Card(T("controller.color"), "", ToggleControl(T("controller.color"), () => SelectedDevice?.BrandColor == true, v => ChangeDevice("brand_color", v)), "palette");
@@ -288,6 +296,7 @@ public sealed partial class MainWindow
         Section(p, T("settings.compatibility"));
         GlobalToggle(p, "bluetooth", icon: "bluetooth");
         GlobalToggle(p, "keep_disconnected", icon: "eye");
+        GlobalToggle(p, "hide_disconnected", icon: "eye-closed");
     }
 
     // The flyout closes before the tray can acknowledge a write. Keep the
@@ -330,6 +339,8 @@ public sealed partial class MainWindow
         var widget = new StackPanel { Spacing = p.Spacing };
         BuildWidgetOptions(widget);
         p.Children.Add(widget);
+        var separate = GlobalToggle(p, "separate_tray_icons", hint: "settings.separate_tray_icons_hint", icon: "eye");
+        pageBindings.Add(() => separate.Visibility = WidgetSelected ? Visibility.Collapsed : Visibility.Visible);
         BuildIconOptions(p);
         GlobalToggle(p, "time_left", hint: "settings.estimate_hint", icon: "info");
         pageBindings.Add(() =>

@@ -11,6 +11,121 @@ namespace HaloBattery.Tests;
 public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     [Theory]
+    [InlineData("00 00")]
+    [InlineData("ff ff")]
+    public async Task BarracudaRejectsOfflineAndInvalidVoltage(string voltage)
+    {
+        var fixture = new Fixture { Features = new([OldFrame($"ff 0f 05 fe 12 04 1f 08 05 03 05 01 {voltage} 32")]),
+            Entries = [Entry(0x0536, "link", "Hid Interface", 3, 0xffc0, 1), Entry(0x0536, "rx", "Hid Interface", 3, 0xff00, 1)] };
+        using var provider = new RazerProvider(fixture, fixture.Clock);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(1, fixture.Opens);
+        Assert.Empty(fixture.Writes);
+    }
+    [Theory]
+    [InlineData("01 0e 40", 27)]
+    [InlineData("01 0e 30", 25)]
+    [InlineData("01 0e 20", 22)]
+    [InlineData("01 0e 18", 21)]
+    [InlineData("01 0e 10", 20)]
+    [InlineData("01 0c f8", 0)]
+    [InlineData("06 0f f0", 100)]
+    public async Task BarracudaReceiverReadsOnlyTheVerifiedFeatureCollection(string sample, int expected)
+    {
+        var fixture = new Fixture { Features = new([OldFrame($"ff 0f 05 fe 12 04 1f 08 05 03 05 {sample} 32")]),
+            Entries = [Entry(0x0536, "link", "Hid Interface", 3, 0xffc0, 1), Entry(0x0536, "rx", "Hid Interface", 3, 0xff00, 1)] };
+        using var provider = new RazerProvider(fixture, fixture.Clock);
+        var battery = Assert.Single(await provider.PollAsync());
+        Assert.Equal(expected, battery.Level);
+        Assert.True(battery.IsCoarseReading);
+        Assert.False(battery.Charging);
+        Assert.Equal("headset", battery.Kind);
+        Assert.Empty(fixture.Writes);
+        Assert.Equal(1, fixture.Opens);
+    }
+    // State 09 is charging. The cell voltage reads higher on the charger (3900 mV would be 70%), so the reader
+    // shows charging with no level, like the 0528 path (#882 review). This replaced the PR's "09 0f 3c" = 70 case.
+    [Theory]
+    [InlineData("09 0f 3c")]
+    [InlineData("09 0e 40")]
+    public async Task BarracudaChargingShowsNoVoltageEstimate(string sample)
+    {
+        var fixture = new Fixture { Features = new([OldFrame($"ff 0f 05 fe 12 04 1f 08 05 03 05 {sample} 32")]),
+            Entries = [Entry(0x0536, "link", "Hid Interface", 3, 0xffc0, 1), Entry(0x0536, "rx", "Hid Interface", 3, 0xff00, 1)] };
+        using var provider = new RazerProvider(fixture, fixture.Clock);
+        var battery = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("razer:0536:000000000000", (int?)null, true, true, true), (battery.Key, battery.Level, battery.Charging, battery.ChargingKnown, battery.Online));
+        Assert.False(battery.IsCoarseReading);
+        Assert.Equal("state.charging_level_unknown", battery.UiMessage);
+        Assert.Equal("headset", battery.Kind);
+        Assert.Contains(provider.Diagnostics, line => line.Contains("[0536] level hidden: voltage reads high while charging", StringComparison.Ordinal));
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("voltage estimate=", StringComparison.Ordinal));
+    }
+    [Fact]
+    public async Task BarracudaEstimateIsTranslatedInOtherLanguages()
+    {
+        var fixture = new Fixture { Features = new([OldFrame("ff 0f 05 fe 12 04 1f 08 05 03 05 01 0e 40 32")]),
+            Entries = [Entry(0x0536, "link", "Hid Interface", 3, 0xffc0, 1), Entry(0x0536, "rx", "Hid Interface", 3, 0xff00, 1)] };
+        using var provider = new RazerProvider(fixture, fixture.Clock);
+        var battery = Assert.Single(await provider.PollAsync());
+        Assert.Equal("state.approx", battery.UiMessage);
+        Assert.Equal(27, Assert.Contains("level", battery.UiParams));
+        var text = new HaloBattery.Core.Localization.Localizer();
+        Assert.Equal("about 27%", text.DeviceState(battery));
+        Assert.Equal("etwa 27%", text.DeviceState(battery, language: "de"));
+        Assert.Equal("environ 27 %", text.DeviceState(battery, language: "fr"));
+    }
+    // The 0536 receiver is read only with the observed pair on interface 3: FFC0:0001 next to exactly one
+    // FF00:0001 (#882 review). A valid reply is queued, so an open would succeed and read a level, and the
+    // OpenPath steps also count an attempt that fails.
+    internal static HidDeviceInfo[] BarracudaGateMiss(string layout)
+    {
+        HidDeviceInfo link = Entry(0x0536, "link", "Hid Interface", 3, 0xffc0, 1), rx = Entry(0x0536, "rx", "Hid Interface", 3, 0xff00, 1);
+        return layout switch
+        {
+            "companion missing" => [rx],
+            "companion on another interface" => [Entry(0x0536, "link", "Hid Interface", 2, 0xffc0, 1), rx],
+            "two candidates" => [link, rx, Entry(0x0536, "rx2", "Hid Interface", 3, 0xff00, 1)],
+            "candidate on another interface" => [link, Entry(0x0536, "rx", "Hid Interface", 2, 0xff00, 1)],
+            _ => throw new ArgumentOutOfRangeException(nameof(layout), layout, null),
+        };
+    }
+    [Theory]
+    [InlineData("companion missing")]
+    [InlineData("companion on another interface")]
+    [InlineData("two candidates")]
+    [InlineData("candidate on another interface")]
+    public async Task BarracudaReceiverGateMissOpensNoCollection(string layout)
+    {
+        var fixture = new Fixture { Features = new([OldFrame("ff 0f 05 fe 12 04 1f 08 05 03 05 01 0e 40 32")]), Entries = BarracudaGateMiss(layout) };
+        using var provider = new RazerProvider(fixture, fixture.Clock);
+        Assert.Empty(await provider.PollAsync());
+        Assert.DoesNotContain(fixture.Steps, step => step.Operation == HidReplayOperation.OpenPath);
+        Assert.Equal(0, fixture.Opens);
+        Assert.Empty(fixture.Writes);
+    }
+    // Each 0536 gate miss and the 0535 cable skip say why in Diagnostics, like the other skips (#882 review).
+    [Theory]
+    [InlineData("companion missing", "  skipped: no FFC0:0001 collection on interface 3")]
+    [InlineData("companion on another interface", "  skipped: no FFC0:0001 collection on interface 3")]
+    [InlineData("two candidates", "  skipped: 2 FF00:0001 collections on interface 3, expected 1")]
+    [InlineData("candidate on another interface", "  skipped: 0 FF00:0001 collections on interface 3, expected 1")]
+    public async Task BarracudaReceiverGateMissSaysWhyInDiagnostics(string layout, string line)
+    {
+        var fixture = new Fixture { Entries = BarracudaGateMiss(layout) };
+        using var provider = new RazerProvider(fixture, fixture.Clock);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(["[Razer] Hid Interface pid=0536, interfaces: " + fixture.Entries.Length, line], provider.Diagnostics);
+    }
+    [Fact]
+    public async Task BarracudaCableSkipSaysWhyInDiagnostics()
+    {
+        var fixture = new Fixture { Entries = [Entry(0x0535, "usb", "Razer Barracuda X", 3, 0xff00, 1)] };
+        using var provider = new RazerProvider(fixture, fixture.Clock);
+        Assert.Empty(await provider.PollAsync());
+        Assert.Equal(["[Razer] Razer Barracuda X pid=0535, interfaces: 1", "  skipped: USB charging cable; battery is read from receiver 0536"], provider.Diagnostics);
+    }
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task AllMainObservationsReplayWithNoUnlistedPendingOrExpectedDrivenState(bool reverse)
@@ -132,6 +247,7 @@ public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
     }
     [Theory]
     [InlineData(0x0550)]
+    [InlineData(0x0535)]
     [InlineData(0x0536)]
     [InlineData(0x0552)]
     [InlineData(0x053a)]
@@ -142,8 +258,12 @@ public sealed class RazerMainTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData(0x057d)]
     public async Task OtherProtocolsAndHeldPidNeverOpenAnyCollection(int pid)
     {
-        var fixture = new Fixture { Entries = [Entry((ushort)pid, product: "Razer Blackshark Wireless", page: 0xff00, usage: 1, vendor: 0x1532)] };
+        // The fixture fails OpenPath while no reply is queued, and Opens counts only opens that succeed, so the case
+        // passed even with a skip removed (#882 review: 0535). Queue a valid reply and check the OpenPath steps too.
+        var fixture = new Fixture { Features = new([OldFrame("ff 0f 05 fe 12 04 1f 08 05 03 05 01 0e 40 32")]),
+            Entries = [Entry((ushort)pid, product: "Razer Blackshark Wireless", page: 0xff00, usage: 1, vendor: 0x1532)] };
         using var provider = new RazerProvider(fixture, fixture.Clock); Assert.Empty(await provider.PollAsync()); Assert.Equal(0, fixture.Opens); Assert.Empty(fixture.Writes);
+        Assert.DoesNotContain(fixture.Steps, step => step.Operation == HidReplayOperation.OpenPath);
     }
     [Fact]
     public async Task EnumerationFailureDoesNotAccessHidAndRetainsDiagnostics()

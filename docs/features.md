@@ -65,10 +65,22 @@ does not work on your PC, set `"fluent_menu": false` in
 
 ## Windows tray visibility
 
-All device icons share one Windows visibility preference per executable path.
+By default, all device icons share one Windows visibility preference per executable path.
 Use the HaloBattery switch under **Taskbar → Other system tray icons** to choose
 the taskbar or hidden-icons flyout for the whole application. Per-device hiding
 remains available on the Devices page in HaloBattery.
+
+Because the icons share that one preference, Windows also moves them together
+when you drag one. Turn on **Settings > Appearance > Separate tray icons** (tray
+display mode) to give each device its own Windows preference instead. Windows
+then remembers the position and visibility of each device icon on its own and
+lists each device under **Other system tray icons** by its own name. A device
+icon that Windows has not seen before starts wherever Windows places a new icon,
+usually the hidden-icons flyout: drag it onto the taskbar once. A device on
+another USB port, or on its cable instead of its receiver, counts as a new icon,
+and the entries Windows has recorded stay in its list after the setting is turned
+off. The no-devices icon and the application icon shown in widget mode keep the
+shared entry.
 
 The packaged app migrates its old per-device Windows records after creating the
 shared entry. It backs up removed values to `tray-history-backup-*.json` in the
@@ -123,8 +135,35 @@ back, while the ring fades, slides and scales through native Composition animati
 - **Devices**: select a device, rename it or reset its name, show or hide its
   tray icon, choose its pictogram and controller logo, and set its own low-battery
   threshold (off, 5–30%, or the app default). Hidden devices can be shown again
-  here. Windows Bluetooth discovery and keeping disconnected devices until restart
-  are also configured here. Controller logos include generic, Xbox, PlayStation and Nintendo Switch,
+  here. **Show only when battery is low** keeps a device monitored, with its
+  alerts, history and status file entry unchanged, but shows its tray icon or
+  widget entry only while its level is at or below its low-battery threshold
+  (10% if the alert is off for that device). Once shown, the icon stays until the
+  level is more than 5 points above the threshold, where the low-battery alert
+  also re-arms, so a reading that wavers around the threshold doesn't make it
+  blink. Plugged in while low, the icon stays until the charge is above that
+  point, but only for a device whose reader keeps reporting a level while it
+  charges: one that shows "charging (level not reported while charging)" instead
+  (some Logitech, Corsair, Razer and Roccat devices, among others) has no level
+  then, so its low-only icon goes away as soon as the cable goes in. With **Separate
+  tray icons** on, the first time a low-only device gets low its icon may appear
+  in the hidden-icons flyout, like any device icon Windows has not seen before:
+  drag it onto the taskbar once, and Windows keeps it there each later time it
+  appears. Windows Bluetooth discovery and keeping disconnected devices until restart
+  are also configured here. A kept disconnected device is drawn greyed with its last
+  level, never as live, paused or asleep: in the taskbar widget it has no percentage
+  and is never the One Ring device.
+  **Hide disconnected devices** (off by default) removes
+  the tray icon and widget row of a device that is off or asleep, also when its
+  receiver or dock stays plugged in, and brings them back with the device. It also
+  hides a device that shows "no link (off or asleep)": its reader found no battery
+  level, charging state or reason. That is not always a confirmed disconnect, so a
+  connected device can be hidden too. A device stays visible when its reader gives
+  a reason for the missing level, such as a PlayStation controller in basic
+  Bluetooth mode. Hidden devices are still monitored and listed here. When these
+  two options leave no device to draw, the tray's app icon and the taskbar widget
+  say "No devices to show right now" instead of "No devices found".
+  Controller logos include generic, Xbox, PlayStation and Nintendo Switch,
   with optional brand colors. These choices do not change the device type in
   the status file. The device summary always uses a basic outline glyph for the
   detected device type, without a battery ring or tray artwork customizations.
@@ -187,6 +226,14 @@ retry rather than repeatedly restarting. A later release can update normally.
 Local installation or settings-save failures also stop automatic retries for
 that version until a manual retry or a newer release. If the failure state cannot
 be saved, this block lasts only for the current session; restarting may retry.
+A copy that runs through a junction (such as a Scoop install's `current` folder)
+or whose temporary folder sits behind one is never installed automatically. When
+Halo sees the junction before it downloads the update, that refusal is not saved
+as a block: the next update check (daily or manual) or the next start looks
+again, so a copy whose junction is gone updates as usual. A junction that appears
+only after the update was downloaded, during the last checks before installing,
+counts as an installation failure: that version then waits for a manual retry or
+a newer release, like the failures above.
 After fixing folder permissions or repairing an installation with leftover
 update backups, use the manual update action to try again. If in-app installation
 is still unavailable, **Download** opens the release page for a setup repair.
@@ -198,7 +245,9 @@ Source runs open the release page instead. A built copy in a folder it cannot
 write to, or awaiting recovery, reports the problem in the app; its manual
 **Download** action opens the release page. From version 1.14.0 or older, update by
 hand: tray menu > **Exit**, then replace the folder; **Start with Windows** follows
-the new copy. If you used the old single-file `HaloBattery.exe`, delete it.
+the new copy. If you used the old single-file `HaloBattery.exe`, delete it before
+you start the new copy: the startup entry is moved only once the program it names
+is gone.
 
 Before replacing files, the updater saves `.halobattery-update.json` beside the
 executable. Startup removes only that transaction’s `.old` backups after it
@@ -222,7 +271,7 @@ Windows SmartScreen may warn about an unrecognized app on first launch, because 
 
 ## Portable mode
 
-To keep the settings, the log and the battery history next to the app instead of in `%APPDATA%\HaloBattery` (for a USB stick or a folder you sync), create an empty file named `portable.txt` in the app's folder, next to `HaloBattery.exe`, and restart the app. The folder must be writable: if it is not (e.g. inside `C:\Program Files`), the app keeps using `%APPDATA%\HaloBattery`. Settings are not moved over by themselves: copy `config.json` from `%APPDATA%\HaloBattery` to keep them. **Start with Windows** still adds an entry to the registry of the current user.
+To keep the settings, the log and the battery history next to the app instead of in `%APPDATA%\HaloBattery` (for a USB stick or a folder you sync), create an empty file named `portable.txt` in the app's folder, next to `HaloBattery.exe`, and restart the app. The folder must be writable: if it is not (e.g. inside `C:\Program Files`), the app keeps using `%APPDATA%\HaloBattery`. Settings are not moved over by themselves: copy `config.json` from `%APPDATA%\HaloBattery` to keep them. **Start with Windows** still adds an entry to the registry of the current user. If you move the folder, that entry is corrected the next time you start the app from its new place, once the old copy is gone. An entry that still names an existing copy is never changed.
 
 Setup shows the installation folder and remembers a previous custom location.
 Choose a folder writable by your Windows account; administrator permission is

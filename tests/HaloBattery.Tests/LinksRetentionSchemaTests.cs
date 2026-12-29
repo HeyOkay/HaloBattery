@@ -20,11 +20,12 @@ public sealed class LinksRetentionSchemaTests
         Assert.Null(group.Sequence); Assert.Null(group.NamePolicy); Assert.Null(group.MaxCandidatesPerPid);
         Assert.False(group.FirstSuccessPerPid); Assert.False(group.PreferSuccessfulPath); Assert.False(group.CacheLastAnswer);
         Assert.False(group.ClearOnNoIdentity); Assert.False(group.ClearOnNoCollection); Assert.False(group.ClearOnExpiry);
+        Assert.False(group.ClearOnPathChange); Assert.False(group.MarkRetainedAsleep); Assert.False(group.MarkRetainedStale);
         Assert.False(group.PreserveOfflineChargingKnown); Assert.False(group.WakeOnlyOffline); Assert.False(group.CacheName);
         Assert.Empty(group.DonglePids); Assert.Equal(HidReadingChoice.First, group.Choose);
         Assert.False(Assert.Single(group.Bindings).AnyPid); Assert.Empty(Assert.Single(group.Bindings).Filter.Pages);
         Assert.Empty(exchange.AlternativeReadLengths); Assert.False(exchange.RequireExactWrite); Assert.False(exchange.CapsInputOutput);
-        Assert.False(exchange.Packet.UseFeatureReportLength); Assert.Equal(0, exchange.InvalidReplyDelayMs); Assert.Null(exchange.IgnoredReplyChecks);
+        Assert.False(exchange.Packet.UseFeatureReportLength); Assert.Equal(0, exchange.InvalidReplyDelayMs); Assert.False(exchange.TraceReplies); Assert.False(exchange.TraceOutcome); Assert.Null(exchange.IgnoredReplyChecks);
         var rule = Assert.Single(Assert.Single(model.Parsers).Cases); Assert.Empty(rule.NumericChecks); Assert.Null(rule.Temperature);
         Assert.False(rule.Level!.BigEndian); Assert.False(rule.Level.Signed); Assert.Equal(65535, rule.Level.Mask); Assert.Equal(1, rule.Level.Scale); Assert.Null(rule.Level.Curve);
     }
@@ -96,9 +97,24 @@ public sealed class LinksRetentionSchemaTests
     [InlineData("invalidReplyDelayMs", "60001")]
     [InlineData("requireExactWrite", "1")]
     [InlineData("capsInputOutput", "null")]
+    [InlineData("traceOutcome", "1")]
+    [InlineData("traceOutcome", "null")]
     public void NewTransportControlsRejectInvalidTypesAndDelays(string member, string json)
     {
         Reject(root => Exchange(root)[member] = JsonNode.Parse(json));
+    }
+
+    /// <summary>#854 review: a kept reading is shown either asleep or as last known with the query
+    /// unavailable, never both; each alone is accepted.</summary>
+    [Fact]
+    public void AKeptReadingIsEitherAsleepOrStaleNotBoth()
+    {
+        Reject(root => { Group(root)["markRetainedAsleep"] = true; Group(root)["markRetainedStale"] = true; });
+        Reject(root => Group(root)["markRetainedStale"] = 1);
+        Reject(root => Group(root)["clearOnPathChange"] = "yes");
+        Assert.True(Assert.Single(Parse(root => Group(root)["markRetainedStale"] = true).Groups).MarkRetainedStale);
+        Assert.True(Assert.Single(Parse(root => Group(root)["markRetainedAsleep"] = true).Groups).MarkRetainedAsleep);
+        Assert.True(Assert.Single(Parse(root => Group(root)["clearOnPathChange"] = true).Groups).ClearOnPathChange);
     }
 
     [Fact]
