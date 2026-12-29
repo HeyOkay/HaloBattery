@@ -150,6 +150,20 @@ public sealed class LofreeHyzenSleepCheckTests
     }
 
     private static (int?, bool, bool, bool) Shape(DeviceStatus row) => (row.Level, row.Online, row.PollingPaused, row.Asleep);
+    // How the tray icon and the taskbar widget draw a row: (icon level, icon un-greyed, live in the widget, picked by One
+    // Ring next to a 60 % mouse). A live Hyzen row at 83 % is the One Ring device (lower than the mouse); a greyed one never.
+    private static (int?, bool, bool, bool) Drawn(DeviceStatus row)
+    {
+        var icon = new TrayPreferences(new JsonObject()).RenderOptions(row, 32, false, 0);
+        var mouse = new DeviceStatus("mouse", "Mouse", 90, Kind: "mouse");
+        bool ring = WidgetLayout.Order([mouse, row], null).Select(d => d.Key).FirstOrDefault() == Key;
+        return (icon.Level, icon.Online || icon.ForceActive, DeviceLiveRow.ShownAsLive(row), ring);
+    }
+    // A START write that takes 3 s although the receiver accepts it (the next START write is fast again).
+    private static void SlowStartWrites(Rig rig, int count)
+    {
+        rig.T.AfterWrite = packet => { if (packet[3] == 1 && count > 0) { count--; rig.T.Clock.Milliseconds += 3000; } };
+    }
 
     [Fact]
     public async Task TheFirstCheckComesTwoHundredFortySecondsAfterTheLastKeyAsksOnlyAAAndAnAsleepAnswerGreysTheRowUntilTyping()
@@ -746,6 +760,60 @@ public sealed class LofreeHyzenSleepCheckTests
         rig.L.Starts = true;
         Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(4012)));
         Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("cmd", StringComparison.Ordinal) || line.Contains("woken", StringComparison.Ordinal));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task ASlowStartWriteInTheIdleCheckStillGetsTheFullAcknowledgementWindowAfterIt()
+    {
+        // #966 review (HeyOkay): the 3 s acknowledgement budget used to start before the START write, so a write that took
+        // the whole 3 s left no read at all, and the empty wait latched an awake keyboard asleep. The window now starts when
+        // the write returned. At 340 s the write takes 3 s and the receiver then acknowledges and answers online: held, not
+        // asleep. At 820 s the write takes 3 s again and the full 3 s after it (30 reads) stay empty: that is the sleeping
+        // HYZEN67's unacknowledged START, so asleep.
+        var s = new List<HidReplayStep>();
+        Idle(s); Ask(s, 83); Idle(s);
+        Check(s, 7);                // 340 s: slow START write (343 s), then acknowledged, AA online
+        Idle(s);                    // 819 s: nothing sent
+        NoStartAck(s);              // 820 s: slow START write (823 s), then 30 empty reads until 826 s
+        using var rig = new Rig(s);
+        await rig.ReadAt1(83);
+        rig.At(100); rig.Type(); await rig.PollAsync();
+        SlowStartWrites(rig, 1);
+        var row = await rig.PollAt(340);
+        Assert.Equal(((int?)83, false, true, false), Shape(row));
+        Assert.Equal(((int?)83, true, true, true), Drawn(row));
+        Assert.Contains("  idle 240 s: asked whether the keyboard is online -> online, next check in 480 s", rig.P.Diagnostics);
+        Assert.Equal(343_300, rig.T.Clock.Milliseconds);    // 3 s write + three 100 ms reads
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(819)));
+        SlowStartWrites(rig, 1);
+        var asleep = await rig.PollAt(820);
+        Assert.Equal(((int?)83, false, false, true), Shape(asleep));
+        Assert.Contains("  idle 720 s: asked whether the keyboard is online -> no start acknowledgement (asleep), showing the last level", rig.P.Diagnostics);
+        Assert.Equal(826_000, rig.T.Clock.Milliseconds);
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task ASlowStartWriteDoesNotLengthenTheLevelQuestionsBudget()
+    {
+        // Only the idle check's window starts after the START write. The level question keeps its 3 s budget from before the
+        // write: a START write that takes all of it leaves no read and no AA, the question is unanswered, and the wake retry
+        // asks again 3 s later (fast write, answered).
+        var s = new List<HidReplayStep>();
+        Idle(s);                    // 0 s
+        s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor)); s.Add(Write(LofreeFrame(1))); s.Add(Close()); LofreeRemainingEnums(s);   // 1 s
+        Ask(s, 83);                 // 7 s: the wake retry
+        using var rig = new Rig(s);
+        Assert.Null((await rig.PollAt(0)).Level);
+        rig.At(1); rig.Type();
+        SlowStartWrites(rig, 1);
+        var first = (await rig.PollAsync())!;
+        Assert.Equal(((int?)null, false, false, false), Shape(first));
+        Assert.Equal(4000, rig.T.Clock.Milliseconds);       // no read after the 3 s write
+        Assert.Contains("    cmd aa: no start acknowledgement", rig.P.Diagnostics);
+        Assert.Contains("  woken by a key press: no answer yet, asking again in 3 s (attempt 1 of 3)", rig.P.Diagnostics);
+        Assert.Equal(((int?)83, true, false, false), Shape(await rig.PollAt(7)));
         rig.T.Complete();
     }
 

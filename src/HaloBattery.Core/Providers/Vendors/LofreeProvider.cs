@@ -210,14 +210,19 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
         token.ThrowIfCancellationRequested(); end = data ? WaitEnd.Other : WaitEnd.Empty; return null;
     }
     public Task<byte[]?> WaitAsync(IHidDevice dev, Func<byte[], bool> want, double deadline, bool watchLink = false, CancellationToken cancellationToken = default) => Guarded(() => Wait(dev, want, deadline, watchLink, cancellationToken), cancellationToken);
-    private byte[]? Command(IHidDevice dev, int cmd, bool watchLink, CancellationToken token) => Command(dev, cmd, watchLink, token, out _);
+    private byte[]? Command(IHidDevice dev, int cmd, bool watchLink, CancellationToken token) => Command(dev, cmd, watchLink, false, token, out _);
     // start = how the wait for the START acknowledgement ended; Matched means the command itself was written. Only the idle
     // sleep check reads it (#943, #966 review). It stays ReadFailed (the conservative reading) until that wait has ended.
-    private byte[]? Command(IHidDevice dev, int cmd, bool watchLink, CancellationToken token, out WaitEnd start)
+    // windowAfterStart (the idle sleep check only, #966 review): the 3 s budget starts when the START write returned, not
+    // before it, so an empty wait (which the check reads as asleep) always covers the full 3 s after the receiver took
+    // START. With the budget started before the write, a slow but successful write could use up most or all of it and
+    // leave a short wait, or no read at all, that still ended Empty. Every other command keeps its budget as it was.
+    private byte[]? Command(IHidDevice dev, int cmd, bool watchLink, bool windowAfterStart, CancellationToken token, out WaitEnd start)
     {
         start = WaitEnd.ReadFailed;
         token.ThrowIfCancellationRequested(); double deadline = clock.UnixSeconds + 3;
         Write(dev, Frame(1), token);
+        if (windowAfterStart) deadline = clock.UnixSeconds + 3;
         if (Wait(dev, p => p.Length >= 3 && p[2] == 1, deadline, watchLink, token, out start) is null)
         { diagnostics.Add($"    cmd {cmd:x2}: no start acknowledgement" + (start == WaitEnd.ReadFailed ? " (the read failed)" : "")); return null; }
         // Both START/command/END have32-byte frame, report id included.
@@ -250,8 +255,8 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
         finally { Close(dev); }
     }
     // #943: the idle sleep check sends only the online question (start, AA, end), never 1A. Asleep = the receiver says the
-    // keyboard is asleep (or off). StartUnanswered = the receiver took START and the whole 3 s acknowledgement wait ran out
-    // with every read empty, so AA was never written: the #943 reporter's receiver does exactly that while the HYZEN67
+    // keyboard is asleep (or off). StartUnanswered = the receiver took START and the whole 3 s acknowledgement wait, counted
+    // from when the START write returned (#966 review), ran out with every read empty, so AA was never written: the #943 reporter's receiver does exactly that while the HYZEN67
     // sleeps (Lofree's web driver showed "Device Offline" at the same time), so it counts as asleep. Silent = START
     // acknowledged and AA written but no answer (the question may have reached the keyboard), or the acknowledgement wait
     // ran out while the receiver sent other reports. ReadFailed = a write was accepted but a read then threw (#966 review):
@@ -265,7 +270,7 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
         try
         {
             byte[]? online; WaitEnd start = WaitEnd.ReadFailed;
-            try { online = Command(dev, 0xaa, false, token, out start); }
+            try { online = Command(dev, 0xaa, false, true, token, out start); }
             catch (Exception e) when (IsIo(e)) { diagnostics.Add("    write: " + e.Message); online = null; }
             if (online is not null) return online[7] != 0 ? IdleAnswer.Online : IdleAnswer.Asleep;
             if (writesAccepted == before) return IdleAnswer.NotSent;
