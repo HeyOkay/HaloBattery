@@ -183,6 +183,24 @@ public sealed class LiveDiagnosticsRegressionTests
         Assert.DoesNotContain(Directory.GetFiles(files.Root), path => path.EndsWith(".tmp", StringComparison.Ordinal));
     }
 
+    // #962: the frozen copy keeps the taskbar widget's lines, as they were when the report was asked for.
+    [Fact]
+    public async Task FrozenCopyKeepsTheTaskbarWidgetLines()
+    {
+        using var files = new Files();
+        using var writer = new LiveDiagnosticsWriter(files.Report, files.Log, new Hid());
+        var lines = new List<string> { "status: shown", "taskbar: classic taskbar" };
+        Task work = writer.RequestAsync(new()
+        {
+            Version = ApplicationVersion.Current, Settings = new JsonObject { ["display_mode"] = "widget" }, WidgetLines = lines
+        }, open: false);
+        lines[0] = "mutated";
+        await work.WaitAsync(TimeSpan.FromSeconds(3));
+        string text = await File.ReadAllTextAsync(files.Report);
+        Assert.Contains("\n=== Taskbar widget ===\nstatus: shown\ntaskbar: classic taskbar\n\n=== Protocol details ===", text);
+        Assert.DoesNotContain("mutated", text);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

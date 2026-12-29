@@ -54,6 +54,13 @@ internal sealed class TaskbarWidget : IDisposable
     private bool? previewLight;
     private long frames;
     private int chargeFrame = -1;
+    // #962: the Diagnostics section, published for the tray thread.
+    private WidgetLocateReport locateReport;
+    private WidgetPlan lastPlan;
+    private bool narrow;
+    private double nextReport;
+    private (WidgetLocateOutcome, WidgetPlan, bool, WidgetWindowKind, bool, bool, int?) reportKey;
+    private string[] report = [];
     private static double Now => Stopwatch.GetTimestamp() * 1000d / Stopwatch.Frequency;
 
     internal TaskbarWidget(TrayOptions options, Action<Action> post, Func<DeviceStatus, WidgetIcon?> iconFor,
@@ -167,6 +174,31 @@ internal sealed class TaskbarWidget : IDisposable
 
     private void Refresh()
     {
+        RefreshLayout();
+        Describe(Now);
+    }
+
+    internal IReadOnlyList<string> Report => Volatile.Read(ref report);
+
+    // #962: the Diagnostics "Taskbar widget" section, rebuilt on this thread
+    // from what the last refresh computed: at once when the outcome changes,
+    // otherwise at most every 2 s, and not at all while the widget rests on a
+    // parked auto-hide bar. The tray thread only reads the published array.
+    private void Describe(double now)
+    {
+        var kind = window == 0 ? WidgetWindowKind.None
+            : window == controller ? WidgetWindowKind.TopLevel : WidgetWindowKind.Child;
+        var key = (locateReport.Outcome, lastPlan, narrow, kind, visible, measured, buttonsRight);
+        if (key == reportKey && (now < nextReport || lastPlan == WidgetPlan.Rest)) return;
+        reportKey = key;
+        nextReport = now + 2000;
+        var (classic, above) = WidgetTaskbar.Inspect(kind == WidgetWindowKind.Child ? window : 0);
+        Volatile.Write(ref report, new WidgetDiagnosis(locateReport, lastPlan, narrow, kind, visible,
+            kind == WidgetWindowKind.None ? default : Bounds(window), classic, above, measured, buttonsRight).Lines());
+    }
+
+    private void RefreshLayout()
+    {
         DeviceStatus[]? previous = null;
         if (pressed < 0 && deferred is not null)
         {
@@ -177,10 +209,12 @@ internal sealed class TaskbarWidget : IDisposable
             dirty = true;
         }
         double now = Now;
-        var located = WidgetTaskbar.Locate(out var state);
+        var located = WidgetTaskbar.Locate(out var state, out locateReport);
         var plan = located is { } held
             ? WidgetTaskbar.Plan(state, window != controller, visible, location == held)
             : WidgetPlan.Hide;
+        lastPlan = plan;
+        narrow = false;
         bool revealed = state == WidgetBarState.Revealed;
         if (plan == WidgetPlan.Rest)
         {
@@ -230,6 +264,7 @@ internal sealed class TaskbarWidget : IDisposable
         // Explorer's buttons and backdrop are only read on a fully revealed bar.
         if (revealed) MeasureButtons(bar, now);
         var layout = WidgetLayout.Measure(sizeDip, bar.Dpi, bar.Height);
+        narrow = bar.Right < layout.Pitch;
         if (bar.Right < layout.Pitch)
         {
             CancelPress();

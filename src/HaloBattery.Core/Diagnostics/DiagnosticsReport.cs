@@ -32,6 +32,8 @@ public sealed class DiagnosticsContext
     public uint? WindowsAccent { get; init; }
     public WindowEventsContext? WindowEvents { get; init; }
     public Func<IReadOnlyList<string>> ThemeReport { get; init; } = () => [];
+    /// <summary>#962: the taskbar widget's own lines, printed only in widget display mode.</summary>
+    public IReadOnlyList<string> WidgetLines { get; init; } = [];
     public NativeDiagnosticsContext? NativeRuntime { get; init; }
     public IReadOnlyList<ProviderDiagnostics> Providers { get; init; } = [];
     public ProviderDiagnostics? Bluetooth { get; init; }
@@ -133,6 +135,14 @@ public static partial class DiagnosticsReport
         catch (Exception e)
         {
             lines.Add($"(failed: {e.Message})");
+        }
+
+        // #962: why the widget is (not) on the taskbar, as the widget host last saw it.
+        if (widgetMode)
+        {
+            lines.Add("");
+            lines.Add("=== Taskbar widget ===");
+            lines.AddRange(c.WidgetLines.Count > 0 ? c.WidgetLines : ["(no report from the widget yet)"]);
         }
 
         lines.Add("");

@@ -14,19 +14,26 @@ internal enum WidgetPlan { Hide, Rest, Draw }
 internal readonly record struct WidgetTaskbar(nint Shell, int Right, int Top, int Height, uint Dpi)
 {
     // While an auto-hide bar is retracted or sliding, the result still names
-    // where the bar stands when revealed.
-    internal static WidgetTaskbar? Locate(out WidgetBarState state)
+    // where the bar stands when revealed. #962: report says which check
+    // decided, with the rectangles it saw, for the Diagnostics file.
+    internal static WidgetTaskbar? Locate(out WidgetBarState state, out WidgetLocateReport report)
     {
         state = WidgetBarState.Retracted;
+        report = new(WidgetLocateOutcome.NoTaskbar);
         nint shell = FindWindowW("Shell_TrayWnd", null);
-        if (shell == 0 || !IsWindowVisible(shell) || ReadDwmInt(shell, 14) > 0) return null;
+        if (shell == 0) return null;
+        if (!IsWindowVisible(shell)) { report = new(WidgetLocateOutcome.TaskbarHidden); return null; }
+        if (ReadDwmInt(shell, 14) > 0) { report = new(WidgetLocateOutcome.TaskbarCloaked); return null; }
         nint tray = FindWindowExW(shell, 0, "TrayNotifyWnd", null);
-        if (tray == 0 || !IsWindowVisible(tray)) return null;
+        if (tray == 0) { report = new(WidgetLocateOutcome.NoTray); return null; }
+        if (!IsWindowVisible(tray)) { report = new(WidgetLocateOutcome.TrayHidden); return null; }
         var bar = Bounds(shell);
         var notify = Bounds(tray);
         var monitor = new MONITORINFO { Size = (uint)Marshal.SizeOf<MONITORINFO>() };
+        report = new(WidgetLocateOutcome.NoMonitor, bar, notify);
         if (!GetMonitorInfoW(MonitorFromPoint(default, 1), ref monitor)) return null;
         var screen = monitor.Monitor;
+        report = new(WidgetLocateOutcome.Geometry, bar, notify, screen);
         if (Shift(bar, notify, screen) is not int shift) return null;
 
         var foreground = GetForegroundWindow();
@@ -34,8 +41,13 @@ internal readonly record struct WidgetTaskbar(nint Shell, int Right, int Top, in
         {
             var frame = ReadDwmRect(foreground, 9) ?? Bounds(foreground);
             long style = GetWindowLongPtrW(foreground, -16); // GWL_STYLE
-            if (FullScreen(frame, screen, monitor.Work, IsZoomed(foreground), style) && !Desktop(foreground)) return null;
+            if (FullScreen(frame, screen, monitor.Work, IsZoomed(foreground), style) && !Desktop(foreground))
+            {
+                report = new(WidgetLocateOutcome.FullScreen, bar, notify, screen);
+                return null;
+            }
         }
+        report = new(WidgetLocateOutcome.Ok, bar, notify, screen);
         state = Position(shift, bar.Height);
         // TrayNotifyWnd is Explorer's native proxy for the XAML notification
         // area. Its first button is the overflow chevron when one is present.
@@ -166,6 +178,13 @@ internal readonly record struct WidgetTaskbar(nint Shell, int Right, int Top, in
         return new ReadOnlySpan<char>(buffer, length) is "Progman" or "WorkerW";
     }
 
+    private static unsafe string ClassOf(nint window)
+    {
+        char* buffer = stackalloc char[128];
+        int length = GetClassNameW(window, buffer, 128);
+        return new string(buffer, 0, Math.Max(0, length));
+    }
+
     // The Windows 11 taskbar draws everything in this XAML surface. Without
     // it, Explorer runs the classic (Windows 10 style) taskbar, as StartAllBack
     // and ExplorerPatcher restore it.
@@ -209,6 +228,39 @@ internal readonly record struct WidgetTaskbar(nint Shell, int Right, int Top, in
     internal static bool Overlaps(RECT a, RECT b) =>
         a.Width > 0 && a.Height > 0 && b.Width > 0 && b.Height > 0 &&
         a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom;
+
+    // #962 Diagnostics: the visible siblings above the widget child that
+    // overlap it, top first, or null when the widget was not among the
+    // children (the walk is incomplete). Read only; nothing is reordered.
+    internal static List<TaskbarSibling>? SiblingsAbove(nint shell, nint window, RECT widget,
+        Func<nint, nint, nint> next, Func<nint, TaskbarSibling?> describe)
+    {
+        var above = new List<TaskbarSibling>();
+        nint previous = 0;
+        for (int i = 0; i < 64; i++)
+        {
+            nint child = next(shell, previous);
+            if (child == 0 || child == previous) return null;
+            if (child == window) return above;
+            if (describe(child) is { } sibling && Overlaps(sibling.Bounds, widget)) above.Add(sibling);
+            previous = child;
+        }
+        return null;
+    }
+
+    // #962 Diagnostics: whether Explorer runs the Windows 11 taskbar (false),
+    // a classic one (true) or none (null), and for a child widget the visible
+    // siblings above it that overlap it. Runs on the widget thread.
+    internal static (bool? Classic, IReadOnlyList<TaskbarSibling>? Above) Inspect(nint child)
+    {
+        nint shell = FindWindowW("Shell_TrayWnd", null);
+        if (shell == 0) return (null, null);
+        bool classic = FindWindowExW(shell, 0, ContentBridge, null) == 0;
+        if (child == 0) return (classic, null);
+        return (classic, SiblingsAbove(shell, child, Bounds(child),
+            static (parent, after) => FindWindowExW(parent, after, null, null),
+            static window => IsWindowVisible(window) ? new TaskbarSibling(ClassOf(window), Bounds(window)) : null));
+    }
 
     private static void PlaceChild(nint window, nint after) =>
         SetWindowPos(window, after, 0, 0, 0, 0, 0x0013); // NOMOVE | NOSIZE | NOACTIVATE

@@ -20,4 +20,9 @@ public interface ITrayPresentation
     /// report busy, so they never authorize an automatic restart.
     /// </summary>
     bool BusyForUpdate => true;
+    /// <summary>
+    /// #962: the taskbar widget's Diagnostics lines, as its host last computed them on its own thread
+    /// (never sampled at report time). Empty when no widget runs.
+    /// </summary>
+    IReadOnlyList<string> WidgetReport => [];
 }

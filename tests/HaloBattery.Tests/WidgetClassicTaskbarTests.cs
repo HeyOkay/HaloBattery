@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using HaloBattery.Core.Diagnostics;
 using HaloBattery.Host.Surfaces;
 using static HaloBattery.Host.Surfaces.NativeSurfaceInterop;
 
@@ -123,5 +125,124 @@ public sealed class WidgetClassicTaskbarTests
         Assert.Contains("StackAmongChildren(Shell, window, content, band,", body);
         Assert.Contains("band != 0 && IsWindowVisible(band) ? Bounds(band) : null, band != 0 ? Bounds(window) : default,", body);
         Assert.DoesNotContain("SetWindowPos", body);
+    }
+
+    [Fact]
+    public void DiagnosticsListOnlyVisibleOverlappingSiblingsAboveTheWidget()
+    {
+        var described = new Dictionary<nint, TaskbarSibling?>
+        {
+            [2] = new TaskbarSibling("Start", new RECT(0, 1032, 72, 1080)),
+            [5] = new TaskbarSibling("ReBarWindow32", Band),
+            [6] = null, // hidden
+            [7] = new TaskbarSibling("TrafficMonitor", new RECT(1450, 1032, 1500, 1080)),
+            [4] = new TaskbarSibling("TrayNotifyWnd", new RECT(1503, 1032, 1920, 1080)),
+        };
+        var above = WidgetTaskbar.SiblingsAbove(99, 1, Widget, Children(2, 5, 6, 7, 1, 4), h => described[h]);
+        Assert.Equal([new TaskbarSibling("ReBarWindow32", Band), new TaskbarSibling("TrafficMonitor", new RECT(1450, 1032, 1500, 1080))], above);
+        Assert.Empty(WidgetTaskbar.SiblingsAbove(99, 1, Widget, Children(1, 5, 4), h => described[h])!);
+        Assert.Null(WidgetTaskbar.SiblingsAbove(99, 1, Widget, Children(2, 5), h => described[h]));
+    }
+
+    private static readonly RECT Bar = new(0, 1032, 1920, 1080);
+    private static readonly RECT Notify = new(1503, 1032, 1920, 1080);
+    private static readonly RECT Screen = new(0, 0, 1920, 1080);
+
+    private static WidgetDiagnosis Diagnosis(WidgetLocateOutcome outcome, WidgetPlan plan = WidgetPlan.Draw, bool narrow = false,
+        bool shown = false) =>
+        new(new(outcome, Bar, Notify, Screen), plan, narrow, WidgetWindowKind.Child, shown, Widget, true,
+            [new("ReBarWindow32", Band)], true, null);
+
+    [Theory]
+    [InlineData((int)WidgetLocateOutcome.NoTaskbar, "status: hidden: no Shell_TrayWnd (Explorer's taskbar window not found)")]
+    [InlineData((int)WidgetLocateOutcome.TaskbarHidden, "status: hidden: Shell_TrayWnd is not visible")]
+    [InlineData((int)WidgetLocateOutcome.TaskbarCloaked, "status: hidden: Shell_TrayWnd is cloaked")]
+    [InlineData((int)WidgetLocateOutcome.NoTray, "status: hidden: Shell_TrayWnd has no TrayNotifyWnd")]
+    [InlineData((int)WidgetLocateOutcome.TrayHidden, "status: hidden: TrayNotifyWnd is not visible")]
+    [InlineData((int)WidgetLocateOutcome.NoMonitor, "status: hidden: no primary monitor information")]
+    [InlineData((int)WidgetLocateOutcome.Geometry, "status: hidden: taskbar geometry rejected")]
+    [InlineData((int)WidgetLocateOutcome.FullScreen, "status: hidden: a full-screen app is in front")]
+    public void DiagnosticsNameWhichLocateCheckHidTheWidget(int value, string status)
+    {
+        var outcome = (WidgetLocateOutcome)value;
+        string[] lines = Diagnosis(outcome).Lines();
+        Assert.Equal(status, lines[0]);
+        // Rectangles only once Locate had read them.
+        bool rects = outcome is WidgetLocateOutcome.NoMonitor or WidgetLocateOutcome.Geometry or WidgetLocateOutcome.FullScreen;
+        Assert.Equal(rects, lines.Contains(outcome == WidgetLocateOutcome.NoMonitor
+            ? "bar (0,1032,1920,1080), notification area (1503,1032,1920,1080)"
+            : "bar (0,1032,1920,1080), notification area (1503,1032,1920,1080), screen (0,0,1920,1080)"));
+    }
+
+    [Theory]
+    [InlineData((int)WidgetPlan.Draw, false, true, "status: shown")]
+    [InlineData((int)WidgetPlan.Draw, false, false, "status: not shown yet")]
+    [InlineData((int)WidgetPlan.Draw, true, false, "status: hidden: no room left of the notification area")]
+    [InlineData((int)WidgetPlan.Hide, false, false, "status: hidden: waiting for the auto-hide taskbar to be revealed")]
+    [InlineData((int)WidgetPlan.Rest, false, true, "status: resting: the auto-hide taskbar is parked off screen")]
+    public void DiagnosticsNameWhatFollowedASuccessfulLocate(int plan, bool narrow, bool shown, string status) =>
+        Assert.Equal(status, Diagnosis(WidgetLocateOutcome.Ok, (WidgetPlan)plan, narrow, shown).Lines()[0]);
+
+    [Fact]
+    public void DiagnosticsSectionForAClassicTaskbarNamesTheBandAboveTheWidget()
+    {
+        Assert.Equal([
+            "status: shown",
+            "taskbar: classic taskbar (no XAML content bridge: StartAllBack, ExplorerPatcher or similar)",
+            "bar (0,1032,1920,1080), notification area (1503,1032,1920,1080), screen (0,0,1920,1080)",
+            "window: child of Shell_TrayWnd, shown, rect (1407,1032,1502,1080)",
+            "above the widget and overlapping it: ReBarWindow32 (330,1032,1503,1080)",
+            "task buttons: none found (no Windows 11 task buttons), backdrop drawn behind the whole widget",
+        ], Diagnosis(WidgetLocateOutcome.Ok, shown: true).Lines());
+    }
+
+    [Fact]
+    public void DiagnosticsSectionForTheWindows11TaskbarAndOtherWindowStates()
+    {
+        var win11 = new WidgetDiagnosis(new(WidgetLocateOutcome.Ok, Bar, new RECT(1087, 1032, 1920, 1080), Screen), WidgetPlan.Draw,
+            false, WidgetWindowKind.Child, true, new RECT(990, 1032, 1086, 1080), false, [], true, 764);
+        Assert.Equal([
+            "status: shown",
+            "taskbar: Windows 11 taskbar (XAML content bridge present)",
+            "bar (0,1032,1920,1080), notification area (1087,1032,1920,1080), screen (0,0,1920,1080)",
+            "window: child of Shell_TrayWnd, shown, rect (990,1032,1086,1080)",
+            "above the widget and overlapping it: none",
+            "task buttons: last one ends at x=764",
+        ], win11.Lines());
+        var fallback = win11 with { Window = WidgetWindowKind.TopLevel, Shown = false, Above = null, Measured = false };
+        Assert.Equal([
+            "status: not shown yet",
+            "taskbar: Windows 11 taskbar (XAML content bridge present)",
+            "bar (0,1032,1920,1080), notification area (1087,1032,1920,1080), screen (0,0,1920,1080)",
+            "window: top-level fallback (child window refused), hidden, rect (990,1032,1086,1080)",
+            "task buttons: not measured yet",
+        ], fallback.Lines());
+        var gone = new WidgetDiagnosis(new(WidgetLocateOutcome.NoTaskbar), WidgetPlan.Hide, false, WidgetWindowKind.None, false,
+            default, null, null, false, null);
+        Assert.Equal([
+            "status: hidden: no Shell_TrayWnd (Explorer's taskbar window not found)",
+            "taskbar: no Shell_TrayWnd",
+            "window: not created",
+            "task buttons: not measured yet",
+        ], gone.Lines());
+        Assert.Contains("above the widget and overlapping it: unknown (widget not found among the taskbar's windows)",
+            (win11 with { Above = null }).Lines());
+        Assert.Contains("above the widget and overlapping it: ReBarWindow32 (330,1032,1503,1080), TrafficMonitor (1450,1032,1500,1080)",
+            (win11 with { Above = [new("ReBarWindow32", Band), new("TrafficMonitor", new RECT(1450, 1032, 1500, 1080))] }).Lines());
+    }
+
+    [Fact]
+    public void DiagnosticsReportPrintsTheWidgetSectionOnlyInWidgetMode()
+    {
+        string Report(JsonObject settings, IReadOnlyList<string> lines) => DiagnosticsReport.Generate(new DiagnosticsContext
+        {
+            Settings = settings, WidgetLines = lines, ThemeReport = () => ["taskbar icons: 24 physical pixels"],
+        });
+        string widget = Report(new JsonObject { ["display_mode"] = "widget" }, ["status: shown", "taskbar: classic taskbar"]);
+        Assert.Contains("taskbar icons: 24 physical pixels\n\n=== Taskbar widget ===\nstatus: shown\ntaskbar: classic taskbar\n\n=== Protocol details ===", widget);
+        Assert.Contains("\n=== Taskbar widget ===\n(no report from the widget yet)\n\n=== Protocol details ===",
+            Report(new JsonObject { ["display_mode"] = "widget" }, []));
+        foreach (var settings in new[] { new JsonObject(), new JsonObject { ["display_mode"] = "tray" } })
+            Assert.DoesNotContain("Taskbar widget", Report(settings, ["status: shown"]));
     }
 }
