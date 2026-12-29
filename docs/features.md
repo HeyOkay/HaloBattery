@@ -92,7 +92,9 @@ resized, so when task buttons are not combined and fill the taskbar up to the
 notification area, the widget is drawn over the last of them, as on a crowded
 Windows 11 taskbar; combining the buttons or using tray icons avoids that.
 Diagnostics in widget mode have a Taskbar widget section that says whether the
-widget is shown or what hid it.
+widget is shown or what hid it, and how many seconds ago the widget captured and
+last checked that; a last check 30 s or older is marked, since the widget may have
+stopped responding.
 
 The packaged app migrates its old per-device Windows records after creating the
 shared entry. It backs up removed values to `tray-history-backup-*.json` in the

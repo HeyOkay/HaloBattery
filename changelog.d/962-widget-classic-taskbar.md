@@ -8,4 +8,5 @@
 ### Added
 
 - In widget display mode, Diagnostics have a "Taskbar widget" section: whether the widget is
-  shown or what hid it, which kind of taskbar it found, its position, and any window over it.
+  shown or what hid it, which kind of taskbar it found, its position, and any window over it,
+  with how many seconds ago the widget captured and last checked it.
