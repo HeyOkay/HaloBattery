@@ -513,7 +513,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Reccazr R66](protocols.md#reccazr-r66) | 2.4 GHz receiver | Reported | Partial | Level confirmed; charging unconfirmed. Shown as "Wireless Gaming Keyboard", the name its receiver reports. One active ATK or VGN keyboard is read at a time. |
 | [Red Square Alumix TKL](protocols.md#red-square-alumix-tkl-rsq-20055) | 2.4 GHz receiver | Not reported | Verified |  |
 | [Redragon Arlokks K742B](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
-| [Redragon Ucal Pro (K673 Pro)](protocols.md#redragon-ucal-pro-k673-pro) | 2.4 GHz receiver | Reported | Partial | Level and charging confirmed. |
+| [Redragon Ucal Pro (K673 Pro)](protocols.md#redragon-ucal-pro-k673-pro) | 2.4 GHz receiver | Reported | Partial | Level matched at 100 %; charging seen only when full. |
 | [REKT Hiro 60](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Royal Kludge keyboards on the RK 2.4G Dongle](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Royal Kludge R75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |

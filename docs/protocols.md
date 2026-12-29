@@ -1304,8 +1304,14 @@ keyboard no longer disconnected, and the M991 on the same PC kept its reading. T
 he typed, the keyboard was identified and the icon appeared; from then on it went to sleep on its
 own (with its 30 s and 3-minute sleep settings; the icon greyed about 90 s into the 3-minute
 sleep), the level came back after typing (`next K673 query after the 5-minute interval (96% from
-106 s ago)`), and it did not disconnect again. The single startup `13 4A` above (test build 3) is
-not yet confirmed.
+106 s ago)`), and it did not disconnect again. Test build 3 (`d4530e49`) on the same keyboard
+([comment](https://github.com/HeyOkay/HaloBattery/issues/937#issuecomment-8184259560)): no
+disconnect after Halo started, neither before typing nor after; the file saved before typing shows
+`no reply to 13 4A; 13 4A not repeated until the keyboard is identified or in use`. The icon
+appeared about 1-2 minutes after he started typing (87 %), and the keyboard still went to sleep on
+its own with no disconnect afterwards. The level was compared with the keyboard only at 100 %
+(test build 1), and charging was seen only while it was full; no raw notification bytes were
+posted, only Halo's decoded lines.
 
 ### MCHOSE K87 V3 (2.4 GHz receiver)
 
