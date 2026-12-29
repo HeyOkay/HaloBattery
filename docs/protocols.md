@@ -1275,10 +1275,16 @@ at most once every 5 minutes after a level (30 s after a query that brought none
 keyboard can still sleep. Typing is seen the way the MCHOSE K99 and ATK readers see it: Windows
 Raw Input names the device a key came from (never the key), and Halo listens on the receiver's
 `0001:0006` keyboard collections (interfaces 0 and 1 on the owner's receiver) while a K673 Pro,
-or a receiver that may be one, is plugged in. Between queries the icon shows the last
+or a receiver that may be one, is plugged in. A key seen between polls counts only while that
+listener keeps running on the same collections: if it fails to start, or the receiver's
+keyboard collections change, the pending key is dropped and the next query waits for a new one.
+Turning the keyboard type off in Halo closes the listener at once and forgets the keys and the
+held level; a verified K673 Pro and a collection held after an unanswered `13 4A` stay as they
+were, so turning the type on again sends no `13 4A`. Between queries the icon shows the last
 level: live for up to 5 minutes after the last notification, greyed after that or while the
-keyboard isn't used, like the other keyboards on this reader. A K673 Pro that was never read shows
-no icon until its first notification.
+keyboard isn't used, like the other keyboards on this reader. The held level is drawn like a
+live one but is not a new reading, so it adds no history sample and triggers no notification. A
+K673 Pro that was never read shows no icon until its first notification.
 
 The `13 4A` question costs this keyboard its link too. Test build 2 still sent it at every poll
 to a collection not yet identified, and its owner saw the keyboard disconnect and reconnect every
@@ -1291,7 +1297,9 @@ that query; then `13 4A` at most every 30 s), or the receiver is plugged in agai
 another path. A collection whose `13 4A` answered keeps it at every poll (G75 Pro, AULA). A K673
 Pro therefore gets at most one `13 4A` after Halo starts, then nothing until its owner types;
 Diagnostics then show `13 4A not repeated: no reply last time; waiting for keyboard activity to
-identify the keyboard`. A receiver that leaves the identity query unanswered
+identify the keyboard`. A poll cancelled after a `13 4A` or an identity query went out (a later
+device, the poll deadline) still counts what was sent and what the identity reply said; only a
+level it read is dropped. A receiver that leaves the identity query unanswered
 is not asked it again for 5 minutes, one that names another model is not asked it again while it
 stays plugged in, and an unplugged receiver starts over. The icon is named "Redragon Ucal Pro
 (K673 Pro)", under the receiver's `mchose_kb` key.
