@@ -425,6 +425,77 @@ public sealed class RedragonK673Tests
         Assert.Equal(new int?[] { 98, 90 }, (await provider.PollAsync()).Select(s => s.Level)); test.Complete();
     }
 
+    [Theory]
+    [InlineData(false, 7)]   // cancelled on the identity reply's own read
+    [InlineData(false, 8)]   // cancelled while waiting for the battery notification after it
+    [InlineData(true, 8)]    // the same, when the identity query came from a path held after an idle 13 4A
+    public async Task AK673IdentityReplyIsKeptWhenThePollIsCancelledBeforeItsBatteryNotification(bool heldFirst, int cancelAtRead)
+    {
+        // #967 review, second round (HeyOkay's scenario): the identity reply names the K673 Pro and the poll is cancelled
+        // before the battery notification. No level is published; a poll within 30 s sends no identity query; after
+        // the floor a silent identity query is followed by no 13 4A (an unknown model would get one here).
+        var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = !heldFirst };
+        var steps = Enumerated(info);
+        if (heldFirst) { steps.AddRange(SilentOnly(info)); steps.AddRange(Enumerated(info)); steps.AddRange(IdentityOnly(info)); }
+        else steps.AddRange(SilentThenIdentity(info));
+        steps.Add(Read(20, 100, IdentityReply)); if (cancelAtRead == 8) steps.Add(Read(20, 100)); steps.Add(Close());
+        steps.AddRange(Enumerated(info));   // 15 s later, typing: nothing sent
+        steps.AddRange(Enumerated(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange(Empty(13)); steps.Add(Close());   // 30 s: silent, no 13 4A
+        steps.AddRange(Enumerated(info));   // 15 s after that: nothing sent
+        steps.AddRange(Enumerated(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange([Read(20, 100, IdentityReply), Read(20, 100, Battery98), Close()]);
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity); int reads = 0;
+        if (heldFirst) { Assert.Empty(await provider.PollAsync()); test.Clock.Milliseconds += 15_000; activity.IsActive = true; reads = 6; }
+        long asked = test.Clock.Milliseconds + (heldFirst ? 0 : 600);   // the identity query goes out after the 13 4A's six empty reads
+        using var cancel = new CancellationTokenSource(); test.AfterRead = () => { if (++reads == cancelAtRead) cancel.Cancel(); };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.PollAsync(cancel.Token)); test.AfterRead = null;
+        test.Clock.Milliseconds = asked + 15_000;
+        Assert.Empty(await provider.PollAsync());
+        Assert.Contains("[MCHOSE-KB] 3554:fa09 Redragon Ucal Pro (K673 Pro): identity query only (13 05)", provider.Diagnostics);
+        Assert.Contains("    last K673 query brought no level; asking again 30 s after it at the earliest", provider.Diagnostics);
+        test.Clock.Milliseconds = asked + 30_001;
+        Assert.Empty(await provider.PollAsync()); Assert.Contains("    no answer (asleep, or out of range)", provider.Diagnostics);
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("13 4A", StringComparison.Ordinal) && !line.Contains("(13 05)", StringComparison.Ordinal));
+        long silent = test.Clock.Milliseconds - 1_300; test.Clock.Milliseconds = silent + 15_000; Assert.Empty(await provider.PollAsync());
+        test.Clock.Milliseconds = silent + 30_001;
+        var status = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("Redragon Ucal Pro (K673 Pro)", (int?)98, true, false), (status.Name, status.Level, status.Online, status.PollingPaused)); test.Complete();
+    }
+
+    [Fact]
+    public async Task AnIdentityQueryCancelledBeforeItsAnswerIsNotRepeatedWithinThirtySecondsNorReplacedBy13_4A()
+    {
+        // #967 review, second round: the poll is cancelled before any identity reply came, so the model is still unknown.
+        // The next typing poll inside the 30 s floor sends neither the identity query nor 13 4A; after it the identity
+        // query alone goes out and identifies the K673 Pro.
+        var info = Receiver();
+        var steps = Enumerated(info); steps.AddRange(SilentThenIdentity(info)); steps.AddRange([Read(20, 100), Close()]);
+        steps.AddRange(Enumerated(info));   // 15 s later, typing: nothing sent
+        steps.AddRange(Enumerated(info)); steps.AddRange(IdentityOnly(info)); steps.AddRange([Read(20, 100, IdentityReply), Read(20, 100, Battery100), Close()]);
+        var test = new MchoseTestTransport(steps); var provider = Provider(test); int reads = 0;
+        using var cancel = new CancellationTokenSource(); test.AfterRead = () => { if (++reads == 7) cancel.Cancel(); };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.PollAsync(cancel.Token)); test.AfterRead = null;
+        test.Clock.Milliseconds = 600 + 15_000; Assert.Empty(await provider.PollAsync());
+        Assert.Contains("[MCHOSE-KB] 3554:fa09 13 4A not repeated: the identity query 15 s ago got no complete answer; asking it again 30 s after it at the earliest", provider.Diagnostics);
+        test.Clock.Milliseconds = 600 + 30_001;
+        var status = Assert.Single(await provider.PollAsync()); Assert.Equal(("Redragon Ucal Pro (K673 Pro)", (int?)100, true), (status.Name, status.Level, status.Online)); test.Complete();
+    }
+
+    [Fact]
+    public async Task AnotherModelsIdentityIsKeptWhenThePollIsCancelledRightAfterIt()
+    {
+        // #967 review, second round: the reply naming another model is kept even though the poll is cancelled on that read,
+        // so the next idle poll puts the path back on the ungated 13 4A instead of holding it and asking 13 05 again.
+        var other = Frame(0x13, 5, 1, 0, 0x0a, 3, 0, 0, 0, 3, 0x1a); var info = Receiver(); var activity = new MchoseFakeActivity { IsActive = true };
+        var steps = Enumerated(info); steps.AddRange(SilentThenIdentity(info)); steps.AddRange([Read(20, 100, other), Close()]);
+        steps.AddRange(Enumerated(info)); steps.AddRange(Answering(info, 0x50));
+        var test = new MchoseTestTransport(steps); var provider = Provider(test, activity); int reads = 0;
+        using var cancel = new CancellationTokenSource(); test.AfterRead = () => { if (++reads == 7) cancel.Cancel(); };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.PollAsync(cancel.Token)); test.AfterRead = null;
+        activity.IsActive = false; test.Clock.Milliseconds += 15_000;
+        var status = Assert.Single(await provider.PollAsync()); Assert.Equal(("Compx 2.4 GHz keyboard", (int?)80, true), (status.Name, status.Level, status.Online));
+        Assert.DoesNotContain(provider.Diagnostics, line => line.Contains("not repeated", StringComparison.Ordinal)); test.Complete();
+    }
+
     [Fact]
     public async Task APendingWakeDoesNotSurviveAFailedListenerStart()
     {

@@ -45,7 +45,8 @@ namespace HaloBattery.Core.Providers.Vendors;
 /// #967 review: a K673 level held through the 5-minute wait is drawn live but marked PollingPaused (not a new sample);
 /// a pending key wake belongs to the listener session it was seen in (a failed Start, a changed keyboard path set or
 /// turning the type off ends it); a cancelled poll rolls back only the published levels, never the record that a 13 4A
-/// or identity query went out or what an identity reply said.</summary>
+/// or identity query went out or what an identity reply said. What an identity reply says is kept the moment it is
+/// parsed, before the wait for the battery notification that may follow it (#967 review, second round).</summary>
 public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null,
     IKeyboardActivityGate? activity = null) : ITurnOffAwareProvider, IDisposable
 {
@@ -239,8 +240,10 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
                 // #967 review: only the published levels (and the wake floor a level set) are rolled back. What went out on
                 // the wire can't be undone, so the per-path safety state stays as the cancelled poll left it: a 13 4A that
                 // got no reply keeps the path held (or the next idle poll would send it again and drop a K673's link), a
-                // verified K673 identity stays verified (never sent 13 4A again), a 13 4A that answered keeps its path
-                // ungated, and the identity query's 30 s / 5-minute timers keep counting from the query that went out.
+                // verified K673 identity stays verified (never sent 13 4A again; it is kept as soon as the reply is parsed,
+                // so a poll cancelled while ReadK673 still waits for the battery notification keeps it too), a 13 4A that
+                // answered keeps its path ungated, and the identity query's 30 s floor keeps counting from the query that went
+                // out (k673Asked is set before the write).
                 retained.Clear(); foreach (var pair in snapshot) retained.Add(pair.Key, pair.Value);
                 k673Last.Clear(); foreach (var pair in k673Snapshot) k673Last.Add(pair.Key, pair.Value);
                 if (held) try { gate?.Hold(0); } catch (Exception error) when (error is not OperationCanceledException) { }
@@ -312,6 +315,14 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
                 double askedAt = monotonic();
                 if (!identities.TryGetValue(path, out var before) || askedAt >= before.RetryAt)
                 {
+                    // #967 review, second round: an identity query whose exchange never finished (its poll was cancelled before a
+                    // reply, or the write failed) left no RetryAt, only k673Asked. The next one waits out the 30 s floor
+                    // from it, and no 13 4A goes out instead: the model is still unknown and the answer may have been a K673's.
+                    if (k673Asked.TryGetValue(path, out double previous) && askedAt - previous is >= 0 and < K673QueryFloorSeconds)
+                    {
+                        diagnostics.Add($"{id} 13 4A not repeated: the identity query {askedAt - previous:0} s ago got no complete answer; asking it again {K673QueryFloorSeconds:0} s after it at the earliest");
+                        continue;
+                    }
                     diagnostics.Add($"{id} 13 4A not repeated: no reply last time; asking the read-only identity query (13 05)");
                     k673Asked[path] = askedAt; Volatile.Write(ref woke, false);
                     if (ReadK673(info, path, key, false, token) is { } found) { seen.Add(key); result.Add(found); continue; }
@@ -410,8 +421,12 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
                 byte[] reply;
                 try { reply = device.Read(20, 100); }
                 catch (Exception error) when (IsIo(error)) { break; }
+                // #967 review, second round: what the identity reply says is per-path wire-safety state, kept the moment it
+                // is parsed and before the next cancellation point. Held only in `model` until after this loop, a poll
+                // cancelled while waiting for the battery notification lost a K673 Pro's identity, and a later silent
+                // identity query could then let the disconnecting 13 4A out again. Only the level stays local.
+                if (ParseIdentity(reply) is { } named) { model = named; Identified(path, named); if (!IsK673(named)) break; }
                 token.ThrowIfCancellationRequested(); if (reply.Length == 0) continue;
-                if (ParseIdentity(reply) is { } named) { model = named; if (!IsK673(named)) break; }
                 if (ParseK673Battery(reply) is { } level) battery = level;
             }
         }
@@ -420,7 +435,7 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
         token.ThrowIfCancellationRequested(); double now = monotonic();
         if (model is not null && !IsK673(model))
         {
-            identities[path] = new(false, double.PositiveInfinity); k673Last.Remove(path); fourAHeld.Remove(path);
+            k673Last.Remove(path);
             diagnostics.Add($"    identity {Convert.ToHexString(model)}: not a K673 Pro; only 13 4A from now on");
             return null;
         }
@@ -430,7 +445,6 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
             diagnostics.Add($"    no identity reply; asked again in {K673RetrySeconds:0} s at the earliest");
             return null;
         }
-        identities[path] = new(true, double.PositiveInfinity); fourAHeld.Remove(path);
         if (model is not null && !known) diagnostics.Add($"    identity {Convert.ToHexString(model)}: {K673Name}");
         if (battery is { } reading)
         {
@@ -444,6 +458,13 @@ public sealed class MchoseKbProvider(IHidTransport transport, IClock? clock = nu
         // than 5 minutes is never asked for again, so a miss shows the last level greyed, like a silent keyboard.
         diagnostics.Add(model is null ? "    no answer (asleep, or out of range)" : "    identity answered without a battery notification");
         return null;
+    }
+    /// <summary>#967 review, second round: records what an identity reply named, at once. A K673 Pro is never sent 13 4A
+    /// again (asked the identity query only); another model goes back to the ungated 13 4A. Either way the path's hold
+    /// after an unanswered 13 4A ends.</summary>
+    private void Identified(string path, ReadOnlySpan<byte> model)
+    {
+        identities[path] = new(IsK673(model), double.PositiveInfinity); fourAHeld.Remove(path);
     }
     private DeviceStatus K673Status(string key, int level, int flags) =>
         new(key, K673Name, level, K673Cable(flags), true, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: true);
