@@ -1299,7 +1299,10 @@ Pro therefore gets at most one `13 4A` after Halo starts, then nothing until its
 Diagnostics then show `13 4A not repeated: no reply last time; waiting for keyboard activity to
 identify the keyboard`. A poll cancelled after a `13 4A` or an identity query went out (a later
 device, the poll deadline) still counts what was sent and what the identity reply said; only a
-level it read is dropped. A receiver that leaves the identity query unanswered
+level it read is dropped. An identity reply counts the moment it is read, also when the poll is
+cancelled while Halo still waits for the battery notification after it, and an identity query cut
+off before any reply is not asked again within 30 s, with no `13 4A` in its place. A receiver that
+leaves the identity query unanswered
 is not asked it again for 5 minutes, one that names another model is not asked it again while it
 stays plugged in, and an unplugged receiver starts over. The icon is named "Redragon Ucal Pro
 (K673 Pro)", under the receiver's `mchose_kb` key.
