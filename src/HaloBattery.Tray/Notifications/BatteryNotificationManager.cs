@@ -53,6 +53,13 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
     public bool NeedsMaintenance => held.Count > 0 || pending.Count > 0 || disconnected.Count > 0;
 
     private static bool Live(DeviceStatus status) => status.Online && !status.PollingStale && !status.PollingPaused;
+    // A reader's held reading drawn live (Online and PollingPaused, e.g. the Audeze Maxwell's grace after a missed
+    // answer) is not a new sample, but not a disconnect either: it keeps the connection and charge continuity.
+    // Otherwise each missed answer followed by a real one counted as a reconnect (a Connected toast when those are on)
+    // and dropped a charging session's pending Full alert. Offline rows, paused or not, still break it.
+    // For the same reason FlushHeld keeps deferred alerts (and a pending Connected) while the latest row is held live,
+    // and decides on them at the next real reading; the held row itself never emits or confirms anything.
+    private static bool HeldLive(DeviceStatus status) => status.Online && status.PollingPaused && !status.PollingStale;
     private static bool ValidLevel(DeviceStatus status) => status.Level is >= 0 and <= 100;
     private static bool IsFull(DeviceStatus status) => status.Full || (status.Level == 100 && !status.AfterUnplug);
     private static int Threshold(DeviceStatus status, NotificationOptions options) =>
@@ -63,7 +70,7 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
     public void Observe(DeviceStatus status)
     {
         latest[status.Key] = status;
-        if (!Live(status)) BreakChargeContinuity(status.Key);
+        if (!Live(status) && !HeldLive(status)) BreakChargeContinuity(status.Key);
     }
 
     public void Process(DeviceStatus status, NotificationOptions options)
@@ -162,10 +169,11 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), localizer.Translate("toast." + kind, options.Language));
     }
 
-    // Refresh only an already visible capsule. This path never admits a new alert.
+    // Refresh only an already visible capsule. This path never admits a new alert. A held reading drawn live keeps the
+    // capsule like every other surface that draws the row (null closes it, as for a disconnect).
     public BatteryToastEvent? VisibleState(string key, NotificationOptions options)
     {
-        if (!options.Notify || !latest.TryGetValue(key, out var current) || !Live(current)) return null;
+        if (!options.Notify || !latest.TryGetValue(key, out var current) || !(Live(current) || HeldLive(current))) return null;
         int low = Threshold(current, options);
         string kind = IsFull(current) ? "full" :
             current.IsLevelPending || !current.ChargingKnown || !ValidLevel(current) ? "connected" :
@@ -208,6 +216,8 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
             foreach (var (key, deadline) in pending.ToArray())
             {
                 if (now < deadline) continue;
+                // A held reading drawn live is no evidence either way: wait for the next real reading.
+                if (latest.TryGetValue(key, out var shown) && HeldLive(shown)) continue;
                 pending.Remove(key);
                 if (AllowConnection(key, options) && latest.TryGetValue(key, out var current) && Live(current))
                     Emit(current, "connected", options);
@@ -218,7 +228,20 @@ public sealed class BatteryNotificationManager(IUserNotificationState userState,
         held.Clear();
         foreach (var ((key, kind), status) in deferred)
         {
-            if (!latest.TryGetValue(key, out var current) || !Live(current)) continue;
+            if (!latest.TryGetValue(key, out var current) || !Live(current))
+            {
+                // Held live (a missed answer within a reader's grace): keep the event, confirmed by a real reading
+                // before fullscreen ended, and check it against the next real reading. Dropping it here lost it for
+                // good, because the latch Process set when it deferred the event (full, alerted, critical) already
+                // says it was announced.
+                if (current is not null && HeldLive(current)) { held[(key, kind)] = status; continue; }
+                // A device that is really offline (or stale) when fullscreen ends gets no alert from a reading taken
+                // before it left, as before. A dropped warning was never shown, so its latch is released: the next real
+                // reading at or below the threshold warns once. A disconnect already ended the charging session (Full).
+                if (kind == "low") alerted.Remove(key);
+                else if (kind == "critical") critical.Remove(key);
+                continue;
+            }
             if (kind == "full")
             {
                 // Preserve the original confirmed completion even after discharge.

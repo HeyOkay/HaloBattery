@@ -53,6 +53,7 @@ public sealed class DeviceState
     public bool BrandColor { get; set; }
     public int? LowOverride { get; set; }
     public bool Hidden { get; set; }
+    public bool LowOnly { get; set; }
     public int? Level { get; set; }
     public bool? Charging { get; set; }
     public bool Online { get; set; }

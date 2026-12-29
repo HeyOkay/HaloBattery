@@ -32,8 +32,8 @@ public static partial class AudioLinkStatesAdapters
             object? result = (r.Provider, r.Callable) switch
             {
                 ("audeze", "packet") => EncodedBytes(AudezeProvider.Packet(Input("values"))),
-                ("audeze", "find_level") => AudezeProvider.FindLevel(Input("data")),
-                ("audeze", "newest_level") => AudezeProvider.NewestLevel(Frames("frames")),
+                ("audeze", "find_level") => PythonLeftoverLevel(r, [Input("data")], AudezeProvider.FindLevel(Input("data"))),
+                ("audeze", "newest_level") => PythonLeftoverLevel(r, Frames("frames"), AudezeProvider.NewestLevel(Frames("frames"))),
                 ("audeze", "echo_only") => AudezeProvider.EchoOnly(Frames("frames")),
                 ("audeze", "is_vendor_interface") => AudezeProvider.IsVendorInterface(VendorWaveOneAdapters.Info(i.GetProperty("d"))),
                 ("audeze", "no_headset_linked") => AudezeProvider.NoHeadsetLinked(i.GetProperty("ifaces").EnumerateArray().Select(VendorWaveOneAdapters.Info).ToArray()),
@@ -48,6 +48,22 @@ public static partial class AudioLinkStatesAdapters
             };
             return ValueTask.FromResult(GoldenResult.Returned(result));
         }
+    }
+    // Deliberate difference: C# honours the fragment length; Python read leftovers. Python's FakeDongle frame
+    // `07 05 5d 07 00 d6 0c 00 00 <level>` (62 bytes) has len 5, so its battery marker lies beyond the valid
+    // bytes and C# reads no level from it. For these named tests only, a record whose frames are all exactly
+    // that frame asserts the new C# value (null) and returns the level Python read from the newest frame.
+    private static readonly HashSet<string> AudezeLeftoverLevelTests = new(StringComparer.Ordinal)
+    {
+        "test_audeze_stuck.StuckDongleTests.test_a_headset_that_answers_is_not_stuck", "test_audeze_stuck.StuckDongleTests.test_replug_brings_the_level_back_under_the_same_key",
+        "test_audeze_stuck.ZeroAtPowerOnTests.test_switching_off_and_on_starts_a_new_grace_period", "test_audeze_stuck.ZeroAtPowerOnTests.test_zero_after_the_grace_period_is_believed",
+        "test_audeze_stuck.ZeroAtPowerOnTests.test_zero_right_after_power_on_is_not_a_reading", "test_audeze_stuck.ZeroAtPowerOnTests.test_a_real_level_is_shown_at_once"
+    };
+    private static bool IsPythonFakeFrame(byte[] f) => f.Length == 62 && f.AsSpan(0, 9).SequenceEqual(new byte[] { 7, 5, 0x5d, 7, 0, 0xd6, 0x0c, 0, 0 }) && f.Skip(10).All(b => b == 0);
+    private static object? PythonLeftoverLevel(GoldenObservation r, byte[][] frames, int? csharp)
+    {
+        if (!AudezeLeftoverLevelTests.Contains(r.Test) || frames.Length == 0 || !frames.All(IsPythonFakeFrame)) return csharp;
+        Assert.Null(csharp); return (int)frames[^1][9];
     }
     private static object? Pair((int First, bool Second)? value) => value is { } r ? Tuple(r.First, r.Second) : null;
     // Exporter arguments() drops every parameter named cls, even a protocol

@@ -350,7 +350,33 @@ public class RazerProvider : IDeviceProvider, IDisposable
             }
             if (pid == 0x052e) { diagnostics.Add("  skipped: 2020 charging cable; battery is read from receiver 0528"); continue; }
             if (pid is 0x0565 or 0x056e) { diagnostics.Add("  skipped: read by the blackshark_mtk provider (MediaTek report 2)"); continue; }
-            if (pid == 0x0536) { diagnostics.Add("  skipped: Barracuda X (2022) on its cable; battery is read from receiver 0552"); continue; }
+            // Battery Hub #326 and the local 1532:0536 capture documented in docs/protocols.md.
+            if (pid == 0x0535) { diagnostics.Add("  skipped: USB charging cable; battery is read from receiver 0536"); continue; }
+            if (pid == 0x0536)
+            {
+                if (!ifaces.Any(i => i.InterfaceNumber == 3 && i.UsagePage == 0xffc0 && i.Usage == 1))
+                {
+                    diagnostics.Add("  skipped: no FFC0:0001 collection on interface 3"); continue;
+                }
+                var receiver = ifaces.Where(i => i.InterfaceNumber == 3 && Blackshark2020Protocol.IsCandidate(i)).ToArray();
+                if (receiver.Length != 1)
+                {
+                    diagnostics.Add($"  skipped: {receiver.Length} FF00:0001 collections on interface 3, expected 1"); continue;
+                }
+                if (await old.ReadBarracudaAsync(receiver[0].Path, diagnostics, token).ConfigureAwait(false) is not { State: "ok" } battery) continue;
+                if (battery.Level is null)
+                {
+                    // Charging (state 09): the voltage estimate would read high, so show charging with no level.
+                    output.Add(new(key, "Razer Barracuda X", null, true, true, "razer", "charging (level not reported while charging)", "headset",
+                        UiMessage: "state.charging_level_unknown"));
+                    continue;
+                }
+                // Like the Nari branch: UiMessage/UiParams let other languages translate the estimate.
+                output.Add(new(key, "Razer Barracuda X", battery.Level, battery.Charging == true, true, "razer", Approx: $"about {battery.Level}%",
+                    Kind: "headset", ChargingKnown: battery.Charging is not null,
+                    UiMessage: "state.approx", UiParams: new Dictionary<string, object?> { ["level"] = battery.Level }));
+                continue;
+            }
             if (pid == 0x0550) { diagnostics.Add("  held: read by the barracuda_x provider (YS-Tech receiver)"); paCache.Remove(group); continue; }
             // The other YS-Tech receiver of the Barracuda X (2022) (#760): never sent Razer reports here.
             if (pid == 0x054e) { diagnostics.Add("  skipped: read by the barracuda_x provider (YS-Tech receiver)"); continue; }

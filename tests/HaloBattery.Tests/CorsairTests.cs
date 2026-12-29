@@ -11,7 +11,7 @@ namespace HaloBattery.Tests;
 
 /// <summary>Source-derived Corsair capture contracts, independent of production builders.
 /// Strict transcripts reject extra mode/login/configuration writes and leaked handles.</summary>
-public sealed class CorsairTests
+public sealed partial class CorsairTests
 {
     [Fact]
     public async Task AuthoritativeCfgMgrVidAbsenceAvoidsEveryHidApiAndCapsCall()
@@ -28,7 +28,8 @@ public sealed class CorsairTests
     {
         var hid = Substitute.For<IHidTransport>(); var bluetooth = Substitute.For<IBluetoothSnapshotSource>(); var controllers = Substitute.For<IControllerSnapshotSource>();
         var providers = ProviderRegistry.Create(hid: hid, bluetooth: bluetooth, controllers: controllers, phones: () => throw new InvalidOperationException("must remain lazy"));
-        Assert.Equal(165, providers.Count); Assert.Single(providers.OfType<CorsairProvider>());
+        // 167: #953 (EPOS GSA 70 reader) and #939 (ROCCAT Kone XP Air reader) each added one to 165.
+        Assert.Equal(167, providers.Count); Assert.Single(providers.OfType<CorsairProvider>());
         Assert.Single(providers, provider => provider.Name == "corsair");
         var names = providers.Select(provider => provider.Name).ToArray(); int position = Array.IndexOf(names, "corsair");
         Assert.Equal("astro", names[position - 1]); Assert.Equal("kraken_v4", names[position + 1]);
@@ -968,36 +969,47 @@ public sealed class CorsairTests
     // and a second one on its cable keep two icons: the cable is read, the receiver's keyboard is not called
     // charging because the other one is plugged in, and when the receiver then goes silent (its keyboard
     // asleep) the cable that was already there does not take its icon; nor after the receiver answers again.
+    // #956 review: nor does that cable erase the receiver's last level just because it is the same model. The
+    // receiver's 64 % stays greyed next to the cable's own live 99 %, stays greyed after that cable is unplugged,
+    // and goes live when the receiver answers again (the cable plugged back in by then, still on its own icon).
     [Fact]
     public async Task TwoVanguard96sOneOnTheReceiverAndOneOnItsCableKeepTheirOwnIcons()
     {
         var d = Slipstream2(); var cable = Vanguard96Cable(); var steps = new List<HidReplayStep>();
-        void Receiver(byte[] level, byte[]? charge = null)
+        void Receiver(byte[] level, byte[]? charge = null, bool withCable = true)
         {
-            steps.Add(Enumerate([.. cable, .. d])); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, level);
+            HidDeviceInfo[] all = withCable ? [.. cable, .. d] : d;
+            steps.Add(Enumerate(all)); steps.Add(Open(d[1])); AddSlipAsk(steps, 15, level);
             if (charge is not null) { AddSlipAsk(steps, 16, charge); AddSlipAsk(steps, 0x12, SlipReply(0x2b0f)); }
             steps.Add(Close());
         }
         void Cable(ushort level) { steps.Add(Open(cable[2], "cable")); AddCableAsk(steps, 15, CableSlipReply(level)); AddCableAsk(steps, 16, CableSlipReply(1)); steps.Add(Close("cable")); }
         Receiver(SlipReply(640), SlipReply(0, 6)); Cable(1000);
         Receiver([]); Cable(990);
+        Receiver(SlipReply(0), withCable: false);
         Receiver(SlipReply(630), SlipReply(2)); Cable(980);
         var test = new Replay(steps); var provider = test.Provider();
         var first = await provider.PollAsync();
         var wireless = Assert.Single(first, s => s.Key == "corsair:2b1b"); var wired = Assert.Single(first, s => s.Key == "corsair:2b0f");
         Assert.Equal(((int?)64, false, false), (wireless.Level, wireless.Charging, wireless.ChargingKnown));
         Assert.Equal(((int?)100, true, "USB cable"), (wired.Level, wired.Charging, wired.Via));
-        var second = Assert.Single(await provider.PollAsync());
-        Assert.Equal(("corsair:2b0f", (int?)99), (second.Key, second.Level));
+        var second = (await provider.PollAsync()).OrderBy(s => s.Key, StringComparer.Ordinal).ToArray();
+        Assert.Equal([("corsair:2b0f", "Corsair VANGUARD 96 Wireless", "keyboard", (int?)99, true, false, true, true, "USB cable"),
+            ("corsair:2b1b", "Corsair VANGUARD 96 Wireless", "keyboard", (int?)64, false, true, false, false, "2.4 GHz receiver")], second.Select(Shape));
+        Assert.Contains("  battery: no level from the receiver; keeping 64% greyed (last answered 0 min ago); a cable of that model is on its own icon, not taken as this keyboard", provider.Diagnostics);
+        var unplugged = Assert.Single(await provider.PollAsync());
+        Assert.Equal(("corsair:2b1b", "Corsair VANGUARD 96 Wireless", "keyboard", (int?)64, false, true, false, false, "2.4 GHz receiver"), Shape(unplugged));
         var third = await provider.PollAsync();
         Assert.Equal(["corsair:2b0f", "corsair:2b1b"], third.Select(s => s.Key).Order());
         var back = Assert.Single(third, s => s.Key == "corsair:2b1b");
-        Assert.Equal(((int?)63, false, true), (back.Level, back.Charging, back.ChargingKnown));
+        Assert.Equal(((int?)63, true, false, false, true), (back.Level, back.Online, back.Asleep, back.Charging, back.ChargingKnown));
+        Assert.Equal((int?)98, Assert.Single(third, s => s.Key == "corsair:2b0f").Level);
         test.Complete();
     }
 
     // The handoff claim ends for good once the receiver answers while the cable is still plugged in (then it
     // is another keyboard): both are shown, and the cable keeps its own icon when the receiver falls silent again.
+    // #956 review: that second keyboard no longer erases the receiver's last level (40 %), which stays greyed beside it.
     [Fact]
     public async Task AReceiverAnsweringNextToAHandedOffCableEndsTheClaim()
     {
@@ -1011,12 +1023,14 @@ public sealed class CorsairTests
         Assert.Equal("corsair:2b1b", Assert.Single(await provider.PollAsync()).Key);
         Assert.Equal(("corsair:2b1b", "USB cable"), (Assert.Single(await provider.PollAsync()) is var s2 ? (s2.Key, s2.Via) : default));
         Assert.Equal(["corsair:2b0f", "corsair:2b1b"], (await provider.PollAsync()).Select(s => s.Key).Order());
-        Assert.Equal("corsair:2b0f", Assert.Single(await provider.PollAsync()).Key);
+        Assert.Equal([("corsair:2b0f", (int?)54, true, false), ("corsair:2b1b", (int?)40, false, true)],
+            (await provider.PollAsync()).Select(s => (s.Key, s.Level, s.Online, s.Asleep)).OrderBy(s => s.Key, StringComparer.Ordinal));
         test.Complete();
     }
 
     // A cable that shows up polls after the receiver last answered (its keyboard asleep meanwhile) is not the
-    // handoff: it keeps its own icon.
+    // handoff: it keeps its own icon. #956 review: its identity is uncertain (same model is not the same keyboard),
+    // so the receiver's last level (18 %) stays greyed next to it.
     [Fact]
     public async Task ACableAppearingLongAfterTheReceiversLastAnswerKeepsItsOwnIcon()
     {
@@ -1028,13 +1042,15 @@ public sealed class CorsairTests
         var test = new Replay(steps); var provider = test.Provider();
         Assert.Equal("corsair:2b1b", Assert.Single(await provider.PollAsync()).Key);
         await provider.PollAsync(); await provider.PollAsync();
-        Assert.Equal("corsair:2b0f", Assert.Single(await provider.PollAsync()).Key);
+        Assert.Equal([("corsair:2b0f", (int?)52, true, false), ("corsair:2b1b", (int?)18, false, true)],
+            (await provider.PollAsync()).Select(s => (s.Key, s.Level, s.Online, s.Asleep)).OrderBy(s => s.Key, StringComparer.Ordinal));
         test.Complete();
     }
 
     // Two cables of the same model can't say which one left the receiver: neither takes its icon. #860 review:
     // each also keeps its own key (corsair:2b0f and corsair:2b0f:2, the second named "(2)"), so they can't
     // collapse into one device downstream, and the second keeps its key when the first is unplugged.
+    // #956 review: neither erases the receiver's last level (18 %), which stays greyed on corsair:2b1b throughout.
     [Fact]
     public async Task TwoCablesOfTheSameModelAfterTheReceiverFallsSilentKeepTheirOwnIcons()
     {
@@ -1047,10 +1063,13 @@ public sealed class CorsairTests
         var test = new Replay(steps); var provider = test.Provider();
         Assert.Equal("corsair:2b1b", Assert.Single(await provider.PollAsync()).Key);
         var second = await provider.PollAsync();
-        Assert.Equal([("corsair:2b0f", "Corsair VANGUARD 96 Wireless", 52), ("corsair:2b0f:2", "Corsair VANGUARD 96 Wireless (2)", 33)],
+        Assert.Equal([("corsair:2b0f", "Corsair VANGUARD 96 Wireless", 52), ("corsair:2b0f:2", "Corsair VANGUARD 96 Wireless (2)", 33),
+            ("corsair:2b1b", "Corsair VANGUARD 96 Wireless", 18)],
             second.Select(s => (s.Key, s.Name, s.Level.GetValueOrDefault())).OrderBy(s => s.Key, StringComparer.Ordinal));
-        var third = Assert.Single(await provider.PollAsync());
-        Assert.Equal(("corsair:2b0f:2", 32), (third.Key, third.Level.GetValueOrDefault()));
+        Assert.False(Assert.Single(second, s => s.Key == "corsair:2b1b").Online);
+        var third = await provider.PollAsync();
+        Assert.Equal([("corsair:2b0f:2", 32, true), ("corsair:2b1b", 18, false)],
+            third.Select(s => (s.Key, s.Level.GetValueOrDefault(), s.Online)).OrderBy(s => s.Key, StringComparer.Ordinal));
         test.Complete();
     }
 

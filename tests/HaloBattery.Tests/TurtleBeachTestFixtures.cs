@@ -58,6 +58,8 @@ internal sealed class TurtleBeachTestFixture(IEnumerable<TurtleBeachTestStep> sc
         Assert.True(opened.Add(step.Id)); var session = new Session(this, step.Id); Finish(step); return session;
     }
     public void Complete() { Assert.Empty(mismatches); Assert.Empty(steps); Assert.Empty(opened); }
+    // For a test that queues a reply the provider must NOT take: exactly those steps are left, none of them started.
+    public void CompleteLeaving(IReadOnlyList<TurtleBeachTestStep> unused) { Assert.Empty(mismatches); Assert.Equal(unused, steps.ToArray()); Assert.Empty(opened); }
     private sealed class Session(TurtleBeachTestFixture owner, string id) : ITurtleBeachSession
     {
         public int Write(ReadOnlySpan<byte> report) { var s = owner.Take(TurtleBeachTestOperation.Write, id, report.ToArray()); Finish(s); return s.Result; }

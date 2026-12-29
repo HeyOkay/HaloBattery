@@ -254,8 +254,13 @@ public sealed partial class CorsairProvider
         try { return Read(dev, 513, Math.Max(1, timeout), token); }
         catch (Exception e) when (IsIo(e)) { Note("  SABRE v3 read: " + e.Message); return []; }
     }
-    private (int Status, byte[] Data)? SabreAsk(IHidDevice dev, byte[] frame, int endpoint, int cmd, string label, CancellationToken token)
+    private (int Status, byte[] Data)? SabreAsk(IHidDevice dev, byte[] frame, int endpoint, int cmd, string label, CancellationToken token) =>
+        SabreAsk(dev, frame, endpoint, cmd, label, token, 8, out _);
+    /// <param name="shown">How many bytes of the reply the Diagnostics line shows.</param>
+    /// <param name="raw">The whole reply the answer was taken from.</param>
+    private (int Status, byte[] Data)? SabreAsk(IHidDevice dev, byte[] frame, int endpoint, int cmd, string label, CancellationToken token, int shown, out byte[]? raw)
     {
+        raw = null;
         for (int i = 0; i < 8; i++) { var stale = SabreRead(dev, 30, token); if (stale.Length == 0) break; }
         int sent = Write(dev, frame, token); if (sent < 0) { Note($"  {label}: write refused ({sent})"); return null; }
         double t0 = Now(); double deadline = t0 + .6;
@@ -264,22 +269,39 @@ public sealed partial class CorsairProvider
             token.ThrowIfCancellationRequested(); int leftMs = (int)((deadline - Now()) * 1000); if (leftMs <= 0) break;
             var r = SabreRead(dev, leftMs, token); if (r.Length == 0) break;
             var got = SabreV3Reply(r, endpoint, cmd); if (got is null) continue;
-            int ms = (int)((Now() - t0) * 1000); Note($"  {label} reply ({ms} ms): {Hex(r, 8)}"); return got;
+            int ms = (int)((Now() - t0) * 1000); Note($"  {label} reply ({ms} ms): {Hex(r, shown)}"); raw = r; return got;
         }
         Note($"  {label}: no reply"); return null;
     }
     // #729: the device on endpoint 1 of a Slipstream v2 receiver; level first, then charge and product id.
-    private (int Level, bool? Charging, ushort? Pid)? QuerySlipstreamV2(byte[] path, CancellationToken token)
+    // #729 follow-up: replies are logged with 12 bytes. A battery answer with status 0 but no level comes back in
+    // notALevel (value, and byte 1 of the reply). The reporter's receiver gave `01 0f 01 02 00 00 00 00` after a long
+    // idle while the keyboard still typed: byte 1 is 0f there and 00 in every level answer seen. For that answer
+    // (byte 1 not 0) the same read-only charge and product id gets are asked once more, only so the Diagnostics show
+    // whether the receiver still reaches the keyboard; their answers decide nothing.
+    private (int Level, bool? Charging, ushort? Pid)? QuerySlipstreamV2(byte[] path, CancellationToken token, out (int Value, byte Byte1)? notALevel)
     {
-        IHidDevice? dev = null;
+        IHidDevice? dev = null; notALevel = null;
         try
         {
             token.ThrowIfCancellationRequested(); dev = transport.OpenPath(path); token.ThrowIfCancellationRequested();
-            var battery = SabreAsk(dev, SabreV3Frame(15, 1, 65), 1, 2, "battery", token);
+            var battery = SabreAsk(dev, SabreV3Frame(15, 1, 65), 1, 2, "battery", token, 12, out byte[]? raw);
+            if (battery is { Status: 0 } answer && raw is not null && ParseSabreV3Level(answer.Data) is null)
+            {
+                var data = answer.Data; int value = data.Length >= 2 ? data[0] | data[1] << 8 : data.Length == 1 ? data[0] : 0;
+                // SabreV3Reply took the answer from byte 0 (endpoint 01) or, behind a 00 report id, from byte 1.
+                byte byte1 = raw[0] == 1 ? raw[1] : raw[2]; notALevel = (value, byte1);
+                if (byte1 != 0)
+                {
+                    SabreAsk(dev, SabreV3Frame(16, 1, 65), 1, 2, "charge", token, 12, out _);
+                    SabreAsk(dev, SabreV3Frame(0x12, 1, 65), 1, 2, "product id", token, 12, out _);
+                }
+                return null;
+            }
             if (battery is null || battery.Value.Status != 0 || ParseSabreV3Level(battery.Value.Data) is not int level) return null;
-            var charging = SabreAsk(dev, SabreV3Frame(16, 1, 65), 1, 2, "charge", token);
+            var charging = SabreAsk(dev, SabreV3Frame(16, 1, 65), 1, 2, "charge", token, 12, out _);
             bool? charge = charging is { } got && got.Status == 0 ? ParseSabreV3Charge(got.Data) : null;
-            var id = SabreAsk(dev, SabreV3Frame(0x12, 1, 65), 1, 2, "product id", token);
+            var id = SabreAsk(dev, SabreV3Frame(0x12, 1, 65), 1, 2, "product id", token, 12, out _);
             ushort? pid = id is { } p && p.Status == 0 ? ParseSlipstreamPid(p.Data) : null;
             return (level, charge, pid);
         }

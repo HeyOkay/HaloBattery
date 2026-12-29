@@ -37,8 +37,8 @@ uses Windows' available properties, **Varies** depends on the model/transport, a
 charging flag does not imply a confirmed charging transition.
 
 **Not enabled for normal polling:** Endgame Gear XM2w 4K / XM2w 4K v2 / OP1w 4K,
-LAMZU Tachi and Turtle Beach Stealth 600X
-Gen 3. See [release holds and enabled replacements](protocols.md#release-holds-and-enabled-replacements)
+LAMZU Tachi and one Turtle Beach Stealth 600X
+Gen 3 transmitter (the other is read). See [release holds and enabled replacements](protocols.md#release-holds-and-enabled-replacements)
 and [explicit device diagnostics](device-diagnostics.md). A diagnostic path does
 not enable normal support. Endgame XM2we and the Logitech PRO X3 SUPERSTRIKE
 **mouse** are separate, enabled devices.
@@ -81,7 +81,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ASUS ROG Gladius III Aimpoint / Eva 2 / Wireless](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Harpe Ace Aim Lab Edition](protocols.md#asus-rog-gladius-iii-aimpoint-and-other-rog--tuf-wireless-mice) | 2.4 GHz or OMNI receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Harpe Ace Extreme](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI or own 2.4 GHz receiver; USB cable | Reported | Unverified | Own receiver and USB cable unverified. |
-| [ASUS ROG Harpe Ace Mini](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI or own 2.4 GHz receiver; USB cable | Reported | Verified | Own receiver and USB cable unverified. |
+| [ASUS ROG Harpe Ace Mini](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI or own 2.4 GHz receiver; USB cable | Reported | Verified | Confirmed on the OMNI receiver and on the USB cable. Own receiver unverified. |
 | [ASUS ROG Harpe II Ace](protocols.md#asus-rog-harpe-ii-ace--harpe-ii-extreme) | 8K receiver; USB cable | Reported | Partial | Receiver confirmed; cable unverified. |
 | [ASUS ROG Harpe II Extreme](protocols.md#asus-rog-harpe-ii-ace--harpe-ii-extreme) | 8K receiver; USB cable | Reported | Unverified |  |
 | [ASUS ROG Keris II Ace](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI or own 2.4 GHz receiver; USB cable | Reported | Verified | Own receiver and USB cable unverified. |
@@ -97,7 +97,6 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ATK A9 Mini+ / A9 Plus / F1 Ultimate 2.0 / X1 Pro Max (USB cable)](protocols.md#compx-mice-from-batterytray) | USB cable | Reported | Unverified | Each cable has its own icon. |
 | [ATK A9 SE](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Unverified |  |
 | [ATK A9 Ultimate](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
-| [ATK A9 Ultra Max 2.0](protocols.md#compx-mice-from-batterytray) | 8K receiver | Reported | Unverified |  |
 | [ATK and VXE NearLink mice (USB cable)](protocols.md#atk-and-vxe-nearlink-bitmouse-ids-openmouse) | USB cable | Reported | Unverified | Ported from OpenMouse; model list in the protocols section |
 | [ATK and VXE NearLink receivers (8K / NANO / TOWER)](protocols.md#atk-and-vxe-nearlink-bitmouse-ids-openmouse) | 8K or NANO receiver | Reported | Unverified | Ported from OpenMouse; shared by several mice, so the name stays neutral |
 | [ATK F1 V3 LEVIATAN+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Verified | Receiver and cable confirmed. Charging shown on both. |
@@ -105,6 +104,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ATK Fire X 8K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver | Reported | Unverified |  |
 | [ATK HUB catalog mice (CompX channel)](protocols.md#atk-hub-catalog-mice-on-the-compx-frame-openmouse) | USB cable or receiver | Reported | Unverified | Ported from OpenMouse; model list in the protocols section |
 | [ATK MAD R+](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Verified |  |
+| [ATK mouse (8K NANO dongle)](protocols.md#compx-mice-from-batterytray) | 8K NANO dongle; USB cable | Reported | Verified | Confirmed with an ATK V1 X2, on the dongle and on a PC cable. The cable shares the dongle's icon only when the dongle goes quiet as it appears. A wall charger shows no charging. |
 | [ATK NK 8K NANO (A9 Pro Max 3.0 NK)](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 8K receiver | Reported | Verified |  |
 | [ATK NK NANO Nearlink](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 2.4 GHz receiver | Reported | Verified |  |
 | [ATK X1 Pro](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 1K receiver | Reported | Verified |  |
@@ -335,8 +335,10 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Redragon M916 Pro / M913 (CompX family)](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Redragon M916 Pro 4K](protocols.md#redragon-m916-pro-4k) | 1K or 4K receiver; USB cable | Reported | Partial | The 4K receiver and one USB cable confirmed, including charging; other receivers and the other cable unverified. |
 | [Redragon M991 / K1NG Max](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [Remotto MadMouse](protocols.md#eweadn-x23-pro) | 2.4 GHz receiver | Reported | Verified | Same receiver as the EWEADN X23 Pro. |
 | [RK M3](protocols.md#eweadn-s9-rk-m3-and-machenike-l9-x1-beiying-protocol) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [ROCCAT Kone Pro Air](protocols.md#roccat-kone-pro-air) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
+| [ROCCAT Kone XP Air](protocols.md#roccat-kone-xp-air) | 2.4 GHz receiver; USB cable | Reported | Verified | Confirmed on the receiver and on the USB cable, where it has its own icon. |
 | [Royal Kludge MG6 Pro](protocols.md#royal-kludge-mg6-pro) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Scyrox 8K](protocols.md#pulsar-x2-v2-mini-pulsar-x2-crazylight-mini-atk-vxe-r1-se-vxe-r1-pro-max) | 8K receiver; USB cable | Reported | Unverified |  |
 | [Scyrox V12M](protocols.md#scyrox) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -418,7 +420,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [ASUS ROG Strix Scope II 96 / RX Wireless (USB cable)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | USB cable | Reported | Unverified | Shares the OMNI receiver's entry. |
 | [ASUS ROG Strix Scope RX TKL Wireless / Deluxe](protocols.md#asus-rog-keyboards-on-their-own-dongle) | 2.4 GHz receiver | Reported | Partial | Deluxe confirmed; cable is not a battery connection. |
 | [ATK A87 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
-| [ATK A98 Pro](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [ATK A98 Pro](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 2.4 GHz receiver | Reported | Partial | Level and charging read on hardware on one of its two receiver ids. The other receiver id reads the level only (no charging) and is unconfirmed. |
 | [ATK V75X](protocols.md#atk-v75x) | 2.4 GHz receiver or USB | Reported | Verified | One active ATK or VGN keyboard is read at a time. |
 | [ATK YOGO 75 PRO](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [ATK Z87](protocols.md#atk-zero-8k-nano-mercury-and-z87) | 2.4 GHz receiver | Reported | Unverified |  |
@@ -465,6 +467,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [I-CHIP receiver keyboards (Yunzii B87, MageGee Light87)](protocols.md#i-chip-keyboard-receiver) | 2.4 GHz receiver | Not reported | Unverified | The receiver repeats the level from the last reconnect. |
 | [iLovBee B75 (shared receiver)](protocols.md#vgn-and-ilovbee-keyboard-receivers) | 2.4 GHz receiver | Reported | Unverified | Shown under a generic name; other brands use the same receiver. |
 | [IO Custom 68](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [iRocks K107R](protocols.md#vgn-and-ilovbee-keyboard-receivers) | 2.4 GHz receiver; Bluetooth | Reported | Verified | Shown under a generic name on its receiver; Bluetooth charging depends on Windows. |
 | [JZM5](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Keychron K5 Max](protocols.md#keychron-additions) | Receiver or USB | Reported | Unverified |  |
 | [Keychron Q6 Ultra 8K](protocols.md#keychron-additions) | Receiver or USB | Reported | Unverified |  |
@@ -473,7 +476,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Linky87](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Lofree Flow Lite84](protocols.md#lofree-flow-lite84) | 2.4 GHz receiver | Reported | Verified |  |
 | [Lofree Flow2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
-| [Lofree Hyzen](protocols.md#lofree-hyzen) | 2.4 GHz receiver | Not reported | Unverified |  |
+| [Lofree Hyzen](protocols.md#lofree-hyzen) | 2.4 GHz receiver | Not reported | Unverified | Asked only while you type on it, so it can still sleep; the last level stays shown in between. |
 | [Logitech MK710 / M710 keyboard](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | Unifying receiver | Reported | Verified | Coarse battery levels. |
 | [M1 V5 VIA](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [MAD60](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
@@ -492,7 +495,6 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [NuPhy Air75 V2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [NuPhy Halo75 V2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [NuPhy Halo96 V2](protocols.md#nuphy) | 2.4 GHz receiver | Reported | Unverified | Requires compatible custom QMK firmware. |
-| [NuPhy Kick75](protocols.md#nuphy-kick75-io-24-ghz-dongle) | 2.4 GHz receiver | Reported | Unverified |  |
 | [NuPhy WH80](protocols.md#nuphy) | USB | Reported | Unverified |  |
 | [NUT65](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [PMO 80](protocols.md#pmo-hub-keyboards-pmo-wave-75-aurora-80-pmo-p75-pmo-80) | 2.4 GHz receiver or USB | Not reported | Unverified |  |
@@ -566,6 +568,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Dark Project HS6 PRO](protocols.md#bluetooth-only-headset-limits) | Bluetooth | Windows-dependent | Partial | Battery via Bluetooth only; USB receiver is unsupported. |
 | [DARKRIM SHADOW](protocols.md#darkrim-shadow) | USB receiver | Reported | Unverified | Coarse battery levels. |
 | [ENDORFY Viro Wireless](protocols.md#endorfy-viro-wireless) | 2.4 GHz receiver | Not reported | Unverified |  |
+| [EPOS GSP 670 (GSA 70 dongle)](protocols.md#epos-gsp-670-gsa-70-dongle) | GSA 70 USB dongle | Not reported | Verified | Level only, in the headset's own 20% steps. EPOS Gaming Suite must be closed. |
 | [FIFINE HT6](protocols.md#fifine-ht6) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Fractal Design Scape](protocols.md#fractal-design-scape) | 2.4 GHz receiver or USB-C | Reported | Unverified |  |
 | [Google Fast Pair earbuds, e.g. Pixel Buds (experimental)](protocols.md#google-fast-pair-earbuds-experimental) | Bluetooth LE advertisement, listen only | Reported | Unverified | Off until turned on in Settings > Advanced. Shown as "Fast Pair earbuds"; other Fast Pair earbuds nearby can show instead of yours. |
@@ -616,6 +619,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [PULSE Elite](protocols.md#pulse-elite) | PlayStation Link adapter | Not reported | Verified |  |
 | [PULSE Explore](protocols.md#pulse-explore) | PlayStation Link adapter | Not reported | Unverified | Shows the lower earbud level. |
 | [Razer Barracuda Pro](protocols.md#razer-barracuda-pro-24-ghz) | 2.4 GHz receiver | Reported | Verified |  |
+| [Razer Barracuda X (2021)](protocols.md#razer-barracuda-x-2021) | 2.4 GHz receiver | Reported | Partial | Estimated battery level. Charging transitions unverified. |
 | [Razer Barracuda X (2022)](protocols.md#razer-barracuda-x-2022-24-ghz) | 2.4 GHz receiver | Varies | Verified | Approximate voltage-derived level and charging estimate until the headset reports its own; that report is unconfirmed. |
 | [Razer Barracuda X (2022) (earlier receiver revisions)](protocols.md#razer-barracuda-x-2022-24-ghz) | 2.4 GHz receiver | Reported | Partial | Level confirmed on the `054E` receiver; charging isn't shown yet. Read at most once a minute; see protocol notes to identify your receiver. |
 | [Razer Barracuda X Chroma](protocols.md#razer-barracuda-x-chroma) | 2.4 GHz receiver | Reported | Verified | Level matches Razer Synapse; charging shows with the cable in. |
@@ -648,8 +652,9 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [SteelSeries Arctis Nova Pro Omni](protocols.md#steelseries-arctis-nova-pro-additions) | Wireless base station | Reported | Unverified |  |
 | [SteelSeries Arctis Nova Pro Wireless / X](protocols.md#steelseries-arctis-nova-pro-wireless-103812e0-103812e5-x) | Wireless base station | Reported | Unverified |  |
 | [Turtle Beach Atlas Air](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz receiver | Reported | Verified |  |
+| [Turtle Beach Stealth 600X Gen 3](protocols.md#turtle-beach-stealth-600x-gen-3-transmitters) | 2.4 GHz transmitter | Reported | Verified | Only one of its two transmitter revisions is read; the protocol notes name which one. Swarm II must be closed. |
 | [Turtle Beach Stealth 700 Gen 3](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Several transmitter variants; individual variants have differing evidence. |
-| [Turtle Beach Stealth Pro II](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Includes Xbox variant; not every transmitter individually verified. |
+| [Turtle Beach Stealth Pro II](protocols.md#turtle-beach-enabled-headsets) | 2.4 GHz transmitter | Reported | Partial | Includes the Xbox variant and the PC charging dock; not every transmitter individually verified. Close Swarm II and similar headset apps: only one program gets the replies. |
 | [VGN OMNISOUND](protocols.md#vgn-omnisound) | 2.4 GHz receiver | Not reported | Unverified |  |
 | [XIBERIA K03S Wireless 7.1](protocols.md#xiberia-k03s-wireless-71) | 2.4 GHz receiver | Reported | Unverified | Level not shown while charging. |
 

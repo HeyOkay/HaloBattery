@@ -34,7 +34,7 @@ public sealed partial class GenericHidProtocolProvider
     {
         if (reading.Level is not int level) return;
         string? display = group.CacheName ? Status(group, binding, reading, info).Name : null;
-        retained[group.Key] = new(level, reading.Charging, clock.UnixSeconds, reading.ChargingKnown, display);
+        retained[group.Key] = new(level, reading.Charging, clock.UnixSeconds, reading.ChargingKnown, display, group.ClearOnPathChange ? info?.Path.ToArray() : null);
     }
 
     public int EstimateLevel(int voltage, string curve = "level") =>

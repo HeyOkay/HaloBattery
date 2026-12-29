@@ -50,10 +50,33 @@ windows are on top over any part of those strips (so another window's content is
 to downscaled screen samples when the wallpaper cannot be read. These samples
 are processed locally in memory and are not uploaded.
 
+The taskbar widget checks the foreground window's size, whether it is maximized
+and whether it has a title bar, so it can step aside for full-screen apps and
+games. Nothing about that window is stored.
+
 With **Ring colour → Windows accent colour** the tray reads the Windows accent
 colour (Personalisation → Colours), only while that choice is selected and again
 when Windows announces a settings change. It is used to draw the ring and is
 named in Diagnostics; it is not saved or uploaded.
+
+## Keyboard activity
+
+A few keyboards are asked for their battery only after you type on them, because every question
+counts as activity for the keyboard and would keep it awake: the Lofree Hyzen, the ATK, VGN and VXE
+keyboards on the 2.4 GHz receiver read by the ATK reader, and the MCHOSE K99. While such a receiver
+is plugged in and its device type is on, Halo registers with Windows' Raw Input for keyboard events.
+For each event it reads only the event header (which keyboard sent it) and that keyboard's device
+name, compares the name with the collections of the receiver being watched, and keeps the time of
+the last match in memory. It never asks for the key itself: no key codes, characters, text or other
+input data are read, and nothing about typing is written to settings, history or logs. The one
+exception is the Lofree Hyzen's lines in Diagnostics, which say how many whole seconds ago the last
+key was pressed on it, because about 4 minutes after that Halo asks its receiver whether the
+keyboard has gone to sleep (#943).
+
+Listening stops when the receiver is unplugged (its device names and last typing are forgotten), when
+its type is turned off in Settings (the Lofree Hyzen also forgets its last level then) and when Halo
+exits. For the ATK and MCHOSE keyboards it also stops while the PC sleeps and while the ATK keyboard
+is on its cable.
 
 Exit HaloBattery before manually removing its local data. Removing settings or
 artwork resets the corresponding preferences and custom icons. Windows registry

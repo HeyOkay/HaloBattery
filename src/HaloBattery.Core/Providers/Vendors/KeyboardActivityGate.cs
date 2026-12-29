@@ -10,6 +10,9 @@ public interface IKeyboardActivityGate : IDisposable
     bool Active();
     void Hold(double seconds);
     event Action? Wake;
+    /// <summary>Monotonic time of the last key press on the configured paths, or null when none was seen since they
+    /// were configured. Only the Lofree Hyzen's idle sleep check reads it (#943); a gate that doesn't track it says null.</summary>
+    double? LastActivity => null;
     void Close();
 }
 

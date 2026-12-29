@@ -130,9 +130,9 @@ public sealed class MchoseKbVgnTests
     }
 
     [Fact]
-    public void ReceiverTableIsTheSixIdsUnderTwoVendors()
+    public void ReceiverTableIsTheSevenIdsUnderTwoVendors()
     {
-        Assert.Equal(6, MchoseKbVgnProvider.Receivers.Count);
+        Assert.Equal(7, MchoseKbVgnProvider.Receivers.Count);   // 258A:0233 added for #954 (Device954Sinowealth0233Tests)
         Assert.Equal([(ushort)0x258a, (ushort)0x391d], MchoseKbVgnProvider.Vendors);
         Assert.Equal("mchose_kb:258a01bb", MchoseKbVgnProvider.Key(0x258a, 0x01bb));
     }

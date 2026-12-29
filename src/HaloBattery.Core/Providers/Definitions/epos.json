@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "name": "epos",
+  "sources": [
+    "EPOS | Sennheiser GSP 670 on its GSA 70 USB dongle (1395:0300, product string \"EPOS GSA 70\"): HaloBattery issue #854, two owners' Diagnostics list interface 5 with the vendor collection FFFF:0001 and a consumer collection 000C:0001. Only FFFF:0001 is opened; Windows lists its reports as 107 bytes including the report id byte.",
+    "USB capture of EPOS Gaming Suite reading the battery (reporter @Trollam, #854, https://github.com/HeyOkay/HaloBattery/issues/854#issuecomment-7957401437; the suite showed 60 %): output report id 1 (SET_REPORT wValue 0x0201, wIndex 5, 107 bytes) 01 EB FE 01 00 04 00 05 00 04 00 A5 00 12 00 03 00 then zeros, sent about once a second; each answer is a 107-byte input report 01 EB FE 01 00 04 00 04 00 06 00 5C 00 12 00 03 00 3C 00 ...: route [7] 04 = from the headset, body length [9] 06, command class [13] 12 and id [15] 03 echoed, value [17..18] u16 LE = 0x003C = 60. Bytes after the declared body are leftovers of earlier, longer answers, so only [13..18] is read and other commands' answers are skipped. No charging state in the capture.",
+    "mrcanofcatfood/gsp670-linux @ fc83a7bdd0f3 (docs/current-status.md section 3, docs/limitations.md section 2; licence NOASSERTION, facts only): SECOM-style EB FE frames on the GSA 70's FFFF collection; its battery opcode 0x0E gets only a link acknowledgement and it notes the Windows suite reads the percentage another way (the class 0x12 / id 0x03 query above). This reader sends exactly that one query and nothing else."
+  ],
+  "vendorIds": [
+    5013
+  ],
+  "groups": [
+    {
+      "key": "epos:0300",
+      "name": "EPOS GSP 670",
+      "kind": "headset",
+      "bindings": [
+        {
+          "pid": 768,
+          "cable": false,
+          "exchange": "battery",
+          "filter": {
+            "interface": 5,
+            "page": 65535,
+            "usage": 1,
+            "productContains": "GSA 70",
+            "productIgnoreCase": true,
+            "inputLength": {
+              "allowUnknown": true,
+              "exact": 107
+            },
+            "outputLength": {
+              "allowUnknown": true,
+              "exact": 107
+            }
+          }
+        }
+      ],
+      "order": "definition",
+      "selection": "firstPerPid",
+      "onSilence": "retain",
+      "onNoIdentity": "omit",
+      "onNoCollection": "omit",
+      "onNoEligible": "omit",
+      "clearOnNoIdentity": true,
+      "clearOnNoCollection": true,
+      "clearOnPathChange": true,
+      "retentionSeconds": 300,
+      "markRetainedStale": true,
+      "preserveOfflineCharging": false,
+      "preserveOfflineChargingKnown": false,
+      "offlineChargingKnown": false,
+      "receiverVia": "2.4 GHz receiver"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "battery",
+      "packet": {
+        "prefix": "01 EB FE 01 00 04 00 05 00 04 00 A5 00 12 00 03 00",
+        "length": 107
+      },
+      "sendKind": "output",
+      "readKind": "input",
+      "readLength": 107,
+      "readTimeoutMs": 100,
+      "readsPerAttempt": 10,
+      "attempts": 2,
+      "sendErrorPolicy": "abort",
+      "readErrorPolicy": "abort",
+      "traceOutcome": true,
+      "parser": "reply"
+    }
+  ],
+  "parsers": [
+    {
+      "id": "reply",
+      "cases": [
+        {
+          "minLength": 19,
+          "checks": [
+            {
+              "offset": 0,
+              "allowedValues": [
+                1
+              ]
+            },
+            {
+              "offset": 1,
+              "allowedValues": [
+                235
+              ]
+            },
+            {
+              "offset": 2,
+              "allowedValues": [
+                254
+              ]
+            },
+            {
+              "offset": 7,
+              "allowedValues": [
+                4
+              ]
+            },
+            {
+              "offset": 8,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 9,
+              "allowedValues": [
+                6
+              ]
+            },
+            {
+              "offset": 10,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 13,
+              "allowedValues": [
+                18
+              ]
+            },
+            {
+              "offset": 14,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 15,
+              "allowedValues": [
+                3
+              ]
+            },
+            {
+              "offset": 16,
+              "allowedValues": [
+                0
+              ]
+            },
+            {
+              "offset": 18,
+              "allowedValues": [
+                0
+              ]
+            }
+          ],
+          "level": {
+            "offset": 17,
+            "min": 0,
+            "max": 100
+          },
+          "charging": {
+            "constant": false
+          },
+          "chargingKnown": false
+        }
+      ]
+    }
+  ]
+}

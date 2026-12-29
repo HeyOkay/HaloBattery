@@ -527,6 +527,90 @@ public sealed class InterfacePollingTests
         Assert.Equal(3, reader.Calls);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PendingRefreshSurvivesACableProbeThatWinsTheRetiredLease(bool quiet)
+    {
+        // #957 review (HeyOkay): a whole standard-HID read is blocked, RequestRefresh arrives, a
+        // cable probe waits for the lease, and nothing pumps afterwards. The blocked read honours
+        // the request when it completes, but the waiting probe takes the lease it retires before
+        // that re-read is admitted (AfterLeaseReleased holds the handoff until the probe started).
+        // The probe reads only the cable, so the unrelated keyboard must still be read once.
+        var clock = new Clock();
+        var hid = Substitute.For<IHidTransport>();
+        var reader = Substitute.For<IStandardHidBatteryReader>();
+        reader.Available.Returns(true);
+        var cable = new HidDeviceInfo([1], Cable.Vid, Cable.Pid, null, 0, null, "Headset", 6, 32, 0);
+        var keyboard = new HidDeviceInfo([2], 0x4321, 0x8765, null, 0, null, "Keyboard", 6, 32, 0);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim(false);
+        using var probeStarted = new ManualResetEventSlim(false);
+        int wholeReads = 0, cableReads = 0, keyboardReads = 0, probeReads = 0;
+        hid.Enumerate(0, 0).Returns(_ =>
+        {
+            if (Interlocked.Increment(ref wholeReads) == 2)
+            {
+                entered.TrySetResult();
+                release.Wait(TimeSpan.FromSeconds(10));
+            }
+            return [cable, keyboard];
+        });
+        hid.Enumerate(Cable.Vid, Cable.Pid).Returns(_ =>
+        {
+            Interlocked.Increment(ref probeReads);
+            probeStarted.Set();
+            return [cable];
+        });
+        // The cable starts charging between the blocked read and the probe: the probe sees the edge.
+        reader.Read(Arg.Any<byte[]>(), Cable.Vid).Returns(_ =>
+            new StandardBattery(55, Interlocked.Increment(ref cableReads) >= 3, false, true));
+        reader.Read(Arg.Any<byte[]>(), 0x4321).Returns(_ =>
+        {
+            Interlocked.Increment(ref keyboardReads);
+            return new StandardBattery(70, false, false, true);
+        });
+        using var polling = new PollingCoordinator([new(new HidBatteryProvider(hid, reader), Interval: TimeSpan.FromSeconds(60))], clock);
+        if (quiet) polling.SetGamePolling(new());
+        await polling.PollOnceAsync();
+        Assert.Equal((1, 1, 1), (wholeReads, cableReads, keyboardReads));
+        var whole = polling.PollOnceAsync(force: true);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        polling.RequestRefresh();
+        var probe = polling.RefreshInterfacesAsync([Cable]);
+        await clock.Take(500); // The probe waits for the busy lease; this bound never fires.
+        Assert.Equal(0, probeReads);
+        int handoffs = 0;
+        bool probeWon = false;
+        var reread = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        polling.AfterLeaseReleased = () =>
+        {
+            int handoff = Interlocked.Increment(ref handoffs);
+            if (handoff == 1) probeWon = probeStarted.Wait(TimeSpan.FromSeconds(5));
+            else if (handoff == 3) reread.TrySetResult(); // Blocked read, probe, then the re-read.
+        };
+        release.Set(); // No pump from here on.
+        await whole.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(probeWon);
+        await probe.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, probeReads);
+        await reread.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(3, wholeReads);
+        Assert.Equal(3, keyboardReads); // Seed, blocked read, and exactly one read for the request.
+        var snapshot = polling.Snapshot;
+        Assert.Equal(["hid:1234:5678", "hid:4321:8765"], snapshot.FreshKeys.Order());
+        Assert.True(Assert.Single(snapshot.Statuses, s => s.Key == "hid:1234:5678").Charging);
+        Assert.Equal(70, Assert.Single(snapshot.Statuses, s => s.Key == "hid:4321:8765").Level);
+        // The request is answered: the next whole read waits for the normal (or quiet) interval.
+        Assert.False(polling.HasDueReader());
+        clock.Advance(quiet ? 299_999 : 59_999);
+        await polling.PollOnceAsync();
+        Assert.Equal((3, 3), (wholeReads, keyboardReads));
+        clock.Advance(1);
+        await polling.PollOnceAsync();
+        Assert.Equal((4, 4), (wholeReads, keyboardReads));
+    }
+
     [Fact]
     public async Task PassiveReportsOnlyPatchLiveMatchingKeysAndWinAgainstAnOlderPoll()
     {

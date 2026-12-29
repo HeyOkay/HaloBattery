@@ -51,8 +51,11 @@ public static class UpdateItemText
 /// InstalledBuild=false means this run is not an installed application build at all (QA/demo launch, source
 /// checkout, foreign executable, non-Windows). Automatic updates skip such runs silently; only a refusal of an
 /// installed build (pending recovery, leftover backup, unwritable folder, ...) is a local installation failure.
+/// Recheck=true marks a refusal caused by a path layout that can change without Halo: a junction or other reparse
+/// point on the application or staging path (#925, e.g. Scoop's apps\&lt;name&gt;\current). An automatic attempt then
+/// saves no "update_auto_failure" record; the next update check (daily or manual) or the next start asks again.
 /// </summary>
-public sealed record UpdateInstallEligibility(bool Allowed, string Reason, bool InstalledBuild = true);
+public sealed record UpdateInstallEligibility(bool Allowed, string Reason, bool InstalledBuild = true, bool Recheck = false);
 public sealed record UpdateInstallRequest(UpdateRuntimeContext Context, UpdateReleaseInfo Release, string PayloadDirectory);
 public interface IUpdateInstaller
 {
