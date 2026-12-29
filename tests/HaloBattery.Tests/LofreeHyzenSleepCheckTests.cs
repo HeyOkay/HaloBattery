@@ -19,7 +19,8 @@ namespace HaloBattery.Tests;
 // it had fallen asleep ("Device Offline" in Lofree's web driver). After 240 s without typing (and never inside the
 // five-minute hold after a reading) Halo now sends only the online question AA: asleep -> the asleep row with the last
 // level until the next key press; online -> unchanged, next check after 8, 16, then 30 minutes; no answer after accepted
-// writes -> unchanged, the same growing gaps (#952 review); nothing sent -> one retry after 30 s, then the same gaps; no
+// writes -> unchanged, the same growing gaps (#952 review); START taken but never acknowledged (the #943 reporter's
+// sleeping HYZEN67) -> asleep; nothing sent -> one retry after 30 s, then the same gaps; no
 // running activity listener -> nothing sent at all. Real KeyboardActivityGate + PollingCoordinator on one injected
 // monotonic clock; the replay script fails on any HID step it doesn't list, so a poll with only Poll +
 // LofreeRemainingEnums proves nothing was sent.
@@ -48,6 +49,23 @@ public sealed class LofreeHyzenSleepCheckTests
         s.Add(Write(LofreeFrame(2)));
         s.Add(Close()); LofreeRemainingEnums(s);
     }
+    // #943 (the reporter's test build 4 Diagnostics, keyboard asleep per Lofree's web driver): the receiver takes START but
+    // never acknowledges it. Every read until the 3 s deadline is empty; AA and END are never written.
+    private static void NoStartAck(List<HidReplayStep> s)
+    {
+        s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor));
+        s.Add(Write(LofreeFrame(1))); for (int i = 0; i < 30; i++) s.Add(Read(64, 100));
+        s.Add(Close()); LofreeRemainingEnums(s);
+    }
+    // Real hidapi: a refused write comes back as -1 (an IOException mapped to -1), and the start acknowledgement is still
+    // awaited; with no write accepted this is "not sent", never asleep.
+    private static void StartRefused(List<HidReplayStep> s)
+    {
+        s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor));
+        s.Add(Write(LofreeFrame(1)) with { Failure = new IOException("injected: write returned -1") });
+        for (int i = 0; i < 30; i++) s.Add(Read(64, 100));
+        s.Add(Close()); LofreeRemainingEnums(s);
+    }
     private static void Unplugged(List<HidReplayStep> s) { s.Add(Enum(0x388d)); LofreeRemainingEnums(s); }
 
     private sealed class Listener : IKeyboardActivityListener
@@ -66,12 +84,12 @@ public sealed class LofreeHyzenSleepCheckTests
         public readonly LofreeProvider P;
         public readonly PollingCoordinator C;
         public PollSnapshot? Last;
-        public Rig(List<HidReplayStep> s)
+        public Rig(List<HidReplayStep> s, bool nativeWriteErrorsAsNegative = false)
         {
             T = new KeyboardTransactionsTransport(s);
             double Now() => T.Clock.Milliseconds / 1000d;
             Gate = new KeyboardActivityGate(Now, L);
-            P = new LofreeProvider(T, T.Clock, T.Caps, hyzenActivity: Gate, monotonicSeconds: Now);
+            P = new LofreeProvider(T, T.Clock, T.Caps, nativeWriteErrorsAsNegative, hyzenActivity: Gate, monotonicSeconds: Now);
             C = new PollingCoordinator([new(P)]);
         }
         public void At(double seconds) { long ms = (long)(seconds * 1000); Assert.True(ms >= T.Clock.Milliseconds); T.Clock.Milliseconds = ms; }
@@ -248,6 +266,71 @@ public sealed class LofreeHyzenSleepCheckTests
         Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(at + 1799)));
         Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(at + 1800)));
         Assert.Contains("  idle 7080 s: asked whether the keyboard is online -> online, next check in 1800 s", rig.P.Diagnostics);
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task AStartFrameTheReceiverNeverAcknowledgesMeansAsleepGreysTheRowAndSendsNothingUntilTyping()
+    {
+        // #943 test build 4: with the HYZEN67 asleep ("Device Offline" in Lofree's web driver) the reporter's Diagnostics
+        // showed "cmd aa: no start acknowledgement" at idle 353 s and 1167 s, and build 4 treated that as no answer (never
+        // asleep). START taken but never acknowledged now means asleep: the asleep row with the last level, AA never
+        // written, nothing more sent until a key press, which reads the level as usual.
+        var s = new List<HidReplayStep>();
+        Idle(s); Ask(s, 83);        // 0 s: before typing; 1 s: typed, read 83 %
+        Idle(s);                    // 100 s: typing inside the hold: held, nothing sent
+        Idle(s);                    // 339 s: nothing sent
+        NoStartAck(s);              // 453 s: idle 353 s, START unacknowledged, no AA, no END
+        Idle(s); Idle(s);           // 500 s, 4000 s: asleep, nothing sent
+        Ask(s, 82);                 // 4001 s: a key press: AA + 1A as before
+        Idle(s);                    // 4020 s: idle again: held and paused, not asleep
+        using var rig = new Rig(s);
+        await rig.ReadAt1(83);
+        rig.At(100); rig.Type(); await rig.PollAsync();
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(339)));
+
+        var asleep = await rig.PollAt(453);
+        Assert.Equal(((int?)83, false, false, true), Shape(asleep));
+        Assert.Equal((false, false, true, "keyboard"), (asleep.Charging, asleep.ChargingKnown, asleep.WakeOnInput, asleep.Kind));
+        Assert.Contains("    cmd aa: no start acknowledgement", rig.P.Diagnostics);
+        Assert.Contains("  idle 353 s: asked whether the keyboard is online -> no start acknowledgement (asleep), showing the last level", rig.P.Diagnostics);
+        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("no answer", StringComparison.Ordinal));
+        var icon = new TrayPreferences(new JsonObject()).RenderOptions(asleep, 32, false, 0);
+        Assert.Equal(((int?)83, false, false), (icon.Level, icon.Online, icon.ForceActive));
+        Assert.False(DeviceLiveRow.ShownAsLive(asleep));
+
+        Assert.Equal(((int?)83, false, false, true), Shape(await rig.PollAt(500)));
+        Assert.Contains("  asleep: waiting for typing", rig.P.Diagnostics);
+        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("cmd", StringComparison.Ordinal));
+        Assert.Equal(((int?)83, false, false, true), Shape(await rig.PollAt(4000)));
+
+        rig.At(4001); rig.Type();
+        var woke = (await rig.PollAsync())!;
+        Assert.Equal(((int?)82, true, false, false), Shape(woke));
+        Assert.Contains(Key, rig.Last!.FreshKeys);
+        Assert.Equal(((int?)82, false, true, false), Shape(await rig.PollAt(4020)));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task AStartFrameTheReceiverRefusedIsNotSentNotAsleepEvenThoughTheAcknowledgementWasAwaited()
+    {
+        // With real hidapi a refused START comes back as -1 and Command still waits for the acknowledgement. No write was
+        // accepted, so this stays "not sent" (one 30 s retry), never the asleep path of an unacknowledged START.
+        var s = new List<HidReplayStep>();
+        Idle(s); Ask(s, 83); Idle(s);
+        StartRefused(s);            // 340 s: write refused, no acknowledgement
+        Idle(s);                    // 369 s: nothing sent
+        Check(s, 7);                // 370 s: the retry, online
+        using var rig = new Rig(s, nativeWriteErrorsAsNegative: true);
+        await rig.ReadAt1(83);
+        rig.At(100); rig.Type(); await rig.PollAsync();
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(340)));
+        Assert.Contains("    cmd aa: no start acknowledgement", rig.P.Diagnostics);
+        Assert.Contains("  idle 240 s: the online question could not be sent, next try in 30 s", rig.P.Diagnostics);
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(369)));
+        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(370)));
+        Assert.Contains("  idle 270 s: asked whether the keyboard is online -> online, next check in 480 s", rig.P.Diagnostics);
         rig.T.Complete();
     }
 

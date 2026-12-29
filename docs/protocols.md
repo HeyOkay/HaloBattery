@@ -2165,7 +2165,8 @@ was fully asleep. The #943 reporter's HYZEN67 is set in Lofree's driver to turn 
 1 minute and sleep after 3 minutes, and Lofree's web driver does not wake a sleeping keyboard: it
 just shows "Device Offline"
 ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8133316105)), so the
-receiver answers command `AA` for it. Halo now asks that online question alone (start, `AA`, end;
+receiver can tell a sleeping keyboard without waking it (for Halo's question it turned out not to
+answer at all, see below). Halo now asks that online question alone (start, `AA`, end;
 never `1A`) once there was no key press for 240 s and the 5-minute hold after the last reading is
 over, whichever ends later: never sooner than 240 s after the last key (past this reporter's
 3-minute sleep) and never inside the hold. Byte 7 of the `AA` answer `00` = asleep: the row becomes
@@ -2181,31 +2182,46 @@ does is unknown, so Halo assumes it does), so a keyboard set to sleep later than
 awake a little longer by these checks; the gaps grow so that such a keyboard still reaches its sleep
 once a gap is longer than its timer, while a keyboard with a short timer is seen asleep after about
 4 minutes. A sleep timer of 30 minutes or more may not be reached while idle at all, since the checks
-then come every 30 minutes. No answer although the receiver took the question (start and `AA`
+then come every 30 minutes. No answer although the receiver took the question (start acknowledged and `AA`
 written, the reply lost): the question may still have reached the keyboard and restarted its sleep
 timer, so a silent check waits the same growing gaps as an online answer (8, 16, then every 30
 minutes, measured from the silent check), never a short retry that would ask an idle keyboard every
 30 s ([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). Nothing sent at all (the
-receiver didn't open or took no write): one retry 30 s later, then the same growing gaps. Silence
-never turns the row asleep, and the last level stays. Idle time counts only while Halo's keyboard
+receiver didn't open or took no write): one retry 30 s later, then the same growing gaps. Neither
+turns the row asleep, and the last level stays. A start frame the receiver takes but never
+acknowledges is different: then `AA` is never written, and the #943 reporter's Diagnostics from test
+build 4 show exactly that while the keyboard slept (`cmd aa: no start acknowledgement`, at idle 353 s
+and again at idle 1167 s), with Lofree's web driver showing the keyboard offline at the same time
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8168992312), [comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8169555135)). Test build 4 counted it as no answer, so the
+icon and the widget never greyed. Halo now treats an unacknowledged start frame in the idle check as
+asleep, the same as an `AA` answer of `00`: the asleep row with the last level, and nothing more sent
+until the next key press. Only the idle check does this; the level question after typing is
+unchanged. Idle time counts only while Halo's keyboard
 activity listener runs on the receiver's current collections: if the listener can't start, Halo
 can't see typing, so it sends nothing (no level question, no sleep check), keeps the last level held
 as before the sleep check existed and drops an asleep result; once the listener runs again (or the
 receiver's collections change, which makes it forget the last key press), the 240 s count starts
 from then. Unplugging the receiver or turning the Lofree type off clears the asleep state and the
 backoff with the last level. Diagnostics name each step (`idle 245 s: asked whether the keyboard is
-online -> asleep, showing the last level`, `... -> online, next check in 480 s`, `... -> no answer,
+online -> asleep, showing the last level`, `... -> no start acknowledgement (asleep), showing the last
+level`, `... -> online, next check in 480 s`, `... -> no answer,
 next check in 480 s`, `idle 240 s: the online question could not be sent, next try in 30 s`,
 `idle 120 s: online check in 120 s`, `asleep: waiting for typing`, `not asked: the keyboard activity
 listener did not start, so typing can't be seen`).
 
-**Open question:** whether `AA` alone restarts an awake keyboard's sleep timer is not known. The #943
-reporter's keyboard sleeps after 3 minutes, before the first check at 240 s, so test build 4 only
-asks it while it is already asleep and its normal use can't answer this. One way to find out with
-the same build: set the keyboard to sleep after 5 minutes, press one key, then touch nothing; Halo's
-check at 4 minutes should log `-> online`, and at about 6 to 7 minutes Lofree's web driver shows
-"Device Offline" if `AA` did not restart the timer, or the keyboard still online if it did. Until
-then Halo assumes it does.
+**Five-minute sleep check with test build 4.** The #943 reporter's keyboard sleeps after 3 minutes,
+before the first check at 240 s, so its normal use can't show whether Halo's check keeps an awake
+keyboard from sleeping. As asked ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8146812876)), the reporter set the sleep time to 5
+minutes, pressed one key and left the keyboard alone with test build 4 running, then opened Lofree's
+web driver about 6 to 7 minutes after the key press: it said the keyboard was offline, while Halo
+still showed it as active with its percentage ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8169555135)). The Diagnostics saved
+afterwards show the start frame unacknowledged again (idle 1167 s). So what was observed is: with
+test build 4's checks running (the first at about 4 minutes, and, since build 4 retried an
+unanswered check every 30 s, start frames while the keyboard slept), the keyboard still went offline
+within 6 to 7 minutes of the last key, and the start frames sent while it slept did not wake it.
+What the receiver answered at the 4-minute check itself is not in the file (Diagnostics keep only
+the last poll), so whether `AA` alone restarts an awake keyboard's sleep timer is still not shown
+directly; Halo keeps assuming it does (the growing gaps above).
 
 **Confirmed on hardware:** the #884 reporter's HYZEN67 (1-minute sleep) went to sleep with
 test build 2 (`ccc16d46`) running at a 15 s poll, and Halo still showed its level (`82%`,
@@ -2220,12 +2236,15 @@ With test build 3 (`c6147f95`) the #943 reporter confirmed that the taskbar widg
 percentage under the paused keyboard and that the keyboard still sleeps, but saw the icon stay
 active while the keyboard was fully asleep (`not asked: waiting for typing ...`, `Lofree HYZEN67:
 93%`), which the idle sleep check above addresses
-([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8132811148)). The sleep
-check itself is unverified on hardware: test build 4 (`f07ed802`) is with the #943 reporter. The
-#952 review changes after it (a silent check waits the growing gaps, no check without a running
-listener, a key press from before a listener failure or a change of collections no longer asks)
-change only what happens when a reply is lost, nothing can be sent, the listener fails or the
-collections change; they are covered by tests, not by that build.
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8132811148)). With test
+build 4 (`f07ed802`) the reporter confirmed that a key press brings the level back and that the
+keyboard still sleeps (checked in Lofree's web driver), but the widget never greyed, because the
+receiver did not acknowledge the start frame while the keyboard slept (see above)
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8168992312)). Greying on an unacknowledged start frame is not yet confirmed on
+hardware. The #952 review changes after build 4 (a silent check waits the growing gaps, no check
+without a running listener, a key press from before a listener failure or a change of collections
+no longer asks) change only what happens when a reply is lost, nothing can be sent, the listener
+fails or the collections change; they are covered by tests, not by that build.
 
 ### Lofree Flow Lite84
 

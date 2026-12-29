@@ -190,12 +190,16 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
         token.ThrowIfCancellationRequested(); return null;
     }
     public Task<byte[]?> WaitAsync(IHidDevice dev, Func<byte[], bool> want, double deadline, bool watchLink = false, CancellationToken cancellationToken = default) => Guarded(() => Wait(dev, want, deadline, watchLink, cancellationToken), cancellationToken);
-    private byte[]? Command(IHidDevice dev, int cmd, bool watchLink, CancellationToken token)
+    private byte[]? Command(IHidDevice dev, int cmd, bool watchLink, CancellationToken token) => Command(dev, cmd, watchLink, token, out _);
+    // started = the receiver acknowledged START, so the command itself was written. Only the idle sleep check reads it (#943).
+    private byte[]? Command(IHidDevice dev, int cmd, bool watchLink, CancellationToken token, out bool started)
     {
+        started = false;
         token.ThrowIfCancellationRequested(); double deadline = clock.UnixSeconds + 3;
         Write(dev, Frame(1), token);
         if (Wait(dev, p => p.Length >= 3 && p[2] == 1, deadline, watchLink, token) is null)
         { diagnostics.Add($"    cmd {cmd:x2}: no start acknowledgement"); return null; }
+        started = true;
         // Both START/command/END have32-byte frame, report id included.
         Write(dev, Frame(cmd), token);
         var answer = Wait(dev, p => p.Length > 7 && (p[2] == cmd || p[2] == 0) && p[4] == 0 && p[5] == 0, deadline, watchLink, token);
@@ -226,20 +230,24 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
         finally { Close(dev); }
     }
     // #943: the idle sleep check sends only the online question (start, AA, end), never 1A. Asleep = the receiver says the
-    // keyboard is asleep (or off). Silent = no answer although the receiver accepted at least one write (the question may
-    // have reached the keyboard); NotSent = no write was accepted (the receiver could not be opened or took nothing).
-    private enum IdleAnswer { Online, Asleep, Silent, NotSent }
+    // keyboard is asleep (or off). StartUnanswered = the receiver took START but never acknowledged it, so AA was never
+    // written: the #943 reporter's receiver does exactly that while the HYZEN67 sleeps (Lofree's web driver showed "Device
+    // Offline" at the same time), so it counts as asleep. Silent = START acknowledged and AA written, but no answer (the
+    // question may have reached the keyboard); NotSent = no write was accepted (the receiver could not be opened or took
+    // nothing).
+    private enum IdleAnswer { Online, Asleep, StartUnanswered, Silent, NotSent }
     private IdleAnswer OnlineCheck(byte[] path, CancellationToken token)
     {
         int before = writesAccepted;
         var dev = Open(path, token); if (dev is null) return IdleAnswer.NotSent;
         try
         {
-            byte[]? online;
-            try { online = Command(dev, 0xaa, false, token); }
+            byte[]? online; bool started = false;
+            try { online = Command(dev, 0xaa, false, token, out started); }
             catch (Exception e) when (IsIo(e)) { diagnostics.Add("    write: " + e.Message); online = null; }
             if (online is not null) return online[7] != 0 ? IdleAnswer.Online : IdleAnswer.Asleep;
-            return writesAccepted != before ? IdleAnswer.Silent : IdleAnswer.NotSent;
+            if (writesAccepted == before) return IdleAnswer.NotSent;
+            return started ? IdleAnswer.Silent : IdleAnswer.StartUnanswered;
         }
         finally { Close(dev); }
     }
@@ -389,7 +397,8 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
     // keyboard with a long sleep timer still reach it, at the cost of keeping it awake a little longer. No answer although
     // the receiver took the question (#952 review): the reply may be lost while the question still reached the keyboard and
     // restarted its timer, so silence takes the same growing gaps as an online answer, measured from the silent check; it
-    // never turns the row asleep and the last level stays. Nothing could be sent (the receiver didn't open or took no
+    // never turns the row asleep and the last level stays. START taken but never acknowledged (AA never written): the
+    // #943 reporter's receiver does this for a sleeping HYZEN67, so it is the asleep path above. Nothing could be sent (the receiver didn't open or took no
     // write): one retry after HyzenRetrySeconds, then the same growing gaps, so no idle question repeats every 30 s.
     // Idle time is counted only while the activity listener runs on the receiver's current paths (hyzenWatchSince): a
     // key press it could not see must not look like 240 s of quiet.
@@ -406,10 +415,10 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IDisposable
         if (now < due) { diagnostics.Add(waiting); diagnostics.Add($"  idle {now - lastKey:F0} s: online check in {due - now:F0} s"); return idle(true); }
         var answer = OnlineCheck(d.Path, token); token.ThrowIfCancellationRequested();
         string idleFor = $"  idle {now - lastKey:F0} s: ", asked = idleFor + "asked whether the keyboard is online -> ";
-        if (answer == IdleAnswer.Asleep)
+        if (answer is IdleAnswer.Asleep or IdleAnswer.StartUnanswered)
         {
             hyzenIdle[key] = new(now, state.Step, true, false);
-            diagnostics.Add(asked + "asleep, showing the last level"); return Asleep();
+            diagnostics.Add(asked + (answer == IdleAnswer.Asleep ? "asleep" : "no start acknowledgement (asleep)") + ", showing the last level"); return Asleep();
         }
         if (answer == IdleAnswer.NotSent && !state.NotSent)
         {
