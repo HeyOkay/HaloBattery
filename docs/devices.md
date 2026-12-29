@@ -231,7 +231,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Keychron Nape Pro (Link-KM)](protocols.md#keychron-ultra-link-8k-keychron-m5) | 2.4 GHz receiver | Reported | Partial | M6 confirmed on Nape Pro receiver. |
 | [Keychron TurboLink 8K / Keychron Receiver / CANDYSIGN Link](protocols.md#keychron-additions) | 8K receiver | Reported | Unverified |  |
 | [Keychron Ultra-Link 8K / M5 (other models)](protocols.md#keychron-ultra-link-8k-keychron-m5) | 8K receiver; USB cable for M5 | Reported | Likely |  |
-| [KLIM Blaze](protocols.md#klim-blaze) | 2.4 GHz receiver | Reported | Unverified | Its receiver reports the level in steps of 10 %. |
+| [KLIM Blaze](protocols.md#klim-blaze) | 2.4 GHz receiver | Reported | Verified | Its receiver reports the level in steps of 10 %. |
 | [Kysona M600](protocols.md#compx-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified | Receiver and cable have separate icons. |
 | [Kysona Uranus](protocols.md#ajazz-aj159-pro) | 2.4 GHz receiver | Not reported | Verified | Level only. |
 | [LAMZU Atlantis Mini / Atlantis OG Champion / Inca / Mini / Orcus / Paro / Tachi Lite / Thorn / Thorn V2](protocols.md#lamzu-aurora-mice-and-shared-receivers-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified | Receiver and cable have separate icons. |

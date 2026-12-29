@@ -5648,10 +5648,14 @@ The [DareuProvider](../src/HaloBattery.Core/Providers/Vendors/DareuProvider.cs)
 sends the same feature `08 04` / input `09 04` exchange as for the DAREU A950, under
 its own key `dareu:260d1026`. Only the level byte differs: on this receiver it counts
 0..10, so Halo multiplies it by 10 and refuses anything above 10. The scale comes from
-the owner, whose own local patch of the 1.17 Python reader read a raw `9` as 90 %. No
-other source describes this receiver, and the scale and charging byte are untested in
-Halo. KLIM's own driver (`OemDrv.exe`) lists the same id and a wired `260d:1016`, which
-isn't read.
+the owner, whose own local patch of the 1.17 Python reader read a raw `9` as 90 %; the
+owner also found that KLIM's own driver (`OemDrv.exe`) shows the byte times 10 (80 %
+for `08`). KLIM's driver lists the same id and a wired `260d:1016`, which isn't read.
+
+Confirmed in Halo by the owner with a test build of this reader: the icon's level was
+right at 90 % and through a normal drain from 50 % to 20 %; a raw reply
+`09 04 00 00 00 02 04 00 .. 42` read 40 %, matching their direct HID read; and with the
+cable in, the icon showed charging while the history recorded the charge in 10 % steps.
 
 ## Ported BatteryHub 2.4 GHz OEM headsets
 

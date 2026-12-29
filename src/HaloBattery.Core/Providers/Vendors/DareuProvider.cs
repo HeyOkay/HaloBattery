@@ -19,7 +19,8 @@ public sealed class DareuProvider : IDeviceProvider
         [0x1090] = "DAREU EM901X (USB cable)",
         // The KLIM Blaze's 2.4 GHz CompX receiver: same feature 08 / input 09 pair on FF02:0002 + FF01:0000
         // (its owner's Diagnostics list both). Its owner reports the level byte counts 0..10, read x10
-        // (a raw 9 is 90 %), from their own local patch of the 1.17 reader; untested in Halo.
+        // (a raw 9 is 90 %), from their own local patch of the 1.17 reader; confirmed in Halo by the owner (#899):
+        // level and charging.
         [0x1026] = "KLIM Blaze (2.4 GHz)" };
     /// <summary>Receivers whose level byte counts in tenths: the byte must be 0..100/scale and is
     /// multiplied by the scale. Every other id reads the byte as a percentage.</summary>

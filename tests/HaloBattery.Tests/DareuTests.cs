@@ -35,6 +35,16 @@ public sealed class DareuTests
         Assert.Equal(("dareu:260d1026", "KLIM Blaze (2.4 GHz)", 90, true, true), (row.Key, row.Name, row.Level, row.Charging, row.Online));
         Assert.Contains("  level byte read x10 (0..10)", p.Diagnostics); t.Complete();
     }
+    // #899: the owner's own replies from the test build: 90 % in its Diagnostics, 40 % from a direct HID read.
+    [Theory]
+    [InlineData("090400000002090000000000000000003D", 90)]
+    [InlineData("0904000000020400000000000000000042", 40)]
+    public void KlimBlazeOwnersRawRepliesReadInTensOfPercent(string hex, int level)
+    {
+        var reply = Convert.FromHexString(hex);
+        Assert.Equal((level, false), DareuProvider.ParsePower(reply, DareuProvider.LevelScale[0x1026]));
+        Assert.Equal((level / 10, false), DareuProvider.ParsePower(reply));
+    }
     [Fact]
     public async Task KlimBlazeRawLevelAboveTenIsNoReadingWhileTheA950StillReadsPercent()
     {
