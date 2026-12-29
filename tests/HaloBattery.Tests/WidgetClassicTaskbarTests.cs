@@ -231,6 +231,105 @@ public sealed class WidgetClassicTaskbarTests
             (win11 with { Above = [new("ReBarWindow32", Band), new("TrafficMonitor", new RECT(1450, 1032, 1500, 1080))] }).Lines());
     }
 
+    // #962 review (HeyOkay): a blocked or stopped widget thread must not leave
+    // its last "status: shown" looking current. Literal clock values in ms on
+    // the widget's monotonic clock; the section is formatted at report time.
+    private static readonly string[] Section = ["status: shown", "taskbar: classic taskbar", "window: child of Shell_TrayWnd"];
+    private const string Parked = "status: resting: the auto-hide taskbar is parked off screen";
+
+    [Fact]
+    public void FreshWidgetSectionShowsASmallCaptureAgeAndNoStaleMarker()
+    {
+        var cache = new WidgetReportCache<int>();
+        Assert.Empty(cache.Lines(1_000)); // nothing published yet: the report prints its placeholder
+        Assert.True(cache.Due(1, false, 10_000));
+        cache.Publish(1, Section, false, 10_000);
+        Assert.Equal([
+            "status: shown",
+            "captured 1 s ago, widget thread last checked 1 s ago",
+            "taskbar: classic taskbar",
+            "window: child of Shell_TrayWnd",
+        ], cache.Lines(11_500));
+        // Just under the 30 s threshold: still no marker.
+        Assert.Equal("captured 29 s ago, widget thread last checked 29 s ago", cache.Lines(39_999)[1]);
+    }
+
+    [Fact]
+    public void ActiveSectionNotCheckedForThirtySecondsIsMarkedAsPossiblyBlocked()
+    {
+        var cache = new WidgetReportCache<int>();
+        Assert.True(cache.Due(1, false, 10_000));
+        cache.Publish(1, Section, false, 10_000);
+        // The widget thread stopped after this: "status: shown" stays, but marked.
+        Assert.Equal("captured 30 s ago (not checked for 30 s: the widget thread may be blocked)", cache.Lines(40_000)[1]);
+        Assert.Equal([
+            "status: shown",
+            "captured 45 s ago (not checked for 45 s: the widget thread may be blocked)",
+            "taskbar: classic taskbar",
+            "window: child of Shell_TrayWnd",
+        ], cache.Lines(55_000));
+    }
+
+    [Fact]
+    public void UnchangedOutcomeStillRecordsTheCheckBetweenRebuilds()
+    {
+        var cache = new WidgetReportCache<int>();
+        Assert.True(cache.Due(1, false, 10_000));
+        cache.Publish(1, Section, false, 10_000);
+        // Same outcome within 2 s: not rebuilt, but the check is recorded.
+        Assert.False(cache.Due(1, false, 11_900));
+        Assert.Equal("captured 1 s ago, widget thread last checked 0 s ago", cache.Lines(11_900)[1]);
+        // Same outcome 2 s after the capture: rebuilt; another outcome: rebuilt at once.
+        Assert.True(cache.Due(1, false, 12_000));
+        cache.Publish(1, Section, false, 12_000);
+        Assert.True(cache.Due(2, false, 12_200));
+        cache.Publish(2, ["status: hidden: a full-screen app is in front"], false, 12_200);
+        Assert.Equal(["status: hidden: a full-screen app is in front", "captured 0 s ago, widget thread last checked 0 s ago"],
+            cache.Lines(12_200));
+    }
+
+    [Fact]
+    public void RestingWidgetSaysSoAndIsNotStaleWhileItsThreadKeepsChecking()
+    {
+        var cache = new WidgetReportCache<int>();
+        Assert.True(cache.Due(1, false, 10_000));
+        cache.Publish(1, Section, false, 10_000);
+        // The auto-hide bar parks: rebuilt once, then never while it rests.
+        Assert.True(cache.Due(2, true, 12_000));
+        cache.Publish(2, [Parked], true, 12_000);
+        for (int now = 12_200; now <= 312_000; now += 200) Assert.False(cache.Due(2, true, now));
+        Assert.Equal([Parked, "captured 300 s ago, resting since 300 s ago (not re-captured while resting), widget thread last checked 0 s ago"],
+            cache.Lines(312_100));
+        // A thread that stops while the widget rests is still caught.
+        Assert.Equal("captured 340 s ago, resting since 340 s ago (not checked for 40 s: the widget thread may be blocked)",
+            cache.Lines(352_000)[1]);
+        // A rebuild during the same rest keeps when the rest began.
+        Assert.True(cache.Due(3, true, 352_000));
+        cache.Publish(3, [Parked], true, 352_000);
+        Assert.Equal("captured 0 s ago, resting since 340 s ago (not re-captured while resting), widget thread last checked 0 s ago",
+            cache.Lines(352_500)[1]);
+        // Revealed again: active, no resting part.
+        Assert.True(cache.Due(4, false, 360_000));
+        cache.Publish(4, Section, false, 360_000);
+        Assert.Equal("captured 0 s ago, widget thread last checked 0 s ago", cache.Lines(360_500)[1]);
+    }
+
+    [Fact]
+    public void TheWidgetRecordsEveryCheckAndFormatsTheAgeOnTheReadersThread()
+    {
+        // TaskbarWidget needs a desktop; guard its wiring to the tested cache.
+        string source = File.ReadAllText(Path.Combine(ProviderContractTests.FindRepository(), "src", "HaloBattery.Host", "Surfaces", "TaskbarWidget.cs"))
+            .Replace("\r\n", "\n");
+        Assert.Contains("        RefreshLayout();\n        Describe(Now);\n", source);
+        Assert.Contains("internal IReadOnlyList<string> Report => report.Lines(Now);", source);
+        int at = source.IndexOf("private void Describe(double now)", StringComparison.Ordinal);
+        Assert.True(at >= 0);
+        string body = source[at..source.IndexOf("private void RefreshLayout()", at, StringComparison.Ordinal)];
+        Assert.Contains("bool resting = lastPlan == WidgetPlan.Rest;", body);
+        Assert.Contains("if (!report.Due(key, resting, now)) return;", body);
+        Assert.Contains(".Lines(), resting, now);", body);
+    }
+
     [Fact]
     public void DiagnosticsReportPrintsTheWidgetSectionOnlyInWidgetMode()
     {

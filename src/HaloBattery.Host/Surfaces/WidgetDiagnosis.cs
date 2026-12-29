@@ -79,3 +79,66 @@ internal sealed record WidgetDiagnosis(
 
     private static string Rect(RECT r) => string.Create(CultureInfo.InvariantCulture, $"({r.Left},{r.Top},{r.Right},{r.Bottom})");
 }
+
+// #962 review: the section the widget thread last published, when it was
+// captured, and since when the widget rests (null while active).
+internal sealed record WidgetReportSnapshot(string[] Lines, double CapturedMs, double? RestingSinceMs);
+
+/// <summary>#962 review: the published Diagnostics section with its capture
+/// time. The widget thread calls <see cref="Due"/> on every refresh (its
+/// 200 ms timer). That records the check even when nothing is rebuilt, so a
+/// healthy widget whose outcome has not changed never looks stale, also while
+/// it rests and the section is deliberately not rebuilt. The section is
+/// rebuilt at once when the outcome changes, otherwise at most every 2 s, and
+/// never while resting. <see cref="Lines"/> formats it on any thread from two
+/// published fields; it never calls into the widget thread. Times are
+/// milliseconds on the widget's monotonic clock.</summary>
+internal sealed class WidgetReportCache<TKey> where TKey : struct, IEquatable<TKey>
+{
+    internal const double RebuildMs = 2000;
+    // A healthy widget checks every 200 ms. 30 s is 150 missed ticks and 15
+    // rebuild periods, far beyond a timer delayed by load, so a last check
+    // that old means the widget thread stopped running its timer.
+    internal const double StaleMs = 30_000;
+    private TKey? key;
+    private double nextRebuild;
+    private WidgetReportSnapshot? snapshot;
+    private double checkedMs;
+
+    // Widget thread: records this check; true when the section must be rebuilt.
+    internal bool Due(TKey next, bool resting, double now)
+    {
+        Volatile.Write(ref checkedMs, now);
+        return key is not { } held || !held.Equals(next) || (now >= nextRebuild && !resting);
+    }
+
+    // Widget thread: publishes a rebuilt section captured at now.
+    internal void Publish(TKey next, string[] lines, bool resting, double now)
+    {
+        key = next;
+        nextRebuild = now + RebuildMs;
+        double? since = resting ? snapshot?.RestingSinceMs ?? now : null;
+        Volatile.Write(ref snapshot, new WidgetReportSnapshot(lines, now, since));
+        Volatile.Write(ref checkedMs, now);
+    }
+
+    // Any thread: the section with its age, the status line first.
+    internal string[] Lines(double now)
+    {
+        if (Volatile.Read(ref snapshot) is not { } shot) return [];
+        double check = Math.Max(Volatile.Read(ref checkedMs), shot.CapturedMs);
+        string age = "captured " + Seconds(now - shot.CapturedMs) + " s ago";
+        if (shot.RestingSinceMs is { } since) age += ", resting since " + Seconds(now - since) + " s ago";
+        age += now - check >= StaleMs
+            ? " (not checked for " + Seconds(now - check) + " s: the widget thread may be blocked)"
+            : (shot.RestingSinceMs is null ? "" : " (not re-captured while resting)") + ", widget thread last checked " + Seconds(now - check) + " s ago";
+        if (shot.Lines.Length == 0) return [age];
+        var lines = new string[shot.Lines.Length + 1];
+        lines[0] = shot.Lines[0];
+        lines[1] = age;
+        Array.Copy(shot.Lines, 1, lines, 2, shot.Lines.Length - 1);
+        return lines;
+    }
+
+    private static string Seconds(double ms) => ((long)(Math.Max(0, ms) / 1000)).ToString(CultureInfo.InvariantCulture);
+}

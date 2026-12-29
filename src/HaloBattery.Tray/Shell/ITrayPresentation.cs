@@ -22,7 +22,8 @@ public interface ITrayPresentation
     bool BusyForUpdate => true;
     /// <summary>
     /// #962: the taskbar widget's Diagnostics lines, as its host last computed them on its own thread
-    /// (never sampled at report time). Empty when no widget runs.
+    /// (never sampled at report time), with the age of that capture worked out when this is read.
+    /// Empty when no widget runs.
     /// </summary>
     IReadOnlyList<string> WidgetReport => [];
 }

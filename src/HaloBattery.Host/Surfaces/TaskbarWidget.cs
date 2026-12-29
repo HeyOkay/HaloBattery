@@ -58,9 +58,7 @@ internal sealed class TaskbarWidget : IDisposable
     private WidgetLocateReport locateReport;
     private WidgetPlan lastPlan;
     private bool narrow;
-    private double nextReport;
-    private (WidgetLocateOutcome, WidgetPlan, bool, WidgetWindowKind, bool, bool, int?) reportKey;
-    private string[] report = [];
+    private readonly WidgetReportCache<(WidgetLocateOutcome, WidgetPlan, bool, WidgetWindowKind, bool, bool, int?)> report = new();
     private static double Now => Stopwatch.GetTimestamp() * 1000d / Stopwatch.Frequency;
 
     internal TaskbarWidget(TrayOptions options, Action<Action> post, Func<DeviceStatus, WidgetIcon?> iconFor,
@@ -178,23 +176,24 @@ internal sealed class TaskbarWidget : IDisposable
         Describe(Now);
     }
 
-    internal IReadOnlyList<string> Report => Volatile.Read(ref report);
+    // #962 review: formatted on the caller's thread from what this thread
+    // last published, with its age on the same clock; no call into this thread.
+    internal IReadOnlyList<string> Report => report.Lines(Now);
 
     // #962: the Diagnostics "Taskbar widget" section, rebuilt on this thread
     // from what the last refresh computed: at once when the outcome changes,
     // otherwise at most every 2 s, and not at all while the widget rests on a
-    // parked auto-hide bar. The tray thread only reads the published array.
+    // parked auto-hide bar. Every call still records the check (review).
     private void Describe(double now)
     {
         var kind = window == 0 ? WidgetWindowKind.None
             : window == controller ? WidgetWindowKind.TopLevel : WidgetWindowKind.Child;
         var key = (locateReport.Outcome, lastPlan, narrow, kind, visible, measured, buttonsRight);
-        if (key == reportKey && (now < nextReport || lastPlan == WidgetPlan.Rest)) return;
-        reportKey = key;
-        nextReport = now + 2000;
+        bool resting = lastPlan == WidgetPlan.Rest;
+        if (!report.Due(key, resting, now)) return;
         var (classic, above) = WidgetTaskbar.Inspect(kind == WidgetWindowKind.Child ? window : 0);
-        Volatile.Write(ref report, new WidgetDiagnosis(locateReport, lastPlan, narrow, kind, visible,
-            kind == WidgetWindowKind.None ? default : Bounds(window), classic, above, measured, buttonsRight).Lines());
+        report.Publish(key, new WidgetDiagnosis(locateReport, lastPlan, narrow, kind, visible,
+            kind == WidgetWindowKind.None ? default : Bounds(window), classic, above, measured, buttonsRight).Lines(), resting, now);
     }
 
     private void RefreshLayout()
