@@ -47,6 +47,12 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
     // one key press never brought the number back. A pending wake retry: Attempt = which retry is next (1..n), Due = when
     // it may go out. See GatedHyzen.
     private readonly Dictionary<string, (int Attempt, double Due)> hyzenWakeRetry = new(StringComparer.Ordinal);
+    // #966 review: keys whose wake question a key press started got no answer and whose retries ended without one (all
+    // retries unanswered, a retry dropped as too late, or the listener session ended while one was pending). Nothing has
+    // confirmed that the keyboard reconnected, so its rows are not drawn live (PollingPaused off: greyed, the last level
+    // kept) until a real answer comes: a level, or the idle check's online or asleep answer. A key press does not clear
+    // it (only an answer does), and a failed or lost idle check neither clears it nor counts as asleep.
+    private readonly HashSet<string> hyzenUnconfirmed = new(StringComparer.Ordinal);
     // #952 review: a listener session = the activity listener running without a break on one path set. hyzenPaths = the
     // path set last configured (normalized); hyzenWatchSince = when the listener was first seen running on it, null while
     // it is not running. Idle time counts only within the session. A failed Start or a changed path set (which makes the
@@ -107,21 +113,22 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
         if (hyzenActivity is null || Interlocked.Exchange(ref hyzenForget, 0) == 0) return;
         ClearHyzen(); StopListening(hyzenActivity);
     }
-    private void ClearHyzen() { hyzenLast.Clear(); hyzenTried.Clear(); hyzenIdle.Clear(); hyzenWakeRetry.Clear(); hyzenPaths = null; hyzenWatchSince = null; Volatile.Write(ref hyzenWoke, 0); }
+    private void ClearHyzen() { hyzenLast.Clear(); hyzenTried.Clear(); hyzenIdle.Clear(); hyzenWakeRetry.Clear(); hyzenUnconfirmed.Clear(); hyzenPaths = null; hyzenWatchSince = null; Volatile.Write(ref hyzenWoke, 0); }
     public void Dispose()
     {
         if (hyzenActivity is null) return;
         hyzenActivity.Wake -= OnHyzenWake;
         if (ownsActivity) hyzenActivity.Dispose();
     }
-    private (Dictionary<string, (int, double)> Last, Dictionary<string, double> Tried, Dictionary<string, HyzenIdleState> Idle, Dictionary<string, (int, double)> WakeRetry) HyzenState() =>
-        (new(hyzenLast, StringComparer.Ordinal), new(hyzenTried, StringComparer.Ordinal), new(hyzenIdle, StringComparer.Ordinal), new(hyzenWakeRetry, StringComparer.Ordinal));
-    private void RestoreHyzen((Dictionary<string, (int, double)> Last, Dictionary<string, double> Tried, Dictionary<string, HyzenIdleState> Idle, Dictionary<string, (int, double)> WakeRetry) state)
+    private (Dictionary<string, (int, double)> Last, Dictionary<string, double> Tried, Dictionary<string, HyzenIdleState> Idle, Dictionary<string, (int, double)> WakeRetry, HashSet<string> Unconfirmed) HyzenState() =>
+        (new(hyzenLast, StringComparer.Ordinal), new(hyzenTried, StringComparer.Ordinal), new(hyzenIdle, StringComparer.Ordinal), new(hyzenWakeRetry, StringComparer.Ordinal), new(hyzenUnconfirmed, StringComparer.Ordinal));
+    private void RestoreHyzen((Dictionary<string, (int, double)> Last, Dictionary<string, double> Tried, Dictionary<string, HyzenIdleState> Idle, Dictionary<string, (int, double)> WakeRetry, HashSet<string> Unconfirmed) state)
     {
         hyzenLast.Clear(); foreach (var item in state.Last) hyzenLast[item.Key] = item.Value;
         hyzenTried.Clear(); foreach (var item in state.Tried) hyzenTried[item.Key] = item.Value;
         hyzenIdle.Clear(); foreach (var item in state.Idle) hyzenIdle[item.Key] = item.Value;
         hyzenWakeRetry.Clear(); foreach (var item in state.WakeRetry) hyzenWakeRetry[item.Key] = item.Value;
+        hyzenUnconfirmed.Clear(); hyzenUnconfirmed.UnionWith(state.Unconfirmed);
     }
     public LofreeSnapshot SnapshotState() => new(linkDown, new Dictionary<string, int?>(outputCaps, StringComparer.Ordinal));
     private void Restore(LofreeSnapshot before) { linkDown = before.LinkDown; outputCaps.Clear(); foreach (var item in before.Caps) outputCaps[item.Key] = item.Value; }
@@ -362,7 +369,10 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
     private DeviceStatus GatedHyzen(IKeyboardActivityGate activity, HidDeviceInfo d, IReadOnlyList<HidDeviceInfo> infos, string name, CancellationToken token)
     {
         string key = $"lofree:{d.ProductId:x4}"; bool held = hyzenLast.TryGetValue(key, out var last);
-        DeviceStatus Idle(bool paused) => new(key, name, held ? last.Level : null, false, false, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: false, PollingPaused: paused);
+        // An unconfirmed wake (hyzenUnconfirmed) is never drawn live: the row stays greyed with the last level.
+        DeviceStatus Idle(bool paused) => new(key, name, held ? last.Level : null, false, false, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: false, PollingPaused: paused && !hyzenUnconfirmed.Contains(key));
+        // A pending wake retry that ends without an answer leaves the wake unconfirmed.
+        void DropWakeRetry() { if (hyzenWakeRetry.Remove(key)) hyzenUnconfirmed.Add(key); }
         // Typing on any of the receiver's keyboard collections counts (Raw Input names them by the same path).
         var paths = infos.Where(info => info.ProductId == d.ProductId).Select(info => info.Path).ToArray();
         string watched = string.Join("\n", paths.Select(KeyboardActivityGate.Normalize).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
@@ -371,7 +381,7 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
         // configuration ends no session (no path was configured before it, so no key could have raised a wake).
         if (watched != hyzenPaths)
         {
-            if (hyzenPaths is not null) { Volatile.Write(ref hyzenWoke, 0); hyzenWakeRetry.Remove(key); }
+            if (hyzenPaths is not null) { Volatile.Write(ref hyzenWoke, 0); DropWakeRetry(); }
             hyzenPaths = watched; hyzenWatchSince = null;
         }
         activity.Configure(paths); token.ThrowIfCancellationRequested();
@@ -382,7 +392,7 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
             // dropped (a key press could not be seen to end it); the backoff step is kept. The session ends: idle time
             // starts again only once the listener runs, and a wake from a key before this poll is dropped, so the
             // recovered listener asks only after a new key press (or at a due idle check).
-            hyzenWatchSince = null; Volatile.Write(ref hyzenWoke, 0); hyzenWakeRetry.Remove(key);
+            hyzenWatchSince = null; Volatile.Write(ref hyzenWoke, 0); DropWakeRetry();
             if (hyzenIdle.TryGetValue(key, out var idleState) && idleState.Asleep) hyzenIdle[key] = idleState with { Asleep = false };
             diagnostics.Add("  not asked: the keyboard activity listener did not start, so typing can't be seen");
             return Idle(true);
@@ -392,7 +402,7 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
         bool retry = hyzenWakeRetry.TryGetValue(key, out var wake);
         if (retry && monotonic() - wake.Due > HyzenWakeRetryLateSeconds)
         {
-            hyzenWakeRetry.Remove(key); retry = false;
+            hyzenWakeRetry.Remove(key); hyzenUnconfirmed.Add(key); retry = false;
             diagnostics.Add("  woken by a key press: the retry came too late, back to waiting for typing");
         }
         if (!(retry || activity.Active() || Volatile.Read(ref hyzenWoke) == 1))
@@ -431,7 +441,9 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
             // the number back. An unanswered question a key press started is asked again by itself, HyzenWakeRetryGaps
             // after each unanswered one, with the same frames (start, AA, end, then 1A) and nothing else; the early re-poll
             // (IRefreshIntervalProvider) makes the tray poll reach it. After the last retry the rule above applies again
-            // (30 s since the last question, and typing).
+            // (30 s since the last question, and typing), and the row stays greyed with the last level until the keyboard
+            // answers (hyzenUnconfirmed, #966 review): the next key press asks as before, and the idle check asks at its
+            // usual time (240 s after the last key); a transport failure there keeps it greyed and never means asleep.
             int next = retry ? wake.Attempt + 1 : 1;
             if (next <= retries)
             {
@@ -441,12 +453,12 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
             }
             else
             {
-                hyzenWakeRetry.Remove(key);
+                hyzenWakeRetry.Remove(key); hyzenUnconfirmed.Add(key);
                 diagnostics.Add($"  woken by a key press: no answer after {retries} more tries, back to waiting for typing");
             }
             return Idle(false);
         }
-        hyzenLast[key] = (value, monotonic()); hyzenTried.Remove(key); hyzenWakeRetry.Remove(key); activity.Hold(HyzenFreshSeconds);
+        hyzenLast[key] = (value, monotonic()); hyzenTried.Remove(key); hyzenWakeRetry.Remove(key); hyzenUnconfirmed.Remove(key); activity.Hold(HyzenFreshSeconds);
         diagnostics.Add($"  -> {value}%");
         // Command 1A carries the level only: whether the keyboard charges is unknown, never "not charging".
         return new(key, name, value, false, true, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: false);
@@ -468,6 +480,7 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
     // above. A read that throws after an accepted write is a transport error (#966 review): like silence, growing gaps,
     // never asleep. Nothing could be sent (the receiver didn't open or took no
     // write): one retry after HyzenRetrySeconds, then the same growing gaps, so no idle question repeats every 30 s.
+    // After a wake that was never answered (hyzenUnconfirmed) the rows here stay greyed until an online or asleep answer.
     // Idle time is counted only while the activity listener runs on the receiver's current paths (hyzenWatchSince): a
     // key press it could not see must not look like 240 s of quiet.
     private DeviceStatus SleepCheck(IKeyboardActivityGate activity, HidDeviceInfo d, string key, string name, bool held, (int Level, double When) last,
@@ -476,6 +489,7 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
         bool known = hyzenIdle.TryGetValue(key, out var state);
         DeviceStatus Asleep() => new(key, name, held ? last.Level : null, false, false, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: false, Asleep: true);
         if (known && state.Asleep) { diagnostics.Add("  asleep: waiting for typing"); return Asleep(); }
+        if (hyzenUnconfirmed.Contains(key)) diagnostics.Add("  woken by a key press but never answered: greyed until the keyboard answers");
         const string waiting = "  not asked: waiting for typing on the keyboard, so it can sleep in between";
         if (!held) { diagnostics.Add(waiting); return idle(true); }
         double now = monotonic(), lastKey = Math.Max(activity.LastActivity ?? last.When, watchedSince);
@@ -483,6 +497,8 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
         if (now < due) { diagnostics.Add(waiting); diagnostics.Add($"  idle {now - lastKey:F0} s: online check in {due - now:F0} s"); return idle(true); }
         var answer = OnlineCheck(d.Path, token); token.ThrowIfCancellationRequested();
         string idleFor = $"  idle {now - lastKey:F0} s: ", asked = idleFor + "asked whether the keyboard is online -> ";
+        // A real answer (asleep, or online below) ends an unconfirmed wake; silence, a read error or nothing sent do not.
+        if (answer is IdleAnswer.Asleep or IdleAnswer.StartUnanswered or IdleAnswer.Online) hyzenUnconfirmed.Remove(key);
         if (answer is IdleAnswer.Asleep or IdleAnswer.StartUnanswered)
         {
             hyzenIdle[key] = new(now, state.Step, true, false);

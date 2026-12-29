@@ -636,6 +636,9 @@ public sealed class LofreeHyzenSleepCheckTests
         // Every question after the key at 4001 s goes unanswered: the first at 4005 s, the retries 3, 5 and 7 s after each
         // unanswered one ended (4011, 4019, 4026.3 s). Then no more retries: nothing is sent without typing (4040 s), a key
         // press inside 30 s of the last question waits (4050 s), and that key's wake asks once 30 s have passed (4060 s).
+        // #966 review: nothing confirmed that the keyboard reconnected, so from the first unanswered question until the
+        // answer at 4060 s the row is greyed with the last level (tray icon greyed, not live in the widget, never the One
+        // Ring device), also at 4040 s where it used to fall back to the held, live-drawn row.
         var s = new List<HidReplayStep>();
         AsleepAt340(s);
         WakeUnanswered(s);          // 4005 s, ends 4008 s
@@ -645,6 +648,7 @@ public sealed class LofreeHyzenSleepCheckTests
         Idle(s);                    // 4040 s: no typing: nothing sent
         Idle(s);                    // 4050 s: a key, but 23.7 s after the last question: nothing sent
         Ask(s, 81);                 // 4060 s: the old rule asks
+        Idle(s);                    // 4070 s: no typing: held and drawn live again (the answer confirmed it)
         using var rig = new Rig(s);
         await SleepAt340(rig);
         rig.At(4001); rig.Type();
@@ -658,15 +662,26 @@ public sealed class LofreeHyzenSleepCheckTests
         Assert.Contains("  woken by a key press: no answer yet, asking again in 7 s (attempt 3 of 3)", rig.P.Diagnostics);
         var last = await rig.PollAt(4026.3);
         Assert.Equal(((int?)83, false, false, false), Shape(last));
+        Assert.Equal(((int?)83, false, false, false), Drawn(last));
         Assert.Contains("  woken by a key press: no answer after 3 more tries, back to waiting for typing", rig.P.Diagnostics);
         Assert.Null(rig.P.RefreshInterval);
-        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(4040)));
+        var after = await rig.PollAt(4040);
+        Assert.Equal(((int?)83, false, false, false), Shape(after));
+        Assert.Equal(((int?)83, false, false, false), Drawn(after));
+        Assert.Contains("  woken by a key press but never answered: greyed until the keyboard answers", rig.P.Diagnostics);
         Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("cmd", StringComparison.Ordinal));
         Assert.Null(rig.P.RefreshInterval);
         rig.At(4050); rig.Type();
-        Assert.Equal(((int?)83, false, false, false), Shape((await rig.PollAsync())!));
+        var waiting = (await rig.PollAsync())!;
+        Assert.Equal(((int?)83, false, false, false), Shape(waiting));
+        Assert.Equal(((int?)83, false, false, false), Drawn(waiting));
         Assert.Contains("  the last question got no answer: retrying later", rig.P.Diagnostics);
-        Assert.Equal(((int?)81, true, false, false), Shape(await rig.PollAt(4060)));
+        var back = await rig.PollAt(4060);
+        Assert.Equal(((int?)81, true, false, false), Shape(back));
+        Assert.Equal(((int?)81, true, true, true), Drawn(back));
+        var held = await rig.PollAt(4070);
+        Assert.Equal(((int?)81, false, true, false), Shape(held));
+        Assert.Equal(((int?)81, true, true, true), Drawn(held));
         rig.T.Complete();
     }
 
@@ -711,7 +726,10 @@ public sealed class LofreeHyzenSleepCheckTests
         Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("cmd", StringComparison.Ordinal));
         await rig.PollAt(4011);
         Assert.Contains("  woken by a key press: no answer yet, asking again in 5 s (attempt 2 of 3)", rig.P.Diagnostics);
-        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(4035)));
+        // #966 review: the dropped retry leaves the wake unconfirmed, so the row stays greyed (not the held, live row).
+        var late = await rig.PollAt(4035);
+        Assert.Equal(((int?)83, false, false, false), Shape(late));
+        Assert.Equal(((int?)83, false, false, false), Drawn(late));
         Assert.Contains("  woken by a key press: the retry came too late, back to waiting for typing", rig.P.Diagnostics);
         Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("cmd", StringComparison.Ordinal));
         Assert.Null(rig.P.RefreshInterval);
@@ -745,7 +763,8 @@ public sealed class LofreeHyzenSleepCheckTests
     public async Task AListenerThatFailsDuringTheWakeRetriesDropsThem()
     {
         // The retries belong to the listener session of the key press that started them: a listener that fails to start
-        // ends the session, and once it runs again nothing is sent until a new key press (or a due idle check).
+        // ends the session, and once it runs again nothing is sent until a new key press (or a due idle check). #966 review:
+        // the wake question was never answered, so the row stays greyed with the last level, not held and drawn live.
         var s = new List<HidReplayStep>();
         AsleepAt340(s);
         WakeUnanswered(s);          // 4005 s, ends 4008 s
@@ -756,10 +775,60 @@ public sealed class LofreeHyzenSleepCheckTests
         rig.At(4001); rig.Type();
         await rig.PollAt(4005);
         rig.L.Starts = false;
-        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(4011)));
+        Assert.Equal(((int?)83, false, false, false), Shape(await rig.PollAt(4011)));
         rig.L.Starts = true;
-        Assert.Equal(((int?)83, false, true, false), Shape(await rig.PollAt(4012)));
-        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("cmd", StringComparison.Ordinal) || line.Contains("woken", StringComparison.Ordinal));
+        var row = await rig.PollAt(4012);
+        Assert.Equal(((int?)83, false, false, false), Shape(row));
+        Assert.Equal(((int?)83, false, false, false), Drawn(row));
+        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("cmd", StringComparison.Ordinal) || line.Contains("woken by a key press: no answer", StringComparison.Ordinal));
+        rig.T.Complete();
+    }
+
+    [Fact]
+    public async Task AfterUnansweredWakeRetriesTheRowStaysGreyThroughFailedIdleChecksUntilTheKeyboardAnswersOnline()
+    {
+        // #966 review: after all wake questions went unanswered (4005 s to 4032 s) nothing is sent until the usual idle check
+        // 240 s after the key (4241 s). A read error there (4241 s) and a lost reply (4721 s) are not answers: the row stays
+        // greyed with the last level and is never latched asleep (the checks take the growing gaps). The online answer at
+        // 5681 s is a real answer: the held level is drawn live again.
+        var s = new List<HidReplayStep>();
+        AsleepAt340(s);
+        WakeUnanswered(s);          // 4005 s, ends 4008 s
+        WakeUnanswered(s);          // 4011 s, ends 4014 s
+        WakeUnanswered(s);          // 4019 s, ends 4022 s
+        WakeUnanswered(s);          // 4029 s, ends 4032 s: no more retries
+        Idle(s); Idle(s);           // 4100 s, 4240 s: nothing sent
+        StartReadFails(s);          // 4241 s: START accepted, the read throws
+        Idle(s);                    // 4720 s: nothing sent
+        Silent(s);                  // 4721 s: START acknowledged, the AA reply lost
+        Idle(s);                    // 5680 s: nothing sent
+        Check(s, 7);                // 5681 s: online
+        using var rig = new Rig(s);
+        await SleepAt340(rig);
+        rig.At(4001); rig.Type();
+        foreach (double at in new double[] { 4005, 4011, 4019, 4029 }) await rig.PollAt(at);
+        Assert.Contains("  woken by a key press: no answer after 3 more tries, back to waiting for typing", rig.P.Diagnostics);
+        foreach (double at in new double[] { 4100, 4240 })
+        {
+            var idle = await rig.PollAt(at);
+            Assert.Equal(((int?)83, false, false, false), Shape(idle));
+            Assert.Equal(((int?)83, false, false, false), Drawn(idle));
+        }
+        Assert.Contains("  idle 239 s: online check in 1 s", rig.P.Diagnostics);
+        var failed = await rig.PollAt(4241);
+        Assert.Equal(((int?)83, false, false, false), Shape(failed));
+        Assert.Equal(((int?)83, false, false, false), Drawn(failed));
+        Assert.Contains("  idle 240 s: asked whether the keyboard is online -> the reply could not be read, next check in 480 s", rig.P.Diagnostics);
+        Assert.Equal(((int?)83, false, false, false), Shape(await rig.PollAt(4720)));
+        var silent = await rig.PollAt(4721);
+        Assert.Equal(((int?)83, false, false, false), Shape(silent));
+        Assert.Equal(((int?)83, false, false, false), Drawn(silent));
+        Assert.Contains("  idle 720 s: asked whether the keyboard is online -> no answer, next check in 960 s", rig.P.Diagnostics);
+        Assert.Equal(((int?)83, false, false, false), Shape(await rig.PollAt(5680)));
+        var online = await rig.PollAt(5681);
+        Assert.Equal(((int?)83, false, true, false), Shape(online));
+        Assert.Equal(((int?)83, true, true, true), Drawn(online));
+        Assert.Contains("  idle 1680 s: asked whether the keyboard is online -> online, next check in 1800 s", rig.P.Diagnostics);
         rig.T.Complete();
     }
 
