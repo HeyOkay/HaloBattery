@@ -612,7 +612,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [MCHOSE V9 Pro 2](protocols.md#mchose-v9-pro-2) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE V9 Turbo / V9 Turbo Headset](protocols.md#mchose-v9-turbo-headset-and-v9-turbo) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE X9](protocols.md#mchose-x9) | 2.4 GHz receiver | Reported | Verified | Cable mode retains last reported level; charging unconfirmed. |
-| [MOONDROP GM01 Pro](protocols.md#moondrop-gm01-pro) | 2.4 GHz receiver or USB | USB-inferred | Unverified | Cable charging inferred; last receiver level retained. The consumer collection may enumerate on interface 4 (`35D8:0133`); interfaces 3 and 4 are read. |
+| [MOONDROP GM01 Pro](protocols.md#moondrop-gm01-pro) | 2.4 GHz receiver or USB | USB-inferred | Unverified | Cable charging inferred; last receiver level retained. The consumer collection can enumerate on interface 4; interfaces 3 and 4 are read. |
 | [ONIKUMA B2](protocols.md#bluetooth-only-headset-limits) | Bluetooth | Windows-dependent | Partial | Battery via Bluetooth only; USB and receiver are unsupported. |
 | [Plantronics Voyager 8200 UC](protocols.md#plantronics-voyager-8200-uc-bt600-adapter) | BT600 adapter | Reported | Verified |  |
 | [PULSE Elite](protocols.md#pulse-elite) | PlayStation Link adapter | Not reported | Verified |  |
