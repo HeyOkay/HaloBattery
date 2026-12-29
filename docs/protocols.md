@@ -6352,11 +6352,13 @@ that collection for as long as the receiver is plugged in and the type is on, an
 continuously on a background thread, so no report is missed between polls. It sends nothing to
 the receiver: no output report and no feature report on any of its collections. A report `07`
 with at least one data byte of 0-100 is the level; other reports are ignored, and the first few
-distinct ones are written to Diagnostics. There is no charging flag, so charging stays unknown.
+distinct ones are written to Diagnostics. The receiver's reports carry no charging flag.
 Only a receiver whose product string contains `Perixx` is opened.
 
 The last report is the current level for as long as the receiver stays plugged in. Before the
-first report after Halo starts, the last level from an earlier run is shown greyed; with none,
+first report after Halo starts, the last level from an earlier run is shown as a held reading:
+drawn like a live one (`Online=true`, `PollingPaused=true`, as the Lofree Hyzen's waiting level),
+but never a new reading, so it adds no history sample and raises no alert. With no saved level
 there is no icon until the keyboard reports (switching it off and on makes it report). The level
 and the UTC time it was heard (nothing else) are kept in `perixx-last-level.json` in Halo's data
 folder (the portable folder in portable mode), written through a temporary file and only when
@@ -6365,6 +6367,24 @@ the handle; the file stays. Turning the type off, sleep and exit close the handl
 open error closes it and it is reopened after a pause that grows from 5 s to 60 s. The `[perixx]`
 Diagnostics lines show the listener (opened, reopened, closed), each report taken
 (`push 07 37 -> 55%`), ignored reports, and the saved level loaded and written.
+
+**On its USB cable from the PC.** While a Perixx `04F2:2218` device (the keyboard itself on its
+cable; product string naming `Perixx` or `PB-835`, or none) is listed next to the receiver, the
+receiver's row shows charging, on the same key and icon: the receiver is silent while the cable
+is in, so this is the observed handoff. A charging 100 % is shown as full. Halo also sends Perixx
+Console's battery request, the exact frame test builds 1-3 sent to the receiver (report id 0, then
+`0A 89 93`, zero-padded to 65 bytes), to the cable's interface 2 collection on vendor page `FF05`,
+once when the cable is seen and then at most once a minute, and reads its answers for about one
+second. An answer `09 89 ..` with byte 6 (counted without the report id; a leading `00` is
+skipped) at most 100 is the level: it replaces the row's level and is saved like a report from the
+receiver. Byte 5 is not read. When the cable goes, charging ends at once, the row keeps the last
+level, and the receiver's reports update it again. Nothing is ever written to the receiver, and
+nothing is shown or sent for a cable without the receiver. The cable's HID list isn't known yet,
+so Diagnostics list every `04F2:2218` collection (interface, usage page and usage, product
+string) and the last few exchanges (`[perixx] cable 04F2:2218 interface 2 FF05:0001: sent 00 0a
+89 93 (65 bytes) -> 65; reply 09 89 00 00 3f c0 3f 00 -> 63%`), with the report lengths of the
+collection asked. Charging from a wall charger can't be seen: nothing changes on the receiver but
+the level, which rises by single reports, and Halo doesn't treat a rising level as charging.
 
 Added for [#866](https://github.com/HeyOkay/HaloBattery/issues/866). The report, its collection
 and when it is sent are from the reporter's USB capture of the receiver
@@ -6378,7 +6398,26 @@ and that `FF05:0001` (interface 2) never answers.
 Perixx Console (`configure.perixx.com`, read 2026-12-18; facts only) reads the battery with an
 output report `0A 89 93` on `FF05:0001`, answered `09 89 ..` with the level in byte 6, but it only
 offers the USB cable (`04F2:2218`). Halo's test builds 1-3 sent that request to the receiver and
-it never answered, so this reader sends nothing. **Unverified** in Halo; the cable is not read.
+it never answered, so nothing is sent to the receiver.
+
+**Test build 4 on hardware**
+([comment](https://github.com/HeyOkay/HaloBattery/issues/866#issuecomment-8187175924)): the live
+level works. After switching the keyboard off and on the icon showed 63 % (`push 07 3f -> 63%`
+four times in the reporter's Diagnostics), and it followed a 1 % change; earlier, the receiver's
+`07 37` matched the 55 % Windows showed over Bluetooth. After restarting Halo there was no icon at
+all until the keyboard reported, although the saved 63 % was loaded: build 4 returned the saved
+level as a plain offline row, which Halo treats as a disconnected device, and the taskbar widget's
+One Ring mode (the default display) never draws one ("Hide disconnected devices" drops it from the
+tray too). Test build 5 shows it as the held reading described above.
+
+The same comment has the reporter's capture with the keyboard on its cable: with the cable from the
+PC the keyboard appears as its own USB device `04F2:2218` and the receiver sends nothing; on the
+cable, `0A 89 93` on interface 2 was answered 20 times out of 20 with `09 89 00 00 3f c0 3f 00 ..`
+(report id 0 omitted; byte 6 `3f` = 63 %, the receiver's level; byte 5 was `c0` every time); when
+the cable is unplugged the receiver sends `07 3f` four times, as at power-on. Charging from a wall
+charger showed no flag at all: the level rose by single reports (`07 41` to `07 44`, about every
+2 min 15 s) while the keyboard kept working through the receiver. **Unverified** in Halo: the held
+level after a restart, the cable charging and the cable level haven't been tested on hardware yet.
 
 ## Ported BatteryHub 2.4 GHz OEM headsets
 
