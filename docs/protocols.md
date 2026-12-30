@@ -2206,13 +2206,15 @@ acknowledges is different: then `AA` is never written, and the #943 reporter's D
 build 4 show exactly that while the keyboard slept (`cmd aa: no start acknowledgement`, at idle 353 s
 and again at idle 1167 s), with Lofree's web driver showing the keyboard offline at the same time
 ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8168992312), [comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8169555135)). Test build 4 counted it as no answer, so the
-icon and the widget never greyed. Halo now treats an unacknowledged start frame in the idle check as
-asleep, the same as an `AA` answer of `00`: the asleep row with the last level, and nothing more sent
-until the next key press. Only the idle check does this; the level question after typing is
-unchanged. Only a wait that runs its full 3 s with every read empty counts as that unacknowledged
-start frame, and in the idle check those 3 s count from when the start frame's write returned, so a
-slow but accepted write can't shorten the wait and still read as asleep (the level question and the
-other commands keep their 3 s from before the write;
+icon and the widget never greyed. Halo now treats an unacknowledged start frame in the idle check, and
+in the `AA` part of the start-up question above, as asleep, the same as an `AA` answer of `00`: the
+asleep row (with the last level, if there is one), and nothing more sent until the next key press.
+Only those two do this; the level question after typing is unchanged and counts an unacknowledged
+start frame as no answer. Only a wait that runs its full 3 s with every read empty counts as that
+unacknowledged start frame, and in the idle check and the start-up question's `AA` those 3 s count
+from when the start frame's write returned, so a slow but accepted write can't shorten the wait and
+still read as asleep (the level question after typing, `1A` and the other commands keep their 3 s
+from before the write;
 [#966](https://github.com/HeyOkay/HaloBattery/pull/966) review): a read that fails after the receiver took START (hidapi reports a read error, which ends
 the wait at once) is a transport error, not an answer, so it takes the silent check's growing gaps,
 keeps the last level held and never turns the row asleep, which is what such an error got before this
@@ -2330,6 +2332,20 @@ it does not rely on a report the receiver sends by itself. Halo still sends noth
 without typing; a periodic check while asleep would be a separate decision. The two #966 review changes after
 build 6 (the idle check's 3 s window counted from the start frame's write, the row kept greyed after
 unanswered wake retries) are covered by tests, not by that build.
+With test build 8 (`bfb992d4`), which adds the start-up question, the reporter checked both cold starts
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8206401202)): Halo started
+with the keyboard awake and untouched showed the percentage within a few seconds ("Yes percentage showed
+in a few seconds"), and Halo restarted with the keyboard asleep and untouched showed the icon grey, with
+the number back on typing ("It was grey and then number came back on typing"). The Diagnostics saved
+after the awake start show `Lofree HYZEN67: 90%` drawn live with `not asked: waiting for typing on the
+keyboard, so it can sleep in between` and `idle 30 s: online check in 270 s`, which fits a reading taken
+about 30 s earlier without typing; the ones saved after typing in the asleep test show the usual typing
+path (`cmd aa: 0000AA00000000FF0000`, `cmd 1a: 00001A00000000590000`, `-> 89%`). Both files were saved
+after later polls and Diagnostics keep only the last poll, so the start-up question's own line (`asked
+once at start (no level yet) -> ...`) is in neither file, and no raw reply to the start-up question
+itself was captured. Whether the keyboard still goes to sleep normally after a start-up reading (the
+idle check above, then the grey icon) is not confirmed yet, and the level was not compared with
+Lofree's driver.
 
 ### Lofree Flow Lite84
 

@@ -203,7 +203,8 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
     private static void Close(IHidDevice dev) { try { dev.Dispose(); } catch { } }
     // How a wait ended (#966 review): Matched = the wanted report came; Empty = the deadline passed and every read returned
     // no data; Other = the deadline passed and some read returned data, but not the wanted report; ReadFailed = a read
-    // threw (the wait stops at once, so the deadline did not pass). Only the idle sleep check tells them apart.
+    // threw (the wait stops at once, so the deadline did not pass). Only the idle sleep check and the start-up question's
+    // AA tell them apart.
     private enum WaitEnd { Matched, Empty, Other, ReadFailed }
     private byte[]? Wait(IHidDevice dev, Func<byte[], bool> want, double deadline, bool watchLink, CancellationToken token) => Wait(dev, want, deadline, watchLink, token, out _);
     private byte[]? Wait(IHidDevice dev, Func<byte[], bool> want, double deadline, bool watchLink, CancellationToken token, out WaitEnd end)
@@ -224,11 +225,13 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
     public Task<byte[]?> WaitAsync(IHidDevice dev, Func<byte[], bool> want, double deadline, bool watchLink = false, CancellationToken cancellationToken = default) => Guarded(() => Wait(dev, want, deadline, watchLink, cancellationToken), cancellationToken);
     private byte[]? Command(IHidDevice dev, int cmd, bool watchLink, CancellationToken token) => Command(dev, cmd, watchLink, false, token, out _);
     // start = how the wait for the START acknowledgement ended; Matched means the command itself was written. Only the idle
-    // sleep check reads it (#943, #966 review). It stays ReadFailed (the conservative reading) until that wait has ended.
-    // windowAfterStart (the idle sleep check only, #966 review): the 3 s budget starts when the START write returned, not
-    // before it, so an empty wait (which the check reads as asleep) always covers the full 3 s after the receiver took
-    // START. With the budget started before the write, a slow but successful write could use up most or all of it and
-    // leave a short wait, or no read at all, that still ended Empty. Every other command keeps its budget as it was.
+    // sleep check and the start-up question's AA read it (#943, #966 review). It stays ReadFailed (the conservative reading)
+    // until that wait has ended.
+    // windowAfterStart (the idle sleep check and the start-up question's AA only, #966 review): the 3 s budget starts when
+    // the START write returned, not before it, so an empty wait (which both read as asleep) always covers the full 3 s
+    // after the receiver took START. With the budget started before the write, a slow but successful write could use up
+    // most or all of it and leave a short wait, or no read at all, that still ended Empty. Every other command (the level
+    // question after typing, 1A) keeps its budget as it was.
     private byte[]? Command(IHidDevice dev, int cmd, bool watchLink, bool windowAfterStart, CancellationToken token, out WaitEnd start)
     {
         start = WaitEnd.ReadFailed;
