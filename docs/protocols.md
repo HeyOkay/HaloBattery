@@ -5995,8 +5995,8 @@ keyed by the receiver id): VT0 `1410`/`4610`, VT0 Max `1420`/`4620`, VT1
 `1414`/`4614`, VT9 Max `1418`/`4618`, and the "Rapoo Gaming Device" receiver
 `1214` (shown as a generic Rapoo wireless mouse). Older firmware pushes the
 7-byte `bb b0 <mode> <dpi> <dpi> <state> <percent>` report instead; it is parsed
-only for the VT3 Pro `1215`/`4415`, VT1 Pro Max `1233`/`4433`, VT3 Pro Max `1244`
-and VT9 Air `1200` (a level above 100, such as `7f` while charging, is not a
+only for the VT3 Pro `1215`/`4415`, VT1 Pro `1230`, VT1 Pro Max `1233`/`4433`, VT3 Pro
+Max `1244` and VT9 Air `1200` (a level above 100, such as `7f` while charging, is not a
 reading). The tests replay BatteryHub's captured frames: VT3 Max Gen 2 receiver
 `07 20 03 20 03 20 03 01 19 ...` (25 %) and cable `... 02 19 ...` (charging),
 VT9 Gen 2 `07 10 03 40 06 40 06 01 64 ...`, and the VT1 Pro Max owner's
@@ -6005,6 +6005,27 @@ VT3 Max Gen 2 and the VT9 Gen 2; the others are untested there. The VT3SE
 (`189f`, a feature-report trigger) is not ported. State `3`, level `0`, the receiver's link bit and
 the paired-mouse id were added later from BatteryTray: see
 [Rapoo VT mice from BatteryTray](#rapoo-vt-mice-from-batterytray).
+
+The VT1 Pro receiver `1230` ("Rapoo Gaming Device",
+[#970](https://github.com/HeyOkay/HaloBattery/issues/970)) is read from the same 7-byte report,
+under its own icon. Sources: youmikk/X-Battery `src/backends/rapoo_vt3pro.rs` at `a6396a81`
+(GPL-3.0, facts only) names `24ae:1230` the VT1 PRO, listens on its `ff00:0002` collection with
+7-byte input and output reports and no feature report, and replays a live passive capture from
+that receiver, `bb b0 51 d6 06 01 5b` (91 %, on battery); krisgfx9/Wireless-Device-Battery-Monitor
+(BatteryHub) `src/drivers/rapoo.cpp` at `c46ba832` (GPL-3.0, cited only) lists `1230` in its older
+BB set from a device request with the same 7-byte collection, untested there. The reporter's
+receiver lists `ff00:0002` twice on interface 1, next to `ff00:000e` and `ff0b:0104`; X-Battery's
+layout for `1230` gives the second `ff00:0002` 10-byte reports, `ff00:000e` 32-byte reports and
+`ff0b:0104` 61-byte reports. X-Battery also sends a `BA` query on the 32-byte `ff00:000e`
+collection; Halo sends nothing to this receiver. For every id of the older BB set the reader now
+listens only on `ff00:0002` collections (each path once), keeps only the one whose input report
+Windows' read-only metadata (zero-access open, `HidP_GetCaps`) says is 7 bytes, and listens on
+every `ff00:0002` path in each poll when that length is unknown. Before, it kept only the first
+`ff00:0002` collection it saw, so a 10-byte one enumerated first hid the status collection, and a
+full poll also opened `ff00:000e` and `ff0b:0104`. WinLand (Starry-AXQG/WinLandPlugins-Dev
+`peripheral-battery/Sources/Devices/RapooDeviceSource.cs` at `7404e75a`, no licence, names only)
+also names `4430` as the VT1 Pro's cable; with no capture or HID layout for it, it is not read.
+**Untested in Halo.**
 
 ### Xenta receivers Inphic IN10 MAX family Attack Shark X8 Pro V6 X6 and IO Nova SE
 
