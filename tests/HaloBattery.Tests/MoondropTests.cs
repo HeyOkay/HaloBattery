@@ -71,6 +71,39 @@ public sealed class MoondropTests
     public async Task ConsumerCollectionIsReadOnInterface3Or4(int iface)
     {var a=Moon(iface:iface);var s=new List<HidReplayStep>{Enum(0x35d8,a)};MoonRead(s,a,MoonBattery());var t=new VendorMouseQueryTransport(s);t.Caps.Set(a,input:64,output:64);var r=Assert.Single(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());Assert.Equal(50,r.Level);Assert.Equal("2.4 GHz receiver",r.Via);t.Complete();}
 
+    // #965 review (HeyOkay): interface 4 is read only for the 000C:0001 collection the
+    // owner's capture answered on. Another consumer usage on interface 4 is never opened,
+    // and its caps are never inspected, even when Windows can't tell its report lengths
+    // (unknown lengths pass the length checks by design).
+    [Theory]
+    [InlineData(0x0003)] [InlineData(0x0005)]
+    public async Task Interface4ConsumerCollectionWithAnotherUsageIsNeverOpened(int usage)
+    {var a=Moon("rx&mi_04&col01",4) with{Usage=(ushort)usage};var t=new VendorMouseQueryTransport([Enum(0x35d8,a)]);Assert.Empty(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());Assert.Empty(t.Caps.Calls);t.Complete();}
+
+    // Interface 3 keeps the rule it had before #965: any consumer usage there is read.
+    [Theory]
+    [InlineData(0x0001)] [InlineData(0x0005)]
+    public async Task Interface3KeepsReadingAnyConsumerUsage(int usage)
+    {var a=Moon("rx&mi_03",3) with{Usage=(ushort)usage};var s=new List<HidReplayStep>{Enum(0x35d8,a)};MoonRead(s,a,MoonBattery());var t=new VendorMouseQueryTransport(s);t.Caps.Set(a,input:64,output:64);var r=Assert.Single(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());Assert.Equal(50,r.Level);Assert.Equal("2.4 GHz receiver",r.Via);t.Complete();}
+
+    // The owner's enumeration from #965 (interface 3 FF02:0002 with 65-byte reports,
+    // interface 4 collection 3 000C:0001 with 64-byte reports) plus an unrelated interface 4
+    // consumer collection listed BEFORE the right one with unknown report lengths: only the
+    // 000C:0001 collection is inspected and opened, and it answers 4b 80 27 06 .. 01 32.
+    [Fact]
+    public async Task MixedGm01EnumerationOpensOnlyTheInterface4ConsumerControlCollection()
+    {
+        var vendor=Info(0x35d8,0x0133,"rx&mi_03",0xff02,2,3,"MOONDROP GM01 Pro");
+        var other=Moon("rx&mi_04&col01",4) with{Usage=0x0005};
+        var control=Moon("rx&mi_04&col03",4);
+        var reply=MoonBattery(0x32,1);
+        var s=new List<HidReplayStep>{Enum(0x35d8,vendor,other,control)};MoonRead(s,control,reply);
+        var t=new VendorMouseQueryTransport(s);t.Caps.Set(vendor,input:65,output:65);t.Caps.Set(control,input:64,output:64);
+        var r=Assert.Single(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());
+        Assert.Equal(("moondrop:gm01",50,true,false,"2.4 GHz receiver"),(r.Key,r.Level,r.Online,r.Charging,r.Via));
+        Assert.All(t.Caps.Calls,p=>Assert.Equal(control.Path,p));Assert.NotEmpty(t.Caps.Calls);t.Complete();
+    }
+
     [Theory]
     [InlineData(false)] [InlineData(true)]
     public async Task LateReadOrFinalCloseCancellationNeverReturnsPowerAndClosesHandle(bool close)

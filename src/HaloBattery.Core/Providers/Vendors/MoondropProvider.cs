@@ -7,9 +7,12 @@ namespace HaloBattery.Core.Providers.Vendors;
 // providers/moondrop.py; WalkPlay GM01 Pro read4B/80/27 battery and4B/80/31
 // link commands on35D8:0133 consumer page. The 64-byte consumer collection
 // can enumerate on interface 4 (observed on Windows 11: interface 3 is
-// FF02:0002, interface 4 collection 3 is 000C:0001 with 64-byte reports),
-// so both interfaces are accepted. This is a HEADSET. The source has no
-// battery cache despite introductory wording about a retained level.
+// FF02:0002, interface 4 collection 3 is 000C:0001 with 64-byte reports).
+// Interface 3 keeps the original rule (any consumer usage); interface 4 is
+// read only for usage 1, the collection that capture answered on, because
+// page 0x0C alone admits other consumer collections and unknown report
+// lengths pass the length checks by design. This is a HEADSET. The source has
+// no battery cache despite introductory wording about a retained level.
 public sealed class MoondropProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x35d8, ProductId = 0x0133;
@@ -67,7 +70,7 @@ public sealed class MoondropProvider : IDeviceProvider
     {
         diagnostics.Clear(); token.ThrowIfCancellationRequested(); IReadOnlyList<HidDeviceInfo> infos;
         try { infos = transport.Enumerate(VendorId); } catch (Exception e) when (e is not OperationCanceledException) { diagnostics.Add("enumerate: " + e.Message); return []; }
-        token.ThrowIfCancellationRequested(); var found = infos.Where(d => d.ProductId == ProductId && (d.InterfaceNumber == 3 || d.InterfaceNumber == 4) && d.UsagePage == 0xc).ToArray(); if (found.Length == 0) return [];
+        token.ThrowIfCancellationRequested(); var found = infos.Where(d => d.ProductId == ProductId && d.UsagePage == 0xc && (d.InterfaceNumber == 3 || (d.InterfaceNumber == 4 && d.Usage == 1))).ToArray(); if (found.Length == 0) return [];
         var lengths = HidReportLengthLookup.For(caps);
         foreach (var d in found)
         {
