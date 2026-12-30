@@ -6374,6 +6374,25 @@ Source: `src/drivers/dareu.cpp`. The cable takes the same feature `08 04` / inpu
 already reads, so the id joins its table under its own key. BatteryHub
 hardware-tested the battery reading on the cable.
 
+### KLIM Blaze
+
+**Connection:** 2.4 GHz CompX receiver `260d:1026` (named "Compx" / "2.4G Wireless
+Receiver"); the owner's Diagnostics list `ff02:0002` and `ff01:0000` on interface 1,
+next to `ff03:0000` and `ff04:0002`.
+
+The [DareuProvider](../src/HaloBattery.Core/Providers/Vendors/DareuProvider.cs)
+sends the same feature `08 04` / input `09 04` exchange as for the DAREU A950, under
+its own key `dareu:260d1026`. Only the level byte differs: on this receiver it counts
+0..10, so Halo multiplies it by 10 and refuses anything above 10. The scale comes from
+the owner, whose own local patch of the 1.17 Python reader read a raw `9` as 90 %; the
+owner also found that KLIM's own driver (`OemDrv.exe`) shows the byte times 10 (80 %
+for `08`). KLIM's driver lists the same id and a wired `260d:1016`, which isn't read.
+
+Confirmed in Halo by the owner with a test build of this reader: the icon's level was
+right at 90 % and through a normal drain from 50 % to 20 %; a raw reply
+`09 04 00 00 00 02 04 00 .. 42` read 40 %, matching their direct HID read; and with the
+cable in, the icon showed charging while the history recorded the charge in 10 % steps.
+
 ## Ported BatteryHub 2.4 GHz OEM headsets
 
 Clean-room ports of BatteryHub (krisgfx9/Wireless-Device-Battery-Monitor, GPL-3.0) at commit

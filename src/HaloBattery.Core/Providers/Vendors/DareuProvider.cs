@@ -16,7 +16,15 @@ public sealed class DareuProvider : IDeviceProvider
         // The EM901X on its USB cable: same feature 08 / input 09 pair on FF02:0002 + FF01:0000.
         // BatteryHub src/drivers/dareu.cpp @ 1f964ae1 (GPL-3.0, protocol reference only, clean-room
         // port) reads it and lists it as hardware-tested on the cable; untested in Halo.
-        [0x1090] = "DAREU EM901X (USB cable)" };
+        [0x1090] = "DAREU EM901X (USB cable)",
+        // The KLIM Blaze's 2.4 GHz CompX receiver: same feature 08 / input 09 pair on FF02:0002 + FF01:0000
+        // (its owner's Diagnostics list both). Its owner reports the level byte counts 0..10, read x10
+        // (a raw 9 is 90 %), from their own local patch of the 1.17 reader; confirmed in Halo by the owner (#899):
+        // level and charging.
+        [0x1026] = "KLIM Blaze (2.4 GHz)" };
+    /// <summary>Receivers whose level byte counts in tenths: the byte must be 0..100/scale and is
+    /// multiplied by the scale. Every other id reads the byte as a percentage.</summary>
+    public static IReadOnlyDictionary<ushort, int> LevelScale { get; } = new Dictionary<ushort, int> { [0x1026] = 10 };
     private readonly IHidTransport transport;
     private readonly bool nativeWriteErrorsAsNegative;
     private readonly CompXProtocol compx;
@@ -30,8 +38,8 @@ public sealed class DareuProvider : IDeviceProvider
     public DareuSnapshot SnapshotState() => new(new Dictionary<string, (string, int, bool)>(last, StringComparer.Ordinal), compx.SnapshotCaps());
     private void Restore(DareuSnapshot before) { last.Clear(); foreach (var item in before.Last) last[item.Key] = item.Value; compx.RestoreCaps(before.Caps); }
     public static byte[] MakeRequest() => CompXProtocol.MakeRequest();
-    public static (int Level, bool Charging)? ParsePower(ReadOnlySpan<byte> r)
-    { if (r.Length < 17 || r[0] != 9 || r[1] != 4 || r[2] != 0 || r[16] != CompXProtocol.Checksum(r[..16]) || r[6] > 100) return null; return (r[6], r[7] != 0); }
+    public static (int Level, bool Charging)? ParsePower(ReadOnlySpan<byte> r, int scale = 1)
+    { if (r.Length < 17 || r[0] != 9 || r[1] != 4 || r[2] != 0 || r[16] != CompXProtocol.Checksum(r[..16]) || r[6] > 100 / scale) return null; return (r[6] * scale, r[7] != 0); }
     private static bool IsIo(Exception e) => e is IOException or ArgumentException or Win32Exception;
     private async Task<T> Guarded<T>(Func<T> operation, CancellationToken token)
     {
@@ -40,7 +48,7 @@ public sealed class DareuProvider : IDeviceProvider
         catch { Restore(before); throw; } finally { gate.Release(); }
     }
     public Task<(int Level, bool Charging)?> QueryAsync(byte[] commandPath, byte[] replyPath, CancellationToken cancellationToken = default) => Guarded(() => Query(commandPath, replyPath, cancellationToken), cancellationToken);
-    private (int Level, bool Charging)? Query(byte[] commandPath, byte[] replyPath, CancellationToken token)
+    private (int Level, bool Charging)? Query(byte[] commandPath, byte[] replyPath, CancellationToken token, int scale = 1)
     {
         IHidDevice? reply = null, command = null;
         try
@@ -53,7 +61,7 @@ public sealed class DareuProvider : IDeviceProvider
             for (int i = 0; i < 4; i++)
             {
                 token.ThrowIfCancellationRequested(); var r = reply.Read(17, 250); token.ThrowIfCancellationRequested(); if (r.Length == 0) break;
-                diagnostics.Add($"  reply {i + 1}: " + Convert.ToHexString(r)); if (ParsePower(r) is { } result) return result;
+                diagnostics.Add($"  reply {i + 1}: " + Convert.ToHexString(r)); if (ParsePower(r, scale) is { } result) return result;
             }
             diagnostics.Add("  no power reply (the mouse may be asleep or off)"); return null;
         }
@@ -71,7 +79,9 @@ public sealed class DareuProvider : IDeviceProvider
             var paths = new Dictionary<(ushort, ushort), byte[]>(); foreach (var d in infos) if (d.ProductId == item.Key) paths[(d.UsagePage, d.Usage)] = d.Path;
             if (paths.Count == 0) continue; string key = $"dareu:260d{item.Key:x4}"; diagnostics.Add($"[DAREU] pid=260d:{item.Key:x4} '{item.Value}'");
             if (!paths.TryGetValue((0xff02, 2), out var command) || !paths.TryGetValue((0xff01, 0), out var reply)) { diagnostics.Add("  missing the ff02:0002 or ff01:0000 collection"); continue; }
-            var got = Query(command, reply, token); token.ThrowIfCancellationRequested();
+            int scale = LevelScale.TryGetValue(item.Key, out int tenths) ? tenths : 1;
+            if (scale != 1) diagnostics.Add($"  level byte read x{scale} (0..{100 / scale})");
+            var got = Query(command, reply, token, scale); token.ThrowIfCancellationRequested();
             if (got is { } reading) { last[key] = (item.Value, reading.Level, reading.Charging); output.Add(new(key, item.Value, reading.Level, reading.Charging, true, Name, Kind: "mouse")); }
             else if (last.TryGetValue(key, out var old)) { diagnostics.Add($"  keeping {old.Level}% greyed (the receiver is still plugged in)"); output.Add(new(key, item.Value, old.Level, old.Charging, false, Name, Kind: "mouse", WakeOnInput: true, Asleep: true)); }
         }
