@@ -85,6 +85,9 @@ public sealed class MoondropProvider : IDeviceProvider
             return [new(Key, ModelName, reading.Level, false, true, Name, Kind: "headset", Via: "2.4 GHz receiver")];
         }
         token.ThrowIfCancellationRequested();
-        return found.Any(d => IsCablePath(d.Path)) ? [new(Key, ModelName, null, true, true, Name, Kind: "headset", Via: "USB cable")] : [new(Key, ModelName, null, false, false, Name, Kind: "headset")];
+        // The cable inference keeps its pre-interface-4 scope: only an interface 3 consumer
+        // path without a &col marker suggests the headset's own USB cable. No capture shows
+        // the cable on interface 4, so a silent interface 4 collection is an offline row.
+        return found.Any(d => d.InterfaceNumber == 3 && IsCablePath(d.Path)) ? [new(Key, ModelName, null, true, true, Name, Kind: "headset", Via: "USB cable")] : [new(Key, ModelName, null, false, false, Name, Kind: "headset")];
     }
 }

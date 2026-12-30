@@ -57,6 +57,20 @@ public sealed class MoondropTests
     public async Task CableInferenceRunsOnlyAfterNoControlAnswer(string path,bool cable,string? via)
     {var a=Moon(path);var t=new VendorMouseQueryTransport([Enum(0x35d8,a)]);t.Caps.Set(a,input:0,output:0);var r=Assert.Single(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());Assert.Null(r.Level);Assert.Equal(cable,r.Charging);Assert.Equal(cable,r.Online);Assert.Equal(via,r.Via);t.Complete();}
 
+    // Before #965 only interface 3 was read, so only an interface 3 consumer path without a
+    // &col marker could suggest the USB cable. No capture shows the cable on interface 4: a
+    // single-collection interface 4 path that gives no control answer (lengths refused, or
+    // opened and silent) is an offline headset row, never "USB cable, charging". The same
+    // path on interface 3 still takes the cable inference.
+    [Theory]
+    [InlineData(3,true,"USB cable")] [InlineData(4,false,"")]
+    public async Task CableInferenceStaysOnInterface3(int iface,bool cable,string via)
+    {var a=Moon("single-no-col",iface);var t=new VendorMouseQueryTransport([Enum(0x35d8,a)]);t.Caps.Set(a,input:0,output:0);var r=Assert.Single(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());Assert.Equal((null,cable,cable,via),(r.Level,r.Charging,r.Online,r.Via));t.Complete();}
+
+    [Fact]
+    public async Task SilentInterface4ControlCollectionWithoutColMarkerIsNotACable()
+    {var a=Moon("single-no-col",4);var t=new VendorMouseQueryTransport([Enum(0x35d8,a),Open(a),Write(MoonRequest()),Read(),Read(),Write(MoonRequest(0x31)),Read(),Read(),Close()]);t.Caps.Set(a,input:64,output:64);var r=Assert.Single(await new MoondropProvider(t,t.Clock,t.Caps).PollAsync());Assert.Equal(((int?)null,false,false,""),(r.Level,r.Charging,r.Online,r.Via));t.Complete();}
+
     [Fact]
     public async Task CableFallbackNeverKeepsAHistoricalBatteryLevel()
     {var a=Moon();var c=Moon("cable-no-col");var s=new List<HidReplayStep>{Enum(0x35d8,a)};MoonRead(s,a,MoonBattery(75));s.Add(Enum(0x35d8,c));var t=new VendorMouseQueryTransport(s);t.Caps.Set(a,input:64,output:64);t.Caps.Set(c,input:0,output:0);var p=new MoondropProvider(t,t.Clock,t.Caps);Assert.Equal(75,Assert.Single(await p.PollAsync()).Level);var r=Assert.Single(await p.PollAsync());Assert.Null(r.Level);Assert.True(r.Charging);t.Complete();}
