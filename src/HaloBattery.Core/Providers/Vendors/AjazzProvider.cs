@@ -86,14 +86,16 @@ public sealed class AjazzProvider : IDeviceProvider
     /// levels. Protocol: qu1ncky/BatteryTray src/providers/rongyuan.rs @0d0cb99 (MIT; facts only)
     /// and OpenMouse-Project/mouse-protocol docs/angry-miao-infinity-100.md and
     /// captures/ajazz-aj159-apex.json @fbb6b751 (AGPL-3.0; facts only).</summary>
+    private static bool IsReadyRongyuanStatus(ReadOnlySpan<byte> frame) =>
+        frame.Length >= 8 && frame[1] == 1 && frame[4] <= 1 && frame[5] <= 1 && frame[6] <= 1;
     private static bool ReadyRongyuanMouse(ReadOnlySpan<byte> frame) =>
-        frame.Length >= 8 && frame[1] == 1 && frame[4] <= 1 && frame[6] <= 1 && RongyuanSlots.OnlineLevel(frame, RongyuanSlots.Mouse) is not null;
+        IsReadyRongyuanStatus(frame) && RongyuanSlots.OnlineLevel(frame, RongyuanSlots.Mouse) is not null;
     /// <summary>[2] is the keyboard slot's level, not junk, when that keyboard is online and the
     /// receiver reports both device types connected.</summary>
     private static bool KeyboardBesideMouse(ReadOnlySpan<byte> frame) => frame.Length >= 8 && frame[7] == 3 && RongyuanSlots.OnlineLevel(frame, RongyuanSlots.Keyboard) is not null;
     /// <summary>The keyboard slot of a report-05 status frame, while that keyboard is online.</summary>
     public static int? ParseSeriesKeyboard(ReadOnlySpan<byte> frame) =>
-        frame.Length >= 8 && frame[0] == 5 && (frame[1] == 0 || (frame[1] == 1 && (frame[3] == 0 || (frame[7] == 3 && frame[3] <= 100)) && frame[5] <= 1 && frame[6] <= 1)) ? RongyuanSlots.OnlineLevel(frame, RongyuanSlots.Keyboard) : null;
+        frame.Length >= 8 && frame[0] == 5 && (frame[1] == 0 || (IsReadyRongyuanStatus(frame) && (frame[3] == 0 || (frame[7] == 3 && frame[3] <= 100)))) ? RongyuanSlots.OnlineLevel(frame, RongyuanSlots.Keyboard) : null;
     public static int? ParseAj159Diagnostic(ReadOnlySpan<byte> frame) => ParseSeriesReply(frame);
     public int[] CandidateRank(HidDeviceInfo info, CancellationToken cancellationToken = default)
     {

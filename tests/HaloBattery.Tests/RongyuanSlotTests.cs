@@ -256,19 +256,21 @@ public sealed class RongyuanSlotTests
     private static void AllNine(List<HidReplayStep> s, HidDeviceInfo d, byte[] reply) { s.Add(RP.Open(d)); foreach (int length in new[] { 33, 65, 67 }) { s.Add(RP.Send(RP.SeriesRequest(length))); foreach (int read in new[] { length, 65, 33 }) s.Add(RP.Feature(5, read, reply)); } s.Add(RP.Close()); }
     private static List<HidReplayStep> AltRound(HidDeviceInfo a) => [RP.Enum(0x249a), RP.Enum(0x248a), RP.Enum(0x3151, a)];
 
-    [Fact]
-    public async Task AjazzReceiverListsAKeyboardBesideTheMouseFromTheSameReply()
+    [Theory]
+    [InlineData((byte)0)] [InlineData((byte)1)]
+    public async Task AjazzReceiverListsAKeyboardBesideTheMouseFromTheSameReply(byte canRead)
     {
-        var a = RP.Alt(); var s = AltRound(a); RP.SeriesAsk(s, a, [5, 0, 80, 70, 0, 0, 1, 3]); var t = new ReceiverPushTransport(s);
+        var a = RP.Alt(); var s = AltRound(a); RP.SeriesAsk(s, a, [5, canRead, 80, 70, 0, 0, 1, 3]); var t = new ReceiverPushTransport(s);
         var rows = await new AjazzProvider(t, t.Clock, t.Caps).PollAsync(); Assert.Equal(2, rows.Count);
         Assert.Equal(("ajazz:402d", (int?)70, true), (rows[0].Key, rows[0].Level, rows[0].Online));
         Assert.Equal(("ajazz:402d:keyboard", "Rongyuan 2.4 GHz keyboard", (int?)80, true, false, "keyboard", "ajazz"), (rows[1].Key, rows[1].Name, rows[1].Level, rows[1].Online, rows[1].ChargingKnown, rows[1].Kind, rows[1].Source)); t.Complete();
     }
 
-    [Fact]
-    public async Task AjazzKeyboardOnlyReplyKeepsEveryMouseReadAndListsTheKeyboard()
+    [Theory]
+    [InlineData((byte)0)] [InlineData((byte)1)]
+    public async Task AjazzKeyboardOnlyReplyKeepsEveryMouseReadAndListsTheKeyboard(byte canRead)
     {
-        var a = RP.Alt(pid: 0x5031) with { Product = "2.4G Wireless Mouse" }; var s = AltRound(a); AllNine(s, a, [5, 0, 80, 0, 0, 1, 1, 1]); var t = new ReceiverPushTransport(s);
+        var a = RP.Alt(pid: 0x5031) with { Product = "2.4G Wireless Mouse" }; var s = AltRound(a); AllNine(s, a, [5, canRead, 80, 0, 0, 1, 1, 1]); var t = new ReceiverPushTransport(s);
         var rows = await new AjazzProvider(t, t.Clock, t.Caps).PollAsync(); Assert.Equal(2, rows.Count);
         Assert.Equal(("ajazz:5031", (int?)null, false), (rows[0].Key, rows[0].Level, rows[0].Online));
         Assert.Equal(("ajazz:5031:keyboard", "Rongyuan 2.4 GHz keyboard", (int?)80, true), (rows[1].Key, rows[1].Name, rows[1].Level, rows[1].Online)); t.Complete();
@@ -314,11 +316,13 @@ public sealed class RongyuanSlotTests
         var rows = await p.PollAsync(); Assert.Equal(new[] { ("ajazz:402d", (int?)60, true), ("ajazz:402d:keyboard", (int?)76, false) }, rows.Select(x => (x.Key, x.Level, x.Online))); t.Complete();
     }
 
-    [Fact]
-    public async Task AjazzKeyboardNeverSeenGetsNoRowAndGoesGreyAfterBeingSeen()
+    [Theory]
+    [InlineData((byte)0)] [InlineData((byte)1)]
+    public async Task AjazzKeyboardNeverSeenGetsNoRowAndGoesGreyAfterBeingSeen(byte canRead)
     {
-        var a = RP.Alt(); var s = AltRound(a); RP.SeriesAsk(s, a, RP.SeriesReply()); s.AddRange(AltRound(a)); RP.SeriesAsk(s, a, [5, 0, 80, 70, 0, 0, 1, 3]);
-        for (int i = 0; i < 2; i++) { s.AddRange(AltRound(a)); RP.SeriesAsk(s, a, RP.SeriesReply()); }
+        byte[] mouseOnly = [5, canRead, 0, 70, 1, 0, 1, 2];
+        var a = RP.Alt(); var s = AltRound(a); RP.SeriesAsk(s, a, mouseOnly); s.AddRange(AltRound(a)); RP.SeriesAsk(s, a, [5, canRead, 80, 70, 0, 0, 1, 3]);
+        for (int i = 0; i < 2; i++) { s.AddRange(AltRound(a)); RP.SeriesAsk(s, a, mouseOnly); }
         var t = new ReceiverPushTransport(s); var p = new AjazzProvider(t, t.Clock, t.Caps);
         Assert.Equal("ajazz:402d", Assert.Single(await p.PollAsync()).Key); await p.PollAsync();
         t.Clock.Milliseconds = 299999; var rows = await p.PollAsync(); Assert.Equal(("ajazz:402d:keyboard", (int?)80, false), (rows[1].Key, rows[1].Level, rows[1].Online));
