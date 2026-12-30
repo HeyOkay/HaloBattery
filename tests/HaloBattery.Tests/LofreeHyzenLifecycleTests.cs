@@ -19,6 +19,11 @@ public sealed class LofreeHyzenLifecycleTests
     private static readonly HidDeviceInfo Vendor = Info(0x388d, 0x25, "a", page: 0xff1c, usage: 0x92, iface: 1, product: "HYZEN67@Lofree");
     private static void Poll(List<HidReplayStep> s) => s.Add(Enum(0x388d, Keys, Vendor));
     private static void Unplugged(List<HidReplayStep> s) { s.Add(Enum(0x388d)); LofreeRemainingEnums(s); }
+    // #943 test build 7: an idle poll with nothing held now asks once per session (provider created, receiver plugged back
+    // in, type turned on again) without typing. These tests used to pin "nothing sent" there; that question is now one that
+    // cannot be sent (the receiver does not open): nothing written, the same row (no level, paused), no wake retries.
+    private static void StartNotSent(List<HidReplayStep> s) => s.Add(Open(Vendor) with { Failure = new IOException("injected: the receiver could not be opened") });
+    private const string StartLine = "  asked once at start (no level yet) -> the question could not be sent, waiting for typing";
     private static void Ask(List<HidReplayStep> s, byte level) { s.Add(Open(Vendor)); Transaction(s, 0xaa, 7); Transaction(s, 0x1a, level); s.Add(Close()); }
 
     private sealed class Listener : IKeyboardActivityListener
@@ -95,7 +100,7 @@ public sealed class LofreeHyzenLifecycleTests
         // 5-minute wait: held, Online=true -> typing after 300 s: read 14 %. One Ring picks the keyboard every time,
         // All mode keeps both saved slots, and no wake replays the arrival.
         var s = new List<HidReplayStep>();
-        Poll(s); LofreeRemainingEnums(s);               // before any typing: paused, no level
+        Poll(s); StartNotSent(s); LofreeRemainingEnums(s);  // before any typing: the start-up question, not sent: paused, no level
         Poll(s); Ask(s, 15); LofreeRemainingEnums(s);
         Poll(s); LofreeRemainingEnums(s);
         Poll(s); LofreeRemainingEnums(s);
@@ -139,9 +144,9 @@ public sealed class LofreeHyzenLifecycleTests
     public async Task TurningTheTypeOffAfterAPollClosesTheListenerAndTurningItOnStartsWithNoActivityOrLevel()
     {
         var s = new List<HidReplayStep>();
-        Poll(s); LofreeRemainingEnums(s);               // idle: not asked
+        Poll(s); StartNotSent(s); LofreeRemainingEnums(s);  // idle: the start-up question, not sent
         Poll(s); Ask(s, 83); LofreeRemainingEnums(s);   // typed: asked
-        Poll(s); LofreeRemainingEnums(s);               // turned off and on again: not asked, no level
+        Poll(s); StartNotSent(s); LofreeRemainingEnums(s);  // turned off and on again: a new session's start-up question, no level
         using var rig = new Rig(s);
         Assert.Null((await rig.PollAsync())!.Level);
         Assert.True(rig.Listener.Running);
@@ -158,6 +163,9 @@ public sealed class LofreeHyzenLifecycleTests
         rig.C.SetProviderEnabled("lofree", true);
         var back = await rig.PollAsync();               // inside the old 10 s typing window and 300 s hold
         Assert.Equal(((int?)null, false, true), (back!.Level, back.Online, back.PollingPaused));
+        // #943 test build 7: the question here is the new session's start-up question, not one the old typing started.
+        Assert.Contains(StartLine, rig.P.Diagnostics);
+        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("woken by a key press", StringComparison.Ordinal));
         Assert.True(rig.Listener.Running);              // the receiver is present again: listening again
         rig.T.Complete();
     }
@@ -166,10 +174,10 @@ public sealed class LofreeHyzenLifecycleTests
     public async Task UnpluggingWhileTheTypeIsOffLeavesNothingBehind()
     {
         var s = new List<HidReplayStep>();
-        Poll(s); LofreeRemainingEnums(s);
+        Poll(s); StartNotSent(s); LofreeRemainingEnums(s);
         Poll(s); Ask(s, 83); LofreeRemainingEnums(s);
         Unplugged(s);                                   // turned on again with the receiver gone
-        Poll(s); LofreeRemainingEnums(s);               // plugged back in: not asked, no level
+        Poll(s); StartNotSent(s); LofreeRemainingEnums(s);  // plugged back in: the start-up question, no level
         using var rig = new Rig(s);
         await rig.PollAsync(); rig.Type();
         Assert.Equal(83, (await rig.PollAsync())!.Level);
@@ -192,10 +200,10 @@ public sealed class LofreeHyzenLifecycleTests
     public async Task ARemovedReceiverForgetsItsPathsAndActivitySoTheSamePathPluggedBackInIsNotAsked()
     {
         var s = new List<HidReplayStep>();
-        Poll(s); LofreeRemainingEnums(s);
+        Poll(s); StartNotSent(s); LofreeRemainingEnums(s);
         Poll(s); Ask(s, 83); LofreeRemainingEnums(s);
         Unplugged(s);
-        Poll(s); LofreeRemainingEnums(s);               // same paths, seconds after the last key: not asked
+        Poll(s); StartNotSent(s); LofreeRemainingEnums(s);  // same paths, seconds after the last key: only the start-up question
         using var rig = new Rig(s);
         await rig.PollAsync(); rig.Type();
         Assert.Equal(83, (await rig.PollAsync())!.Level);
@@ -210,6 +218,9 @@ public sealed class LofreeHyzenLifecycleTests
 
         var replugged = await rig.PollAsync();
         Assert.Equal(((int?)null, false, true), (replugged!.Level, replugged.Online, replugged.PollingPaused));
+        // #943 test build 7: the question here is the new session's start-up question, not one the forgotten key started.
+        Assert.Contains(StartLine, rig.P.Diagnostics);
+        Assert.DoesNotContain(rig.P.Diagnostics, line => line.Contains("woken by a key press", StringComparison.Ordinal));
         rig.T.Complete();
     }
 
@@ -217,9 +228,10 @@ public sealed class LofreeHyzenLifecycleTests
     public async Task ATurnOffBeforeAPollInFlightStartsTheListenerStillLeavesItClosed()
     {
         // TurnedOff closes the listener, then the poll already in flight configures and starts it again; the
-        // poll's own end must close it, or it stays open while the type is off.
+        // poll's own end must close it, or it stays open while the type is off. #943 test build 7: the poll in flight also
+        // asks its start-up question (not sendable here), as it would have asked for typing before.
         var s = new List<HidReplayStep>();
-        Poll(s); LofreeRemainingEnums(s);
+        Poll(s); StartNotSent(s); LofreeRemainingEnums(s);
         var t = new KeyboardTransactionsTransport(s);
         double Now() => t.Clock.Milliseconds / 1000d;
         var listener = new Listener();
@@ -240,7 +252,7 @@ public sealed class LofreeHyzenLifecycleTests
     {
         var s = new List<HidReplayStep>();
         Poll(s); Ask(s, 83); LofreeRemainingEnums(s);
-        Poll(s); LofreeRemainingEnums(s);
+        Poll(s); StartNotSent(s); LofreeRemainingEnums(s);  // turned on again: a new session's start-up question (#943 test build 7)
         var t = new KeyboardTransactionsTransport(s);
         double Now() => t.Clock.Milliseconds / 1000d;
         var listener = new Listener();

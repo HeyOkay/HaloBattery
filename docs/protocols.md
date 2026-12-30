@@ -2139,7 +2139,8 @@ The transaction Lofree's own web driver (hyzen.lofree.tech) uses, on report 0x04
 off. Halo now uses the same Raw Input activity gate as the ATK and MCHOSE K99 keyboards (key
 events' device names only, never key contents): the dongle is asked at the first poll after a
 key is pressed on one of its collections (or while typing in the last 10 s), at most once every
-5 minutes after a reading, and 30 s after a question that got no answer. A key press between two
+5 minutes after a reading. A question that got no answer is asked again by itself a few seconds later
+(the wake retry below), and after those retries only 30 s later and while typing. A key press between two
 polls counts only while the listener keeps running on the same collections: if the listener fails
 to start, or the receiver's collections change, a key pressed before that is dropped, so the dongle
 is asked again only after a new key press or at the idle sleep check below
@@ -2149,15 +2150,27 @@ the icon, and in One Ring mode it can still be the lowest-charge device,
 [#943](https://github.com/HeyOkay/HaloBattery/issues/943)); it is not a new reading, so it never
 goes into the battery history or the day graph, and only an answer to a question counts as one
 ([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). Charging is unknown on every
-Hyzen record, since command `1A` carries only the level. Before the first typing after Halo starts
-there is no level. Halo listens for typing only while a Hyzen receiver is plugged in and the Lofree
-type is on: unplugging the receiver or turning the type off closes the listener and forgets the
+Hyzen record, since command `1A` carries only the level. With no level yet the dongle is asked once
+without typing (start-up question below). Halo listens for typing only while a Hyzen receiver is
+plugged in and the Lofree type is on: unplugging the receiver or turning the type off closes the listener and forgets the
 receiver's paths, its last typing and the last level, so plugging it back in or turning the type on
-again waits for new typing. With **Keep disconnected devices until restart** on, the tray keeps an
+again starts over with one start-up question, then waits for new typing. With **Keep disconnected devices until restart** on, the tray keeps an
 unplugged receiver's keyboard as a disconnected row: greyed with its last level, no percentage in the
 taskbar widget and never the One Ring device. It is never kept as paused (drawn live) or asleep
 ([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). The Flow Lite84 and the AULA V9 mice
 are not gated.
+
+**Asked once at start ([#943](https://github.com/HeyOkay/HaloBattery/issues/943), test build 7).** With
+nothing asked before the first key press, a fresh start showed an active row without a number until the
+user typed ("it took a good minute before the widget displayed the battery percentage",
+[comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8204746187)). Now, once per
+session (Halo started, the receiver plugged back in, the type turned on again), while the listener runs,
+there is no level yet and no key press is pending, the usual question goes out without waiting for
+typing: start, `AA`, end, and start, `1A`, end only if `AA` says online, no other frames. A level is
+shown live and held like one typing brought; `AA` asleep, or a start the receiver never acknowledges
+within the full 3 s after it was written, shows the greyed asleep row without a level until the next
+key press; no answer leaves the row as before (no number), with no retry and no 30 s wait for the next
+key press. Not while the keyboard is on its cable or the listener did not start.
 
 **Idle sleep check ([#943](https://github.com/HeyOkay/HaloBattery/issues/943)).** With no questions
 while idle the keyboard sleeps again, but the held level then stayed drawn as live while the keyboard
@@ -2165,7 +2178,8 @@ was fully asleep. The #943 reporter's HYZEN67 is set in Lofree's driver to turn 
 1 minute and sleep after 3 minutes, and Lofree's web driver does not wake a sleeping keyboard: it
 just shows "Device Offline"
 ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8133316105)), so the
-receiver answers command `AA` for it. Halo now asks that online question alone (start, `AA`, end;
+receiver can tell a sleeping keyboard without waking it (for Halo's question it turned out not to
+answer at all, see below). Halo now asks that online question alone (start, `AA`, end;
 never `1A`) once there was no key press for 240 s and the 5-minute hold after the last reading is
 over, whichever ends later: never sooner than 240 s after the last key (past this reporter's
 3-minute sleep) and never inside the hold. Byte 7 of the `AA` answer `00` = asleep: the row becomes
@@ -2181,31 +2195,87 @@ does is unknown, so Halo assumes it does), so a keyboard set to sleep later than
 awake a little longer by these checks; the gaps grow so that such a keyboard still reaches its sleep
 once a gap is longer than its timer, while a keyboard with a short timer is seen asleep after about
 4 minutes. A sleep timer of 30 minutes or more may not be reached while idle at all, since the checks
-then come every 30 minutes. No answer although the receiver took the question (start and `AA`
+then come every 30 minutes. No answer although the receiver took the question (start acknowledged and `AA`
 written, the reply lost): the question may still have reached the keyboard and restarted its sleep
 timer, so a silent check waits the same growing gaps as an online answer (8, 16, then every 30
 minutes, measured from the silent check), never a short retry that would ask an idle keyboard every
 30 s ([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). Nothing sent at all (the
-receiver didn't open or took no write): one retry 30 s later, then the same growing gaps. Silence
-never turns the row asleep, and the last level stays. Idle time counts only while Halo's keyboard
+receiver didn't open or took no write): one retry 30 s later, then the same growing gaps. Neither
+turns the row asleep, and the last level stays. A start frame the receiver takes but never
+acknowledges is different: then `AA` is never written, and the #943 reporter's Diagnostics from test
+build 4 show exactly that while the keyboard slept (`cmd aa: no start acknowledgement`, at idle 353 s
+and again at idle 1167 s), with Lofree's web driver showing the keyboard offline at the same time
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8168992312), [comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8169555135)). Test build 4 counted it as no answer, so the
+icon and the widget never greyed. Halo now treats an unacknowledged start frame in the idle check, and
+in the `AA` part of the start-up question above, as asleep, the same as an `AA` answer of `00`: the
+asleep row (with the last level, if there is one), and nothing more sent until the next key press.
+Only those two do this; the level question after typing is unchanged and counts an unacknowledged
+start frame as no answer. Only a wait that runs its full 3 s with every read empty counts as that
+unacknowledged start frame, and in the idle check and the start-up question's `AA` those 3 s count
+from when the start frame's write returned, so a slow but accepted write can't shorten the wait and
+still read as asleep (the level question after typing, `1A` and the other commands keep their 3 s
+from before the write;
+[#966](https://github.com/HeyOkay/HaloBattery/pull/966) review): a read that fails after the receiver took START (hidapi reports a read error, which ends
+the wait at once) is a transport error, not an answer, so it takes the silent check's growing gaps,
+keeps the last level held and never turns the row asleep, which is what such an error got before this
+change ([#966](https://github.com/HeyOkay/HaloBattery/pull/966) review); a wait in which the receiver
+sent other reports but no acknowledgement is no answer too. Idle time counts only while Halo's keyboard
 activity listener runs on the receiver's current collections: if the listener can't start, Halo
 can't see typing, so it sends nothing (no level question, no sleep check), keeps the last level held
 as before the sleep check existed and drops an asleep result; once the listener runs again (or the
 receiver's collections change, which makes it forget the last key press), the 240 s count starts
 from then. Unplugging the receiver or turning the Lofree type off clears the asleep state and the
 backoff with the last level. Diagnostics name each step (`idle 245 s: asked whether the keyboard is
-online -> asleep, showing the last level`, `... -> online, next check in 480 s`, `... -> no answer,
-next check in 480 s`, `idle 240 s: the online question could not be sent, next try in 30 s`,
+online -> asleep, showing the last level`, `... -> no start acknowledgement (asleep), showing the last
+level`, `... -> online, next check in 480 s`, `... -> no answer,
+next check in 480 s`, `... -> the reply could not be read, next check in 480 s`, `idle 240 s: the online question could not be sent, next try in 30 s`,
 `idle 120 s: online check in 120 s`, `asleep: waiting for typing`, `not asked: the keyboard activity
-listener did not start, so typing can't be seen`).
+listener did not start, so typing can't be seen`, `woken by a key press but never answered: greyed
+until the keyboard answers`).
 
-**Open question:** whether `AA` alone restarts an awake keyboard's sleep timer is not known. The #943
-reporter's keyboard sleeps after 3 minutes, before the first check at 240 s, so test build 4 only
-asks it while it is already asleep and its normal use can't answer this. One way to find out with
-the same build: set the keyboard to sleep after 5 minutes, press one key, then touch nothing; Halo's
-check at 4 minutes should log `-> online`, and at about 6 to 7 minutes Lofree's web driver shows
-"Device Offline" if `AA` did not restart the timer, or the keyboard still online if it did. Until
-then Halo assumes it does.
+**Five-minute sleep check with test build 4.** The #943 reporter's keyboard sleeps after 3 minutes,
+before the first check at 240 s, so its normal use can't show whether Halo's check keeps an awake
+keyboard from sleeping. As asked ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8146812876)), the reporter set the sleep time to 5
+minutes, pressed one key and left the keyboard alone with test build 4 running, then opened Lofree's
+web driver about 6 to 7 minutes after the key press: it said the keyboard was offline, while Halo
+still showed it as active with its percentage ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8169555135)). The Diagnostics saved
+afterwards show the start frame unacknowledged again (idle 1167 s). So what was observed is: with
+test build 4's checks running (the first at about 4 minutes, and, since build 4 retried an
+unanswered check every 30 s, start frames while the keyboard slept), the keyboard still went offline
+within 6 to 7 minutes of the last key, and the start frames sent while it slept did not wake it.
+What the receiver answered at the 4-minute check itself is not in the file (Diagnostics keep only
+the last poll), so whether `AA` alone restarts an awake keyboard's sleep timer is still not shown
+directly; Halo keeps assuming it does (the growing gaps above).
+
+**Wake retry ([#943](https://github.com/HeyOkay/HaloBattery/issues/943), test build 5).** With test
+build 5 a single key press on the sleeping keyboard did not bring the number back within 15 seconds;
+more key presses did, and Lofree's web driver then showed the keyboard as ready to connect. The key
+press ends the asleep state and, since the last reading is older than 5 minutes, the next poll asks the
+level at once. Right after the wake key the keyboard is most likely still reconnecting to its receiver,
+so that question goes unanswered, and build 5 then waited both 30 s and typing within the last 10 s
+before asking again: one key press and waiting never brought the number back. Now a question that a key
+press started and that got no answer is asked again by itself, with the same frames (start, `AA`, end,
+then start, `1A`, end) and nothing else, 3, 5 and 7 s after each unanswered one (about 3, 8 and 15 s
+after the first), without more typing, so once the keyboard answers the number can come back within
+seconds of one key press. How soon is not confirmed on hardware: it depends on when the keyboard has
+reconnected, on the early re-polls below (off while a full-screen game runs), and each question can use
+its own 3 s timeout. The tray polls every 15 s, so the reader asks the poller for one early re-poll timed
+for each retry (`IRefreshIntervalProvider`, as the Audeze reader does); a poll that comes before a
+retry is due asks nothing, and a retry whose poll comes more than 15 s late (early re-polls are off
+while a full-screen game runs) is dropped rather than sent long after the key press. The early re-poll
+reads the whole Lofree reader, so a Flow Lite84 or AULA mouse on the same PC is asked a few extra
+times too. After the third retry the old rule applies again (30 s since the last question, and
+typing). Until the keyboard answers, the row stays greyed with the last level (not drawn live in the
+tray icon or the taskbar widget, never the One Ring device), also after the last retry, a retry
+dropped as too late, or retries ended by the listener or the receiver's collections: nothing has
+confirmed that the keyboard reconnected ([#966](https://github.com/HeyOkay/HaloBattery/pull/966)
+review). A real answer ends that: a level (the next key press asks as above) or the idle sleep check's
+online or asleep answer, which comes at its usual time (240 s after the last key). A failed read, a
+lost reply or nothing sent at that check keeps the row greyed and never counts as asleep. The retries end with a reading, when the activity listener fails to start or the receiver's
+collections change, while the keyboard is on its cable, and on unplug or turning the type off; nothing
+is ever retried while the keyboard sleeps without a key press. Diagnostics: `woken by a key press: no
+answer yet, asking again in 3 s (attempt 1 of 3)`, `... no answer after 3 more tries, back to waiting
+for typing`, `... the retry came too late, back to waiting for typing`.
 
 **Confirmed on hardware:** the #884 reporter's HYZEN67 (1-minute sleep) went to sleep with
 test build 2 (`ccc16d46`) running at a 15 s poll, and Halo still showed its level (`82%`,
@@ -2220,12 +2290,62 @@ With test build 3 (`c6147f95`) the #943 reporter confirmed that the taskbar widg
 percentage under the paused keyboard and that the keyboard still sleeps, but saw the icon stay
 active while the keyboard was fully asleep (`not asked: waiting for typing ...`, `Lofree HYZEN67:
 93%`), which the idle sleep check above addresses
-([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8132811148)). The sleep
-check itself is unverified on hardware: test build 4 (`f07ed802`) is with the #943 reporter. The
-#952 review changes after it (a silent check waits the growing gaps, no check without a running
-listener, a key press from before a listener failure or a change of collections no longer asks)
-change only what happens when a reply is lost, nothing can be sent, the listener fails or the
-collections change; they are covered by tests, not by that build.
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8132811148)). With test
+build 4 (`f07ed802`) the reporter confirmed that a key press brings the level back and that the
+keyboard still sleeps (checked in Lofree's web driver), but the widget never greyed, because the
+receiver did not acknowledge the start frame while the keyboard slept (see above)
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8168992312)). The #952
+review changes after build 4 (a silent check waits the growing gaps, no check without a running
+listener, a key press from before a listener failure or a change of collections no longer asks) change
+only what happens when a reply is lost, nothing can be sent, the listener fails or the collections
+change; they are covered by tests, not by that build. With test build 5 (`e106d706`) the reporter
+confirmed that the tray icon turns grey once the keyboard is fully asleep (Lofree's web driver showed it
+asleep too) and that the keyboard still sleeps on its own, so greying on an unacknowledged start frame
+is confirmed on hardware. The grey icon showed no level, which is how Halo draws every greyed
+device: the ring is drawn empty and dimmed for any row that isn't live, the number appears only with
+**Percentage in icon** on (dimmed), the taskbar widget shows a percentage only under live rows, and
+the tooltip keeps the last level (`last known value, device asleep`; the reporter's G-Wolves mouse,
+asleep in the same file, is drawn the same way). A single key press did not bring the number back within
+15 seconds ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8194645375)),
+which the wake retry above addresses; the Diagnostics file was saved after the number came back, so it
+shows only the normal held state (`asked 106 s ago: next question after 300 s`). The wake retry and
+the read-error distinction above came after build 5 and are covered by tests, not by that build. The
+level was not compared with Lofree's driver. With test build 6 (`fc19f4f3`) the reporter again saw the
+icon turn grey once the keyboard slept, but one key press still did not bring the number back and the
+icon stayed grey ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8197700445)).
+The Diagnostics attached to that comment still show the asleep state (`asleep: waiting for typing`,
+`Lofree HYZEN67: 90%, charging status unknown (last known value, device asleep)`) and no wake question
+or wake retry line. A key press that Halo's keyboard activity listener sees ends the asleep state at the
+next poll, so unless the file was saved in the seconds between the key press and that poll, the listener
+never saw that key press: no wake question was sent, and build 6's wake retries never started. The
+reporter then confirmed the cause with Notepad: on a sleeping HYZEN67 the first key press only wakes the
+keyboard and is not sent to the PC
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8201150436)). Halo can't see
+that key (nor can any other program), so the earliest point Halo can react to is the next key typed
+after it; that key starts the wake question and its retries. On build 6 the reporter confirmed this:
+after the wake key, one more key brought the number back without further typing
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8201561911)). Lofree's web
+driver shows the keyboard as active right after the wake key because it keeps asking while the page is
+open: its connection page says "The HUB keeps checking which link responds", and every input-report
+listener in that page is attached for one command it sent and removed on the answer or a timeout, so
+it does not rely on a report the receiver sends by itself. Halo still sends nothing while the keyboard is asleep
+without typing; a periodic check while asleep would be a separate decision. The two #966 review changes after
+build 6 (the idle check's 3 s window counted from the start frame's write, the row kept greyed after
+unanswered wake retries) are covered by tests, not by that build.
+With test build 8 (`bfb992d4`), which adds the start-up question, the reporter checked both cold starts
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8206401202)): Halo started
+with the keyboard awake and untouched showed the percentage within a few seconds ("Yes percentage showed
+in a few seconds"), and Halo restarted with the keyboard asleep and untouched showed the icon grey, with
+the number back on typing ("It was grey and then number came back on typing"). The Diagnostics saved
+after the awake start show `Lofree HYZEN67: 90%` drawn live with `not asked: waiting for typing on the
+keyboard, so it can sleep in between` and `idle 30 s: online check in 270 s`, which fits a reading taken
+about 30 s earlier without typing; the ones saved after typing in the asleep test show the usual typing
+path (`cmd aa: 0000AA00000000FF0000`, `cmd 1a: 00001A00000000590000`, `-> 89%`). Both files were saved
+after later polls and Diagnostics keep only the last poll, so the start-up question's own line (`asked
+once at start (no level yet) -> ...`) is in neither file, and no raw reply to the start-up question
+itself was captured. Whether the keyboard still goes to sleep normally after a start-up reading (the
+idle check above, then the grey icon) is not confirmed yet, and the level was not compared with
+Lofree's driver.
 
 ### Lofree Flow Lite84
 

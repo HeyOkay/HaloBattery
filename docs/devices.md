@@ -478,7 +478,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Linky87](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Lofree Flow Lite84](protocols.md#lofree-flow-lite84) | 2.4 GHz receiver | Reported | Verified |  |
 | [Lofree Flow2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
-| [Lofree Hyzen](protocols.md#lofree-hyzen) | 2.4 GHz receiver | Not reported | Unverified | Asked only while you type on it, so it can still sleep; the last level stays shown in between. |
+| [Lofree Hyzen](protocols.md#lofree-hyzen) | 2.4 GHz receiver | Not reported | Unverified | Asked once when Halo starts, then only while you type on it, so it can still sleep; the last level stays shown in between and turns grey once the keyboard is asleep. |
 | [Logitech MK710 / M710 keyboard](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | Unifying receiver | Reported | Verified | Coarse battery levels. |
 | [M1 V5 VIA](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [MAD60](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
