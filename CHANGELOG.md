@@ -6,6 +6,125 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 See [pending changes](changelog.d/) for entries awaiting the next release review.
 
+## [2.1.2] - Unreleased
+
+### Added
+
+- Read the mouse behind the ATK 8K NANO dongle on its USB cable too, with its level and charging
+  state (confirmed on hardware with an ATK V1 X2). The cable shares the dongle's icon only when it
+  appears as the dongle goes quiet; otherwise it keeps its own icon, and its saved settings and
+  history are never moved to the dongle. While the cable shows on the dongle's icon, its readings
+  are not recorded in the battery history and raise no battery alerts.
+- Show the Husky Nomadic keyboard by name, with its level and charging, on
+  DAREU's 2.4 GHz receiver (the one the DAREU EK75 Pro uses), including
+  receivers that only answer DAREU's report-0 requests.
+- Show the battery level of the EPOS | Sennheiser GSP 670 headset on its GSA 70
+  USB dongle (level only, in the headset's own 20% steps).
+- ROCCAT Kone XP Air on its 2.4 GHz dongle: the battery level, and charging while it
+  sits on its dock. Confirmed on hardware (#856). On its USB cable the mouse gets its
+  own icon, shown as charging. Halo only reads; it doesn't switch on Swarm's software mode.
+- Turtle Beach Stealth 700P Gen 3: its PlayStation transmitter is read the same way as
+  the PC one. The level is confirmed on hardware; like the other Stealth 700 Gen 3
+  transmitters, it doesn't report charging (#856).
+- **KLIM Blaze** on its 2.4 GHz receiver, through the DAREU reader. Its receiver reports
+  the level in steps of 10 %. Level and charging confirmed by its owner.
+- Read the Remotto MadMouse on its 2.4 GHz receiver (the EWEADN X23 Pro's
+  receiver with a larger feature report). Its level and charging are confirmed
+  on hardware.
+- Show the battery level and charging state of the Turtle Beach Stealth 600X
+  Gen 3 on its 2.4 GHz transmitter (one of its two transmitter revisions).
+  Swarm II has to be closed while Halo reads it.
+- Show the battery level of the Redragon Ucal Pro (K673 Pro) keyboard on its 2.4 GHz
+  receiver. Halo only asks it while you type, at most every 5 minutes, so the keyboard
+  can still go to sleep.
+- Read keyboards on SinoWealth's "Gaming KB" 2.4 GHz receiver, such as the
+  iRocks K107R, EWEADN X98 Touch and RK X98, shown as "2.4 GHz keyboard
+  (SinoWealth receiver)". Level and charging, confirmed on an iRocks K107R.
+- In widget display mode, Diagnostics have a "Taskbar widget" section: whether the widget is
+  shown or what hid it, which kind of taskbar it found, its position, and any window over it,
+  with how many seconds ago the widget captured and last checked it.
+- **ATK A98 Pro** keyboard on its 2.4 GHz receiver (`373B:1152`): battery level and charging.
+  While the keyboard sleeps, its last level stays visible, greyed.
+- **Hide disconnected devices**, a new switch on the Devices page (off by default): the tray icon and
+  widget row of a device that is off or asleep disappear, also when its receiver or dock stays plugged in,
+  and return with the device.
+- Show an estimated battery level for the Razer Barracuda X (2021) over its 2.4 GHz receiver.
+- Optional separate tray icons (Settings > Appearance, tray display mode): Windows then remembers the position and visibility of each device icon on its own, so the icons no longer move together. Off by default, because each device icon Windows has not seen before then starts where Windows places a new icon.
+- Devices in Settings has a new per-device option, Show only when battery is low. The device stays monitored and keeps its alerts, but its tray icon or widget entry appears only at or below its low battery alert level (#898).
+- **Turtle Beach Stealth Pro II PC** on its charging dock (`10F5:2287`): battery level and charging.
+  Close Swarm II or other headset apps first; only one program can read the dock at a time.
+
+### Changed
+
+- The ATK 8K NANO dongle is now called "ATK mouse (8K NANO dongle)", since it ships with more
+  than one ATK mouse. Its level is confirmed on hardware.
+- DAREU EK75 Pro and A980 Pro: a battery status of 2 now also shows charging,
+  as DAREU's own driver reads it.
+- Lofree Hyzen: the icon now turns grey with the last level once the keyboard is asleep, also when
+  its receiver doesn't answer Halo's first question at all, which is what a sleeping HYZEN67's
+  receiver does. The key press that wakes the keyboard isn't passed on to the PC, so Halo reacts to
+  the next key you type. If the keyboard is still reconnecting when Halo then asks, Halo asks again a
+  few seconds later by itself instead of waiting for more typing, so the level can come back within
+  seconds once the keyboard answers; until it answers, the icon stays grey. When Halo starts, it now
+  asks the keyboard once without waiting for typing, so the level shows right away, or the icon turns
+  grey if the keyboard is asleep (#943).
+
+### Removed
+
+- NuPhy Kick75 IO receiver: Halo no longer asks it for a battery level. The
+  receiver answers the question itself and never had the keyboard's level, so
+  no icon could appear.
+
+### Fixed
+
+- The Corsair VANGUARD 96 icon no longer disappears when its Slipstream v2
+  receiver answers the battery question with 0 after a long idle; the last
+  level stays greyed until it answers again.
+- With taskbar auto-hide on, keep the taskbar widget visible while a
+  maximized window is in front, instead of hiding it until the taskbar is
+  clicked. Full-screen apps, videos and games still hide it.
+- With taskbar auto-hide on, the taskbar widget now slides in with the
+  taskbar instead of appearing after the taskbar is fully shown.
+- Lofree Hyzen keyboards can go to sleep again while Halo Battery runs. Halo now asks for the
+  battery only after you type on the keyboard, at most every 5 minutes, and keeps showing the last
+  level in between. A level shown again in between is not counted as a new reading in the battery
+  history. Halo listens for typing only while the Hyzen receiver is plugged in and the Lofree type
+  is on. About 4 minutes after the last key press Halo asks the receiver only whether the keyboard
+  is online, and greys the icon with the last level while the keyboard is asleep, until the next
+  key press (#943).
+- The taskbar widget keeps showing a keyboard that Halo asks only after typing (Lofree Hyzen,
+  ATK and VGN receivers, MCHOSE K99) while it waits for typing, as the tray icon already did: the
+  percentage stays under its icon, and in One Ring mode it is still picked when it has the lowest
+  charge instead of disappearing (#943).
+- Halo starts again without admin rights when it runs through a junction, such as a Scoop install's `current` folder, or when its temporary folder sits behind one. Automatic updates stay off for such a copy, and when Halo notices the junction before downloading, that version isn't blocked: once the junction is gone, the next update check tries again.
+- Stop the CompX mouse reader from sending its battery query to Compx keyboard
+  receivers that can't take it, and stop repeating the MCHOSE keyboard query to a
+  Compx keyboard receiver that leaves it unanswered. A Redragon Ucal Pro (K673 Pro)
+  disconnected every 15 seconds while Halo was running. Redragon M991 and other mouse
+  receivers, and the MCHOSE G75 Pro and AULA keyboards, keep their reading.
+- With a classic (Windows 10 style) taskbar from StartAllBack, ExplorerPatcher or a similar
+  tool, the taskbar widget now keeps itself above the taskbar's task button area, which could
+  cover the rings so that they never appeared next to the tray (confirmed with StartAllBack).
+  The Windows 11 taskbar works as before.
+- Audeze Maxwell: the level no longer sticks at an old value when the headset stops
+  answering or is switched off. Halo now reads only the headset's new reply, asks again
+  when Audeze's own app or Overlay (which shares the dongle) took the answer, and keeps
+  showing the last level when no answer comes: steady for 90 seconds, then greyed, for
+  up to 5 minutes. A level kept this way is not recorded as a new reading in the battery
+  history or used for alerts. The first level after start also shows sooner.
+- A low or critical battery alert held back until after a full-screen game is no longer
+  lost when the device was offline as the game ended: it now shows at the next reading at
+  or below the alert level, not only after the level had first risen more than 5 points
+  above it.
+- Read the MOONDROP GM01 Pro battery level when its 2.4 GHz receiver exposes the consumer collection on interface 4.
+- A device plugged in or reconnected while its family was already being read now appears right after that read finishes, instead of one full polling interval later.
+- Exit now completes when the Settings window process has stopped responding, instead of doing nothing for about 45 seconds and leaving Settings unusable until the app was ended from Task Manager.
+- A Settings window process that started but never connected is ended at once. It no longer makes later attempts to open Settings fail or holds back automatic updates.
+- An in-app update now waits long enough for the app to finish closing an unresponsive Settings window.
+- "Start with Windows" now follows a portable folder that was moved: an enabled startup entry whose program no longer exists is corrected on the next launch. An entry that names an existing copy is left as it is.
+- Settings and the startup entry from the app's earlier "Battery Tray" name are picked up again on first run.
+- An in-app update that was interrupted before it changed any file no longer blocks every later update with "Previous update cleanup or recovery is pending". The leftover record is cleared once the update helper is known to have stopped and it is verified that nothing was replaced.
+
 <a name="211---unreleased"></a>
 
 ## [2.1.1] - 2026-12-23
@@ -2685,6 +2804,7 @@ First public release.
   in or unplugged.
 - Settings and the autostart entry are migrated from the app's earlier name, Battery Tray.
 
+[2.1.2]: ../../compare/v2.1.1...pre-release
 [2.1.1]: ../../compare/v2.1.0...v2.1.1
 [2.1.0]: ../../compare/v2.0.0...v2.1.0
 [2.0.0]: ../../compare/v1.18.0...v2.0.0
