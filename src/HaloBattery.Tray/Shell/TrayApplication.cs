@@ -883,7 +883,7 @@ public sealed partial class TrayApplication : IDisposable
             FullScreenAppRunning = userState.FullscreenAppRunning(), HeldNotifications = notifications.HeldCount,
             DisabledProviders = preferences.Disabled, StatusPath = paths.StatusPath,
             WindowEvents = new(diagnosticsLifecycleRunning, diagnosticsLifecycleEvents), ThemeReport = () => theme,
-            Providers = snapshot.Diagnostics,
+            Providers = snapshot.Diagnostics, WidgetLines = presentation.WidgetReport,
         };
         await diagnosticsWriter.RequestAsync(context, open, cancel).ConfigureAwait(false);
         return await File.ReadAllTextAsync(paths.DiagnosticsPath,cancel).ConfigureAwait(false);
