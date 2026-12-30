@@ -51,6 +51,65 @@ public sealed class AjazzTests
     public void SeriesRejectsUnknownReportAndPaddingWithoutInventingOtherPayloadGates()
     {Assert.Null(AjazzProvider.ParseSeriesReply([0x99,0,0,70]));Assert.Null(AjazzProvider.ParseSeriesReply([5,1,0,70]));Assert.Null(AjazzProvider.ParseSeriesReply([5,0,1,70]));Assert.Null(AjazzProvider.ParseSeriesReply([0,5,0,0,70]));Assert.Equal(70,AjazzProvider.ParseSeriesReply([5,0,0,70,0xff]));}
 
+    [Theory]
+    [InlineData(new byte[] { 5, 1, 0, 0x26, 1, 0, 1, 2, 0, 0, 1, 0x20 }, 38)]   // AJ179 PRO (3151:402D) awake, canRead=1
+    [InlineData(new byte[] { 5, 1, 0, 1, 1, 0, 1, 2 }, 1)]                       // lower boundary
+    [InlineData(new byte[] { 5, 1, 0, 100, 1, 0, 0, 2 }, 100)]                   // upper boundary, canSend=0
+    [InlineData(new byte[] { 5, 1, 0, 38, 0, 0, 1, 2 }, 38)]                     // mouse-only with unused kbOffline=0
+    [InlineData(new byte[] { 5, 1, 0, 38, 1, 0, 1, 3 }, 38)]                     // combo with kb offline and kb=0
+    [InlineData(new byte[] { 5, 1, 80, 70, 0, 0, 1, 3 }, 70)]                    // online keyboard beside mouse
+    [InlineData(new byte[] { 5, 1, 0, 0x2e, 1, 1, 1, 2, 0, 0, 1, 0x20 }, null)] // AJ179 PRO (3151:402D) asleep (link=1)
+    [InlineData(new byte[] { 5, 1, 0, 0, 1, 0, 1, 2 }, null)]                    // 0% refused
+    [InlineData(new byte[] { 5, 1, 0, 101, 1, 0, 1, 2 }, null)]                  // >100% refused
+    [InlineData(new byte[] { 5, 1, 0, 255, 1, 0, 1, 2 }, null)]                  // 255 refused
+    [InlineData(new byte[] { 5, 1, 0, 38, 1, 0, 1 }, null)]                      // truncated (<8 bytes)
+    [InlineData(new byte[] { 5, 2, 0, 38, 1, 0, 1, 2 }, null)]                   // non-boolean canRead
+    [InlineData(new byte[] { 5, 0xad, 0, 38, 1, 0, 1, 2 }, null)]                // reconnect garbage
+    [InlineData(new byte[] { 5, 1, 0, 38, 2, 0, 1, 2 }, null)]                   // non-boolean kbOffline
+    [InlineData(new byte[] { 5, 1, 0, 38, 1, 0, 2, 2 }, null)]                   // non-boolean canSend
+    [InlineData(new byte[] { 5, 1, 0, 38, 1, 0, 1, 1 }, null)]                   // keyboard-only type
+    [InlineData(new byte[] { 5, 1, 0, 38, 1, 0, 1, 0 }, null)]                   // zero type
+    [InlineData(new byte[] { 5, 1, 0, 38, 1, 0, 1, 4 }, null)]                   // out-of-range type
+    [InlineData(new byte[] { 5, 1, 80, 70, 0, 0, 1, 2 }, null)]                  // non-zero kb byte on mouse-only type
+    [InlineData(new byte[] { 5, 1, 80, 70, 1, 0, 1, 3 }, null)]                  // unexplained kb byte while kb offline
+    [InlineData(new byte[] { 0, 1, 0, 38, 1, 0, 1, 2 }, null)]                   // wrong report id
+    public void SeriesAcceptsRongyuanReplyReadyFlagOnlyForValidOnlineMouseFrames(byte[] frame, int? expected)
+    {Assert.Equal(expected,AjazzProvider.ParseSeriesReply(frame));Assert.Equal(expected,AjazzProvider.ParseAj159Diagnostic(frame));Assert.Null(AjazzProvider.ParseSeriesReply(frame,0xf7));}
+
+    [Fact]
+    public async Task DiagnosticAcceptsAwakeCanReadOneAndRefusesAsleepCanReadOne()
+    {
+        var a=Alt();
+        byte[] awake=[5,1,0,0x26,1,0,1,2,0,0,1,0x20];
+        byte[] asleep=[5,1,0,0x2e,1,1,1,2,0,0,1,0x20];
+        var t=new ReceiverPushTransport([Open(a),Lengths(feature:65),Send(SeriesRequest(65)),Feature(5,65,awake),Close(),Open(a),Lengths(feature:65),Send(SeriesRequest(65)),Feature(5,65,asleep),Close()]);
+        var p=new AjazzProvider(t,t.Clock,t.Caps);
+        Assert.Equal(((int?)38,true),await p.DiagnoseAj159Async(a));
+        Assert.Equal(((int?)null,true),await p.DiagnoseAj159Async(a));
+        t.Complete();
+    }
+
+    [Fact]
+    public async Task AJ159CanReadOneReadsWhileAwakeGreysOutWhileAsleepAndDisappearsWhenUnplugged()
+    {
+        var a=Alt();
+        byte[] awake=[5,1,0,0x26,1,0,1,2,0,0,1,0x20];
+        byte[] asleep=[5,1,0,0x2e,1,1,1,2,0,0,1,0x20];
+        var s=new List<HidReplayStep>{Enum(0x249a),Enum(0x248a),Enum(0x3151,a)};SeriesAsk(s,a,awake);
+        s.AddRange([Enum(0x249a),Enum(0x248a),Enum(0x3151,a),Open(a)]);
+        foreach(int len in new[]{33,65,67}){s.Add(Send(SeriesRequest(len)));foreach(int rlen in new[]{len,65,33})s.Add(Feature(5,rlen,asleep));}
+        s.Add(Close());
+        s.AddRange([Enum(0x249a),Enum(0x248a),Enum(0x3151,a),Open(a)]);
+        foreach(int len in new[]{33,65,67}){s.Add(Send(SeriesRequest(len)));foreach(int rlen in new[]{len,65,33})s.Add(Feature(5,rlen,asleep));}
+        s.Add(Close());
+        s.AddRange([Enum(0x249a),Enum(0x248a),Enum(0x3151)]);
+        var t=new ReceiverPushTransport(s);var p=new AjazzProvider(t,t.Clock,t.Caps);
+        var live=Assert.Single(await p.PollAsync());Assert.Equal(("ajazz:402d",(int?)38,true,false,false),(live.Key,live.Level,live.Online,live.Charging,live.ChargingKnown));
+        t.Clock.Milliseconds=299999;var held=Assert.Single(await p.PollAsync());Assert.Equal(("ajazz:402d",(int?)38,false,false,false),(held.Key,held.Level,held.Online,held.Charging,held.ChargingKnown));
+        t.Clock.Milliseconds=300000;var expired=Assert.Single(await p.PollAsync());Assert.Equal(("ajazz:402d",(int?)null,false,false,false),(expired.Key,expired.Level,expired.Online,expired.Charging,expired.ChargingKnown));
+        Assert.Empty(await p.PollAsync());t.Complete();
+    }
+
     [Fact]
     public void CandidatePreferenceIsNotAFilterAndNeverIncludesPointerCollectionOrDuplicatePath()
     {var mouse=Aj("mouse",page:1,usage:2);var consumer=Aj("consumer",page:0xc,usage:1);var bad=Aj("bad",page:0xffff);var vendor=Aj("vendor",page:0xff00);var fit=Aj("fit",page:0);var t=new ReceiverPushTransport([]);t.Caps.Set(bad,output:64);t.Caps.Set(fit,output:33);var p=new AjazzProvider(t,t.Clock,t.Caps);Assert.Equal(new[]{fit,vendor,consumer,bad},p.Candidates([mouse,consumer,bad,vendor,fit,fit]));Assert.Equal(4,t.Caps.Calls.Count);t.Complete();}

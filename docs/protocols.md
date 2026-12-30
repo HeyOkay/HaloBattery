@@ -2846,7 +2846,7 @@ Left out on purpose:
 - The AM Infinity's own battery read `D6` (byte 1: 0 on battery, 1 charging, 2 full) is relayed to the mouse: `F6 05` select, `F7` polled until ready, `FE 40`, the command, `F7` again, `FC` read, `F6 00` release. OpenMouse found that cutting a relay off midway left the receiver refusing commands until it was replugged, and the JSON reader sends one feature exchange. Charging stays not reported.
 - The `F7` status also carries a mouse-offline byte (OpenMouse's byte 4, Halo's byte 5: non-zero while the mouse sleeps, is off or uses another link) and the dock's spare battery (byte 10, Halo's 11). The frame this reader was built from (`05 00 00 64 01 01 01 02`, the AJAZZ Control Center project's own AJ159 APEX) has `01` in that offline byte while carrying a level, so the two sources disagree for the same receiver; Halo keeps reading the level as before and never reads the spare battery as the mouse level. OpenMouse's byte 0 (Halo's byte 1, which must be 0) is the receiver's "relayed reply ready" flag, so a reply taken while another app relays commands can be refused for that poll.
 - Angry Miao's `88` "asleep" answer belongs to its Bluetooth read (`77` on `3151:402C`), which Halo does not use.
-- `3151:402D` keeps the name AJAZZ AJ159 PRO (hardware-confirmed). It also serves the Lingbao M5 Pro, Attack Shark R2 and AJ179 PRO, which OpenMouse tells apart only by a device id read through the same relay; no product strings for them are known.
+- `3151:402D` keeps the name AJAZZ AJ159 PRO (hardware-confirmed). It also serves the Lingbao M5 Pro, Attack Shark R2 and AJ179 PRO, which OpenMouse tells apart only by a device id read through the same relay; the AJ179 PRO reports the same `AJAZZ 2.4G 8K` product string, and no product strings for the Lingbao M5 Pro or Attack Shark R2 are known.
 - Rapoo's feature report `0x2A` on `FF0B:0104` (data byte 8 = level), which kept answering on an idle VT9 Pro when its push report stopped, was measured only on the `24AE:1205` / `4405` revision, which another open change adds; the neighbouring feature report `0x2B` disconnects that mouse. The Rapoo reader stays listen-only.
 
 ### Fractal Design Scape
@@ -3813,17 +3813,29 @@ OP1 8K command report; the owner tests in #321 / #324 refused this exchange on
 
 **Connection:** 8K receiver (`3151:402d`, product `AJAZZ 2.4G 8K`)
 
-The receiver publishes `ffff:0002` on interface 2 and has no interrupt-OUT report on any collection. The AJ-series exchange is used instead: a zero-payload `0xF7` feature poll wakes the 2.4G telemetry, then `GET_FEATURE 0x05` returns the charge (`05 00 00 64 ...`, level at byte 3 on Windows). Only that layout is accepted: the report id `05` first, zero padding at bytes 1-2 and a level of 1-100 at byte 3. Any other first byte, the reference's unnumbered Linux frame and `F7`-prefixed replies are refused, and only report `0x05` is requested. The provider tries the 33-, 65- and 67-byte poll lengths reported by the reference project, reads the answer as a feature report, and never calls `read()` on this collection. The reply carries the level only, so the app deliberately shows no charging ring (`charging_known=False`). Confirmed on hardware in [#289](https://github.com/HeyOkay/HaloBattery/issues/289): the reporter's icon shows a percentage after test build 4. The same receiver id (`3151:5031`, product `2.4G Wireless Mouse`) is enabled as well: an HP Professor 1 dongle answered this exchange in [#615](https://github.com/HeyOkay/HaloBattery/issues/615), where the reporter saw the level in the test build. That reply carries no charging flag either, so the app shows no charging ring for this id.
+The receiver publishes `ffff:0002` on interface 2 and has no interrupt-OUT report on any collection. The AJ-series exchange is used instead: a zero-payload `0xF7` feature poll wakes the 2.4G telemetry, then `GET_FEATURE 0x05` returns the charge (`05 00 00 64 ...`, level at byte 3 on Windows). Only that layout is accepted: the report id `05` first, zero padding at bytes 1-2 (except for the full 8-byte Rongyuan status frames described below) and a level of 1-100 at byte 3. Any other first byte, the reference's unnumbered Linux frame and `F7`-prefixed replies are refused, and only report `0x05` is requested. The provider tries the 33-, 65- and 67-byte poll lengths reported by the reference project, reads the answer as a feature report, and never calls `read()` on this collection. The reply carries the level only, so the app deliberately shows no charging ring (`charging_known=False`). Confirmed on hardware in [#289](https://github.com/HeyOkay/HaloBattery/issues/289): the reporter's icon shows a percentage after test build 4. The same receiver id (`3151:5031`, product `2.4G Wireless Mouse`) is enabled as well: an HP Professor 1 dongle answered this exchange in [#615](https://github.com/HeyOkay/HaloBattery/issues/615), where the reporter saw the level in the test build. That reply carries no charging flag either, so the app shows no charging ring for this id.
 
 The report-05 frame has the same layout as the Rongyuan status reply (`05 00 00 46 01 00 01 02`
-in #289: keyboard link 1, mouse link 0, device types 2). So the keyboard slot is read from replies
-the mouse read already fetched: [2] level, [4] link and [7] type bit, under the slot rules in
+in #289: reply-ready flag 0, keyboard link 1, mouse link 0, device types 2). Per
+`qu1ncky/BatteryTray` `src/providers/rongyuan.rs` `@0d0cb99` (MIT; facts only) and
+`OpenMouse-Project/mouse-protocol` `docs/angry-miao-infinity-100.md` and
+`captures/ajazz-aj159-apex.json` `@fbb6b751` (AGPL-3.0; facts only), byte 1 is the receiver's
+reply-ready flag (`canRead`, 0 or 1) and byte 6 is `canSend` (0 or 1). On an AJAZZ AJ179 PRO using
+the shared 8K receiver (`3151:402D`, firmware `0300`, product `AJAZZ 2.4G 8K`, no vendor app
+running), byte 1 stays `01` across polls (`05 01 00 26 01 00 01 02 ...` = 38% while awake;
+`05 01 00 2e 01 01 01 02 ...` while asleep with mouse link 1). Both the mouse read and the
+keyboard slot accept byte 1 equal to `01` when the reply is a full 8-byte Rongyuan status frame
+with boolean flag bytes (`[4]`/`[5]`/`[6]` in 0-1), the matching slot online (`link == 0`) and its
+device-type bit set in `[7]`; short `[5, 1, 0, level]` frames, reconnect garbage (`05 ad ...`) and
+asleep cached `05 01` readings are still refused (the earlier `05 00 00 <level>` path is unchanged).
+The keyboard slot is read from replies the mouse read already fetched: [2] level, [4] link and [7]
+type bit, under the slot rules in
 [Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots). A keyboard on
 `3151:402D` or `3151:5031` gets its own row (`ajazz:<pid>:keyboard`), named after the receiver
 collection that was asked (with two receivers of one id, not the first one listed). The mouse read still refuses a
 non-zero byte 2, except when that byte is the level of an online keyboard and byte 7 says both device
 types are connected (3). Before this change, a keyboard on the same receiver hid the mouse level.
-Unverified: no keyboard has been seen on these receivers.
+Unverified on hardware: AJ159 PRO and `3151:5031` with byte 1 = `01`, and any keyboard on these receivers.
 
 ## Release holds and enabled replacements
 
@@ -4232,8 +4244,11 @@ change normal provider allowlists.
   `src/devices/mouse/src/aj_series.cpp` L225-264,290-312; same-target Windows
   GET05/65 reply in [#289 test4](https://github.com/HeyOkay/HaloBattery/issues/289#issuecomment-6899703056).
   Only 3151:402D interface2 FFFF:0002, a caps-sized `00 F7` feature poll,
-  30 ms wait, then GET05. Numbered `05 00 00 <level>` requires 1-100;
-  zero means unknown. Charging is unknown. The normal AJ159 reader is unchanged.
+  30 ms wait, then GET05. Uses the same report-05 parser as
+  [AJAZZ AJ159 PRO](#ajazz-aj159-pro) (`05 00 00 <level>`, or a full 8-byte
+  online Rongyuan status frame with boolean flag bytes when byte 1 is `01` or
+  byte 2 carries an online keyboard), requiring 1-100; zero means unknown.
+  Charging is unknown.
 - PRO X 3: Sapd/HeadsetControl at
   `1d2ccd1412246d85b2f8733d739cc865ba466aab`,
   `lib/devices/logitech_gpro_x3_lightspeed.hpp` L14-24,46-64,80-93,
