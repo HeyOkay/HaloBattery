@@ -1217,14 +1217,112 @@ seeing a name that belonged to another product.
 
 `3554:FA09` is also the receiver of the AULA F75 and LEOBOG Hi75C Pro variants, which
 the Compx report-8 reader in [PulsarProvider.cs](../src/HaloBattery.Core/Providers/Vendors/PulsarProvider.cs) claims; that 17-byte collection
-belongs to those variants, not to every AULA keyboard. On the G75 Pro that reader gets
-no valid reply (its 17-byte frame does not fit the 20-byte output report), so one
-keyboard does not get two icons. This provider in turn only writes to an `FA09`
+belongs to those variants, not to every AULA keyboard. That reader asks `FA09` only on an
+interface-1 `ff02:0002` collection whose output report takes its 17-byte frame (or is of
+unknown length), and sends nothing to a 20-byte one, so one keyboard does not get two icons.
+Until the Redragon K673 Pro report below it still sent its frame to the 20-byte collection
+when no collection fitted, and got no reply. This provider in turn only writes to an `FA09`
 collection whose output report Windows reports as 20 bytes; the F75 / Hi75C Pro
 collection takes the 17-byte frame (and an unknown length is not written to), so those
 keyboards are never sent the MCHOSE command. A silent `FA09` receiver gets no icon at
 all from this provider; a keyboard that was read before keeps its greyed level while it
 sleeps.
+
+### Redragon Ucal Pro (K673 Pro)
+
+The Redragon Ucal Pro (K673 Pro) ships with the same Compx receiver, `3554:FA09`
+(`CX` / `2.4G Wireless Receiver`), with the same interface-1 `ff02:0002` collection and
+20-byte reports ([#937](https://github.com/HeyOkay/HaloBattery/issues/937)). In 2.1.1 the
+keyboard showed no level and its owner saw it disconnect at every 15 s poll. Two things
+reached it: the CompX mouse reader sent its 17-byte power frame to the 20-byte collection
+(its fallback when no collection fitted, logged as `no power reply`), and the MCHOSE
+keyboard reader above sent `13 4A 01`, which this keyboard does not answer. The mouse
+reader no longer writes to an `FA09` collection that can't take its frame (see the G75
+section above), so the receiver's other ids, such as the `3554:F5D5` Redragon M991 mouse
+receiver on the same PC, keep their exchange unchanged.
+
+The keyboard's read comes from
+[mmaatteusz/redragon-k673-pro-protocol at `5875b97c`](https://github.com/mmaatteusz/redragon-k673-pro-protocol/blob/5875b97c0433a70697eb6c0590544ff0682cfb44/docs/protocol.md)
+(no licence; facts only), measured by the keyboard's owner on this receiver id, and the same
+read in BatteryHub 3.0 ([ferloom/Wireless-Device-Battery-Monitor `src/drivers/aula.rs` at
+`3b206260`](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/3b20626045f4974e7de1388581b77dc81d7e533b/src/drivers/aula.rs),
+GPL-3.0, cited only), where the owner confirmed it on hardware. The read-only identity query
+is answered with the model bytes `03 00 00 00 00 BA` (bytes 5-10), and the keyboard pushes a
+battery notification after most, not all, of those queries:
+
+    -> 13 05 01 00 00 .. 00 19                       identity query
+    <- 13 05 01 00 0A 03 00 00 00 00 BA 00 00 10 .. F0  identity: K673 Pro
+    <- 13 0A 01 00 04 05 64 01 00 .. 00 8C            battery: 0x64 = 100 %, flags 01
+
+Every frame ends with an additive checksum of bytes 0-18. Byte 6 of the notification is the
+level (100, 99 and 98 % were captured), and bit `0x10` of byte 7 is cable power (flags `01`
+on battery, `11` / `10` with the cable in, from the owner's earlier cable tests). Other `0A`
+subtypes (`07`) are unrelated. Neither source has checked the level below 100 % with the cable
+in.
+
+Halo keeps the MCHOSE reader's `13 4A 01` first on a 20-byte `FA09` collection, so the G75 Pro
+and AULA keyboards keep their single exchange. Only when that gets no answer, and the receiver
+calls itself `2.4G Wireless Receiver`, does it send the identity query and listen for about half
+a second. A reply naming the K673 Pro marks that collection path; from then on it gets the
+identity query only (never `13 4A`), listened to for about 1.25 s. A battery notification counts
+only from a path identified this way; the shared id alone never names the keyboard.
+
+Every identity query reaches the keyboard and keeps it awake. Test build 1 asked at every 15 s
+poll, and its owner saw the keyboard never go to sleep on its own while Halo ran. So Halo sends
+the identity query (the first one after a silent `13 4A` too) only within 10 s of typing on that
+keyboard (or after a key pressed since the last query, so one key between two polls counts), and
+at most once every 5 minutes after a level (30 s after a query that brought none), so the
+keyboard can still sleep. Typing is seen the way the MCHOSE K99 and ATK readers see it: Windows
+Raw Input names the device a key came from (never the key), and Halo listens on the receiver's
+`0001:0006` keyboard collections (interfaces 0 and 1 on the owner's receiver) while a K673 Pro,
+or a receiver that may be one, is plugged in. A key seen between polls counts only while that
+listener keeps running on the same collections: if it fails to start, or the receiver's
+keyboard collections change, the pending key is dropped and the next query waits for a new one.
+Turning the keyboard type off in Halo closes the listener at once and forgets the keys and the
+held level; a verified K673 Pro and a collection held after an unanswered `13 4A` stay as they
+were, so turning the type on again sends no `13 4A`. Between queries the icon shows the last
+level: live for up to 5 minutes after the last notification, greyed after that or while the
+keyboard isn't used, like the other keyboards on this reader. The held level is drawn like a
+live one but is not a new reading, so it adds no history sample and triggers no notification. A
+K673 Pro that was never read shows no icon until its first notification.
+
+The `13 4A` question costs this keyboard its link too. Test build 2 still sent it at every poll
+to a collection not yet identified, and its owner saw the keyboard disconnect and reconnect every
+15 s from the moment Halo started until he typed and it was identified, and never after that
+([comment](https://github.com/HeyOkay/HaloBattery/issues/937#issuecomment-8121375753)).
+So a collection not yet identified gets `13 4A` once. After one unanswered `13 4A` it is not sent
+`13 4A` again until the identity query names another model (then `13 4A` at every poll, as
+before), or the keyboard is typed on and the identity query goes unanswered (a keyboard without
+that query; then `13 4A` at most every 30 s), or the receiver is plugged in again or shows up on
+another path. A collection whose `13 4A` answered keeps it at every poll (G75 Pro, AULA). A K673
+Pro therefore gets at most one `13 4A` after Halo starts, then nothing until its owner types;
+Diagnostics then show `13 4A not repeated: no reply last time; waiting for keyboard activity to
+identify the keyboard`. A poll cancelled after a `13 4A` or an identity query went out (a later
+device, the poll deadline) still counts what was sent and what the identity reply said; only a
+level it read is dropped. An identity reply counts the moment it is read, also when the poll is
+cancelled while Halo still waits for the battery notification after it, and an identity query cut
+off before any reply is not asked again within 30 s, with no `13 4A` in its place. A receiver that
+leaves the identity query unanswered
+is not asked it again for 5 minutes, one that names another model is not asked it again while it
+stays plugged in, and an unplugged receiver starts over. The icon is named "Redragon Ucal Pro
+(K673 Pro)", under the receiver's `mchose_kb` key.
+
+Confirmed in Halo with test build 1 (`a0fda430`) on the owner's K673 Pro
+([comment](https://github.com/HeyOkay/HaloBattery/issues/937#issuecomment-8068239999)): the level
+matched (100 %), charging showed with the cable in (`K673 battery notification, flags 0x10`), the
+keyboard no longer disconnected, and the M991 on the same PC kept its reading. Test build 2
+(`97022f66`) on the same keyboard ([comment](https://github.com/HeyOkay/HaloBattery/issues/937#issuecomment-8121375753)): once
+he typed, the keyboard was identified and the icon appeared; from then on it went to sleep on its
+own (with its 30 s and 3-minute sleep settings; the icon greyed about 90 s into the 3-minute
+sleep), the level came back after typing (`next K673 query after the 5-minute interval (96% from
+106 s ago)`), and it did not disconnect again. Test build 3 (`d4530e49`) on the same keyboard
+([comment](https://github.com/HeyOkay/HaloBattery/issues/937#issuecomment-8184259560)): no
+disconnect after Halo started, neither before typing nor after; the file saved before typing shows
+`no reply to 13 4A; 13 4A not repeated until the keyboard is identified or in use`. The icon
+appeared about 1-2 minutes after he started typing (87 %), and the keyboard still went to sleep on
+its own with no disconnect afterwards. The level was compared with the keyboard only at 100 %
+(test build 1), and charging was seen only while it was full; no raw notification bytes were
+posted, only Halo's decoded lines.
 
 ### MCHOSE K87 V3 (2.4 GHz receiver)
 
@@ -1433,7 +1531,7 @@ After a live power sample, dongle-H uses the same transport for the CompX model 
 
 The ATK MAD R+ uses the same 17-byte report `08`, command `04` frame on interface 1 (`ff02:0002`) across the shared ATK MAD 8K dongle (`373B:1040`, `MAD 8K DONGLE`) and its USB cable (`373B:104B`, `MAD R+`), sourced from [NasirA1991/atk-control at `4822253`](https://github.com/NasirA1991/atk-control/blob/4822253b0b02036f727c130bddf4d6db156e880b/docs/PROTOCOL.md) (`atk_control/protocol.py`, `atk_control/devices.py`). Because `373B:1040` is shared across the MAD R 8K family (MAD R, MAD R MAJOR, MAD R MAJOR+, MAD R+), the receiver uses the neutral name `ATK MAD 8K Dongle`, while the MAD R+ cable maps to the receiver key (`pulsar:373b104b` -> `pulsar:373b1040`) so both transports share one tray icon. Confirmed on Windows hardware: the 8K receiver answered `08 04 00 00 00 02 37 00 0f 3c ... c5` on battery (55%, flag 0, 3900 mV) and `08 04 00 00 00 02 5f 01 0f f0 ... e8` with external power (95%, flag 1, 4080 mV), and the wired USB interface answered `08 04 00 00 00 02 5f 01 0f ec ... ec` (95%, flag 1, 4076 mV). On external power, the mouse firmware jumps to around 95% and drops back to 55-60% after unplugging; Halo Battery shows that reading raw without smoothing.
 
-The ATK X1 Pro 1K dongle (373B:101A, #230), the ATK Fire X 8K (373B:101B) and the Compx keyboard receivers (3554:FA09 - seen on the AULA F75 in #247 and the LEOBOG Hi75C Pro in #257) list the same ff02:0002 control collection and are read with the same frame; the receiver id is shared by those keyboards, so the tray name is the receiver's, not one model's. The 8K CompX dongle `373B:1278` ("Wireless mouse 8k dongle-L", shared by the ATK F1 V3 Ultimate+ and the A9 Air+) publishes the same `ff02:0002` collection and carries the same level/flag/millivolt bytes, but its firmware **refuses WriteFile** on that collection: the query is sent as HID `SET_REPORT` (`HidD_SetOutputReport`) and the reply is read from the same handle. That transport was measured on this receiver id by [sdparklab/Voltide's ATK provider](https://github.com/sdparklab/Voltide/blob/HEAD/src/Providers/ATKA9AiraddProvider.cs) (MIT); it also found that the checksum, 0x4D over bytes 1-15, is the family's 0x55 rule with the report id counted in. Reported in [#571](https://github.com/HeyOkay/HaloBattery/issues/571): test build 1 read the level on hardware. The same mouse on its USB cable enumerates as `373B:12A7` with the same `ff02:0002` collection and frame - the normal write is tried first, `SET_REPORT` if it is refused - and that is where its charging state comes from: the dongle disappears while the cable is in, so it cannot report the charger. The Corsair Sabre v2 Pro Ultralight (1B1C:2B2A, #290) is the same exchange too:
+The ATK X1 Pro 1K dongle (373B:101A, #230), the ATK Fire X 8K (373B:101B) and the Compx keyboard receivers (3554:FA09 - seen on the AULA F75 in #247 and the LEOBOG Hi75C Pro in #257) list the same ff02:0002 control collection and are read with the same frame; the receiver id is shared by those keyboards, so the tray name is the receiver's, not one model's. `FA09` is asked only on its interface-1 control when that takes the 17-byte frame (or its length is unknown): other keyboards on the id have a 20-byte control there and are never sent this frame (#937). The 8K CompX dongle `373B:1278` ("Wireless mouse 8k dongle-L", shared by the ATK F1 V3 Ultimate+ and the A9 Air+) publishes the same `ff02:0002` collection and carries the same level/flag/millivolt bytes, but its firmware **refuses WriteFile** on that collection: the query is sent as HID `SET_REPORT` (`HidD_SetOutputReport`) and the reply is read from the same handle. That transport was measured on this receiver id by [sdparklab/Voltide's ATK provider](https://github.com/sdparklab/Voltide/blob/HEAD/src/Providers/ATKA9AiraddProvider.cs) (MIT); it also found that the checksum, 0x4D over bytes 1-15, is the family's 0x55 rule with the report id counted in. Reported in [#571](https://github.com/HeyOkay/HaloBattery/issues/571): test build 1 read the level on hardware. The same mouse on its USB cable enumerates as `373B:12A7` with the same `ff02:0002` collection and frame - the normal write is tried first, `SET_REPORT` if it is refused - and that is where its charging state comes from: the dongle disappears while the cable is in, so it cannot report the charger. The Corsair Sabre v2 Pro Ultralight (1B1C:2B2A, #290) is the same exchange too:
 its receiver publishes ff02:0002 and no ff42 at all, so it is read here rather than by
 the bragi path. The Teevolution Terra Pro (3554:F523, #300) is the same exchange behind the 'RapidSync' product string, with its vendor collection on interface 2. Its 1K sibling `3554:F520` is the same reader and is now claimed too; **confirmed on hardware** by @7-1ME in #448 at 100% (4235 mV). The ATK X1 Pro is [confirmed on hardware by @gnrlk3nobi](https://github.com/HeyOkay/HaloBattery/issues/230#issuecomment-6631717770) in #230: it read immediately, the level stayed within about 5 % of ATK HUB in both states (the two apps sample at different moments, so the sign flips), and the charging state followed the cable. The keyboard receiver and the Fire X 8K are still waiting for their testers. The GravaStar Mercury X Pro (#526) is the same exchange: its 4K receiver is `3554:F54B` and the mouse on its cable is `3554:F549`, both from the owner's GravaStar firmware tool log. The owner confirmed it on a 1.18 test build that sent this frame: the level matched GravaStar's software and the charging state followed the cable. In the C# app the cable reading is shown under the receiver's icon, like the R1 Pro Max and the ME5 Pro.
 
