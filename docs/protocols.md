@@ -2967,9 +2967,11 @@ entries for the mouse and keyboard.
 
 ### MOONDROP GM01 Pro
 
-**Connection:** 2.4 GHz dongle `35D8:0133`, consumer collection on interface 3; on some receivers it enumerates on interface 4 instead (Windows 11: interface 3 is `FF02:0002`, interface 4 collection 3 is `000C:0001` with 64-byte reports). Both interfaces are read. On its USB cable the headset has no control channel.
+**Connection:** 2.4 GHz dongle `35D8:0133`, consumer collection on interface 3; on some receivers it enumerates on interface 4 instead (Windows 11: interface 3 is `FF02:0002`, interface 4 collection 3 is `000C:0001` with 64-byte reports). Interface 3 is read for any consumer collection, as before; interface 4 only for `000C:0001` (usage 1), the collection that answered in the capture below. On its USB cable the headset has no control channel.
 
-Report `0x4B`, read `0x80`: command `0x27` returns link in byte 8 and percentage in byte 9; command `0x31` is answered by the dongle with link in byte 4. On the cable the last level is kept and charging is shown, because the headset drops the radio link. On an interface 4 receiver the 64-byte consumer collection answered `4b 80 27 06 00 00 00 00 01 32` (link, 50%) and `4b 80 31 01 01 ...` (link). **Unverified in this app.**
+Report `0x4B`, read `0x80`: command `0x27` returns link in byte 8 and percentage in byte 9; command `0x31` is answered by the dongle with link in byte 4. On the cable the headset drops the radio link, so when no consumer collection answers and an interface 3 consumer path has no `&col` collection marker, Halo infers charging over USB and shows no battery level: the reader keeps no earlier receiver level. Interface 4 paths never take this inference (no capture shows the cable on interface 4); a silent interface 4 collection shows the headset offline. **Unverified in this app.**
+
+Interface 4 evidence ([#965](https://github.com/HeyOkay/HaloBattery/pull/965), a direct hidapi capture on Windows 11 with the headset on, not a Halo build): `4B 80 27` sent to interface 4 collection 3 (64-byte output) answered `4b 80 27 06 00 00 00 00 01 32` (link 1, 50 %), and `4B 80 31` answered `4b 80 31 01 01 ...` (link 1). The integrated Halo read on that receiver and the USB cable path are not tested yet.
 
 ### Ninjutso Sora V2; Sprime PM1
 
