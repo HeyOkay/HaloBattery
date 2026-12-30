@@ -452,8 +452,8 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Corsair K70 Pro Mini Wireless](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
 | [Corsair MAKR 75](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
 | [Corsair VANGUARD 96 Wireless](protocols.md#corsair-slipstream-v2-receiver-1b1c2b1b) | Slipstream v2 receiver or USB | Reported | Verified | Level confirmed on the receiver and the cable, charging on the cable; iCUE shows no percentage to compare. |
-| [DAREU A84](protocols.md#dareu-ek75-pro-and-a84) | Wired or 2.4 GHz | Not reported | Unverified |  |
-| [DAREU EK75 Pro](protocols.md#dareu-ek75-pro-and-a84) | 2.4 GHz receiver or USB | Reported | Unverified |  |
+| [DAREU A84](protocols.md#dareu-ek75-pro-husky-nomadic-and-a84) | Wired or 2.4 GHz | Not reported | Unverified |  |
+| [DAREU EK75 Pro](protocols.md#dareu-ek75-pro-husky-nomadic-and-a84) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [ENDORFY Celeris 1800](protocols.md#endorfy-celeris-1800) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Epomaker G84 HE](protocols.md#royuan-24-ghz-keyboards-31514011) | 2.4 GHz receiver | USB-inferred | Partial | Sleeping or charging can distort cached level; USB level withheld. |
 | [EPOMAKER Galaxy100](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
@@ -464,6 +464,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [EWEADN X87 (2.4G Dongle)](protocols.md#eweadn-x87) | 2.4 GHz receiver | Reported | Partial | Level confirmed; charging unconfirmed. USB cable is not queried. |
 | [GANSS GS3075T](protocols.md#ganss-gs3075t) | 2.4 GHz receiver | Reported | Verified |  |
 | [GANSS GS3104T-PRO](protocols.md#ganss-gs3104t-pro) | 2.4 GHz receiver | Reported | Partial | Level confirmed; charging unconfirmed. |
+| [Husky Nomadic](protocols.md#dareu-ek75-pro-husky-nomadic-and-a84) | 2.4 GHz receiver | Reported | Partial | Level and charging seen on hardware with an earlier test reader; no vendor software shows a level to compare. The current reader still needs a retest. |
 | [I-CHIP receiver keyboards (Yunzii B87, MageGee Light87)](protocols.md#i-chip-keyboard-receiver) | 2.4 GHz receiver | Not reported | Unverified | The receiver repeats the level from the last reconnect. |
 | [iLovBee B75 (shared receiver)](protocols.md#vgn-and-ilovbee-keyboard-receivers) | 2.4 GHz receiver | Reported | Unverified | Shown under a generic name; other brands use the same receiver. |
 | [IO Custom 68](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |

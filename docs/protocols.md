@@ -5295,7 +5295,7 @@ capture of 8BitDo Ultimate Software V2 and tested both ids on Windows 11. The
 Retro 18 Numpad (`5204`) did not answer these requests there and is not read.
 Source: BatteryHub `src/drivers/eightbitdo.cpp`, `docs/8bitdo_retro87.md`.
 
-### DAREU EK75 Pro and A84
+### DAREU EK75 Pro, Husky Nomadic and A84
 
 - **EK75 Pro**, 2.4 GHz receiver `260D:0042` or USB cable `260D:0046`. DAREU's
   web-driver "Togran" protocol (dr.dareu.com, `js/device/ohiddevice.js`): a
@@ -5303,15 +5303,50 @@ Source: BatteryHub `src/drivers/eightbitdo.cpp`, `docs/8bitdo_retro87.md`.
   read only when exactly one such collection exists for the id.
 
       request  0A <slot << 4> <len> <class> <cmd> 00 ..   then GET_FEATURE 0A, up to 15 times 30 ms apart,
-      reply    0A <x2> .. <class> <cmd> ..                until (byte 1 & 0F) = 2 and class/cmd echo
+      reply    0A <slot << 4 | 2> .. <class> <cmd> ..     until (byte 1 & 0F) = 2, the slot (byte 1 & F0) and class/cmd echo
       slot list   slot 0, len 6, class 00, cmd A0   reply [7] = count, then per slot from [8]: present, pid hi, pid lo
-      battery     slot n, len 4, class 07, cmd 80   reply [7] status (1 = charging), [8] level, [9] maximum (0 = 100)
+      battery     slot n, len 4, class 07, cmd 80   reply [7] status (1 or 2 = charging), [8] level, [9] maximum (0 = 100)
 
-  The cable answers the battery request on slot 0 and is asked first; the
-  receiver lists its slots and only a slot holding device `0046` (the EK75 Pro)
-  is read, so other paired devices are left alone. Level = `[8] * 100 /
-  maximum`; a level above the maximum is refused. Both share one key.
-  BatteryHub tested battery and charging on both ids.
+  The cable answers the battery request on slot 0 and is asked first; when it
+  answers, it gives the EK75 Pro's icon and the receiver's `0046` slot is not
+  read. Level = `[8] * 100 / maximum`; a level above the maximum is refused.
+  Both share one key. BatteryHub tested battery and charging on both ids.
+  Status 2 counts as charging because DAREU's web driver battery module
+  (`pages/subpage/ohid/module/batterymodule.html`) reads the status that way;
+  BatteryHub checks status 1 only.
+- **Husky Nomadic** (Husky HTG800, a DAREU keyboard) on the same receiver
+  `260D:0042`, device pid `0101` in its slot. The receiver is asked for its slot
+  list once per poll; a slot holding `0046` (unless the EK75 Pro's cable already
+  answered) or `0101` gets a battery request, and other paired devices are left
+  alone. The Nomadic has its own key and the name "Husky Nomadic". DAREU's web
+  driver lists `0042` as FwType 0 (`products/0042/0042.json`), which
+  `js/device.js` maps to report ID 0 with 64-byte reports, and
+  `js/device/tgdevice.js` asks the slot list with length 7 and the battery with
+  length 3:
+
+      request     00 <slot << 4> <len> <class> <cmd> 00 ..   GET_FEATURE 0, same reads and checks, reply byte 0 = 00
+      slot list   slot 0, len 7, class 00, cmd A0
+      battery     slot n, len 3, class 07, cmd 80
+
+  Halo sends the report-0A form first (the one BatteryHub tested on the EK75
+  Pro) and the report-0 form when the receiver refuses 0A or never answers it.
+  The form that answered is used first on later polls while that receiver
+  collection stays plugged in, and forgotten when it disappears. The receiver
+  lists `000C:0001` on interfaces 2 and 3; when both pass the report-length
+  check, interface 3 is asked. Replies echo the slot in the high nibble of
+  byte 1 (the Nomadic's captured battery reply starts `12` for slot 1); a reply
+  for another slot is skipped and the read goes on, so a late answer for one
+  keyboard is never taken as the other's. One slot's I/O failure loses only
+  that slot's reading for the poll.
+
+  Confirmed on hardware by a Nomadic owner with a test build of this exchange
+  (report-0 form only, interface 3): an icon with a level, and charging on the
+  cable. Its Diagnostics, replies printed without their report-ID byte:
+  `report 00: 1 slot(s); connected: slot 1 pid 0101` and
+  `battery: 12 03 07 80 00 00 01 1c 64 00` (status 1, 28 of 100 = 28 %, charging).
+  No vendor software exists for the keyboard, so the level was not compared.
+  That test build was a separate reader; the reader described here (0A first,
+  then report 0) has not been retested on the Nomadic yet.
 - **A84**, `260D:0022` (BatteryHub: untested). The official "DAREU A84 THREE
   MODE MECHANICAL KEYBOARD V1.6" driver's launcher sends one command on
   interface 0's keyboard collection (`0001:0006`, 65-byte feature report):
@@ -5320,7 +5355,8 @@ Source: BatteryHub `src/drivers/eightbitdo.cpp`, `docs/8bitdo_retro87.md`.
   level in percent. No charging state.
 
 Source: BatteryHub `src/drivers/dareu.cpp`. BatteryHub's tests have no frames for
-these two paths, so Halo's tests build the replies from its parser.
+the EK75 Pro and A84 paths, so Halo's tests build those replies from its parser;
+the Husky Nomadic tests use the owner's reply bytes above.
 
 ### Compx BY keyboard receiver 3554:FB40
 
