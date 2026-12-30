@@ -52,13 +52,13 @@ public sealed class AjazzTests
     {Assert.Null(AjazzProvider.ParseSeriesReply([0x99,0,0,70]));Assert.Null(AjazzProvider.ParseSeriesReply([5,1,0,70]));Assert.Null(AjazzProvider.ParseSeriesReply([5,0,1,70]));Assert.Null(AjazzProvider.ParseSeriesReply([0,5,0,0,70]));Assert.Equal(70,AjazzProvider.ParseSeriesReply([5,0,0,70,0xff]));}
 
     [Theory]
-    [InlineData(new byte[] { 5, 1, 0, 0x26, 1, 0, 1, 2, 0, 0, 1, 0x20 }, 38)]   // AJ159 PRO awake, canRead=1
+    [InlineData(new byte[] { 5, 1, 0, 0x26, 1, 0, 1, 2, 0, 0, 1, 0x20 }, 38)]   // AJ179 PRO (3151:402D) awake, canRead=1
     [InlineData(new byte[] { 5, 1, 0, 1, 1, 0, 1, 2 }, 1)]                       // lower boundary
     [InlineData(new byte[] { 5, 1, 0, 100, 1, 0, 0, 2 }, 100)]                   // upper boundary, canSend=0
     [InlineData(new byte[] { 5, 1, 0, 38, 0, 0, 1, 2 }, 38)]                     // mouse-only with unused kbOffline=0
     [InlineData(new byte[] { 5, 1, 0, 38, 1, 0, 1, 3 }, 38)]                     // combo with kb offline and kb=0
     [InlineData(new byte[] { 5, 1, 80, 70, 0, 0, 1, 3 }, 70)]                    // online keyboard beside mouse
-    [InlineData(new byte[] { 5, 1, 0, 0x2e, 1, 1, 1, 2, 0, 0, 1, 0x20 }, null)] // AJ159 PRO asleep (link=1)
+    [InlineData(new byte[] { 5, 1, 0, 0x2e, 1, 1, 1, 2, 0, 0, 1, 0x20 }, null)] // AJ179 PRO (3151:402D) asleep (link=1)
     [InlineData(new byte[] { 5, 1, 0, 0, 1, 0, 1, 2 }, null)]                    // 0% refused
     [InlineData(new byte[] { 5, 1, 0, 101, 1, 0, 1, 2 }, null)]                  // >100% refused
     [InlineData(new byte[] { 5, 1, 0, 255, 1, 0, 1, 2 }, null)]                  // 255 refused

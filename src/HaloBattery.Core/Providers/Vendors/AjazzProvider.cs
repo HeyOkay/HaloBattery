@@ -79,13 +79,14 @@ public sealed class AjazzProvider : IDeviceProvider
         reportId == 5 && frame.Length >= 4 && frame[0] == 5 && (frame[1] == 0 || ReadyRongyuanMouse(frame)) && (frame[2] == 0 || KeyboardBesideMouse(frame)) && frame[3] is >= 1 and <= 100 ? frame[3] : null;
     /// <summary>[1] is the Rongyuan receiver's reply-ready flag (0 or 1, canRead), not junk, when
     /// the full 8-byte status frame reports an online mouse with valid flag bytes. Observed on an
-    /// AJAZZ AJ159 PRO 8K receiver (3151:402D, firmware 0300, no vendor app running):
-    /// `05 01 00 26 01 00 01 02 ...` while awake (38%) and `05 01 00 2e 01 01 01 02 ...` while
-    /// asleep (link 1, refused). Requiring link 0, the mouse type bit and boolean flag bytes still
-    /// refuses short `[5, 1, 0, L]` frames, reconnect garbage (`05 ad ...`) and asleep cached 05 01
-    /// levels. Protocol: qu1ncky/BatteryTray src/providers/rongyuan.rs @0d0cb99 (MIT; facts only)
-    /// and OpenMouse-Project/mouse-protocol docs/angry-miao-infinity-100.md and
-    /// captures/ajazz-aj159-apex.json @fbb6b751 (AGPL-3.0; facts only).</summary>
+    /// AJAZZ AJ179 PRO on the shared 8K receiver (3151:402D, firmware 0300, product "AJAZZ 2.4G 8K",
+    /// no vendor app running): `05 01 00 26 01 00 01 02 ...` while awake (38%) and
+    /// `05 01 00 2e 01 01 01 02 ...` while asleep (link 1, refused). Requiring link 0, the mouse
+    /// type bit and boolean flag bytes still refuses short `[5, 1, 0, L]` frames, reconnect garbage
+    /// (`05 ad ...`) and asleep cached 05 01 levels. Protocol: qu1ncky/BatteryTray
+    /// src/providers/rongyuan.rs @0d0cb99 (MIT; facts only) and OpenMouse-Project/mouse-protocol
+    /// docs/angry-miao-infinity-100.md and captures/ajazz-aj159-apex.json @fbb6b751 (AGPL-3.0;
+    /// facts only).</summary>
     private static bool IsReadyRongyuanStatus(ReadOnlySpan<byte> frame) =>
         frame.Length >= 8 && frame[1] == 1 && frame[4] <= 1 && frame[5] <= 1 && frame[6] <= 1;
     private static bool ReadyRongyuanMouse(ReadOnlySpan<byte> frame) =>

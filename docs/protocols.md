@@ -3818,21 +3818,22 @@ in #289: reply-ready flag 0, keyboard link 1, mouse link 0, device types 2). Per
 `qu1ncky/BatteryTray` `src/providers/rongyuan.rs` `@0d0cb99` (MIT; facts only) and
 `OpenMouse-Project/mouse-protocol` `docs/angry-miao-infinity-100.md` and
 `captures/ajazz-aj159-apex.json` `@fbb6b751` (AGPL-3.0; facts only), byte 1 is the receiver's
-reply-ready flag (`canRead`, 0 or 1) and byte 6 is `canSend` (0 or 1). On an AJ159 PRO 8K receiver
-(`3151:402D`, firmware `0300`, no vendor app running), byte 1 stays `01` across polls
-(`05 01 00 26 01 00 01 02 ...` = 38% while awake; `05 01 00 2e 01 01 01 02 ...` while asleep with
-mouse link 1). Both the mouse read and the keyboard slot accept byte 1 equal to `01` when the reply
-is a full 8-byte Rongyuan status frame with boolean flag bytes (`[4]`/`[5]`/`[6]` in 0-1), the
-matching slot online (`link == 0`) and its device-type bit set in `[7]`; short `[5, 1, 0, level]`
-frames, reconnect garbage (`05 ad ...`) and asleep cached `05 01` readings are still refused (the
-earlier `05 00 00 <level>` path is unchanged). The keyboard slot is read from replies the mouse read
-already fetched: [2] level, [4] link and [7] type bit, under the slot rules in
+reply-ready flag (`canRead`, 0 or 1) and byte 6 is `canSend` (0 or 1). On an AJAZZ AJ179 PRO using
+the shared 8K receiver (`3151:402D`, firmware `0300`, product `AJAZZ 2.4G 8K`, no vendor app
+running), byte 1 stays `01` across polls (`05 01 00 26 01 00 01 02 ...` = 38% while awake;
+`05 01 00 2e 01 01 01 02 ...` while asleep with mouse link 1). Both the mouse read and the
+keyboard slot accept byte 1 equal to `01` when the reply is a full 8-byte Rongyuan status frame
+with boolean flag bytes (`[4]`/`[5]`/`[6]` in 0-1), the matching slot online (`link == 0`) and its
+device-type bit set in `[7]`; short `[5, 1, 0, level]` frames, reconnect garbage (`05 ad ...`) and
+asleep cached `05 01` readings are still refused (the earlier `05 00 00 <level>` path is unchanged).
+The keyboard slot is read from replies the mouse read already fetched: [2] level, [4] link and [7]
+type bit, under the slot rules in
 [Rongyuan 2.4 GHz receivers](#rongyuan-24-ghz-receivers-keyboard-and-mouse-slots). A keyboard on
 `3151:402D` or `3151:5031` gets its own row (`ajazz:<pid>:keyboard`), named after the receiver
 collection that was asked (with two receivers of one id, not the first one listed). The mouse read still refuses a
 non-zero byte 2, except when that byte is the level of an online keyboard and byte 7 says both device
 types are connected (3). Before this change, a keyboard on the same receiver hid the mouse level.
-Unverified on hardware: `3151:5031` with byte 1 = `01`, and any keyboard on these receivers.
+Unverified on hardware: AJ159 PRO and `3151:5031` with byte 1 = `01`, and any keyboard on these receivers.
 
 ## Release holds and enabled replacements
 
