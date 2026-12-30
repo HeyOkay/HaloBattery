@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using HaloBattery.Core.Abstractions;
+using HaloBattery.Core.Providers.Generic;
+using HaloBattery.Core.Providers.Vendors.Shared;
 using HaloBattery.Core.Transport;
 
 namespace HaloBattery.Core.Providers.Vendors;
@@ -43,6 +45,11 @@ public sealed class RapooProvider : IDeviceProvider
         [0x1214] = ("Rapoo wireless mouse", "mouse", 0x1214),
         // Older firmware with the 7-byte BB B0 status report (LegacyBbPids below), same source.
         [0x1215] = ("Rapoo VT3 Pro", "mouse", 0x1215), [0x4415] = ("Rapoo VT3 Pro", "mouse", 0x1215),
+        // youmikk/X-Battery src/backends/rapoo_vt3pro.rs @ a6396a81 (GPL-3.0, facts only) names 1230
+        // the VT1 PRO and replays a live passive BB B0 capture from it (91 %); BatteryHub rapoo.cpp
+        // @ c46ba832 lists it in the same set from a device request (untested there). Receiver only:
+        // no cable id has a capture. Untested in Halo (#970).
+        [0x1230] = ("Rapoo VT1 Pro", "mouse", 0x1230),
         [0x1233] = ("Rapoo VT1 Pro Max", "mouse", 0x1233), [0x4433] = ("Rapoo VT1 Pro Max", "mouse", 0x1233),
         [0x1244] = ("Rapoo VT3 Pro Max", "mouse", 0x1244),
         [0x1200] = ("Rapoo VT9 Air", "mouse", 0x1200),
@@ -112,9 +119,28 @@ public sealed class RapooProvider : IDeviceProvider
     /// <summary>Ids whose firmware pushes the 7-byte BB B0 status report instead of report 07
     /// (BatteryHub rapoo.cpp / rapoo_protocol.h @ 1f964ae1: VT3 Pro, the VT1 Pro Max from its
     /// owner's USB captures, the VT3 Pro Max from zbndev/rapoo_battery, the VT9 Air from
-    /// wjyugutou/mouse_tool; the 1205 / 4405 VT9 Pro from BatteryTray passive_mice.rs @0d0cb99).
-    /// Only these ids get that parser.</summary>
-    public static IReadOnlySet<ushort> LegacyBbPids { get; } = new HashSet<ushort> { 0x1215, 0x4415, 0x1233, 0x4433, 0x1244, 0x1200, 0x1205, 0x4405 };
+    /// wjyugutou/mouse_tool; the 1205 / 4405 VT9 Pro from BatteryTray passive_mice.rs @0d0cb99; the
+    /// 1230 VT1 Pro from X-Battery rapoo_vt3pro.rs @ a6396a81). Only these ids get that parser, and
+    /// only on <see cref="LegacyBbCandidates"/>.</summary>
+    public static IReadOnlySet<ushort> LegacyBbPids { get; } = new HashSet<ushort> { 0x1215, 0x4415, 0x1230, 0x1233, 0x4433, 0x1244, 0x1200, 0x1205, 0x4405 };
+    /// <summary>Input report length (report id included) of the BB B0 status collection.</summary>
+    public const int LegacyBbLength = 7;
+    /// <summary>
+    /// The collections the BB B0 report is listened on for the <see cref="LegacyBbPids"/>: FF00:0002
+    /// only, each path once, never the FF00:000E command or FF0B:0104 firmware collections. The VT1
+    /// Pro receiver lists FF00:0002 twice (7-byte and 10-byte reports; X-Battery rapoo_vt3pro.rs
+    /// @ a6396a81, BatteryHub rapoo.cpp @ c46ba832 both take the BB report from the 7-byte one), so
+    /// when Windows says one has 7-byte input reports only those are kept. With no length known
+    /// every FF00:0002 path stays, in enumeration order (the poll then listens on all of them).
+    /// </summary>
+    public static IReadOnlyList<HidDeviceInfo> LegacyBbCandidates(IReadOnlyList<HidDeviceInfo> infos, Func<HidDeviceInfo, int?>? inputLength = null)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal); var mine = new List<HidDeviceInfo>();
+        foreach (var d in infos) if (d.UsagePage == 0xff00 && d.Usage == 2 && seen.Add(Convert.ToHexString(d.Path))) mine.Add(d);
+        if (mine.Count < 2 || inputLength is null) return mine;
+        var seven = mine.Where(d => inputLength(d) == LegacyBbLength).ToArray();
+        return seven.Length != 0 ? seven : mine;
+    }
     /// <summary>BB B0 mode dpi-lo dpi-hi state percent: state 1 = on battery, 2 = charging; any
     /// other state (0 = transition) or a level above 100 (older firmware sends 7F while charging)
     /// is not a reading.</summary>
@@ -146,6 +172,7 @@ public sealed class RapooProvider : IDeviceProvider
     }
     private readonly IHidTransport transport;
     private readonly IClock clock;
+    private readonly IGenericHidReportCaps? caps;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<string> diagnostics = [];
     private readonly Dictionary<string, (int Level, bool Charging, double When)> last = new(StringComparer.Ordinal);
@@ -154,7 +181,11 @@ public sealed class RapooProvider : IDeviceProvider
     private readonly Dictionary<string, (string Name, string Kind)> meta = new(StringComparer.Ordinal);
     public string Name => "rapoo";
     public IReadOnlyList<string> Diagnostics => diagnostics.ToArray();
-    public RapooProvider(IHidTransport transport, IClock? clock = null) { this.transport = transport; this.clock = clock ?? new SystemClock(); }
+    /// <param name="caps">Read-only collection metadata (zero-access open and HidP_GetCaps, nothing
+    /// sent to the device), used only to tell the BB report's two FF00:0002 collections apart.</param>
+    public RapooProvider(IHidTransport transport, IClock? clock = null, IGenericHidReportCaps? caps = null)
+    { this.transport = transport; this.clock = clock ?? new SystemClock(); this.caps = caps ?? BatteryHubHid.DefaultCaps(transport); }
+    private int? InputLength(HidDeviceInfo d) => caps is null ? null : HidReportLengthLookup.For(caps).ReportLength(d.Path, HidReportField.Input);
     public RapooSnapshot SnapshotState() => new(new Dictionary<string, (int, bool, double)>(last, StringComparer.Ordinal), chosen.ToDictionary(p => p.Key, p => p.Value.ToArray()), new Dictionary<ushort, int>(quiet), new Dictionary<string, (string, string)>(meta, StringComparer.Ordinal));
     private void Restore(RapooSnapshot before) { last.Clear(); foreach (var p in before.Last) last[p.Key] = p.Value; chosen.Clear(); foreach (var p in before.Chosen) chosen[p.Key] = p.Value.ToArray(); quiet.Clear(); foreach (var p in before.Quiet) quiet[p.Key] = p.Value; meta.Clear(); foreach (var p in before.Meta) meta[p.Key] = p.Value; }
     public static (int Level, bool Charging)? ParseVt9Pro(ReadOnlySpan<byte> r)
@@ -235,16 +266,20 @@ public sealed class RapooProvider : IDeviceProvider
         int vt9PathsLeft = Vt9MaxPathsPerPoll; bool cableEnumerated = Vt9ProCandidates(infos, Vt9ProCable).Count != 0;
         foreach (var item in Pids)
         {
-            ushort pid = item.Key; bool vt9 = IsVt9Pro(pid);
+            ushort pid = item.Key; bool vt9 = IsVt9Pro(pid), legacy = LegacyBbPids.Contains(pid);
             var mine = vt9 ? Vt9ProCandidates(infos, pid).ToArray() : infos.Where(d => d.ProductId == pid).ToArray();
             if (pid == Vt9ProCable) cableSeen = mine.Length != 0;
             if (pid == Vt9ProReceiver) receiverSeen = mine.Length != 0;
             if (mine.Length == 0) { if (pid == Vt9ProReceiver) { last.Remove("rapoo:185a"); chosen.Remove(pid); quiet.Remove(pid); } continue; }
             // TryAdd: the name stored with the last level (below) stays for the greyed reading
             string key = $"rapoo:{item.Value.Logical:x4}"; meta.TryAdd(key, (item.Value.Name, item.Value.Kind)); diagnostics.Add($"[Rapoo] pid={pid:x4} '{item.Value.Name}' '{(mine[0].Product ?? "").Trim()}'");
-            var order = vt9 ? mine : Candidates(mine).ToArray(); chosen.TryGetValue(pid, out var knownPath); if (knownPath is { Length: > 0 }) order = order.OrderBy(d => !d.Path.AsSpan().SequenceEqual(knownPath)).ToArray();
+            var order = vt9 ? mine : legacy ? LegacyBbCandidates(mine, InputLength).ToArray() : Candidates(mine).ToArray(); chosen.TryGetValue(pid, out var knownPath); if (knownPath is { Length: > 0 }) order = order.OrderBy(d => !d.Path.AsSpan().SequenceEqual(knownPath)).ToArray();
+            if (legacy && order.Length == 0) { diagnostics.Add("  no FF00:0002 collection (where the BB status report comes)"); continue; }
             // VT9_PRO_MAX_PATHS = MAX_CANDIDATES = 3 (0002 twice + 000e, #109)
             int silence = quiet.GetValueOrDefault(pid); bool deep = knownPath is null && (silence == 0 || silence % 5 == 0); int paths = deep ? 3 : 1;
+            // Two FF00:0002 paths with no 7-byte one identified: listen on each every poll, so the one
+            // enumerated second is never left out of the quiet polls.
+            if (legacy && knownPath is null && order.Length > 1 && InputLength(order[0]) != LegacyBbLength) paths = Math.Max(paths, Math.Min(order.Length, 3));
             if (vt9) paths = Math.Min(paths, vt9PathsLeft - (pid == Vt9ProReceiver && cableEnumerated ? 1 : 0));
             var budget = order.Take(Math.Max(paths, 0)).ToArray();
             if (budget.Length == 0) { diagnostics.Add("  VT9 Pro listening budget spent this poll"); continue; }
@@ -252,8 +287,8 @@ public sealed class RapooProvider : IDeviceProvider
             (int? Level, bool Charging, ushort? Mouse)? got = null;
             for (int n = 0; n < budget.Length; n++)
             {
-                var d = budget[n]; diagnostics.Add($"  listening on iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}");
-                got = await Listen(d.Path, vt9 ? 16 : n == 0 ? 12 : 4, vt9, token, LegacyBbPids.Contains(pid)).ConfigureAwait(false); token.ThrowIfCancellationRequested();
+                var d = budget[n]; diagnostics.Add($"  listening on iface={d.InterfaceNumber} {d.UsagePage:x4}:{d.Usage:x4}" + (legacy ? $" input={InputLength(d)?.ToString() ?? "unknown"}" : ""));
+                got = await Listen(d.Path, vt9 ? 16 : n == 0 ? 12 : 4, vt9, token, legacy).ConfigureAwait(false); token.ThrowIfCancellationRequested();
                 if (got is null) continue; chosen[pid] = d.Path.ToArray(); break;
             }
             if (got is { } reading)
