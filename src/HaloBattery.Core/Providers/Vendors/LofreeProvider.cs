@@ -30,7 +30,8 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
     // 15 s poll kept it from ever reaching its own sleep timer. With an activity gate (the registry
     // passes one; tests and golden replays don't) the Hyzen is asked only within ten seconds of typing
     // on it, at most once per HyzenFreshSeconds after a reading, and while it sits idle only the online question of
-    // the idle sleep check (SleepCheck, #943), never the level.
+    // the idle sleep check (SleepCheck, #943), never the level. One exception: with nothing to show yet, the level question
+    // goes out once per session without typing (StartQuestion, #943 test build 7).
     private readonly IKeyboardActivityGate? hyzenActivity;
     private readonly bool ownsActivity;
     private readonly Func<double> monotonic;
@@ -53,6 +54,10 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
     // kept) until a real answer comes: a level, or the idle check's online or asleep answer. A key press does not clear
     // it (only an answer does), and a failed or lost idle check neither clears it nor counts as asleep.
     private readonly HashSet<string> hyzenUnconfirmed = new(StringComparer.Ordinal);
+    // #943 (test build 7): keys whose start-up question (StartQuestion) went out, or whose level a key press asked, in this
+    // session. A session starts with the provider and again after ClearHyzen (receiver unplugged, type turned off and on).
+    // Not part of HyzenState/RestoreHyzen: a cancelled poll keeps it, so the question is never repeated.
+    private readonly HashSet<string> hyzenStartAsked = new(StringComparer.Ordinal);
     // #952 review: a listener session = the activity listener running without a break on one path set. hyzenPaths = the
     // path set last configured (normalized); hyzenWatchSince = when the listener was first seen running on it, null while
     // it is not running. Idle time counts only within the session. A failed Start or a changed path set (which makes the
@@ -113,7 +118,7 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
         if (hyzenActivity is null || Interlocked.Exchange(ref hyzenForget, 0) == 0) return;
         ClearHyzen(); StopListening(hyzenActivity);
     }
-    private void ClearHyzen() { hyzenLast.Clear(); hyzenTried.Clear(); hyzenIdle.Clear(); hyzenWakeRetry.Clear(); hyzenUnconfirmed.Clear(); hyzenPaths = null; hyzenWatchSince = null; Volatile.Write(ref hyzenWoke, 0); }
+    private void ClearHyzen() { hyzenLast.Clear(); hyzenTried.Clear(); hyzenIdle.Clear(); hyzenWakeRetry.Clear(); hyzenUnconfirmed.Clear(); hyzenStartAsked.Clear(); hyzenPaths = null; hyzenWatchSince = null; Volatile.Write(ref hyzenWoke, 0); }
     public void Dispose()
     {
         if (hyzenActivity is null) return;
@@ -242,19 +247,26 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
         return answer;
     }
     public Task<byte[]?> CommandAsync(IHidDevice dev, int cmd, bool watchLink = false, CancellationToken cancellationToken = default) => Guarded(() => Command(dev, cmd, watchLink, cancellationToken), cancellationToken);
-    private int? Query(byte[] path, CancellationToken token)
+    private int? Query(byte[] path, CancellationToken token) => Query(path, false, token, out _);
+    // outcome (#943 test build 7, read only by the start-up question): how a question that returned no level ended, with the
+    // idle check's meanings (IdleAnswer, Unanswered). Asleep = AA said offline; Online = AA said online but no level came.
+    // windowAfterStart: AA's acknowledgement window starts after the START write, as in the idle check, so an empty wait the
+    // start-up question reads as asleep always covers the full 3 s. The same frames either way; 1A keeps its old budget.
+    private int? Query(byte[] path, bool windowAfterStart, CancellationToken token, out IdleAnswer outcome)
     {
+        int before = writesAccepted; outcome = IdleAnswer.NotSent;
         var dev = Open(path, token); if (dev is null) return null;
         try
         {
-            byte[]? answer;
+            byte[]? answer, online = null; WaitEnd start = WaitEnd.ReadFailed;
             try
             {
-                var online = Command(dev, 0xaa, false, token); if (online is null) return null;
-                if (online[7] == 0) { diagnostics.Add("    keyboard offline (off or asleep)"); return null; }
+                online = Command(dev, 0xaa, false, windowAfterStart, token, out start); if (online is null) { outcome = Unanswered(before, start); return null; }
+                if (online[7] == 0) { diagnostics.Add("    keyboard offline (off or asleep)"); outcome = IdleAnswer.Asleep; return null; }
+                outcome = IdleAnswer.Online;
                 answer = Command(dev, 0x1a, false, token);
             }
-            catch (Exception e) when (IsIo(e)) { diagnostics.Add("    write: " + e.Message); return null; }
+            catch (Exception e) when (IsIo(e)) { diagnostics.Add("    write: " + e.Message); if (online is null) outcome = Unanswered(before, start); return null; }
             if (answer is null) return null; int level = answer[7];
             if (level > 100) { diagnostics.Add($"    level {level} out of range, not shown"); return null; }
             return level;
@@ -280,11 +292,13 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
             try { online = Command(dev, 0xaa, false, true, token, out start); }
             catch (Exception e) when (IsIo(e)) { diagnostics.Add("    write: " + e.Message); online = null; }
             if (online is not null) return online[7] != 0 ? IdleAnswer.Online : IdleAnswer.Asleep;
-            if (writesAccepted == before) return IdleAnswer.NotSent;
-            return start switch { WaitEnd.Empty => IdleAnswer.StartUnanswered, WaitEnd.ReadFailed => IdleAnswer.ReadFailed, _ => IdleAnswer.Silent };
+            return Unanswered(before, start);
         }
         finally { Close(dev); }
     }
+    // An online question (AA) that got no answer: nothing accepted = NotSent, else by how the START acknowledgement wait ended.
+    private IdleAnswer Unanswered(int writesBefore, WaitEnd start) => writesAccepted == writesBefore ? IdleAnswer.NotSent
+        : start switch { WaitEnd.Empty => IdleAnswer.StartUnanswered, WaitEnd.ReadFailed => IdleAnswer.ReadFailed, _ => IdleAnswer.Silent };
     private byte[]? FlowCommand(IHidDevice dev, int cmd, CancellationToken token)
     {
         Write(dev, FlowRequest(cmd), token);
@@ -406,7 +420,10 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
             diagnostics.Add("  woken by a key press: the retry came too late, back to waiting for typing");
         }
         if (!(retry || activity.Active() || Volatile.Read(ref hyzenWoke) == 1))
+        {
+            if (!held && hyzenStartAsked.Add(key)) return StartQuestion(activity, d, key, name, Idle, token);
             return SleepCheck(activity, d, key, name, held, last, watchedSince, Idle, token);
+        }
         // Any key press ends the asleep state and the backoff; the question below then runs as before.
         hyzenIdle.Remove(key);
         double now = monotonic();
@@ -432,7 +449,7 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
             }
         }
         else if (hyzenTried.TryGetValue(key, out double tried) && now - tried is >= 0 and < HyzenRetrySeconds) { diagnostics.Add("  the last question got no answer: retrying later"); return Idle(false); }
-        hyzenTried[key] = now; Volatile.Write(ref hyzenWoke, 0);
+        hyzenTried[key] = now; hyzenStartAsked.Add(key); Volatile.Write(ref hyzenWoke, 0);
         var level = Query(d.Path, token); token.ThrowIfCancellationRequested();
         if (level is not int value)
         {
@@ -458,10 +475,43 @@ public sealed class LofreeProvider : ITurnOffAwareProvider, IRefreshIntervalProv
             }
             return Idle(false);
         }
-        hyzenLast[key] = (value, monotonic()); hyzenTried.Remove(key); hyzenWakeRetry.Remove(key); hyzenUnconfirmed.Remove(key); activity.Hold(HyzenFreshSeconds);
         diagnostics.Add($"  -> {value}%");
+        return Answered(activity, key, name, value);
+    }
+    // A level the keyboard answered (a key press, a wake retry or the start-up question): held for HyzenFreshSeconds, live.
+    private DeviceStatus Answered(IKeyboardActivityGate activity, string key, string name, int value)
+    {
+        hyzenLast[key] = (value, monotonic()); hyzenTried.Remove(key); hyzenWakeRetry.Remove(key); hyzenUnconfirmed.Remove(key); activity.Hold(HyzenFreshSeconds);
         // Command 1A carries the level only: whether the keyboard charges is unknown, never "not charging".
         return new(key, name, value, false, true, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: false);
+    }
+    // #943 (test build 7): after Halo started there was no held level, and nothing was asked until the first key press, so
+    // the row stayed active without a number until the user typed ("it took a good minute before the widget displayed the
+    // battery percentage"). Now, once per session (hyzenStartAsked), when the listener runs, nothing is held and no key
+    // press is pending, the usual level question goes out without waiting for typing: start, AA, end, and only if AA says
+    // online, start, 1A, end (a sleeping keyboard never gets 1A). A level is kept exactly like one a key press got. AA
+    // offline, or START taken but never acknowledged within the full 3 s after the write (the #943 reporter's receiver with
+    // a sleeping HYZEN67): the asleep row (greyed, no level) and the idle asleep state, so the next key press asks as today.
+    // No answer, a read error or nothing sent: today's row (no number), no retry. It sets no hyzenTried (a key press right
+    // after still asks at once) and starts no wake retries.
+    private DeviceStatus StartQuestion(IKeyboardActivityGate activity, HidDeviceInfo d, string key, string name, Func<bool, DeviceStatus> idle, CancellationToken token)
+    {
+        var level = Query(d.Path, true, token, out var outcome); token.ThrowIfCancellationRequested();
+        const string asked = "  asked once at start (no level yet) -> ";
+        if (level is int value) { diagnostics.Add(asked + $"{value}%"); return Answered(activity, key, name, value); }
+        if (outcome is IdleAnswer.Asleep or IdleAnswer.StartUnanswered)
+        {
+            hyzenIdle[key] = new(monotonic(), 0, true, false);
+            diagnostics.Add(asked + (outcome == IdleAnswer.Asleep ? "asleep" : "no start acknowledgement (asleep)") + ", waiting for typing");
+            return new(key, name, null, false, false, Name, Kind: "keyboard", WakeOnInput: true, ChargingKnown: false, Asleep: true);
+        }
+        diagnostics.Add(asked + outcome switch
+        {
+            IdleAnswer.ReadFailed => "the reply could not be read, waiting for typing",
+            IdleAnswer.NotSent => "the question could not be sent, waiting for typing",
+            _ => "no answer, waiting for typing",
+        });
+        return idle(true);
     }
     // #943 (test build 3): with no questions while idle the keyboard sleeps again, but a held level was still drawn as live
     // (PollingPaused) after it had fallen asleep. Lofree's web driver shows "Device Offline" for a sleeping keyboard

@@ -15,6 +15,10 @@ public sealed class LofreeHyzenActivityTests
     private static readonly HidDeviceInfo Keys = Info(0x388d, 0x25, "k", page: 1, usage: 6, iface: 0, product: "HYZEN67@Lofree");
     private static readonly HidDeviceInfo Vendor = Info(0x388d, 0x25, "a", page: 0xff1c, usage: 0x92, iface: 1, product: "HYZEN67@Lofree");
     private static void Poll(List<HidReplayStep> s) => s.Add(Enum(0x388d, Keys, Vendor));
+    // #943 test build 7: an idle poll with nothing held now asks once per session without typing. Where a test is about what
+    // happens before or around the first typed reading, that start-up question is one that cannot be sent (the receiver does
+    // not open): nothing written, the row as before, and the next key press still asks at once.
+    private static void StartNotSent(List<HidReplayStep> s) => s.Add(Open(Vendor) with { Failure = new IOException("injected: the receiver could not be opened") });
     private static void Ask(List<HidReplayStep> s, byte level) { s.Add(Open(Vendor)); Transaction(s, 0xaa, 7); Transaction(s, 0x1a, level); s.Add(Close()); }
     private static (KeyboardTransactionsTransport T, LofreeProvider P) Rig(List<HidReplayStep> s, MchoseFakeActivity activity)
     {
@@ -23,17 +27,24 @@ public sealed class LofreeHyzenActivityTests
     }
 
     [Fact]
-    public async Task AnIdleHyzenIsNeverAskedAndShowsNoLevelBeforeTheFirstReading()
+    public async Task AnIdleHyzenIsAskedOnceAtStartAndThenNotAgainBeforeTheFirstReading()
     {
-        var s = new List<HidReplayStep>(); Poll(s); LofreeRemainingEnums(s);
+        // #943 test build 7: rewritten from AnIdleHyzenIsNeverAskedAndShowsNoLevelBeforeTheFirstReading. The first idle poll
+        // now asks once at start (here the receiver does not open, so nothing is written); the row is as before (no level,
+        // paused, waiting for typing), and the next idle poll sends nothing.
+        var s = new List<HidReplayStep>(); Poll(s); StartNotSent(s); LofreeRemainingEnums(s); Poll(s); LofreeRemainingEnums(s);
         var activity = new MchoseFakeActivity { IsActive = false }; var (t, p) = Rig(s, activity);
         var status = Assert.Single(await p.PollAsync());
         Assert.Equal(("lofree:0025", "Lofree HYZEN67", (int?)null, false, false, true, true, false),
             (status.Key, status.Name, status.Level, status.Online, status.Charging, status.PollingPaused, status.WakeOnInput, status.ChargingKnown));
         Assert.Equal(["k", "a"], activity.Configured.Select(path => System.Text.Encoding.UTF8.GetString(path)));
         Assert.Equal(1, activity.Starts);
+        Assert.Contains("  asked once at start (no level yet) -> the question could not be sent, waiting for typing", p.Diagnostics);
+        var next = Assert.Single(await p.PollAsync());
+        Assert.Equal(((int?)null, false, true), (next.Level, next.Online, next.PollingPaused));
         Assert.Contains(p.Diagnostics, line => line.Contains("waiting for typing", StringComparison.Ordinal));
-        t.Complete();   // no OpenPath, no write
+        Assert.Empty(activity.Held);
+        t.Complete();   // one OpenPath that failed, no write
     }
 
     [Fact]
@@ -68,7 +79,7 @@ public sealed class LofreeHyzenActivityTests
         // #884 test build 1: one key to wake the keyboard, then nothing; the poll after it found no typing in
         // the last 10 s and the icon stayed "Not reported yet" for ~30 s. The gate's Wake now counts until asked.
         var s = new List<HidReplayStep>();
-        Poll(s); LofreeRemainingEnums(s);                       // idle: not asked
+        Poll(s); StartNotSent(s); LofreeRemainingEnums(s);      // idle: the start-up question (#943 test build 7), not sent
         Poll(s); Ask(s, 93); LofreeRemainingEnums(s);           // a key was pressed since: asked
         Poll(s); LofreeRemainingEnums(s);                       // the wake was used up: not asked again
         var activity = new MchoseFakeActivity { IsActive = false }; var (t, p) = Rig(s, activity);
@@ -148,7 +159,7 @@ public sealed class LofreeHyzenActivityTests
         var s = new List<HidReplayStep>();
         Poll(s); Ask(s, 61); LofreeRemainingEnums(s);
         s.Add(Enum(0x388d)); LofreeRemainingEnums(s);
-        Poll(s); LofreeRemainingEnums(s);
+        Poll(s); StartNotSent(s); LofreeRemainingEnums(s);      // plugged back in: a new session's start-up question (#943 test build 7)
         var activity = new MchoseFakeActivity(); var (t, p) = Rig(s, activity);
         Assert.Equal(61, Assert.Single(await p.PollAsync()).Level);
         Assert.Empty(await p.PollAsync());

@@ -24,12 +24,18 @@ namespace HaloBattery.Tests;
 // running activity listener -> nothing sent at all. Real KeyboardActivityGate + PollingCoordinator on one injected
 // monotonic clock; the replay script fails on any HID step it doesn't list, so a poll with only Poll +
 // LofreeRemainingEnums proves nothing was sent.
+// #943 test build 7: a fresh provider now asks once at start without typing (LofreeHyzenStartQuestionTests). These tests are
+// about what follows the first typed reading, so their 0 s poll's start-up question is one that cannot be sent (StartNotSent).
 public sealed class LofreeHyzenSleepCheckTests
 {
     private const string Key = "lofree:0025";
     private static readonly HidDeviceInfo Keys = Info(0x388d, 0x25, "k", page: 1, usage: 6, iface: 0, product: "HYZEN67@Lofree");
     private static readonly HidDeviceInfo Vendor = Info(0x388d, 0x25, "a", page: 0xff1c, usage: 0x92, iface: 1, product: "HYZEN67@Lofree");
     private static void Idle(List<HidReplayStep> s) { s.Add(Enum(0x388d, Keys, Vendor)); LofreeRemainingEnums(s); }
+    // #943 test build 7: the 0 s poll's start-up question, rewritten from "nothing sent before typing": the receiver does not
+    // open, so nothing is written and no time passes, the row is the same as before (no number, waiting for typing), and
+    // the key press at 1 s still asks at once (the start-up question sets no 30 s block).
+    private static void StartNotSent(List<HidReplayStep> s) { s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor) with { Failure = new IOException("injected: the receiver could not be opened") }); LofreeRemainingEnums(s); }
     private static void Ask(List<HidReplayStep> s, byte level) { s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor)); Transaction(s, 0xaa, 7); Transaction(s, 0x1a, level); s.Add(Close()); LofreeRemainingEnums(s); }
     // Exactly one start/AA/end transaction, no 1A. Online byte (payload[7]): 0 = asleep, 7 = online.
     private static void Check(List<HidReplayStep> s, byte online) { s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor)); Transaction(s, 0xaa, online); s.Add(Close()); LofreeRemainingEnums(s); }
@@ -94,7 +100,7 @@ public sealed class LofreeHyzenSleepCheckTests
     // The same question answered "keyboard offline" (AA online byte 0): 1A is not asked.
     private static void WakeOffline(List<HidReplayStep> s) { s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor)); Transaction(s, 0xaa, 0); s.Add(Close()); LofreeRemainingEnums(s); }
     // Read at 1 s, typing at 100 s, asleep at 340 s (the build 5 starting point: grey, waiting for a key press).
-    private static void AsleepAt340(List<HidReplayStep> s) { Idle(s); Ask(s, 83); Idle(s); Check(s, 0); }
+    private static void AsleepAt340(List<HidReplayStep> s) { StartNotSent(s); Ask(s, 83); Idle(s); Check(s, 0); }
     private static async Task SleepAt340(Rig rig)
     {
         await rig.ReadAt1(83);
@@ -140,9 +146,11 @@ public sealed class LofreeHyzenSleepCheckTests
         public async Task<DeviceStatus?> PollAsync() { Last = await C.PollOnceAsync(force: true); return Last.Statuses.SingleOrDefault(status => status.Key == Key); }
         public async Task<DeviceStatus> PollAt(double seconds) { At(seconds); return (await PollAsync())!; }
         // The first poll configures the gate's paths (typing before it is not on a known path), then a key at 1 s is read.
+        // #943 test build 7: the first poll also asks once at start; the scripts make that question unsendable (StartNotSent).
         public async Task ReadAt1(int level)
         {
-            Assert.Null((await PollAt(0)).Level);
+            Assert.Equal(((int?)null, false, true, false), Shape(await PollAt(0)));
+            Assert.Contains("  asked once at start (no level yet) -> the question could not be sent, waiting for typing", P.Diagnostics);
             At(1); Type();
             Assert.Equal(level, (await PollAsync())!.Level);
         }
@@ -169,7 +177,7 @@ public sealed class LofreeHyzenSleepCheckTests
     public async Task TheFirstCheckComesTwoHundredFortySecondsAfterTheLastKeyAsksOnlyAAAndAnAsleepAnswerGreysTheRowUntilTyping()
     {
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83);        // 0 s: before typing; 1 s: typed, read 83 %
+        StartNotSent(s); Ask(s, 83);        // 0 s: before typing; 1 s: typed, read 83 %
         Idle(s);                    // 100 s: typing again inside the hold: held, nothing sent
         Idle(s);                    // 339 s: 239 s after the last key: nothing sent
         Check(s, 0);                // 340 s: 240 s: one AA transaction, the receiver says asleep
@@ -226,7 +234,7 @@ public sealed class LofreeHyzenSleepCheckTests
     public async Task AnOnlineAnswerKeepsTheRowAndTheNextChecksComeEightSixteenThenEveryThirtyMinutes()
     {
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83); Idle(s);
+        StartNotSent(s); Ask(s, 83); Idle(s);
         Idle(s); Check(s, 7);       // 339 s nothing, 340 s online
         Idle(s); Check(s, 7);       // +479 nothing, +480
         Idle(s); Check(s, 7);       // +959 nothing, +960
@@ -254,7 +262,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // The key at 1 s and the reading that ends at 1.6 s (two transactions of three 100 ms reads): 240 s after the key
         // is 241 s, but the hold after the reading runs until 301.6 s, so the first check waits for it.
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83);
+        StartNotSent(s); Ask(s, 83);
         Idle(s); Idle(s);           // 241 s, 301 s: nothing sent
         Check(s, 0);                // 302 s
         using var rig = new Rig(s);
@@ -271,7 +279,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // #952 review: the 30 s retry is kept only for a question no write of which was accepted, and only once in a row:
         // a second failure waits 480 s, so a receiver that refuses every write is not asked every 30 s while idle.
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83); Idle(s);
+        StartNotSent(s); Ask(s, 83); Idle(s);
         NoAnswer(s);                // 340 s: START refused
         Idle(s);                    // 369 s: nothing sent
         NoAnswer(s);                // 370 s: refused again
@@ -297,7 +305,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // question may still have reached the keyboard and restarted its sleep timer, so a silent check waits the same
         // growing gaps as an online answer (never 30 s), measured from the silent check, and keeps the last reading.
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83); Idle(s);
+        StartNotSent(s); Ask(s, 83); Idle(s);
         Idle(s); Silent(s);         // 339 s nothing, 340 s silent
         Idle(s); Idle(s); Silent(s); // 370 s and 819 s nothing, 820 s silent
         Idle(s); Silent(s);         // +959 nothing, +960 silent
@@ -334,7 +342,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // asleep). START taken but never acknowledged now means asleep: the asleep row with the last level, AA never
         // written, nothing more sent until a key press, which reads the level as usual.
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83);        // 0 s: before typing; 1 s: typed, read 83 %
+        StartNotSent(s); Ask(s, 83);        // 0 s: before typing; 1 s: typed, read 83 %
         Idle(s);                    // 100 s: typing inside the hold: held, nothing sent
         Idle(s);                    // 339 s: nothing sent
         NoStartAck(s);              // 453 s: idle 353 s, START unacknowledged, no AA, no END
@@ -376,7 +384,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // not the reporter's three seconds of empty reads. It must not latch the asleep state: the row stays held and paused,
         // and the next check waits the growing gaps a silent check got before #966 (480 s, then 960 s), not until typing.
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83); Idle(s);
+        StartNotSent(s); Ask(s, 83); Idle(s);
         StartReadFails(s);          // 340 s: START accepted, the read throws
         Idle(s); Idle(s);           // 400 s, 819 s: nothing sent
         StartReadFails(s);          // 820 s: the same again
@@ -410,7 +418,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // Only a wait in which every read came back empty is the sleeping keyboard's unacknowledged START. A receiver that
         // sent anything else in those 3 s is talking: no answer, growing gaps, never asleep.
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83); Idle(s);
+        StartNotSent(s); Ask(s, 83); Idle(s);
         StartOtherReport(s);        // 340 s
         Idle(s);                    // 819 s: nothing sent
         Check(s, 0);                // 820 s: asleep
@@ -431,7 +439,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // With real hidapi a refused START comes back as -1 and Command still waits for the acknowledgement. No write was
         // accepted, so this stays "not sent" (one 30 s retry), never the asleep path of an unacknowledged START.
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83); Idle(s);
+        StartNotSent(s); Ask(s, 83); Idle(s);
         StartRefused(s);            // 340 s: write refused, no acknowledgement
         Idle(s);                    // 369 s: nothing sent
         Check(s, 7);                // 370 s: the retry, online
@@ -454,7 +462,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // of quiet is not established: no idle check, no level question, the last level held as before. When the listener
         // runs again (4001 s), idle time counts from then, not from the last key it saw at 100 s.
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83); Idle(s);
+        StartNotSent(s); Ask(s, 83); Idle(s);
         Idle(s); Idle(s);           // 400 s, 4000 s: listener down, nothing sent
         Idle(s); Idle(s);           // 4001 s, 4240 s: listener back, nothing sent
         Check(s, 0);                // 4241 s
@@ -480,7 +488,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // An asleep row needs a working listener to end it with a key press: while it can't start, the row goes back to the
         // held level and nothing is sent; once it runs again, the next check waits a full 240 s from then.
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83); Idle(s);
+        StartNotSent(s); Ask(s, 83); Idle(s);
         Check(s, 0);                // 340 s: asleep
         Idle(s);                    // 400 s: listener down
         Idle(s); Idle(s);           // 500 s, 739 s: listener back, nothing sent
@@ -506,7 +514,7 @@ public sealed class LofreeHyzenSleepCheckTests
         var keys2 = Info(0x388d, 0x25, "k2", page: 1, usage: 6, iface: 2, product: "HYZEN67@Lofree");
         void Idle2(List<HidReplayStep> list) { list.Add(Enum(0x388d, Keys, keys2, Vendor)); LofreeRemainingEnums(list); }
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83);
+        StartNotSent(s); Ask(s, 83);
         Idle2(s); Idle2(s); Idle2(s); // 300 s, 302 s, 539 s: nothing sent
         s.Add(Enum(0x388d, Keys, keys2, Vendor)); s.Add(Open(Vendor)); Transaction(s, 0xaa, 0); s.Add(Close()); LofreeRemainingEnums(s);   // 540 s
         using var rig = new Rig(s);
@@ -526,7 +534,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // Wake (pending until asked); the listener fails to start at 311 s and runs again at 1000 s with no further key. The
         // wake came from the lost session, so nothing is written at 1000 s: the next question is the idle check 240 s later.
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83);
+        StartNotSent(s); Ask(s, 83);
         Idle(s);                    // 311 s: listener down, nothing sent
         Idle(s); Idle(s);           // 1000 s, 1239 s: listener back, no key: nothing sent
         Check(s, 0);                // 1240 s: the idle check, AA only
@@ -552,7 +560,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // Same lost session as above, then one key at 1005 s on the recovered listener: its wake is kept, so the poll at
         // 1020 s (outside the ten-second typing window) asks AA + 1A and shows a fresh reading.
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83);
+        StartNotSent(s); Ask(s, 83);
         Idle(s);                    // 311 s: listener down
         Idle(s);                    // 1000 s: listener back, no key
         Ask(s, 82);                 // 1020 s: the key at 1005 s: asked
@@ -581,7 +589,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // the new paths: its wake asks at 340 s (outside the ten-second window).
         var keys2 = Info(0x388d, 0x25, "k2", page: 1, usage: 6, iface: 0, product: "HYZEN67@Lofree");
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83);
+        StartNotSent(s); Ask(s, 83);
         s.Add(Enum(0x388d, keys2, Vendor)); LofreeRemainingEnums(s);    // 311 s: new path set, nothing sent
         s.Add(Enum(0x388d, keys2, Vendor)); s.Add(Open(Vendor)); Transaction(s, 0xaa, 7); Transaction(s, 0x1a, 82); s.Add(Close()); LofreeRemainingEnums(s);   // 340 s
         using var rig = new Rig(s);
@@ -742,7 +750,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // The asleep answers (AA "asleep" and an unacknowledged START) are not unanswered level questions: no retry, no
         // early re-poll, nothing sent at 3, 8 or 15 s after them, nor later, until a key is pressed.
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83); Idle(s);
+        StartNotSent(s); Ask(s, 83); Idle(s);
         NoStartAck(s);              // 340 s: START unacknowledged (asleep), ends 343 s
         Idle(s); Idle(s); Idle(s); Idle(s);     // 346, 351, 358, 400 s: nothing sent
         using var rig = new Rig(s);
@@ -841,7 +849,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // asleep. At 820 s the write takes 3 s again and the full 3 s after it (30 reads) stay empty: that is the sleeping
         // HYZEN67's unacknowledged START, so asleep.
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83); Idle(s);
+        StartNotSent(s); Ask(s, 83); Idle(s);
         Check(s, 7);                // 340 s: slow START write (343 s), then acknowledged, AA online
         Idle(s);                    // 819 s: nothing sent
         NoStartAck(s);              // 820 s: slow START write (823 s), then 30 empty reads until 826 s
@@ -870,7 +878,7 @@ public sealed class LofreeHyzenSleepCheckTests
         // write: a START write that takes all of it leaves no read and no AA, the question is unanswered, and the wake retry
         // asks again 3 s later (fast write, answered).
         var s = new List<HidReplayStep>();
-        Idle(s);                    // 0 s
+        StartNotSent(s);            // 0 s: the start-up question cannot be sent (#943 test build 7)
         s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor)); s.Add(Write(LofreeFrame(1))); s.Add(Close()); LofreeRemainingEnums(s);   // 1 s
         Ask(s, 83);                 // 7 s: the wake retry
         using var rig = new Rig(s);
@@ -890,7 +898,7 @@ public sealed class LofreeHyzenSleepCheckTests
     public async Task AKeyPressEndsTheBackoffAndTheNextCheckCountsFromTheNewKeyAndReading()
     {
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83); Idle(s);
+        StartNotSent(s); Ask(s, 83); Idle(s);
         Check(s, 7);                // 340 s: online, next check would be 820 s
         Ask(s, 82);                 // 500 s: typed: read 82 % (ends 500.6 s)
         Idle(s);                    // 800 s: inside the new hold: nothing sent
@@ -910,16 +918,19 @@ public sealed class LofreeHyzenSleepCheckTests
     public async Task UnpluggingTheReceiverWhileTheKeyboardIsAsleepClearsTheAsleepState()
     {
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83); Idle(s);
+        StartNotSent(s); Ask(s, 83); Idle(s);
         Check(s, 0);                // 340 s: asleep
         Unplugged(s);
-        Idle(s);                    // plugged back in: waiting for typing, no level, not asleep
+        Ask(s, 80);                 // plugged back in: a new session, asked once at start (#943 test build 7): live, not asleep
         using var rig = new Rig(s);
         await rig.ReadAt1(83);
         rig.At(100); rig.Type(); await rig.PollAsync();
         Assert.True((await rig.PollAt(340)).Asleep);
         Assert.Null(await rig.PollAt(350));
-        Assert.Equal(((int?)null, false, true, false), Shape(await rig.PollAt(360)));
+        // #943 test build 7: this poll used to send nothing (no level, waiting for typing); the replugged receiver now gets
+        // the start-up question, and its answer shows the asleep state is gone.
+        Assert.Equal(((int?)80, true, false, false), Shape(await rig.PollAt(360)));
+        Assert.Contains("  asked once at start (no level yet) -> 80%", rig.P.Diagnostics);
         rig.T.Complete();
     }
 
@@ -927,16 +938,19 @@ public sealed class LofreeHyzenSleepCheckTests
     public async Task TurningTheLofreeTypeOffWhileTheKeyboardIsAsleepClearsTheAsleepState()
     {
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 83); Idle(s);
+        StartNotSent(s); Ask(s, 83); Idle(s);
         Check(s, 0);                // 340 s: asleep
-        Idle(s);                    // turned off and on again: waiting for typing, no level, not asleep
+        Ask(s, 80);                 // turned off and on again: a new session, asked once at start (#943 test build 7)
         using var rig = new Rig(s);
         await rig.ReadAt1(83);
         rig.At(100); rig.Type(); await rig.PollAsync();
         Assert.True((await rig.PollAt(340)).Asleep);
         rig.C.SetProviderEnabled("lofree", false);
         rig.C.SetProviderEnabled("lofree", true);
-        Assert.Equal(((int?)null, false, true, false), Shape(await rig.PollAt(360)));
+        // #943 test build 7: this poll used to send nothing (no level, waiting for typing); turning the type on again starts
+        // a new session with its start-up question, and its answer shows the asleep state is gone.
+        Assert.Equal(((int?)80, true, false, false), Shape(await rig.PollAt(360)));
+        Assert.Contains("  asked once at start (no level yet) -> 80%", rig.P.Diagnostics);
         rig.T.Complete();
     }
 }
