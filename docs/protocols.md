@@ -2150,15 +2150,27 @@ the icon, and in One Ring mode it can still be the lowest-charge device,
 [#943](https://github.com/HeyOkay/HaloBattery/issues/943)); it is not a new reading, so it never
 goes into the battery history or the day graph, and only an answer to a question counts as one
 ([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). Charging is unknown on every
-Hyzen record, since command `1A` carries only the level. Before the first typing after Halo starts
-there is no level. Halo listens for typing only while a Hyzen receiver is plugged in and the Lofree
-type is on: unplugging the receiver or turning the type off closes the listener and forgets the
+Hyzen record, since command `1A` carries only the level. With no level yet the dongle is asked once
+without typing (start-up question below). Halo listens for typing only while a Hyzen receiver is
+plugged in and the Lofree type is on: unplugging the receiver or turning the type off closes the listener and forgets the
 receiver's paths, its last typing and the last level, so plugging it back in or turning the type on
-again waits for new typing. With **Keep disconnected devices until restart** on, the tray keeps an
+again starts over with one start-up question, then waits for new typing. With **Keep disconnected devices until restart** on, the tray keeps an
 unplugged receiver's keyboard as a disconnected row: greyed with its last level, no percentage in the
 taskbar widget and never the One Ring device. It is never kept as paused (drawn live) or asleep
 ([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). The Flow Lite84 and the AULA V9 mice
 are not gated.
+
+**Asked once at start ([#943](https://github.com/HeyOkay/HaloBattery/issues/943), test build 7).** With
+nothing asked before the first key press, a fresh start showed an active row without a number until the
+user typed ("it took a good minute before the widget displayed the battery percentage",
+[comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8204746187)). Now, once per
+session (Halo started, the receiver plugged back in, the type turned on again), while the listener runs,
+there is no level yet and no key press is pending, the usual question goes out without waiting for
+typing: start, `AA`, end, and start, `1A`, end only if `AA` says online, no other frames. A level is
+shown live and held like one typing brought; `AA` asleep, or a start the receiver never acknowledges
+within the full 3 s after it was written, shows the greyed asleep row without a level until the next
+key press; no answer leaves the row as before (no number), with no retry and no 30 s wait for the next
+key press. Not while the keyboard is on its cable or the listener did not start.
 
 **Idle sleep check ([#943](https://github.com/HeyOkay/HaloBattery/issues/943)).** With no questions
 while idle the keyboard sleeps again, but the held level then stayed drawn as live while the keyboard
