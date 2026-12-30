@@ -18,12 +18,12 @@ public sealed record AjazzSnapshot((int Level, double When)? Last, bool Charging
 // [7] device types; RongyuanSlots). A keyboard paired to one gets its own row under
 // "ajazz:<pid>:keyboard" once seen online, read from replies the mouse read already fetched (no
 // extra request). A frame whose [1] is 1 is accepted only as a full 8-byte Rongyuan status frame
-// with an online mouse ([5] = 0, [7] mouse bit set, boolean flag bytes), so short `[5, 1, 0, L]`
-// frames, reconnect garbage and asleep cached levels are still refused. A frame whose [2] holds
-// that online keyboard's level, with both device types connected ([7] = 3), no longer hides the
-// mouse level at [3]. The keyboard row's level, path and name all come from the one FFFF:0002
-// collection asked (never another same-id receiver's); its kept (greyed) level is dropped when
-// that receiver leaves an enumeration that worked (RongyuanSlotMemory).
+// with boolean flag bytes and the matching slot online (link = 0, type bit set in [7]), so short
+// `[5, 1, 0, L]` frames, reconnect garbage and asleep cached 05 01 levels are still refused. A
+// frame whose [2] holds that online keyboard's level, with both device types connected ([7] = 3),
+// no longer hides the mouse level at [3]. The keyboard row's level, path and name all come from
+// the one FFFF:0002 collection asked (never another same-id receiver's); its kept (greyed) level
+// is dropped when that receiver leaves an enumeration that worked (RongyuanSlotMemory).
 public sealed class AjazzProvider : IDeviceProvider
 {
     public const ushort VendorId = 0x249a, ProductId = 0x5c2f, WiredVendorId = 0x248a, WiredProductId = 0x5d2e, AltVendorId = 0x3151;
@@ -77,18 +77,19 @@ public sealed class AjazzProvider : IDeviceProvider
     }
     public static int? ParseSeriesReply(ReadOnlySpan<byte> frame, int reportId = 5) =>
         reportId == 5 && frame.Length >= 4 && frame[0] == 5 && (frame[1] == 0 || ReadyRongyuanMouse(frame)) && (frame[2] == 0 || KeyboardBesideMouse(frame)) && frame[3] is >= 1 and <= 100 ? frame[3] : null;
-    /// <summary>[1] is the Rongyuan receiver's reply-ready flag (0 or 1, canRead), not junk, when
-    /// the full 8-byte status frame reports an online mouse with valid flag bytes. Observed on an
-    /// AJAZZ AJ179 PRO on the shared 8K receiver (3151:402D, firmware 0300, product "AJAZZ 2.4G 8K",
-    /// no vendor app running): `05 01 00 26 01 00 01 02 ...` while awake (38%) and
-    /// `05 01 00 2e 01 01 01 02 ...` while asleep (link 1, refused). Requiring link 0, the mouse
-    /// type bit and boolean flag bytes still refuses short `[5, 1, 0, L]` frames, reconnect garbage
-    /// (`05 ad ...`) and asleep cached 05 01 levels. Protocol: qu1ncky/BatteryTray
+    /// <summary>A full 8-byte Rongyuan status frame whose [1] is the reply-ready flag (canRead = 1)
+    /// and whose link/send flag bytes ([4], [5], [6]) are boolean (0 or 1). Observed on an AJAZZ
+    /// AJ179 PRO on the shared 8K receiver (3151:402D, firmware 0300, product "AJAZZ 2.4G 8K", no
+    /// vendor app running): `05 01 00 26 01 00 01 02 ...` while awake (38%) and
+    /// `05 01 00 2e 01 01 01 02 ...` while asleep (link 1, refused). Protocol: qu1ncky/BatteryTray
     /// src/providers/rongyuan.rs @0d0cb99 (MIT; facts only) and OpenMouse-Project/mouse-protocol
     /// docs/angry-miao-infinity-100.md and captures/ajazz-aj159-apex.json @fbb6b751 (AGPL-3.0;
     /// facts only).</summary>
     private static bool IsReadyRongyuanStatus(ReadOnlySpan<byte> frame) =>
         frame.Length >= 8 && frame[1] == 1 && frame[4] <= 1 && frame[5] <= 1 && frame[6] <= 1;
+    /// <summary>Accepts a canRead = 1 status frame for the mouse slot only when the mouse is online
+    /// ([5] = 0, mouse type bit set in [7]), so short `[5, 1, 0, L]` frames, reconnect garbage
+    /// (`05 ad ...`) and asleep cached 05 01 levels are still refused.</summary>
     private static bool ReadyRongyuanMouse(ReadOnlySpan<byte> frame) =>
         IsReadyRongyuanStatus(frame) && RongyuanSlots.OnlineLevel(frame, RongyuanSlots.Mouse) is not null;
     /// <summary>[2] is the keyboard slot's level, not junk, when that keyboard is online and the

@@ -247,6 +247,7 @@ public sealed class RongyuanSlotTests
     [InlineData(new byte[] { 5, 2, 80, 0, 0, 1, 1, 1 }, null)]
     [InlineData(new byte[] { 5, 0xad, 80, 0, 0, 1, 1, 1 }, null)]
     [InlineData(new byte[] { 5, 1, 80, 0xff, 0, 1, 1, 1 }, null)]
+    [InlineData(new byte[] { 5, 1, 80, 70, 0, 1, 1, 1 }, null)]
     [InlineData(new byte[] { 5, 1, 80, 101, 0, 1, 1, 3 }, null)]
     [InlineData(new byte[] { 5, 1, 80, 0, 0, 2, 1, 1 }, null)]
     [InlineData(new byte[] { 5, 1, 80, 0, 0, 1, 2, 1 }, null)]
