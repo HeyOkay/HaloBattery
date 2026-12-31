@@ -296,7 +296,8 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Pulsar Xlite V4 (1K receiver)](protocols.md#pulsar-x2-v3-feinmann-and-zywoo) | 1K receiver | Reported | Verified |  |
 | [Rapoo VT0 / VT0 Max / VT1 / VT1 Max / VT2 / VT2 Max](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Rapoo VT0 Air Max / VT0 Max Master](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
-| [Rapoo VT1 Pro / VT1 Pro Max / VT3 Pro / VT3 Pro Max / VT9 Air](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver; USB cable | Reported | Unverified | Older status report. |
+| [Rapoo VT1 Pro](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver | Reported | Partial | Level and charging shown; the level wasn't compared with Rapoo's software. |
+| [Rapoo VT1 Pro Max / VT3 Pro / VT3 Pro Max / VT9 Air](protocols.md#rapoo-vt-mice-from-rapoo-hub-manifests) | 2.4 GHz receiver; USB cable | Reported | Unverified | Older status report. |
 | [Rapoo VT1S V2 / VT1S Max V2](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Rapoo VT2 V2 / VT2 Max V2 / VT2 Air Max V2 / VT2 Max Master V2](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |
 | [Rapoo VT2K Max](protocols.md#rapoo-vt-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified |  |

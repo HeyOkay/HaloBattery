@@ -6281,7 +6281,13 @@ every `ff00:0002` path in each poll when that length is unknown. Before, it kept
 full poll also opened `ff00:000e` and `ff0b:0104`. WinLand (Starry-AXQG/WinLandPlugins-Dev
 `peripheral-battery/Sources/Devices/RapooDeviceSource.cs` at `7404e75a`, no licence, names only)
 also names `4430` as the VT1 Pro's cable; with no capture or HID layout for it, it is not read.
-**Untested in Halo.**
+
+**Confirmed on hardware** with test build 1 (`b968c3c7`), by the owner
+([comment](https://github.com/HeyOkay/HaloBattery/issues/970#issuecomment-8250835899)): the
+VT1 Pro shows up on its receiver, their screenshot of the Settings device page shows
+"Rapoo VT1 Pro" at 53 %, and they report that charging shows too. Not tested: the level
+compared with Rapoo's own software, and the cable `4430`. No Diagnostics file or raw report
+came with the confirmation.
 
 ### Xenta receivers Inphic IN10 MAX family Attack Shark X8 Pro V6 X6 and IO Nova SE
 
