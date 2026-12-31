@@ -15,6 +15,46 @@ public sealed class DareuTests
         var r = CompxReply(level, charge); Assert.Equal(CompxRequest(), DareuProvider.MakeRequest()); if (level <= 100) Assert.Equal(((int)level, charge != 0), DareuProvider.ParsePower(r)); else Assert.Null(DareuProvider.ParsePower(r));
         Assert.Null(DareuProvider.ParsePower(r[..16])); Assert.Null(DareuProvider.ParsePower(CompxReply(header: 8))); Assert.Null(DareuProvider.ParsePower(CompxReply(status: 1))); r[16] ^= 1; Assert.Null(DareuProvider.ParsePower(r));
     }
+    [Theory]
+    [InlineData(0, 0)] [InlineData(9, 90)] [InlineData(10, 100)] [InlineData(11, -1)] [InlineData(90, -1)]
+    public void TenthsScaleReadsZeroToTenAsPercentAndRefusesAnythingAbove(byte raw, int percent)
+    {
+        var parsed = DareuProvider.ParsePower(CompxReply(raw), 10);
+        if (percent < 0) Assert.Null(parsed); else Assert.Equal((percent, false), parsed);
+        Assert.Equal((90, false), DareuProvider.ParsePower(CompxReply(90)));
+    }
+    [Fact]
+    public async Task KlimBlazeReceiverReadsTheLevelInTenthsFromTheReportersCollections()
+    {
+        // #899: the owner's 2.1.0 Diagnostics list 260d:1026 with ff01:0000, ff04:0002 and ff02:0002 among
+        // its collections; their 1.17 patch read a raw 9 as 90 %.
+        var c = Dareu(pid: 0x1026); var r = Dareu("r", 0x1026, reply: true); var other = Dareu("f", 0x1026) with { UsagePage = 0xff04 };
+        var s = new List<HidReplayStep> { Enum(0x260d, r, other, c) }; DareuQuery(s, c, r, CompxReply(9, 1));
+        var t = new KeyboardTransactionsTransport(s); var p = new DareuProvider(t, t.Clock, t.Caps);
+        var row = Assert.Single(await p.PollAsync());
+        Assert.Equal(("dareu:260d1026", "KLIM Blaze (2.4 GHz)", 90, true, true), (row.Key, row.Name, row.Level, row.Charging, row.Online));
+        Assert.Contains("  level byte read x10 (0..10)", p.Diagnostics); t.Complete();
+    }
+    // #899: the owner's own replies from the test build: 90 % in its Diagnostics, 40 % from a direct HID read.
+    [Theory]
+    [InlineData("090400000002090000000000000000003D", 90)]
+    [InlineData("0904000000020400000000000000000042", 40)]
+    public void KlimBlazeOwnersRawRepliesReadInTensOfPercent(string hex, int level)
+    {
+        var reply = Convert.FromHexString(hex);
+        Assert.Equal((level, false), DareuProvider.ParsePower(reply, DareuProvider.LevelScale[0x1026]));
+        Assert.Equal((level / 10, false), DareuProvider.ParsePower(reply));
+    }
+    [Fact]
+    public async Task KlimBlazeRawLevelAboveTenIsNoReadingWhileTheA950StillReadsPercent()
+    {
+        var c = Dareu(pid: 0x1026); var r = Dareu("r", 0x1026, reply: true);
+        var s = new List<HidReplayStep> { Enum(0x260d, c, r), Open(r, "r"), Open(c, "c"), Read(17, 30, id: "r"), Send(CompxRequest(), "c"), Read(17, 250, CompxReply(50), "r"), Read(17, 250, id: "r"), Close("r"), Close("c") };
+        var a = Dareu(); var ar = Dareu("r", reply: true); s.Add(Enum(0x260d, a, ar)); DareuQuery(s, a, ar, CompxReply(9));
+        var t = new KeyboardTransactionsTransport(s); var p = new DareuProvider(t, t.Clock, t.Caps);
+        Assert.Empty(await p.PollAsync()); Assert.Contains(p.Diagnostics, line => line.StartsWith("  reply 1: 0904", StringComparison.Ordinal));
+        var row = Assert.Single(await p.PollAsync()); Assert.Equal(("dareu:260d1074", 9), (row.Key, row.Level)); t.Complete();
+    }
     [Fact]
     public async Task SplitTransactionOpensReplyFirstDrainsThenFeaturesAndClosesReplyFirst()
     {

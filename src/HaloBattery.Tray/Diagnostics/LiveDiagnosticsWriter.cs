@@ -65,7 +65,7 @@ public sealed class LiveDiagnosticsWriter : IDisposable
         Platform = c.Platform, DataFolder = c.DataFolder, Portable = c.Portable, Results = results,
         Settings = settings, DisabledProviders = disabled, HistoryLines = history, LightTaskbar = c.LightTaskbar, WindowsAccent = c.WindowsAccent,
         FullScreenAppRunning = c.FullScreenAppRunning, HeldNotifications = c.HeldNotifications, StatusPath = c.StatusPath,
-        WindowEvents = c.WindowEvents, ThemeReport = theme, Providers = providers,
+        WindowEvents = c.WindowEvents, ThemeReport = theme, Providers = providers, WidgetLines = c.WidgetLines.ToArray(),
         Bluetooth = c.Bluetooth is { } bluetooth ? new(bluetooth.Name, Array.AsReadOnly(bluetooth.Lines.ToArray())) : null,
         HidAvailable = available, HidBackendError = backendError, HidEnumerationError = enumerationError,
         HidInventory = inventory, RecentLogLines = log

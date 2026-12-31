@@ -183,6 +183,57 @@ public sealed class LiveDiagnosticsRegressionTests
         Assert.DoesNotContain(Directory.GetFiles(files.Root), path => path.EndsWith(".tmp", StringComparison.Ordinal));
     }
 
+    // #962: the frozen copy keeps the taskbar widget's lines, as they were when the report was asked for.
+    [Fact]
+    public async Task FrozenCopyKeepsTheTaskbarWidgetLines()
+    {
+        using var files = new Files();
+        using var writer = new LiveDiagnosticsWriter(files.Report, files.Log, new Hid());
+        var lines = new List<string> { "status: shown", "taskbar: classic taskbar" };
+        Task work = writer.RequestAsync(new()
+        {
+            Version = ApplicationVersion.Current, Settings = new JsonObject { ["display_mode"] = "widget" }, WidgetLines = lines
+        }, open: false);
+        lines[0] = "mutated";
+        await work.WaitAsync(TimeSpan.FromSeconds(3));
+        string text = await File.ReadAllTextAsync(files.Report);
+        Assert.Contains("\n=== Taskbar widget ===\nstatus: shown\ntaskbar: classic taskbar\n\n=== Protocol details ===", text);
+        Assert.DoesNotContain("mutated", text);
+    }
+
+    // #962 review: the widget section's capture age is worked out once, when the report is asked for. A newer
+    // section the widget publishes while the file is still being written changes neither the lines nor the age.
+    [Fact]
+    public async Task FrozenCopyKeepsTheTaskbarWidgetCaptureAge()
+    {
+        using var files = new Files();
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hid = new Hid(); var inventory = hid.Inventory;
+        hid.Inventory = () => { entered.TrySetResult(); if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException(); return inventory(); };
+        using var writer = new LiveDiagnosticsWriter(files.Report, files.Log, hid);
+        var cache = new HaloBattery.Host.Surfaces.WidgetReportCache<int>();
+        Assert.True(cache.Due(1, false, 10_000));
+        cache.Publish(1, ["status: shown", "taskbar: classic taskbar"], false, 10_000);
+        Task work = writer.RequestAsync(new()
+        {
+            Version = ApplicationVersion.Current, Settings = new JsonObject { ["display_mode"] = "widget" }, WidgetLines = cache.Lines(13_000)
+        }, open: false);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.True(cache.Due(2, false, 20_000));
+            cache.Publish(2, ["status: hidden: a full-screen app is in front"], false, 20_000);
+            Assert.Equal("captured 5 s ago, widget thread last checked 5 s ago", cache.Lines(25_000)[1]);
+        }
+        finally { release.Set(); }
+        await work.WaitAsync(TimeSpan.FromSeconds(3));
+        string text = await File.ReadAllTextAsync(files.Report);
+        Assert.Contains("\n=== Taskbar widget ===\nstatus: shown\ncaptured 3 s ago, widget thread last checked 3 s ago\ntaskbar: classic taskbar\n\n=== Protocol details ===", text);
+        Assert.DoesNotContain("full-screen app is in front", text);
+        Assert.DoesNotContain("5 s ago", text);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

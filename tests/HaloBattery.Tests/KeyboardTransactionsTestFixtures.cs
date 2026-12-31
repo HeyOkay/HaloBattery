@@ -35,6 +35,8 @@ internal sealed class KeyboardTransactionsTransport(IEnumerable<HidReplayStep> s
     public KeyboardTransactionsCaps Caps { get; } = new();
     public bool AdvanceReadTime { get; set; } = true;
     public Action? AfterOpen { get; set; }
+    // Runs after each accepted write with the bytes written (e.g. to advance the clock for a slow write).
+    public Action<byte[]>? AfterWrite { get; set; }
     public Action? AfterRead { get; set; }
     public Action? AfterClose { get; set; }
     public Action<ushort>? AfterEnumerate { get; set; }
@@ -46,7 +48,7 @@ internal sealed class KeyboardTransactionsTransport(IEnumerable<HidReplayStep> s
     private sealed class Device(IHidDevice inner, KeyboardTransactionsTransport owner) : IHidDevice
     {
         private bool disposed;
-        public int Write(ReadOnlySpan<byte> report) { byte[] copy = report.ToArray(); return owner.Checked(() => inner.Write(copy)); }
+        public int Write(ReadOnlySpan<byte> report) { byte[] copy = report.ToArray(); int n = owner.Checked(() => inner.Write(copy)); owner.AfterWrite?.Invoke(copy); return n; }
         public int SendFeatureReport(ReadOnlySpan<byte> report) { byte[] copy = report.ToArray(); return owner.Checked(() => inner.SendFeatureReport(copy)); }
         public byte[] Read(int length, int timeoutMilliseconds)
         { var r = owner.Checked(() => inner.Read(length, timeoutMilliseconds)); if (owner.AdvanceReadTime) owner.Clock.Milliseconds += timeoutMilliseconds; owner.AfterRead?.Invoke(); return r; }
