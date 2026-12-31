@@ -375,7 +375,8 @@ public sealed partial class TrayApplication : IDisposable
             foreach (var provider in ProviderRegistry.Create(new()
             {
                 BluetoothEnabled = true,
-                PlayStationFullMode = Flag("playstation_full_mode")
+                PlayStationFullMode = Flag("playstation_full_mode"),
+                DataDirectory = options.Demo ? null : paths.DataDirectory
             }))
             {
                 if (provider is PlayStationProvider playStation) playStationProvider = playStation;

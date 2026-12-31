@@ -12,6 +12,10 @@ public sealed record ProviderRegistryOptions
     public bool BluetoothEnabled { get; init; } = true;
     public bool PlayStationFullMode { get; init; }
     public IReadOnlySet<string> DisabledProviders { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    /// <summary>Halo's data folder (ProfileResolver's, so portable mode and profiles apply). Readers that keep a
+    /// small state file across restarts (the Perixx PERIBOARD's last level, #866) write it there; null keeps that
+    /// state in memory only. Construction never touches it.</summary>
+    public string? DataDirectory { get; init; }
 }
 
 /// <summary>Explicit admitted providers, in the relative order of providers/__init__.py.
@@ -21,7 +25,7 @@ public sealed record ProviderRegistryOptions
 public static class ProviderRegistry
 {
     public static IReadOnlyList<string> AdmittedNames { get; } = Array.AsReadOnly(new[]
-        { "aula", "aula_f108", "crociris", "xiberia", "scyrox", "semico", "zebronics", "evga", "niceboy", "piao", "airpods", "fastpair", "huawei_buds", "pressplay", "lenovo_m410", "ninjutso_sprime", "ninjutso_sprime", "moondrop", "msi", "machenike", "arbiter", "areson", "alienware", "alienware_aw920h", "akg", "endorfy", "evision", "compx", "aula_a7pro", "hecate", "pslink", "barracuda", "barracuda_x", "barracuda_x", "audeze", "razer", "wlmouse", "wraith", "mchose", "mchose_k99", "mchose_v9", "mchose_v9pro2", "vgn", "maono", "roccat", "roccat", "bluetooth", "xinput", "flydigi", "logitech", "logitech_g435_rtk", "logitech_g325", "logitech_centurion", "logitech_g321", "steelseries", "steelseries_elite", "jbl", "jbl", "jbl", "keychron",
+        { "aula", "aula_f108", "crociris", "xiberia", "scyrox", "semico", "zebronics", "evga", "niceboy", "piao", "airpods", "fastpair", "huawei_buds", "pressplay", "lenovo_m410", "perixx", "ninjutso_sprime", "ninjutso_sprime", "moondrop", "msi", "machenike", "arbiter", "areson", "alienware", "alienware_aw920h", "akg", "endorfy", "evision", "compx", "aula_a7pro", "hecate", "pslink", "barracuda", "barracuda_x", "barracuda_x", "audeze", "razer", "wlmouse", "wraith", "mchose", "mchose_k99", "mchose_v9", "mchose_v9pro2", "vgn", "maono", "roccat", "roccat", "bluetooth", "xinput", "flydigi", "logitech", "logitech_g435_rtk", "logitech_g325", "logitech_centurion", "logitech_g321", "steelseries", "steelseries_elite", "jbl", "jbl", "jbl", "keychron",
           "nuphy", "darkrim", "atk_extra",
           "pulsar", "dareu", "hyperx", "hyperx_alpha2", "hyperx_cloud3", "hyperx_cloud_core", "hyperx_cloud3s", "playstation", "8bitdo", "nintendo", "shield", "asus", "glorious", "glorious", "gs3075t", "gs3104t", "lamzu_sw", "akko_s9", "gwolves", "lofree", "astro", "corsair", "kraken_v4", "cherry", "coolermaster", "royal_kludge", "zowie", "dji", "darmoshark", "darmoshark_telink", "lamzu", "lamzu", "lamzu", "io_aurora", "vaxee", "am_infinity", "blackshark_mtk", "nzxt", "steam", "inphic", "attackshark_r5", "irocks", "turtlebeach", "urx", "waizowl", "skullcandy", "rapoo", "ajazz", "sony_inzone", "sony_inzone", "sony_h9ii", "atk_nearlink", "fantech", "fantech", "finalmouse", "fractal", "atk_keyboard", "attackshark_x66", "attackshark_r11", "hyperx_alpha_wireless", "jabra", "hyperx_cloud_flight", "hyperx_ngenuity", "hyperx_ngenuity", "hyperx_haste", "monsgeek", "royuan", "royuan", "eweadn", "eweadn", "eweadn_ydx", "mchose_kb", "endgame_we", "endgame_4k", "plantronics", "phone_link", "blackshark_v3x", "ninjutso_sora_v3", "redsquare", "delux_m800", "powercolor_am10", "atk_n9", "atk_n9", "atk_n9", "sonix_kb", "ichip", "8bitdo", "dareu", "pmo", "aula", "mchose_kb", "vaxee", "mchose_v9", "mchose_kb", "thunderobot", "sinowealth", "fnatic", "motospeed", "roccat", "hyperx_cloud_flight", "hyperx_alpha_wireless", "eweadn_x87", "epos", "hid_battery" });
 
@@ -60,6 +64,8 @@ public static class ProviderRegistry
         Admit(new HuaweiBudsProvider(connectedBluetooth, monotonicSeconds: monotonic));
         Admit(new GenericHidProtocolProvider("pressplay", sharedHid, clock));
         Admit(new GenericHidProtocolProvider("lenovo_m410", sharedHid, clock));
+        // #866: listens for the PERIBOARD-835 II's own level reports on its receiver; sends nothing.
+        Admit(new PerixxProvider(sharedHid, clock, options.DataDirectory));
         Admit(new GenericHidProtocolProvider("ninjutso_sprime", sharedHid, clock));
         Admit(new GenericHidProtocolProvider("ninjutso_ten", sharedHid, clock));
         Admit(new MoondropProvider(sharedHid, clock));

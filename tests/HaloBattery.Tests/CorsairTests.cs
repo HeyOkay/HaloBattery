@@ -28,8 +28,8 @@ public sealed partial class CorsairTests
     {
         var hid = Substitute.For<IHidTransport>(); var bluetooth = Substitute.For<IBluetoothSnapshotSource>(); var controllers = Substitute.For<IControllerSnapshotSource>();
         var providers = ProviderRegistry.Create(hid: hid, bluetooth: bluetooth, controllers: controllers, phones: () => throw new InvalidOperationException("must remain lazy"));
-        // 167: #953 (EPOS GSA 70 reader) and #939 (ROCCAT Kone XP Air reader) each added one to 165.
-        Assert.Equal(167, providers.Count); Assert.Single(providers.OfType<CorsairProvider>());
+        // 168: #953 (EPOS GSA 70 reader) and #939 (ROCCAT Kone XP Air reader) each added one to 165, #866 (Perixx) one more.
+        Assert.Equal(168, providers.Count); Assert.Single(providers.OfType<CorsairProvider>());
         Assert.Single(providers, provider => provider.Name == "corsair");
         var names = providers.Select(provider => provider.Name).ToArray(); int position = Array.IndexOf(names, "corsair");
         Assert.Equal("astro", names[position - 1]); Assert.Equal("kraken_v4", names[position + 1]);
