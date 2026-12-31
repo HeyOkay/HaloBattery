@@ -499,7 +499,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [NuPhy Halo96 V2](protocols.md#nuphy) | 2.4 GHz receiver | Reported | Unverified | Requires compatible custom QMK firmware. |
 | [NuPhy WH80](protocols.md#nuphy) | USB | Reported | Unverified |  |
 | [NUT65](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
-| [Perixx PERIBOARD-835 II](protocols.md#perixx-periboard-835-ii) | 2.4 GHz receiver; USB cable | USB-inferred | Partial | Level confirmed; charging only while on its USB cable, unconfirmed. |
+| [Perixx PERIBOARD-835 II](protocols.md#perixx-periboard-835-ii) | 2.4 GHz receiver; USB cable | USB-inferred | Verified | Level matched Windows over Bluetooth; charging shows only while on its USB cable from the PC, not on a wall charger. |
 | [PMO 80](protocols.md#pmo-hub-keyboards-pmo-wave-75-aurora-80-pmo-p75-pmo-80) | 2.4 GHz receiver or USB | Not reported | Unverified |  |
 | [PMO Aurora 80](protocols.md#pmo-hub-keyboards-pmo-wave-75-aurora-80-pmo-p75-pmo-80) | 2.4 GHz receiver or USB | Not reported | Unverified |  |
 | [PMO P75](protocols.md#pmo-hub-keyboards-pmo-wave-75-aurora-80-pmo-p75-pmo-80) | 2.4 GHz receiver or USB | Not reported | Unverified |  |

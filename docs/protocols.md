@@ -6691,8 +6691,19 @@ cable, `0A 89 93` on interface 2 was answered 20 times out of 20 with `09 89 00 
 (report id 0 omitted; byte 6 `3f` = 63 %, the receiver's level; byte 5 was `c0` every time); when
 the cable is unplugged the receiver sends `07 3f` four times, as at power-on. Charging from a wall
 charger showed no flag at all: the level rose by single reports (`07 41` to `07 44`, about every
-2 min 15 s) while the keyboard kept working through the receiver. **Unverified** in Halo: the held
-level after a restart, the cable charging and the cable level haven't been tested on hardware yet.
+2 min 15 s) while the keyboard kept working through the receiver.
+
+**Confirmed on hardware** with test build 5 (`34128ccb`), by the owner
+([comment](https://github.com/HeyOkay/HaloBattery/issues/866#issuecomment-8225335864)): after
+quitting and restarting Halo, with the keyboard on and the receiver plugged in, the icon came back
+at the last level; with the keyboard on its cable from the PC the icon showed charging at once,
+with a level close to the one before, and charging cleared at once when the cable was unplugged.
+Their Diagnostics, taken on the cable, show the exchange:
+`[perixx] cable 04F2:2218 interface 2 FF05:0001: sent 00 0a 89 93 (65 bytes) -> 65; reply 09 89 00 00 4b b4 4b 00 -> 75%`
+(byte 5 was `b4` here and `c0` in the 63 % capture; it is still not read). With test build 4 the
+level from the receiver matched what Windows showed over Bluetooth (63 %) and followed a 1 % drop.
+Not tested: the level near or at 100 %, a charging 100 % shown as full, and the cable level
+compared with Perixx Console. Charging from a wall charger is not shown, by design.
 
 ## Ported BatteryHub 2.4 GHz OEM headsets
 
