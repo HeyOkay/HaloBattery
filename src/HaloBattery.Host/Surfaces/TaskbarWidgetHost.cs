@@ -110,6 +110,9 @@ internal sealed class TaskbarWidgetHost : IDisposable
 
     internal bool IsAnchor(int x, int y) => !disposed && strip.IsAnchor(x, y);
 
+    // #962: the strip thread's cached Diagnostics lines; safe from any thread.
+    internal IReadOnlyList<string> Report => disposed ? [] : strip.Report;
+
     // Only the isolated QA pipe needs a round trip. Replay any resulting
     // command on the caller before returning its diagnostic snapshot.
     internal void Preview(int? slot, bool? theme, string? action)

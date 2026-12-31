@@ -232,6 +232,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Keychron Nape Pro (Link-KM)](protocols.md#keychron-ultra-link-8k-keychron-m5) | 2.4 GHz receiver | Reported | Partial | M6 confirmed on Nape Pro receiver. |
 | [Keychron TurboLink 8K / Keychron Receiver / CANDYSIGN Link](protocols.md#keychron-additions) | 8K receiver | Reported | Unverified |  |
 | [Keychron Ultra-Link 8K / M5 (other models)](protocols.md#keychron-ultra-link-8k-keychron-m5) | 8K receiver; USB cable for M5 | Reported | Likely |  |
+| [KLIM Blaze](protocols.md#klim-blaze) | 2.4 GHz receiver | Reported | Verified | Its receiver reports the level in steps of 10 %. |
 | [Kysona M600](protocols.md#compx-mice-from-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified | Receiver and cable have separate icons. |
 | [Kysona Uranus](protocols.md#ajazz-aj159-pro) | 2.4 GHz receiver | Not reported | Verified | Level only. |
 | [LAMZU Atlantis Mini / Atlantis OG Champion / Inca / Mini / Orcus / Paro / Tachi Lite / Thorn / Thorn V2](protocols.md#lamzu-aurora-mice-and-shared-receivers-batterytray) | 2.4 GHz receiver; USB cable | Reported | Unverified | Receiver and cable have separate icons. |
@@ -452,8 +453,8 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Corsair K70 Pro Mini Wireless](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
 | [Corsair MAKR 75](protocols.md#corsair-bragi-receivers-cables-and-paired-devices) | USB cable | Reported | Unverified |  |
 | [Corsair VANGUARD 96 Wireless](protocols.md#corsair-slipstream-v2-receiver-1b1c2b1b) | Slipstream v2 receiver or USB | Reported | Verified | Level confirmed on the receiver and the cable, charging on the cable; iCUE shows no percentage to compare. |
-| [DAREU A84](protocols.md#dareu-ek75-pro-and-a84) | Wired or 2.4 GHz | Not reported | Unverified |  |
-| [DAREU EK75 Pro](protocols.md#dareu-ek75-pro-and-a84) | 2.4 GHz receiver or USB | Reported | Unverified |  |
+| [DAREU A84](protocols.md#dareu-ek75-pro-husky-nomadic-and-a84) | Wired or 2.4 GHz | Not reported | Unverified |  |
+| [DAREU EK75 Pro](protocols.md#dareu-ek75-pro-husky-nomadic-and-a84) | 2.4 GHz receiver or USB | Reported | Unverified |  |
 | [ENDORFY Celeris 1800](protocols.md#endorfy-celeris-1800) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Epomaker G84 HE](protocols.md#royuan-24-ghz-keyboards-31514011) | 2.4 GHz receiver | USB-inferred | Partial | Sleeping or charging can distort cached level; USB level withheld. |
 | [EPOMAKER Galaxy100](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
@@ -464,6 +465,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [EWEADN X87 (2.4G Dongle)](protocols.md#eweadn-x87) | 2.4 GHz receiver | Reported | Partial | Level confirmed; charging unconfirmed. USB cable is not queried. |
 | [GANSS GS3075T](protocols.md#ganss-gs3075t) | 2.4 GHz receiver | Reported | Verified |  |
 | [GANSS GS3104T-PRO](protocols.md#ganss-gs3104t-pro) | 2.4 GHz receiver | Reported | Partial | Level confirmed; charging unconfirmed. |
+| [Husky Nomadic](protocols.md#dareu-ek75-pro-husky-nomadic-and-a84) | 2.4 GHz receiver | Reported | Partial | Level and charging seen on hardware with an earlier test reader; no vendor software shows a level to compare. The current reader still needs a retest. |
 | [I-CHIP receiver keyboards (Yunzii B87, MageGee Light87)](protocols.md#i-chip-keyboard-receiver) | 2.4 GHz receiver | Not reported | Unverified | The receiver repeats the level from the last reconnect. |
 | [iLovBee B75 (shared receiver)](protocols.md#vgn-and-ilovbee-keyboard-receivers) | 2.4 GHz receiver | Reported | Unverified | Shown under a generic name; other brands use the same receiver. |
 | [IO Custom 68](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
@@ -476,7 +478,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Linky87](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Lofree Flow Lite84](protocols.md#lofree-flow-lite84) | 2.4 GHz receiver | Reported | Verified |  |
 | [Lofree Flow2](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
-| [Lofree Hyzen](protocols.md#lofree-hyzen) | 2.4 GHz receiver | Not reported | Unverified | Asked only while you type on it, so it can still sleep; the last level stays shown in between. |
+| [Lofree Hyzen](protocols.md#lofree-hyzen) | 2.4 GHz receiver | Not reported | Unverified | Asked once when Halo starts, then only while you type on it, so it can still sleep; the last level stays shown in between and turns grey once the keyboard is asleep. |
 | [Logitech MK710 / M710 keyboard](protocols.md#logitech-more-hid-20-devices-and-g-series-headsets) | Unifying receiver | Reported | Verified | Coarse battery levels. |
 | [M1 V5 VIA](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [MAD60](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
@@ -513,6 +515,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [Reccazr R66](protocols.md#reccazr-r66) | 2.4 GHz receiver | Reported | Partial | Level confirmed; charging unconfirmed. Shown as "Wireless Gaming Keyboard", the name its receiver reports. One active ATK or VGN keyboard is read at a time. |
 | [Red Square Alumix TKL](protocols.md#red-square-alumix-tkl-rsq-20055) | 2.4 GHz receiver | Not reported | Verified |  |
 | [Redragon Arlokks K742B](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
+| [Redragon Ucal Pro (K673 Pro)](protocols.md#redragon-ucal-pro-k673-pro) | 2.4 GHz receiver | Reported | Partial | Level matched at 100 %; charging seen only when full. |
 | [REKT Hiro 60](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Royal Kludge keyboards on the RK 2.4G Dongle](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
 | [Royal Kludge R75](protocols.md#sonix-keyboard-dongles) | 2.4 GHz receiver | Not reported | Unverified | Battery level only, in 2.4 GHz mode. |
@@ -612,7 +615,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [MCHOSE V9 Pro 2](protocols.md#mchose-v9-pro-2) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE V9 Turbo / V9 Turbo Headset](protocols.md#mchose-v9-turbo-headset-and-v9-turbo) | 2.4 GHz receiver | Reported | Unverified |  |
 | [MCHOSE X9](protocols.md#mchose-x9) | 2.4 GHz receiver | Reported | Verified | Cable mode retains last reported level; charging unconfirmed. |
-| [MOONDROP GM01 Pro](protocols.md#moondrop-gm01-pro) | 2.4 GHz receiver or USB | USB-inferred | Unverified | Cable charging inferred; last receiver level retained. |
+| [MOONDROP GM01 Pro](protocols.md#moondrop-gm01-pro) | 2.4 GHz receiver or USB | USB-inferred | Unverified | Cable charging inferred; battery percentage unavailable over USB. |
 | [ONIKUMA B2](protocols.md#bluetooth-only-headset-limits) | Bluetooth | Windows-dependent | Partial | Battery via Bluetooth only; USB and receiver are unsupported. |
 | [Plantronics Voyager 8200 UC](protocols.md#plantronics-voyager-8200-uc-bt600-adapter) | BT600 adapter | Reported | Verified |  |
 | [PULSE Elite](protocols.md#pulse-elite) | PlayStation Link adapter | Not reported | Verified |  |

@@ -76,6 +76,7 @@ internal sealed partial class NativeApplication : ITrayPresentation, IDisposable
     public bool BusyForUpdate => disposed || exiting || child.ProcessId.HasValue || Volatile.Read(ref pendingOpens) > 0
         || nativeDay is { IsVisible: true } || nativeMenu is { IsVisible: true };
     private int pendingOpens;
+    public IReadOnlyList<string> WidgetReport => widget?.Report ?? [];
     public void Dispatch(Action action) => dispatcher.TryPost(() =>
     {
         if (disposed) return;

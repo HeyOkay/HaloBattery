@@ -374,8 +374,12 @@ public sealed partial class PulsarProvider
     /// 17 bytes (or of unknown length), never a fallback collection: the hardware evidence is for that control
     /// alone (#859 review: 3554:F548, "2.4G Wireless Receiver", a generic name other variants may carry). 373B:1303
     /// (dongle-M) too: vigil-watt measured the battery channel only on MI_01 ff02:0002 with a 17-byte output, and its
-    /// interface 1 also lists ff03-ff06 vendor collections, which must never get the frame.</summary>
-    public static IReadOnlySet<(ushort Vid, ushort Pid)> Interface1ControlOnlyPids { get; } = new HashSet<(ushort, ushort)> { (0x3554, 0xf548), (0x373b, 0x1303) };
+    /// interface 1 also lists ff03-ff06 vendor collections, which must never get the frame.
+    /// 3554:FA09 (#937) too: the Compx keyboard receiver id is shared by the AULA F75 / LEOBOG Hi75C Pro variant
+    /// (17-byte control, read here) and by keyboards whose control takes 20-byte reports (MCHOSE G75 Pro, AULA
+    /// F99 Pro, Redragon K673 Pro; MchoseKbProvider). A K673 Pro dropped its link at every poll while the old fallback
+    /// still sent the 17-byte frame to its 20-byte control, so without a 17-byte (or unknown) control nothing is sent.</summary>
+    public static IReadOnlySet<(ushort Vid, ushort Pid)> Interface1ControlOnlyPids { get; } = new HashSet<(ushort, ushort)> { (0x3554, 0xf548), (0x373b, 0x1303), (0x3554, 0xfa09) };
     public static IReadOnlySet<(ushort Vid, ushort Pid)> ControlOnlyPids { get; } = new HashSet<(ushort, ushort)>
     {
         (0x33e4, 0x5618), (0x33e4, 0x5619), (0x33e4, 0x5219), (0x33e4, 0x5418), (0x33e4, 0x5419), (0x33e4, 0x4718),

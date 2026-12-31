@@ -25,6 +25,9 @@ public sealed class KeepDisconnectedRetainedRowTests
     private static readonly HidDeviceInfo Keys = Info(0x388d, 0x25, "k", page: 1, usage: 6, iface: 0, product: "HYZEN67@Lofree");
     private static readonly HidDeviceInfo Vendor = Info(0x388d, 0x25, "a", page: 0xff1c, usage: 0x92, iface: 1, product: "HYZEN67@Lofree");
     private static void Idle(List<HidReplayStep> s) { s.Add(Enum(0x388d, Keys, Vendor)); LofreeRemainingEnums(s); }
+    // #943 test build 7: the first idle poll now asks once at start without typing; these tests used to send nothing there.
+    // Here that question cannot be sent (the receiver does not open): nothing written, the same row, the key at 1 s still asks.
+    private static void StartNotSent(List<HidReplayStep> s) { s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor) with { Failure = new IOException("injected: the receiver could not be opened") }); LofreeRemainingEnums(s); }
     private static void Ask(List<HidReplayStep> s, byte level) { s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor)); Transaction(s, 0xaa, 7); Transaction(s, 0x1a, level); s.Add(Close()); LofreeRemainingEnums(s); }
     private static void Check(List<HidReplayStep> s, byte online) { s.Add(Enum(0x388d, Keys, Vendor)); s.Add(Open(Vendor)); Transaction(s, 0xaa, online); s.Add(Close()); LofreeRemainingEnums(s); }
     private static void Unplugged(List<HidReplayStep> s) { s.Add(Enum(0x388d)); LofreeRemainingEnums(s); }
@@ -109,7 +112,7 @@ public sealed class KeepDisconnectedRetainedRowTests
     public async Task APausedHyzenUnpluggedNextToAnOnlineMouseIsKeptGreyAndOneRingPicksTheMouse(bool keep)
     {
         var s = new List<HidReplayStep>();
-        Idle(s);                    // 0 s: before typing
+        StartNotSent(s);            // 0 s: before typing (the start-up question, not sent)
         Ask(s, 15);                 // 1 s: typed, read 15 %
         Idle(s);                    // 30 s: idle, held 15 % with Online=false, PollingPaused=true
         Unplugged(s);               // 40 s: the receiver is unplugged: the provider leaves the row out
@@ -151,7 +154,7 @@ public sealed class KeepDisconnectedRetainedRowTests
         // f77b5b67: the receiver says the idle keyboard is asleep (Online=false, Asleep=true, the last level). Once the
         // receiver is gone nothing answers any more: the kept row is disconnected, not "the receiver says it sleeps".
         var s = new List<HidReplayStep>();
-        Idle(s); Ask(s, 15);        // 0 s, 1 s: read 15 %
+        StartNotSent(s); Ask(s, 15); // 0 s (the start-up question, not sent), 1 s: read 15 %
         Check(s, 0);                // 302 s: 240 s after the key and past the hold: AA only, asleep
         Unplugged(s);               // 310 s
         using var rig = new Rig(s, keep: true);
@@ -175,7 +178,7 @@ public sealed class KeepDisconnectedRetainedRowTests
     {
         // A live charging 100 % becomes Full (with_power_state). A kept row is not on power any more.
         var s = new List<HidReplayStep>();
-        Idle(s); Idle(s);
+        StartNotSent(s); Idle(s);   // the Hyzen's start-up question at 0 s (not sent), nothing at 10 s
         using var rig = new Rig(s, keep: true);
         rig.Mouse.Rows = [new("mouse", "Mouse", 100, Charging: true, Kind: "mouse")];
         await rig.PollAt(0);

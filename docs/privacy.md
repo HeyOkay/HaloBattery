@@ -54,6 +54,15 @@ The taskbar widget checks the foreground window's size, whether it is maximized
 and whether it has a title bar, so it can step aside for full-screen apps and
 games. Nothing about that window is stored.
 
+To place itself, the taskbar widget reads the position and visibility of
+Explorer's taskbar windows: the taskbar, its notification area, and the Windows 11
+taskbar's content window or a classic taskbar's task button area. In widget display
+mode, Diagnostics have a Taskbar widget section with these positions and with the
+window class name and position of any visible window inside the taskbar that lies
+over the widget, which can be another program's taskbar window. Window titles and
+contents are not read. The section is kept in memory and written only into a
+Diagnostics report you create.
+
 With **Ring colour → Windows accent colour** the tray reads the Windows accent
 colour (Personalisation → Colours), only while that choice is selected and again
 when Windows announces a settings change. It is used to draw the ring and is

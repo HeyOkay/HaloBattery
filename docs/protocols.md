@@ -1217,14 +1217,112 @@ seeing a name that belonged to another product.
 
 `3554:FA09` is also the receiver of the AULA F75 and LEOBOG Hi75C Pro variants, which
 the Compx report-8 reader in [PulsarProvider.cs](../src/HaloBattery.Core/Providers/Vendors/PulsarProvider.cs) claims; that 17-byte collection
-belongs to those variants, not to every AULA keyboard. On the G75 Pro that reader gets
-no valid reply (its 17-byte frame does not fit the 20-byte output report), so one
-keyboard does not get two icons. This provider in turn only writes to an `FA09`
+belongs to those variants, not to every AULA keyboard. That reader asks `FA09` only on an
+interface-1 `ff02:0002` collection whose output report takes its 17-byte frame (or is of
+unknown length), and sends nothing to a 20-byte one, so one keyboard does not get two icons.
+Until the Redragon K673 Pro report below it still sent its frame to the 20-byte collection
+when no collection fitted, and got no reply. This provider in turn only writes to an `FA09`
 collection whose output report Windows reports as 20 bytes; the F75 / Hi75C Pro
 collection takes the 17-byte frame (and an unknown length is not written to), so those
 keyboards are never sent the MCHOSE command. A silent `FA09` receiver gets no icon at
 all from this provider; a keyboard that was read before keeps its greyed level while it
 sleeps.
+
+### Redragon Ucal Pro (K673 Pro)
+
+The Redragon Ucal Pro (K673 Pro) ships with the same Compx receiver, `3554:FA09`
+(`CX` / `2.4G Wireless Receiver`), with the same interface-1 `ff02:0002` collection and
+20-byte reports ([#937](https://github.com/HeyOkay/HaloBattery/issues/937)). In 2.1.1 the
+keyboard showed no level and its owner saw it disconnect at every 15 s poll. Two things
+reached it: the CompX mouse reader sent its 17-byte power frame to the 20-byte collection
+(its fallback when no collection fitted, logged as `no power reply`), and the MCHOSE
+keyboard reader above sent `13 4A 01`, which this keyboard does not answer. The mouse
+reader no longer writes to an `FA09` collection that can't take its frame (see the G75
+section above), so the receiver's other ids, such as the `3554:F5D5` Redragon M991 mouse
+receiver on the same PC, keep their exchange unchanged.
+
+The keyboard's read comes from
+[mmaatteusz/redragon-k673-pro-protocol at `5875b97c`](https://github.com/mmaatteusz/redragon-k673-pro-protocol/blob/5875b97c0433a70697eb6c0590544ff0682cfb44/docs/protocol.md)
+(no licence; facts only), measured by the keyboard's owner on this receiver id, and the same
+read in BatteryHub 3.0 ([ferloom/Wireless-Device-Battery-Monitor `src/drivers/aula.rs` at
+`3b206260`](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/3b20626045f4974e7de1388581b77dc81d7e533b/src/drivers/aula.rs),
+GPL-3.0, cited only), where the owner confirmed it on hardware. The read-only identity query
+is answered with the model bytes `03 00 00 00 00 BA` (bytes 5-10), and the keyboard pushes a
+battery notification after most, not all, of those queries:
+
+    -> 13 05 01 00 00 .. 00 19                       identity query
+    <- 13 05 01 00 0A 03 00 00 00 00 BA 00 00 10 .. F0  identity: K673 Pro
+    <- 13 0A 01 00 04 05 64 01 00 .. 00 8C            battery: 0x64 = 100 %, flags 01
+
+Every frame ends with an additive checksum of bytes 0-18. Byte 6 of the notification is the
+level (100, 99 and 98 % were captured), and bit `0x10` of byte 7 is cable power (flags `01`
+on battery, `11` / `10` with the cable in, from the owner's earlier cable tests). Other `0A`
+subtypes (`07`) are unrelated. Neither source has checked the level below 100 % with the cable
+in.
+
+Halo keeps the MCHOSE reader's `13 4A 01` first on a 20-byte `FA09` collection, so the G75 Pro
+and AULA keyboards keep their single exchange. Only when that gets no answer, and the receiver
+calls itself `2.4G Wireless Receiver`, does it send the identity query and listen for about half
+a second. A reply naming the K673 Pro marks that collection path; from then on it gets the
+identity query only (never `13 4A`), listened to for about 1.25 s. A battery notification counts
+only from a path identified this way; the shared id alone never names the keyboard.
+
+Every identity query reaches the keyboard and keeps it awake. Test build 1 asked at every 15 s
+poll, and its owner saw the keyboard never go to sleep on its own while Halo ran. So Halo sends
+the identity query (the first one after a silent `13 4A` too) only within 10 s of typing on that
+keyboard (or after a key pressed since the last query, so one key between two polls counts), and
+at most once every 5 minutes after a level (30 s after a query that brought none), so the
+keyboard can still sleep. Typing is seen the way the MCHOSE K99 and ATK readers see it: Windows
+Raw Input names the device a key came from (never the key), and Halo listens on the receiver's
+`0001:0006` keyboard collections (interfaces 0 and 1 on the owner's receiver) while a K673 Pro,
+or a receiver that may be one, is plugged in. A key seen between polls counts only while that
+listener keeps running on the same collections: if it fails to start, or the receiver's
+keyboard collections change, the pending key is dropped and the next query waits for a new one.
+Turning the keyboard type off in Halo closes the listener at once and forgets the keys and the
+held level; a verified K673 Pro and a collection held after an unanswered `13 4A` stay as they
+were, so turning the type on again sends no `13 4A`. Between queries the icon shows the last
+level: live for up to 5 minutes after the last notification, greyed after that or while the
+keyboard isn't used, like the other keyboards on this reader. The held level is drawn like a
+live one but is not a new reading, so it adds no history sample and triggers no notification. A
+K673 Pro that was never read shows no icon until its first notification.
+
+The `13 4A` question costs this keyboard its link too. Test build 2 still sent it at every poll
+to a collection not yet identified, and its owner saw the keyboard disconnect and reconnect every
+15 s from the moment Halo started until he typed and it was identified, and never after that
+([comment](https://github.com/HeyOkay/HaloBattery/issues/937#issuecomment-8121375753)).
+So a collection not yet identified gets `13 4A` once. After one unanswered `13 4A` it is not sent
+`13 4A` again until the identity query names another model (then `13 4A` at every poll, as
+before), or the keyboard is typed on and the identity query goes unanswered (a keyboard without
+that query; then `13 4A` at most every 30 s), or the receiver is plugged in again or shows up on
+another path. A collection whose `13 4A` answered keeps it at every poll (G75 Pro, AULA). A K673
+Pro therefore gets at most one `13 4A` after Halo starts, then nothing until its owner types;
+Diagnostics then show `13 4A not repeated: no reply last time; waiting for keyboard activity to
+identify the keyboard`. A poll cancelled after a `13 4A` or an identity query went out (a later
+device, the poll deadline) still counts what was sent and what the identity reply said; only a
+level it read is dropped. An identity reply counts the moment it is read, also when the poll is
+cancelled while Halo still waits for the battery notification after it, and an identity query cut
+off before any reply is not asked again within 30 s, with no `13 4A` in its place. A receiver that
+leaves the identity query unanswered
+is not asked it again for 5 minutes, one that names another model is not asked it again while it
+stays plugged in, and an unplugged receiver starts over. The icon is named "Redragon Ucal Pro
+(K673 Pro)", under the receiver's `mchose_kb` key.
+
+Confirmed in Halo with test build 1 (`a0fda430`) on the owner's K673 Pro
+([comment](https://github.com/HeyOkay/HaloBattery/issues/937#issuecomment-8068239999)): the level
+matched (100 %), charging showed with the cable in (`K673 battery notification, flags 0x10`), the
+keyboard no longer disconnected, and the M991 on the same PC kept its reading. Test build 2
+(`97022f66`) on the same keyboard ([comment](https://github.com/HeyOkay/HaloBattery/issues/937#issuecomment-8121375753)): once
+he typed, the keyboard was identified and the icon appeared; from then on it went to sleep on its
+own (with its 30 s and 3-minute sleep settings; the icon greyed about 90 s into the 3-minute
+sleep), the level came back after typing (`next K673 query after the 5-minute interval (96% from
+106 s ago)`), and it did not disconnect again. Test build 3 (`d4530e49`) on the same keyboard
+([comment](https://github.com/HeyOkay/HaloBattery/issues/937#issuecomment-8184259560)): no
+disconnect after Halo started, neither before typing nor after; the file saved before typing shows
+`no reply to 13 4A; 13 4A not repeated until the keyboard is identified or in use`. The icon
+appeared about 1-2 minutes after he started typing (87 %), and the keyboard still went to sleep on
+its own with no disconnect afterwards. The level was compared with the keyboard only at 100 %
+(test build 1), and charging was seen only while it was full; no raw notification bytes were
+posted, only Halo's decoded lines.
 
 ### MCHOSE K87 V3 (2.4 GHz receiver)
 
@@ -1433,7 +1531,7 @@ After a live power sample, dongle-H uses the same transport for the CompX model 
 
 The ATK MAD R+ uses the same 17-byte report `08`, command `04` frame on interface 1 (`ff02:0002`) across the shared ATK MAD 8K dongle (`373B:1040`, `MAD 8K DONGLE`) and its USB cable (`373B:104B`, `MAD R+`), sourced from [NasirA1991/atk-control at `4822253`](https://github.com/NasirA1991/atk-control/blob/4822253b0b02036f727c130bddf4d6db156e880b/docs/PROTOCOL.md) (`atk_control/protocol.py`, `atk_control/devices.py`). Because `373B:1040` is shared across the MAD R 8K family (MAD R, MAD R MAJOR, MAD R MAJOR+, MAD R+), the receiver uses the neutral name `ATK MAD 8K Dongle`, while the MAD R+ cable maps to the receiver key (`pulsar:373b104b` -> `pulsar:373b1040`) so both transports share one tray icon. Confirmed on Windows hardware: the 8K receiver answered `08 04 00 00 00 02 37 00 0f 3c ... c5` on battery (55%, flag 0, 3900 mV) and `08 04 00 00 00 02 5f 01 0f f0 ... e8` with external power (95%, flag 1, 4080 mV), and the wired USB interface answered `08 04 00 00 00 02 5f 01 0f ec ... ec` (95%, flag 1, 4076 mV). On external power, the mouse firmware jumps to around 95% and drops back to 55-60% after unplugging; Halo Battery shows that reading raw without smoothing.
 
-The ATK X1 Pro 1K dongle (373B:101A, #230), the ATK Fire X 8K (373B:101B) and the Compx keyboard receivers (3554:FA09 - seen on the AULA F75 in #247 and the LEOBOG Hi75C Pro in #257) list the same ff02:0002 control collection and are read with the same frame; the receiver id is shared by those keyboards, so the tray name is the receiver's, not one model's. The 8K CompX dongle `373B:1278` ("Wireless mouse 8k dongle-L", shared by the ATK F1 V3 Ultimate+ and the A9 Air+) publishes the same `ff02:0002` collection and carries the same level/flag/millivolt bytes, but its firmware **refuses WriteFile** on that collection: the query is sent as HID `SET_REPORT` (`HidD_SetOutputReport`) and the reply is read from the same handle. That transport was measured on this receiver id by [sdparklab/Voltide's ATK provider](https://github.com/sdparklab/Voltide/blob/HEAD/src/Providers/ATKA9AiraddProvider.cs) (MIT); it also found that the checksum, 0x4D over bytes 1-15, is the family's 0x55 rule with the report id counted in. Reported in [#571](https://github.com/HeyOkay/HaloBattery/issues/571): test build 1 read the level on hardware. The same mouse on its USB cable enumerates as `373B:12A7` with the same `ff02:0002` collection and frame - the normal write is tried first, `SET_REPORT` if it is refused - and that is where its charging state comes from: the dongle disappears while the cable is in, so it cannot report the charger. The Corsair Sabre v2 Pro Ultralight (1B1C:2B2A, #290) is the same exchange too:
+The ATK X1 Pro 1K dongle (373B:101A, #230), the ATK Fire X 8K (373B:101B) and the Compx keyboard receivers (3554:FA09 - seen on the AULA F75 in #247 and the LEOBOG Hi75C Pro in #257) list the same ff02:0002 control collection and are read with the same frame; the receiver id is shared by those keyboards, so the tray name is the receiver's, not one model's. `FA09` is asked only on its interface-1 control when that takes the 17-byte frame (or its length is unknown): other keyboards on the id have a 20-byte control there and are never sent this frame (#937). The 8K CompX dongle `373B:1278` ("Wireless mouse 8k dongle-L", shared by the ATK F1 V3 Ultimate+ and the A9 Air+) publishes the same `ff02:0002` collection and carries the same level/flag/millivolt bytes, but its firmware **refuses WriteFile** on that collection: the query is sent as HID `SET_REPORT` (`HidD_SetOutputReport`) and the reply is read from the same handle. That transport was measured on this receiver id by [sdparklab/Voltide's ATK provider](https://github.com/sdparklab/Voltide/blob/HEAD/src/Providers/ATKA9AiraddProvider.cs) (MIT); it also found that the checksum, 0x4D over bytes 1-15, is the family's 0x55 rule with the report id counted in. Reported in [#571](https://github.com/HeyOkay/HaloBattery/issues/571): test build 1 read the level on hardware. The same mouse on its USB cable enumerates as `373B:12A7` with the same `ff02:0002` collection and frame - the normal write is tried first, `SET_REPORT` if it is refused - and that is where its charging state comes from: the dongle disappears while the cable is in, so it cannot report the charger. The Corsair Sabre v2 Pro Ultralight (1B1C:2B2A, #290) is the same exchange too:
 its receiver publishes ff02:0002 and no ff42 at all, so it is read here rather than by
 the bragi path. The Teevolution Terra Pro (3554:F523, #300) is the same exchange behind the 'RapidSync' product string, with its vendor collection on interface 2. Its 1K sibling `3554:F520` is the same reader and is now claimed too; **confirmed on hardware** by @7-1ME in #448 at 100% (4235 mV). The ATK X1 Pro is [confirmed on hardware by @gnrlk3nobi](https://github.com/HeyOkay/HaloBattery/issues/230#issuecomment-6631717770) in #230: it read immediately, the level stayed within about 5 % of ATK HUB in both states (the two apps sample at different moments, so the sign flips), and the charging state followed the cable. The keyboard receiver and the Fire X 8K are still waiting for their testers. The GravaStar Mercury X Pro (#526) is the same exchange: its 4K receiver is `3554:F54B` and the mouse on its cable is `3554:F549`, both from the owner's GravaStar firmware tool log. The owner confirmed it on a 1.18 test build that sent this frame: the level matched GravaStar's software and the charging state followed the cable. In the C# app the cable reading is shown under the receiver's icon, like the R1 Pro Max and the ME5 Pro.
 
@@ -2139,7 +2237,8 @@ The transaction Lofree's own web driver (hyzen.lofree.tech) uses, on report 0x04
 off. Halo now uses the same Raw Input activity gate as the ATK and MCHOSE K99 keyboards (key
 events' device names only, never key contents): the dongle is asked at the first poll after a
 key is pressed on one of its collections (or while typing in the last 10 s), at most once every
-5 minutes after a reading, and 30 s after a question that got no answer. A key press between two
+5 minutes after a reading. A question that got no answer is asked again by itself a few seconds later
+(the wake retry below), and after those retries only 30 s later and while typing. A key press between two
 polls counts only while the listener keeps running on the same collections: if the listener fails
 to start, or the receiver's collections change, a key pressed before that is dropped, so the dongle
 is asked again only after a new key press or at the idle sleep check below
@@ -2149,15 +2248,27 @@ the icon, and in One Ring mode it can still be the lowest-charge device,
 [#943](https://github.com/HeyOkay/HaloBattery/issues/943)); it is not a new reading, so it never
 goes into the battery history or the day graph, and only an answer to a question counts as one
 ([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). Charging is unknown on every
-Hyzen record, since command `1A` carries only the level. Before the first typing after Halo starts
-there is no level. Halo listens for typing only while a Hyzen receiver is plugged in and the Lofree
-type is on: unplugging the receiver or turning the type off closes the listener and forgets the
+Hyzen record, since command `1A` carries only the level. With no level yet the dongle is asked once
+without typing (start-up question below). Halo listens for typing only while a Hyzen receiver is
+plugged in and the Lofree type is on: unplugging the receiver or turning the type off closes the listener and forgets the
 receiver's paths, its last typing and the last level, so plugging it back in or turning the type on
-again waits for new typing. With **Keep disconnected devices until restart** on, the tray keeps an
+again starts over with one start-up question, then waits for new typing. With **Keep disconnected devices until restart** on, the tray keeps an
 unplugged receiver's keyboard as a disconnected row: greyed with its last level, no percentage in the
 taskbar widget and never the One Ring device. It is never kept as paused (drawn live) or asleep
 ([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). The Flow Lite84 and the AULA V9 mice
 are not gated.
+
+**Asked once at start ([#943](https://github.com/HeyOkay/HaloBattery/issues/943), test build 7).** With
+nothing asked before the first key press, a fresh start showed an active row without a number until the
+user typed ("it took a good minute before the widget displayed the battery percentage",
+[comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8204746187)). Now, once per
+session (Halo started, the receiver plugged back in, the type turned on again), while the listener runs,
+there is no level yet and no key press is pending, the usual question goes out without waiting for
+typing: start, `AA`, end, and start, `1A`, end only if `AA` says online, no other frames. A level is
+shown live and held like one typing brought; `AA` asleep, or a start the receiver never acknowledges
+within the full 3 s after it was written, shows the greyed asleep row without a level until the next
+key press; no answer leaves the row as before (no number), with no retry and no 30 s wait for the next
+key press. Not while the keyboard is on its cable or the listener did not start.
 
 **Idle sleep check ([#943](https://github.com/HeyOkay/HaloBattery/issues/943)).** With no questions
 while idle the keyboard sleeps again, but the held level then stayed drawn as live while the keyboard
@@ -2165,7 +2276,8 @@ was fully asleep. The #943 reporter's HYZEN67 is set in Lofree's driver to turn 
 1 minute and sleep after 3 minutes, and Lofree's web driver does not wake a sleeping keyboard: it
 just shows "Device Offline"
 ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8133316105)), so the
-receiver answers command `AA` for it. Halo now asks that online question alone (start, `AA`, end;
+receiver can tell a sleeping keyboard without waking it (for Halo's question it turned out not to
+answer at all, see below). Halo now asks that online question alone (start, `AA`, end;
 never `1A`) once there was no key press for 240 s and the 5-minute hold after the last reading is
 over, whichever ends later: never sooner than 240 s after the last key (past this reporter's
 3-minute sleep) and never inside the hold. Byte 7 of the `AA` answer `00` = asleep: the row becomes
@@ -2181,31 +2293,87 @@ does is unknown, so Halo assumes it does), so a keyboard set to sleep later than
 awake a little longer by these checks; the gaps grow so that such a keyboard still reaches its sleep
 once a gap is longer than its timer, while a keyboard with a short timer is seen asleep after about
 4 minutes. A sleep timer of 30 minutes or more may not be reached while idle at all, since the checks
-then come every 30 minutes. No answer although the receiver took the question (start and `AA`
+then come every 30 minutes. No answer although the receiver took the question (start acknowledged and `AA`
 written, the reply lost): the question may still have reached the keyboard and restarted its sleep
 timer, so a silent check waits the same growing gaps as an online answer (8, 16, then every 30
 minutes, measured from the silent check), never a short retry that would ask an idle keyboard every
 30 s ([#952](https://github.com/HeyOkay/HaloBattery/pull/952) review). Nothing sent at all (the
-receiver didn't open or took no write): one retry 30 s later, then the same growing gaps. Silence
-never turns the row asleep, and the last level stays. Idle time counts only while Halo's keyboard
+receiver didn't open or took no write): one retry 30 s later, then the same growing gaps. Neither
+turns the row asleep, and the last level stays. A start frame the receiver takes but never
+acknowledges is different: then `AA` is never written, and the #943 reporter's Diagnostics from test
+build 4 show exactly that while the keyboard slept (`cmd aa: no start acknowledgement`, at idle 353 s
+and again at idle 1167 s), with Lofree's web driver showing the keyboard offline at the same time
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8168992312), [comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8169555135)). Test build 4 counted it as no answer, so the
+icon and the widget never greyed. Halo now treats an unacknowledged start frame in the idle check, and
+in the `AA` part of the start-up question above, as asleep, the same as an `AA` answer of `00`: the
+asleep row (with the last level, if there is one), and nothing more sent until the next key press.
+Only those two do this; the level question after typing is unchanged and counts an unacknowledged
+start frame as no answer. Only a wait that runs its full 3 s with every read empty counts as that
+unacknowledged start frame, and in the idle check and the start-up question's `AA` those 3 s count
+from when the start frame's write returned, so a slow but accepted write can't shorten the wait and
+still read as asleep (the level question after typing, `1A` and the other commands keep their 3 s
+from before the write;
+[#966](https://github.com/HeyOkay/HaloBattery/pull/966) review): a read that fails after the receiver took START (hidapi reports a read error, which ends
+the wait at once) is a transport error, not an answer, so it takes the silent check's growing gaps,
+keeps the last level held and never turns the row asleep, which is what such an error got before this
+change ([#966](https://github.com/HeyOkay/HaloBattery/pull/966) review); a wait in which the receiver
+sent other reports but no acknowledgement is no answer too. Idle time counts only while Halo's keyboard
 activity listener runs on the receiver's current collections: if the listener can't start, Halo
 can't see typing, so it sends nothing (no level question, no sleep check), keeps the last level held
 as before the sleep check existed and drops an asleep result; once the listener runs again (or the
 receiver's collections change, which makes it forget the last key press), the 240 s count starts
 from then. Unplugging the receiver or turning the Lofree type off clears the asleep state and the
 backoff with the last level. Diagnostics name each step (`idle 245 s: asked whether the keyboard is
-online -> asleep, showing the last level`, `... -> online, next check in 480 s`, `... -> no answer,
-next check in 480 s`, `idle 240 s: the online question could not be sent, next try in 30 s`,
+online -> asleep, showing the last level`, `... -> no start acknowledgement (asleep), showing the last
+level`, `... -> online, next check in 480 s`, `... -> no answer,
+next check in 480 s`, `... -> the reply could not be read, next check in 480 s`, `idle 240 s: the online question could not be sent, next try in 30 s`,
 `idle 120 s: online check in 120 s`, `asleep: waiting for typing`, `not asked: the keyboard activity
-listener did not start, so typing can't be seen`).
+listener did not start, so typing can't be seen`, `woken by a key press but never answered: greyed
+until the keyboard answers`).
 
-**Open question:** whether `AA` alone restarts an awake keyboard's sleep timer is not known. The #943
-reporter's keyboard sleeps after 3 minutes, before the first check at 240 s, so test build 4 only
-asks it while it is already asleep and its normal use can't answer this. One way to find out with
-the same build: set the keyboard to sleep after 5 minutes, press one key, then touch nothing; Halo's
-check at 4 minutes should log `-> online`, and at about 6 to 7 minutes Lofree's web driver shows
-"Device Offline" if `AA` did not restart the timer, or the keyboard still online if it did. Until
-then Halo assumes it does.
+**Five-minute sleep check with test build 4.** The #943 reporter's keyboard sleeps after 3 minutes,
+before the first check at 240 s, so its normal use can't show whether Halo's check keeps an awake
+keyboard from sleeping. As asked ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8146812876)), the reporter set the sleep time to 5
+minutes, pressed one key and left the keyboard alone with test build 4 running, then opened Lofree's
+web driver about 6 to 7 minutes after the key press: it said the keyboard was offline, while Halo
+still showed it as active with its percentage ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8169555135)). The Diagnostics saved
+afterwards show the start frame unacknowledged again (idle 1167 s). So what was observed is: with
+test build 4's checks running (the first at about 4 minutes, and, since build 4 retried an
+unanswered check every 30 s, start frames while the keyboard slept), the keyboard still went offline
+within 6 to 7 minutes of the last key, and the start frames sent while it slept did not wake it.
+What the receiver answered at the 4-minute check itself is not in the file (Diagnostics keep only
+the last poll), so whether `AA` alone restarts an awake keyboard's sleep timer is still not shown
+directly; Halo keeps assuming it does (the growing gaps above).
+
+**Wake retry ([#943](https://github.com/HeyOkay/HaloBattery/issues/943), test build 5).** With test
+build 5 a single key press on the sleeping keyboard did not bring the number back within 15 seconds;
+more key presses did, and Lofree's web driver then showed the keyboard as ready to connect. The key
+press ends the asleep state and, since the last reading is older than 5 minutes, the next poll asks the
+level at once. Right after the wake key the keyboard is most likely still reconnecting to its receiver,
+so that question goes unanswered, and build 5 then waited both 30 s and typing within the last 10 s
+before asking again: one key press and waiting never brought the number back. Now a question that a key
+press started and that got no answer is asked again by itself, with the same frames (start, `AA`, end,
+then start, `1A`, end) and nothing else, 3, 5 and 7 s after each unanswered one (about 3, 8 and 15 s
+after the first), without more typing, so once the keyboard answers the number can come back within
+seconds of one key press. How soon is not confirmed on hardware: it depends on when the keyboard has
+reconnected, on the early re-polls below (off while a full-screen game runs), and each question can use
+its own 3 s timeout. The tray polls every 15 s, so the reader asks the poller for one early re-poll timed
+for each retry (`IRefreshIntervalProvider`, as the Audeze reader does); a poll that comes before a
+retry is due asks nothing, and a retry whose poll comes more than 15 s late (early re-polls are off
+while a full-screen game runs) is dropped rather than sent long after the key press. The early re-poll
+reads the whole Lofree reader, so a Flow Lite84 or AULA mouse on the same PC is asked a few extra
+times too. After the third retry the old rule applies again (30 s since the last question, and
+typing). Until the keyboard answers, the row stays greyed with the last level (not drawn live in the
+tray icon or the taskbar widget, never the One Ring device), also after the last retry, a retry
+dropped as too late, or retries ended by the listener or the receiver's collections: nothing has
+confirmed that the keyboard reconnected ([#966](https://github.com/HeyOkay/HaloBattery/pull/966)
+review). A real answer ends that: a level (the next key press asks as above) or the idle sleep check's
+online or asleep answer, which comes at its usual time (240 s after the last key). A failed read, a
+lost reply or nothing sent at that check keeps the row greyed and never counts as asleep. The retries end with a reading, when the activity listener fails to start or the receiver's
+collections change, while the keyboard is on its cable, and on unplug or turning the type off; nothing
+is ever retried while the keyboard sleeps without a key press. Diagnostics: `woken by a key press: no
+answer yet, asking again in 3 s (attempt 1 of 3)`, `... no answer after 3 more tries, back to waiting
+for typing`, `... the retry came too late, back to waiting for typing`.
 
 **Confirmed on hardware:** the #884 reporter's HYZEN67 (1-minute sleep) went to sleep with
 test build 2 (`ccc16d46`) running at a 15 s poll, and Halo still showed its level (`82%`,
@@ -2220,12 +2388,62 @@ With test build 3 (`c6147f95`) the #943 reporter confirmed that the taskbar widg
 percentage under the paused keyboard and that the keyboard still sleeps, but saw the icon stay
 active while the keyboard was fully asleep (`not asked: waiting for typing ...`, `Lofree HYZEN67:
 93%`), which the idle sleep check above addresses
-([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8132811148)). The sleep
-check itself is unverified on hardware: test build 4 (`f07ed802`) is with the #943 reporter. The
-#952 review changes after it (a silent check waits the growing gaps, no check without a running
-listener, a key press from before a listener failure or a change of collections no longer asks)
-change only what happens when a reply is lost, nothing can be sent, the listener fails or the
-collections change; they are covered by tests, not by that build.
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8132811148)). With test
+build 4 (`f07ed802`) the reporter confirmed that a key press brings the level back and that the
+keyboard still sleeps (checked in Lofree's web driver), but the widget never greyed, because the
+receiver did not acknowledge the start frame while the keyboard slept (see above)
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8168992312)). The #952
+review changes after build 4 (a silent check waits the growing gaps, no check without a running
+listener, a key press from before a listener failure or a change of collections no longer asks) change
+only what happens when a reply is lost, nothing can be sent, the listener fails or the collections
+change; they are covered by tests, not by that build. With test build 5 (`e106d706`) the reporter
+confirmed that the tray icon turns grey once the keyboard is fully asleep (Lofree's web driver showed it
+asleep too) and that the keyboard still sleeps on its own, so greying on an unacknowledged start frame
+is confirmed on hardware. The grey icon showed no level, which is how Halo draws every greyed
+device: the ring is drawn empty and dimmed for any row that isn't live, the number appears only with
+**Percentage in icon** on (dimmed), the taskbar widget shows a percentage only under live rows, and
+the tooltip keeps the last level (`last known value, device asleep`; the reporter's G-Wolves mouse,
+asleep in the same file, is drawn the same way). A single key press did not bring the number back within
+15 seconds ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8194645375)),
+which the wake retry above addresses; the Diagnostics file was saved after the number came back, so it
+shows only the normal held state (`asked 106 s ago: next question after 300 s`). The wake retry and
+the read-error distinction above came after build 5 and are covered by tests, not by that build. The
+level was not compared with Lofree's driver. With test build 6 (`fc19f4f3`) the reporter again saw the
+icon turn grey once the keyboard slept, but one key press still did not bring the number back and the
+icon stayed grey ([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8197700445)).
+The Diagnostics attached to that comment still show the asleep state (`asleep: waiting for typing`,
+`Lofree HYZEN67: 90%, charging status unknown (last known value, device asleep)`) and no wake question
+or wake retry line. A key press that Halo's keyboard activity listener sees ends the asleep state at the
+next poll, so unless the file was saved in the seconds between the key press and that poll, the listener
+never saw that key press: no wake question was sent, and build 6's wake retries never started. The
+reporter then confirmed the cause with Notepad: on a sleeping HYZEN67 the first key press only wakes the
+keyboard and is not sent to the PC
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8201150436)). Halo can't see
+that key (nor can any other program), so the earliest point Halo can react to is the next key typed
+after it; that key starts the wake question and its retries. On build 6 the reporter confirmed this:
+after the wake key, one more key brought the number back without further typing
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8201561911)). Lofree's web
+driver shows the keyboard as active right after the wake key because it keeps asking while the page is
+open: its connection page says "The HUB keeps checking which link responds", and every input-report
+listener in that page is attached for one command it sent and removed on the answer or a timeout, so
+it does not rely on a report the receiver sends by itself. Halo still sends nothing while the keyboard is asleep
+without typing; a periodic check while asleep would be a separate decision. The two #966 review changes after
+build 6 (the idle check's 3 s window counted from the start frame's write, the row kept greyed after
+unanswered wake retries) are covered by tests, not by that build.
+With test build 8 (`bfb992d4`), which adds the start-up question, the reporter checked both cold starts
+([comment](https://github.com/HeyOkay/HaloBattery/issues/943#issuecomment-8206401202)): Halo started
+with the keyboard awake and untouched showed the percentage within a few seconds ("Yes percentage showed
+in a few seconds"), and Halo restarted with the keyboard asleep and untouched showed the icon grey, with
+the number back on typing ("It was grey and then number came back on typing"). The Diagnostics saved
+after the awake start show `Lofree HYZEN67: 90%` drawn live with `not asked: waiting for typing on the
+keyboard, so it can sleep in between` and `idle 30 s: online check in 270 s`, which fits a reading taken
+about 30 s earlier without typing; the ones saved after typing in the asleep test show the usual typing
+path (`cmd aa: 0000AA00000000FF0000`, `cmd 1a: 00001A00000000590000`, `-> 89%`). Both files were saved
+after later polls and Diagnostics keep only the last poll, so the start-up question's own line (`asked
+once at start (no level yet) -> ...`) is in neither file, and no raw reply to the start-up question
+itself was captured. Whether the keyboard still goes to sleep normally after a start-up reading (the
+idle check above, then the grey icon) is not confirmed yet, and the level was not compared with
+Lofree's driver.
 
 ### Lofree Flow Lite84
 
@@ -2749,9 +2967,11 @@ entries for the mouse and keyboard.
 
 ### MOONDROP GM01 Pro
 
-**Connection:** 2.4 GHz dongle `35D8:0133`, interface 3 consumer collection; on its USB cable the headset has no control channel.
+**Connection:** 2.4 GHz dongle `35D8:0133`, consumer collection on interface 3; on some receivers it enumerates on interface 4 instead (Windows 11: interface 3 is `FF02:0002`, interface 4 collection 3 is `000C:0001` with 64-byte reports). Interface 3 is read for any consumer collection, as before; interface 4 only for `000C:0001` (usage 1), the collection that answered in the capture below. On its USB cable the headset has no control channel.
 
-Report `0x4B`, read `0x80`: command `0x27` returns link in byte 8 and percentage in byte 9; command `0x31` is answered by the dongle with link in byte 4. On the cable the last level is kept and charging is shown, because the headset drops the radio link. **Unverified in this app.**
+Report `0x4B`, read `0x80`: command `0x27` returns link in byte 8 and percentage in byte 9; command `0x31` is answered by the dongle with link in byte 4. On the cable the headset drops the radio link, so when no consumer collection answers and an interface 3 consumer path has no `&col` collection marker, Halo infers charging over USB and shows no battery level: the reader keeps no earlier receiver level. Interface 4 paths never take this inference (no capture shows the cable on interface 4); a silent interface 4 collection shows the headset offline. **Unverified in this app.**
+
+Interface 4 evidence ([#965](https://github.com/HeyOkay/HaloBattery/pull/965), a direct hidapi capture on Windows 11 with the headset on, not a Halo build): `4B 80 27` sent to interface 4 collection 3 (64-byte output) answered `4b 80 27 06 00 00 00 00 01 32` (link 1, 50 %), and `4B 80 31` answered `4b 80 31 01 01 ...` (link 1). The integrated Halo read on that receiver and the USB cable path are not tested yet.
 
 ### Ninjutso Sora V2; Sprime PM1
 
@@ -5295,7 +5515,7 @@ capture of 8BitDo Ultimate Software V2 and tested both ids on Windows 11. The
 Retro 18 Numpad (`5204`) did not answer these requests there and is not read.
 Source: BatteryHub `src/drivers/eightbitdo.cpp`, `docs/8bitdo_retro87.md`.
 
-### DAREU EK75 Pro and A84
+### DAREU EK75 Pro, Husky Nomadic and A84
 
 - **EK75 Pro**, 2.4 GHz receiver `260D:0042` or USB cable `260D:0046`. DAREU's
   web-driver "Togran" protocol (dr.dareu.com, `js/device/ohiddevice.js`): a
@@ -5303,15 +5523,50 @@ Source: BatteryHub `src/drivers/eightbitdo.cpp`, `docs/8bitdo_retro87.md`.
   read only when exactly one such collection exists for the id.
 
       request  0A <slot << 4> <len> <class> <cmd> 00 ..   then GET_FEATURE 0A, up to 15 times 30 ms apart,
-      reply    0A <x2> .. <class> <cmd> ..                until (byte 1 & 0F) = 2 and class/cmd echo
+      reply    0A <slot << 4 | 2> .. <class> <cmd> ..     until (byte 1 & 0F) = 2, the slot (byte 1 & F0) and class/cmd echo
       slot list   slot 0, len 6, class 00, cmd A0   reply [7] = count, then per slot from [8]: present, pid hi, pid lo
-      battery     slot n, len 4, class 07, cmd 80   reply [7] status (1 = charging), [8] level, [9] maximum (0 = 100)
+      battery     slot n, len 4, class 07, cmd 80   reply [7] status (1 or 2 = charging), [8] level, [9] maximum (0 = 100)
 
-  The cable answers the battery request on slot 0 and is asked first; the
-  receiver lists its slots and only a slot holding device `0046` (the EK75 Pro)
-  is read, so other paired devices are left alone. Level = `[8] * 100 /
-  maximum`; a level above the maximum is refused. Both share one key.
-  BatteryHub tested battery and charging on both ids.
+  The cable answers the battery request on slot 0 and is asked first; when it
+  answers, it gives the EK75 Pro's icon and the receiver's `0046` slot is not
+  read. Level = `[8] * 100 / maximum`; a level above the maximum is refused.
+  Both share one key. BatteryHub tested battery and charging on both ids.
+  Status 2 counts as charging because DAREU's web driver battery module
+  (`pages/subpage/ohid/module/batterymodule.html`) reads the status that way;
+  BatteryHub checks status 1 only.
+- **Husky Nomadic** (Husky HTG800, a DAREU keyboard) on the same receiver
+  `260D:0042`, device pid `0101` in its slot. The receiver is asked for its slot
+  list once per poll; a slot holding `0046` (unless the EK75 Pro's cable already
+  answered) or `0101` gets a battery request, and other paired devices are left
+  alone. The Nomadic has its own key and the name "Husky Nomadic". DAREU's web
+  driver lists `0042` as FwType 0 (`products/0042/0042.json`), which
+  `js/device.js` maps to report ID 0 with 64-byte reports, and
+  `js/device/tgdevice.js` asks the slot list with length 7 and the battery with
+  length 3:
+
+      request     00 <slot << 4> <len> <class> <cmd> 00 ..   GET_FEATURE 0, same reads and checks, reply byte 0 = 00
+      slot list   slot 0, len 7, class 00, cmd A0
+      battery     slot n, len 3, class 07, cmd 80
+
+  Halo sends the report-0A form first (the one BatteryHub tested on the EK75
+  Pro) and the report-0 form when the receiver refuses 0A or never answers it.
+  The form that answered is used first on later polls while that receiver
+  collection stays plugged in, and forgotten when it disappears. The receiver
+  lists `000C:0001` on interfaces 2 and 3; when both pass the report-length
+  check, interface 3 is asked. Replies echo the slot in the high nibble of
+  byte 1 (the Nomadic's captured battery reply starts `12` for slot 1); a reply
+  for another slot is skipped and the read goes on, so a late answer for one
+  keyboard is never taken as the other's. One slot's I/O failure loses only
+  that slot's reading for the poll.
+
+  Confirmed on hardware by a Nomadic owner with a test build of this exchange
+  (report-0 form only, interface 3): an icon with a level, and charging on the
+  cable. Its Diagnostics, replies printed without their report-ID byte:
+  `report 00: 1 slot(s); connected: slot 1 pid 0101` and
+  `battery: 12 03 07 80 00 00 01 1c 64 00` (status 1, 28 of 100 = 28 %, charging).
+  No vendor software exists for the keyboard, so the level was not compared.
+  That test build was a separate reader; the reader described here (0A first,
+  then report 0) has not been retested on the Nomadic yet.
 - **A84**, `260D:0022` (BatteryHub: untested). The official "DAREU A84 THREE
   MODE MECHANICAL KEYBOARD V1.6" driver's launcher sends one command on
   interface 0's keyboard collection (`0001:0006`, 65-byte feature report):
@@ -5320,7 +5575,8 @@ Source: BatteryHub `src/drivers/eightbitdo.cpp`, `docs/8bitdo_retro87.md`.
   level in percent. No charging state.
 
 Source: BatteryHub `src/drivers/dareu.cpp`. BatteryHub's tests have no frames for
-these two paths, so Halo's tests build the replies from its parser.
+the EK75 Pro and A84 paths, so Halo's tests build those replies from its parser;
+the Husky Nomadic tests use the owner's reply bytes above.
 
 ### Compx BY keyboard receiver 3554:FB40
 
@@ -6358,6 +6614,25 @@ Source: `src/drivers/dareu.cpp`. The cable takes the same feature `08 04` / inpu
 [DareuProvider](../src/HaloBattery.Core/Providers/Vendors/DareuProvider.cs)
 already reads, so the id joins its table under its own key. BatteryHub
 hardware-tested the battery reading on the cable.
+
+### KLIM Blaze
+
+**Connection:** 2.4 GHz CompX receiver `260d:1026` (named "Compx" / "2.4G Wireless
+Receiver"); the owner's Diagnostics list `ff02:0002` and `ff01:0000` on interface 1,
+next to `ff03:0000` and `ff04:0002`.
+
+The [DareuProvider](../src/HaloBattery.Core/Providers/Vendors/DareuProvider.cs)
+sends the same feature `08 04` / input `09 04` exchange as for the DAREU A950, under
+its own key `dareu:260d1026`. Only the level byte differs: on this receiver it counts
+0..10, so Halo multiplies it by 10 and refuses anything above 10. The scale comes from
+the owner, whose own local patch of the 1.17 Python reader read a raw `9` as 90 %; the
+owner also found that KLIM's own driver (`OemDrv.exe`) shows the byte times 10 (80 %
+for `08`). KLIM's driver lists the same id and a wired `260d:1016`, which isn't read.
+
+Confirmed in Halo by the owner with a test build of this reader: the icon's level was
+right at 90 % and through a normal drain from 50 % to 20 %; a raw reply
+`09 04 00 00 00 02 04 00 .. 42` read 40 %, matching their direct HID read; and with the
+cable in, the icon showed charging while the history recorded the charge in 10 % steps.
 
 ## Ported BatteryHub 2.4 GHz OEM headsets
 
