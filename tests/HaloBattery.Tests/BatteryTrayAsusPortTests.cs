@@ -6,7 +6,8 @@ namespace HaloBattery.Tests;
 
 /// <summary>ASUS ids from qu1ncky/BatteryTray src/providers/devices/asus.rs @0d0cb99 (MIT, facts only):
 /// mice whose control collection is on another interface than 0 (MD200, ProArt MD301, Gladius II
-/// Wireless, Strix Carry) and the ROG keyboards on their own dongle or cable. All Unverified.</summary>
+/// Wireless, Strix Carry) and the ROG keyboards on their own dongle or cable (ROG Azoth 0B05:1A83
+/// and 0B05:1A85 confirmed on hardware; the rest remain Unverified).</summary>
 public sealed class BatteryTrayAsusPortTests
 {
     private static byte[] Reply(params byte[] head) { var r = new byte[64]; head.CopyTo(r, 0); return r; }
@@ -48,6 +49,8 @@ public sealed class BatteryTrayAsusPortTests
     [Theory]
     // Azoth on its cable: OpenAzoth layout, 77 % at byte 5, charging byte 8 = 1
     [InlineData(0x1a83, "ROG Azoth", new byte[] { 0x12, 1, 0, 0, 0, 0x4d, 2, 0, 1, 0x14 }, 77, true)]
+    // Azoth on its standalone 2.4 GHz dongle (hardware capture): 96 % at byte 5, not charging
+    [InlineData(0x1a85, "ROG Azoth", new byte[] { 0x12, 1, 0, 0, 0, 0x60, 2, 1, 0, 0x14, 0x60, 0xcb, 0x10 }, 96, false)]
     [InlineData(0x1b3f, "ROG Azoth Extreme", new byte[] { 0x12, 1, 0, 0, 0, 0x30, 2, 0, 0, 0x14 }, 48, false)]
     [InlineData(0x1cef, "ROG Azoth Extreme SE", new byte[] { 0x12, 1, 0, 0, 0, 0x30, 2, 0, 0, 0x14 }, 48, false)]
     [InlineData(0x1c24, "ROG Azoth X", new byte[] { 0x12, 1, 0, 0, 0, 0x64, 2, 0, 1, 0x14 }, 100, true)]
@@ -76,6 +79,7 @@ public sealed class BatteryTrayAsusPortTests
         Assert.Equal(10, AsusProvider.DirectKeyboardLevelAt(0x193c));
         Assert.Equal(10, AsusProvider.DirectKeyboardLevelAt(0x1b04));
         Assert.Equal(5, AsusProvider.DirectKeyboardLevelAt(0x1a83));
+        Assert.Equal(5, AsusProvider.DirectKeyboardLevelAt(0x1a85));
         Assert.Equal(5, AsusProvider.DirectKeyboardLevelAt(0x1a07));
         // a reply that ends before byte 10 or holds more than 100 there is no reading
         Assert.Null(AsusProvider.ParseDirectKeyboard(new byte[] { 0x12, 1, 0, 0, 0, 7, 2, 1, 0, 0x14 }, 10));
@@ -96,5 +100,38 @@ public sealed class BatteryTrayAsusPortTests
         var test = new AsusTestTransport(steps); var status = Assert.Single(await test.Provider().PollAsync());
         Assert.Equal(("asus:rog-azoth", 64, true), (status.Key, status.Level, status.Charging));
         test.Complete();
+    }
+
+    [Fact]
+    public async Task AzothOnItsStandaloneDongleAndCableKeepsOneIconAndChargingWins()
+    {
+        var dongle = Info(0x1a85, 1, 0xff00, 1, @"\\?\hid#vid_0b05&pid_1a85&mi_01#dongle#{guid}");
+        var cable = Info(0x1a83, 1, 0xff00, 1, @"\\?\hid#vid_0b05&pid_1a83&mi_01#cable#{guid}");
+        var steps = new List<HidReplayStep> { Enumerate(dongle, cable) };
+        Ask(steps, dongle, Packet(65, 0, 0x12, 1), Reply(0x12, 1, 0, 0, 0, 0x60, 2, 1, 0, 0x14, 0x60, 0xcb, 0x10), "dongle");
+        Ask(steps, cable, Packet(65, 0, 0x12, 1), Reply(0x12, 1, 0, 0, 0, 0x60, 2, 1, 1, 0x14, 0x60, 0xcb, 0x10), "cable");
+        var test = new AsusTestTransport(steps); var status = Assert.Single(await test.Provider().PollAsync());
+        Assert.Equal(("asus:rog-azoth", "ROG Azoth", (int?)96, true, "keyboard"),
+            (status.Key, status.Name, status.Level, status.Charging, status.Kind));
+        test.Complete();
+    }
+
+    [Fact]
+    public async Task AzothStandaloneDongleHandlesAsleepAndBoundaryReplies()
+    {
+        var dongle = Info(0x1a85, 1, 0xff00, 1, @"\\?\hid#vid_0b05&pid_1a85&mi_01#dongle#{guid}");
+        var asleep = new List<HidReplayStep> { Enumerate(dongle) };
+        Ask(asleep, dongle, Packet(65, 0, 0x12, 1), Packet(64, 0xff, 0xaa), "asleep");
+        var test = new AsusTestTransport(asleep);
+        Assert.Empty(await test.Provider().PollAsync());
+        Assert.Empty(test.Clock.Delays);
+        test.Complete();
+
+        Assert.Null(AsusProvider.ParseDirectKeyboard(new byte[] { 0x12, 1, 0, 0, 0, 0x60 }));
+        Assert.Null(AsusProvider.ParseDirectKeyboard(Reply(0x12, 1, 0, 0, 0, 101, 2, 1, 0, 0x14)));
+        var zero = AsusProvider.ParseDirectKeyboard(Reply(0x12, 1, 0, 0, 0, 0, 2, 1, 0, 0x14));
+        Assert.Equal((0, false), (zero?.Level, zero?.Charging));
+        var full = AsusProvider.ParseDirectKeyboard(Reply(0x12, 1, 0, 0, 0, 100, 2, 1, 1, 0x14));
+        Assert.Equal((100, true), (full?.Level, full?.Charging));
     }
 }

@@ -197,11 +197,13 @@ public sealed partial class AsusProvider
     // Falchion family has the percentage at byte 10 after the echo (byte 5 holds a 0..10 gauge on the
     // first Falchion), as the OMNI receiver's Falchion RX row already reads it. Names match
     // OmniKeyboards, so a keyboard keeps one icon on its own dongle or cable and on the OMNI receiver.
-    // Untested on hardware there and in Halo.
+    // ROG Azoth cable (0B05:1A83) and standalone 2.4 GHz dongle (0B05:1A85, pre-OMNI firmware) are
+    // confirmed on hardware; the remaining BatteryTray entries are untested on hardware.
     public static IReadOnlyDictionary<ushort, string> DirectKeyboards { get; } = new Dictionary<ushort, string>
     {
         [0x1a07] = "ROG Strix Scope RX TKL Wireless",
         [0x1a83] = "ROG Azoth",
+        [0x1a85] = "ROG Azoth",
         [0x1b3f] = "ROG Azoth Extreme",
         [0x1cef] = "ROG Azoth Extreme SE",
         [0x1c24] = "ROG Azoth X",

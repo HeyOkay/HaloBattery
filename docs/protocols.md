@@ -632,19 +632,26 @@ Only `12 01` is sent; G-Helper's other keyboard commands change settings. The ca
 
 **More ROG keyboards on their own dongle or cable**, from qu1ncky/BatteryTray src/providers/devices/asus.rs @0d0cb99 (MIT)
 (facts only; after G-Helper, OpenAzoth and rogctl): the same `00 12 01` request
-on the `FF00:0001` collection (interface 1 there) of the Azoth cable `0b05:1a83`,
-Azoth Extreme `1b3f`, Azoth Extreme SE `1cef`, Azoth X cable `1c24`, Falchion
-receiver `193e` / cable `193c`, Falchion RX Low Profile `1b04`, Strix Scope II 96
-Wireless `1aae` and its RX `1b78`. The level is at byte 5 after the echo, except
-on the Falchion family (`193e`, `193c`, `1b04`), which keeps it at byte 10 (byte 5
-is a 0..10 gauge on the first Falchion), as the OMNI receiver's Falchion RX row
+on the `FF00:0001` collection (interface 1 there) of the Azoth cable `0b05:1a83`
+and standalone 2.4 GHz dongle `0b05:1a85` (pre-OMNI firmware), Azoth Extreme
+`1b3f`, Azoth Extreme SE `1cef`, Azoth X cable `1c24`, Falchion receiver `193e`
+/ cable `193c`, Falchion RX Low Profile `1b04`, Strix Scope II 96 Wireless
+`1aae` and its RX `1b78`. The level is at byte 5 after the echo, except on the
+Falchion family (`193e`, `193c`, `1b04`), which keeps it at byte 10 (byte 5 is a
+0..10 gauge on the first Falchion), as the OMNI receiver's Falchion RX row
 already reads it; charging is byte 8 == 1. rogctl captured
 `12 01 00 00 00 34 02 01 01 14 34 84 0f` on the Falchion RX Low Profile's cable:
 52 %, charging. Each of these ids names one model, so its reading takes the name
 and key that model has on the OMNI receiver: one icon on either connection. Both
-are asked and a charging reading wins, as for the ROG mice. BatteryTray also lists the OMNI pair ids `1a85` and
-`1c25` as USB ids; no source shows them enumerating, so they are not claimed.
-Untested on hardware there and in Halo.
+are asked and a charging reading wins, as for the ROG mice.
+
+**Confirmed on hardware** on a ROG Azoth: on its standalone 2.4 GHz dongle
+(`0B05:1A85`, firmware `0317`, `MI_01`, `FF00:0001`, 65-byte reports), `00 12 01`
+returned `00 12 01 00 00 00 60 02 01 00 14 60 cb 10 00 00` (96 %, not charging);
+on its USB cable (`0B05:1A83`), it read 96 %, charging. BatteryTray also lists
+the OMNI pair id `1c25` as a USB id; no source shows it enumerating, so it is
+not claimed. The remaining BatteryTray entries are untested on hardware there
+and in Halo.
 
 ### ASUS ROG OMNI receiver (mice and keyboards)
 
