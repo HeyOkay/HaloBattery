@@ -407,7 +407,7 @@ turned on) asks the connected earbuds for each earbud and the case.
 | [AJAZZ AK992](protocols.md#evision-family-receivers) | 2.4 GHz receiver | Reported | Unverified |  |
 | [Alienware Pro Wireless Gaming Keyboard](protocols.md#alienware-pro-wireless-gaming-keyboard) | 2.4 GHz receiver | Reported | Verified |  |
 | [ASUS ROG Azoth](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Verified |  |
-| [ASUS ROG Azoth (USB cable)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | USB cable | Reported | Unverified | Shares the OMNI receiver's entry. |
+| [ASUS ROG Azoth (2.4 GHz receiver / USB cable)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | 2.4 GHz receiver; USB cable | Reported | Verified | Shares the OMNI receiver's entry. |
 | [ASUS ROG Azoth 96 HE](hid-target-safety.md#asus-shared-speednova-receiver) | Shared SPEEDNOVA receiver | Reported | Partial | Earlier hardware confirmation; hardened path awaits retest. |
 | [ASUS ROG Azoth Extreme / Extreme SE](protocols.md#asus-rog-omni-receiver-mice-and-keyboards) | OMNI receiver | Reported | Likely |  |
 | [ASUS ROG Azoth Extreme / Extreme SE (USB cable)](protocols.md#asus-rog-keyboards-on-their-own-dongle) | USB cable | Reported | Unverified | Shares the OMNI receiver's entry. |
